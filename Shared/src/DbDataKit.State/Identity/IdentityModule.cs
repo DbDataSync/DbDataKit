@@ -265,9 +265,15 @@ public static class IdentityModule
             -- Null for an invitation that gives nothing beyond its role.
             ALTER TABLE {table:invite} {{addcolumn}} grants {{text}} NULL;
             """,
+            """
+            -- An account and an invitation hold no role: what a person may do is the role assignments and group mappings above, and a console's own accounts are its break-glass
+            -- administrators. The column the first migration made goes from both.
+            ALTER TABLE {table:account} DROP COLUMN role;
+            ALTER TABLE {table:invite} DROP COLUMN role;
+            """,
         ],
-        // version 8 only adds a nullable column that the code of version 7 never reads: an instance of the previous version still works with it
-        compatibleWithPrevious: 1,
+        // version 9 drops a column the code of version 8 writes: an instance of the previous version cannot work with it
+        compatibleWithPrevious: 0,
         retention:
         [
             // a session or an invitation that ran out long ago is history; one still valid is current state
@@ -279,10 +285,10 @@ public static class IdentityModule
         ]);
 }
 
-/// <summary>What the sign-in code needs of a store of accounts: the older <see cref="UserStore"/> and the module's <see cref="IdentityUserStore"/> are both one, so <see cref="AccountLinker"/> and <see cref="SessionStore"/> work with either.</summary>
+/// <summary>What the sign-in code needs of a store of accounts (<see cref="IdentityUserStore"/>).</summary>
 public interface IUserAccounts
 {
-    UserRecord CreateUser(string displayName, string? email, UserRole role, bool emailVerified = false);
+    UserRecord CreateUser(string displayName, string? email, bool emailVerified = false);
 
     UserRecord? FindByEmail(string? email);
 
@@ -296,9 +302,7 @@ public interface IUserAccounts
 
     IReadOnlyList<UserCredentialRecord> CredentialsOf(string userId);
 
-    UserRecord UpsertFederated(string id, string displayName, string? email, UserRole role, bool emailVerified = false);
-
-    void SetRole(string userId, UserRole role);
+    UserRecord UpsertFederated(string id, string displayName, string? email, bool emailVerified = false);
 
     void SetEnabled(string userId, bool enabled);
 
@@ -309,7 +313,7 @@ public interface IUserAccounts
     bool RemoveCredential(string userId, string credentialId);
 }
 
-/// <summary>What sign-in code needs of server-side sessions; <see cref="SessionStore"/> and <see cref="IdentitySessionStore"/> are both one.</summary>
+/// <summary>What sign-in code needs of server-side sessions (<see cref="IdentitySessionStore"/>).</summary>
 public interface ISessionStore
 {
     SessionRecord Create(string userId);
@@ -321,10 +325,10 @@ public interface ISessionStore
     void DeleteAllFor(string userId);
 }
 
-/// <summary>What sign-in code needs of invitations; <see cref="InviteStore"/> and <see cref="IdentityInviteStore"/> are both one.</summary>
+/// <summary>What sign-in code needs of invitations (<see cref="IdentityInviteStore"/>).</summary>
 public interface IInviteStore
 {
-    MintedInvite Create(UserRole role, string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null);
+    MintedInvite Create(string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null);
 
     InviteRecord? Find(string code);
 

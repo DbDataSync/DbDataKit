@@ -202,8 +202,8 @@ public sealed class AppsRemoteTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
         var server = GatewayStoreModule.ServerIdOf(options, State);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), server, ServerRole.Approver);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), server, ServerRole.Viewer | ServerRole.Author);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), server, ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), server, ServerRole.Viewer | ServerRole.Author);
 
         var publisher = Path.Combine(root, "publisher");
         var reviewer = Path.Combine(root, "reviewer");

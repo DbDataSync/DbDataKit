@@ -140,19 +140,22 @@ whether such a connection exists. With none, a person cannot register a client:
 The client was not registered: there is no external model connection for an outside agent to connect through. Ask an administrator to add one.
 ```
 
-Each token issued for the client signs in as that person, through that client:
+A client's tokens are access tokens of the identity home (`ddk_...`), the same kind a person makes at the home. When a person asks for a token,
+the console asks the home to make one for the client's owner and keeps only the token's id, with the client it was made for. Each token signs
+in as that person, through that client:
 
 ```
 POST /api/agents/clients               {"name": "claude-desktop", "connection": "outside-agents", "description": "Claude Desktop on my laptop"}
 POST /api/agents/clients/<id>/tokens   {"days": 30}
-  -> {"token": "ddka_3f9c...", "user": "<account id>", "client": "claude-desktop", "record": {...}}
+  -> {"token": "ddk_3f9c...", "user": "<the person's id at the home>", "client": "claude-desktop", "record": {...}}
 ```
 
-The token is shown once. The agent sends it as `Authorization: Bearer ddka_...` and acts as the person who registered the client, with that
-person's role. `GET /api/agents/whoami` answers who a token signs in as:
+The token is shown once. The agent sends it as `Authorization: Bearer ddk_...` and acts as the person who registered the client, with the roles
+the identity home gives that person. The same token signs the person in at the Gateway that holds the home, for example at its `mcp` module.
+`GET /api/agents/whoami` answers who a token signs in as:
 
 ```json
-{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>", "modelConnection": "outside-agents"}
+{"person": "<the person's id at the home>", "personName": "Tess", "role": "viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>", "modelConnection": "outside-agents"}
 ```
 
 - A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
@@ -168,21 +171,35 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
   `actions: { reads-data: refuse }` on the second; a person picks one of them when registering a client, and the client's agent may read data
   through the first and not through the second.
-- A token lasts 90 days unless `days` says otherwise, and at most 365 days.
-- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
-  token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens: Tess's
+- A token lasts 90 days unless `days` says otherwise, and at most 365 days or the lower maximum the home is set to.
+- At each call the console asks the home who the token signs in as, and keeps the answer for one minute. A token revoked at the home, or a person
+  disabled there, is therefore refused at the console within a minute. While the home does not answer, a token the console has no answer for is
+  refused, and no token can be issued: the request answers 502 with the reason.
+- The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
+  when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
+  owner. ..." Such an administrator signs in through the home to use an MCP client.
+- A token the home made for anything else, such as a personal access token a person made at the home for Excel, does not sign in at `/mcp`: it is
+  not a token of a client, so the console cannot tell which connection's rules hold for it. The answer is 401, saying which token is needed.
+- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call at the console at once, and revokes it at the home. Removing the client
+  (`DELETE /api/agents/clients/<id>`) revokes every token issued for it, at the console and at the home. When the home cannot be reached, the
+  console still refuses the token and answers 502, saying that an administrator of the home can revoke it there. Removing an external connection removes every client registered through it in the same way, and their tokens: Tess's
   agent, connected through `outside-agents`, is refused its next call once an administrator removes `outside-agents`, and her client is no longer
   listed. A step the client asked for that waits in the inbox does not run once its client or connection is gone. The record keeps an entry when a
   client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`), saying when the removal came with its connection.
-- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them, but
-  cannot issue a token for another person's client.
-- A token made on the Agents page before clients existed belongs to no client and signs in nowhere: it is refused at `/mcp` and as a bearer
-  token. Nothing converts it: make a new token. Example: Bob's token from before gets 401 at `GET /api/agents/whoami`; a new token works.
-- A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and its
-  tokens stay as they were, but every call with one of them is refused as an unknown token's is: the same 401 with the same message, at `/mcp`
-  and `/api/agents/whoami`. Nothing removes such a client; its owner removes it and registers it again through a
-  connection. Example: Bob registered `cursor` before connections existed; after the upgrade Cursor's calls get 401, `cursor` is still in Bob's
-  list with no connection, and Bob removes it, registers `cursor` through `outside-agents` and gives Cursor the new token.
+- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true`, can remove any of them and
+  revoke any of their tokens, but cannot issue a token for another person's client, because it would sign in as that person.
+- An administrator may register a client for a service account of the home, by its name: `POST /api/agents/clients` with
+  `{"name": "nightly", "connection": "outside-agents", "serviceAccount": "nightly-reports"}`. The service account owns the client, the
+  administrator issues its tokens, and they sign in as the account, with the roles the home gives it. The account needs a role in the console's
+  app at the home to sign in. Example: a scheduled job on a build machine uses the client `nightly` of the account `nightly-reports`, whose
+  roles the home sets, and keeps working when the administrator who set it up leaves.
+- The console's earlier tokens, which start with `ddka_`, are no longer accepted. A call with one gets 401 with a message that says to issue the
+  client a new token on the Agents page. Example: Bob's Cursor sends his old `ddka_` token and gets 401; Bob issues `cursor` a new token and
+  puts it in Cursor's configuration.
+- A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and every call
+  with one of its tokens is refused as an unknown token's is: the same 401 with the same message, at `/mcp` and `/api/agents/whoami`. Nothing removes such a client; its owner removes it and registers it again through a
+  connection. Example: Bob registered `cursor` before connections existed; Cursor's calls get 401, `cursor` is still in Bob's list with no
+  connection, and Bob removes it, registers `cursor` through `outside-agents` and gives Cursor the new token.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`) and `/api/agents/whoami`, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
   An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent
@@ -190,7 +207,8 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
 The tab **MCP clients** of the Agents page is where you connect an outside agent. It lists your clients with their connection, the rules that hold
-for them and their tokens. You register a client there by picking its connection, issue it a token, revoke a token and remove the client. An
+for them and their tokens, with when each token last signed in to the console. You register a client there by picking its connection, issue it
+a token, revoke a token and remove the client. An administrator can fill in a service account there to register the client for that account. An
 administrator also sets there the rule for every outside agent through the client's connection (`match: { agent: outside, model-provider:
 <connection> }`). A change that makes the install less strict is saved only after a confirmation, as on the policy tab.
 
@@ -199,7 +217,7 @@ token Tess has just issued for her client `claude-desktop` on `https://console.e
 
 ```
 https://console.example.com/mcp
-Authorization: Bearer ddka_3f9c...
+Authorization: Bearer ddk_3f9c...
 ```
 
 Before a token is issued, the second line shows a placeholder. The token appears in the lines only right after it is issued; after the page is
@@ -219,7 +237,7 @@ document. The console opens no stream and keeps no session. An agent connects wi
 token. Example, for Claude Code:
 
 ```
-claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddka_3f9c..."
+claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
 ```
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
@@ -620,6 +638,7 @@ was paired under, so a Gateway named `Edge gateway` that serves a home offers `g
 | `group_mapping_list_on_identity_home`, `group_mapping_set_on_identity_home`, `group_mapping_remove_on_identity_home` | lists, sets or removes the roles an Entra or Windows group gives its members |
 | `attribute_mapping_list_on_identity_home`, `attribute_mapping_add_on_identity_home`, `attribute_mapping_remove_on_identity_home` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
 | `access_token_list_on_identity_home`, `access_token_revoke_on_identity_home` | lists anyone's access tokens, never a secret, or revokes one |
+| `access_token_create_on_identity_home` | makes an access token of a person or a service account, by its id; the token is in the answer once |
 | `service_account_list_on_identity_home`, `service_account_create_on_identity_home`, `service_account_remove_on_identity_home` | lists, makes or removes service accounts |
 | `service_account_token_create_on_identity_home` | makes a token of a service account; the token is in the answer once |
 

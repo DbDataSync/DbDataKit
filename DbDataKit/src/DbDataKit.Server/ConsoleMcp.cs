@@ -7,6 +7,7 @@ using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.Web;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -34,7 +35,7 @@ public sealed record ApprovalStatus(string Id, string Status, string Tool, strin
 /// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
-public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, McpClientConnections external, ILogger<ConsoleMcp> logger, TimeProvider? time = null)
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, McpClientConnections external, ILogger<ConsoleMcp> logger, TimeProvider? time = null, IHostRoles? roles = null)
 {
     /// <summary>Where the endpoint answers.</summary>
     public const string Path = "/mcp";
@@ -58,6 +59,15 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(StatusOf(caller, input.Id)))
     { Needs = [Need.OnServer(OperationRoles.Viewer)], TargetInput = ["id"] };
 
+    /// <summary>What a call without a token of an MCP client reads.</summary>
+    public const string NoClientToken = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddk_...). It is a token of the identity home that the console issued for the client (the Agents page, MCP clients); a token made at the home for anything else does not sign in here, and an expired or revoked one does not either.";
+
+    /// <summary>The start of the tokens the console made for MCP clients before the identity home made them.</summary>
+    public const string RetiredClientTokenPrefix = "ddka_";
+
+    /// <summary>What a call with one of those tokens reads.</summary>
+    public const string RetiredClientToken = "Tokens that start with 'ddka_' are no longer accepted: the tokens of MCP clients are now tokens of the identity home, starting with 'ddk_'. Issue the client a new token on the Agents page (MCP clients) and use it in place of the old one.";
+
     /// <summary>Answers one POST to the endpoint.</summary>
     public async Task<IResult> PostAsync(HttpContext context)
     {
@@ -67,7 +77,10 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             if (context.User.Identity?.IsAuthenticated == true)
                 return Results.Json(new { error = "The console's MCP endpoint is for an MCP client: sign in with a token of one of your MCP clients, as a bearer token." }, statusCode: StatusCodes.Status403Forbidden);
             context.Response.Headers.WWWAuthenticate = "Bearer realm=\"dbdatakit-mcp\"";
-            return Results.Json(new { error = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddka_...)." }, statusCode: StatusCodes.Status401Unauthorized);
+            var sent = context.Request.Headers.Authorization.ToString();
+            if (sent.StartsWith("Bearer " + RetiredClientTokenPrefix, StringComparison.Ordinal))
+                return Results.Json(new { error = RetiredClientToken }, statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Json(new { error = NoClientToken }, statusCode: StatusCodes.Status401Unauthorized);
         }
         if (OperationActions.CallerOf(context.RequestServices.GetRequiredService<CurrentUser>()) is not { } person)
             return Results.Json(new { error = "The token signs in as nobody." }, statusCode: StatusCodes.Status401Unauthorized);
@@ -122,7 +135,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             return Outcome(AgentEventKinds.ToolRefused, false, $"The MCP client '{row.Agent}' that asked for it was removed. Nothing ran.");
         if (external.StateOf(client.Connection) != ExternalConnectionState.Usable)
             return Outcome(AgentEventKinds.ToolRefused, false, $"The external model connection '{client.Connection}' of the MCP client '{row.Agent}' is gone or does not read. Nothing ran.");
-        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent, ModelConnection = client.Connection });
+        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, roles?.RolesOf(user.Id) ?? ServerRole.None, OperationConnection.McpClient) with { Via = row.Agent, ModelConnection = client.Connection });
         JsonNode? input;
         try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
         catch (System.Text.Json.JsonException ex)

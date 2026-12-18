@@ -33,7 +33,7 @@ public sealed class ExternalSignIns(IUserAccounts users, HomeDirectory directory
             user = key is not null ? users.FindByEmail(key) : null;
             if (user is not null && users.CredentialsOf(user.Id).Any(c => c.Method == method))
                 throw new AccountConflictException($"The address '{identity.Email!.Trim()}' belongs to an account ('{user.DisplayName}') that already signs in through {identity.Source} as someone else. An administrator has to remove one of the two.", user.Id);
-            user ??= users.CreateUser(name, identity.Email, UserRole.Viewer, emailVerified: key is not null);
+            user ??= users.CreateUser(name, identity.Email, emailVerified: key is not null);
             users.AddCredential(user.Id, method, subject, label: name);
         }
         else if (key is not null && user.EmailKey != key)

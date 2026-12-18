@@ -6,6 +6,7 @@ using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
 using DbDataWorkspace.Tests;
+using DbDataKit.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -41,13 +42,13 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
         var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default);
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -164,7 +165,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         // Ana's own call of the same operation, relayed by the console with no agent behind it
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
         var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
-        var (status, body) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, ana.Role, "file", "write",
+        var (status, body) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, "file", "write",
             new JsonObject { ["project"] = "regions", ["workspace"] = draft, ["path"] = "models/by-ana.md", ["content"] = "# Ana's\n" }, default);
         Assert.True(status == 200, body?.ToJsonString());
 

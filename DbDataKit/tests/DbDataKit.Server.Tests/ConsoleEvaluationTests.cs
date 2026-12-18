@@ -59,8 +59,8 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada", UserRole.Admin);
-        viewer = SignIn("Vic", UserRole.Viewer);
+        admin = SignIn("Ada", ConsoleRole.Admin);
+        viewer = SignIn("Vic", ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -71,8 +71,8 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SignIn(string name, ConsoleRole role) =>
+        TestPeople.Session(app.Services, name, role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)
     {
@@ -145,10 +145,10 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(folder, "tests", "evaluation"));
         File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: people-helper\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user list\n  - command: user update\n");
         File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "who.yml"),
-            "evaluation: 2\ntask: Who can sign in?\nfixtures:\n  user_list:\n    users:\n      - { id: u1, name: Ana, role: admin, enabled: true, credentials: 1 }\n      - { id: u2, name: Bo, role: viewer, enabled: true, credentials: 1 }\nexpect:\n  - tools-called: user_list\n  - answer-contains: Ana and Bo\n");
-        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "promote.yml"), "evaluation: 2\ntask: Make Bo an administrator.\nexpect:\n  - tools-called: user_update\n");
+            "evaluation: 2\ntask: Who can sign in?\nfixtures:\n  user_list:\n    users:\n      - { id: u1, name: Ana, enabled: true, credentials: 1 }\n      - { id: u2, name: Bo, enabled: true, credentials: 1 }\nexpect:\n  - tools-called: user_list\n  - answer-contains: Ana and Bo\n");
+        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "promote.yml"), "evaluation: 2\ntask: Stop Bo signing in.\nexpect:\n  - tools-called: user_update\n");
         // promote.yml first (the order of the files): it calls a tool the case gives no fixture for; then who.yml reads the two people from its fixture
-        models.Agent = new ScriptedChatClient(ScriptStep.Call("user_update", new { id = "u2", role = "admin" }), ScriptStep.Say("Bo is an administrator."),
+        models.Agent = new ScriptedChatClient(ScriptStep.Call("user_update", new { id = "u2", enabled = false }), ScriptStep.Say("Bo no longer signs in."),
             ScriptStep.Call("user_list", new { }), ScriptStep.Say("Ana and Bo can sign in."));
         var people = app.Services.GetRequiredService<IUserAccounts>().List().Count;
 

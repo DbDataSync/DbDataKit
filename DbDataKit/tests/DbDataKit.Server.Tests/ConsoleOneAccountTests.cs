@@ -14,8 +14,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// Who a person is at a managed server (the token's subject, what its audit records): a person who signs in through the identity home is the home's user id and holds the home's roles, and no account
-/// of the console; a break-glass administrator is the console's own account, apart from the home's people even with the same address. A local passkey user and a Windows account with the same address
-/// are one account. The Windows sign-in is a fake: the identity the Windows handler would produce, given to the code that maps it to a user (there is no domain on the machine these run on).
+/// of the console; a break-glass administrator is the console's own account, apart from the home's people even with the same address, and holds what the server's ceiling allows of an administrator.
 /// </summary>
 public sealed class ConsoleOneAccountTests : IAsyncLifetime
 {
@@ -125,24 +124,22 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
 
     private UserRecord HomePerson(string name, string email, bool verified)
     {
-        var person = homeUsers.CreateUser(name, email, UserRole.Viewer, emailVerified: verified);
+        var person = homeUsers.CreateUser(name, email, emailVerified: verified);
         directory.AssignApp(AssignmentSubject.User(person.Id), "console-a", ServerRole.Admin);
         directory.Assign(AssignmentSubject.User(person.Id), ServerId, ServerRole.Admin | ServerRole.Operator);
         return person;
     }
 
-    private static WindowsIdentityResult Windows(string sid, string sam, string? upn, UserRole? role = UserRole.Admin) => new(sid, sam, role, upn);
-
     [Fact]
     public async Task A_person_of_the_home_is_the_homes_user_id_at_the_server_and_a_break_glass_administrator_stays_apart()
     {
-        // the break-glass administrator Ada made a passkey at the console; the domain says her user principal name is ADA@EXAMPLE.COM: the same account, in any case
-        var local = users.CreateUser("Ada Lovelace", "Ada@Example.com", UserRole.Admin, emailVerified: true);
+        // the break-glass administrator Ada made a passkey at the console: at the server she is that account, and an administrator within what the console was given there
+        var local = users.CreateUser("Ada Lovelace", "Ada@Example.com", emailVerified: true);
         users.AddCredential(local.Id, CredentialMethods.Passkey, "ada-passkey", "public-key", label: "Passkey");
         var passkeySession = sessions.Create(users.FindByCredential(CredentialMethods.Passkey, "ada-passkey")!.Id);
-        var viaWindows = WindowsSignIn.Upsert(users, Windows("S-1-5-21-100-1", "CORP\\ada", "ADA@EXAMPLE.COM"), UserRole.Admin);
-        Assert.Equal(local.Id, viaWindows.Id);
-        Assert.Equal(local.Id, (await AuditOf(passkeySession.Id)).Subject);
+        var byPasskey = await AuditOf(passkeySession.Id);
+        Assert.Equal(local.Id, byPasskey.Subject);
+        Assert.Equal(["admin", "approver", "author", "operator", "viewer"], byPasskey.Roles.Order());
 
         // the identity home knows her as another user with the same address, which it verified: signing in through it is that user, never the console's account
         var person = HomePerson("Ada Lovelace", "ada@EXAMPLE.com", verified: true);
@@ -156,20 +153,6 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         Assert.Equal(local.Id, Assert.Single(users.List()).Id);
         Assert.Equal(local.Id, (await AuditOf(passkeySession.Id)).Subject);
         Assert.Equal(person.Id, (await AuditOf((await SignInThroughHome(person.Id)).Session!)).Subject);
-        Assert.Single(users.List());
-    }
-
-    [Fact]
-    public void A_windows_account_with_no_upn_is_refused_with_a_message_and_a_sam_name_is_never_a_key()
-    {
-        var refused = Assert.Throws<AccountConflictException>(() => WindowsSignIn.Upsert(users, Windows("S-1-5-21-100-3", "CORP\\ada", upn: null), UserRole.Admin));
-        Assert.Contains("no user principal name", refused.Message);
-        Assert.Throws<AccountConflictException>(() => WindowsSignIn.Upsert(users, Windows("S-1-5-21-100-3", "CORP\\ada", upn: "CORP\\ada"), UserRole.Admin));
-        Assert.Empty(users.List());
-
-        // the same person by UPN is an account, and the SAM name alone afterwards (the claim missing once) is still that account, by its SID
-        var ada = WindowsSignIn.Upsert(users, Windows("S-1-5-21-100-4", "CORP\\ada", "ada@corp.example"), UserRole.Admin);
-        Assert.Equal(ada.Id, WindowsSignIn.Upsert(users, Windows("S-1-5-21-100-4", "CORP\\ada", upn: null), UserRole.Admin).Id);
         Assert.Single(users.List());
     }
 }

@@ -171,7 +171,7 @@ class FakeInstance(unittest.TestCase):
             encoding="utf-8")
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")
-        (dev / "console-token").write_text("ddka_console\n", encoding="utf-8")
+        (dev / "console-token").write_text("ddk_console\n", encoding="utf-8")
         (dev / "token").write_text("ddk_gateway", encoding="utf-8")
         listing = {"goldens": {}, "tools": [
             {"route": "console", "remote": "user_list", "tool": {"name": "user_list", "description": "d", "inputSchema": {"type": "object"}}},
@@ -195,7 +195,7 @@ class Forwarding(FakeInstance):
         self.assertEqual('console ran user_list with {"limit": 5}', self.text(answers[1]))
         seen = self.console.seen[-1]
         self.assertEqual("/mcp", seen["path"])
-        self.assertEqual("Bearer ddka_console", seen["authorization"])
+        self.assertEqual("Bearer ddk_console", seen["authorization"])
         self.assertEqual("tools/call", seen["body"]["method"])
         self.assertEqual([], self.gateway.seen)
 
@@ -207,7 +207,7 @@ class Forwarding(FakeInstance):
     def test_a_gateway_operation_goes_through_the_console_and_never_to_the_gateway(self):
         answers = converse(self.root, *initialize(), call(1, "semantic_model_list_on_gateway", {"x": 1}))
         self.assertEqual('console ran semantic_model_list_on_dev_box with {"x": 1}', self.text(answers[1]))
-        self.assertEqual("Bearer ddka_console", self.console.seen[-1]["authorization"])
+        self.assertEqual("Bearer ddk_console", self.console.seen[-1]["authorization"])
         self.assertEqual([], self.gateway.seen)
 
     def test_a_tool_of_the_gateways_mcp_module_in_an_old_list_is_refused_and_nothing_reaches_the_gateway(self):
@@ -299,7 +299,7 @@ class FakeInbox(http.server.BaseHTTPRequestHandler):
 
     def mcp(self, body: dict) -> None:
         self.server.seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
-        if self.headers.get("Authorization") != "Bearer ddka_console":
+        if self.headers.get("Authorization") != "Bearer ddk_console":
             self.answer(401, {"error": "The token is not valid."})
             return
         name, arguments = body["params"]["name"], body["params"]["arguments"]
@@ -443,6 +443,20 @@ class TheCheck(unittest.TestCase):
         result = self.check()
         self.assertEqual(1, result.returncode)
         self.assertIn("'project_rename' is not a line of DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt", result.stderr)
+
+    def test_a_gateway_tool_may_be_an_operation_of_the_identity_home_and_one_of_neither_names_both(self):
+        def offer(operation):
+            listing = json.loads((self.root / "scripts" / "dev-mcp-tools.json").read_text(encoding="utf-8"))
+            listing["tools"].append({"route": "console", "service": "gateway", "operation": operation,
+                                     "tool": {"name": f"{operation}_on_gateway", "description": "d", "inputSchema": {"type": "object"}}})
+            (self.root / "scripts" / "dev-mcp-tools.json").write_text(json.dumps(listing), encoding="utf-8")
+        offer("access_token_create")
+        self.assertEqual(0, self.check().returncode, self.check().stderr)
+        offer("token_mint")
+        result = self.check()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("'token_mint' is not a line of DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt or "
+                      "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt", result.stderr)
 
 
 if __name__ == "__main__":

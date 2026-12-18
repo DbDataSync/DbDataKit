@@ -132,12 +132,19 @@ public sealed class IdentityHomeHostingTests : IDisposable
 
         // an invitation needs to say who it is for
         Assert.Equal(CliExit.Usage, (await Run("invite")).Exit);
-        var invite = await Run("invite", "--email", "ada@example.invalid", "--role", "admin");
+        // the old option is not one, and roles go with where they are held
+        Assert.Equal(CliExit.Usage, (await Run("invite", "--email", "ada@example.invalid", "--role", "admin")).Exit);
+        Assert.Equal(CliExit.Usage, (await Run("invite", "--email", "ada@example.invalid", "--roles", "admin")).Exit);
+        var invite = await Run("invite", "--email", "ada@example.invalid", "--app", "console", "--roles", "admin");
         Assert.Equal(CliExit.Ok, invite.Exit);
         Assert.StartsWith("https://identity.example.invalid/invite#", (string)invite.Data["url"]!);
-        Assert.Equal("Admin", invite.Data["role"]);
+        Assert.Equal("app:console", invite.Data["target"]);
+        Assert.Equal(["admin"], (IEnumerable<string>)invite.Data["roles"]!);
+        var plain = await Run("invite", "--email", "bob@example.invalid");
+        Assert.Equal(CliExit.Ok, plain.Exit);
+        Assert.False(plain.Data.ContainsKey("roles"));                     // a person who holds nothing until it is assigned
 
-        var ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "grace@example.invalid", UserRole.Viewer, emailVerified: true);
+        var ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "grace@example.invalid", emailVerified: true);
         var list = await Run("user-list");
         Assert.Equal(CliExit.Ok, list.Exit);
         Assert.Contains(ada.Id, list.Out);

@@ -86,9 +86,9 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada Admin", UserRole.Admin, "ada@example.com", out _);
-        viewer = SignIn("Vic Viewer", UserRole.Viewer, "vic@example.com", out viewerId);
-        otherViewer = SignIn("Olga Viewer", UserRole.Viewer, "olga@example.com", out otherViewerId);
+        admin = SignIn("Ada Admin", ConsoleRole.Admin, "ada@example.com", out _);
+        viewer = SignIn("Vic Viewer", ConsoleRole.Viewer, "vic@example.com", out viewerId);
+        otherViewer = SignIn("Olga Viewer", ConsoleRole.Viewer, "olga@example.com", out otherViewerId);
     }
 
     public async ValueTask DisposeAsync()
@@ -103,11 +103,11 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role, string email, out string id)
+    private string SignIn(string name, ConsoleRole role, string email, out string id)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, Guid.NewGuid().ToString("N")[..6] + email, role);
+        var user = TestPeople.Create(app.Services, name, role, Guid.NewGuid().ToString("N")[..6] + email);
         id = user.Id;
-        return app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        return TestPeople.Session(app.Services, user);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)

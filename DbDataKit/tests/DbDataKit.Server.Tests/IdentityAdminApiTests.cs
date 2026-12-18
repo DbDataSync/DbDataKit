@@ -72,11 +72,11 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     public async Task Each_kind_is_listed_created_and_removed_by_an_administrator()
     {
         // people: invited (the link answered once), listed, disabled (kept, so the audit still names them), enabled again
-        var invite = await Call(HttpMethod.Post, "people", new { email = "ada@example.invalid", role = "viewer" });
+        var invite = await Call(HttpMethod.Post, "people", new { email = "ada@example.invalid", role = "viewer", app = "console" });
         Assert.Equal(HttpStatusCode.OK, invite.Status);
         Assert.Contains("/invite#", (string)invite.Body!["url"]!);
         var state = TestConsole.IdentityStateOf(directory);
-        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
+        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
         Assert.Contains(await List("people", "people"), p => (string)p!["id"]! == ada.Id);
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"people/{ada.Id}")).Status);
         Assert.False(new IdentityUserStore(state).Get(ada.Id)!.Enabled);
@@ -189,7 +189,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     [Fact]
     public async Task Adding_a_person_to_a_group_names_the_person_as_its_target_and_the_group_in_its_details()
     {
-        var bo = new IdentityUserStore(TestConsole.IdentityStateOf(directory)).CreateUser("Bo", "bo@example.invalid", UserRole.Viewer, emailVerified: true);
+        var bo = new IdentityUserStore(TestConsole.IdentityStateOf(directory)).CreateUser("Bo", "bo@example.invalid", emailVerified: true);
         var analysts = (string)(await Call(HttpMethod.Post, "groups", new { name = "Analysts" })).Body!["id"]!;
 
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Post, $"groups/{analysts}/members", new { user = bo.Id })).Status);

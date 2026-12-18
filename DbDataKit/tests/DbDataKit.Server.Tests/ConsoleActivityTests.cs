@@ -32,9 +32,9 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
         return (app, http);
     }
 
-    private static async Task<(HttpStatusCode Status, JsonNode Body)> Get(WebApplication app, HttpClient http, string path, UserRole role)
+    private static async Task<(HttpStatusCode Status, JsonNode Body)> Get(WebApplication app, HttpClient http, string path, ConsoleRole role)
     {
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana-" + Guid.NewGuid().ToString("N")[..6], null, role).Id).Id;
+        var session = TestPeople.Session(app.Services, "Ana-" + Guid.NewGuid().ToString("N")[..6], role);
         var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         var response = await http.SendAsync(request);
@@ -63,25 +63,25 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
             new NotificationFeedStore(db, "dbdatasync").Raise("failure", "sync failed");
             new NotificationFeedStore(db, "dbdatabuild").Raise("failure", "build failed");
 
-            var runs = (await Get(app, http, "/api/activity/runs", UserRole.Viewer)).Body;
+            var runs = (await Get(app, http, "/api/activity/runs", ConsoleRole.Viewer)).Body;
             Assert.Equal(["dbdatabuild", "dbdatasync", "runner.engine"], runs["runs"]!.AsArray().Select(r => (string)r!["service"]!).Order().ToArray());
             var failed = runs["runs"]!.AsArray().Single(r => (string)r!["service"]! == "runner.engine")!;
             Assert.Equal(("failed", "orders#1a2b3c4d", "Permanent"), (((string)failed["outcome"]!).ToLowerInvariant(), (string)failed["failedItem"]!, (string)failed["failureKind"]!));
             Assert.Contains("(PositionExpired)", (string)failed["failureMessage"]!);
             Assert.Null(runs["runs"]!.AsArray().Single(r => (string)r!["service"]! == "dbdatasync")!["failureKind"]);
 
-            var onlySync = (await Get(app, http, "/api/activity/runs?service=dbdatasync", UserRole.Viewer)).Body;
+            var onlySync = (await Get(app, http, "/api/activity/runs?service=dbdatasync", ConsoleRole.Viewer)).Body;
             Assert.Equal("crm-to-dwh", (string)onlySync["runs"]![0]!["job"]!);
             Assert.Single(onlySync["runs"]!.AsArray());
 
-            var audit = (await Get(app, http, "/api/activity/audit", UserRole.Admin)).Body;
+            var audit = (await Get(app, http, "/api/activity/audit", ConsoleRole.Admin)).Body;
             Assert.Equal(["dbdatabuild", "dbdatasync"], audit["entries"]!.AsArray().Select(e => (string)e!["service"]!).Order().ToArray());
-            Assert.Equal(HttpStatusCode.Forbidden, (await Get(app, http, "/api/activity/audit", UserRole.Viewer)).Status);
+            Assert.Equal(HttpStatusCode.Forbidden, (await Get(app, http, "/api/activity/audit", ConsoleRole.Viewer)).Status);
 
-            var notifications = (await Get(app, http, "/api/activity/notifications", UserRole.Viewer)).Body;
+            var notifications = (await Get(app, http, "/api/activity/notifications", ConsoleRole.Viewer)).Body;
             Assert.Equal(2, notifications["notifications"]!.AsArray().Count);
 
-            Assert.Equal(HttpStatusCode.BadRequest, (await Get(app, http, "/api/activity/runs?limit=0", UserRole.Viewer)).Status);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Get(app, http, "/api/activity/runs?limit=0", ConsoleRole.Viewer)).Status);
         }
     }
 }

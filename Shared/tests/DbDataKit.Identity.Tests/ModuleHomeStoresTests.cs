@@ -89,7 +89,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var tokens = new AccessTokens(database, users);
-        var ada = users.CreateUser("Ada", null, UserRole.Admin);
+        var ada = users.CreateUser("Ada", null);
 
         var made = tokens.Create(ada.Id, "ci", createdBy: ada.Id, lifetime: TimeSpan.FromDays(30));
 
@@ -139,8 +139,8 @@ public sealed class ModuleHomeStoresTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var directory = new HomeDirectory(database);
-        var ada = users.CreateUser("Ada", null, UserRole.Viewer);
-        var bob = users.CreateUser("Bob", null, UserRole.Viewer);
+        var ada = users.CreateUser("Ada", null);
+        var bob = users.CreateUser("Bob", null);
         directory.MapExternalGroup(ExternalSources.Entra, "  Data-Team ", "build-1", ServerRole.Author);
 
         directory.SetExternalGroups(ada.Id, ExternalSources.Entra, ["data-team", "DATA-TEAM", "other"]);
@@ -162,7 +162,7 @@ public sealed class ModuleHomeStoresTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var directory = new HomeDirectory(database);
-        var ada = users.CreateUser("Ada", null, UserRole.Viewer);
+        var ada = users.CreateUser("Ada", null);
         var group = directory.CreateGroup("operators");
         directory.AddMember(group.Id, ada.Id);
         directory.Assign(AssignmentSubject.Group(group.Id), "build-1", ServerRole.Operator);

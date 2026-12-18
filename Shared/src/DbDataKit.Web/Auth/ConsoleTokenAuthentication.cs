@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Authentication;
 
@@ -11,15 +10,14 @@ namespace DbDataKit.Web.Auth;
 public static class ConsoleTokenAuthentication
 {
     /// <summary>
-    /// The product's two roles from the roles the token holds here (the lower of the person's and the console's ceiling): an administrator where it holds admin, a viewer where it holds anything that reads. A token that
-    /// holds none is not a way in. The reason a token is refused is not given to the caller.
+    /// The roles the token holds here (the lower of the person's and the console's ceiling), with what each implies, as role claims. A token that holds no role that reads is not a way in. The
+    /// reason a token is refused is not given to the caller.
     /// </summary>
     public static AuthenticateResult Authenticate(TokenResult result, AuthProduct product, string scheme)
     {
         if (!result.Ok) return AuthenticateResult.Fail("The token is not valid.");
         var held = ManagementAuthorization.Effective(result.Token!);
-        var role = ServerRoles.Allows(held, ServerRole.Admin) ? UserRole.Admin : ServerRoles.Allows(held, ServerRole.Viewer) ? UserRole.Viewer : (UserRole?)null;
-        if (role is null) return AuthenticateResult.Fail("The token holds no role here.");
+        if (!ServerRoles.Allows(held, ServerRole.Viewer)) return AuthenticateResult.Fail("The token holds no role here.");
 
         var token = result.Token!;
         var claims = new List<Claim>
@@ -27,8 +25,8 @@ public static class ConsoleTokenAuthentication
             new(ClaimTypes.NameIdentifier, token.SubjectId),
             new(product.UserIdClaim, token.SubjectId),
             new(ClaimTypes.Name, string.IsNullOrWhiteSpace(token.SubjectName) ? token.SubjectId : token.SubjectName),
-            new(ClaimTypes.Role, role.Value.ToString()),
         };
+        claims.AddRange(RoleClaims.For(held));
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, scheme)), scheme));
     }
 }

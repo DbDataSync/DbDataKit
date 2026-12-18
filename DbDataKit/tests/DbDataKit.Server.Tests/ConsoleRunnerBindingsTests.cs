@@ -38,6 +38,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         _runner = await PairedRunner.StartAsync(RunnerId);
         await StartAsync();
         await _runner.PairAsync(_app);
+        _viewer = Session(ConsoleRole.Viewer);   // a person of the home, a viewer of the servers joined when they are made
     }
 
     private async Task StartAsync()
@@ -46,12 +47,12 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         _app = TestConsole.Build(settings, ConsoleHost.Certificate(_directory), _ => { }, webRoot: _directory);
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
-        _admin = Session(UserRole.Admin);
-        _viewer = Session(UserRole.Viewer);
+        _admin = Session(ConsoleRole.Admin);
+        _viewer = Session(ConsoleRole.Viewer);
     }
 
-    private string Session(UserRole role) =>
-        _app.Services.GetRequiredService<ISessionStore>().Create(_app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private string Session(ConsoleRole role) =>
+        TestPeople.Session(_app.Services, role + " person", role);
 
     public async ValueTask DisposeAsync()
     {

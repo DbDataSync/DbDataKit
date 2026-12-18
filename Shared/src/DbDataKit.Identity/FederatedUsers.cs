@@ -128,8 +128,7 @@ public enum RefreshOutcome
 
 /// <summary>
 /// People who sign in to a console through the identity home. They have no account here, no password and no passkey: each is kept under the home's user id (so every audit entry and token
-/// names the same user in every console and server), with what they are here (from their roles in the console's app, <c>app:&lt;appId&gt;</c>: admin or anything else) and the roles they
-/// hold on servers. Their sessions are kept here too, apart from the sessions of the console's own accounts, and end when the home says so.
+/// names the same user in every console and server), with the roles the home gave them: in the console's app (<c>app:&lt;appId&gt;</c>, what they may do at the console) and on each server. Their sessions are kept here too, apart from the sessions of the console's own accounts, and end when the home says so.
 /// Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
 /// </summary>
 public sealed class FederatedUsers(StateDatabase database, FederationPolicy policy, SessionSettings? sessions = null, TimeProvider? clock = null)
@@ -204,7 +203,6 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
             Forget(identity.UserId);
             return null;
         }
-        var role = names.Contains("admin", StringComparer.OrdinalIgnoreCase) ? UserRole.Admin : UserRole.Viewer;
         var now = _clock.GetUtcNow();
         var name = string.IsNullOrWhiteSpace(identity.Name) ? identity.UserId : identity.Name;
         database.Retry(() =>
@@ -221,28 +219,49 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
             Person(insert, identity, name, now);
             insert.ExecuteNonQuery();
         });
-        return Get(identity.UserId) is { } held ? held with { Role = role } : null;
+        return Get(identity.UserId);
     }
 
     private void Person(System.Data.Common.DbCommand cmd, HomeIdentity identity, string name, DateTimeOffset now) =>
         cmd.Bind(database, "id", identity.UserId).Bind(database, "name", name).Bind(database, "email", identity.Email, System.Data.DbType.String)
             .Bind(database, "verified", identity.EmailVerified && identity.Email is not null).Bind(database, "roles", JsonSerializer.Serialize(identity.Roles)).Bind(database, "at", now);
 
-    /// <summary>A person who signed in through the home, as a user of this console (what they are here from the last roles the home gave in <paramref name="appId"/>), or null for an id the home never signed in here.</summary>
-    public UserRecord? Get(string id, string appId = HomeRecord.DefaultApp)
+    /// <summary>A person who signed in through the home, as a user of this console, or null for an id the home never signed in here.</summary>
+    public UserRecord? Get(string id)
     {
         var row = database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "SELECT display_name, email, email_verified, roles, updated_at FROM {table:federated_person} WHERE id = $id;");
+            using var cmd = database.Command(Module, connection, "SELECT display_name, email, email_verified, updated_at FROM {table:federated_person} WHERE id = $id;");
             cmd.Bind(database, "id", id);
             using var reader = cmd.ExecuteReader();
-            return reader.Read() ? ((string, string?, bool, string, DateTimeOffset)?)(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.Bool(2), reader.GetString(3), reader.Time(4)) : null;
+            return reader.Read() ? ((string, string?, bool, DateTimeOffset)?)(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.Bool(2), reader.Time(3)) : null;
         });
-        if (row is not var (name, email, verified, json, at)) return null;
+        if (row is not var (name, email, verified, at)) return null;
+        return new UserRecord(id, name, email, Enabled: true, at, verified ? AccountKey.Normalize(email) : null);
+    }
+
+    /// <summary>
+    /// What the home last said the person holds in the console's app <paramref name="appId"/> (<c>app:&lt;appId&gt;</c>), with what each role implies: what they may do at the console. None for an id the
+    /// home never signed in here, or one it gave no role there; a role name that is not a server role gives nothing.
+    /// </summary>
+    public ServerRole RolesIn(string id, string appId = HomeRecord.DefaultApp)
+    {
+        var json = database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var cmd = database.Command(Module, connection, "SELECT roles FROM {table:federated_person} WHERE id = $id;");
+            cmd.Bind(database, "id", id);
+            using var reader = cmd.ExecuteReader();
+            return reader.Read() ? reader.GetString(0) : null;
+        });
+        if (json is null) return ServerRole.None;
         var held = JsonSerializer.Deserialize<Dictionary<string, string[]>>(json) ?? [];
-        var role = held.TryGetValue("app:" + appId, out var names) && names.Contains("admin", StringComparer.OrdinalIgnoreCase) ? UserRole.Admin : UserRole.Viewer;
-        return new UserRecord(id, name, email, role, Enabled: true, at, verified ? AccountKey.Normalize(email) : null);
+        var roles = ServerRole.None;
+        if (held.TryGetValue("app:" + appId, out var names))
+            foreach (var name in names)
+                if (ServerRoles.TryParse([name], out var one)) roles |= one;
+        return ServerRoles.Close(roles);
     }
 
     /// <summary>What the home says the user holds on <paramref name="serverId"/> and on each of its Build projects; null when the user does not sign in through the home (their roles are the console's).</summary>
@@ -295,7 +314,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
     /// The person a session from the home belongs to, or null for an unknown or expired one, or one idle for longer than the install's idle timeout. As with a session of an account, a use is
     /// recorded at most once in a while.
     /// </summary>
-    public UserRecord? Resolve(string sessionId, string appId = HomeRecord.DefaultApp)
+    public UserRecord? Resolve(string sessionId)
     {
         var now = _clock.GetUtcNow();
         var found = database.Retry(() =>
@@ -317,7 +336,7 @@ public sealed class FederatedUsers(StateDatabase database, FederationPolicy poli
             if (now - seen > TimeSpan.FromTicks(Math.Min(idle.Ticks / 10, TimeSpan.FromMinutes(1).Ticks)))
                 Run("UPDATE {table:home_session} SET seen_at = $at WHERE id = $id;", ("at", now), ("id", sessionId));
         }
-        return Get(person, appId);
+        return Get(person);
     }
 
     /// <summary>Ends one session from the home.</summary>

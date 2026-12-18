@@ -15,7 +15,6 @@ public sealed record UserList(IReadOnlyList<UserSummary> Users);
 /// <summary>The input of <c>user update</c>: what is left out stays as it is.</summary>
 public sealed record UserUpdateInput(
     [property: Description("The account's id, as user list gives it.")] string Id,
-    [property: Description("Admin or Viewer.")] string? Role = null,
     [property: Description("Whether the person may sign in; false also ends their sessions.")] bool? Enabled = null,
     [property: Description("The account's address, vouched for by the administrator: the key the person's other ways of signing in are matched on.")] string? Email = null);
 
@@ -29,7 +28,6 @@ public sealed record UserCredentialRemoved(string Id, string CredentialId);
 
 /// <summary>The input of <c>invite create</c>.</summary>
 public sealed record InviteCreateInput(
-    [property: Description("The role the person gets: Admin or Viewer.")] string Role,
     [property: Description("An existing account's id, to give that person another way in.")] string? ForUserId = null,
     [property: Description("A new person's address: required for a new person, not allowed with for_user_id.")] string? Email = null);
 
@@ -40,19 +38,18 @@ public sealed record InviteListInput;
 public sealed record InviteList(IReadOnlyList<InviteSummary> Invites);
 
 /// <summary>
-/// The people who sign in to a server and the invitations that let them in, as operations: <c>user list</c>, <c>user update</c>, <c>user credential-remove</c>, <c>invite create</c> and <c>invite list</c>.
+/// A host's own accounts and the invitations that make them, as operations: <c>user list</c>, <c>user update</c>, <c>user credential-remove</c>, <c>invite create</c> and <c>invite list</c>.
 /// The Users screen (<see cref="UsersController"/>, <see cref="InvitesController"/>), an MCP client and the built-in agent all call these, through <see cref="OperationPipeline"/>, as the signed-in
-/// person. Every one needs the <c>admin</c> role; the pipeline checks it, and nothing here does.
+/// person. Every one needs the <c>admin</c> role; the pipeline checks it, and nothing here does. An account holds no role: the console's own accounts are its break-glass administrators, and what
+/// anyone else may do is assigned at the identity home.
 /// </summary>
-public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http, LocalAccounts? local = null)
+public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, IInviteStore invites, IHttpContextAccessor http)
 {
-    private readonly LocalAccounts _local = local ?? LocalAccounts.Any;
-
-    public Operation<UserListInput, UserList> List => new("user", "list", "Lists the people who can sign in here: role, whether enabled, address and the ways each signs in", EffectClass.OfflineOnly,
+    public Operation<UserListInput, UserList> List => new("user", "list", "Lists the accounts of this host: whether enabled, address and the ways each signs in", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new UserList([.. users.List().Select(Summarise)])))
     { Needs = [Need.OnServer(OperationRoles.Admin)] };
 
-    public Operation<UserUpdateInput, UserSummary> Update => new("user", "update", "Changes a person's role, whether they may sign in, or their address", EffectClass.RepoFilesOnly,
+    public Operation<UserUpdateInput, UserSummary> Update => new("user", "update", "Changes whether an account may sign in, or its address", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(UpdateUser(input)))
     { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["id"], AsksEveryTime = true };
 
@@ -65,7 +62,7 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
     { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["email", "for_user_id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward };
 
     public Operation<InviteListInput, InviteList> ListInvites => new("invite", "list", "Lists the invitations not yet used and not expired", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new InviteList([.. invites.ListOutstanding().Select(i => new InviteSummary(i.Id, i.Role.ToString(), i.UserId, i.CreatedAtUtc, i.ExpiresAtUtc))])))
+        (_, _, _) => Task.FromResult(new InviteList([.. invites.ListOutstanding().Select(i => new InviteSummary(i.Id, i.UserId, i.CreatedAtUtc, i.ExpiresAtUtc))])))
     { Needs = [Need.OnServer(OperationRoles.Admin)] };
 
     /// <summary>Every operation of users and invitations, in the order the golden list of tools has them.</summary>
@@ -81,23 +78,12 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
             catch (AccountConflictException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         }
 
-        if (input.Role is { } roleName)
-        {
-            if (!Enum.TryParse<UserRole>(roleName, ignoreCase: true, out var role))
-                throw new OperationFailedException($"'{roleName}' is not a role. Use Admin or Viewer.");
-            if (_local.AdministratorsOnly && role != UserRole.Admin) throw new OperationFailedException(_local.Refusal);
-            // demoting the last enabled administrator would lock everybody out of the tool that manages the lockout
-            if (role != UserRole.Admin && user.Role == UserRole.Admin && LastAdmin(user))
-                throw new OperationFailedException("This is the only enabled administrator. Promote somebody else before demoting them.");
-            users.SetRole(input.Id, role);
-        }
-
         if (input.Enabled is { } enabled)
         {
-            if (!enabled && LastAdmin(user))
+            if (!enabled && LastAccount(user))
                 throw new OperationFailedException(
-                    "This is the only enabled administrator. Disabling them would lock everybody out " +
-                    "of the tool that manages the lockout — promote somebody else first.");
+                    "This is the only enabled account here. Disabling it would leave nobody who signs in " +
+                    "when the identity home cannot be reached: invite another first.");
             users.SetEnabled(input.Id, enabled);
             if (!enabled) sessions.DeleteAllFor(input.Id);
         }
@@ -123,9 +109,6 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
 
     private CreatedInvite Invite(OperationCaller caller, InviteCreateInput input)
     {
-        if (!Enum.TryParse<UserRole>(input.Role, ignoreCase: true, out var role))
-            throw new OperationFailedException($"'{input.Role}' is not a role. Use Admin or Viewer.");
-        if (_local.AdministratorsOnly && role != UserRole.Admin) throw new OperationFailedException(_local.Refusal);
         if (input.ForUserId is not null && users.Get(input.ForUserId) is null)
             throw new OperationFailedException("No such user.") { Reason = OperationFailures.NotFound };
         if (input.ForUserId is null && string.IsNullOrWhiteSpace(input.Email))
@@ -136,18 +119,17 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
             throw new OperationFailedException("An invitation link names this server's address, and this call came with none; make it from the server's web address.");
 
         MintedInvite minted;
-        try { minted = invites.Create(role, input.ForUserId, caller.Person, email: string.IsNullOrWhiteSpace(input.Email) ? null : input.Email); }
+        try { minted = invites.Create(input.ForUserId, caller.Person, email: string.IsNullOrWhiteSpace(input.Email) ? null : input.Email); }
         catch (AccountConflictException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         // the code goes in the fragment, which browsers do not send to a server and access logs therefore never record: it is a bearer credential
-        return new CreatedInvite($"{request.Scheme}://{request.Host}{request.PathBase}/invite#{minted.Code}", minted.Invite.ExpiresAtUtc, role.ToString());
+        return new CreatedInvite($"{request.Scheme}://{request.Host}{request.PathBase}/invite#{minted.Code}", minted.Invite.ExpiresAtUtc);
     }
 
-    private bool LastAdmin(UserRecord user) =>
-        user.Role == UserRole.Admin
-        && users.List().Count(u => u.Role == UserRole.Admin && u.Enabled && u.Id != user.Id) == 0;
+    /// <summary>Whether no other account here is enabled: the console's accounts are the ones that sign in when the identity home cannot be reached, so the last one stays.</summary>
+    private bool LastAccount(UserRecord user) => user.Enabled && !users.List().Any(u => u.Enabled && u.Id != user.Id);
 
     private UserSummary Summarise(UserRecord user) => new(
-        user.Id, user.DisplayName, user.Email, user.Role.ToString(), user.Enabled,
+        user.Id, user.DisplayName, user.Email, user.Enabled,
         users.CredentialsOf(user.Id)
             .Select(c => new UserCredentialSummary(c.Id, c.Method, c.Label, c.CreatedAtUtc, c.LastUsedAtUtc))
             .ToList(),

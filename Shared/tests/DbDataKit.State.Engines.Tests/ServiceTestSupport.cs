@@ -180,9 +180,9 @@ internal static class ServiceData
     public static (Guid Payload, byte[] Bytes) Fill(StateDatabase database)
     {
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Admin);
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid");
         users.AddCredential(ada.Id, CredentialMethods.Passkey, "cred-1", secret: "public-key");
-        users.CreateUser("Grace Hopper", null, UserRole.Viewer);
+        users.CreateUser("Grace Hopper", null);
 
         var runs = new RunStore(database, "dbdatasync");
         var run = runs.Start("orders-sync");

@@ -1,22 +1,13 @@
+using Microsoft.Extensions.Configuration;
+
 namespace DbDataKit.Web.Auth;
 
-/// <summary>A recurring two-state config value — never a bare boolean in the file (phase 164): a mode
-/// name self-documents in <c>config get</c>/the Admin screen the way <c>true</c>/<c>false</c> never did,
-/// and leaves room for a feature to grow a third state without another schema change.</summary>
+/// <summary>A recurring two-state config value, never a bare boolean in the file: a mode name says what it means where a person reads it, and leaves room for a third state.</summary>
 public enum FeatureMode { Disabled, Enabled }
 
-/// <summary>Who an unauthenticated request from loopback is trusted as, if anyone — phase 164's
-/// replacement for the old blanket <c>Auth:Disabled</c>. Deliberately has no "trust from anywhere" value:
-/// unlike <see cref="ViewerNetworkTrust"/>, granting Admin for free is never offered wider than
-/// loopback.</summary>
-public enum AdminNetworkTrust { Disabled, Loopback }
-
-/// <summary>Who an unauthenticated request is trusted as for read-only access — wider than
-/// <see cref="AdminNetworkTrust"/> on purpose, since a Viewer can only look.</summary>
-public enum ViewerNetworkTrust { Disabled, Loopback, Remote }
-
 /// <summary>
-/// How this deployment decides who may use it, read from the product's <c>Auth</c> configuration section (<see cref="AuthProduct.Section"/>).
+/// How this deployment signs people in, read from the product's <c>Auth</c> configuration section (<see cref="AuthProduct.Section"/>). Nothing in it says who may do what: that is the host's
+/// <see cref="IHostRoles"/>, which for the console is the identity home's role assignments and group mappings.
 /// </summary>
 public sealed class AuthOptions
 {
@@ -27,60 +18,28 @@ public sealed class AuthOptions
     public string CookieName => Product.SessionCookie;
 
     /// <summary>
-    /// Windows groups whose members are admins, and whose members are viewers.
-    /// <para>
-    /// **Two groups rather than one group and a per-user role**, because a Windows shop already
-    /// manages membership in a directory and asking them to manage DbDataSync's roles inside DbDataSync
-    /// is asking them to keep two lists in step. Somebody in both is an admin — the more permissive
-    /// answer, which is the one that matches what "you put me in the admin group" means.
-    /// </para>
+    /// The settings that used to give roles outside the identity home, with what replaced each: a Windows group named in the product's own settings, and a request trusted for the network it
+    /// came from. A configuration that still sets one is refused at the start, naming it, so a role nobody assigned is never given silently.
     /// </summary>
-    public string? AdminGroup { get; init; }
-
-    public string? ViewerGroup { get; init; }
-
-    /// <summary>Explicit — lets an operator configure a group name and still turn Windows auth off
-    /// without clearing it. Defaults to <see cref="FeatureMode.Enabled"/>, so an existing deployment
-    /// that only ever configured group names keeps working exactly as before.</summary>
-    public FeatureMode WindowsMode { get; init; } = FeatureMode.Enabled;
-
-    /// <summary>Whether Windows authentication is actually live: the mode allows it, and at least one
-    /// group is configured. Neither means this deployment does not use it.</summary>
-    public bool WindowsEnabled =>
-        WindowsMode == FeatureMode.Enabled && (!string.IsNullOrWhiteSpace(AdminGroup) || !string.IsNullOrWhiteSpace(ViewerGroup));
-
-    /// <summary>
-    /// Trusts an unauthenticated request from loopback as Admin — phase 164's narrower replacement for
-    /// the old <c>Auth:Disabled</c>, which trusted every request, from anywhere, as Admin. There is no
-    /// "from anywhere" option for Admin at all; only <see cref="NetworkViewer"/> ever widens past
-    /// loopback.
-    /// </summary>
-    public AdminNetworkTrust NetworkAdmin { get; init; } = AdminNetworkTrust.Disabled;
-
-    /// <summary>Trusts an unauthenticated request as Viewer — from loopback, or (widest) from
-    /// anywhere.</summary>
-    public ViewerNetworkTrust NetworkViewer { get; init; } = ViewerNetworkTrust.Disabled;
+    public static IReadOnlyList<(string Key, string Instead)> Removed { get; } =
+    [
+        ("Windows", "Windows groups give roles through the identity home's group mappings (identity map-group --source windows)."),
+        ("Network", "A request is never trusted for the network it came from: sign in, or use a personal access token of the identity home."),
+    ];
 
     public static AuthOptions FromConfiguration(IConfiguration configuration, AuthProduct product)
     {
-        var windows = configuration.GetSection($"{product.Section}:Windows");
-        var network = configuration.GetSection($"{product.Section}:Network");
-
-        return new AuthOptions
+        foreach (var (key, instead) in Removed)
         {
-            Product = product,
-            AdminGroup = windows["AdminGroup"],
-            ViewerGroup = windows["ViewerGroup"],
-            WindowsMode = ConfigEnum.Parse(windows["Mode"], FeatureMode.Enabled),
-            NetworkAdmin = ConfigEnum.Parse(network["Admin"], AdminNetworkTrust.Disabled),
-            NetworkViewer = ConfigEnum.Parse(network["Viewer"], ViewerNetworkTrust.Disabled),
-        };
+            var section = configuration.GetSection($"{product.Section}:{key}");
+            if (section.Exists())
+                throw new InvalidOperationException($"The setting {section.Path} is no longer read. {instead} Remove it from the configuration.");
+        }
+        return new AuthOptions { Product = product };
     }
 }
 
-/// <summary>Shared by every mode-string-backed setting (phase 164 replaced every bare boolean with one
-/// of these), so <c>enabled</c>/<c>disabled</c>/etc. parse identically everywhere rather than each
-/// options class rolling its own.</summary>
+/// <summary>Shared by every mode-string-backed setting, so <c>enabled</c>/<c>disabled</c> parse identically everywhere rather than each options class rolling its own.</summary>
 public static class ConfigEnum
 {
     public static TEnum Parse<TEnum>(string? value, TEnum fallback) where TEnum : struct, Enum =>

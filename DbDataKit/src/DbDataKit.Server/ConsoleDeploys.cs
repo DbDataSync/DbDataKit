@@ -239,7 +239,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     /// </summary>
     internal async Task<(int Status, string Error)?> ProjectRefusalAsync(RegisteredInstance workspaceServer, string project, RelayPerson person, CancellationToken ct)
     {
-        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, person.Role, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}", null, ct);
+        var (status, body) = await relay.CallAsAsync(workspaceServer, person.Id, person.Name, HttpMethod.Get, $"/api/v1/projects/{Uri.EscapeDataString(project)}", null, ct);
         if (status == 200) return null;
         var words = (body as JsonObject)?["error"] is JsonValue error && error.TryGetValue<string>(out var text) ? text : null;
         return status switch
@@ -264,7 +264,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
 
     private async Task<JsonObject> JsonAsync(RegisteredInstance server, RelayPerson person, string path, string what, CancellationToken ct)
     {
-        using var response = await relay.SendAsAsync(server, person.Id, person.Name, person.Role, HttpMethod.Get, path, null, ct);
+        using var response = await relay.SendAsAsync(server, person.Id, person.Name, HttpMethod.Get, path, null, ct);
         var text = await response.Content.ReadAsStringAsync(ct);
         JsonObject? body = null;
         try { body = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text) as JsonObject; }
@@ -277,7 +277,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
 
     private async Task<byte[]> BytesAsync(RegisteredInstance server, RelayPerson person, string path, CancellationToken ct)
     {
-        using var response = await relay.SendAsAsync(server, person.Id, person.Name, person.Role, HttpMethod.Get, path, null, ct);
+        using var response = await relay.SendAsAsync(server, person.Id, person.Name, HttpMethod.Get, path, null, ct);
         if (!response.IsSuccessStatusCode) throw new Refusal(502, $"{server.Name} answered {(int)response.StatusCode} for a file of the build ({path[(path.LastIndexOf('/') + 1)..]}).");
         return await response.Content.ReadAsByteArrayAsync(ct);
     }

@@ -33,7 +33,7 @@ public static class HomeSeed
     public static (UserRecord User, string Token) Person(StateDatabase state, string displayName, string address, params string[] groups)
     {
         var users = new IdentityUserStore(state);
-        var user = users.CreateUser(displayName, address, UserRole.Viewer, emailVerified: true);
+        var user = users.CreateUser(displayName, address, emailVerified: true);
         Join(state, user.Id, groups.Length == 0 ? [Group] : groups);
         return (user, new AccessTokens(state, users).Create(user.Id, "test", "test").Secret);
     }

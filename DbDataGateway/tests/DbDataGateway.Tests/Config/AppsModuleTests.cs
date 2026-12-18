@@ -49,8 +49,8 @@ public sealed class AppsModuleTests : IAsyncLifetime
     {
         var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
-        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid").Id;
         new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
         var store = new AppInstanceStore(new DefinitionStore(database));
         store.PublishApp(new AppPackage(manifest ?? Manifest, new Dictionary<string, byte[]>
@@ -613,8 +613,8 @@ public sealed class AppsModuleTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(dataDirectory);
         options.DataDirectory = dataDirectory;
         var server = GatewayStoreModule.ServerIdOf(options, database);
-        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), server, ServerRole.Approver);
-        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), server, ServerRole.Viewer | ServerRole.Author);
+        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), server, ServerRole.Approver);
+        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), server, ServerRole.Viewer | ServerRole.Author);
     }
 
     [Fact]

@@ -42,8 +42,8 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     {
         var database = ConsoleState.Open(directory, state?.ResolvedSettings);
         var users = new IdentityUserStore(database);
-        var admin = users.CreateUser("Pat Admin", "pat@example.test", UserRole.Admin, emailVerified: true);
-        users.CreateUser("Sam Viewer", "sam@example.test", UserRole.Viewer);
+        var admin = users.CreateUser("Pat Admin", "pat@example.test", emailVerified: true);
+        users.CreateUser("Sam Viewer", "sam@example.test");
         var session = new IdentitySessionStore(database).Create(admin.Id);
         var feed = new NotificationFeedStore(database, ConsoleState.ServiceId);
         for (var i = 1; i <= 3; i++) feed.Raise("info", $"notification {i}");
@@ -60,7 +60,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     }
 
     private static string UsersOf(StateDatabase database) =>
-        string.Join("|", new IdentityUserStore(database).List().OrderBy(u => u.Id, StringComparer.Ordinal).Select(u => $"{u.Id}/{u.DisplayName}/{u.Email}/{u.Role}/{u.Enabled}"));
+        string.Join("|", new IdentityUserStore(database).List().OrderBy(u => u.Id, StringComparer.Ordinal).Select(u => $"{u.Id}/{u.DisplayName}/{u.Email}/{u.Enabled}"));
 
     private static string Password(TestStateDatabase database) => Environment.GetEnvironmentVariable(database.PasswordVariable)!;
 

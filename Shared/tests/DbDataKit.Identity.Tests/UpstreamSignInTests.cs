@@ -235,7 +235,7 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
     {
         await StartHome(Entra(trustEmail: false));
         var users = new IdentityUserStore(_database);
-        var grace = users.CreateUser("Grace Hopper", "ada@clearwater.example.invalid", UserRole.Admin, emailVerified: true);
+        var grace = users.CreateUser("Grace Hopper", "ada@clearwater.example.invalid", emailVerified: true);
 
         using var browser = Browser(_homeUrl);
         Assert.Equal(HttpStatusCode.Redirect, (await SignInThroughTenant(browser)).StatusCode);

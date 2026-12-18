@@ -35,13 +35,13 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = Session(UserRole.Admin);
-        viewer = Session(UserRole.Viewer);
+        admin = Session(ConsoleRole.Admin);
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
         await instances.PairAsync(testServer.Url, testServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test runner", default);
         await instances.PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod runner", default);
         await instances.PairAsync(gwTestServer.Url, gwTestServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test gateway", default);
         await instances.PairAsync(gwProdServer.Url, gwProdServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod gateway", default);
+        viewer = Session(ConsoleRole.Viewer);
         gwTest.Versions[3] = ("{\"title\":\"Sales\"}", [("page.json", [9, 9])], null);
         gwTest.Versions[7] = ("{\"catalog\":\"x\"}", [], null);
         test.Versions[4] = ("manifest-v4", [("app.dll", [1, 2, 3])], null);
@@ -61,8 +61,8 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string Session(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private string Session(ConsoleRole role) =>
+        TestPeople.Session(app.Services, role + " person", role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string session, object? body = null)
     {

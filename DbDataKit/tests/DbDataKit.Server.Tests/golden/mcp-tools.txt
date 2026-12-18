@@ -80,6 +80,7 @@ attribute_mapping_list  reads-definitions
 attribute_mapping_add  reads-definitions,writes-definitions
 attribute_mapping_remove  reads-definitions,writes-definitions,deletes
 access_token_list  reads-definitions
+access_token_create  reads-definitions,writes-definitions,outward
 access_token_revoke  reads-definitions,writes-definitions,deletes
 service_account_list  reads-definitions
 service_account_create  reads-definitions,writes-definitions

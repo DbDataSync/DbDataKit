@@ -298,7 +298,7 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
                 continue;
             }
 
-            var (code, body) = await relay.CallAsAsync(instance, person.Id, person.Name, person.Role, HttpMethod.Get, "/api/v1/posture-choices", null, ct);
+            var (code, body) = await relay.CallAsAsync(instance, person.Id, person.Name, HttpMethod.Get, "/api/v1/posture-choices", null, ct);
             if (code != 200 || body?["choices"] is not JsonArray choices)
             {
                 sources.Add(new PostureSource(instance.Name, false, 0, body?["error"]?.GetValue<string>() ?? $"{instance.Name} answered {code}."));

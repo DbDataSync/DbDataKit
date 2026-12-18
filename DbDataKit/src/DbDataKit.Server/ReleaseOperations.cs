@@ -98,7 +98,7 @@ public sealed class ReleaseOperations(ConsoleReleases releases, IUserAccounts us
     {
         // the items are promoted as the person as the console knows them now: their console role is the ceiling the relay gives them on each server
         if (users.Get(caller.Person) is not { Enabled: true } user) throw new OperationFailedException("The person who starts a release must be able to sign in here.") { Reason = OperationFailures.Forbidden };
-        try { return View(await releases.StartAsync(id, new RelayPerson(user.Id, user.DisplayName, user.Role), resume, ct)); }
+        try { return View(await releases.StartAsync(id, new RelayPerson(user.Id, user.DisplayName), resume, ct)); }
         catch (ReleaseRefusedException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
     }
 
