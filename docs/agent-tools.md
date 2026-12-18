@@ -621,26 +621,25 @@ matching the same value masked after. Example: Ana's agent publishes `sales_cata
 
 ### The identity home's tools
 
-An agent administers an identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
-through it, and access tokens. The home is `dbdatakit-console identity run`, or a Gateway with its `identity` module on. The console offers the tools
-of each home it is paired with. The tool names below are for a home paired under the name `Identity home`; each name ends with the name the home
-was paired under, so a Gateway named `Edge gateway` that serves a home offers `group_create_on_edge_gateway`.
+An agent administers the identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
+through it, and access tokens. The home is the identity module of a Gateway, and the console offers the tools of each Gateway it joined that
+serves one. Each name ends with the name the Gateway was joined under. The tool names below are for a Gateway named `Edge gateway`.
 
 | Tool | What it does |
 | --- | --- |
-| `person_list_on_identity_home` | lists the people, with their addresses, groups and the ways each signs in |
-| `person_invite_on_identity_home` | makes an invitation link for a new person; the link is in the answer once |
-| `person_disable_on_identity_home`, `person_enable_on_identity_home` | stops a person signing in, ending their sessions and tokens, or lets them in again |
-| `group_list_on_identity_home`, `group_create_on_identity_home`, `group_remove_on_identity_home` | lists, makes or removes groups |
-| `group_member_add_on_identity_home`, `group_member_remove_on_identity_home` | puts a person in a group or takes them out |
-| `role_assignment_list_on_identity_home`, `role_assignment_set_on_identity_home`, `role_assignment_remove_on_identity_home` | lists, gives or removes roles of a person or a group on a server, a project or an app |
-| `app_client_list_on_identity_home`, `app_client_register_on_identity_home`, `app_client_remove_on_identity_home` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
-| `group_mapping_list_on_identity_home`, `group_mapping_set_on_identity_home`, `group_mapping_remove_on_identity_home` | lists, sets or removes the roles an Entra or Windows group gives its members |
-| `attribute_mapping_list_on_identity_home`, `attribute_mapping_add_on_identity_home`, `attribute_mapping_remove_on_identity_home` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
-| `access_token_list_on_identity_home`, `access_token_revoke_on_identity_home` | lists anyone's access tokens, never a secret, or revokes one |
-| `access_token_create_on_identity_home` | makes an access token of a person or a service account, by its id; the token is in the answer once |
-| `service_account_list_on_identity_home`, `service_account_create_on_identity_home`, `service_account_remove_on_identity_home` | lists, makes or removes service accounts |
-| `service_account_token_create_on_identity_home` | makes a token of a service account; the token is in the answer once |
+| `person_list_on_edge_gateway` | lists the people, with their addresses, groups and the ways each signs in |
+| `person_invite_on_edge_gateway` | makes an invitation link for a new person; the link is in the answer once |
+| `person_disable_on_edge_gateway`, `person_enable_on_edge_gateway` | stops a person signing in, ending their sessions and tokens, or lets them in again |
+| `group_list_on_edge_gateway`, `group_create_on_edge_gateway`, `group_remove_on_edge_gateway` | lists, makes or removes groups |
+| `group_member_add_on_edge_gateway`, `group_member_remove_on_edge_gateway` | puts a person in a group or takes them out |
+| `role_assignment_list_on_edge_gateway`, `role_assignment_set_on_edge_gateway`, `role_assignment_remove_on_edge_gateway` | lists, gives or removes roles of a person or a group on a server, a project or an app |
+| `app_client_list_on_edge_gateway`, `app_client_register_on_edge_gateway`, `app_client_remove_on_edge_gateway` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
+| `group_mapping_list_on_edge_gateway`, `group_mapping_set_on_edge_gateway`, `group_mapping_remove_on_edge_gateway` | lists, sets or removes the roles an Entra or Windows group gives its members |
+| `attribute_mapping_list_on_edge_gateway`, `attribute_mapping_add_on_edge_gateway`, `attribute_mapping_remove_on_edge_gateway` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
+| `access_token_list_on_edge_gateway`, `access_token_revoke_on_edge_gateway` | lists anyone's access tokens, never a secret, or revokes one |
+| `access_token_create_on_edge_gateway` | makes an access token of a person or a service account, by its id; the token is in the answer once |
+| `service_account_list_on_edge_gateway`, `service_account_create_on_edge_gateway`, `service_account_remove_on_edge_gateway` | lists, makes or removes service accounts |
+| `service_account_token_create_on_edge_gateway` | makes a token of a service account; the token is in the answer once |
 
 Every tool needs `admin` on the server that hosts the home. The Identity home screen calls the same operations, so a click there and an agent's
 call are refused with the same sentence:
@@ -651,14 +650,13 @@ call are refused with the same sentence:
 
 An agent's change to who may sign in and what they may do waits for you every time, as `user_update` does on the console: inviting, disabling or
 enabling a person, a group's members, a role assignment, a group mapping, an attribute mapping and a service account each ask on their own. A
-removal asks every time through its trait `deletes`. Making a group (`group_create_on_identity_home`) asks as the policy says for a change, which on
+removal asks every time through its trait `deletes`. Making a group (`group_create_on_edge_gateway`) asks as the policy says for a change, which on
 `/mcp` is every time and in a conversation with the built-in agent once: an empty group gives nobody anything, putting a person in it does. An invitation, a client's secret and a service account's token leave in the agent's answer,
 so they carry the trait `outward` and ask every time too. Example: Ana asks her agent to give the group `Analysts` the role `author` on the
-Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
+Workspace. The agent calls `group_list_on_edge_gateway` to find the group's id, which runs at once, then `role_assignment_set_on_edge_gateway`,
 which waits in Ana's inbox until she approves it.
 
-The home records each change and each refusal as yours: `dbdatakit-console identity run` in `management-audit.log` in its directory, a Gateway in the
-audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
+The Gateway records each change to its home and each refusal as yours, in the audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
 name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. Adding a person to a group or taking
 them out names the person as its target and the group in its details, so an auditor finds every entry about Bo by Bo's id: adding Bo to
 `Analysts` is `group.member-add` with Bo's id as its target and the group in its details. A read on the screen is not recorded

@@ -120,7 +120,7 @@ These are on the machine only, and a rebuilt machine needs them again before any
 ## Where each part keeps its audit
 
 Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner and the
-Workspace. The standalone identity home (`dbdatakit-console identity run`) writes its audit to `management-audit.log` in its folder. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
+Workspace. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
 how it ended. It never holds a value: no secret, no file's content.
 
 The audit records:
