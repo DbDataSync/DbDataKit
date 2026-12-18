@@ -1,6 +1,7 @@
 using DbDataKit.Connections;
 using DbDataKit.Connections.Http;
 using DbDataKit.Jobs;
+using DbDataKit.Kerberos;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Runner.Staging;
 using DbDataKit.Secrets;
@@ -20,7 +21,14 @@ namespace DbDataKit.Runner.Connections;
 /// A secret that is not in the store is a <see cref="SlotResolutionException"/> naming the slot, the connection and the reference, never a fallback to another role.
 /// The connections come from the catalog: the runner's own directory of files, then the copies the console handed over (<see cref="StoredConnectionCatalog"/>, plan 27a IX23); the runner never reads the console's folder, and a copy's secrets resolve here like any other.
 /// </summary>
-public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectionCatalog catalog, ISecretResolver secrets, IRedactor? redactor = null) : ISlotResolver
+/// <param name="publisher">The bindings of each channel.</param>
+/// <param name="catalog">The connections.</param>
+/// <param name="secrets">The runner's secrets, which the connections' references resolve against.</param>
+/// <param name="redactor">Every value revealed is registered with it.</param>
+/// <param name="kerberos">The runner's Kerberos accounts, from which a task whose connections name one gets that account's ticket (<see cref="CredentialAsync"/>); null: a connection that names one is refused.</param>
+/// <param name="signIn">Gets a ticket from a keytab (MIT's kinit unless a test gives another).</param>
+public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectionCatalog catalog, ISecretResolver secrets, IRedactor? redactor = null,
+    KerberosProcessAccount.Source? kerberos = null, KerberosSignInStep? signIn = null) : ISlotResolver
 {
     /// <summary>The scope a refused bind names for a slot of a package in a channel (<c>bindings/runner/&lt;package&gt;/&lt;slot&gt;/&lt;channel&gt;</c>), which the caller passes back to confirm that the channel's binding uses production's connection.</summary>
     public static string ProductionBindingScope(string package, string slot, string channel) => $"bindings/runner/{package}/{slot}/{channel}";
@@ -108,6 +116,69 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         return variables;
     }
 
+    /// <summary>The Kerberos accounts the connections bound to a task's slots sign in as: account name to the slots and connections that name it.</summary>
+    public IReadOnlyDictionary<string, List<string>> KerberosAccountsOf(IReadOnlyDictionary<string, string> handles)
+    {
+        var accounts = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var (slot, connection) in handles.OrderBy(h => h.Key, StringComparer.Ordinal))
+        {
+            if (Known(connection) is not { } definition) continue;
+            var names = new[] { definition.Auth, definition.ReadLogin, definition.WriteLogin }.Where(l => l is { Mode: AuthMode.Integrated }).Select(l => l!.KerberosAccount)
+                .Append(definition.SignIn is { Method: "integrated" } sign ? sign.KerberosAccount : null);
+            foreach (var name in names.OfType<string>().Select(n => n.ToLowerInvariant()).Distinct())
+            {
+                if (!accounts.TryGetValue(name, out var uses)) accounts[name] = uses = [];
+                uses.Add($"the slot '{slot}' (connection '{connection}')");
+            }
+        }
+        return accounts;
+    }
+
+    /// <summary>
+    /// The ticket of the one Kerberos account the task's connections name, for its process: krb5.conf and a ticket cache in a folder of their own on
+    /// memory-backed storage, never the keytab. Two accounts (of different principals) are refused naming both, before a process exists.
+    /// Design: docs/kerberos.md#the-ticket-of-a-task
+    /// </summary>
+    public async Task<IRunCredential?> CredentialAsync(TaskRef task, IReadOnlyDictionary<string, string> handles, CancellationToken ct)
+    {
+        var named = KerberosAccountsOf(handles);
+        if (named.Count == 0) return null;
+        if (kerberos is null)
+            throw new SlotResolutionException($"The task {task} signs in with the Kerberos account '{named.Keys.First()}' ({string.Join(", ", named.First().Value)}), and this runner holds no Kerberos accounts.");
+        try
+        {
+            if (named.Count > 1)
+            {
+                var principals = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var name in named.Keys)
+                    principals[name] = (await kerberos.Accounts.GetAsync(name, ct).ConfigureAwait(false))?.Principal.ToUpperInvariant() ?? name;
+                if (principals.Values.Distinct(StringComparer.Ordinal).Count() > 1)
+                {
+                    var listed = named.Select(n => $"'{n.Key}' ({principals[n.Key]}, for {string.Join(", ", n.Value)})").ToList();
+                    throw new SlotResolutionException($"The task {task} would sign in to the domain as {string.Join(" and as ", listed)}. A task's process signs in as one Kerberos account: bind its slots to connections that name the same account, or split the task.");
+                }
+            }
+
+            var ticket = await KerberosTicket.GetAsync(kerberos, named.Keys.First(), $"the task {task}", signIn, ct).ConfigureAwait(false);
+            return new TicketCredential(ticket);
+        }
+        catch (Exception ex) when (ex is KerberosException or KeyNotFoundException or PlatformNotSupportedException or FormatException or IOException)
+        {
+            throw new SlotResolutionException($"The task {task} could not get the ticket of the Kerberos account '{named.Keys.First()}': {ex.Message}", ex);
+        }
+    }
+
+    private sealed class TicketCredential(KerberosTicket ticket) : IRunCredential
+    {
+        public IReadOnlyDictionary<string, string> Environment => ticket.Environment;
+
+        public TimeSpan RefreshEvery => KerberosTicket.RefreshEvery;
+
+        public Task RefreshAsync(CancellationToken ct) => ticket.RefreshAsync(ct);
+
+        public void Dispose() => ticket.Dispose();
+    }
+
     public async Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct)
     {
         var definition = Definition(slot, connection);
@@ -147,6 +218,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             Password = password,
             ConnectionStringSecret = whole,
             Token = token,
+            KerberosAccount = spec?.KerberosAccount,
             Definition = catalog.Text(connection),   // plan 33 SC24: the task that opens the connection itself reads TLS and timeouts from it
         };
     }
@@ -192,6 +264,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             User = sign?.User ?? sign?.ClientId,
             Password = password,
             Token = key,
+            KerberosAccount = sign?.KerberosAccount,
             HttpDefinition = catalog.Text(connection),
             HttpSecrets = values,
         };

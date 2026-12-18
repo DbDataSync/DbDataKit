@@ -139,7 +139,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var redactor = new Redactor();
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore);
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor);
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
         Slots = slots;
         Resolver = slots;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions

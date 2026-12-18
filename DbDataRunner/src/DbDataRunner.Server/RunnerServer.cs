@@ -157,9 +157,14 @@ public static class RunnerServer
         var hostedConnections = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settings.ServerYaml);
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
+        // the Kerberos accounts in the group's store: a task's connections sign in with one through its ticket cache, the runner's own (hosted connections, the binding test) as this process's one account
+        var kerberos = new DbDataKit.Kerberos.KerberosProcessAccount.Source(RunnerKerberosApi.Accounts(() => groupSecrets.Store, () => groupSecrets.Provider),
+            DbDataKit.Kerberos.KerberosActor.System(RunnerKerberosApi.Service), entry => new AuditLog(state, RunnerState.ServiceId).Record(RunnerKerberosApi.Entry(entry, null)));
+        DbDataKit.Kerberos.KerberosProcessAccount.Current.Configure(kerberos);
         settings = settings with
         {
             Sandbox = sandbox,
+            Kerberos = settings.Kerberos ?? kerberos,
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit

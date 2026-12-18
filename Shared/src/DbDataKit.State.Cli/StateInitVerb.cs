@@ -242,7 +242,7 @@ internal static partial class StateInitVerb
         var secrets = new List<string>();
         try
         {
-            admin = StateOpener.ResolveConnectionString(adminText, target.Secrets?.Invoke());
+            admin = StateOpener.ResolveConnectionString(adminText, target.Secrets?.Invoke(), engine);
             secrets.AddRange(ConnectionStringReferences.CredentialValues(admin));
             if (ConnectionStringReferences.IsWholeReference(adminText, out _)) secrets.Add(admin);
         }

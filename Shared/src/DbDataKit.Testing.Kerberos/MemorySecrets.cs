@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
 using DbDataKit.Secrets;
 
-namespace DbDataKit.Kerberos.Tests;
+namespace DbDataKit.Testing;
 
-/// <summary>A secret store in memory, as a service's store answers: names listed, values read through the provider.</summary>
-internal sealed class MemorySecrets : ISecretStore, ISecretProvider
+/// <summary>A secret store in memory, as a service's store answers: names listed, values read through the provider. The tests of Kerberos accounts keep them here.</summary>
+public sealed class MemorySecrets : ISecretStore, ISecretProvider
 {
     public Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
 

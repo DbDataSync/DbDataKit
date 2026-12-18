@@ -47,6 +47,9 @@ public sealed class ConnectionGrant
 
     public string? Token { get; init; }
 
+    /// <summary>An <c>integrated</c> login's Kerberos account: the process signs in with the ticket cache its runner started it with, of this account (and of no other).</summary>
+    public string? KerberosAccount { get; init; }
+
     /// <summary>
     /// An <c>http</c> connection (plan 27a IX10): the connection's definition text as the runner keeps it, with secret <b>references</b> only; <c>DbDataKit.Jobs.Http</c> makes the signed-in client from it (<c>OutsideHttp.Open(grant)</c>). Null for a database.
     /// </summary>
@@ -81,6 +84,7 @@ public sealed class ConnectionGrant
         Token = reply.HasToken ? reply.Token : null,
         HttpDefinition = reply.HasHttpDefinition ? reply.HttpDefinition : null,
         Definition = reply.HasDefinition ? reply.Definition : null,
+        KerberosAccount = reply.HasKerberosAccount ? reply.KerberosAccount : null,
         HttpSecrets = reply.HttpSecrets.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
         DryRun = dryRun,
     };

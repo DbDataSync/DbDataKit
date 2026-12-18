@@ -361,6 +361,15 @@ in, `dbdatakit-console user invite --role admin --email <address>` run on the co
 - **Lost:** `dbdatakit state reset <service>` makes a new one under the host. Without the host, set a new password on the login and store it with
   `<program> secret set dbdatakit:server:state:host --stdin`.
 
+### The state login's Kerberos account
+
+- **Protects:** the service's login to its state database when the login signs in to the domain as a Kerberos account (`Kerberos Account=<name>` in
+  the state connection, in place of a password).
+- **Kept:** in the service's own store, `dbdatakit:server:kerberos:<name>:keytab` and `dbdatakit:server:kerberos:<name>:account`.
+- **Made:** by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin`, with the account's password on standard
+  input (`docs/kerberos.md`, "The state login").
+- **Lost:** run the same command again with the account's password.
+
 ## What a join records
 
 A server joins the console with a single-use token from `dbdatakit-console setup invite` or the Add a server screen

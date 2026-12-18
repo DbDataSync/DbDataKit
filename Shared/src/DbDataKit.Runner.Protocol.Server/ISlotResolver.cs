@@ -20,4 +20,23 @@ public interface ISlotResolver
 
     /// <summary>The connection and login for one slot of a started run; <paramref name="role"/> is <c>default</c>, <c>read</c> or <c>write</c>.</summary>
     Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct);
+
+    /// <summary>
+    /// The domain ticket a task's process signs in with, when its connections name a Kerberos account (a ticket cache, never a keytab), or null when none does.
+    /// Connections that name two accounts are refused with <see cref="SlotResolutionException"/>, naming both: a process signs in as one account.
+    /// </summary>
+    Task<IRunCredential?> CredentialAsync(TaskRef task, IReadOnlyDictionary<string, string> handles, CancellationToken ct) => Task.FromResult<IRunCredential?>(null);
+}
+
+/// <summary>What a task's process is started with to sign in to a domain: its variables, renewed while it runs, removed when the run ends.</summary>
+public interface IRunCredential : IDisposable
+{
+    /// <summary>The variables the process gets (the ticket cache and krb5.conf).</summary>
+    IReadOnlyDictionary<string, string> Environment { get; }
+
+    /// <summary>How often <see cref="RefreshAsync"/> is called while the process runs.</summary>
+    TimeSpan RefreshEvery { get; }
+
+    /// <summary>Puts a new ticket in the place of the old one.</summary>
+    Task RefreshAsync(CancellationToken ct);
 }

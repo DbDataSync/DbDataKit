@@ -586,6 +586,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         if (grant.Token is not null) reply.Token = grant.Token;
         if (grant.HttpDefinition is not null) reply.HttpDefinition = grant.HttpDefinition;
         if (grant.Definition is not null) reply.Definition = grant.Definition;
+        if (grant.KerberosAccount is not null) reply.KerberosAccount = grant.KerberosAccount;
         foreach (var (reference, value) in grant.HttpSecrets) reply.HttpSecrets[reference] = value;
         return reply;
     });

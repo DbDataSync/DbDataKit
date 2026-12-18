@@ -65,10 +65,14 @@ public sealed class KerberosFiles : IDisposable
 {
     private bool _disposed;
 
-    private KerberosFiles(string folder)
+    private KerberosFiles(string folder, bool hasKeytab)
     {
         Folder = folder;
+        HasKeytab = hasKeytab;
     }
+
+    /// <summary>Whether the folder holds the keytab; false for the folder a child process gets with a ticket cache only (<see cref="KerberosTicket"/>).</summary>
+    public bool HasKeytab { get; }
 
     public string Folder { get; }
 
@@ -78,25 +82,26 @@ public sealed class KerberosFiles : IDisposable
 
     public string CachePath => Path.Combine(Folder, "ccache");
 
-    /// <summary><c>KRB5_CONFIG</c>, <c>KRB5_KTNAME</c> and <c>KRB5_CLIENT_KTNAME</c> (the keytab, for accepting and for signing in), and <c>KRB5CCNAME</c>.</summary>
-    public IReadOnlyDictionary<string, string> Environment => new Dictionary<string, string>
+    /// <summary><c>KRB5_CONFIG</c>, <c>KRB5_KTNAME</c> and <c>KRB5_CLIENT_KTNAME</c> (the keytab, for accepting and for signing in, when the folder holds it), and <c>KRB5CCNAME</c>.</summary>
+    public IReadOnlyDictionary<string, string> Environment
     {
-        ["KRB5_CONFIG"] = ConfigPath,
-        ["KRB5_KTNAME"] = "FILE:" + KeytabPath,
-        ["KRB5_CLIENT_KTNAME"] = "FILE:" + KeytabPath,
-        ["KRB5CCNAME"] = "FILE:" + CachePath,
-    };
+        get
+        {
+            var variables = new Dictionary<string, string> { [KerberosVariables.Config] = ConfigPath, [KerberosVariables.Cache] = "FILE:" + CachePath };
+            if (HasKeytab)
+            {
+                variables[KerberosVariables.Keytab] = "FILE:" + KeytabPath;
+                variables[KerberosVariables.ClientKeytab] = "FILE:" + KeytabPath;
+            }
+            return variables;
+        }
+    }
 
     /// <summary>Writes the files under <paramref name="root"/>, which must be in memory; anything else is refused, naming the folder and its file system.</summary>
     internal static KerberosFiles Write(string root, KerberosAccount account, byte[] keytab, IReadOnlyList<string> kdcs)
     {
-        if (!OperatingSystem.IsLinux())
-            throw new PlatformNotSupportedException("A Kerberos account's keytab is written for a sign-in on Linux only; a service on Windows signs in as the Windows account it runs as.");
-        if (!MemoryBackedStorage.IsMemoryBacked(root))
-            throw new InvalidOperationException($"{root} is on {MemoryBackedStorage.FileSystemOf(root) ?? "an unknown file system"}, not in memory; a keytab is written only to memory-backed storage (tmpfs). Name a folder on tmpfs, such as {MemoryBackedStorage.DefaultRoot}.");
-        var folder = Path.Combine(root, "dbdatakit-kerberos-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)));
-        Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var files = new KerberosFiles(folder);
+        if (!OperatingSystem.IsLinux()) throw NotLinux();
+        var files = NewFolder(root, hasKeytab: true);
         try
         {
             WriteRestricted(files.KeytabPath, keytab);
@@ -107,9 +112,40 @@ public sealed class KerberosFiles : IDisposable
         {
             // the folder is removed; when that fails too, both errors go out
             try { files.Dispose(); }
-            catch (Exception cleanup) { throw new AggregateException($"Writing the Kerberos files to {folder} failed, and removing the folder failed too.", ex, cleanup); }
+            catch (Exception cleanup) { throw new AggregateException($"Writing the Kerberos files to {files.Folder} failed, and removing the folder failed too.", ex, cleanup); }
             throw;
         }
+    }
+
+    /// <summary>A folder under <paramref name="root"/> with krb5.conf for the account's realm and no keytab: where a child process's ticket cache is put.</summary>
+    internal static KerberosFiles WriteWithoutKeytab(string root, KerberosAccount account)
+    {
+        if (!OperatingSystem.IsLinux()) throw NotLinux();
+        var files = NewFolder(root, hasKeytab: false);
+        try
+        {
+            WriteRestricted(files.ConfigPath, Encoding.UTF8.GetBytes(Krb5Config(account, account.Kdcs)));
+            return files;
+        }
+        catch (Exception ex)
+        {
+            try { files.Dispose(); }
+            catch (Exception cleanup) { throw new AggregateException($"Writing krb5.conf to {files.Folder} failed, and removing the folder failed too.", ex, cleanup); }
+            throw;
+        }
+    }
+
+    private static PlatformNotSupportedException NotLinux() =>
+        new("A Kerberos account's keytab is written for a sign-in on Linux only; a service on Windows signs in as the Windows account it runs as.");
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static KerberosFiles NewFolder(string root, bool hasKeytab)
+    {
+        if (!MemoryBackedStorage.IsMemoryBacked(root))
+            throw new InvalidOperationException($"{root} is on {MemoryBackedStorage.FileSystemOf(root) ?? "an unknown file system"}, not in memory; a keytab is written only to memory-backed storage (tmpfs). Name a folder on tmpfs, such as {MemoryBackedStorage.DefaultRoot}.");
+        var folder = Path.Combine(root, "dbdatakit-kerberos-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)));
+        Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return new KerberosFiles(folder, hasKeytab);
     }
 
     // the file is made with mode 0600 before a byte is written

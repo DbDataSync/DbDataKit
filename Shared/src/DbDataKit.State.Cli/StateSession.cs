@@ -73,7 +73,7 @@ internal sealed class StateSession
         if (IsSqlite) return File;
         var text = Settings.ConnectionString!;
         string resolved;
-        try { resolved = StateOpener.ResolveConnectionString(text, Target.Secrets?.Invoke()); }
+        try { resolved = StateOpener.ResolveConnectionString(text, Target.Secrets?.Invoke(), Settings.EngineId); }
         catch (InvalidOperationException ex)
         {
             throw new StateSettingsProblem($"{ex.Message} Store the secret ({Context.Program} secret set <name>) or set the environment variable it names.", ex);

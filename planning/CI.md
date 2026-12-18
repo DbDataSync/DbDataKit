@@ -211,8 +211,8 @@ Open questions:
 
 `scripts/affected.py` selects every suite's engine jobs for a change under `testenv/**`, and so for a change under `testenv/samba-ad/**` (testenv's
 Samba AD domain controller), which none of those jobs starts; the Sandbox wslc check, which does, is selected for it as well. A known follow-up:
-take `testenv/samba-ad/**` out of the engine jobs' `testenv/**` rule, so it selects only the jobs that start the test domain, once KERBEROS-3 uses
-the profile too (`scripts/tests/test_affected.py` covers the rule).
+take `testenv/samba-ad/**` out of the engine jobs' `testenv/**` rule, so it selects only the jobs that start the test domain (the Sandbox wslc
+check and the Shared job `kerberos-domain`; `scripts/tests/test_affected.py` covers the rule).
 
 ### Self-hosted runners from the test-domain lab
 

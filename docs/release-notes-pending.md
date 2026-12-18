@@ -1402,6 +1402,22 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a development Gateway gives the development administrator every role in the console's app as well,** so the development MCP forwarder's
   token (`.dev/console-token`) signs in at a development console.
 
+## Connections and the state login sign in with a Kerberos account
+
+- **New: an `integrated` login of a SQL Server or PostgreSQL connection names the Kerberos account it signs in as (`kerberos_account: etl`), and so
+  does the `integrated` sign-in of an `http` or `report-catalog` connection.** The service gets the account's ticket from the keytab it keeps
+  (`docs/kerberos.md`, "Connections that sign in with an account"). `sign_in.method: integrated` is now accepted for `http` connections too. What to
+  do: nothing; to use an account, make it on the Runner's or the Gateway's Kerberos accounts card and name it in the connection.
+- **New: a process signs in to the domain as one Kerberos account, and a connection that names a second account is refused, naming both.** On the
+  Runner, a task whose connections name two accounts fails before it starts. What to do: bind the connections of one task (or one Gateway) to the same
+  account.
+- **New: a Runner task whose connections name a Kerberos account gets that account's ticket cache (`KRB5CCNAME`, `KRB5_CONFIG` and
+  `DBDATAKIT_KERBEROS_ACCOUNT`), renewed every hour, and never its keytab.** The Runner no longer passes its own `KRB5_KTNAME` or
+  `KRB5_CLIENT_KTNAME` to a task. What to do: a task that relied on the Runner's own keytab names an account in its connections instead.
+- **New: a service's state login can sign in with a Kerberos account (`Kerberos Account=<name>` in the state connection).** The account is kept in the
+  service's own store, made by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin` with the password on
+  standard input. What to do: nothing, unless you want the state login to use the domain.
+
 ## The identity home runs only in the Gateway
 
 - **Breaking: `dbdatakit-console identity` is gone.** The identity home no longer runs on its own: `identity run`, its `state-*` verbs and its

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using DbDataKit.Dialect;
+using DbDataKit.Kerberos;
 using DbDataKit.Odbc.Metadata;
 using DbDataKit.Secrets;
 
@@ -119,6 +120,8 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
     protected abstract string PasswordKey { get; }
     /// <summary>Marks the connection as integrated authentication (Windows or Kerberos).</summary>
     protected abstract void SetIntegrated(IKeyBag bag);
+    /// <summary>True for engines whose integrated sign-in still names a role (PostgreSQL): the login's user, or the Kerberos account's sAMAccountName.</summary>
+    protected virtual bool IntegratedNamesUser => false;
     /// <summary>False for engines with no login (DuckDB): a login that carries credentials is then refused, never silently ignored.</summary>
     protected virtual bool UsesCredentials => true;
 
@@ -140,7 +143,7 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
 
     public string Compose(ConnectionContext context)
     {
-        var bag = Build(context);
+        var bag = Build(context, signIn: true);
         string text = bag.Render();
         VerifyRoundTrip(text, context.Login);
         return text;
@@ -148,13 +151,15 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
 
     public string Describe(ConnectionContext context)
     {
-        var bag = Build(context);
+        var bag = Build(context, signIn: false);
         foreach (var key in bag.Keys.ToList())
             if (IsSecretKey(key)) bag.Set(key, SecretValue.Mask);
         return bag.Render();
     }
 
-    private IKeyBag Build(ConnectionContext ctx)
+    /// <param name="ctx">The connection and its login.</param>
+    /// <param name="signIn">The connection is about to be opened: a login with a Kerberos account makes the process sign in as it (<see cref="KerberosProcessAccount"/>).</param>
+    private IKeyBag Build(ConnectionContext ctx, bool signIn)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var d = ctx.Definition;
@@ -164,6 +169,8 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
 
         var login = ctx.Login;
         string? baseText = login?.ConnectionString is { IsEmpty: false } whole ? whole.RevealString() : d.ConnectionString;
+        string? textAccount = null;
+        if (baseText is not null) baseText = KerberosConnectionString.Take(baseText, out textAccount);
         IKeyBag bag;
         if (baseText is null) bag = NewBag();
         else { RejectControl(baseText); CheckBaseText(baseText, ctx); bag = ParseText(baseText); }
@@ -174,11 +181,12 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
         ApplyTimeouts(bag, d.Timeouts, ctx);
         foreach (var (key, value) in d.Properties) { CheckProperty(key); bag.Set(key, value); }
         if (ctx.ReadOnly) foreach (var (key, value) in ReadOnlyKeys(bag, ctx)) bag.Set(key, value);
-        ApplyCredentials(bag, login);
+        ApplyCredentials(bag, login, signIn ? d.Name : null);
+        if (textAccount is not null) ApplyKerberos(bag, textAccount, signIn ? d.Name : null);
         return bag;
     }
 
-    private void ApplyCredentials(IKeyBag bag, ResolvedLogin? login)
+    private void ApplyCredentials(IKeyBag bag, ResolvedLogin? login, string? signInFor)
     {
         if (login is null || login.Mode == AuthMode.None) return;
         if (login.Mode == AuthMode.Sql && login.UserName is null && login.Password is null) return; // a whole-string login brings its own
@@ -188,6 +196,8 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
         {
             case AuthMode.Integrated:
                 SetIntegrated(bag);
+                if (login.UserName is { } user && IntegratedNamesUser) { RejectControl(user); bag.Set(UserKey, user); }
+                if (login.KerberosAccount is { } account) ApplyKerberos(bag, account, signInFor);
                 break;
             case AuthMode.Sql:
                 if (login.UserName is not null) { RejectControl(login.UserName); bag.Set(UserKey, login.UserName); }
@@ -199,6 +209,23 @@ public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
                 }
                 break;
         }
+    }
+
+    /// <summary>
+    /// A login that names a Kerberos account (<c>kerberos_account</c>, or <c>Kerberos Account=</c> in the string): integrated security, no password, and for
+    /// PostgreSQL the role (the user written, else the account's sAMAccountName). When the connection is being composed to open, the process signs in as
+    /// the account first (<see cref="KerberosProcessAccount"/>), which refuses a second account.
+    /// Design: docs/kerberos.md#connections-that-sign-in-with-an-account
+    /// </summary>
+    private void ApplyKerberos(IKeyBag bag, string account, string? signInFor)
+    {
+        if (Engine != EngineId.SqlServer && Engine != EngineId.Postgres)
+            throw new ConnectionPolicyException($"A Kerberos account signs in to SQL Server and PostgreSQL, not to {Engine.Value}");
+        foreach (var key in bag.Keys.ToList())
+            if (IsSecretKey(key) || (!IntegratedNamesUser && IsUserKey(key))) bag.Remove(key);
+        SetIntegrated(bag);
+        var identity = signInFor is null ? null : KerberosProcessAccount.Current.Use(account, $"The connection '{signInFor}'");
+        if (IntegratedNamesUser && !bag.Keys.Any(IsUserKey) && identity is not null) { RejectControl(identity.Account); bag.Set(UserKey, identity.Account); }
     }
 
     private void StripCredentialKeys(IKeyBag bag)

@@ -18,6 +18,9 @@ public sealed class PostgresComposer() : BuilderComposer(EngineId.Postgres)
     /// <summary>Npgsql has no integrated flag: GSS/SSPI is attempted when the server asks for it and no password is set, so nothing is written.</summary>
     protected override void SetIntegrated(IKeyBag bag) { }
 
+    /// <summary>GSSAPI signs PostgreSQL in as a role all the same: the login's user, or the Kerberos account's sAMAccountName.</summary>
+    protected override bool IntegratedNamesUser => true;
+
     /// <summary><c>Host</c> (the first of a list) and <c>Port</c> (5432 by default); a host that is a Unix socket folder names none.</summary>
     public override ConnectionEndpoint? ReadEndpoint(string connectionString)
     {

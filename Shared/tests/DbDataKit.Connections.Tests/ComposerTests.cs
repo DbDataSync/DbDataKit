@@ -39,6 +39,15 @@ public class ComposerTests
     }
 
     [Fact]
+    public void A_Kerberos_account_on_an_engine_other_than_SQL_Server_or_PostgreSQL_is_refused_before_any_sign_in()
+    {
+        var login = new ResolvedLogin(LoginRole.Default, AuthMode.Integrated, "test") { KerberosAccount = "etl" };
+        var refused = Assert.Throws<ConnectionPolicyException>(() => Generic().Compose(Ctx(login: login)));
+        Assert.Contains("SQL Server and PostgreSQL", refused.Message, StringComparison.Ordinal);
+        Assert.Throws<ConnectionPolicyException>(() => Generic().Compose(Ctx(d => d.ConnectionString = "Host=db1;Kerberos Account=etl")));
+    }
+
+    [Fact]
     public void Properties_cannot_override_credentials_even_when_the_loader_is_bypassed()
     {
         foreach (var key in new[] { "Password", "pwd", "User Id", "Host", "Integrated Security", "Authentication", "Encrypt", "TrustServerCertificate" })
