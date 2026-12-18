@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 18 G08 and G11b: the Lineage page shows what the Gateway counted of a served table (reads, last read, readers) and the Gateway's serving nodes in the path from a source table to the model it serves. The console's `GET /api/lineage` is answered in
 // the page (the shape `ConsoleLineageTests` and `ConsoleGatewayLineageTests` pin on the .NET side). The file name sorts after `identity-home` and `first-run`, which use the first-run invitation.
@@ -20,7 +21,7 @@ const answer = {
     { from: measure, to: served, kind: 'serves', granularity: 'table', confidence: 'derived' },
   ],
   fingerprint: 'f',
-  servers: [{ server: 'Gateway one', product: 'dbdatakit-gateway', nodes: 4, edges: 2, problems: [], error: null, at: '2026-11-12T10:00:00+00:00' }],
+  servers: [{ server: 'Gateway one', product: PRODUCT.gateway, nodes: 4, edges: 2, problems: [], error: null, at: '2026-11-12T10:00:00+00:00' }],
 }
 
 test('a served table shows how often it was read and the Gateway appears as what serves it', async ({ page, context, baseURL }) => {

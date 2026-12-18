@@ -1,5 +1,6 @@
 import type { ServerAvailability } from './upgradeApi'
 import { isFinished, offersUpgrade, type PrepareReport, type UpgradeStatus } from './upgradeRun'
+import { PRODUCT } from '@dbdatakit/shell'
 
 /**
  * Upgrading every server that has a newer release, one at a time (plan 24a UC10, QU4): the order is **the console first** (it is upgraded by its own installer, so a server whose release would leave it outside N and N-1 of this
@@ -26,7 +27,7 @@ export interface PlanEntry {
 }
 
 /** The serving layer is the Gateway; every other product is a back-end. */
-export const groupOf = (product: string | null): 'serving' | 'back-end' => (product === 'dbdatakit-gateway' ? 'serving' : 'back-end')
+export const groupOf = (product: string | null): 'serving' | 'back-end' => (product === PRODUCT.gateway ? 'serving' : 'back-end')
 
 export interface PlanApi {
   status: (id: string) => Promise<UpgradeStatus>

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 28c, E18: the console's Tracking page. The two runners are mocked in the page (their `GET /api/v1/tracking` and the resolve: the server side is pinned by RunnerTrackingApiTests and the conformance tests of the copy; what this
 // shows is the screen). A runner holds the copy of a restored target and shows it diverged with the row where the two sides part; the administrator resolves it by archiving, after which it is in step and the divergence is listed as
@@ -8,8 +9,8 @@ const json = (route: Route, body: unknown, status = 200) => route.fulfill({ stat
 
 const identity = 'buildtracking:mssql://sql01/wh.dbdatabuild.tracking@sales'
 const point = (key: string, time: string) => ({ order: 1, key, time })
-const BUILD = { id: 'b-track', name: 'Tracking build', url: 'https://runner-b.example', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
-const RUNNER = { id: 'r-track', name: 'Tracking runner', url: 'https://runner.example', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
+const BUILD = { id: 'b-track', name: 'Tracking build', url: 'https://runner-b.example', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
+const RUNNER = { id: 'r-track', name: 'Tracking runner', url: 'https://runner.example', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: '2026-11-11T09:00:00Z' }
 
 function document(holder: string, divergence: 'open' | 'archived' | 'none', primary: 'target' | 'state' = 'target') {
   const diverged = divergence === 'open'

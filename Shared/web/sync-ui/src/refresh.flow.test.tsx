@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { WorkspaceModule, readCatalogCache, registerDesigner } from '@dbdatakit/workspace'
 import { syncDesigner } from './designer'
 import { DRAFT } from './fixtures'
@@ -48,7 +48,7 @@ function fakeConsole(workspace: string, files: Record<string, string>, { onlyPro
     const url = new URL(String(input), 'http://localhost')
     const full = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${full}`)
-    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }, { id: workspace, name: 'Workspace', product: 'dbdatakit-workspace' }])
+    if (full === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: workspace, name: 'Workspace', product: PRODUCT.workspace }])
     const catalog = `/api/workspace-catalog/${workspace}/plant`
     if (full === `${catalog}/channels`) {
       // a Runner whose only channel is prod has no default: the person picks prod, and the reads say it is production
