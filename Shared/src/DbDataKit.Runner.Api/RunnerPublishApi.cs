@@ -267,6 +267,17 @@ public static partial class RunnerPublishApi
         static (int, JsonObject) Bad(int status, string message) => (status, new JsonObject { ["error"] = message });
         if (settingName is null || PostureSetting.Find(settingName) is not { } setting)
             return Bad(400, $"setting is one of: {string.Join(", ", PostureSetting.All.Select(x => x.Name))}.");
+        // an allowance listed here (package@version:channel) is taken back here too; it is given with the route that names the channel
+        if (setting == PostureSetting.Unsandboxed && revoke && scope is not null && System.Text.RegularExpressions.Regex.Match(scope, "^(?<p>[^@]+)@(?<v>[0-9]+):(?<c>.+)$") is { Success: true } m)
+        {
+            try
+            {
+                return publishing.RevokeUnsandboxed(m.Groups["p"].Value, m.Groups["c"].Value, int.Parse(m.Groups["v"].Value, System.Globalization.CultureInfo.InvariantCulture), new RunnerActor(actorId, null, "api"))
+                    ? (200, new JsonObject { ["setting"] = setting.Name, ["scope"] = scope, ["revoked"] = true })
+                    : Bad(404, $"There is no choice of '{setting.Name}' for '{scope}'.");
+            }
+            catch (RunnerPublishException ex) { return Bad(ex.Status, ex.Message); }
+        }
         if (setting == PostureSetting.Unsandboxed)
             return Bad(400, $"'{setting.Name}' is allowed per channel and per version, in the channel's binding of the package: PUT {RunWithoutSandboxPath} with {{\"package\", \"channel\", \"version\", \"confirm\": true}}.");
         if (scope is null || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
@@ -292,8 +303,20 @@ public static partial class RunnerPublishApi
         {
             ["all_packages"] = RunnerModule.AllPackages,
             ["settings"] = new JsonArray([.. PostureSetting.All.Select(x => (JsonNode)new JsonObject { ["name"] = x.Name, ["default"] = x.Default, ["effect"] = x.Effect })]),
-            ["choices"] = new JsonArray([.. publishing.Posture.Choices.List().Select(Choice)]),
+            ["choices"] = new JsonArray([.. publishing.Posture.Choices.List().Select(Choice), .. BindingChoices(publishing)]),
         };
+    }
+
+    // what the bindings file allows, listed as choices so one list shows every loosened default: each confirmation of a production connection, and each version allowed outside the sandbox in a channel (package@version:channel)
+    private static IEnumerable<JsonNode> BindingChoices(RunnerPublishing publishing)
+    {
+        foreach (var entry in publishing.Publisher.BindingStore.Read().Where(e => e.Kind == RunnerPublishing.Kind))
+        {
+            foreach (var (slot, grant) in entry.ProductionConfirmed.OrderBy(g => g.Key, StringComparer.Ordinal))
+                yield return Choice(new PostureChoice(RunnerPublishing.PostureScope(entry.Name, slot, entry.Channel), PostureSetting.ProductionBindingOnNonProduction.Name, grant.By, grant.At, grant.Note));
+            foreach (var (version, grant) in entry.RunWithoutSandbox.OrderBy(g => g.Key, StringComparer.Ordinal))
+                yield return Choice(new PostureChoice($"{entry.Name}@{version}:{entry.Channel}", PostureSetting.Unsandboxed.Name, grant.By, grant.At, grant.Note));
+        }
     }
 
     /// <summary>The route that allows a version to run outside the sandbox in a channel.</summary>

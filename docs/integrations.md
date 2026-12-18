@@ -220,7 +220,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
 - A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count). The former verb `package require-sandbox-run` still works and prints a warning naming `require-trial-run`.
-- In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless an administrator recorded the choice (`package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot whose connection is not read-only is held to the rule.
+- In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless the channel's binding carries an administrator's confirmation (`production_confirmed` of the group's `bindings.yaml`, written by the bind that was confirmed or by `package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot is held to the rule, a read-only connection's too.
 
 ## 9. Templates
 
@@ -384,15 +384,18 @@ tasks:
 A .NET job marks its class with `[HostedConnections]`, and the manifest `DbDataKit.Jobs` generates gives the task the capability. In a csx
 project the author writes it in `package.yaml`.
 
-A task of author code that does not declare it runs only when an administrator allows its version. Each version is allowed on its own, so a new
-version, and every version published before a Runner was upgraded to this rule, is refused until an administrator allows it. Example: Ben's
+A task of author code that does not declare it runs only when an administrator allows its version in the channel it runs in. Each version is
+allowed on its own in each channel, so a new version is refused until an administrator allows it, and a version allowed in `test` is still refused
+in `prod` until it is allowed there. Example: Ben's
 `supplier-orders` version 4 opens its own SFTP connection. Its runs fail with "Version 4 of 'supplier-orders' is not written for hosted connections
-(its task 'pull' does not declare the capability `hosted-connections`), and no administrator has allowed it to run unsandboxed. An administrator
-allows this version on the Runner's Packages screen ...". The Packages screen lists version 4 as waiting. Ana opens the package, reads what the
-allowance changes and presses **Allow unsandboxed** for version 4. The Runner records the choice with her name and the time, writes
-`runner.posture.choose` to the audit, and runs version 4 from then on, labelled "Unsandboxed (allowed), allowed by ana on 2026-12-03". The same
-choice through the API is `PUT /api/v1/posture-choices` with `{"setting": "unsandboxed", "scope": "supplier-orders@4", "confirm": true}`; the
-scope is always one version.
+(its task 'pull' does not declare the capability `hosted-connections`), and no administrator has allowed it to run unsandboxed in the channel
+'test'. An administrator allows this version in this channel on the Runner's Packages screen ...". The Packages screen lists version 4 as waiting.
+Ana opens the package, reads what the allowance changes and presses **Allow unsandboxed in test** for version 4. The Runner writes the allowance
+into `test`'s binding of the package in the group's `bindings.yaml` (`run_without_sandbox`, with her name and the time), writes
+`runner.package.unsandboxed.allow` to the audit, and runs version 4 in `test` from then on, labelled "Unsandboxed (allowed), allowed by ana on
+2026-12-03". When version 4 is promoted to `prod`, its runs there wait for an allowance in `prod`. The same allowance through the API is
+`PUT /api/v1/run-without-sandbox` with `{"package": "supplier-orders", "channel": "test", "version": 4, "confirm": true}`, and `"revoke": true`
+in place of `confirm` takes it back.
 
 When the sandbox launcher or its container platform does not answer, the setting `sandbox.missing` in the `sandbox:` section of the Runner's
 `server.yaml` decides what a task written for hosted connections does ([sandbox.md](sandbox.md#when-no-sandbox-answers)):

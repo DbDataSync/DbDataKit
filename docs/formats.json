@@ -490,6 +490,24 @@
       "files": [ { "path": "Shared/src/DbDataKit.Host/EgressLists.cs", "sha256": null } ]
     },
     {
+      "id": "definition-bindings",
+      "title": "A server's bindings of its definitions' slots (bindings.yaml in a Runner's part, gateway/bindings.yaml in a Gateway's part of the console's configuration, schema: definition-bindings/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by DefinitionBindingsFile (DbDataKit.Web) for DefinitionPublisher: by kind, definition and channel, the slots and what each is bound to, revision, bound_by and bound_at, production_confirmed (by slot: by, at, note) and run_without_sandbox (by version: by, at, note); strict (an unknown key, a confirmation of a slot not bound in the channel, or a time that does not read fails naming the file and the line); written whole on each change. Kept in the server's part of the console's repository and in the server's local copy. Design: docs/channel-bindings.md#the-file-bindingsyaml-of-a-servers-part",
+      "version_source": {
+        "file": "Shared/src/DbDataKit.Web/DefinitionBindingsFile.cs",
+        "pattern": "public const string Format = \"definition-bindings/(\\d+)\";"
+      },
+      "files": [
+        {
+          "path": "Shared/src/DbDataKit.Web/DefinitionBindingsFile.cs",
+          "sha256": null
+        }
+      ]
+    },
+    {
       "id": "workspace-settings",
       "title": "The Workspace server's settings (workspace.yaml in the Workspace server's part of the console's configuration, schema: workspace/N)",
       "current": 1,
