@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, Field } from '@dbdatakit/shell'
+import { ErrorBanner, Field, PRODUCT, PRODUCT_WORD } from '@dbdatakit/shell'
 import { consoleApi } from '../api'
 import { canCopy, copyConnection, copyFailure, keepsConnections, loadConnections, type ConnectionRow, type CopyFailure } from '../connections'
 import { ConsoleShell } from '../ConsoleShell'
@@ -9,7 +9,7 @@ import { OutsideConnections } from './OutsideConnections'
 import { StateConnections } from './StateConnections'
 
 const columns = '1.2fr 1.6fr 0.8fr 1fr 2.2fr 1fr'
-const product: Record<ConnectionRow['product'], string> = { 'dbdatakit-gateway': 'Gateway' }
+const product: Record<ConnectionRow['product'], string> = { [PRODUCT.gateway]: PRODUCT_WORD[PRODUCT.gateway] }
 
 /**
  * The data sources of every Gateway, in one list (plan 13a, E05): each is a `connection/1` file, so one can be copied to another Gateway (or the same one under another name). The copy is made by the console as the signed-in person: it reads

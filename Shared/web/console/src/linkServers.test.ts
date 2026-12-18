@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { isLinkable, linkDone, linkPurpose, linkableServers } from './linkServers'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const servers = [
-  { id: 'r', name: 'Runner', product: 'dbdatakit-runner' },
-  { id: 'g', name: 'Gateway', product: 'dbdatakit-gateway' },
-  { id: 'w', name: 'Workspace', product: 'dbdatakit-workspace' },
+  { id: 'r', name: 'Runner', product: PRODUCT.runner },
+  { id: 'g', name: 'Gateway', product: PRODUCT.gateway },
+  { id: 'w', name: 'Workspace', product: PRODUCT.workspace },
   { id: 'b', name: 'Build', product: 'dbdatabuild' },
   { id: 'x', name: 'Unknown', product: null },
 ]
@@ -12,9 +13,9 @@ const servers = [
 describe('linking a server to a gateway', () => {
   it('offers the Runner as the first end and nothing else (a paired Build or Sync server is not offered: they were deleted)', () => {
     expect(linkableServers(servers).map((i) => i.id)).toEqual(['r'])
-    expect(isLinkable('dbdatakit-runner')).toBe(true)
+    expect(isLinkable(PRODUCT.runner)).toBe(true)
     expect(isLinkable('dbdatasync')).toBe(false)
-    expect(isLinkable('dbdatakit-gateway')).toBe(false)
+    expect(isLinkable(PRODUCT.gateway)).toBe(false)
     expect(isLinkable(null)).toBe(false)
   })
 

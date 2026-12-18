@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DeployRecord } from './deploys'
 import { projectReferences, referencesIn, secretRows, secretTargets, type RunnerOverview, type SecretsOverview } from './projectSecrets'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const deploy = (over: Partial<DeployRecord>): DeployRecord => ({
   id: 'd', workspace_server: 'ws-1', project: 'plant', workspace: 'ws', build: 'b', item: 'plant', kind: 'sync', target: 'r-1', target_name: 'runners-eu', product: 'runner', route: 'x',
@@ -8,7 +9,7 @@ const deploy = (over: Partial<DeployRecord>): DeployRecord => ({
 })
 
 const overview = (held: string[], references: { reference: string; used_by: string[] }[]): SecretsOverview => ({
-  product: 'dbdatakit-runner', provider: 'runner-store',
+  product: typeof PRODUCT.runner, provider: 'runner-store',
   secrets: held.map((name) => ({ name, reference: `secret:${name}`, updated: null, used_by: [] })),
   references: references.map((r) => ({ ...r, kind: r.reference.split(':')[0]!, status: 'present' })),
   missing: [], unused: [],

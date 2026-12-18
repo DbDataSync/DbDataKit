@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { InvitePage, UsersPage } from '@dbdatakit/admin'
 import { SignInScreen, useAuthStatus } from '@dbdatakit/shell'
-import { PRODUCT } from './ConsoleShell'
+import { BRAND } from './ConsoleShell'
 import { ConnectionsPage } from './pages/ConnectionsPage'
 import { DocsDirectoryPage, ModuleDocsPage } from './pages/DocsPages'
 import { HomePage } from './pages/HomePage'
@@ -39,9 +39,9 @@ export default function App() {
 
   // Redemption is reachable without a session — that is the entire point of an invitation, and
   // routing it behind the sign-in screen would be a door locked from the inside.
-  if (window.location.pathname === '/invite') return <InvitePage product={PRODUCT} />
+  if (window.location.pathname === '/invite') return <InvitePage product={BRAND} />
 
-  if (status && !status.authenticated) return <SignInScreen product={PRODUCT} />
+  if (status && !status.authenticated) return <SignInScreen product={BRAND} />
 
   return (
     <Routes>

@@ -11,14 +11,15 @@ public sealed class SuiteEnvironmentTests
     public static TheoryData<string> AllServices => [.. SuiteEnvironment.Services];
 
     [Fact]
-    public void The_services_are_the_eight_of_plan_33()
+    public void The_services_are_the_seven_with_a_folder()
     {
-        Assert.Equal(["server", "gateway", "runner", "sync", "build", "store", "workspace", "identity"], SuiteEnvironment.Services);
+        Assert.Equal(["server", "gateway", "runner", "sync", "build", "store", "workspace"], SuiteEnvironment.Services);
         Assert.Equal("DBDATAKIT_DATA_SERVER", SuiteEnvironment.FolderVariable("server"));
         Assert.Equal("DBDATAKIT_DATA_WORKSPACE", SuiteEnvironment.FolderVariable("Workspace"));
         Assert.Equal("DBDATAKIT_STATE_GATEWAY_ENGINE", SuiteEnvironment.StateEngineVariableOf("gateway"));
-        Assert.Equal("DBDATAKIT_STATE_IDENTITY_CONNECTION", SuiteEnvironment.StateConnectionVariableOf("identity"));
+        Assert.Equal("DBDATAKIT_STATE_RUNNER_CONNECTION", SuiteEnvironment.StateConnectionVariableOf("runner"));
         Assert.Throws<ArgumentException>(() => SuiteEnvironment.FolderVariable("console"));
+        Assert.Throws<ArgumentException>(() => SuiteEnvironment.FolderVariable("identity"));
     }
 
     [Theory]
@@ -157,9 +158,9 @@ public sealed class SuiteEnvironmentTests
     {
         string[] expectedOld =
         [
-            "DBDATAKIT_CONSOLE_DIR", "DBDATAKIT_IDENTITY_DIR", "DBDATARUNNER_SERVER_DIR", "DBDATASTORE_SERVER_DIR", "DBDATAWORKSPACE_SERVER_DIR", "DBDATABUILD_SERVER_DIR",
+            "DBDATAKIT_CONSOLE_DIR", "DBDATARUNNER_SERVER_DIR", "DBDATASTORE_SERVER_DIR", "DBDATAWORKSPACE_SERVER_DIR", "DBDATABUILD_SERVER_DIR",
             "DbDataSync__App__RepoRoot", "DBGATEWAY_Gateway__DataDirectory", "DBGATEWAY_Gateway__State__Engine", "DBGATEWAY_Gateway__State__Connection",
-            "DBDATAKIT_CONSOLE_STATE_ENGINE", "DBDATAKIT_CONSOLE_STATE_CONNECTION", "DBDATAKIT_IDENTITY_STATE_ENGINE", "DBDATAKIT_IDENTITY_STATE_CONNECTION",
+            "DBDATAKIT_CONSOLE_STATE_ENGINE", "DBDATAKIT_CONSOLE_STATE_CONNECTION",
             "DBDATARUNNER_STATE_ENGINE", "DBDATARUNNER_STATE_CONNECTION", "DBDATASTORE_STATE_ENGINE", "DBDATASTORE_STATE_CONNECTION",
             "DBDATAWORKSPACE_STATE_ENGINE", "DBDATAWORKSPACE_STATE_CONNECTION", "DBDATABUILD_STATE_ENGINE", "DBDATABUILD_STATE_CONNECTION",
             // SC31a
@@ -175,6 +176,21 @@ public sealed class SuiteEnvironmentTests
         Assert.DoesNotContain(SuiteEnvironment.OldNames, o => news.Contains(o.Old));
         // a new name is never refused
         foreach (var name in news) Assert.Null(SuiteEnvironment.OldNameProblem(Env((name, "x"))));
+    }
+
+    [Theory]
+    [InlineData("DBDATAKIT_DATA_IDENTITY")]
+    [InlineData("DBDATAKIT_STATE_IDENTITY_ENGINE")]
+    [InlineData("DBDATAKIT_STATE_IDENTITY_CONNECTION")]
+    [InlineData("DBDATAKIT_IDENTITY_DIR")]
+    [InlineData("DBDATAKIT_IDENTITY_STATE_CONNECTION")]
+    public void A_variable_of_the_identity_home_that_ran_on_its_own_stops_the_service_naming_it_and_the_gateways_home(string name)
+    {
+        var problem = SuiteEnvironment.OldNameProblem(Env((name, "x")));
+        Assert.NotNull(problem);
+        Assert.Contains(name, problem);
+        Assert.Contains("identity module of its Gateway", problem);
+        Assert.Equal(problem, Assert.Throws<SuiteEnvironmentException>(() => SuiteEnvironment.RefuseOldNames(Env((name, "x")))).Message);
     }
 
     [Theory]

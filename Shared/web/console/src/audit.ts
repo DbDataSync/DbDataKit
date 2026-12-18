@@ -83,7 +83,6 @@ export function what(e: AuditEntry): string {
   const person = e.targetName ?? e.targetId ?? 'a person'
   switch (e.verb) {
     case 'signin.passkey': return 'signed in with a passkey'
-    case 'signin.windows': return 'signed in with Windows'
     case 'invite.create': return 'made an invitation'
     case 'invite.redeem': return `redeemed an invitation${d.name ? ` as ${d.name}` : ''}`
     case 'user.update': return `changed the roles or details of ${person}`

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gatewayDirectory, gatewayUrl } from '../playwright.config'
 import { signInNewAdmin, signInNewPerson } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // A Gateway's entries in the console's navigation: Overview, then the groups Serving, Access
 // and Server, nested under the Gateway's name; a viewer sees none of the pages that answer "This screen is for administrators". It uses the test Gateway
@@ -24,7 +25,7 @@ const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identit
 /** The test Gateway's id in this console: the one paired already, or paired now with a new code. */
 async function testGateway(request: APIRequestContext): Promise<string> {
   type Server = { id: string; url: string; product: string | null }
-  const at = (list: Server[]) => list.find((s) => s.product === 'dbdatakit-gateway' && s.url.replace(/\/+$/, '') === gatewayUrl)
+  const at = (list: Server[]) => list.find((s) => s.product === PRODUCT.gateway && s.url.replace(/\/+$/, '') === gatewayUrl)
   const paired = at(await (await request.get('/api/instances')).json())
   if (paired) return paired.id
   const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', gatewayDirectory, '--max-role', 'admin'], { encoding: 'utf8' })

@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server;   // the parent namespace of both console test projects, which compile this one file
 
 /// <summary>
-/// The console and the identity host as the tests build them: on a state of the test's own on the run's engine (<see cref="TestFolderStates"/>, one database
+/// The console and the Workspace as the tests build them: on a state of the test's own on the run's engine (<see cref="TestFolderStates"/>, one database
 /// per directory while the directory is used) when the test's settings name none, so a console started again on its directory, and a command run on it, find
 /// what it wrote. A test that names a state keeps it.
 /// </summary>
@@ -17,9 +17,6 @@ public static class TestConsole
 {
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null) =>
         ConsoleHost.Build(settings.State is null ? settings with { State = TestFolderStates.For(settings.Directory).Settings } : settings, certificate, log, webRoot, configure);
-
-    public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null) =>
-        IdentityHost.Build(settings.State is null ? settings with { State = TestFolderStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
 
     /// <summary>
     /// A Workspace server in this process, on the database of its directory when neither its settings nor its <c>server.yaml</c> name a state: the
@@ -42,9 +39,6 @@ public static class TestConsole
 
     /// <summary>The console's state in <paramref name="directory"/>, opened by <see cref="ConsoleState.Open"/> on the database <see cref="Build(ConsoleSettings, X509Certificate2, Action{string}, string?, Action{IServiceCollection}?)"/> names for it.</summary>
     public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestFolderStates.For(directory).ResolvedSettings);
-
-    /// <summary>The identity host's state in <paramref name="directory"/>, on the database the identity host there uses.</summary>
-    public static StateDatabase IdentityStateOf(string directory) => IdentityHostState.Open(directory, TestFolderStates.For(directory).ResolvedSettings);
 
     /// <summary>The settings of the state of the console in <paramref name="directory"/> (the password as an <c>env:</c> reference).</summary>
     public static StateSettings SettingsOf(string directory) => TestFolderStates.For(directory).Settings;

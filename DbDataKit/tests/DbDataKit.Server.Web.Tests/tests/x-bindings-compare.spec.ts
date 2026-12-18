@@ -1,5 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 27a IX25 (docs/channel-bindings.md "Compare, adopt and publish"): the console's bindings beside a Gateway's, what differs marked, an item adopted into the console and another published to the Gateway, and the one
 // combined list of posture choices. The APIs are mocked in the page (the host side is `ConsoleBindingCompareTests`, the shared library is `BindingCompareTests` and `PostureListingTests`), so it needs the signed-in
@@ -23,11 +24,11 @@ test('the console compares its bindings with a Gateway, adopts one value and pub
 
   await page.route('**/api/bindings', (route) => json(route, { file: 'bindings.yml', yaml: '', diagnostics: [], earlier: null, releaseChannels: ['prod'], connections: [], slots: [], postureSetting: 'production_binding_on_non_production', postureEffect: '' }))
   await page.route('**/api/delivery', (route) => json(route, { problem: null }))
-  await page.route('**/api/instances', (route) => json(route, [{ id: 'gateway-1', name: 'Gateway', url: 'https://gw', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
+  await page.route('**/api/instances', (route) => json(route, [{ id: 'gateway-1', name: 'Gateway', url: 'https://gw', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }]))
   await page.route(/\/api\/bindings\/compare\?/, (route) => {
     const server = new URL(route.request().url()).searchParams.get('server')
     return json(route, {
-      server, serverName: server === 'gateway-1' ? 'Gateway' : "Runner one", product: server === 'gateway-1' ? 'dbdatakit-gateway' : 'dbdatakit-runner', problems: [],
+      server, serverName: server === 'gateway-1' ? 'Gateway' : "Runner one", product: server === 'gateway-1' ? PRODUCT.gateway : PRODUCT.runner, problems: [],
       items: server === 'gateway-1' ? Object.entries(values).map(([channel, v]) => item(channel, state(v), v.here, v.there)) : [],
     })
   })

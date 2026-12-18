@@ -74,9 +74,6 @@ Operation:
 
 Remove:
 
-- `identity run`, `identity state-export|state-import|state-backup|state-restore|state-verify|state-move|state-show|state-test|state-grants|state-init` (11), and `identity client-add`, `identity invite` [person, tests]: the identity home on its own leaves; the home is the Gateway group's identity module, the console registers with it through its join (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"; IDENTITY-4).
-- `identity pair`, `identity clients`, `identity unpair` [person, tests]: the identity home's pairing by code leaves with the old pairing everywhere else (INSTALLER-20).
-
 - `bundle init`, `bundle show` [install `install.sh`, person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
   as an unknown command; INSTALLER-20 deletes the bundle). A server joins by the command the console gives (`setup invite`).
 - `instance add`, `instance pending`, `instance confirm`, `instance reject` [install scripts and MSI, Dockerfile, person, tests]: joining by a code

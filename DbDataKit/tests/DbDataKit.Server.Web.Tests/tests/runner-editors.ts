@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The Runner screens' editors (plan 33, UE08, UE10, UE11) against a runner whose management routes are mocked in the page, the way `gateway-apps-editors-screen.ts` does for the Gateway: the console's relay is its own route, so the story needs the
 // signed-in console only and takes no port (the runner's side is DbDataRunner.Tests: ScreenRoutesTests and PublishApiTests, and the console's own side is ConsoleRunnerTests and EmbeddedRunnerTests). The mock keeps state, answers the routes the
@@ -65,7 +66,7 @@ export async function mockRunner(page: Page): Promise<MockRunner> {
   })
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: RUNNER, name: 'Orders runner', url: 'https://runner.invalid', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: RUNNER, name: 'Orders runner', url: 'https://runner.invalid', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${RUNNER}/api/v1/**`, async (route) => {
     const request = route.request()
@@ -83,7 +84,7 @@ export async function mockRunner(page: Page): Promise<MockRunner> {
     const task = { package: 'orders', channel: 'prod', task: 'load', version: 1, next_due: null, last_run: null, running: 0, queued: gpu ? 0 : 1, next_attempt_at: null, paused: false, paused_by: null, problem: null, required_labels: ['gpu'], owner: 'runner',
       waiting_reason: gpu ? null : "No live runner has the label 'gpu' that the task requires." }
     if (method === 'GET' && tail === 'status') {
-      return json(route, { product: 'dbdatakit-runner', version: '1', group: 'main', running: true, state_engine: 'postgres', channels: ['prod', 'test'], capabilities: {}, tasks: [task], instances: mock.instances.filter((i) => i.live).map(instanceRow), problems: [] })
+      return json(route, { product: PRODUCT.runner, version: '1', group: 'main', running: true, state_engine: 'postgres', channels: ['prod', 'test'], capabilities: {}, tasks: [task], instances: mock.instances.filter((i) => i.live).map(instanceRow), problems: [] })
     }
     if (method === 'GET' && tail === 'instances') return json(route, { group: 'main', this: mock.instances[0]!.id, instances: mock.instances.map(instanceRow) })
     if (method === 'PUT' && parts[0] === 'instances' && parts[2] === 'labels') {

@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { isManagedProduct, request } from '@dbdatakit/shell'
 
 /** A module the registry of a state database lists. */
 export interface FoundModule { module: string; scope: string; version: number }
@@ -106,9 +106,8 @@ export const stateApi = {
   },
 }
 
-/** The products whose state a console moves: the ones that mount the move call. */
-export const MOVABLE_PRODUCTS = ['dbdatakit-gateway', 'dbdatakit-runner', 'dbdatakit-workspace'] as const
-export const offersState = (product: string | null) => (MOVABLE_PRODUCTS as readonly (string | null)[]).includes(product)
+/** Whether a console moves a server's state: every server it manages with screens mounts the move call. */
+export const offersState = (product: string | null) => isManagedProduct(product)
 
 /** The engine as a person says it. */
 export const engineName = (engine: string | undefined) => ({ postgres: 'PostgreSQL', sqlserver: 'SQL Server' } as Record<string, string>)[(engine ?? '').toLowerCase()] ?? engine ?? '?'

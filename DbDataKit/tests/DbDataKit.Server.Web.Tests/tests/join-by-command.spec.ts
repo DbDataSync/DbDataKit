@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
 import { settingsFileOf, useStateDatabase } from '../e2e-state'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The Add a server screen: an administrator makes the command a Runner joins the console with, runs it against a real Runner (one this story starts in a
 // directory of its own, port 8641: no other story or fixture uses it), and the Runner is listed ready; a second command is cancelled and is audited. The
@@ -95,7 +96,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
 
     // run the command on the Runner's machine as printed: with no service registered it says to start the server, which then joins at its start
     const [program, ...args] = command.split(' ')
-    expect(program).toBe('dbdatakit-runner')
+    expect(program).toBe(PRODUCT.runner)
     const paired = execFileSync('dotnet', ['exec', runnerDll, ...args, '--repo', runnerDirectory], { encoding: 'utf8' })
     expect(paired).toContain('Start the server to join')
     runner = spawn('dotnet', ['exec', runnerDll, 'server', 'run', '--repo', runnerDirectory, '--listen', runnerUrl], { stdio: ['ignore', 'pipe', 'pipe'] })
@@ -112,7 +113,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('rail-instances').click()
     const row = page.locator('[data-testid^="instance-row-"]').filter({ hasText: runnerUrl })
     await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
-    await expect(row).toContainText('dbdatakit-runner')
+    await expect(row).toContainText(PRODUCT.runner)
 
     // tidy: forget it, so the console's list is as the other stories expect it
     await row.getByTestId('instance-forget-button').click()
