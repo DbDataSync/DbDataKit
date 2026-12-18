@@ -3,7 +3,7 @@
 # code of the suite's service, front or host.
 #   cli-recipe.ps1 -Count <concurrent downloads; 1 is one request; 0 no request; -1 no container at all> [-Mb 16] [-Limit 180] [-Load: load the image tar in this attempt]
 # Needs C:\lab\python.tar (docker save of mirror.gcr.io/library/python:3-alpine); stop DbDataKitSpike first, it holds the same ports.
-param([int] $Count = 50, [int] $Mb = 16, [int] $Limit = 180, [switch] $Load)
+param([int] $Count = 50, [int] $Mb = 16, [int] $Limit = 180, [switch] $Load, [switch] $Sync, [switch] $ImagesAfter, [int] $Settle = 0)
 $ErrorActionPreference = 'Continue'
 $w = 'C:\Program Files\WSL\wslc.exe'
 function Run($argline, $limit) {
@@ -21,6 +21,9 @@ $have = (Run 'images' 60)
 if ($Load -or $have -notlike '*python*') { 'load: ' + (Run 'load --input C:\lab\python.tar' 300) } else { 'load: not needed' }
 if ($Count -ge 0) { 'run: ' + (Run "run -d --name srv -p 18490:8080 mirror.gcr.io/library/python:3-alpine sh -c ""mkdir /w && head -c $($Mb * 1048576) /dev/zero > /w/f && cd /w && exec python -m http.server 8080""" 120) }
 Start-Sleep 8
+if ($Sync) { 'sync in a container: ' + (Run 'run --rm mirror.gcr.io/library/python:3-alpine sync' 120) }
+if ($ImagesAfter) { 'images after the load: ' + (Run 'images' 60) }
+if ($Settle -gt 0) { Start-Sleep $Settle; 'settled ' + $Settle + ' s' }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 if ($Count -ge 1) { 'one request: ' + ((& curl.exe -s -o NUL -w '%{http_code} %{size_download}' http://127.0.0.1:18490/f 2>&1) -join ' ') }
 if ($Count -gt 1) {
