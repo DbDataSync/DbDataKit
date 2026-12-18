@@ -377,3 +377,47 @@ state.
 A server can still be paired the older way, with a code made on the server (`<program> server pair`) and given to the console (`dbdatakit-console
 instance add --code`, or the pairing form of the Servers page). A server started with `DBDATAKIT_ANNOUNCE_URL` announces itself to a console that
 listens with `--announce-listen`, and waits for a person to confirm it on the Servers page.
+
+## The console's restore screens
+
+The console's **Restore** page, under Servers, shows an administrator what restoring each server depends on. It lists the console itself, every
+server it manages, and on a machine the host service runs, the machine. Each server reports its own part through `GET /api/v1/recovery`, which
+the console reads through the relay as the signed-in administrator. A service under the host adds the host's report of the machine, which it asks
+for with the host API's call `config` ([host-service.md](host-service.md#the-host-api)). The page reads; it changes nothing.
+
+The page has one tab per area:
+
+- **Overview**: each server with its product, its version, when it last reported and what needs a look first. A key ring that no backup covers, a
+  certificate within 30 days of its end, a state backup that is missing, failed or more than twice its interval old, a host that did not answer,
+  and a copy of the central configuration that is behind or held back are each named there.
+- **Bootstrap**: what each server reads before it reaches its state. It shows the data folder, the volume, the settings file, the listen addresses,
+  the state section with its password masked and whether the host started it. Under the host it also shows the host's report: the machine's
+  settings file, folders, master key, network and state database, and the service's image, host folder, volume and ports.
+- **Configuration**: one line per kind of configuration, with the servers that keep it. A kind marked **central** is kept in the console's
+  configuration repository, and each server holds a copy. Open a kind to see the files on each server, each named where it is on the machine
+  (`/etc/dbdatakit/runner/runner.yaml`, `volume dbdatakit-runner: gateways.json`) and, for a central kind, the commit the server's copy holds.
+  A copy that is behind is marked with the newest commit of the server's part, and a copy the console holds back names why, as the History
+  page's Servers card does ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)). The console's own repository shows its
+  newest commit. Click a server's name for all of its own configuration on one page.
+- **Keys and certificates**: each kind of key with what it protects, what is lost with it, how it rotates, when it expires and where it is kept.
+  These are the texts of the sections above, word for word. Under each kind, every server that holds one, with how it is protected, when it was
+  last rotated and when it expires. The host's master key is listed once for each machine.
+- **State**: each server's state engine, its connection with the password masked, where the setting came from, the backup folder, the interval and
+  how many backups are kept, and the last backup with its outcome. **Open** goes to the server's STATE panel.
+
+A server that does not answer is shown with the last report it gave and the day of that report, marked **last report**. The console keeps each
+server's last report in `recovery/<instance id>.json` of its volume, so it shows them after a restart too. A server of an older release, and the
+ODBC proxy, answer that they do not report; the page names them so.
+
+What each server reports:
+
+- **The console**: its signing key, its publisher key, its copy of each group's key, the framework's key ring in `dataprotection/`, its configuration
+  repository and `instances.yaml`.
+- **The Gateway**: its certificates, the group's key, the mask key, the identity home's signing keys, its `config/` folder (its copy of its part of
+  the central configuration, with the commit it holds) and the settings kept in its state.
+- **The Runner**: its certificate, the group's key, its `connections/` folder (its copy of its part of the central configuration, with the commit it
+  holds), `gateways.json` and the settings kept in its state.
+- **The Workspace**: its certificate, its projects and workspaces as git repositories, and the settings kept in its state.
+
+Every service also reports its key ring, its state login's password by reference, its settings file and, when the state is named by variables,
+`DBDATAKIT_STATE_<SERVICE>_*`. The report names files, folders, secrets and dates. It never holds a key, a password or a secret's value.
