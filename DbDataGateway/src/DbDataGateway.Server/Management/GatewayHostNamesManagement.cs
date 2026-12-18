@@ -33,7 +33,7 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
                 catch (JsonException ex) { return ManagementResult.Problem(400, $"The body is not JSON: {ex.Message}"); }
                 var (list, problems) = HostNames.Parse(json);
                 if (list is null) return ManagementResult.Problem(400, string.Join(" ", problems));
-                certificates.Names.Save(list);
+                certificates.Names.Save(list, caller.Author);
                 audit.Append(caller.Audit("host-names set", string.Join(",", list.Names.Select(n => n.Name)), "saved", _clock.GetUtcNow()));
                 // the public self-signed certificate for the new names is made now, not at the first handshake
                 if (options().Tls.Mode == TlsMode.SelfSigned) certificates.SelfSigned(list);
@@ -59,7 +59,7 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
         if (list.Names.Count > 0 && list.SignInHost is null && GatewayModules.Has(current, GatewayModules.Identity))
             warnings.Add(new JsonObject { ["name"] = null, ["problem"] = "No name is marked as the sign-in host, so the identity home's address is localhost. Mark the name people sign in at." });
         answer["warnings"] = warnings;
-        if (certificates.Names.LastProblem is { } problem) answer["stateProblem"] = problem;
+        if (certificates.Names.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }
 

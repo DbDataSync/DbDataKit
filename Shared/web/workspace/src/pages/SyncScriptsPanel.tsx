@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link as ConsoleLink } from 'react-router-dom'
-import { ErrorBanner } from '@dbdatakit/shell'
+import { ErrorBanner, PRODUCT } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic, type ScriptTest } from '../api'
 import { authoringReadApi } from '../authoringReads'
 import { deployApi, useHostedServer, useRunnerVersion } from '../deploys'
@@ -74,7 +74,7 @@ export function SyncScriptsPanel({ project, id, paths, canWrite, busy, onOpen, o
   const server = useHostedServer()
   const newest = useRunnerVersion(project, id)
   const servers = useQuery({ queryKey: ['console', 'servers'], queryFn: deployApi.servers, enabled: server !== null, staleTime: 10_000 })
-  const runners = useMemo(() => (servers.data ?? []).filter((s) => s.product === 'dbdatakit-runner').sort((a, b) => a.name.localeCompare(b.name)), [servers.data])
+  const runners = useMemo(() => (servers.data ?? []).filter((s) => s.product === PRODUCT.runner).sort((a, b) => a.name.localeCompare(b.name)), [servers.data])
   const [chosen, setChosen] = useState<{ runner?: string; channel?: string }>({})
   const fallback = defaultScriptTestPlace(newest.data ?? null, runners)
   const runner = chosen.runner ?? fallback?.runner ?? ''

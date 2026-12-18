@@ -93,6 +93,36 @@ public static partial class HostFolders
         }
     }
 
+    /// <summary>
+    /// The text of <paramref name="path"/> in a service's host folder, or null when it is not there. The folder belongs to the service, which could put
+    /// a link where the host reads, so the file is opened without following a link (a link fails) and without waiting on a pipe, and at most
+    /// <paramref name="maxBytes"/> are read.
+    /// </summary>
+    /// <exception cref="IOException">The entry is a link, or reading it failed, or it is longer than <paramref name="maxBytes"/>.</exception>
+    public static string? ReadServiceFile(string path, int maxBytes)
+    {
+        const int ReadOnly = 0, NonBlocking = 0x800, CloseOnExec = 0x80000;
+        // O_NOFOLLOW differs between the architectures the host runs on
+        var noFollow = RuntimeInformation.ProcessArchitecture is Architecture.Arm64 or Architecture.Arm ? 0x8000 : 0x20000;
+        var descriptor = OpenFile(path, ReadOnly | NonBlocking | CloseOnExec | noFollow);
+        if (descriptor < 0)
+        {
+            var errno = Marshal.GetLastPInvokeError();
+            if (errno == 2 /* ENOENT */) return null;
+            throw new IOException(errno == 40 /* ELOOP */
+                ? $"{path} is a link, and the host reads only a file of the service's own there."
+                : $"The host could not read {path} (errno {errno}).");
+        }
+        using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(descriptor, ownsHandle: true);
+        using var stream = new FileStream(handle, FileAccess.Read, 1);
+        var buffer = new byte[maxBytes + 1];
+        var length = 0;
+        int read;
+        while (length < buffer.Length && (read = stream.Read(buffer, length, buffer.Length - length)) > 0) length += read;
+        if (length > maxBytes) throw new IOException($"{path} is longer than the {maxBytes} bytes the host reads of it.");
+        return System.Text.Encoding.UTF8.GetString(buffer, 0, length);
+    }
+
     private static string Octal(int mode) => "0" + Convert.ToString(mode & 0xFFF, 8).PadLeft(3, '0');
 
     private static bool Exists(string path)
@@ -143,6 +173,9 @@ public static partial class HostFolders
 
     [LibraryImport("libc", EntryPoint = "fchown", SetLastError = true)]
     private static partial int FileChown(Microsoft.Win32.SafeHandles.SafeFileHandle file, int owner, int group);
+
+    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int OpenFile(string path, int flags);
 
     [LibraryImport("libc", EntryPoint = "geteuid")]
     private static partial uint GetEffectiveUid();

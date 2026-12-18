@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 33, UE16: the Gateway's Secrets screen, and the references the data source editor shows, against a Gateway whose relay is mocked in the page (the Gateway side, with the roles, the store and the audit, is DbDataGateway.Tests'
 // ManagementTests). The mock keeps the secrets (name to value, the value only to answer the data source test: a secret is never sent back) and every body the screen sent. What the mock does NOT do is encrypt: that is the Gateway's store.
@@ -13,7 +14,7 @@ export interface SecretsMock { sent: Record<string, unknown[]>; secrets: Map<str
 export async function mockGateway(page: Page): Promise<SecretsMock> {
   const mock: SecretsMock = { sent: {}, secrets: new Map(), source: { text: 'schema: connection/1\nname: erp\nengine: sqlserver\nconnection_string: Server=erp.example;Encrypt=True\nauth: { mode: sql, user: reader }\n', version: 1 } }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Secrets gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Secrets gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

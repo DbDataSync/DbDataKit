@@ -112,6 +112,7 @@ public sealed class StoreDeployOnRunnerTests
             // the binding first: a version whose write slot has no binding in the channel is not served
             var package = ModelDeployPackage.NameOf("sales");
             var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(runnerDirectory));   // the runner's bindings.yaml, which the command line reads
             new RunnerPublishing(state).Bind(package, Channel, new Dictionary<string, string> { [ModelDeploySlots.StorageSlot] = "storedb" }, null, RunnerActor.Local());
             await InstallAsync(Model(), "v1");
 

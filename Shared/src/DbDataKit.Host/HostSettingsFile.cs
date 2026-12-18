@@ -22,6 +22,7 @@ namespace DbDataKit.Host;
 ///     publish: [7800]                     # ports of the container published on the machine's addresses
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+///     group: eu                           # the Runner's group, written into its server.yaml before it starts; default main
 /// state:                                  # the state database of every service: no login and no password in it
 ///   engine: postgres                      # or sqlserver
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
@@ -47,7 +48,7 @@ public static partial class HostSettingsFile
     public const string DefaultFolders = "/etc/dbdatakit";
 
     private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state"];
-    private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
+    private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
@@ -106,7 +107,10 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name) });
+            if (settings.GetEntry("outbound") is { } outbound)
+                throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {outbound.Key.Line}) is no longer read: what a service reaches through the egress sidecar is the service's own outbound list " +
+                    "(the Runner's runner.yaml, the Workspace's workspace.yaml), which the console gives the host. Remove the line, and set the list on the service's page in the console.");
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -148,9 +152,6 @@ public static partial class HostSettingsFile
         }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
-        if (network == HostNetwork.Relay && servicesNode.Entries.FirstOrDefault(e => e.Value is YamlMapping m && m.Get("outbound") is not null) is { } listed)
-            throw new HostSettingsException($"{source}: `services.{listed.Key.Value}.outbound` (line {((YamlMapping)listed.Value).Get("outbound")!.Line}) is read with `network: {HostNetworks.Gateway}` " +
-                $"only; with `network: {HostNetworks.Relay}` a service reaches every address. Add `network: {HostNetworks.Gateway}`, or remove the list.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
@@ -244,26 +245,17 @@ public static partial class HostSettingsFile
         return ports;
     }
 
-    // what a service may reach through the egress sidecar, in the form of the services' own outbound lists; the sidecar carries IPv4 only
-    private static OutboundList Outbound(YamlMapping settings, string source, string name)
+    // the group of a service of a group, which the host writes into its server.yaml; only a Runner takes one, and a Runner without the key is in main
+    private static string? Group(YamlMapping settings, SuiteService service, string source, string name)
     {
-        if (settings.Get("outbound") is not { } node) return OutboundList.Nothing;
-        // in the services' own settings an absent list allows everything; here it allows nothing, so an empty value says so in the host's terms
-        if (node is YamlScalar { Value.Length: 0, Quoted: false })
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has no value. Write a list of destinations, or remove the line: a service " +
-                "without a list reaches nothing through the egress sidecar.");
-        OutboundList list;
-        try
-        {
-            list = OutboundSettings.Read(node, $"{source}: `services.{name}.outbound` (line {node.Line})");
-        }
-        catch (OutboundSettingsException e)
-        {
-            throw new HostSettingsException(e.Message, e);
-        }
-        if (list.Items.FirstOrDefault(e => System.Net.IPAddress.TryParse(e.Host, out var address) && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) is { } six)
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has `{six.Text}`, an IPv6 address; the gateway network carries IPv4 only.");
-        return list;
+        var node = settings.Get(ServerGroup.SettingsKey);
+        if (service != SuiteServices.Runner)
+            return node is null ? null : throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): the host gives a group to the runner only; remove the line.");
+        if (node is null) return ServerGroup.Default;
+        var group = Text(node, source, $"services.{name}.{ServerGroup.SettingsKey}");
+        if (ServerGroup.Problem(group) is { } problem)
+            throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): {problem}.");
+        return group;
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)

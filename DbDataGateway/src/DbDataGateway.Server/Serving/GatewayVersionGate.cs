@@ -11,10 +11,10 @@ namespace DbDataGateway.Server.Serving;
 /// </summary>
 public static class GatewayVersionGate
 {
-    public static Func<DefinitionVersion, string?> Create(StateDatabase state)
+    public static Func<DefinitionVersion, string?> Create(StateDatabase state, DbDataKit.Config.Git.LocalConfigCopy copy)
     {
         var publisher = new DefinitionPublisher(state, ServingKinds.Register(new DefinitionKinds()), new PayloadStore(state), ServingKinds.TargetType);
-        var policy = new SignaturePolicy(new GroupSettings(state));
+        var policy = new SignaturePolicy(new Management.GatewaySignatures(copy));
         var gate = new VersionSignatureGate((kind, name, version) => [.. publisher.Artifacts(kind, name, version).Select(a => new ArtifactRef(a.Path, a.Sha256, a.Size, a.MediaType, a.PayloadId))], new DefinitionTrustStore(state), policy.RequiredByAdministrator);
         return gate.Refusal;
     }

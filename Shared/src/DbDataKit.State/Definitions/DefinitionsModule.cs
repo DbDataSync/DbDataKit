@@ -171,11 +171,15 @@ public static class DefinitionsModule
                 PRIMARY KEY (kind, name, channel)
             );
             """,
+            """
+            -- The bindings of the slots are a file of each server's part of the central configuration (bindings.yaml), which the server reads from its own copy.
+            DROP TABLE {table:definition_binding};
+            """,
         ],
         // an instance that left the group: its status rows are history after the retention age
         retention: [new RetentionRule("definition_instance_status", "gone_at")],
-        // the seventh migration (the staged hold) adds a table, which the code of version 6 never reads, so a version it staged without a hold activates as before; the sixth migration (the build record) adds a nullable column, which the code of version 5 never reads; the fifth (signatures and the trust store) adds nullable columns and a table, which the code of version 4 never reads, so it is compatible as the fourth is; the fourth only adds a column with a default, which the code of version 3 never reads and whose inserts it leaves to the default (format 1): an instance of the previous version still works with it
-        compatibleWithPrevious: 1);
+        // the eighth migration drops the bindings, which the code of version 7 reads, so it is not compatible with the previous version; the seventh migration (the staged hold) adds a table, which the code of version 6 never reads, so a version it staged without a hold activates as before; the sixth migration (the build record) adds a nullable column, which the code of version 5 never reads; the fifth (signatures and the trust store) adds nullable columns and a table, which the code of version 4 never reads, so it is compatible as the fourth is; the fourth only adds a column with a default, which the code of version 3 never reads and whose inserts it leaves to the default (format 1): an instance of the previous version still works with it
+        compatibleWithPrevious: 0);
 }
 
 /// <summary>

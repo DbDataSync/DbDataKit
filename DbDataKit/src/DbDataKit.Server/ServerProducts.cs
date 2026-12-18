@@ -114,6 +114,7 @@ public static class ServerProducts
         new("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin),                    // UI08: try a slot's binding (never a value in the answer)
         new("PUT", "api/v1/settings/require_signatures", ServerRole.Admin),                                // UE08
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
+        new("PUT", "api/v1/settings/channels", ServerRole.Admin),
         new("PUT", "api/v1/trust/integration/keys", ServerRole.Admin),                                      // the Publishing card's trust store: add a publisher key
         new("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin),                            // and revoke one ({name} is its key id)
         new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out
@@ -126,6 +127,7 @@ public static class ServerProducts
         new("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),
         new("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin),
         new("PUT", "api/v1/posture-choices", ServerRole.Admin),                                                    // R19: choose a loosened default (confirmed) or take it back; audited by the runner
+        new("PUT", "api/v1/run-without-sandbox", ServerRole.Admin),                                               // a version allowed to run outside the sandbox in one channel; written into the channel's binding
         new("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin),                                      // UE11
         new("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin),                         // E18: archive or reset the runner's copy from the common point (audited by the runner)
         new("POST", "api/v1/quality/release", ServerRole.Admin),                                           // plan 35 I3: release the block a failing check set (audited by the runner)

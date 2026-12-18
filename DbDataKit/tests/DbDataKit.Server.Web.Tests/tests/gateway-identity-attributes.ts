@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 33, UE15: the attribute mappings of the identity home on the Gateway's Identity home screen, against a Gateway whose relay is mocked in the page (the Gateway side, with the roles, the rules and the audit, is
 // DbDataGateway.Tests' IdentityModuleTests; the rules of the home itself are DbDataKit.Identity.Tests' DirectoryAttributeTests). The mock keeps the mappings and every body the screen sent.
@@ -14,7 +15,7 @@ export async function mockIdentityHome(page: Page): Promise<AttributesMock> {
   const mock: AttributesMock = { sent: {}, mappings: [] }
   let next = 1
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Identity gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Identity gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/identity/**`, async (route) => {
     const request = route.request()

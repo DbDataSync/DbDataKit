@@ -68,7 +68,9 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
                 if (string.Equals((string?)instance?["id"], id, StringComparison.Ordinal)) return JoinStep.Joined;
         }
 
-        var invited = await RunAsync(console, ConsoleProgram, ["setup", "invite", service.Name, "--url", ConsoleAddress, "--minutes", TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], "console", cancel);
+        // a Runner of another group than main joins with a token for its group, so the console hands it the key it keeps for that group
+        string[] group = service.Group is { } named && named != DbDataKit.Hosting.Startup.ServerGroup.Default ? ["--group", named] : [];
+        var invited = await RunAsync(console, ConsoleProgram, ["setup", "invite", service.Name, .. group, "--url", ConsoleAddress, "--minutes", TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], "console", cancel);
         if ((string?)invited?["request"] is not { Length: > 0 and <= MaxRequestBytes } text)
             throw new ServiceJoinException($"The console's `setup invite {service.Name}` gave no join request the host can write.");
         // a host folder on Windows is judged by its access list, which this host does not handle yet

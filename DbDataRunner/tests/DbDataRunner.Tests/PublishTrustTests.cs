@@ -100,7 +100,7 @@ public sealed class PublishTrustTests
         var package = FakePackage.Make("orders");
         await package.UploadAllAsync(publisher);
         Assert.Equal(HttpStatusCode.OK, (await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", package.Body("dev", "stage"))).Status);
-        var gate = RunnerVersionGate.Create(h.State);
+        var gate = RunnerVersionGate.Create(h.State, RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(h.Settings.Volume)));
         var version = new DefinitionStore(h.State).Get(RunnerPublishing.Kind, "orders", 1)!;
         Assert.Null(gate(version));   // unsigned, and nothing requires signatures
 

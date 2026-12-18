@@ -97,7 +97,7 @@ public sealed class GatewayViews
         CanExport = exporter is not null;
         this.homeCallers = homeCallers;
         this.options = options;
-        var hostNames = new DbDataGateway.Server.Tls.GatewayHostNames(state);
+        var hostNames = new DbDataGateway.Server.Tls.GatewayHostNames(Configuration.GatewayConfigFile.DirectoryIn(Hosting.GatewayHost.ResolveHostDirectory(options.CurrentValue)));
         Publications = new ViewsPublications(store, publishing.Publisher);
         Module = new ViewsModule(new ViewsOptions
         {

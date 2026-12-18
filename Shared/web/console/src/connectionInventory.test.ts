@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addressOf, describeUse, filterInventory, hasInventory, inventoryRows, loadInventory, runnerCopyState, type InventoryRow } from './connectionInventory'
 import type { InstanceSummary } from './api'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, pairedAt: null })
-const runner = server('r1', 'Runner', 'dbdatakit-runner')
-const second = server('r2', 'Runner two', 'dbdatakit-runner')
-const gateway = server('p1', 'Gateway', 'dbdatakit-gateway')
+const runner = server('r1', 'Runner', PRODUCT.runner)
+const second = server('r2', 'Runner two', PRODUCT.runner)
+const gateway = server('p1', 'Gateway', PRODUCT.gateway)
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -20,7 +21,7 @@ describe('the connection inventory', () => {
       return json(answer(url.includes('/r2/') ? 'erp' : 'src', []))
     }))
 
-    const { rows, problems } = await loadInventory([runner, gateway, second, server('b1', 'Build', 'dbdatabuild'), server('x', 'Down', 'dbdatakit-runner', false)])
+    const { rows, problems } = await loadInventory([runner, gateway, second, server('b1', 'Build', 'dbdatabuild'), server('x', 'Down', PRODUCT.runner, false)])
 
     expect(asked.sort()).toEqual(['/relay/r1/api/v1/connections', '/relay/r2/api/v1/connections'])
     expect(rows.map((r) => `${r.serverName}/${r.name}`)).toEqual(['Runner/src', 'Runner two/erp'])
@@ -39,7 +40,7 @@ describe('the connection inventory', () => {
   })
 
   const row = (name: string, users: { process: string; name: string }[]): InventoryRow => ({
-    key: name, server: 'r2', serverName: 'Runner two', product: 'dbdatakit-runner', name, kind: 'database', engine: 'sqlserver', host: 'sql01:1433', database: 'Erp', secretRef: 'secret:dbdatakit:connection:' + name, roles: [], source: null, version: null,
+    key: name, server: 'r2', serverName: 'Runner two', product: PRODUCT.runner, name, kind: 'database', engine: 'sqlserver', host: 'sql01:1433', database: 'Erp', secretRef: 'secret:dbdatakit:connection:' + name, roles: [], source: null, version: null,
     usedBy: users.map((u) => ({ ...u, version: null, group: null, instance: null, channel: null, role: 'run' })),
   })
   const rows = [row('erp', [{ process: 'replication', name: 'orders' }, { process: 'server', name: 'this server' }]), row('wh', [{ process: 'replication', name: 'ledger' }])]
@@ -60,7 +61,7 @@ describe('the connection inventory', () => {
   })
 
   // plan 28c E27: a runner's rows say where the definition came from and its version; the table marks it against the console's file
-  const onRunner = (name: string, source: string | null, version: string | null): InventoryRow => ({ ...row(name, []), serverName: 'Runner', server: 'r1', product: 'dbdatakit-runner', source, version })
+  const onRunner = (name: string, source: string | null, version: string | null): InventoryRow => ({ ...row(name, []), serverName: 'Runner', server: 'r1', product: PRODUCT.runner, source, version })
   const consoleHas = (name: string, version: string) => ({ name, kind: 'database', purpose: null, models: [], canSend: true, target: null, cloud: null, version })
 
   it('reads engine, host, database, source and version from a runner answer', () => {

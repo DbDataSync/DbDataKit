@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { DraftProvider, SecretsPanel } from '@dbdatakit/workspace'
 import { ParameterForm } from './components/ParameterForm'
 
@@ -40,7 +40,7 @@ function fakeConsole() {
     }
     if (path === '/relay/r-1/api/v1/secrets/overview') {
       return reply({
-        product: 'dbdatakit-runner', provider: 'runner-store',
+        product: typeof PRODUCT.runner, provider: 'runner-store',
         secrets: [{ name: 'dbdatakit:sync:connection:source-db', reference: 'secret:dbdatakit:sync:connection:source-db', updated: null, used_by: ['plant/orders'] }],
         references: [
           { reference: 'secret:dbdatakit:sync:connection:source-db', kind: 'secret', status: 'present', used_by: ['plant/orders'] },

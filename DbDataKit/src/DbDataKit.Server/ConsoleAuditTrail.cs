@@ -58,7 +58,6 @@ public static partial class ConsoleAuditTrail
         {
             if (path.Equals("/api/invites/complete-registration", StringComparison.OrdinalIgnoreCase)) return new Rule("invite.redeem", "user", null, FromResponse: true);
             if (path.Equals("/api/auth/passkey/complete", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.passkey", "user", null, FromResponse: true);
-            if (path.Equals("/api/auth/windows", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.windows", "user", null, FromResponse: true);
         }
 
         // the sign-in ceremonies' first halves, sign-out and the invitation's first half change nothing worth a line

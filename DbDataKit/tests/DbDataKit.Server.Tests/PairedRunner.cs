@@ -43,6 +43,7 @@ internal sealed class PairedRunner : IAsyncDisposable
     {
         var directory = Directory.CreateTempSubdirectory("ddk-paired-runner").FullName;
         var state = StateOpener.Open(TestFolderStates.For(directory).ResolvedSettings, Path.Combine(directory, "state.db"), [.. RunnerNames.EngineModules, TrustModule.Module], new StateScope(Group: RunnerNames.DefaultGroup, Service: RunnerNames.ServiceId));
+        RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(Path.Combine(directory, "runner")));
         var host = new RunnerHost(new RunnerHostSettings(Path.Combine(directory, "runner"))
         {
             Channels = ["dev", "prod"],
@@ -52,7 +53,7 @@ internal sealed class PairedRunner : IAsyncDisposable
             WrapRunner = _ => tasks?.Invoke(state) ?? new NoRun(),
         }, state);
         await host.StartAsync(CancellationToken.None);
-        var publishing = new RunnerPublishing(state);
+        var publishing = new RunnerPublishing(state) { Config = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(Path.Combine(directory, "runner"))) };
         var serverDirectory = Directory.CreateDirectory(Path.Combine(directory, "server")).FullName;
         var server = await PairableServer.StartAsync(directory: serverDirectory, product: ServerProducts.Runner, instanceId: id, map: (app, _, _) =>
         {

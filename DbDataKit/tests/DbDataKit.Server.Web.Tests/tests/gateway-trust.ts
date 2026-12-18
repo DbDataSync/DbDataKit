@@ -1,4 +1,5 @@
 import { expect, type Page, type Route } from '@playwright/test'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 30 PB03: the Gateway's Publishers screen (the trust store of every serving kind), against a Gateway whose relay is mocked in the page (the Gateway side, with the roles, the Ed25519 check and the audit, is
 // State.Api.Tests' DefinitionsApiTests and DbDataGateway.Tests). The mock keeps the keys per kind, the requirement per kind and the group's mode, and every body the screen sent.
@@ -14,7 +15,7 @@ export interface TrustMock { sent: Record<string, unknown[]>; keys: Map<string, 
 export async function mockGateway(page: Page): Promise<TrustMock> {
   const mock: TrustMock = { sent: {}, keys: new Map(), required: new Map(), group: { mode: 'production' } }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Trust gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Trust gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

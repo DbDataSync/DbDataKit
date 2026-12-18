@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 24a UC10: "Upgrade everything" on the Upgrades screen. The console's list of what is available and the servers' own upgrade calls (`/relay/<id>/api/v1/upgrade`, UC09) are answered in the page, because a real
 // upgrade needs a service (the library's tests cover the swap and the rollback). The story: three servers have a newer release; the plan puts the Gateway first, then the two runners by name; the second runner is a container, so it
@@ -9,7 +10,7 @@ const server = (id: string, name: string, product: string) => ({
 })
 const available = {
   feed: 'mirror', channel: 'stable', mirror: true, at: '2026-11-11T08:00:00+00:00', consoleGeneration: 1, consoleVersion: '1.0.0',
-  products: [], servers: [server('s-build', 'Plan runner', 'dbdatakit-runner'), server('s-gw', 'Plan gateway', 'dbdatakit-gateway'), server('s-store', 'Plan worker', 'dbdatakit-runner')],
+  products: [], servers: [server('s-build', 'Plan runner', PRODUCT.runner), server('s-gw', 'Plan gateway', PRODUCT.gateway), server('s-store', 'Plan worker', PRODUCT.runner)],
 }
 const status = (over: Record<string, unknown>) => ({ product: 'x', version: '1.0.0', generation: 1, install_method: 'Archive', can_apply: true, reason: null, state: 'none', problem: null, draining: false, active_work: 0, ...over })
 

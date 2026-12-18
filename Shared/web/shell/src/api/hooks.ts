@@ -45,15 +45,6 @@ export function useAuthStatus() {
   })
 }
 
-export function useSignInWithWindows() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () => shellApi.auth.signInWithWindows(),
-    // Everything on screen was fetched as nobody; none of it is right any more.
-    onSuccess: () => queryClient.invalidateQueries(),
-  })
-}
-
 export function useSignOut() {
   const queryClient = useQueryClient()
   return useMutation({

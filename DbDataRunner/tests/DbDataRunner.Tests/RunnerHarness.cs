@@ -56,10 +56,12 @@ public sealed class RunnerHarness : IAsyncDisposable
             UnsandboxedAllowance = allowEveryVersion ? EveryVersion : null,
         };
         State = RunnerState.Open(Directory, Settings.State, null, Settings.Group);
+        // the harness reads and writes the bindings in the runner's copy, as the server does
+        DbDataKit.Runner.Api.RunnerConfigCopyApi.UseBindings(State, DbDataKit.Runner.Api.RunnerConfigCopyApi.Open(Settings.Volume));
     }
 
     /// <summary>The allowance the tests that are not about the sandbox give every version: the sample packages are author code that is not written for hosted connections, and run as they did before the sandbox.</summary>
-    private static PostureChoice EveryVersion(string package, string version) => new(RunnerModule.AllPackages, PostureSetting.Unsandboxed.Name, "test", DateTimeOffset.UnixEpoch, "every version, for a test");
+    private static BindingGrant EveryVersion(string package, string channel, string version) => new("test", DateTimeOffset.UnixEpoch, "every version, for a test");
 
     /// <summary>The value of the secret <c>shop_hook</c> in the runner's secret store (what a signed webhook is signed with).</summary>
     public const string WebhookSecret = "s3cret-for-tests";

@@ -1,7 +1,5 @@
 # Install, startup and pairing
 
-> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
-
 How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. On Linux the host service runs them as
 containers ([host-service.md](host-service.md)). On Windows each is installed as a Windows service of its own: the MSI, `install.ps1
 -InstallService` or Scoop's `dbdatakit-full`, then `dbdatakit-console setup single-server`
@@ -694,6 +692,17 @@ call, not a command line), each with a single-use join token in its settings:
 Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
 setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
 names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
+
+### Who signs in where
+
+The first administrator signs in to the console with the setup link and a passkey of the console. That account is one of the console's
+break-glass administrators: it holds `admin` and works when the Gateway is stopped. Everyone else is a person of the identity home, which
+the Gateway serves on its public listener (7820 in a container install). When the Gateway joins, the console registers itself at the
+Gateway's home and its sign-in page offers **Sign in with the identity home**; nobody sets this up by hand. The administrator invites
+people on the console's **Users** page, and each one opens the link at the home, makes a passkey there and signs in to the console
+through the home. A person's roles on the console and on each server are what the home assigns them. When the Gateway is stopped, the
+break-glass administrators still sign in, and people of the home cannot until it is back
+([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
 
 `dbdatakit-console setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
 machine; the console's Add a server screen makes the same call.

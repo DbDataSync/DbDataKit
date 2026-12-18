@@ -2,6 +2,7 @@ import { expect, type Page, type Route } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 33, UE04: the versions of a published dashboard on the Views page, against a Gateway whose relay is mocked in the page (the Gateway side, with the registry, the roles and the audit, is DbDataGateway.Tests'
 // ViewsModuleTests). The mock keeps the versions and what is served, answers the routes of `GatewayViewsManagement`, and keeps every body it is sent, so the story checks what the screen SENDS as well as what it shows.
@@ -37,7 +38,7 @@ export async function mockVersions(page: Page): Promise<VersionsMock> {
   let stale = false
   const sent: Record<string, unknown[]> = {}
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Retail gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Retail gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

@@ -1,5 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 22a GP15: the Gateway's Access rules screen against a Gateway whose relay is mocked in the page (the Gateway side, with the real resolver, the predicate and the engines, is DbDataGateway.Tests' AccessExplainTests). The story reads the rules and the
 // state of their rules tables, sees the warning that row rules limit reads only on a Store model (the owner requires it to be visible, QR6), asks why a person cannot see a row, adds a row to the rules table's source and refreshes it (the mock's
@@ -58,7 +59,7 @@ test('the access rules screen shows the rules and their tables, the reads-only w
     }
   }
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Access gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Access gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/access/rules`, (route) => json(route, rules()))
   await page.route(`**/relay/${SERVER}/api/v1/access/explain*`, (route) => {

@@ -46,6 +46,9 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
     public string RollbackFolder => Path.Combine(Folders, "rollback");
 
+    /// <summary>The file of each service's outbound list as the console gave it, <c>&lt;Folders&gt;/egress-lists.json</c> (<see cref="EgressLists"/>). Only root reaches it.</summary>
+    public string EgressListsPath => EgressLists.PathIn(Folders);
+
     /// <summary>
     /// The state database every service of this machine keeps its state in, each with its own login and schemas; null when the file names none, and
     /// each service's own settings file then names its database.
@@ -60,7 +63,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>
     /// How the service containers reach the outside: <see cref="HostNetwork.Relay"/>, through their networks as any container does, or
-    /// <see cref="HostNetwork.Gateway"/>, only through the egress sidecar, to the names and ports each service's <see cref="HostedService.Outbound"/> lists.
+    /// <see cref="HostNetwork.Gateway"/>, only through the egress sidecar, to the names and ports each service's outbound list names (<see cref="EgressLists"/>).
     /// </summary>
     public HostNetwork Network { get; init; } = HostNetwork.Relay;
 
@@ -165,18 +168,16 @@ public sealed record HostStateDatabase(string Engine, string Connection)
 public sealed record HostedService(SuiteService Service, string Image, IReadOnlyList<int> Publish)
 {
     /// <summary>
-    /// What the service may reach through the egress sidecar with the gateway network, its setting <c>outbound</c>, in the form of the services' own
-    /// outbound lists (<c>tcp://db.example.com:1433</c>, <c>https://*.example.com</c>), where <see cref="GatewayNetwork.MachineName"/> is the
-    /// machine itself. Without the setting the service reaches nothing outside its own networks.
+    /// The group of a Runner, its setting <c>group</c> (<see cref="ServerGroup.Default"/> without it), which the host writes into the Runner's
+    /// <c>server.yaml</c> before it starts it; null for a service that is not one of a group.
     /// </summary>
-    public DbDataKit.Outbound.OutboundList Outbound { get; init; } = DbDataKit.Outbound.OutboundList.Nothing;
+    public string? Group { get; init; }
 
     /// <summary>The service's name in the settings file, its host folder and its container: <c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>.</summary>
     public string Name => NameOf(Service);
 
     /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
-    public static string NameOf(SuiteService service) =>
-        service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
+    public static string NameOf(SuiteService service) => service.ShortName;
 
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);

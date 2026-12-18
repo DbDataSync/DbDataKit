@@ -1283,6 +1283,16 @@ into the files under it and it could crash. The new files take effect at the pro
   state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
   instances and how many are behind. What to do: nothing.
 
+## A Runner group's settings are in runner.yaml
+
+- **Changed: a Runner group's channels, outbound list, `require_signatures` and `require_trial_run` are in `runner.yaml` of its part of the
+  console's configuration** (`servers/<instance id>/runner.yaml`, beside `connections/`). The Runner reads them from its copy, so it applies them
+  while the console is down, and a change made on the Runner's screens or command line is committed by the console in the name of the person who
+  made it. The settings are no longer read from the group's state: the Runner removes each one an earlier release kept there when it starts, and
+  logs its value. The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` stop the start, naming `runner.yaml`. What to do: unset
+  `DBDATAKIT_RUNNER_CHANNELS`, and set the group's channels, its outbound list and the two requirements again in `runner.yaml` or on the Runner's
+  screens. A channel change applies at the Runner's next start.
+
 ## One vocabulary of roles, given by the identity home
 
 - **Changed: a console account has no role, and a person's roles come from the identity home alone.** The `role` column of an account and of an
@@ -1318,6 +1328,61 @@ into the files under it and it could crash. The new files take effect at the pro
   new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
 - **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
   the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.
+
+## A Runner's group is the group: line of its server.yaml
+
+- **New: a Runner's entry in `host.yaml` takes `group:`** (`services.runner.group: eu`; default `main`). Before it starts the Runner, the host
+  writes the group as the line `group:` of the Runner's `server.yaml`, makes the Runner's state login for it (`dbdatakit_runner_eu`) and asks the
+  console for a join token for that group. A Runner whose `server.yaml` names another group, or names a state database and no group, is not
+  started; its status names the file, the setting and the two ways out. What to do: nothing for a Runner in `main`.
+- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
+  `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
+  in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
+
+## The Workspace server's settings are in workspace.yaml
+
+- **Changed: the Workspace server's outbound list is the line `outbound:` of `workspace.yaml`,** in the server's part of the console's
+  configuration (`servers/<instance id>/workspace.yaml` of the console's repository, and a copy in the server's volume). The server reads it
+  from its copy, so its list holds while the console is down, and a change on the Workspace's page or with `outbound set` is recorded in the
+  person's name for the console to take. A list kept in the server's state is removed at the start, and the server logs its value. What to do:
+  set the list again on the Workspace's page, with `dbdatakit-workspace outbound set`, or in the console's repository.
+
+## A Gateway group's host-name list and signature settings are files of its configuration
+
+- **Changed: the host-name list is `gateway/host-names.yaml` of the Gateway's configuration folder** (`servers/<instance id>/gateway/host-names.yaml`
+  in the console's repository). The Host names card and `PUT /api/v1/host-names` write the file in the person's name, and the console sends it to
+  the group's other instances. A list kept in the group's state is removed at the start, and the Gateway logs it. What to do: set the list again.
+- **Changed: the signature settings are `gateway/signatures.yaml`** (`required` and `optional` lists of kinds, `test_group`). The Publishers page and
+  `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write it. Settings kept in the state are removed at the start and logged.
+  What to do: set them again on the Publishers page.
+## A Runner's bindings are bindings.yaml of its part of the central configuration
+
+- **Breaking: the bindings of a Runner's package slots are `bindings.yaml` of its part** (`servers/<instance id>/bindings.yaml` of the console's
+  repository, and a copy in the Runner's volume), and the state's `definition_binding` table is dropped at the upgrade. A Gateway's bindings are
+  `gateway/bindings.yaml` of its part. What to do: bind each package's slots again on the console's Bindings page, on the Runner's Packages page,
+  or with `PUT /api/v1/bindings/<channel>/integration/<package>`. A version that needs a slot with no binding is refused at activation, naming the
+  slot and the channel.
+- **Changed: the confirmation that a non-production channel uses production's connection is a field of that channel's binding**
+  (`production_confirmed` in `bindings.yaml`), not a posture choice in the Runner's state. The bind refuses (409) until it is confirmed, and a run
+  is refused when its channel's binding in the copy has no confirmation. `package allow-production-binding` writes the same field, for a slot bound
+  in the channel. What to do: confirm each such binding again; the refusal names the scope to confirm.
+- **Breaking: a version not written for hosted connections is allowed to run without the sandbox per channel.** `PUT /api/v1/run-without-sandbox`
+  with the package, the channel and the version allows it, written into the channel's binding (`run_without_sandbox`); version 4 allowed in `test`
+  still waits in `prod`. `PUT /api/v1/posture-choices` refuses the setting `unsandboxed` and names the new route, and the earlier allowances in the
+  state are not read. The Packages page has **Allow unsandboxed in <channel>** for each channel that serves the version without an allowance. What
+  to do: allow each such version again in each channel it runs in.
+- **Changed: the definitions module of the state is at version 8 and is not compatible with version 7:** an instance of the previous release
+  stops reading bindings once the table is dropped. What to do: upgrade every instance of a group together.
+
+## The console gives the host each service's outbound list
+
+- **Breaking: a service's `outbound:` line in `host.yaml` stops the host.** The message names the file and the line and says where the list is
+  kept now: the service's own outbound list (the Runner's `runner.yaml`, the Workspace's `workspace.yaml`). What to do: remove the line; set the
+  list on the service's page if it is not set there already.
+- **New: the console gives its host each service's outbound list with the host API call `outbound`,** after each change, and the egress sidecar
+  applies it at once. Only the console's container may make the call. The host keeps the lists in `egress-lists.json` beside `host.yaml`, so a
+  restarted host applies them while the console is down. A service with no list in that file reaches nothing through the sidecar. What to do:
+  nothing on a machine that runs the console; on a machine without one, the sidecar keeps the lists it was last given.
 
 ## MCP clients sign in with tokens of the identity home
 
