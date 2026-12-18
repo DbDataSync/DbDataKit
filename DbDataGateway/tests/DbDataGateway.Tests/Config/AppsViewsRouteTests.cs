@@ -79,8 +79,8 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
         // one that lists the semantic model and one that does not
         var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
-        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid").Id;
         HomeSeed.Join(database, ada, "analysts");
         HomeSeed.Join(database, bob, "others");
         var directory = new HomeDirectory(database);

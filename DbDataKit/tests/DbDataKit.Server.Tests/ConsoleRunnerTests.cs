@@ -38,7 +38,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -275,7 +275,7 @@ public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -392,10 +392,10 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         App = TestConsole.Build(new ConsoleSettings(Directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(Directory), _ => { }, webRoot: Path.Combine(Directory, "none"));
         await App.StartAsync();
         Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
-        Admin = Session(UserRole.Admin);
-        Viewer = Session(UserRole.Viewer);
+        Admin = Session(ConsoleRole.Admin);
         // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
         await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+        Viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -508,8 +508,8 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));
     }
 
-    public string Session(UserRole role) =>
-        App.Services.GetRequiredService<ISessionStore>().Create(App.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    public string Session(ConsoleRole role) =>
+        TestPeople.Session(App.Services, role + " person", role);
 
     public Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
     {

@@ -57,10 +57,6 @@ public sealed class DirectoryAttributeTests : IDisposable
 
     private static string[] Values(JsonElement attrs, string name) => [.. attrs.GetProperty(name).EnumerateArray().Select(e => e.GetString()!)];
 
-    [Fact]
-    public void The_migration_that_adds_the_mapping_table_is_compatible_with_the_previous_version() =>
-        Assert.Equal(1, IdentityModule.Module.CompatibleWithPrevious);
-
     [Theory]
     [MemberData(nameof(TestEngines.Servers), MemberType = typeof(TestEngines))]
     public void A_group_maps_to_an_attribute_and_a_person_in_it_holds_the_value_in_the_token(string engine)

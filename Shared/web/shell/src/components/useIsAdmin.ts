@@ -8,7 +8,7 @@ import { useAuthStatus } from '../api/hooks'
  */
 export function useIsAdmin() {
   const { data: status } = useAuthStatus()
-  // Undefined while loading, and on an authentication-disabled deployment where the server reports
-  // authenticated with no role. Treating "unknown" as admin keeps a trusted-network install usable.
-  return status?.role !== 'Viewer'
+  // Undefined while loading, and null for a person who holds no role here; the server refuses what they may not do,
+  // so only a known viewer has the change buttons hidden.
+  return status?.role !== 'viewer'
 }

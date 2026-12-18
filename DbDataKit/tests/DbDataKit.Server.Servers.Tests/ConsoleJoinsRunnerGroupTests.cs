@@ -63,7 +63,7 @@ public sealed class ConsoleJoinsRunnerGroupTests
             console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), line => { lock (lines) lines.Add(line); }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
-            var personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
+            var personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
             async Task<(HttpStatusCode Status, JsonNode? Body)> As(HttpMethod method, string path, object? body = null)
             {
                 using var request = new HttpRequestMessage(method, path);

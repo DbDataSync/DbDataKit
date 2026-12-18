@@ -56,12 +56,11 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('users-page')).toBeVisible()
   const row = page.getByTestId('user-row-Ada Lovelace')
   await expect(row).toBeVisible()
-  await expect(row.getByTestId('user-role')).toHaveText('Administrator')
   await expect(row.getByTestId('user-credential')).toHaveCount(1)
 
-  // The only administrator cannot be disabled (it would lock everybody out), and the page says why.
+  // The only account cannot be disabled (nobody would sign in while the identity home is down), and the page says why.
   await row.getByTestId('user-enabled-checkbox').click()
-  await expect(page.getByText('only enabled administrator')).toBeVisible()
+  await expect(page.getByText('only enabled account here')).toBeVisible()
   await expect(row.getByTestId('user-enabled-checkbox')).toBeChecked()
 
   // Views: fixture views (a matrix, a chart) are opened and drawn by the shared visuals, in both themes, and a chart that names a URL is refused.

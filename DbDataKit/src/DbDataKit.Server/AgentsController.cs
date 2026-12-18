@@ -59,7 +59,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
 
     private string PersonName => User.Identity?.Name ?? PersonId;
 
-    private bool IsAdmin => User.IsInRole(nameof(UserRole.Admin));
+    private bool IsAdmin => RoleClaims.IsAdmin(User);
 
     // ---- definitions (AG16 in the console's folder, AG30, AG31, AG32) ----
 
@@ -139,7 +139,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         var servers = instances.Registry.All().Select(i => new { id = i.InstanceId, name = i.Name }).ToList();
         if (server is null || relay is null) return Ok(new { servers, projects = Array.Empty<object>(), workspaces = Array.Empty<object>() });
-        var who = new RelayPerson(PersonId, PersonName, IsAdmin ? UserRole.Admin : UserRole.Viewer);
+        var who = new RelayPerson(PersonId, PersonName);
         var (status, projects) = await relay.CallAsync(server, who, HttpMethod.Get, "/api/v1/projects", null, cancellation);
         if (status != 200) return Conflict(new { error = (string?)projects?["error"] ?? $"The server answered {status}." });
         JsonNode? workspaces = null;
@@ -265,14 +265,20 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         return result.Ok ? Ok(new { message = result.Message }) : NotFound(new { error = result.Message });
     }
 
-    // ---- revoking a token an outside agent signs in with; tokens are made for an MCP client (McpClientsController) ----
+    // ---- revoking a token an outside agent signs in with; tokens are made at the identity home for an MCP client (McpClientsController) ----
 
+    /// <summary>Revokes a token of one of the person's MCP clients (an administrator's: of any client): here at once, then at the identity home.</summary>
     [HttpDelete("tokens/{id}")]
     [Authorize(Policies.Viewer)]
-    public IActionResult RevokeToken(string id)
+    public async Task<IActionResult> RevokeToken(string id, [FromServices] HomeAccessTokens home, CancellationToken ct)
     {
-        if (!agents.Store.RevokeToken(id, PersonId)) return NotFound(new { error = "You have no token with that id that is not already revoked." });
+        if (agents.Store.RevokeClientToken(id, RoleClaims.IsAdmin(User) ? null : PersonId) is null) return NotFound(new { error = "You have no token with that id that is not already revoked." });
         agents.Store.RecordAudit(null, null, "token-revoked", PersonId, "console", "1", "console", null, null, $"the token {id} was revoked");
+        try { await home.RevokeAsync(id, ct); }
+        catch (HomeTokenException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"The console refuses the token from now on, but {ex.Message} An administrator of the identity home can revoke it there." });
+        }
         return NoContent();
     }
 }

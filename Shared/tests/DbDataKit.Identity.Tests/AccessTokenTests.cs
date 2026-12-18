@@ -33,7 +33,7 @@ public sealed class AccessTokenTests : IDisposable
 
     private AccessTokens Tokens(AccessTokenPolicy? policy = null) => new(_home.Database, _home.Users, policy, _clock);
 
-    private UserRecord Ada() => _home.Users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
+    private UserRecord Ada() => _home.Users.CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
 
     [Fact]
     public void A_token_is_shown_once_and_kept_only_as_a_hash()
@@ -76,7 +76,7 @@ public sealed class AccessTokenTests : IDisposable
     public void An_expired_or_revoked_token_or_one_given_with_another_user_name_is_refused()
     {
         var ada = Ada();
-        var grace = _home.Users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer, emailVerified: true);
+        var grace = _home.Users.CreateUser("Grace Hopper", "grace@example.invalid", emailVerified: true);
         var tokens = Tokens();
         var expiring = tokens.Create(ada.Id, "short", ada.Id, TimeSpan.FromDays(1));
         var revoked = tokens.Create(ada.Id, "revoked", ada.Id);
@@ -128,7 +128,7 @@ public sealed class AccessTokenTests : IDisposable
     public void An_administrator_revokes_another_persons_token_and_a_person_cannot()
     {
         var ada = Ada();
-        var grace = _home.Users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Admin, emailVerified: true);
+        var grace = _home.Users.CreateUser("Grace Hopper", "grace@example.invalid", emailVerified: true);
         var tokens = Tokens();
         var adas = tokens.Create(ada.Id, "ada's", ada.Id);
 

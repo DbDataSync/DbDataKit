@@ -1,3 +1,4 @@
+using DbDataKit.Identity;
 using DbDataKit.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
@@ -11,7 +12,7 @@ namespace DbDataGateway.Server.Auth;
 public static class HomePrincipals
 {
     /// <summary>A personal access token is <c>ddk_&lt;id&gt;_&lt;secret&gt;</c>.</summary>
-    public static bool LooksLikeToken(string text) => text.StartsWith("ddk_", StringComparison.Ordinal);
+    public static bool LooksLikeToken(string text) => text.StartsWith(AccessTokens.TokenPrefix, StringComparison.Ordinal);
 
     public static GatewayPrincipal Create(StoreCallers callers, UserRecord user, string method, GatewayOptions options)
     {

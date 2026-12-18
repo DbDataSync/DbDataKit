@@ -40,7 +40,7 @@ public sealed record DeployContractBody(string? PlanRun, string? Approve, List<s
 [Route("api/deploys")]
 public sealed class DeploysController(ConsoleDeploys deploys, ConsoleDeployRuns runs) : ControllerBase
 {
-    private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name, User.IsInRole(nameof(UserRole.Admin)) ? UserRole.Admin : UserRole.Viewer);
+    private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name);
 
     // a deploy reads the build, sends its files and, in prod, waits for the preflight (ConsoleDeploys.PreflightWait, two minutes): longer than the host's default request timeout,
     // which would cancel it midway and answer 504 with no body; the deploy bounds its own waits

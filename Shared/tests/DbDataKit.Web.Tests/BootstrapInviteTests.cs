@@ -18,24 +18,16 @@ public sealed class BootstrapInviteTests : IDisposable
 
     public void Dispose() => states.Dispose();
 
-    private static BootstrapInvite Bootstrap(UserStore users, InviteStore invites, string root, bool networkAdminLoopback = false) =>
-        new(users, invites,
-            new AuthOptions
-            {
-                Product = Product,
-                AdminGroup = "g",
-                NetworkAdmin = networkAdminLoopback ? AdminNetworkTrust.Loopback : AdminNetworkTrust.Disabled,
-            },
-            new BootstrapInviteLocation(root),
-            NullLogger<BootstrapInvite>.Instance);
+    private static BootstrapInvite Bootstrap(IdentityUserStore users, IdentityInviteStore invites, string root) =>
+        new(users, invites, new AuthOptions { Product = Product }, new BootstrapInviteLocation(root), NullLogger<BootstrapInvite>.Instance);
 
     /// <summary>Fresh state, so "are there users" means what it says rather than what the rest of the
     /// suite has left behind.</summary>
-    private (UserStore Users, InviteStore Invites, string Root) Fresh()
+    private (IdentityUserStore Users, IdentityInviteStore Invites, string Root) Fresh()
     {
-        var root = Directory.CreateTempSubdirectory("dbdatasync-bootstrap-").FullName;
-        var database = states.Open("state.db", new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
-        return (new UserStore(database), new InviteStore(database), root);
+        var root = Directory.CreateTempSubdirectory("dbdatakit-bootstrap-").FullName;
+        var database = states.Open("state.db", [IdentityModule.Module, NotificationsModule.Module], StateScope.Install);
+        return (new IdentityUserStore(database), new IdentityInviteStore(database), root);
     }
 
     [Fact]
@@ -47,7 +39,7 @@ public sealed class BootstrapInviteTests : IDisposable
             await Bootstrap(users, invites, root).StartAsync(CancellationToken.None);
 
             var invite = Assert.Single(invites.ListOutstanding());
-            Assert.Equal(UserRole.Admin, invite.Role);
+            Assert.Null(invite.UserId);    // a new account, which as an account of this host is a break-glass administrator
             // Nobody made it, which is what marks it as the bootstrap one.
             Assert.Null(invite.CreatedByUserId);
         }
@@ -90,7 +82,7 @@ public sealed class BootstrapInviteTests : IDisposable
         try
         {
             await Bootstrap(users, invites, root).StartAsync(CancellationToken.None);
-            users.CreateUser("Somebody", null, UserRole.Admin);
+            users.CreateUser("Somebody", null);
 
             await Bootstrap(users, invites, root).StartAsync(CancellationToken.None);
 
@@ -111,30 +103,12 @@ public sealed class BootstrapInviteTests : IDisposable
         var (users, invites, root) = Fresh();
         try
         {
-            var admin = users.CreateUser("Somebody", null, UserRole.Admin);
-            invites.Create(UserRole.Viewer, forUserId: null, createdByUserId: admin.Id);
+            var admin = users.CreateUser("Somebody", null);
+            invites.Create(forUserId: null, createdByUserId: admin.Id);
 
             await Bootstrap(users, invites, root).StartAsync(CancellationToken.None);
 
             Assert.Single(invites.ListOutstanding());
-        }
-        finally
-        {
-            states.Dispose();
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    /// <summary>A deployment where loopback already grants Admin for free has nobody to invite.</summary>
-    [Fact]
-    public async Task WithNetworkAdminLoopback_NothingIsMinted()
-    {
-        var (users, invites, root) = Fresh();
-        try
-        {
-            await Bootstrap(users, invites, root, networkAdminLoopback: true).StartAsync(CancellationToken.None);
-
-            Assert.Empty(invites.ListOutstanding());
         }
         finally
         {
@@ -177,7 +151,7 @@ public sealed class BootstrapInviteTests : IDisposable
             var path = Path.Combine(root, BootstrapInvite.FileName);
             Assert.True(File.Exists(path));
 
-            users.CreateUser("Somebody", null, UserRole.Admin);
+            users.CreateUser("Somebody", null);
             await Bootstrap(users, invites, root).StartAsync(CancellationToken.None);
 
             Assert.False(File.Exists(path));

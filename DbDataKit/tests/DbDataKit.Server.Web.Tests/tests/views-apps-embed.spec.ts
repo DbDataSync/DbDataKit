@@ -129,7 +129,7 @@ test.afterAll(async () => {
 
 test('an approved report origin is framed, one nobody approved is only a link and not in the policy, and a report that does not answer shows the link', async ({ page, context }) => {
   await addAuthenticator(context, page)
-  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--role', 'admin', '--url', homeUrl])
+  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--url', homeUrl])
   await page.goto(invitation.url)
   await page.getByTestId('identity-invite-name').fill('Ada Lovelace')
   await page.getByTestId('identity-invite-enrol').click()

@@ -19,6 +19,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
     private string viewer = "";
+    private string vicId = "";
 
     public async ValueTask InitializeAsync()
     {
@@ -28,10 +29,12 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Write("knowledge/small.md", Item("Small", "Revenue means net revenue.", "about:\n  - semantic-model: Sales"));
         // the external model connection an outside agent's MCP client is registered through
         Write("connections/outside-agents.yml", McpClientsTests.OutsideAgents);
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        viewer = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Vic", null, UserRole.Viewer).Id).Id;
+        var vic = TestPeople.Create(app.Services, "Vic", ConsoleRole.Viewer);
+        vicId = vic.Id;
+        viewer = TestPeople.Session(app.Services, vic);
     }
 
     public async ValueTask DisposeAsync()
@@ -124,7 +127,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
     [Fact]
     public async Task An_agent_definition_naming_knowledge_check_passes_and_its_call_runs_as_the_person()
     {
-        var admin = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true).Id).Id;
+        var admin = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", emailVerified: true).Id).Id;
         var yaml = "agent: 1\nname: librarian\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: knowledge check\n  - command: knowledge orphans\n  - command: knowledge context\n";
 
         var (_, checkedDefinition) = await Send(HttpMethod.Post, "/api/agents/definitions/librarian/check", admin, new YamlBody(yaml));
@@ -140,9 +143,8 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         var result = answer!["result"]!;
         Assert.False((bool)result["isError"]!, result.ToJsonString());
         Assert.Equal("project", (string?)result["structuredContent"]!["projects"]![0]!["name"]);
-        var vic = app.Services.GetRequiredService<IUserAccounts>().List().Single(u => u.DisplayName == "Vic").Id;
         var entry = Assert.Single(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "knowledge.check")).Select(r => r.Entry));
-        Assert.Equal((vic, AuditEvent.Ok, "mcp_client", "claude-desktop"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.ViaId));
+        Assert.Equal((vicId, AuditEvent.Ok, "mcp_client", "claude-desktop"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.ViaId));
     }
 
     [Fact]

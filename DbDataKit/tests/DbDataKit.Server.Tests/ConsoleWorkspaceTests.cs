@@ -33,9 +33,9 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = Session(UserRole.Admin);
-        viewer = Session(UserRole.Viewer);
+        admin = Session(ConsoleRole.Admin);
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
+        viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -104,8 +104,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         }
     }
 
-    private string Session(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private string Session(ConsoleRole role) =>
+        TestPeople.Session(app.Services, role + " person", role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
     {

@@ -29,7 +29,7 @@ How the four services fit together, what runs where, and the changes planned. De
 | Control | `dbdatakit-console` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it joins every service, makes every group key and renews every service's management certificate. | its own keys and the group keys, and the logins it hands to the services that use them (state logins, connection logins) while it passes them on |
 | Workspace | `dbdatakit-workspace` | Keeps the projects people and agents author, in git workspaces. Pulls dependencies, builds and checks projects. Never executes code from a project: a project's scripts and tests run on a Runner. Never publishes, binds, approves or starts a run: the control service does those. | none, ever |
 | Runner | `dbdatakit-runner` | Runs the tasks of deployed packages, each in its own process: Build refreshes, Sync replications, Store deploys, integrations, tests, DDL. Runs in groups. | the bulk-write, DDL and integration logins its tasks use |
-| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Its identity module is the install's one directory of people (turned on in its settings today; always on with the plan below). Runs in groups. | read logins and the Store's row-write login |
+| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Its identity module is the install's one directory of people (on in every Gateway that serves https). Runs in groups. | read logins and the Store's row-write login |
 
 - **Each service keeps running when the control service is down**: schedules, replications and queries go on. Only the console is unavailable.
 - **One control service manages several services of each kind**, and one service can be paired with several control services.
@@ -83,10 +83,11 @@ secret store as that person. The Workspace service never sees the login.
 
 ## Sign-in
 
-- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the Gateway's identity module, so end
-  users sign in without reaching the control service. Today it is turned on in a Gateway's settings, and the console keeps its own users beside it.
-- **Apps and the Gateway's agents sign people in through the identity home**; the console does so when it is started with the home's address, and
-  otherwise signs in its own users.
+- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the identity module of every Gateway
+  that serves https, so end users sign in without reaching the control service.
+- **Apps, the Gateway's agents and the console sign people in through the identity home.** The console uses the home of the first Gateway it joined,
+  and keeps only a few break-glass administrators of its own, who sign in when the home cannot be reached. A person's roles on the console, a server
+  or an app are the home's assignments and group mappings; agents use tokens of the home made for a registered MCP client.
 - **The Runner and the Workspace keep no user accounts.** They accept a token from the console that names the person and their roles.
 
 ## State, backups and shared formats
@@ -170,8 +171,8 @@ Each service's program only runs and configures its service. Everything else is 
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
-  logins are kept in the proxy's own store, and the proxy audits each read with the calling group and the run or person. The sources move into the
-  console's central configuration with a copy on the proxy (the plan below). The Runner and the Gateway reading through it, and SSAS through it, are
+  logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are its part
+  of the console's configuration repository, and it serves from its local copy while the console is down. The Runner and the Gateway reading through it, and SSAS through it, are
   planned.
 - **In progress.** The Workspace service runs with an outbound allow-list of package sources and git remotes, kept in its state; a list that is closed
   until an administrator opens it is planned.
@@ -205,19 +206,16 @@ Each service's program only runs and configures its service. Everything else is 
   management listener keeps its own certificate, outside the list.
 - **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the
   account and its password once. The service keeps a keytab of the account's AES keys in its own secret store, never in the console's or the
-  Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections that sign in with an account, and people's
-  Windows sign-in to the console and the Gateway on Linux, are planned.
+  Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections that sign in with an account, and people's Windows sign-in to the identity home on Linux, are planned.
 - **In progress.** One source of configuration (`planning/CONFIG.md`). The suite is one application, split into parts for security, scale, resilience
   and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each part
-  keeps a local copy so it runs while the console is down. System configuration (connections, outbound lists and other network reach, and which
+  keeps a local copy so it runs while the console is down. Built so far: each Gateway, Runner and ODBC proxy keeps its part (`servers/<instance id>/`)
+  as a local copy and reports the commit it holds; the console reaches one instance of a group, which hands the part to the others through the group's
+  state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. System configuration (connections, outbound lists and other network reach, and which
   connection each slot or channel is bound to, with its posture confirmation) lives there; a server keeps in its state only what it derives and runs
   from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
   passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,
   the people directory) keep their own stores.
-- **Planned.** One directory of people (`planning/IDENTITY.md`). The identity home is always the Gateway group's identity module, and every sign-in goes
-  through it: end users at the Gateway, people at the console, apps and agents. The console keeps no people of its own except a few local
-  break-glass administrators, who sign in when the home cannot be reached. Roles are one vocabulary of assignments, agents get one kind of token,
-  and Windows and Entra sign-ins arrive at the home only. The home on its own (`dbdatakit-console identity run`) goes.
 
 ## Where the conventions live
 

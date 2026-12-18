@@ -1293,6 +1293,30 @@ into the files under it and it could crash. The new files take effect at the pro
   `DBDATAKIT_RUNNER_CHANNELS`, and set the group's channels, its outbound list and the two requirements again in `runner.yaml` or on the Runner's
   screens. A channel change applies at the Runner's next start.
 
+## One vocabulary of roles, given by the identity home
+
+- **Changed: a console account has no role, and a person's roles come from the identity home alone.** The `role` column of an account and of an
+  invitation is gone from the state (the identity module's migration 9 removes it). A console's own account is a break-glass administrator: `admin`
+  on the console and on every server it manages, within the console's ceiling for that server. A person who signs in through the home holds on the
+  console what the home gives them in the app `console`, and on a server what the home gives them on that server, whether by an assignment to them,
+  to one of their groups, or a mapping of their Windows or Entra group. A viewer of the console holds nothing on a server until the home gives them a
+  role there. `dbdatakit-console user invite --role` is gone (an unknown flag, exit 2); `user list` and the Users screen show no role for an account.
+  A person who was a viewer of the console no longer holds viewer on every server: they lose it until the home assigns them a role on the server.
+  What to do: give each person who signs in through the home a role on every server they use (Users screen, or the home's role assignments).
+- **Changed: the console's Windows sign-in, its admin and viewer groups and its network trust are gone.** A console whose configuration has a
+  setting under `DbDataKit:Auth:Windows` (`AdminGroup`, `ViewerGroup`, ...) or `DbDataKit:Auth:Network` stops at start with a message naming the
+  setting. `/api/auth/windows` answers 404. What to do: remove those settings; sign in with Windows at the identity home (its Windows sign-in) and map
+  the Windows groups to roles there (`identity map-group --source windows`, or the Identity home screen's group mappings).
+- **Changed: `/api/auth/status` names the role in lower case (`admin`, `viewer`), and `null` when the person holds none here.** What to do: a script
+  that compared it with `Admin` or `Viewer` compares with the lower-case names.
+- **Changed: an invitation at the identity home that names roles says where they hold.** `identity invite --roles` needs `--app <id>` or
+  `--server <id>`, and the home's `POST /api/v1/identity/people` refuses `role` without `app` or `server`, naming them. An invitation with no role
+  invites a person who holds nothing until a role is assigned. The Gateway's home writes no first-run invitation: people come to it by an invitation
+  from a console's Users screen or from the Identity home screen. What to do: invite with `--app console` (or the server) beside `--roles`.
+- **Changed: the Gateway's `server run` refuses a flag it does not take.** Before, an unknown flag went into the Gateway's settings unread; now
+  `server run --bogus` stops with `Unexpected: --bogus.` and its usage, exit 2. Settings on the command line keep their form, `--Gateway:<key>=<value>`.
+  What to do: remove a misspelt or old flag from the service's command line.
+
 ## The ODBC proxy's sources are kept in the console's configuration
 
 - **New: the console keeps each ODBC proxy's sources, without their logins, in its configuration repository** (`servers/<instance id>/sources/`),
@@ -1314,3 +1338,21 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
   `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
   in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
+
+## MCP clients sign in with tokens of the identity home
+
+- **Breaking: an MCP client's token is an access token of the identity home (`ddk_...`), and the console's `ddka_` tokens are refused.** The
+  console asks the home to make each token for the client's owner and keeps only its id; the same token signs the person in at the Gateway that
+  holds the home. A call with a `ddka_` token gets 401, with a message that says to issue the client a new token. The console's `agent_token` table
+  is dropped at the upgrade. What to do: on the Agents page, tab MCP clients, issue each client a new token and put it in the agent's configuration.
+- **Changed: the console asks the home who an MCP client's token signs in as, and keeps the answer for a minute.** A token revoked at the home, or a
+  person disabled there, is refused at the console within a minute. While the home cannot be reached, a token the console has no answer for is
+  refused and no token can be issued.
+- **Changed: one of the console's own administrators is issued no MCP client token.** The home does not know those accounts, and the request
+  answers 403 saying so. What to do: sign in through the identity home to use an MCP client.
+- **New: an administrator may register an MCP client for a service account of the home** (`serviceAccount` in `POST /api/agents/clients`, or the
+  field on the MCP clients tab). Its tokens sign in as the account, with the roles the home gives it in the console's app.
+- **New: the home's admin API makes an access token for a person or a service account** (`POST /api/v1/identity/tokens`, the operation
+  `access-token create`, an agent's tool `access_token_create_on_<home>`), and answers who a token signs in as (`POST /api/v1/identity/tokens/verify`).
+- **Changed: a development Gateway gives the development administrator every role in the console's app as well,** so the development MCP forwarder's
+  token (`.dev/console-token`) signs in at a development console.

@@ -140,7 +140,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         string clientId;
         {
             var database = TestGateway.StateOf(dataDirectory);
-            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
+            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
@@ -222,7 +222,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         string ada, clientId;
         {
             var database = TestGateway.StateOf(dataDirectory);
-            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
+            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");

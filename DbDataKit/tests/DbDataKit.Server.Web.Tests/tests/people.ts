@@ -23,7 +23,7 @@ export async function signInNewAdmin(page: Page, context: BrowserContext, baseUR
 export async function signInNewPerson(page: Page, context: BrowserContext, baseURL: string, name: string, email: string, role: 'admin' | 'viewer', by?: APIRequestContext) {
   await addAuthenticator(page, context)
   if (role === 'admin') {
-    const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', email, '--role', role, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
+    const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', email, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
     await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
     await page.getByTestId('invite-name-input').fill(name)
     await page.getByTestId('invite-enrol-button').click()

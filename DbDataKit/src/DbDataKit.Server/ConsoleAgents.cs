@@ -8,6 +8,7 @@ using DbDataKit.Knowledge;
 using DbDataKit.Knowledge.Cli;
 using DbDataKit.Operations;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
 using Microsoft.Extensions.DependencyInjection;
 using AgentAnswerViews = DbDataKit.Views.AgentAnswerViews;
 using DbDataKit.State;
@@ -106,15 +107,17 @@ public sealed class ConsoleAgents
     private readonly TimeProvider _time;
     private readonly IBuildRelay? _relay;
     private readonly IUserAccounts? _users;
+    private readonly IHostRoles? _roles;
     private IReadOnlyList<BuildCommand>? _surface;
     private readonly object _surfaceLock = new();
 
     private sealed class Live(AgentSession session, string agent) { public AgentSession Session { get; } = session; public string Agent { get; } = agent; public Task? Running { get; set; } public CancellationTokenSource? Cancel { get; set; } }
 
-    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null)
+    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null, IHostRoles? roles = null)
     {
         _relay = relay;
         _users = users;
+        _roles = roles;
         _directory = settings.Volume;
         _store = new AgentStore(database);
         Evaluations = new EvaluationStore(database);
@@ -239,7 +242,7 @@ public sealed class ConsoleAgents
         }
     }
 
-    private RelayPerson? PersonNow(string id) => _users?.Get(id) is { Enabled: true } user ? new RelayPerson(user.Id, user.DisplayName, user.Role) : null;
+    private RelayPerson? PersonNow(string id) => _users?.Get(id) is { Enabled: true } user ? new RelayPerson(user.Id, user.DisplayName) : null;
 
     /// <summary>
     /// Makes (or brings up to date) the first agent, <c>build-helper</c>, from what a Build server offers an agent: its definition with every command it may be offered, its instructions, and the skill of that server's version of
@@ -469,7 +472,7 @@ public sealed class ConsoleAgents
         {
             var provider = ProviderOf(running?.AnsweredBy ?? model.Model);
             var caller = _users?.Get(person) is { Enabled: true } user
-                ? OperationActions.CallerOf(user.Id, user.Role, OperationConnection.EmbeddedAgent)
+                ? OperationActions.CallerOf(user.Id, _roles?.RolesOf(user.Id) ?? ServerRole.None, OperationConnection.EmbeddedAgent)
                 : new OperationCaller(person, new HashSet<string>(StringComparer.OrdinalIgnoreCase), OperationConnection.EmbeddedAgent);
             return _operations.CallerOn(operation, caller with { Via = provider });
         }

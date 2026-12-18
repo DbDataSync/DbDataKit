@@ -30,11 +30,6 @@ public sealed class BootstrapInvite(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        // Anyone from loopback already has Admin without redeeming anything — a bootstrap invite would
-        // be a way in nobody needs.
-        if (authOptions.NetworkAdmin == AdminNetworkTrust.Loopback)
-            return Task.CompletedTask;
-
         var filePath = Path.Combine(location.Directory, FileName);
 
         if (users.Any())

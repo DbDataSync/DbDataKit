@@ -4,7 +4,7 @@
 The forwarder (`scripts/dev-mcp.py`) answers `tools/list` from that committed list, made from a running development instance with
 `python3 -I scripts/dev-mcp.py --write-tools`, which records the SHA-256 of each golden it was made with. This check fails, naming the golden, when a
 golden changed since (an operation added, renamed or removed in a product), and when a tool the list sends to the console names an operation that is
-not a line of its service's golden. To fix it: `scripts/dev-instance.sh start` on the changed code, then `python3 -I scripts/dev-mcp.py --write-tools`,
+not a line of its service's golden. A Gateway serves the identity home, so a Gateway's tool may also be a line of the home's golden. To fix it: `scripts/dev-instance.sh start` on the changed code, then `python3 -I scripts/dev-mcp.py --write-tools`,
 and commit the list.
 
 The development Gateway MCP proxy's list (`scripts/dev-gateway-mcp-tools.json`, the tools of the Gateway's `mcp` module, made with
@@ -22,6 +22,7 @@ from pathlib import Path
 GOLDENS = {
     "console": "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt",
     "gateway": "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt",
+    "identity": "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt",
     "runner": "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt",
     "workspace": "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt",
 }
@@ -76,8 +77,10 @@ def problems(root: Path) -> list[str]:
             continue
         service = entry.get("service") or "console"
         operation = entry.get("operation") or entry.get("remote") or ""
-        if service in names and operation not in names[service]:
-            found.append(f"{LIST} offers '{entry['tool']['name']}', but '{operation}' is not a line of {GOLDENS[service]}: {FIX}")
+        known = names.get(service, set()) | (names.get("identity", set()) if service == "gateway" else set())
+        if service in names and operation not in known:
+            where = GOLDENS[service] + (f" or {GOLDENS['identity']}" if service == "gateway" else "")
+            found.append(f"{LIST} offers '{entry['tool']['name']}', but '{operation}' is not a line of {where}: {FIX}")
     return found
 
 

@@ -49,15 +49,15 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private Task<(HttpStatusCode Status, JsonNode? Body)> Get(string path, bool signedIn = true) => Send(HttpMethod.Get, path, signedIn ? UserRole.Viewer : null);
+    private Task<(HttpStatusCode Status, JsonNode? Body)> Get(string path, bool signedIn = true) => Send(HttpMethod.Get, path, signedIn ? ConsoleRole.Viewer : null);
 
-    private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, UserRole? role, string? body = null)
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, ConsoleRole? role, string? body = null)
     {
         var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
         if (role is { } signedIn)
         {
-            var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana-" + Guid.NewGuid().ToString("N")[..6], null, signedIn).Id).Id;
+            var session = TestPeople.Session(app.Services, "Ana-" + Guid.NewGuid().ToString("N")[..6], signedIn);
             request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         }
         var response = await http.SendAsync(request);
@@ -99,9 +99,9 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
         new QualityStore(runner.State).Record(new CheckResultRecord("orders_customer_present", Dataset, CheckOutcome.Fail, DateTimeOffset.UtcNow, 2, 0, ["order_id=7"], RunId, "block"));
         var body = $"{{\"dataset\": \"{Dataset}\"}}";
 
-        var (viewer, _) = await Send(HttpMethod.Post, "/relay/runner-1/api/v1/quality/run", UserRole.Viewer, body);
+        var (viewer, _) = await Send(HttpMethod.Post, "/relay/runner-1/api/v1/quality/run", ConsoleRole.Viewer, body);
         Assert.Equal(HttpStatusCode.Forbidden, viewer);
-        var (admin, answer) = await Send(HttpMethod.Post, "/relay/runner-1/api/v1/quality/run", UserRole.Admin, body);
+        var (admin, answer) = await Send(HttpMethod.Post, "/relay/runner-1/api/v1/quality/run", ConsoleRole.Admin, body);
         Assert.Equal(HttpStatusCode.NotFound, admin);
         Assert.Contains("no package is known", (string?)answer!["error"], StringComparison.Ordinal);
     }

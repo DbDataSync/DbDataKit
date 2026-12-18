@@ -20,7 +20,7 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         var users = new IdentityUserStore(Open(engine));
 
         Assert.False(users.Any());
-        var user = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Admin);
+        var user = users.CreateUser("Ada Lovelace", "ada@example.invalid");
         users.AddCredential(user.Id, CredentialMethods.Windows, "S-1-5-21-1", secret: null, label: "work laptop");
         users.AddCredential(user.Id, CredentialMethods.Passkey, "cred-1", secret: "public-key");
 
@@ -29,7 +29,6 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         Assert.Null(users.FindByCredential(CredentialMethods.Windows, "S-1-5-21-2"));
         Assert.Equal(2, users.CredentialsOf(user.Id).Count);
         Assert.Equal("Ada Lovelace", users.Get(user.Id)!.DisplayName);
-        Assert.Equal(UserRole.Admin, users.Get(user.Id)!.Role);
     }
 
     [Theory]
@@ -37,8 +36,8 @@ public sealed class ModuleIdentityStoreTests : IDisposable
     public void A_credential_subject_belongs_to_one_user(string engine)
     {
         var users = new IdentityUserStore(Open(engine));
-        var a = users.CreateUser("A", null, UserRole.Viewer);
-        var b = users.CreateUser("B", null, UserRole.Viewer);
+        var a = users.CreateUser("A", null);
+        var b = users.CreateUser("B", null);
         users.AddCredential(a.Id, CredentialMethods.Windows, "S-1-5-21-9");
 
         Assert.ThrowsAny<DbException>(() => users.AddCredential(b.Id, CredentialMethods.Windows, "S-1-5-21-9"));
@@ -46,17 +45,14 @@ public sealed class ModuleIdentityStoreTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void Role_and_enabled_changes_are_stored(string engine)
+    public void An_enabled_change_is_stored(string engine)
     {
         var users = new IdentityUserStore(Open(engine));
-        var user = users.CreateUser("Grace", null, UserRole.Viewer);
+        var user = users.CreateUser("Grace", null);
 
-        users.SetRole(user.Id, UserRole.Admin);
         users.SetEnabled(user.Id, false);
 
-        var stored = users.Get(user.Id)!;
-        Assert.Equal(UserRole.Admin, stored.Role);
-        Assert.False(stored.Enabled);
+        Assert.False(users.Get(user.Id)!.Enabled);
     }
 
     [Theory]
@@ -66,7 +62,7 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var sessions = new IdentitySessionStore(database);
-        var user = users.CreateUser("Linus", null, UserRole.Viewer);
+        var user = users.CreateUser("Linus", null);
 
         var session = sessions.Create(user.Id);
         Assert.Equal(user.Id, sessions.Resolve(session.Id, users)?.Id);
@@ -87,7 +83,7 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var sessions = new IdentitySessionStore(database);
-        var user = users.CreateUser("Margaret", null, UserRole.Viewer);
+        var user = users.CreateUser("Margaret", null);
         var one = sessions.Create(user.Id);
         var two = sessions.Create(user.Id);
 
@@ -104,9 +100,9 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         var database = Open(engine);
         var users = new IdentityUserStore(database);
         var invites = new IdentityInviteStore(database);
-        var user = users.CreateUser("Alan", null, UserRole.Admin);
+        var user = users.CreateUser("Alan", null);
 
-        var minted = invites.Create(UserRole.Viewer, createdByUserId: user.Id);
+        var minted = invites.Create(createdByUserId: user.Id);
 
         Assert.Equal(minted.Invite.Id, invites.Find(minted.Code)?.Id);
         Assert.Null(invites.Find("not-a-code"));
@@ -123,10 +119,10 @@ public sealed class ModuleIdentityStoreTests : IDisposable
     {
         var invites = new IdentityInviteStore(Open(engine));
 
-        var expired = invites.Create(UserRole.Admin, lifetime: TimeSpan.FromSeconds(-1));
+        var expired = invites.Create(lifetime: TimeSpan.FromSeconds(-1));
         Assert.Null(invites.Find(expired.Code));
 
-        var bootstrap = invites.Create(UserRole.Admin);
+        var bootstrap = invites.Create();
         Assert.NotNull(invites.Find(bootstrap.Code));
         invites.DeleteBootstrapInvites();
         Assert.Null(invites.Find(bootstrap.Code));
@@ -137,7 +133,7 @@ public sealed class ModuleIdentityStoreTests : IDisposable
     public void The_code_itself_is_never_stored(string engine)
     {
         var database = Open(engine);
-        var minted = new IdentityInviteStore(database).Create(UserRole.Admin);
+        var minted = new IdentityInviteStore(database).Create();
 
         using var connection = database.OpenConnection();
         using var command = database.Command("identity", connection, "SELECT code_hash FROM {table:invite};");
@@ -157,10 +153,10 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         var clock = new StateTestClock(DateTimeOffset.Parse("2026-11-06T00:00:00Z"));
         var database = Open(engine, clock);
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada", null, UserRole.Admin);
+        var ada = users.CreateUser("Ada", null);
         var sessions = new IdentitySessionStore(database);
         var old = sessions.Create(ada.Id);
-        new IdentityInviteStore(database).Create(UserRole.Viewer);
+        new IdentityInviteStore(database).Create();
         clock.Advance(TimeSpan.FromDays(60));
         var current = sessions.Create(ada.Id);
 
@@ -171,4 +167,9 @@ public sealed class ModuleIdentityStoreTests : IDisposable
         Assert.Empty(new IdentityInviteStore(database).ListOutstanding());
         Assert.NotNull(users.Get(ada.Id));
     }
+
+    [Fact]
+    public void The_migration_that_drops_the_role_columns_is_not_compatible_with_the_previous_version() =>
+        // the code of the version before writes the role an account and an invitation no longer hold: it cannot run on this one
+        Assert.Equal(0, IdentityModule.Module.CompatibleWithPrevious);
 }

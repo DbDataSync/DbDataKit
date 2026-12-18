@@ -19,8 +19,8 @@ public sealed class ConsoleCommandSurfaceTests
     public void Every_operation_of_the_identity_home_passes_the_audit_and_the_ones_that_store_roles_are_listed()
     {
         Assert.Empty(DbDataKit.Operations.OperationSurface.Audit("dbdatakit-console identity", IdentityHomeOperations));
-        // the roles an administrator assigns to people and groups, and maps to external groups, are data to these; no other operation of the home uses the type of a role
-        Assert.Equal(["role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], DbDataKit.Operations.OperationSurface.RoleStoring(IdentityHomeOperations));
+        // the roles an administrator assigns to people and groups, maps to external groups and gives with an invitation, are data to these; no other operation of the home uses the type of a role
+        Assert.Equal(["person invite", "role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], DbDataKit.Operations.OperationSurface.RoleStoring(IdentityHomeOperations));
         Assert.All(IdentityHomeOperations, o => Assert.Equal(["admin"], o.Needs.Select(n => n.Role)));
     }
 

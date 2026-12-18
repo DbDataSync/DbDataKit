@@ -51,7 +51,6 @@ public sealed class ConsoleSetupLinkTests : IDisposable
         var database = Open();
         var invite = new IdentityInviteStore(database).Find(CodeOf(url));
         Assert.NotNull(invite);
-        Assert.Equal(UserRole.Admin, invite.Role);
 
         var entry = Assert.Single(new AuditLog(database, ConsoleState.ServiceId).Read(new AuditQuery(Verb: "setup.link")));
         Assert.Equal(("command", "setup", AuditEvent.Ok), (entry.Entry.ViaKind, entry.Entry.TargetKind, entry.Entry.Outcome));
@@ -73,7 +72,7 @@ public sealed class ConsoleSetupLinkTests : IDisposable
         Assert.DoesNotContain(first, File.ReadAllText(Path.Combine(directory, "FIRST-RUN.txt")));
 
         // redeemed by the first administrator, it is spent
-        var admin = new IdentityUserStore(database).CreateUser("Ada", null, UserRole.Admin);
+        var admin = new IdentityUserStore(database).CreateUser("Ada", null);
         Assert.True(invites.Redeem(invite.Id, admin.Id));
         Assert.Null(invites.Find(second));
         Assert.False(invites.Redeem(invite.Id, admin.Id));
@@ -99,7 +98,7 @@ public sealed class ConsoleSetupLinkTests : IDisposable
     public async Task Once_the_console_has_a_user_there_is_no_setup_link_to_make_and_the_message_names_the_invitation()
     {
         await Run("setup", "link", "--repo", directory);
-        new IdentityUserStore(Open()).CreateUser("Ada", null, UserRole.Admin);
+        new IdentityUserStore(Open()).CreateUser("Ada", null);
 
         var again = await Run("setup", "link", "--repo", directory);
 

@@ -110,7 +110,8 @@ export const agentsApi = {
   forgetMemory: (id: string, work?: string) => request<{ message: string }>(`/api/agents/memories/${encodeURIComponent(id)}${work ? `?work=${encodeURIComponent(work)}` : ''}`, json('DELETE')),
   clients: (all: boolean) => request<McpClient[]>(`/api/agents/clients?all=${all}`),
   clientConnections: () => request<ExternalConnection[]>('/api/agents/clients/connections'),
-  registerClient: (name: string, connection: string, description?: string) => request<McpClient>('/api/agents/clients', json('POST', { name, connection, description })),
+  /** `serviceAccount` (an administrator only): the client is the identity home's service account of that name, and its tokens sign in as the account. */
+  registerClient: (name: string, connection: string, description?: string, serviceAccount?: string) => request<McpClient>('/api/agents/clients', json('POST', { name, connection, description, serviceAccount })),
   removeClient: (id: string) => request<void>(`/api/agents/clients/${encodeURIComponent(id)}`, json('DELETE')),
   issueClientToken: (id: string, days?: number) => request<MadeToken>(`/api/agents/clients/${encodeURIComponent(id)}/tokens`, json('POST', { days })),
   revokeToken: (id: string) => request<void>(`/api/agents/tokens/${encodeURIComponent(id)}`, json('DELETE')),

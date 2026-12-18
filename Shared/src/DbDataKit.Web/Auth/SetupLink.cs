@@ -76,7 +76,7 @@ public static class SetupLink
     {
         ArgumentNullException.ThrowIfNull(invites);
         invites.DeleteBootstrapInvites();
-        var minted = invites.Create(UserRole.Admin, forUserId: null, createdByUserId: null, lifetime: (settings ?? SetupLinkSettings.Default).Lifetime);
+        var minted = invites.Create(forUserId: null, createdByUserId: null, lifetime: (settings ?? SetupLinkSettings.Default).Lifetime);
         return new MadeSetupLink($"{baseUrl?.TrimEnd('/')}/invite#{minted.Code}", minted.Invite.ExpiresAtUtc);
     }
 }

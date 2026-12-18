@@ -34,8 +34,8 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SessionFor(string name, UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SessionFor(string name, ConsoleRole role) =>
+        TestPeople.Session(app.Services, name, role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, string? session, object? body = null)
     {
@@ -53,8 +53,8 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
     [Fact]
     public async Task The_workflow_says_what_the_signed_in_person_may_do_and_nothing_is_open_to_a_stranger()
     {
-        var lead = (await Send(HttpMethod.Get, "/api/backlog/workflow", SessionFor("Ana", UserRole.Admin))).Body!;
-        var viewer = (await Send(HttpMethod.Get, "/api/backlog/workflow", SessionFor("Vic", UserRole.Viewer))).Body!;
+        var lead = (await Send(HttpMethod.Get, "/api/backlog/workflow", SessionFor("Ana", ConsoleRole.Admin))).Body!;
+        var viewer = (await Send(HttpMethod.Get, "/api/backlog/workflow", SessionFor("Vic", ConsoleRole.Viewer))).Body!;
 
         Assert.Equal(("lead", "viewer", "backlog"), ((string)lead["role"]!, (string)viewer["role"]!, (string)lead["initial"]!));
         Assert.Equal(["backlog", "ready", "in-progress", "review", "done", "cancelled"], lead["states"]!.AsArray().Select(s => (string)s!["id"]!));
@@ -65,8 +65,8 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
     [Fact]
     public async Task A_viewer_reads_and_cannot_move_make_or_comment_and_the_refusal_says_why()
     {
-        var admin = SessionFor("Ana", UserRole.Admin);
-        var viewer = SessionFor("Vic", UserRole.Viewer);
+        var admin = SessionFor("Ana", ConsoleRole.Admin);
+        var viewer = SessionFor("Vic", ConsoleRole.Viewer);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/backlog/projects", admin, new { key = "DATA", name = "Data platform" })).Status);
         var item = await Item(admin, "Load orders");
 
@@ -86,7 +86,7 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
     [Fact]
     public async Task A_rule_of_the_workflow_is_422_with_its_reason_a_stale_edit_is_409_and_a_missing_thing_is_404()
     {
-        var admin = SessionFor("Ana", UserRole.Admin);
+        var admin = SessionFor("Ana", ConsoleRole.Admin);
         await Send(HttpMethod.Post, "/api/backlog/projects", admin, new { key = "DATA", name = "Data platform" });
         var item = await Item(admin, "Load orders");
 
@@ -114,7 +114,7 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
     [Fact]
     public async Task The_history_names_the_person_and_a_sprint_is_planned_started_and_closed_with_the_open_items_carried_on()
     {
-        var admin = SessionFor("Ana Lovelace", UserRole.Admin);
+        var admin = SessionFor("Ana Lovelace", ConsoleRole.Admin);
         await Send(HttpMethod.Post, "/api/backlog/projects", admin, new { key = "DATA", name = "Data platform" });
         var done = await Item(admin, "Finished");
         var open = await Item(admin, "Still open");
@@ -140,7 +140,7 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
     [Fact]
     public async Task An_attachment_is_uploaded_downloaded_and_removed_and_an_import_reports_the_line_of_a_bad_file()
     {
-        var admin = SessionFor("Ana", UserRole.Admin);
+        var admin = SessionFor("Ana", ConsoleRole.Admin);
         await Send(HttpMethod.Post, "/api/backlog/projects", admin, new { key = "DATA", name = "Data platform" });
         var item = await Item(admin, "Spec");
         var bytes = new byte[3000];
