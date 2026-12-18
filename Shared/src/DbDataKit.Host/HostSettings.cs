@@ -43,6 +43,9 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// </summary>
     public string KeyFolder => Path.Combine(Folders, "host-keys");
 
+    /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
+    public string RollbackFolder => Path.Combine(Folders, "rollback");
+
     /// <summary>
     /// The state database every service of this machine keeps its state in, each with its own login and schemas; null when the file names none, and
     /// each service's own settings file then names its database.

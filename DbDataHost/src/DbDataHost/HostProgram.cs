@@ -207,6 +207,7 @@ public static class HostProgram
             Stopping = stop,
             OtherKey = master.OtherServiceKey,
             MasterKeyRotated = () => master.ReadRotation().LastRotated,
+            Config = only => ConfigReport(path, only, master.ReadRotation().LastRotated),
         };
         var processes = new DockerContainerProcesses(settings.Platform);
         await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
@@ -526,6 +527,22 @@ public static class HostProgram
         }
         await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service.Name)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
         return 0;
+    }
+
+    /// <summary>
+    /// The host's report of the machine and of the services <paramref name="only"/> names, from the settings file as it is now, so a change an upgrade
+    /// wrote is in it. A file that cannot be read is answered as the reason.
+    /// </summary>
+    private static System.Text.Json.Nodes.JsonObject ConfigReport(string path, IReadOnlyCollection<string>? only, DateTimeOffset? masterKeyRotated)
+    {
+        try
+        {
+            return HostConfigReport.For(HostSettingsFile.Load(path), path, only, masterKeyRotated);
+        }
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
+        {
+            return new System.Text.Json.Nodes.JsonObject { ["unavailable"] = $"The host could not read its settings file {path}: {e.Message}" };
+        }
     }
 
     /// <summary>

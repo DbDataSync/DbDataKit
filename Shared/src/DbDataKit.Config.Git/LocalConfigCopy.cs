@@ -117,6 +117,12 @@ public sealed class LocalConfigCopy : IConfigChangeLog
         return files;
     }
 
+    /// <summary>The central commit the copy holds, read from the manifest alone; null before the console first sent one. Throws <see cref="ConfigCopyException"/> when the manifest does not read.</summary>
+    public ConfigCopyHeld? Held()
+    {
+        lock (_lock) return ReadManifest().Held;
+    }
+
     /// <summary>What the copy holds and what changed here since; throws <see cref="ConfigCopyException"/> when the manifest does not read.</summary>
     public ConfigCopyStatus Status()
     {

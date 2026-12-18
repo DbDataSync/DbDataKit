@@ -194,6 +194,22 @@ public static class HostApiProtocol
         return answer["accepted"] as JsonObject ?? throw new InvalidDataException($"The host service's answer on {endpoint} accepts nothing: {answer.ToJsonString()}");
     }
 
+    /// <summary>
+    /// Asks the host for its report of the machine and of this container's service (the call <c>config</c>, version 2): the host's settings file, the
+    /// platform, the master key's protection, the state database it names, and the service's image, host folder, volume and published ports. The
+    /// console's container is told of every service. The answer is the report as the host gives it.
+    /// Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#the-host-api
+    /// </summary>
+    public static JsonObject GetConfig(string endpoint, TimeSpan wait)
+    {
+        var answer = Ask(endpoint, new JsonObject { ["api"] = Version, ["call"] = "config" }, wait, "its report of the machine");
+        if (answer["unavailable"] is JsonValue unavailable) throw new InvalidOperationException(unavailable.GetValue<string>());
+        if (answer["machine"] is not JsonObject)
+            throw new InvalidDataException($"The host service's answer on {endpoint} holds no report of the machine: {answer.ToJsonString()}");
+        return answer;
+    }
+
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
 
     /// <summary>

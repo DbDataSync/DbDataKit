@@ -52,6 +52,7 @@
     <DbDataKitReference Include="Web" />   <!-- the management API: pairing, tokens, roles; plan 13, P03 -->
     <DbDataKitReference Include="Operations" />   <!-- the mcp module's tools as the Gateway's own operations, which the console offers to agents too -->
     <DbDataKitReference Include="Upgrade" />   <!-- the server upgrades itself when the console says so; plan 24a UC09 -->
+    <DbDataKitReference Include="Recovery" />   <!-- GET /api/v1/recovery: what restoring this Gateway depends on, for the console's restore screens -->
     <DbDataKitReference Include="Apps.Build" />   <!-- the app template and the build both `apps new` and the Workspace server use; plan 22a GP35 -->
     <DbDataKitReference Include="Apps.Bundling" />   <!-- apps build: the bundler behind a command line; plan 26, AP23 -->
     <DbDataKitReference Include="Views.Hosting" />   <!-- the views module: published dashboards and reports as the caller; plan 32, DBR11b -->

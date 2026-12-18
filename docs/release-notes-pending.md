@@ -1200,6 +1200,20 @@ into the files under it and it could crash. The new files take effect at the pro
   the environment and the command line; a JSON settings file beside the executable or in the data directory is not read. What to do: delete an
   old `appsettings.json` if one is left.
 
+## The console's Restore page
+
+- **New: the console's Restore page** (`/restore`, under Servers, for administrators) shows what restoring the console and each server depends
+  on, one tab per area: Bootstrap, Configuration, Keys and certificates, and State. Each key and certificate shows what is lost with it, how it
+  rotates and when it expires or was last rotated. A server that does not answer is shown with its last report. docs/configuration.md, "The
+  console's restore screens".
+- **New: the commit each copy of the central configuration holds** is on the Restore page's Configuration tab: a Gateway's `config` folder and
+  a Runner's `connections/` show the commit they hold, marked when it is behind the newest commit of the server's part or held back by a
+  conflict or a secret's value, and the Overview names such a server. The console's repository shows its newest commit.
+- **New: `GET /api/v1/recovery`** on the Gateway, the Runner and the Workspace gives an administrator's token the server's report of its folders,
+  keys, certificates, configuration and state. It names files, folders and secrets, never a value.
+- **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
+  container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.
+
 ## The Gateway reads schema version 2 only, and names the files it ignores
 
 - **Changed: a Gateway `server.yaml` with `schemaVersion: 1` stops the start**, naming the file and saying the Gateway reads version 2. A file

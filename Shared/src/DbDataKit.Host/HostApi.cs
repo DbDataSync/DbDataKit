@@ -13,7 +13,8 @@ namespace DbDataKit.Host;
 /// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls). What each container may ask is fixed by
 /// <see cref="HostApiCalls"/>: <c>key</c> gives a service its own key and refuses it another service's, <c>state</c> gives the state database the
 /// host's settings name, with no login and no password, <c>health</c> reports the caller's own container (every service's to the console), and
-/// <c>logs</c> gives the caller's own container's output and never another's. The Runner's and the Workspace's containers also ask for sandboxed runs
+/// <c>logs</c> gives the caller's own container's output and never another's, and <c>config</c> the host's report of the machine and of the caller's
+/// own service (every service's to the console), which names files and settings and never a key. The Runner's and the Workspace's containers also ask for sandboxed runs
 /// (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a <c>run</c> takes the rest of its connection. Only
 /// the console's container asks for an upgrade, a rollback or its finish (<c>upgrade</c>), which <see cref="Upgrades"/> serves: the host fetches and
 /// checks the release itself, and a request names a release's version only. No other call starts, stops or upgrades a container. The host answers
@@ -42,6 +43,12 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// container. Null for a host that gives no output.
     /// </summary>
     public Func<string, int, CancellationToken, Task<string?>>? Logs { get; set; }
+
+    /// <summary>
+    /// The host's report of the machine and of the services named (every service for null), which the call <c>config</c> answers
+    /// (<see cref="HostConfigReport"/>); null for a host that reports none.
+    /// </summary>
+    public Func<IReadOnlyCollection<string>?, JsonObject>? Config { get; set; }
 
     /// <summary>
     /// While the host's master key is rotated, the other key of a service (<see cref="HostMasterKey.OtherServiceKey"/>), which the call <c>key</c>
@@ -182,6 +189,10 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 return await HealthAsync(service, cancel);
             case "logs":
                 return await LogsAsync(service, request, cancel);
+            case "config":
+                // the console's container is told of every service, as with health; any other of the machine and its own service
+                if (Config is null) return new JsonObject { ["unavailable"] = "The host service reports no settings here." };
+                return Config(service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) ? null : [service]);
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
@@ -288,6 +299,7 @@ public static class HostApiCalls
         new("run", 1, HostRuns.Callers, "a sandboxed run"),
         new("health", 2, null, "its own container's state; the console's container, every service's"),
         new("logs", 2, null, "its own container's output"),
+        new("config", 2, null, "the host's report of the machine and of its own service; the console, of every service"),
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
     ];
 
