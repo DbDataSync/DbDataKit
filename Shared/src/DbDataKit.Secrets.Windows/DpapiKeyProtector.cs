@@ -12,7 +12,7 @@ namespace DbDataKit.Secrets.Windows;
 [SupportedOSPlatform("windows")]
 public sealed class DpapiKeyProtector(byte[]? entropy, DataProtectionScope scope = DataProtectionScope.LocalMachine) : IKeyProtector
 {
-    public byte Kind => scope == DataProtectionScope.LocalMachine ? (byte)2 : (byte)3;
+    public byte Kind => scope == DataProtectionScope.LocalMachine ? KeyProtectorKinds.DpapiMachine : KeyProtectorKinds.DpapiUser;
 
     public string Description => scope == DataProtectionScope.LocalMachine ? "DPAPI for the machine" : "DPAPI for the current user";
 

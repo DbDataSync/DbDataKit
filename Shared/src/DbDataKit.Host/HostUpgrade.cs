@@ -29,7 +29,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     private readonly ILogger log = log ?? NullLogger.Instance;
 
     /// <summary>The folder of the way back: the record and the copies of the host folders. Only root reaches it.</summary>
-    public string Folder => Path.Combine(settings.Folders, "rollback");
+    public string Folder => settings.RollbackFolder;
 
     private string RecordPath => Path.Combine(Folder, "rollback.json");
 

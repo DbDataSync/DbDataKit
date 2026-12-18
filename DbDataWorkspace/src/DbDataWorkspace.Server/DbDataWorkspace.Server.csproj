@@ -32,6 +32,7 @@
     <DbDataKitReference Include="Web" />   <!-- pairing, key rotation, the version header and the token check -->
     <DbDataKitReference Include="Outbound" />   <!-- the outbound list: package sources and the projects' git remotes -->
     <DbDataKitReference Include="Sandbox" />   <!-- the sandbox: section of server.yaml, and the client of the sandbox launcher -->
+    <DbDataKitReference Include="Recovery" />   <!-- GET /api/v1/recovery: what restoring this server depends on, for the console's restore screens -->
     <DbDataKitReference Include="SampleData" />   <!-- a store draft's sample rows per entity, run in DuckDB in this process (WorkspaceStoreSamples) -->
   </ItemGroup>
   <ItemGroup>

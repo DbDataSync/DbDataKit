@@ -9,6 +9,7 @@ using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Serving.Notify;
 using DbDataKit.Web.Trust;
+using DbDataKit.Recovery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -76,6 +77,45 @@ public static class RunnerServer
     {
         var host = settings.ToHostSettings();
         return host.Connections ?? new DbDataKit.Runner.Connections.LayeredConnectionCatalog(new DbDataKit.Runner.Connections.DirectoryConnectionCatalog(host.ConnectionsDirectory), new DbDataKit.Runner.Connections.StoredConnectionCatalog(new ConnectionCopies(state)));
+    }
+
+    /// <summary>What this runner's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(RunnerSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, RunnerGroupSecrets groupSecrets)
+    {
+        var resolved = settings.State is null ? RunnerState.Resolve(settings.Directory) : null;
+        return new DbDataKit.Recovery.RecoverySources
+        {
+            Service = RunnerSettings.ServiceName,
+            Product = RunnerSettings.Product,
+            Version = Version,
+            InstanceId = instanceId,
+            DataFolder = settings.Directory,
+            Volume = settings.Volume,
+            SettingsFile = settings.ServerYaml,
+            Listen = [.. (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Select(u => u.ToString())],
+            Certificates = [new("its certificate", Path.Combine(settings.Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName), () => management.Current)],
+            State = settings.State ?? resolved!.Settings,
+            StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
+            StateDatabase = state,
+            RunsService = RunnerState.ServiceId,
+            Modules = [.. RunnerState.Modules.Select(m => m.Name)],
+            Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(new RunnerSecretStore(settings.Directory).Open()),
+            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, $"the key of the group {settings.Group}", RunnerGroupSecrets.KeySecret)],
+            MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(groupSecrets.Held ? [] :
+                [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
+            Configuration = () =>
+            [
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections", [settings.ToHostSettings().ConnectionsDirectory]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.GatewaysList, "the Gateways it tells", [Path.Combine(settings.Volume, RunnerDataChanges.FileName)]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the outbound list, require_signatures, the bindings and their confirmations"),
+            ],
+            Bootstrap =
+            [
+                new("group", settings.Group, $"from {RunnerSettings.GroupVariable}"),
+                new("sandbox", settings.Sandbox is { } sandbox ? $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}" : null, "the sandbox: section of server.yaml"),
+            ],
+            HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
+        };
     }
 
     public static WebApplication Build(RunnerSettings settings, X509Certificate2 certificate, Action<string> log, Func<string, string?>? environment = null) =>
@@ -192,6 +232,8 @@ public static class RunnerServer
             var actor = RunnerCallers.TokenResolver(context).Actor;
             certificateAudit.Record(new AuditEvent("person", actor.Id, verb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instanceId, Detail: detail));
         });
+        // what restoring this runner depends on: its folders, keys, configuration and state, for the console's restore screens
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets));
         // the management audit: the upgrade calls and the operations below, in the state
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         // the server upgrades itself when the console says so (plan 24a UC09)
