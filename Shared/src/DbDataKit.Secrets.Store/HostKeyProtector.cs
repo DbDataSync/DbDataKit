@@ -195,6 +195,24 @@ public static class HostApiProtocol
     }
 
     /// <summary>
+    /// Gives the host the outbound list of <paramref name="service"/> (<c>runner</c>), for the egress sidecar to apply with the gateway network (the call
+    /// <c>outbound</c>, version 2, which only the console's container may make); <paramref name="entries"/> null when the service's own list allows every
+    /// destination. Answers what the host did: <c>{"service", "changed", "applied", "note"}</c>. Waits for the endpoint as <see cref="GetKey"/> does.
+    /// Design: docs/host-service.md#what-each-service-may-reach
+    /// </summary>
+    public static JsonObject GiveOutbound(string endpoint, string service, IReadOnlyList<string>? entries, TimeSpan wait)
+    {
+        var request = new JsonObject
+        {
+            ["api"] = Version, ["call"] = "outbound", ["service"] = service,
+            ["entries"] = entries is null ? null : new JsonArray([.. entries.Select(e => (JsonNode)e)]),
+        };
+        var answer = Ask(endpoint, request, wait, $"the {service}'s outbound list");
+        if (answer["unavailable"] is JsonValue unavailable) throw new InvalidOperationException(unavailable.GetValue<string>());
+        return answer["outbound"] as JsonObject ?? throw new InvalidDataException($"The host service's answer on {endpoint} says nothing of the list: {answer.ToJsonString()}");
+    }
+
+    /// <summary>
     /// Asks the host for its report of the machine and of this container's service (the call <c>config</c>, version 2): the host's settings file, the
     /// platform, the master key's protection, the state database it names, and the service's image, host folder, volume and published ports. The
     /// console's container is told of every service. The answer is the report as the host gives it.

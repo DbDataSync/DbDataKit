@@ -17,7 +17,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// Groups through the join token, with the real programs on one state database (SQL Server or PostgreSQL) and a console in this process. Two Gateways joined to
 /// group <c>sales</c> get the group's key from the console (none is copied): a pass-through session one makes is served by the other, credentials and all, and the
 /// second listens on exactly the first's pinned ports, on its own address; a third whose machine holds one of those ports fails at the ports step naming it and
-/// listens on nothing. The second serves the group's identity home with the signing keys the first made, opened with the group's key alone. Two Runners joined to group <c>night</c> hold the key the console keeps for the group, and a login sent to either is the group's. A token
+/// listens on nothing. The second serves the group's identity home with the signing keys the first made, opened with the group's key alone. Two Runners whose server.yaml names the group <c>night</c>, joined to it, hold the key the console keeps for the group, and a login sent to either is the group's. A token
 /// for <c>night</c> used by a Gateway, and by a Runner of another state database, is refused.
 /// </summary>
 public sealed class GroupJoinByTokenTests
@@ -227,6 +227,8 @@ public sealed class GroupJoinByTokenTests
             {
                 var directory = Path.Combine(root, name);
                 Directory.CreateDirectory(directory);
+                // the group line the host service writes from the Runner's entry in host.yaml
+                File.WriteAllText(Path.Combine(directory, "server.yaml"), DbDataKit.Hosting.Startup.ServerGroup.WithGroup("", "night"));
                 await RealProcess.RunWithEnvironmentAsync(Programs.Runner, null, runnerEnvironment, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night"), "--repo", directory]);
                 var (runner, url) = await RealProcess.StartRunnerAsync(Programs.Runner, directory, environment: runnerEnvironment, timeout: TimeSpan.FromSeconds(120));
                 started.Add(runner);
@@ -257,6 +259,11 @@ public sealed class GroupJoinByTokenTests
             Assert.True(listedStatus == 200, listed?.ToJsonString());
             Assert.Contains("dbdatakit:sync:connection:crm:run", listed!.ToJsonString());
             Assert.Contains("dbdatakit:sync:connection:erp:run", listed.ToJsonString());
+            // both keep their state as the group night, which their server.yaml names
+            var (instancesStatus, instances) = await relay.CallAsConsoleAsync(group, ServerRole.Viewer, HttpMethod.Get, "/api/v1/instances", null, default);
+            Assert.True(instancesStatus == 200, instances?.ToJsonString());
+            Assert.Equal("night", (string?)instances!["group"]);
+            Assert.Equal(2, instances["instances"]!.AsArray().Count);
             foreach (var instance in new[] { group, second })
             {
                 var (keyStatus, keyBody) = await relay.CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, "/api/v1/group/key", null, default);

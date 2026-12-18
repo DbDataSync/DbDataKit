@@ -194,9 +194,12 @@ public sealed class ConnectionSlotTests : IDisposable
     {
         using var h = Harness(engine);
         var rig = RigFor(h);
-        var posture = new PostureChoices(h.Database);
         var resolver = new RunnerSlotResolver(rig.Publisher, new InMemoryConnectionCatalog(new[] { "src_db", "a_db", "dst_db", "ro_db" }.Select(Catalogued)),
-            new SecretResolverChain([new EnvSecretProvider(n => Secrets.GetValueOrDefault(n))]), posture: posture);
+            new SecretResolverChain([new EnvSecretProvider(n => Secrets.GetValueOrDefault(n))]));
+        void Confirm(bool on) => rig.Publisher.BindingStore.Change(DbDataKit.Runner.Staging.PackageActivator.Kind, Package, "dev", e => e with
+        {
+            ProductionConfirmed = on ? new Dictionary<string, BindingGrant> { ["dst"] = new("ada", DateTimeOffset.UnixEpoch, "load test against prod") } : new Dictionary<string, BindingGrant>(),
+        }, new BindingChange("ada", "confirm"));
         var dev = new TaskRef(Package, "dev", "run");
         ConnectionSlot[] slots = [new("dst", EngineNames.SqlServer, null)];
 
@@ -210,14 +213,14 @@ public sealed class ConnectionSlotTests : IDisposable
         // prod itself is what it is
         Assert.Equal("dst_db", resolver.Handles(new TaskRef(Package, "prod", "run"), slots)["dst"]);
 
-        // the administrator's recorded choice (for this package, slot and channel only) lets it run
-        posture.Record(RunnerSlotResolver.ProductionBindingScope(Package, "dst", "dev"), PostureSetting.ProductionBindingOnNonProduction.Name, "ada", "load test against prod");
+        // the administrator's confirmation in the channel's binding (for this package, slot and channel only) lets it run
+        Confirm(true);
         Assert.Equal("dst_db", resolver.Handles(dev, slots)["dst"]);
         Assert.Throws<SlotResolutionException>(() => resolver.Handles(new TaskRef(Package, "test", "run"), slots).Count.ToString());   // another channel (unbound) is refused as ever
 
         // a channel with a connection of its own is not in question; a read-only connection is held to the rule as the bind-time check holds it
+        Confirm(false);
         rig.Bind("dev", "dst", "a_db");
-        posture.Revoke(RunnerSlotResolver.ProductionBindingScope(Package, "dst", "dev"), PostureSetting.ProductionBindingOnNonProduction.Name);
         Assert.Equal("a_db", resolver.Handles(dev, slots)["dst"]);
         ConnectionSlot[] ro = [new("ro", EngineNames.SqlServer, null)];
         rig.Bind("prod", "ro", "ro_db");

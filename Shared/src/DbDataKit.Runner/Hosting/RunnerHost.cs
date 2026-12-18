@@ -112,12 +112,12 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>How this runner runs author code: through the sandbox launcher the <c>sandbox:</c> section names, and unsandboxed only for a version an administrator allowed.</summary>
     private AuthorCodePolicy AuthorCodeOf(DbDataKit.Sandbox.SandboxServiceSettings sandbox)
     {
-        var choices = new PostureChoices(state);
+        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), null, "runner");
         return new AuthorCodePolicy
         {
             Launcher = sandbox.Client(),
             Missing = sandbox.Missing,
-            Allowance = settings.UnsandboxedAllowance ?? ((package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name)),
+            Allowance = settings.UnsandboxedAllowance ?? ((package, channel, version) => publisher.ChannelBindingsOf(channel, PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version)),
             AuditService = settings.ServiceId,
         };
     }
@@ -139,7 +139,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var redactor = new Redactor();
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore);
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, new PostureChoices(state), settings.Kerberos, settings.KerberosSignIn);
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
         Slots = slots;
         Resolver = slots;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions

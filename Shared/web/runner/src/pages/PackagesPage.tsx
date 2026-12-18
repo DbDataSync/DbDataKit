@@ -66,7 +66,7 @@ type Pending =
   | { kind: 'switch'; head: ChannelHead; version: number }
   | { kind: 'prune' }
   | { kind: 'promote'; channel?: string; version?: number }
-  | { kind: 'allow'; version: number }
+  | { kind: 'allow'; version: number; channel: string }
 
 function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin: boolean }) {
   const client = useQueryClient()
@@ -138,7 +138,9 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
             <span>v{v.version}</span><span>{when(v.published_at)}</span><span>{v.published_by}</span><span>{noteText(v.note)} ({v.files} files){workspaceOriginOf(v.note) && <> <ConsoleLink to={workspaceRunsLink(workspaceOriginOf(v.note)!)} data-testid="runner-version-origin">its project in the Workspace</ConsoleLink></>}</span>
             <span data-testid="runner-version-isolation" data-runs-as={v.isolation?.runs_as ?? ''}>{versionIsolationText(v.isolation)}</span>
             <span className="row" style={{ gap: 6 }}>
-              {isAdmin && v.isolation?.runs_as === 'waiting' && <button type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'allow', version: v.version })} data-testid="runner-version-allow">Allow unsandboxed</button>}
+              {isAdmin && (v.isolation?.waiting_channels ?? []).map((channel) => (
+                <button key={channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'allow', version: v.version, channel })} data-testid="runner-version-allow" data-channel={channel}>Allow unsandboxed in {channel}</button>
+              ))}
               {isAdmin && detail.channels.filter((h) => h.active !== v.version).map((head) => (
                 <button key={head.channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'switch', head, version: v.version })} data-testid="runner-switch">Serve on {head.channel}</button>
               ))}
@@ -163,8 +165,8 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
       {pending?.kind === 'promote' && here !== null && <PromoteDialog here={here} name={detail.name} channels={detail.channels.map((c) => c.channel)} versions={detail.versions.map((v) => v.version)} from={pending.channel} version={pending.version} onCancel={() => setPending(null)} onDone={() => void refresh()} />}
       {pending?.kind === 'prune' && <PruneDialog name={detail.name} versions={detail.versions.map((v) => v.version)} heads={detail.channels} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'allow' && <ConfirmDialog label="Allow unsandboxed"
-        text={`Version ${pending.version} of ${detail.name} is not written for hosted connections. Allowed, it runs in a process of its own outside the sandbox: it opens its own connections with the bound logins in its process, and it can reach the network and every file the Runner's account can. Every run of it is labelled Unsandboxed (allowed) with your name and the time, and written to the audit. A later version waits for its own allowance.`}
-        go={() => runnerApi.choosePosture(allowBody(detail.name, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
+        text={`Version ${pending.version} of ${detail.name} is not written for hosted connections. Allowed in ${pending.channel}, it runs there in a process of its own outside the sandbox: it opens its own connections with the bound logins in its process, and it can reach the network and every file the Runner's account can. Every run of it is labelled Unsandboxed (allowed) with your name and the time, and written to the audit. Another channel, and a later version, wait for their own allowance.`}
+        go={() => runnerApi.allowUnsandboxed(allowBody(detail.name, pending.channel, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'switch' && <ConfirmDialog label="Serve" text={`Serve version ${pending.version} on ${pending.head.channel}.`} go={() => runnerApi.switchTo(detail.name, { ...expected(pending.head), version: pending.version })} onCancel={() => setPending(null)} onDone={done} />}
     </div>
   )

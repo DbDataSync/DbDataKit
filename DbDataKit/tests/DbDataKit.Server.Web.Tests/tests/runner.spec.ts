@@ -63,8 +63,8 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
   expect(((await (await request.get('/api/instances')).json()) as { id: string; product: string }[]).find((i) => i.id === id)!.product).toBe(PRODUCT.runner)
 
   // the sample package is author code whose tasks are not written for hosted connections, so a version runs only once an administrator allowed it to run unsandboxed. Version 1 is allowed before it is
-  // published, with the call the Packages screen's "Allow unsandboxed" makes, so that the first run of `ok` (when the runner first sees it) is not refused; version 2 is allowed on that screen below
-  const allowed = await request.put(`/relay/${id}/api/v1/posture-choices`, { data: { setting: 'unsandboxed', scope: 'sample@1', confirm: true, note: 'the runner story' } })
+  // published, with the call the Packages screen's "Allow unsandboxed" makes, so that the first run of `ok` (when the runner first sees it) is not refused; version 2 is allowed in dev on that screen below
+  const allowed = await request.put(`/relay/${id}/api/v1/run-without-sandbox`, { data: { package: 'sample', channel: 'dev', version: 1, confirm: true, note: 'the runner story' } })
   expect(allowed.status(), await allowed.text()).toBe(200)
 
   // the administrator puts version 1 on the dev channel through the console and serves it at once (a package is owned by the client that created it: the console, which stages version 2 below)
@@ -152,7 +152,7 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
   await confirm.getByTestId('runner-confirm-go').click()
   await expect(confirm).toBeHidden({ timeout: 30_000 })
   await expect(v2.getByTestId('runner-version-isolation')).toHaveAttribute('data-runs-as', 'unsandboxed', { timeout: 30_000 })
-  await expect(v2.getByTestId('runner-version-isolation')).toContainText('allowed by')
+  await expect(v2.getByTestId('runner-version-isolation')).toContainText('allowed in dev by')
 
   await page.getByTestId('runner-activate').click()
   const dialog = page.getByTestId('runner-activate-dialog')

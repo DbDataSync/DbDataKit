@@ -65,6 +65,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>The sandboxed runs the host serves, or null for a host that serves none: a call for a run is then answered as unavailable.</summary>
     public HostRuns? Runs { get; set; }
 
+    /// <summary>The call <c>outbound</c>, the console's list of a service for the egress sidecar (<see cref="ServiceHost.OutboundAsync"/>); null: answered as unavailable.</summary>
+    public Func<JsonObject, CancellationToken, Task<JsonObject>>? Outbound { get; set; }
+
     /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
     public HostUpgrades? Upgrades { get; set; }
 
@@ -193,6 +196,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 // the console's container is told of every service, as with health; any other of the machine and its own service
                 if (Config is null) return new JsonObject { ["unavailable"] = "The host service reports no settings here." };
                 return Config(service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) ? null : [service]);
+            case "outbound":
+                if (Outbound is null) return new JsonObject { ["unavailable"] = "The host service keeps no outbound lists here." };
+                return await Outbound(request, cancel);
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
@@ -301,6 +307,7 @@ public static class HostApiCalls
         new("logs", 2, null, "its own container's output"),
         new("config", 2, null, "the host's report of the machine and of its own service; the console, of every service"),
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
+        new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
     ];
 
     // the one caller of the call upgrade
@@ -325,6 +332,7 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
     {
         "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
+        "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
         _ => $"the {service}'s container may not make the call '{Name}'",
     };
 }

@@ -123,6 +123,26 @@ public sealed class GroupSettings(StateDatabase database) : IGroupSettings
         read.Bind(database, "name", name);
         return (string)read.ExecuteScalar()!;
     });
+
+    /// <summary>The names of the settings that start with <paramref name="prefix"/>, in order.</summary>
+    public IReadOnlyList<string> Names(string prefix) => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        using var cmd = database.Command(Module, connection, "SELECT name FROM {table:setting};");
+        var names = new List<string>();
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) names.Add(reader.GetString(0));
+        return (IReadOnlyList<string>)[.. names.Where(n => n.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+    });
+
+    /// <summary>Removes the setting; true when there was one.</summary>
+    public bool Remove(string name) => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        using var cmd = database.Command(Module, connection, "DELETE FROM {table:setting} WHERE name = $name;");
+        cmd.Bind(database, "name", name);
+        return cmd.ExecuteNonQuery() > 0;
+    });
 }
 
 /// <summary>The clients paired with a group, on the <c>trust</c> module: the same behaviour as <see cref="StatePairedClients"/>, including reading the clients the instance's <c>server.yaml</c> lists.</summary>

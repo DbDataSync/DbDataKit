@@ -245,6 +245,51 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal("unreleased Runner build", ConsoleHostServices.Row(new HostServiceHealth("runner", "sha256:9", "running", null, null, "unreleased Runner build")).Build);
     }
 
+    /// <summary>
+    /// The console gives its host the outbound list of the Runner beside it, from runner.yaml of the Runner's part in the central repository: at once,
+    /// not again while the list is the same, and again after it changes. A server the console calls at another machine's name is not beside it.
+    /// </summary>
+    [Fact]
+    public async Task The_console_gives_its_host_the_list_of_the_Runner_beside_it_after_each_change()
+    {
+        if (OperatingSystem.IsWindows()) return;   // the host's endpoint is a Unix socket in a Linux container
+        var given = new System.Collections.Concurrent.ConcurrentQueue<JsonObject>();
+        var api = FakeHost();
+        api.Outbound = (request, _) =>
+        {
+            given.Enqueue(request);
+            return Task.FromResult(new JsonObject { ["outbound"] = new JsonObject { ["service"] = (string?)request["service"], ["changed"] = true, ["applied"] = true, ["note"] = null } });
+        };
+        var endpoint = Serve(api, "console");
+        await StartConsoleAsync(endpoint);
+        var registry = _app!.Services.GetRequiredService<ConsoleInstances>().Registry;
+        var beside = registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://runner:7840"), "runner-beside", "AA", 1, "runner", DbDataKit.Web.Trust.ServerRole.Admin));
+        registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://other.example.com:7840"), "runner-elsewhere", "BB", 1, "far runner", DbDataKit.Web.Trust.ServerRole.Admin));
+        var repository = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        void Write(string instance, string text)
+        {
+            var file = Path.Combine(repository.Directory, "servers", instance, "runner.yaml");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+            repository.Commit([file], "Set the outbound list");
+        }
+        Write(beside.InstanceId, "schema: runner/1\noutbound:\n  - https://api.example.com\n");
+        Write("runner-elsewhere", "schema: runner/1\noutbound:\n  - https://far.example.com\n");
+        var egress = new ConsoleHostEgress(_app.Services.GetRequiredService<ConsoleConfigDistribution>(), _app.Services.GetRequiredService<ConsoleInstances>(),
+            _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint);
+
+        Assert.Single(await egress.GiveAsync(CancellationToken.None));
+        var first = Assert.Single(given);
+        Assert.Equal("runner", (string?)first["service"]);
+        Assert.Equal(["https://api.example.com"], first["entries"]!.AsArray().Select(e => (string)e!));
+
+        Assert.Empty(await egress.GiveAsync(CancellationToken.None));
+        Write(beside.InstanceId, "schema: runner/1\noutbound:\n  - https://api.example.com\n  - tcp://host.internal:1433\n");
+        Assert.Single(await egress.GiveAsync(CancellationToken.None));
+        Assert.Equal(2, given.Last()["entries"]!.AsArray().Count);
+        Assert.DoesNotContain(given, g => g.ToJsonString().Contains("far.example.com", StringComparison.Ordinal));
+    }
+
     // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint
     private string Serve(HostApi api, string service)
     {

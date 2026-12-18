@@ -56,11 +56,15 @@ public sealed class HostApiCallsTests : IDisposable
             var upgrade = api.Answer(service, """{"api":2,"call":"upgrade"}""");
             if (service == "console") Assert.NotNull(upgrade["unavailable"]);
             else Assert.Equal($"the {service}'s container may not ask the host for an upgrade; only the console's may", Error(upgrade));
+            // only the console's container gives the host a service's outbound list; this host keeps none
+            var outbound = api.Answer(service, """{"api":2,"call":"outbound","service":"runner","entries":[]}""");
+            if (service == "console") Assert.NotNull(outbound["unavailable"]);
+            else Assert.Equal($"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches", Error(outbound));
             // no call starts, stops or removes a container, its own or another's
             foreach (var call in new[] { "start", "stop", "restart", "exec", "remove" })
                 Assert.Equal($"the host API has no call '{call}'", Error(api.Answer(service, $$"""{"api":2,"call":"{{call}}","service":"{{service}}"}""")));
         }
-        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade"], HostApiCalls.All.Select(c => c.Name));
+        Assert.Equal(["key", "state", "limits", "share", "run", "health", "logs", "config", "upgrade", "outbound"], HostApiCalls.All.Select(c => c.Name));
     }
 
     [Fact]

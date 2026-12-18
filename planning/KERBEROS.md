@@ -65,25 +65,6 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Proposed decisions
 
-### KERBEROS-P1: Where the state login's Kerberos account is kept (awaiting the owner)
-
-Ana runs the Runner's state on PostgreSQL and wants its login to sign in to the domain as `svc-dbdatakit` with no password. Built: she runs
-`printf '%s\n' "$PW" | dbdatakit-runner secret kerberos state --account svc-dbdatakit --domain corp.example.com --stdin` on the Runner's machine,
-which proves the password with the domain and keeps the keytab in the Runner's own secret store (`dbdatakit:server:kerberos:state:keytab`), then
-writes `Kerberos Account=state` in the state connection in place of `Password=...`. The same command works for the console and the Workspace, which
-until now kept no Kerberos account. The service opens its state before its other secrets, so the account has to be in its own store, beside the
-state login's password. Because a process signs in as one account, a Runner or a Gateway whose state signs in as `state` then refuses a connection
-that names another account (`etl`), and the message names both.
-
-- Option A (built, recommended): the state login's account in each service's own store, made by `<program> secret kerberos` with the password on
-  standard input; any service, the console and the Workspace included, can hold that one account. A Runner or a Gateway that needs another account
-  for its connections gives its state a password login.
-- Option B: only the Runner and the Gateway hold Kerberos accounts, as before, and the state login keeps a password everywhere. The console and the
-  Workspace never hold a keytab, but no service's state can use the domain.
-- Option C: as A, and the host service makes the state login's account for the services it starts (as `dbdatakit state logins` makes their
-  passwords today), so an installation under the host needs no command run inside a container. It needs the host to take the account's password
-  on standard input and pass it to each service's store.
-
 ### KERBEROS-P2: The Windows sign-in on Linux signs the Gateway in as its account (awaiting the owner)
 
 Ana runs the Gateway on Linux with `identity: { windows: { enabled: true, kerberosAccount: web } }`, and a data source `dw` with

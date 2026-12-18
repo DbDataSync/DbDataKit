@@ -112,7 +112,7 @@ public sealed class StateVerifierTests : IDisposable
         return command.ExecuteNonQuery();
     }
 
-    private static int TableCount(StateDatabase database) => database.Layout!.Namespaces.Sum(ns => ns.Tables.Count);
+    private static int TableCount(StateDatabase database) => database.Layout!.Namespaces.Sum(ns => ns.ExistingTables.Count);
 
     [Theory]
     [MemberData(nameof(Pairs))]

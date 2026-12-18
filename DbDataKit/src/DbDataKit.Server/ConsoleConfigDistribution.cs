@@ -14,7 +14,7 @@ namespace DbDataKit.Server;
 /// <param name="ExpectedDigest">The digest of the part's files at that commit (of no files when there is none).</param>
 /// <param name="Held">The central commit the server reports it holds; null when it never received one or was not read.</param>
 /// <param name="HeldDigest">The digest of the files it holds.</param>
-/// <param name="KeepsCopy">False for a server that answers no read of a copy (a Workspace server, a server of an earlier release).</param>
+/// <param name="KeepsCopy">False for a server that answers no read of a copy (a server of an earlier release).</param>
 /// <param name="Reachable">False when the server did not answer the last read; the other values are from the read before.</param>
 /// <param name="Taken">How many changes made on the server the last read took into the central repository.</param>
 /// <param name="Problem">Why the last pass did not finish, in words; null when it did.</param>
@@ -376,9 +376,12 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
     private readonly ILogger<ConsoleConfigDistributionService> _log;
     private readonly SemaphoreSlim _wake = new(0);
 
-    public ConsoleConfigDistributionService(ConsoleConfigDistribution distribution, ConsoleConfigRepository config, ConsoleRelay relay, ILogger<ConsoleConfigDistributionService> log)
+    private readonly ConsoleHostEgress? _egress;
+
+    public ConsoleConfigDistributionService(ConsoleConfigDistribution distribution, ConsoleConfigRepository config, ConsoleRelay relay, ILogger<ConsoleConfigDistributionService> log, ConsoleHostEgress? egress = null)
     {
         _distribution = distribution;
+        _egress = egress;
         _log = log;
         config.Committed += Request;
         relay.Wrote += _ => Request();
@@ -399,6 +402,10 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
             try { await _distribution.PassAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { _log.LogWarning(ex, "A pass over the servers' configuration failed"); }
+            // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
+            try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) { _log.LogWarning(ex, "The host could not be given the services' outbound lists"); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }
             catch (OperationCanceledException) { return; }
         }

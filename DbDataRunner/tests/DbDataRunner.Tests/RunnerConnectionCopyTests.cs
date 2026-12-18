@@ -139,7 +139,7 @@ public sealed class RunnerConnectionCopyTests
     }
 
     [Fact]
-    public async Task A_non_production_channel_bound_to_the_connection_production_uses_is_refused_until_confirmed_then_recorded_in_the_runners_posture_table_and_taken_back_when_it_moves()
+    public async Task A_non_production_channel_bound_to_the_connection_production_uses_is_refused_until_confirmed_then_recorded_in_its_binding_in_the_copy_and_taken_back_when_it_moves()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
@@ -153,18 +153,28 @@ public sealed class RunnerConnectionCopyTests
         Assert.Equal("bindings/runner/sample/source/dev", (string)need!["scope"]!);
         Assert.Equal(("sample/source", "dev", "crm"), ((string)need["slot"]!, (string)need["release"]!, (string)need["connection"]!));
         Assert.Equal(PostureSetting.ProductionBindingOnNonProduction.Name, (string)answer["setting"]!);
-        Assert.Empty(new PostureChoices(h.State).List());
+        Assert.Empty(Confirmed(h));
+        Assert.DoesNotContain("\"dev\"", BindingsFile(h));   // refused: nothing of dev is in the copy
 
         var (ok, _) = await h.CallAsync(HttpMethod.Put, dev, ServerRole.Admin, new { slots = new { source = "crm" }, confirm = new[] { "bindings/runner/sample/source/dev" }, note = "the test crm is production's" });
         Assert.Equal(HttpStatusCode.OK, ok);
-        var choice = Assert.Single(new PostureChoices(h.State).List());
-        Assert.Equal(("bindings/runner/sample/source/dev", PostureSetting.ProductionBindingOnNonProduction.Name, "the test crm is production's"), (choice.Scope, choice.Setting, choice.Note));
-        Assert.Contains(h.Audit.Read(new AuditQuery(VerbPrefix: PostureGuard.ChooseVerb)), e => e.Entry.TargetId == PostureSetting.ProductionBindingOnNonProduction.Name);
+        var choice = Assert.Single(Confirmed(h));
+        Assert.Equal(("dev", "source", "the test crm is production's"), (choice.Channel, choice.Slot, choice.Grant.Note));
+        Assert.Contains("production_confirmed:", BindingsFile(h));
+
+        // the binding is held to the copy: a part put in place without the confirmation (the console's repository edited by hand) shows it unconfirmed, and a run is refused by the same record
+        var copy = Path.Combine(h.Settings.Volume, DefinitionBindingsFile.DefaultFileName);
+        var unconfirmed = DefinitionBindingsFile.Parse(File.ReadAllText(copy), copy).Entries.Select(e => e with { ProductionConfirmed = new Dictionary<string, BindingGrant>() });
+        File.WriteAllText(copy, DefinitionBindingsFile.Write(unconfirmed));
+        var described = (await h.GetAsync("/api/v1/definitions/integration/sample")).Body;
+        Assert.True(described is null || !described.ToJsonString().Contains("\"confirmed\":true", StringComparison.Ordinal));
+        Assert.Empty(Confirmed(h));
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, dev, ServerRole.Admin, new { slots = new { source = "crm" }, confirm = new[] { "bindings/runner/sample/source/dev" } })).Status);
+        Assert.Single(Confirmed(h));
 
         // its own connection takes the choice back; another channel with its own connection never needed one
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, dev, ServerRole.Admin, new { slots = new { source = "crm-sandbox" } })).Status);
-        Assert.Empty(new PostureChoices(h.State).List());
-        Assert.Contains(h.Audit.Read(new AuditQuery(VerbPrefix: PostureGuard.RevokeVerb)), e => e.Entry.TargetId == PostureSetting.ProductionBindingOnNonProduction.Name);
+        Assert.Empty(Confirmed(h));
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/bindings/test/integration/sample", ServerRole.Admin, new { slots = new { source = "crm-sandbox" } })).Status);
 
         // production moving onto a connection a non-production channel already uses makes the same case from the other side
@@ -181,12 +191,12 @@ public sealed class RunnerConnectionCopyTests
         await h.StartAsync();
         await h.CallAsync(HttpMethod.Put, "/api/v1/bindings/prod/integration/other", ServerRole.Admin, new { slots = new { source = "crm" } });
         await h.CallAsync(HttpMethod.Put, "/api/v1/bindings/dev/integration/other", ServerRole.Admin, new { slots = new { source = "crm" }, confirm = new[] { "bindings/runner/other/source/dev" } });
-        Assert.Single(new PostureChoices(h.State).List());
+        Assert.Single(Confirmed(h));
 
         var (status, gone) = await h.CallAsync(HttpMethod.Delete, "/api/v1/bindings/dev/integration/other/source", ServerRole.Admin);
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.True((bool)gone!["unbound"]!);
-        Assert.Empty(new PostureChoices(h.State).List());
+        Assert.Empty(Confirmed(h));
         Assert.Equal(HttpStatusCode.NotFound, (await h.CallAsync(HttpMethod.Delete, "/api/v1/bindings/dev/integration/other/source", ServerRole.Admin)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Delete, "/api/v1/bindings/prod/integration/other/source", ServerRole.Operator)).Status);
         Assert.Contains(h.Audit.Read(new AuditQuery(VerbPrefix: RunnerPublishing.UnbindVerb)), e => e.Entry.Outcome == AuditEvent.Ok);
@@ -202,6 +212,16 @@ public sealed class RunnerConnectionCopyTests
         Assert.Equal(HttpStatusCode.Conflict, refused);
         Assert.Contains("is declared by version", (string)why!["error"]!);
         Assert.Single(service.Publisher.Bindings("dev", RunnerPublishing.Kind, "sample"));
+    }
+
+    // the confirmations of a production connection in the runner's copy, read as the server reads them
+    private static List<(string Name, string Channel, string Slot, BindingGrant Grant)> Confirmed(RunnerHarness h) =>
+        [.. new DefinitionPublisher(h.State, null).BindingStore.Read().SelectMany(e => e.ProductionConfirmed.Select(c => (e.Name, e.Channel, c.Key, c.Value)))];
+
+    private static string BindingsFile(RunnerHarness h)
+    {
+        var path = Path.Combine(h.Settings.Volume, DefinitionBindingsFile.DefaultFileName);
+        return File.Exists(path) ? File.ReadAllText(path) : "";
     }
 
     private sealed class RecordingHandler : HttpMessageHandler

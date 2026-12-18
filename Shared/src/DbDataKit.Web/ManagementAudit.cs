@@ -75,6 +75,13 @@ public static class ManagementIdentity
         return (name + via, $"{Address(token.SubjectId)}@{Address(token.Client.Id)}.console.invalid");
     }
 
+    /// <summary>
+    /// A person a server knows by id and name, and the console or client they came through (null: none): <c>Ana (via console-a)</c>,
+    /// <c>user-7@console-a.console.invalid</c>.
+    /// </summary>
+    public static (string Name, string Email) ActorAuthor(string id, string? name, string? via) =>
+        (Clean(string.IsNullOrWhiteSpace(name) ? id : name!) + (via is null ? "" : " (via " + Clean(via) + ")"), $"{Address(id)}@{Address(via ?? "server")}.console.invalid");
+
     /// <summary>A change made on the server's own machine, through the local channel, by the operating system's user.</summary>
     public static (string Name, string Email) LocalAuthor(string operatingSystemUser) =>
         (Clean(operatingSystemUser), $"{Address(operatingSystemUser)}@local.invalid");

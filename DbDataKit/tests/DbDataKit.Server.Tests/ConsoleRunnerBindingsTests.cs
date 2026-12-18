@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Runner;
+using DbDataKit.Runner.Api;
 using DbDataKit.Runner.Execution;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
@@ -148,7 +149,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_non_production_channel_on_the_connection_production_uses_is_refused_with_409_until_confirmed_and_the_runner_records_the_choice_in_its_own_table()
+    public async Task A_non_production_channel_on_the_connection_production_uses_is_refused_with_409_until_confirmed_and_the_runner_records_the_confirmation_in_its_bindings()
     {
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, Slot, _admin, new RunnerSlotBody(new() { ["prod"] = "crm" }))).Status);
 
@@ -159,18 +160,21 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         Assert.Equal("bindings/runner/orders/source/dev", (string)need["scope"]!);
         Assert.Equal(("runner", "orders/source", "dev", "crm"), ((string)need["section"]!, (string)need["slot"]!, (string)need["release"]!, (string)need["connection"]!));
         Assert.Contains("which production uses", (string)need["effect"]!);
-        Assert.Empty(new PostureChoices(State).List());
+        Assert.Empty(Confirmed());
 
         var (ok, _) = await Call(HttpMethod.Put, Slot, _admin, both with { Confirm = ["bindings/runner/orders/source/dev"], Note = "the dev crm is the live one this week" });
         Assert.Equal(HttpStatusCode.OK, ok);
-        var choice = Assert.Single(new PostureChoices(State).List());
-        Assert.Equal(("bindings/runner/orders/source/dev", PostureSetting.ProductionBindingOnNonProduction.Name, "the dev crm is the live one this week"), (choice.Scope, choice.Setting, choice.Note));
+        var (slot, grant) = Assert.Single(Confirmed());
+        Assert.Equal(("source", "the dev crm is the live one this week"), (slot, grant.Note));
         Assert.Empty(new PostureChoices(Console, BindingPostureModule.Name).List());       // the console's own table is for its own bindings
 
         // its own connection takes the choice back
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, Slot, _admin, new RunnerSlotBody(new() { ["dev"] = "crm-sandbox" }))).Status);
-        Assert.Empty(new PostureChoices(State).List());
+        Assert.Empty(Confirmed());
     }
+
+    private IReadOnlyDictionary<string, BindingGrant> Confirmed() =>
+        _runner.Publishing.Publisher.ChannelBindingsOf("dev", RunnerPublishing.Kind, "orders").ProductionConfirmed;
 
     [Fact]
     public async Task The_choices_of_the_earlier_file_move_into_the_consoles_own_table_once_keeping_who_and_when_and_the_file_is_renamed_never_deleted()

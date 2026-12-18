@@ -39,12 +39,12 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), (Scratch?.Settings ?? new StateSettings()) with { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
-        // the outbound list is kept in the server's state, as `outbound set` stores it
-        if (outbound is not null)
-            new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(Directory, resolved.Settings, Scratch is null ? null : Scratch.Environment))).Save(outbound);
         Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
             Sandbox = sandbox ?? new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(Directory, "no-sandbox-launcher.sock"), Path.Combine(Directory, "no-sandbox-launcher")) };
+        // the outbound list is kept in workspace.yaml of the server's copy of the console's configuration, as `outbound set` stores it
+        if (outbound is not null)
+            new DbDataKit.Web.Trust.GroupOutboundList(WorkspaceConfig.Open(WorkspaceConfig.Copy(Settings.Volume))).Save(outbound, new DbDataKit.Config.Git.GitAuthor("Test", "test@example.com"));
         app = WorkspaceServer.Build(Settings, WorkspaceServer.Certificate(Directory), Log.Add);
         await app.StartAsync();
         var url = new Uri(app.Urls.First());

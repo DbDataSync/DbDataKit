@@ -369,6 +369,7 @@ services:
     image: ghcr.io/example/dbdatakit-gateway@sha256:<digest>
   runner:
     image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
+    group: main                         # the Runner's group ("A Runner's group" below)
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
 state:                                  # the state database of every service ("The state database" below)
@@ -385,6 +386,9 @@ state:                                  # the state database of every service ("
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
+- `group`, under `runner`, names the Runner's group ([A Runner's group](#a-runners-group)): 1 to 64 lowercase letters, digits, `-` or `_`,
+  starting with a letter or digit. Without it the Runner is in `main`. A name of another form, or `group` under another service, stops the host,
+  naming the line.
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
@@ -397,8 +401,8 @@ state:                                  # the state database of every service ("
   the names, addresses and ports of its `outbound` list. Any other value stops the host, naming the line.
 - `egress` names the egress sidecar's image, pinned like the services' images. It is the image `egress` of the release, and the install writes it.
   `network: gateway` needs it; with `network: relay` the host starts no sidecar.
-- `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
-  machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
+- A service's entry takes no `outbound` line: what a service reaches is its own outbound list, which the console gives the host ([What each
+  service may reach](#what-each-service-may-reach)). A line left there stops the host, naming the line and where the list is set.
 - `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
   default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
   host, naming the line.
@@ -423,6 +427,41 @@ A key the host does not take, a tag in place of a digest, or another schema stop
 ```
 
 The file is edited by the machine's administrator. The host reads it when it starts, so restart the host service after a change.
+
+### A Runner's group
+
+Runners that share a state database and a group name are one group: they share the group's work, its instance id on the console and its key
+([install.md](install.md#pairing), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
+console, so the line is a value of the machine, never one the console sends.
+
+Before the host starts the Runner's container, it writes the line from the Runner's entry in `host.yaml` into
+`/etc/dbdatakit/runner/server.yaml`, owned by the Runner's account. The rest of the file is kept as it is. With `group: eu`:
+
+```yaml
+# The group this server belongs to, read before it opens its state. It never changes: a server of another group is a new server.
+group: eu
+```
+
+The group also names what the host makes for the Runner:
+
+- its state login, `dbdatakit_runner_eu` ([The state database](#the-state-database));
+- its join token: the host asks the console for a token for the group (`setup invite runner --group eu`), so the console hands the Runner the key
+  it keeps for `eu` ([Joining the services](#joining-the-services)).
+
+A Runner never changes its group: its state rows, its instance id and its key belong to the group it started in. So the host does not start the
+Runner when its `server.yaml` says another group than `host.yaml`, or when the file names a state database and no group, which means the Runner
+already keeps its state as `main`. The Runner's status shows why:
+
+```
+runner     refused: its /etc/dbdatakit/runner/server.yaml says `group: eu` and `services.runner.group` of the host's settings says west; a Runner never
+           changes its group. Set `services.runner.group` of the host's settings back to eu, or, to start a new Runner in the group west, forget this
+           one on the console and remove its host folder /etc/dbdatakit/runner.
+```
+
+The host reads `server.yaml` without following a link, so a link the Runner's account put there stops the start and is not read.
+
+A Runner started without the host service has the line written by its administrator. The flag `--group` and the variable `DBDATAKIT_RUNNER_GROUP`
+are not read: either stops the Runner's start and names the line.
 
 ## The service containers
 
@@ -489,40 +528,40 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 
 ### What each service may reach
 
-Each service's `outbound` list in `host.yaml` names what it may reach, in the form of the services' own outbound lists
-([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)):
+What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
+([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
+([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
+console, and the console's repository keeps it in the service's part.
 
-```yaml
-schema: host/1
-network: gateway
-egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>
-services:
-  console:
-    image: ghcr.io/example/dbdatakit-console@sha256:<digest>
-  runner:
-    image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
-    outbound:
-      - https://api.example.com            # the name api.example.com, port 443
-      - tcp://*.db.example.com:5432         # every name under db.example.com, port 5432
-      - tcp://10.20.0.15:1433               # that address, port 1433
-      - tcp://host.internal:1433            # SQL Server on this machine
-  workspace:
-    image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
-    outbound:
-      - https://api.nuget.org
-      - ssh://github.com
+The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
+it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
+list again after each change it takes into its repository, at its next pass over the servers' configuration (a minute at most, at once after a
+commit). The host gives the running sidecar its settings again at once, with no restart. A service beside the console is a server the console calls
+at the service's own name, such as `https://runner:7840`.
+
 ```
+{"api":2,"call":"outbound","service":"runner","entries":["https://api.example.com","tcp://*.db.example.com:5432","tcp://10.20.0.15:1433","tcp://host.internal:1433"]}
+  -> {"outbound":{"service":"runner","changed":true,"applied":true,"note":null}}
+```
+
+The host keeps the last list of each service in `/etc/dbdatakit/egress-lists.json`, which only root reads, so the sidecar starts with it before the
+console is up. The console's Bootstrap screen shows each service's list as the host holds it (the call `config`).
 
 - An entry is `scheme://host[:port]`. The scheme gives the port when the entry names none: `http` 80, `https` 443, `ssh` 22, `git` 9418; `tcp`
   needs a port. The sidecar allows TCP and UDP on the port; the scheme does not limit the protocol.
 - A name stands for itself alone. `api.example.com` lets the Runner resolve and reach `api.example.com`, and `x.api.example.com` stays unknown to it.
 - `*.db.example.com` stands for every name under `db.example.com`, and not for `db.example.com` itself.
-- An IPv4 address is reached without a name. An IPv6 address stops the host, naming the line: the gateway network carries IPv4 only.
+- An IPv4 address is reached without a name. An IPv6 address is refused, naming the entry: the gateway network carries IPv4 only.
 - `host.internal` is this machine ([The machine's own ports](#the-machines-own-ports)).
-- A service without `outbound` reaches nothing outside the machine's containers. The console, the Gateway and the Runner still reach each other
-  over their own networks, which need no entry.
+- A service the console gave no list reaches nothing outside the machine's containers. So does a service whose own list allows every destination
+  (no `outbound:` line): the sidecar forwards only what a list names, and the host's log and the call's answer say so. The console, the Gateway and
+  the Runner still reach each other over their own networks, which need no entry.
 - Each service has its own DNS server in the sidecar, so a service cannot resolve a name that only another service's list names. Its firewall
   rules are its own too: the Runner cannot reach the Workspace's `api.nuget.org` by its address either.
+
+On a machine whose services joined a console on another machine, no console runs beside the host to give it the lists: the sidecar keeps the lists
+of `/etc/dbdatakit/egress-lists.json`, and each service with none reaches nothing outside the machine's containers.
 
 A name that is not on the list does not resolve:
 
@@ -532,8 +571,6 @@ $ docker exec dbdatakit-runner getent hosts www.example.org; echo $?
 ```
 
 An address that is not on the list does not answer: the connection times out, since the sidecar drops it without a reply.
-
-The host reads the lists when it starts. After you change one, restart the host service: the host starts a new sidecar with the new lists.
 
 ### How a service's connections reach the sidecar
 
@@ -750,7 +787,8 @@ The host joins every service it starts to the console that runs on the same mach
    in its container. A server listed at an address that names the service, such as `https://runner:7840`, under another id is another machine's
    Runner and does not count. A service that has not started yet has no id, so the console does not list it.
 3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
-   console's container. The console makes a single-use join token and answers with the join request that spends it.
+   console's container, with `--group <group>` for a Runner whose group is not `main`. The console makes a single-use join token and answers with
+   the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
    service's account and readable by it alone, and starts the service.
 5. At its start the service joins the console at `https://console:7800`, which is the console's container on their shared network, and deletes the
@@ -794,7 +832,8 @@ to it with a login of its own and keeps its tables in schemas of its own ([state
   given for one command, or the administrator makes the logins and gives each password once to the host. Choose it to keep the state on a server
   that has its own backups and monitoring.
 
-Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`.
+Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`. A
+Runner's login names its group instead of `main` when its entry names one ([A Runner's group](#a-runners-group)), such as `dbdatakit_runner_eu`.
 
 What a service does at its first start in a container the host started:
 
@@ -1311,6 +1350,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `logs` | 2 | every service | its own container's output |
 | `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
+| `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
 call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is

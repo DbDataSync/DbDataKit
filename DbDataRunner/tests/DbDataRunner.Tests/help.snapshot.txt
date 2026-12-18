@@ -60,28 +60,28 @@ $ dbdatakit-runner label help
 dbdatakit-runner label: Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
 
 Verbs:
-  label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
+  label add <label> --instance <id|this> [--repo <server directory>]
       Give a runner a label (name or name:value); tasks that require it can now run there, within a few seconds [Target writes (data only)]
-  label remove <label> --instance <id|this> [--repo <server directory>] [--group <name>]
+  label remove <label> --instance <id|this> [--repo <server directory>]
       Take an administrator's label off a runner (a label the runner reports about itself cannot be removed) [Target writes (data only)]
-  label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
+  label list [--instance <id|this>] [--repo <server directory>]
       The labels of the live runners of the group, or of one runner, each with who set it (admin or reported) [Offline only]
 
 $ dbdatakit-runner lineage help
 dbdatakit-runner lineage: What feeds what: the lineage graph, the impact of a change, the provenance of a result
 
 Verbs:
-  lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]
+  lineage graph [--kind <kind>] [--repo <server directory>]
       Every node and edge of the graph [Offline only]
-  lineage impact <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+  lineage impact <node> [--depth <n>] [--repo <server directory>]
       What a node feeds, downstream [Offline only]
-  lineage provenance <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+  lineage provenance <node> [--depth <n>] [--repo <server directory>]
       What feeds a node, upstream [Offline only]
-  lineage where <definition> [--channel <channel>] [--repo <server directory>] [--group <name>]
+  lineage where <definition> [--channel <channel>] [--repo <server directory>]
       Where a definition is deployed: its channels, versions and runners [Offline only]
-  lineage on <runner> [--repo <server directory>] [--group <name>]
+  lineage on <runner> [--repo <server directory>]
       What is deployed on a runner (an instance id or a host) [Offline only]
-  lineage runs <definition> <version> [--repo <server directory>] [--group <name>]
+  lineage runs <definition> <version> [--repo <server directory>]
       The runs that named a version of a definition [Offline only]
 
 $ dbdatakit-runner package help

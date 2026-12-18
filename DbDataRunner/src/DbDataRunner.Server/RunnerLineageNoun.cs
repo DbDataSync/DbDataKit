@@ -11,7 +11,7 @@ namespace DbDataRunner.Server;
 /// </summary>
 public static class RunnerLineageNoun
 {
-    private const string Where = "[--repo <server directory>] [--group <name>]";
+    private const string Where = "[--repo <server directory>]";
 
     private static readonly AsyncLocal<(string? Repo, string? Group)> Options = new();
 
@@ -20,7 +20,7 @@ public static class RunnerLineageNoun
         var inner = LineageNoun.Create(_ =>
         {
             var directory = Path.GetFullPath(Options.Value.Repo ?? RunnerSettings.DefaultDirectory(environment));
-            var group = RunnerSettings.GroupFrom(environment, Options.Value.Group);
+            var group = RunnerSettings.GroupOf(directory, Options.Value.Group);
             var state = RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, group);
             try { return Task.FromResult(RunnerDeploymentLineage.Build(state, group, new RunnerSettings(directory, new Uri("https://localhost:0")).InstanceLease)); }
             finally { (state as IDisposable)?.Dispose(); }

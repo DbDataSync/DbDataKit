@@ -100,7 +100,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         foreach (var module in files.Modules)
         {
             var ns = layout.Namespace(module.GetProperty("name").GetString()!);
-            Assert.Equal(ns.Tables.Keys.Order(), module.GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order());
+            Assert.Equal(ns.ExistingTables.Keys.Order(), module.GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order());
             Assert.Equal(ns.Module.Version, module.GetProperty("version").GetInt32());
             Assert.Equal(ns.Module.Scope.ToString().ToLowerInvariant(), module.GetProperty("scope_kind").GetString());
             Assert.Equal(ns.ScopeName, module.GetProperty("scope_name").GetString());
