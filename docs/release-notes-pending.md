@@ -1311,6 +1311,6 @@ into the files under it and it could crash. The new files take effect at the pro
   writes the group as the line `group:` of the Runner's `server.yaml`, makes the Runner's state login for it (`dbdatakit_runner_eu`) and asks the
   console for a join token for that group. A Runner whose `server.yaml` names another group, or names a state database and no group, is not
   started; its status names the file, the setting and the two ways out. What to do: nothing for a Runner in `main`.
-- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variables
-  `DBDATAKIT_RUNNER_GROUP` and `DBDATARUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
+- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
+  `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
   in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.

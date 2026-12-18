@@ -467,8 +467,8 @@ group: eu
 
 Under the host service the host writes the line from the Runner's entry in `host.yaml` and refuses to start a Runner whose file says another
 group ([docs/host-service.md](../docs/host-service.md#a-runners-group)). A Runner started by hand has the line written by its administrator, before
-its first start: the group decides its state rows and its instance id, so a Runner never changes its group. The flag `--group` and the variables
-`DBDATAKIT_RUNNER_GROUP` and `DBDATARUNNER_GROUP` are not read: given, each stops the start and names the line. The local verbs (`label`, `lineage`,
+its first start: the group decides its state rows and its instance id, so a Runner never changes its group. The flag `--group` and the variable
+`DBDATAKIT_RUNNER_GROUP` are not read: given, either stops the start and names the line. The local verbs (`label`, `lineage`,
 `outbound`, `group-key`) read the same line.
 
 `GET /api/v1/instances` and the `instances` list of `GET /api/v1/status` show the live instances: id, host, version, labels (each with who set it), capabilities and how many items each is running.
