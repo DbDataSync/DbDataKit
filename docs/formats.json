@@ -480,6 +480,19 @@
       ]
     },
     {
+      "id": "workspace-settings",
+      "title": "The Workspace server's settings (workspace.yaml in the Workspace server's part of the console's configuration, schema: workspace/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read and written by WorkspaceConfig over GroupConfigFile (DbDataKit.Web): outbound; strict (an unknown key or a list that is not a list fails naming the file and the line). Kept in servers/<instance id>/workspace.yaml of the console's repository and in the Workspace server's local copy in its volume. Design: DbDataWorkspace/README.md#the-servers-settings",
+      "version_source": {
+        "file": "DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceConfig.cs",
+        "pattern": "public const string Format = \"workspace/(\\d+)\";"
+      },
+      "files": [ { "path": "DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceConfig.cs", "sha256": null } ]
+    },
+    {
       "id": "config-copy",
       "title": "A server's local copy of its part of the console's configuration (.config-copy.json beside the files, format: config-copy/N)",
       "current": 1,

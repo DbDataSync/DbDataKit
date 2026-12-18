@@ -82,6 +82,12 @@ public static class WorkspaceServer
         };
     }
 
+    // the name a change made through the console is recorded under, for the console's repository; a call without a person's name is the server's own
+    private static DbDataKit.Config.Git.GitAuthor AuthorOf(HttpContext context) =>
+        context.ManagementTokenOrNull() is { } token && ManagementIdentity.CommitAuthor(token) is var (name, email)
+            ? new DbDataKit.Config.Git.GitAuthor(name, email)
+            : new DbDataKit.Config.Git.GitAuthor("the Workspace server", "workspace@server.invalid");
+
     public static WebApplication Build(WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log)
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataWorkspace server listens on HTTPS only.", nameof(settings));
@@ -102,7 +108,11 @@ public static class WorkspaceServer
         // The console it joins and its telemetry endpoint are added by the host code.
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
-        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        // the server's settings are workspace.yaml of its copy of the console's configuration; a list an earlier release kept in the state is dropped and logged
+        var configCopy = WorkspaceConfig.Copy(settings.Volume);
+        var config = WorkspaceConfig.Open(configCopy);
+        WorkspaceConfig.DropListInState(new GroupSettings(state), log);
+        var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
         var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
@@ -158,7 +168,7 @@ public static class WorkspaceServer
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance, state));
-        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in the server's state and used at once
+        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in workspace.yaml of the server's copy and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {
             Allowed = (context, role) => context.ManagementTokenOrNull() is { } caller && ManagementAuthorization.Authorize(caller, role).Allowed,
@@ -168,12 +178,29 @@ public static class WorkspaceServer
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, OutboundApi.SetVerb,
                     "the outbound list", outcome, token.TokenId));
             },
-            Save = (_, entries) =>
+            Save = (context, entries) =>
             {
-                var saved = groupOutbound.Save(entries);
+                var saved = groupOutbound.Save(entries, AuthorOf(context));
                 outboundRefresh.Saw(groupOutbound.Text());
                 return saved;
             },
+        });
+        // the server's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
+        {
+            var method = context.Request.Method;
+            if (context.ManagementTokenOrNull() is not { } token) return Results.Json(DbDataKit.Config.Git.ConfigCopyApi.Error("A console's token is needed."), statusCode: 401);
+            var decision = ManagementAuthorization.Authorize(token, ServerRole.Admin);
+            string? body = null;
+            if (decision.Allowed && method == "PUT")
+                using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
+            var (status, answer) = decision.Allowed
+                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ => outboundRefresh.RefreshOnce())
+                : (403, DbDataKit.Config.Git.ConfigCopyApi.Error($"This needs the admin role on the Workspace server: {decision.Reason}."));
+            if (method == "PUT")
+                audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb,
+                    WorkspaceConfig.FileName, status == 200 ? "ok" : "refused: " + (string?)answer["error"], token.TokenId));
+            return Results.Json(answer, statusCode: status);
         });
         // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the management audit
         app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>

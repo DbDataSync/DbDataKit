@@ -1314,3 +1314,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
   `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
   in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
+
+## The Workspace server's settings are in workspace.yaml
+
+- **Changed: the Workspace server's outbound list is the line `outbound:` of `workspace.yaml`,** in the server's part of the console's
+  configuration (`servers/<instance id>/workspace.yaml` of the console's repository, and a copy in the server's volume). The server reads it
+  from its copy, so its list holds while the console is down, and a change on the Workspace's page or with `outbound set` is recorded in the
+  person's name for the console to take. A list kept in the server's state is removed at the start, and the server logs its value. What to do:
+  set the list again on the Workspace's page, with `dbdatakit-workspace outbound set`, or in the console's repository.
