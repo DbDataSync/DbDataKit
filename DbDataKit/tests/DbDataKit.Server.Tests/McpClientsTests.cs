@@ -48,7 +48,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    /// <summary>A viewer is a person of the home; an administrator is one of the console's own accounts, whom the home does not know.</summary>
+    /// <summary>A viewer is a person of the home; an administrator is one of the console's own accounts, known at the home too (<see cref="TestPeople"/>).</summary>
     private (string Id, string Session) SignIn(string name, ConsoleRole role)
     {
         var user = role == ConsoleRole.Admin ? TestPeople.Create(app.Services, name, role) : home.Person(app.Services, name);
@@ -314,7 +314,8 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task An_own_administrator_of_the_console_is_issued_no_token_and_is_told_why()
     {
-        var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
+        // an own account the home does not know, as every own account outside a development instance
+        var administrator = TestPeople.Session(app.Services, app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada", null));
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", administrator, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
 
         var (status, why) = await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", administrator, new McpClientTokenBody());
