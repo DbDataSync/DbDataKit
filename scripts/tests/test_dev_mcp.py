@@ -171,7 +171,7 @@ class FakeInstance(unittest.TestCase):
             encoding="utf-8")
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")
-        (dev / "console-token").write_text("ddka_console\n", encoding="utf-8")
+        (dev / "console-token").write_text("ddk_console\n", encoding="utf-8")
         (dev / "token").write_text("ddk_gateway", encoding="utf-8")
         listing = {"goldens": {}, "tools": [
             {"route": "console", "remote": "user_list", "tool": {"name": "user_list", "description": "d", "inputSchema": {"type": "object"}}},
@@ -195,7 +195,7 @@ class Forwarding(FakeInstance):
         self.assertEqual('console ran user_list with {"limit": 5}', self.text(answers[1]))
         seen = self.console.seen[-1]
         self.assertEqual("/mcp", seen["path"])
-        self.assertEqual("Bearer ddka_console", seen["authorization"])
+        self.assertEqual("Bearer ddk_console", seen["authorization"])
         self.assertEqual("tools/call", seen["body"]["method"])
         self.assertEqual([], self.gateway.seen)
 
@@ -207,7 +207,7 @@ class Forwarding(FakeInstance):
     def test_a_gateway_operation_goes_through_the_console_and_never_to_the_gateway(self):
         answers = converse(self.root, *initialize(), call(1, "semantic_model_list_on_gateway", {"x": 1}))
         self.assertEqual('console ran semantic_model_list_on_dev_box with {"x": 1}', self.text(answers[1]))
-        self.assertEqual("Bearer ddka_console", self.console.seen[-1]["authorization"])
+        self.assertEqual("Bearer ddk_console", self.console.seen[-1]["authorization"])
         self.assertEqual([], self.gateway.seen)
 
     def test_a_tool_of_the_gateways_mcp_module_in_an_old_list_is_refused_and_nothing_reaches_the_gateway(self):
@@ -299,7 +299,7 @@ class FakeInbox(http.server.BaseHTTPRequestHandler):
 
     def mcp(self, body: dict) -> None:
         self.server.seen.append({"path": self.path, "authorization": self.headers.get("Authorization")})
-        if self.headers.get("Authorization") != "Bearer ddka_console":
+        if self.headers.get("Authorization") != "Bearer ddk_console":
             self.answer(401, {"error": "The token is not valid."})
             return
         name, arguments = body["params"]["name"], body["params"]["arguments"]
