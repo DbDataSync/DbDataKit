@@ -37,7 +37,8 @@ public sealed class RelayRolesTests
         { "GET", "/api/v1/tasks/orders/dev/load/checkpoints", ServerRole.Operator }, { "GET", "/api/v1/tasks/orders/dev/load/checkpoints/watermark/history", ServerRole.Operator }, { "POST", "/api/v1/tasks/orders/dev/load/checkpoints/watermark/rewind", ServerRole.Operator },
         { "GET", "/api/v1/tracking", ServerRole.Viewer }, { "POST", "/api/v1/tracking/divergences/1/resolve", ServerRole.Admin },
         { "GET", "/api/v1/quality", ServerRole.Viewer }, { "GET", "/api/v1/quality/history", ServerRole.Viewer }, { "POST", "/api/v1/quality/release", ServerRole.Admin }, { "POST", "/api/v1/quality/run", ServerRole.Operator },
-        { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
+        { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", "/api/v1/settings/channels", ServerRole.Admin },
+        { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
         { "PUT", "/api/v1/trust/integration/keys", ServerRole.Admin }, { "POST", "/api/v1/trust/integration/0123456789abcdef/revoke", ServerRole.Admin },
         { "GET", "/api/v1/outbound", ServerRole.Viewer }, { "POST", "/api/v1/outbound/check", ServerRole.Admin }, { "PUT", "/api/v1/outbound", ServerRole.Admin },
         { "GET", "/api/v1/kerberos/accounts", ServerRole.Admin }, { "GET", "/api/v1/kerberos/accounts/etl", ServerRole.Admin }, { "PUT", "/api/v1/kerberos/accounts/etl", ServerRole.Admin },
@@ -49,6 +50,7 @@ public sealed class RelayRolesTests
         "PUT" when path.EndsWith("/definitions/integration/orders", StringComparison.Ordinal) => FakePackage.Make("orders", "1", SamplePackage.Task("load")).Body("dev", "stage"),
         "PUT" when path.Contains("/bindings/", StringComparison.Ordinal) => new { slots = new { source = "erp" } },
         "PUT" when path.EndsWith("/require_signatures", StringComparison.Ordinal) || path.EndsWith("/require_trial_run", StringComparison.Ordinal) => new { value = false },
+        "PUT" when path.EndsWith("/settings/channels", StringComparison.Ordinal) => new { value = new[] { "prod", "dev" } },
         "PUT" when path.EndsWith("/labels", StringComparison.Ordinal) => new { labels = new[] { "gpu" } },
         "PUT" when path.EndsWith("/owner", StringComparison.Ordinal) => new { owner = "runner", reason = "relay roles test" },
         "PUT" when path.EndsWith("/trust/integration/keys", StringComparison.Ordinal) => new { public_key = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA", label = "relay roles test" },   // the API reads the key before it checks the role

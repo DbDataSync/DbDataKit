@@ -171,12 +171,12 @@ its own data folder, runs from that copy, and keeps running from it while the co
 
 What each server's part is:
 
-- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `connections/`, `adoptions/`). The repository keeps it in
+- A Gateway: its whole `config` folder (`server.yaml`, `gateway/auth.yaml`, `gateway/host-names.yaml`, `gateway/signatures.yaml`, `connections/`, `adoptions/`). The repository keeps it in
   `servers/<instance id>/`.
 - A Runner: the `connections/` folder of its volume and its group's settings, `runner.yaml` ([DbDataRunner/README.md](../DbDataRunner/README.md#the-groups-settings)). The repository keeps them in `servers/<instance id>/connections/` and `servers/<instance id>/runner.yaml`.
 - An ODBC proxy: its `sources` folder. The repository keeps it in `servers/<instance id>/sources/`; the logins stay in the proxy's own store
   ([docs/odbc-proxy.md](../docs/odbc-proxy.md#its-sources-in-the-consoles-configuration)).
-- A Workspace server keeps no copy. The Servers card shows it as such.
+- A Workspace server: its settings, `workspace.yaml` ([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#the-servers-settings)). The repository keeps it in `servers/<instance id>/workspace.yaml`.
 
 The console treats every server it manages the same way. A server takes part when it serves `GET` and `PUT /api/v1/config/copy` over the
 folders it runs from (`LocalConfigCopy` and `ConfigCopyApi` of `Shared/src/DbDataKit.Config.Git`, given those folders as its roots). A server

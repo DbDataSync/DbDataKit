@@ -569,7 +569,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         if (json["required"] is not JsonValue v || !v.TryGetValue<bool>(out var required)) return Error(400, "The body is {\"required\": true}.");
-        policy.Set(kind, required);
+        policy.Set(kind, required, caller);
         audit?.Invoke("definition.signatures", caller, kind, "-", "-", "ok", new { required });
         return new(200, new JsonObject { ["kind"] = kind, ["required"] = required });
     }
@@ -581,7 +581,7 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
         if (Text(json, "mode") is not ("test" or "production")) return Error(400, "The body is {\"mode\": \"test\"} or {\"mode\": \"production\"}.");
-        policy.MarkTestGroup(Text(json, "mode") == "test");
+        policy.MarkTestGroup(Text(json, "mode") == "test", caller);
         audit?.Invoke("definition.group", caller, "-", "-", "-", "ok", new { mode = Text(json, "mode") });
         return new(200, new JsonObject { ["mode"] = Text(json, "mode") });
     }

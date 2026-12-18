@@ -50,7 +50,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
-| The state database: its instance id, the consoles it joined, the clients paired with it and the pairing codes that wait, the host-name list, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
+| The state database: its instance id, the consoles it joined, the clients paired with it and the pairing codes that wait, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
 
 ### The Runner
 
@@ -79,7 +79,8 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `host.yaml`: the services and their images, the platform, network mode, outbound lists, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
+| `host.yaml`: the services and their images, the platform, network mode, master-key protection, published ports, the `state:` section, the commits whose releases the machine trusts from any branch (`trusted_release_commits`, [host-service.md](host-service.md#signed-releases)) | `/etc/dbdatakit/` | `install.sh` writes it; `dbdatakit upgrade` writes new images into it; the administrator writes the rest | nothing; an upgrade keeps a copy until it is finished |
+| `egress-lists.json`: each service's outbound list as the console last gave it, which the egress sidecar applies ([host-service.md](host-service.md#what-each-service-may-reach)) | `/etc/dbdatakit/` | the host service, from the console's call `outbound` | nothing; the console gives every list again after it starts |
 | The master key | `/etc/dbdatakit/host-keys/` | the host, at its first start | `dbdatakit key export`, by hand |
 | Each service's host folder (its data folder) | `/etc/dbdatakit/<service>/` | the service and the administrator; the host writes the join request | an upgrade keeps a copy in `/etc/dbdatakit/rollback/folders/` until it is finished |
 | Each service's volume | the container volume `dbdatakit-<service>` | the service | nothing |

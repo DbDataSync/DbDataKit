@@ -1339,6 +1339,32 @@ into the files under it and it could crash. The new files take effect at the pro
   `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
   in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
 
+## The Workspace server's settings are in workspace.yaml
+
+- **Changed: the Workspace server's outbound list is the line `outbound:` of `workspace.yaml`,** in the server's part of the console's
+  configuration (`servers/<instance id>/workspace.yaml` of the console's repository, and a copy in the server's volume). The server reads it
+  from its copy, so its list holds while the console is down, and a change on the Workspace's page or with `outbound set` is recorded in the
+  person's name for the console to take. A list kept in the server's state is removed at the start, and the server logs its value. What to do:
+  set the list again on the Workspace's page, with `dbdatakit-workspace outbound set`, or in the console's repository.
+
+## A Gateway group's host-name list and signature settings are files of its configuration
+
+- **Changed: the host-name list is `gateway/host-names.yaml` of the Gateway's configuration folder** (`servers/<instance id>/gateway/host-names.yaml`
+  in the console's repository). The Host names card and `PUT /api/v1/host-names` write the file in the person's name, and the console sends it to
+  the group's other instances. A list kept in the group's state is removed at the start, and the Gateway logs it. What to do: set the list again.
+- **Changed: the signature settings are `gateway/signatures.yaml`** (`required` and `optional` lists of kinds, `test_group`). The Publishers page and
+  `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write it. Settings kept in the state are removed at the start and logged.
+  What to do: set them again on the Publishers page.
+## The console gives the host each service's outbound list
+
+- **Breaking: a service's `outbound:` line in `host.yaml` stops the host.** The message names the file and the line and says where the list is
+  kept now: the service's own outbound list (the Runner's `runner.yaml`, the Workspace's `workspace.yaml`). What to do: remove the line; set the
+  list on the service's page if it is not set there already.
+- **New: the console gives its host each service's outbound list with the host API call `outbound`,** after each change, and the egress sidecar
+  applies it at once. Only the console's container may make the call. The host keeps the lists in `egress-lists.json` beside `host.yaml`, so a
+  restarted host applies them while the console is down. A service with no list in that file reaches nothing through the sidecar. What to do:
+  nothing on a machine that runs the console; on a machine without one, the sidecar keeps the lists it was last given.
+
 ## MCP clients sign in with tokens of the identity home
 
 - **Breaking: an MCP client's token is an access token of the identity home (`ddk_...`), and the console's `ddka_` tokens are refused.** The

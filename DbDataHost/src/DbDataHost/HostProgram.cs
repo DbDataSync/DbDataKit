@@ -248,6 +248,7 @@ public static class HostProgram
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
+                api.Outbound = host.OutboundAsync;
 
                 IReadOnlyList<ServiceStatus> started;
                 try

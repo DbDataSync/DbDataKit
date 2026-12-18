@@ -107,7 +107,10 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name), Group = Group(settings, service, source, name) });
+            if (settings.GetEntry("outbound") is { } outbound)
+                throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {outbound.Key.Line}) is no longer read: what a service reaches through the egress sidecar is the service's own outbound list " +
+                    "(the Runner's runner.yaml, the Workspace's workspace.yaml), which the console gives the host. Remove the line, and set the list on the service's page in the console.");
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -149,9 +152,6 @@ public static partial class HostSettingsFile
         }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
-        if (network == HostNetwork.Relay && servicesNode.Entries.FirstOrDefault(e => e.Value is YamlMapping m && m.Get("outbound") is not null) is { } listed)
-            throw new HostSettingsException($"{source}: `services.{listed.Key.Value}.outbound` (line {((YamlMapping)listed.Value).Get("outbound")!.Line}) is read with `network: {HostNetworks.Gateway}` " +
-                $"only; with `network: {HostNetworks.Relay}` a service reaches every address. Add `network: {HostNetworks.Gateway}`, or remove the list.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
@@ -256,28 +256,6 @@ public static partial class HostSettingsFile
         if (ServerGroup.Problem(group) is { } problem)
             throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): {problem}.");
         return group;
-    }
-
-    // what a service may reach through the egress sidecar, in the form of the services' own outbound lists; the sidecar carries IPv4 only
-    private static OutboundList Outbound(YamlMapping settings, string source, string name)
-    {
-        if (settings.Get("outbound") is not { } node) return OutboundList.Nothing;
-        // in the services' own settings an absent list allows everything; here it allows nothing, so an empty value says so in the host's terms
-        if (node is YamlScalar { Value.Length: 0, Quoted: false })
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has no value. Write a list of destinations, or remove the line: a service " +
-                "without a list reaches nothing through the egress sidecar.");
-        OutboundList list;
-        try
-        {
-            list = OutboundSettings.Read(node, $"{source}: `services.{name}.outbound` (line {node.Line})");
-        }
-        catch (OutboundSettingsException e)
-        {
-            throw new HostSettingsException(e.Message, e);
-        }
-        if (list.Items.FirstOrDefault(e => System.Net.IPAddress.TryParse(e.Host, out var address) && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) is { } six)
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has `{six.Text}`, an IPv6 address; the gateway network carries IPv4 only.");
-        return list;
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)

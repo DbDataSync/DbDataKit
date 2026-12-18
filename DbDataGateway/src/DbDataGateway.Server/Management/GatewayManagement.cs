@@ -207,9 +207,12 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     public string? CheckPart(IReadOnlyDictionary<string, string> files) => LoadPart(files, (load, scratch) =>
     {
         // what the files say wrong, not what the environment of this check lacks
-        var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0).ToList();
-        return errors.Count == 0 ? null
-            : "The Gateway cannot run from these files: " + string.Join("; ", errors.Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}"));
+        var errors = load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error && d.Path.Length > 0)
+            .Select(d => $"{d.Path.Replace(scratch, "config")}{(d.Line > 0 ? $":{d.Line}" : "")}: {d.Message}").ToList();
+        // the group's settings files, which the configuration's own load does not read
+        if (files.TryGetValue(Tls.HostNames.FileName, out var hostNames) && Tls.HostNames.ParseFile(hostNames, Tls.HostNames.FileName).Problem is { } names) errors.Add(names);
+        if (files.TryGetValue(GatewaySignatures.FileName, out var signatures) && GatewaySignatures.Check(signatures, GatewaySignatures.FileName) is { } policy) errors.Add(policy);
+        return errors.Count == 0 ? null : "The Gateway cannot run from these files: " + string.Join("; ", errors);
     }, refused: message => message);
 
     /// <summary>

@@ -8,33 +8,24 @@ using Microsoft.Extensions.Hosting;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// A group's outbound list, so every instance of the group checks the same list: kept in the group's settings file of its copy of the console's configuration
-/// (<see cref="GroupConfigFile"/>, the line <c>outbound:</c>), or in the group's settings in its state (the <c>setting</c> table of the <c>trust</c> module) for a
-/// service that keeps no copy yet. Only an administrator changes it, on the service's settings screen, with its <c>outbound set</c> command or in the console's
-/// repository. No list: the group connects anywhere. The destinations a service adds for its own work (the console it joined, its telemetry endpoint) are never
-/// stored here: each instance adds its own to its gate.
+/// A group's outbound list, so every instance of the group checks the same list: the line <c>outbound:</c> of the group's settings file in its copy of the
+/// console's configuration (<see cref="GroupConfigFile"/>). Only an administrator changes it, on the service's settings screen, with its <c>outbound set</c>
+/// command or in the console's repository, and each change is recorded in that person's name. No list: the group connects anywhere. The destinations a
+/// service adds for its own work (the console it joined, its telemetry endpoint) are never stored here: each instance adds its own to its gate.
 /// </summary>
-public sealed class GroupOutboundList
+public sealed class GroupOutboundList(GroupConfigFile file)
 {
-    private readonly IGroupSettings? settings;
-    private readonly GroupConfigFile? file;
+    private readonly GroupConfigFile file = file ?? throw new ArgumentNullException(nameof(file));
 
-    /// <summary>The list in the group's settings in its state.</summary>
-    public GroupOutboundList(IGroupSettings settings) => this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
-
-    /// <summary>The list in the group's settings file of its copy of the console's configuration, the line <c>outbound:</c>.</summary>
-    public GroupOutboundList(GroupConfigFile file) => this.file = file ?? throw new ArgumentNullException(nameof(file));
-
-    /// <summary>The name of the group setting.</summary>
+    /// <summary>The name an earlier release kept the list under in the group's settings in its state, which a service removes at its start.</summary>
     public const string Setting = "outbound-list";
 
     /// <summary>What a refusal of an entry names as its source.</summary>
     public const string Source = "the group's outbound list";
 
-    /// <summary>The stored text, or null when the group has no list (it connects anywhere).</summary>
-    public string? Text() => file is null
-        ? settings!.Get(Setting)
-        : file.List(OutboundSettings.Key) is { } entries ? new JsonObject { ["entries"] = new JsonArray([.. entries.Select(e => (JsonNode?)JsonValue.Create(e))]) }.ToJsonString() : null;
+    /// <summary>The stored text (<c>{"entries": [...]}</c>), or null when the group has no list (it connects anywhere).</summary>
+    public string? Text() =>
+        file.List(OutboundSettings.Key) is { } entries ? new JsonObject { ["entries"] = new JsonArray([.. entries.Select(e => (JsonNode?)JsonValue.Create(e))]) }.ToJsonString() : null;
 
     /// <summary>The list as stored; <see cref="OutboundList.Unrestricted"/> when the group has none. A stored value that does not read fails with <see cref="OutboundSettingsException"/>.</summary>
     public OutboundList Load() => Read(Text());
@@ -45,33 +36,21 @@ public sealed class GroupOutboundList
         if (text is null) return OutboundList.Unrestricted;
         JsonNode? entries;
         try { entries = (JsonNode.Parse(text) as JsonObject)?["entries"]; }
-        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} in the group's state cannot be read ({ex.Message}); set it again with the service's `outbound set` command.", ex); }
+        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} cannot be read ({ex.Message}); set it again with the service's `outbound set` command.", ex); }
         if (entries is null) return OutboundList.Unrestricted;
-        if (entries is not JsonArray array) throw new OutboundSettingsException($"{Source} in the group's state is not a list; set it again with the service's `outbound set` command.");
+        if (entries is not JsonArray array) throw new OutboundSettingsException($"{Source} is not a list; set it again with the service's `outbound set` command.");
         return OutboundList.Parse([.. array.Select(e => e?.GetValue<string>() ?? "")], Source);
     }
 
     /// <summary>
-    /// Checks the entries and stores them as the group's list: null for every destination, an empty list for none. A wrong entry fails with <see cref="OutboundSettingsException"/> naming it, and nothing is stored.
-    /// A list kept in a settings file records the change in <paramref name="author"/>'s name, which it then needs.
+    /// Checks the entries and stores them as the group's list, recorded in <paramref name="author"/>'s name: null for every destination, an empty list for
+    /// none. A wrong entry fails with <see cref="OutboundSettingsException"/> naming it, and nothing is stored.
     /// </summary>
     public OutboundList Save(IReadOnlyList<string>? entries, GitAuthor? author = null)
     {
         var list = entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, Source);
-        if (file is not null)
-        {
-            file.SetList(OutboundSettings.Key, entries, entries is null ? "Remove the outbound list" : $"Set the outbound list ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})",
-                author ?? throw new ArgumentNullException(nameof(author), "A list kept in a settings file is changed in a person's name."));
-            return list;
-        }
-        var value = new JsonObject { ["entries"] = entries is null ? null : new JsonArray([.. entries.Select(e => (JsonNode?)JsonValue.Create(e.Trim()))]) }.ToJsonString();
-        // another instance may write at the same moment: the last write is the group's list
-        for (var attempt = 0; attempt < 10; attempt++)
-        {
-            var was = settings!.Get(Setting);
-            if (settings.Put(Setting, value, was) == value) break;
-        }
-
+        file.SetList(OutboundSettings.Key, entries, entries is null ? "Remove the outbound list" : $"Set the outbound list ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})",
+            author ?? throw new ArgumentNullException(nameof(author), "The list is changed in a person's name."));
         return list;
     }
 }

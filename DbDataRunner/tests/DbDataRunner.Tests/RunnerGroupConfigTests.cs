@@ -41,6 +41,28 @@ public sealed class RunnerGroupConfigTests
 
     [Theory]
     [MemberData(nameof(Engines))]
+    public async Task An_administrator_sets_the_group_s_channels_in_runner_yaml_and_a_name_that_is_no_channel_is_refused(string engine)
+    {
+        await using var h = new RunnerHarness(engine);
+        await h.StartAsync();
+        Assert.Equal(["prod", "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
+
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "prod", "test", "dev" } })).Status);
+
+        Assert.Equal(["prod", "test", "dev"], (await h.GetAsync("/api/v1/settings")).Body!["channels"]!.AsArray().Select(c => (string)c!));
+        Assert.Equal(["prod", "test", "dev"], RunnerSettings.ChannelsOf(h.Settings.Volume));
+        Assert.Equal("Serve the channels prod, test, dev", RunnerConfigCopyApi.Open(h.Settings.Volume).Recorded().Last().Message);
+
+        var (bad, refusal) = await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = new[] { "prod", "Test" } });
+        Assert.Equal(HttpStatusCode.BadRequest, bad);
+        Assert.Contains("'Test' is not a channel name", (string?)refusal!["error"]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Admin, new { value = Array.Empty<string>() })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/channels", ServerRole.Operator, new { value = new[] { "prod" } })).Status);
+        Assert.Equal(["prod", "test", "dev"], RunnerSettings.ChannelsOf(h.Settings.Volume));
+    }
+
+    [Theory]
+    [MemberData(nameof(Engines))]
     public async Task A_setting_an_earlier_release_kept_in_the_state_is_removed_at_start_and_logged_with_its_value_and_not_applied(string engine)
     {
         await using var h = new RunnerHarness(engine);

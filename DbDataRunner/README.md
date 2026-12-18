@@ -302,7 +302,9 @@ A person changes a setting in one of three places:
 
 - In the console's repository: the console commits the change and sends the file to the Runner, which checks it and puts it in place.
 - On the Runner, through the console's screens or the Runner's API: the Runner writes the file, keeps its comments, and records the change in the
-  person's name. The console commits it at its next pass, so the history shows `runners-eu: Require signed versions` by Ana.
+  person's name. The console commits it at its next pass, so the history shows `runners-eu: Require signed versions` by Ana. The Publishing card of
+  the Runner's Packages page has a control for each setting (the outbound list is the card beside it), and `PUT /api/v1/settings/<setting>` is the
+  same for `require_signatures`, `require_trial_run` (`{"value": true}`) and `channels` (`{"value": ["prod", "test", "dev"]}`), for an administrator.
 - At the Runner's command line (`outbound set`, `package require-signatures on`): the same, in the name of the person at the machine.
 
 A file that does not read stops the Runner at start and fails each read of a setting, naming the file and the line. Three examples: a line

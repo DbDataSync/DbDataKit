@@ -124,6 +124,17 @@ public sealed class GroupSettings(StateDatabase database) : IGroupSettings
         return (string)read.ExecuteScalar()!;
     });
 
+    /// <summary>The names of the settings that start with <paramref name="prefix"/>, in order.</summary>
+    public IReadOnlyList<string> Names(string prefix) => database.Retry(() =>
+    {
+        using var connection = database.OpenConnection();
+        using var cmd = database.Command(Module, connection, "SELECT name FROM {table:setting};");
+        var names = new List<string>();
+        using (var reader = cmd.ExecuteReader())
+            while (reader.Read()) names.Add(reader.GetString(0));
+        return (IReadOnlyList<string>)[.. names.Where(n => n.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+    });
+
     /// <summary>Removes the setting; true when there was one.</summary>
     public bool Remove(string name) => database.Retry(() =>
     {

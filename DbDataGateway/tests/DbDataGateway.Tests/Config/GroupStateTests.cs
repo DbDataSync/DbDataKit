@@ -219,7 +219,9 @@ public sealed class GroupStateTests : IAsyncLifetime
         string Arg(string name) => state.First(a => a.StartsWith($"--Gateway:State:{name}=", StringComparison.Ordinal)).Split('=', 2)[1];
         var options = new GatewayOptions { DataDirectory = dataDirectory, State = { Engine = Arg("Engine"), Connection = Arg("Connection") } };
         var host = new Uri(HomeUrl).Host;
-        HostNames.Save(new DbDataKit.Web.Trust.GroupSettings(IdentityCommand.OpenState(options)), new HostNameList([new HostNameEntry(host)], SignInHost: host, PublicPort: 443));
+        var config = DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(options));
+        Directory.CreateDirectory(Path.Combine(config, "gateway"));
+        File.WriteAllText(Path.Combine(config, HostNames.FileName), HostNames.ToFile(new HostNameList([new HostNameEntry(host)], SignInHost: host, PublicPort: 443)));
     }
 
     private static HttpClient Browser(int port) =>

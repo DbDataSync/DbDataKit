@@ -834,13 +834,10 @@ public sealed class ServiceHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
-        var settings = Gateway(
-            new HostedService(SuiteServices.Console, Image, [7800]),
-            new HostedService(SuiteServices.Runner, Image, [])
-            {
-                Outbound = DbDataKit.Outbound.OutboundList.Parse(
-                    ["https://api.example.com", "https://login.example.com", "tcp://*.example.com:5432", "tcp://10.1.2.3:1433", "tcp://host.internal:1433", "tcp://db.internal:5432"], "test"),
-            });
+        var settings = Gateway(new HostedService(SuiteServices.Console, Image, [7800]), new HostedService(SuiteServices.Runner, Image, []));
+        // the runner's list as the console last gave it, kept by the host
+        EgressLists.Load(settings.Folders).Set("runner",
+            ["https://api.example.com", "https://login.example.com", "tcp://*.example.com:5432", "tcp://10.1.2.3:1433", "tcp://host.internal:1433", "tcp://db.internal:5432"]);
 
         var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
 
@@ -878,5 +875,45 @@ public sealed class ServiceHostTests : IDisposable
             below runner db.internal
 
             """.Replace("\r\n", "\n"), input);
+    }
+
+    /// <summary>
+    /// The console gives a service's list through the host API's call <c>outbound</c>: the host keeps it, gives the running sidecar its settings again at
+    /// once, and still has it at its next start. Only the console's container may make the call, an entry the sidecar cannot apply is refused, and a
+    /// list that allows every destination lets the service reach nothing through the sidecar, which the answer says.
+    /// </summary>
+    [Fact]
+    public async Task A_list_the_console_gives_reaches_the_running_sidecar_at_once_and_is_kept()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
+        var settings = Gateway(new HostedService(SuiteServices.Console, Image, [7800]), new HostedService(SuiteServices.Runner, Image, []));
+        var host = new ServiceHost(settings, platform);
+        Assert.All(await host.StartAsync(Cancel), s => Assert.Null(s.Problem));
+        Assert.DoesNotContain("allow runner", platform.Inputs.Last().Input);
+
+        var answer = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://api.example.com") }, Cancel);
+        Assert.True((bool)answer["outbound"]!["applied"]!);
+        Assert.Contains("allow runner api.example.com 443", platform.Inputs.Last().Input);
+        Assert.Equal(["https://api.example.com"], new ServiceHost(settings, platform).Lists.Given("runner").Entries);
+
+        // the same list again changes nothing; an IPv6 address and an unknown service are refused, and the list stays
+        var count = platform.Inputs.Count;
+        Assert.False((bool)(await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://api.example.com") }, Cancel))["outbound"]!["changed"]!);
+        Assert.Equal(count, platform.Inputs.Count);
+        Assert.Contains("IPv6", (string)(await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("tcp://[2001:db8::1]:5432") }, Cancel))["error"]!);
+        Assert.NotNull((await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "printer", ["entries"] = null }, Cancel))["error"]);
+        Assert.Equal(["https://api.example.com"], host.Lists.Given("runner").Entries);
+
+        // a list that allows every destination: the sidecar forwards nothing for the service, and the answer says so
+        var open = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = null }, Cancel);
+        Assert.Contains("reaches nothing outside", (string)open["outbound"]!["note"]!);
+        Assert.DoesNotContain("allow runner", platform.Inputs.Last().Input);
+
+        // only the console's container may give a list
+        var call = HostApiCalls.Find("outbound")!;
+        Assert.True(call.MayAsk("console"));
+        Assert.False(call.MayAsk("runner"));
+        Assert.Contains("only the console's may", call.Refusal("runner"));
     }
 }

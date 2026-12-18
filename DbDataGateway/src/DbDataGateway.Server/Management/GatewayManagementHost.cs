@@ -172,7 +172,7 @@ public static class GatewayManagementHost
             Configuration = () =>
             [
                 DbDataKit.Recovery.RecoveryConfigCopy.Of(new LocalConfigCopy(configDirectory, [""]), "its copy of its part of the central configuration: server.yaml, the data sources and the other files it reads", [configDirectory]),
-                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "the host-name list, published data sources, semantic models, apps and views"),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "published data sources, semantic models, apps and views"),
             ],
             HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
         };
@@ -198,10 +198,14 @@ public static class GatewayManagementHost
         // The folder is this Gateway's local copy of its part of the console's configuration: it runs from the files there while the console is down, and
         // records the changes it makes itself for the console to take into the central repository.
         // Design: DbDataKit/README.md#the-servers-configuration
-        var copy = new LocalConfigCopy(configDirectory, [""]);
+        var copy = app.Services.GetRequiredService<LocalConfigCopy>();
         // The console calls a group at one instance's address: that instance keeps the part it is sent in the group's state, and every instance follows
         // it there, keeping its own listen addresses in server.yaml.
         var groupSettings = new GroupSettings(state);
+        // the host-name list and the signature settings are files of the copy; what an earlier release kept of them in the state is removed and logged
+        var settingsLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
+        Tls.HostNames.DropFromState(groupSettings, line => settingsLog.LogWarning("{Line}", line));
+        GatewaySignatures.DropFromState(groupSettings, line => settingsLog.LogWarning("{Line}", line));
         GatewayManagement? checks = null;
         var groupCopy = new GroupConfigCopy(copy, groupSettings.Get, groupSettings.Put, $"{Environment.MachineName} {configDirectory}",
             check: files => checks?.CheckPart(files), adjust: (path, text) => checks?.KeepOwnAddresses(path, text) ?? text, applied: provider.ReloadNow);
@@ -314,7 +318,7 @@ public static class GatewayManagementHost
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
             groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
-            definitions: new GatewayDefinitionsManagement(state, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(state, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
+            definitions: new GatewayDefinitionsManagement(state, copy, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(copy, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, serverSettings, audit),
@@ -381,7 +385,7 @@ public static class GatewayManagementHost
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below
-        var definitionsApi = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, audit);
+        var definitionsApi = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, copy, audit);
         app.MapMethods($"{GatewayManagement.Prefix}/artifacts/{{sha256}}", ["HEAD", "GET", "PUT"], async (string sha256, HttpContext context) =>
         {
             var caller = new ManagementCaller(context.ManagementToken());
