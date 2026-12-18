@@ -69,6 +69,8 @@ internal static class PackageFixture
         // the names of the DBDATAKIT_ variables the task was given (never the values), and a task that holds still so a test can look at its process
         File.WriteAllText(Path.Combine(directory, "slots.sh"), "env | cut -d= -f1 | grep -E '^DBDATAKIT_(SECRET|BUILD)_' | sort | sed 's/^/var: /'\nexit 0\n");
         File.WriteAllText(Path.Combine(directory, "slots-hold.sh"), "echo \"leak: $DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_SRC_DB\"\necho ready\nsleep 60\n");
+        // what a task that signs in with a Kerberos account was given: the files beside its ticket cache, and the account
+        File.WriteAllText(Path.Combine(directory, "kerberos-hold.sh"), "ls \"$(dirname \"${KRB5CCNAME#FILE:}\")\" | sed 's/^/file: /'\necho \"account: $DBDATAKIT_KERBEROS_ACCOUNT\"\necho ready\nsleep 60\n");
         File.WriteAllText(Path.Combine(directory, "program.sh"), "#!/bin/sh\necho \"started as a program of the package\"\nexit 0\n");
         return directory;
     }
