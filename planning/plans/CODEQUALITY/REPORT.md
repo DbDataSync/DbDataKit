@@ -1,7 +1,7 @@
 # CODEQUALITY-1: what the async, threading and disposal analyzers find, and how to turn them on
 
-For the owner to read before anything is turned on. Nothing in this report is turned on in `dev`; the trial lives only on the branch
-`backup/codequality-1`.
+The trial's findings, kept for the owner and a session to walk through rule by rule (CODEQUALITY-2). The recommendation below is the trial's
+proposal; nothing in it is decided or turned on.
 
 ## How it was measured
 
@@ -17,9 +17,10 @@ For the owner to read before anything is turned on. Nothing in this report is tu
   helpers).
 - **Two runs:** the first run used every rule's defaults. The second added options to CA2000 and CA2213 (below) to see how much of CA2000 is noise
   that configuration removes. The tables give the second run's counts, and the first run's count for CA2000 and CA2213.
-- **The files on the branch:** `codequality-trial/counts.csv` has the count per rule, project and kind (second run), and `counts-run1.csv` has the
-  first run's. `findings-recommended.tsv` lists every finding of the rules this report recommends turning on (file, line, message), which is the
-  work list for the fixes. `codequality-trial/run.sh` followed by `python3 -I codequality-trial/count.py` rebuilds the full list
+- **The files beside this report** (`planning/plans/CODEQUALITY/`): `counts.csv` has the count per rule, project and kind (second run), and
+  `counts-run1.csv` has the first run's. `findings-recommended.tsv` lists every finding of the rules this report recommends turning on (rule,
+  project, src or tests, file:line:column, message), which is the work list for the fixes. They were measured on `dev` of 2026-12-18; line numbers
+  move as the code changes. `codequality-trial/run.sh` followed by `python3 -I codequality-trial/count.py` rebuilds the counts and the full list
   (`findings.tsv`, 56,103 lines, too large to commit).
 - **The samples:** for each rule with findings, a random sample of its findings (up to 12 per rule in `src`, fewer for small or plainly
   uniform rules), plus the most common APIs it names. Each sampled finding was read in the code and sorted into one of three classes:
@@ -202,8 +203,10 @@ MA0040; the trial measured nothing it adds beyond that one rule, and its 200 oth
 them was not timed on the same machine, so the trial does not say what the analyzers add. The recommended set is a fraction of the trialled one.
 Step 1's pull request times a full build before and after on one machine and records the difference.
 
-## What the trial branch changes, and what goes when the owner has answered
+## The trial's files
 
-The branch adds the switch `CodeQualityTrial` to the root `Directory.Build.props`, four analyzer versions to `Directory.Packages.props`, and the
-folder `codequality-trial/`. None of it takes effect in a normal build, and none of it is meant to merge as it is: the pull request of step 1
-adds only the packages and rules the owner keeps, and the trial's files are deleted from this branch with it.
+The trial's switch stays in the repository so the counts can be measured again: `-p:CodeQualityTrial=true` in the root `Directory.Build.props`
+adds the analyzers (their four versions are in `Directory.Packages.props`) and `codequality-trial/trial.globalconfig`, and
+`codequality-trial/BannedSymbols.txt` in the projects that own native or COM objects. A normal build does not set the switch, so none of it takes
+effect there. `codequality-trial/run.sh` builds the solution with it and writes the build log; `codequality-trial/count.py` writes
+`codequality-trial/counts.csv` and `findings.tsv` from that log (both left out of git).
