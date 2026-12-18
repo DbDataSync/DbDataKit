@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The paired servers in the console's navigation: each by its name and product under Servers,
 // a Workspace's projects under Build and release, and inside a server the console's navigation stays with the server's entries nested under its name and
@@ -7,11 +8,11 @@ import { signInNewAdmin } from './people'
 // needs the signed-in console only and takes no port. It signs in a new administrator, so it sorts after `first-run` and `identity-home`.
 
 const servers = [
-  { id: 'runner-a', name: 'runner-a', product: 'dbdatakit-runner' },
-  { id: 'gateway-east', name: 'gateway-east', product: 'dbdatakit-gateway' },
-  { id: 'gateway-west', name: 'gateway-west', product: 'dbdatakit-gateway' },
-  { id: 'gateway-down', name: 'gateway-down', product: 'dbdatakit-gateway', reachable: false },
-  { id: 'workspace-a', name: 'workspace-a', product: 'dbdatakit-workspace' },
+  { id: 'runner-a', name: 'runner-a', product: PRODUCT.runner },
+  { id: 'gateway-east', name: 'gateway-east', product: PRODUCT.gateway },
+  { id: 'gateway-west', name: 'gateway-west', product: PRODUCT.gateway },
+  { id: 'gateway-down', name: 'gateway-down', product: PRODUCT.gateway, reachable: false },
+  { id: 'workspace-a', name: 'workspace-a', product: PRODUCT.workspace },
 ].map((s) => ({
   url: `https://${s.id}.example`, version: '1.0.0', apiVersion: 1, pairedAt: '2026-11-18T00:00:00Z', reachable: true, ...s,
   ready: s.reachable !== false, problem: s.reachable === false ? 'connection refused' : null,

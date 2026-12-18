@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DraftProvider, useDraft } from '../draft'
 import { readCatalogCache } from '../catalogCache'
@@ -34,7 +34,7 @@ function fakeConsole() {
     const draft = '/relay/ws-1/api/v1/projects/crm-to-dw/workspaces/ws'
     if (path === `${draft}/files`) return reply({ files: [{ path: 'catalog-cache.yaml', size: 1 }, { path: 'config/connections/crm.yaml', size: 1 }], truncated: false, max_file_bytes: 1 })
     if (path === `${draft}/files/catalog-cache.yaml`) return reply({ path: 'catalog-cache.yaml', content: CACHE })
-    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: 'dbdatakit-runner' }, { id: 'ws-1', name: 'Workspace', product: 'dbdatakit-workspace' }])
+    if (path === '/api/instances') return reply([{ id: 'r-1', name: 'runners-eu', product: PRODUCT.runner }, { id: 'ws-1', name: 'Workspace', product: PRODUCT.workspace }])
     if (path === '/api/workspace-catalog/ws-1/crm-to-dw/channels') {
       return reply({
         package: 'crm-to-dw', connection: 'crm', slot: 'crm', runner: 'r-1', runner_name: 'runners-eu', default: 'dev',

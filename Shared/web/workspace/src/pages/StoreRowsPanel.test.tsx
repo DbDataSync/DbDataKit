@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import type { AttributeSchema, ModelSchema } from '@dbdatakit/store-ui'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConsoleServer } from '../deploys'
@@ -35,8 +35,8 @@ function fakeConsole() {
     const method = init?.method ?? 'GET'
     asked.push({ path: `${method} ${path}`, body: init?.body ? JSON.parse(String(init.body)) : null })
     if (path === '/api/instances') {
-      return reply([server('ws-1', 'dbdatakit-workspace'), server('plant', 'dbdatakit-runner'), server('gw-other', 'dbdatakit-gateway'), server('gw-edge', 'dbdatakit-gateway'),
-        server('gw-plain', 'dbdatakit-gateway'), server('gw-broken', 'dbdatakit-gateway'), server('gw-away', 'dbdatakit-gateway', false)])
+      return reply([server('ws-1', PRODUCT.workspace), server('plant', PRODUCT.runner), server('gw-other', PRODUCT.gateway), server('gw-edge', PRODUCT.gateway),
+        server('gw-plain', PRODUCT.gateway), server('gw-broken', PRODUCT.gateway), server('gw-away', PRODUCT.gateway, false)])
     }
     if (path === '/relay/gw-edge/api/v1/store/models') return reply({ models: [{ name: 'territories', title: null, version: 1, entities: ['territory'] }] })
     if (path === '/relay/gw-other/api/v1/store/models') return reply({ models: [{ name: 'budgets', title: null, version: 1, entities: ['budget'] }] })
@@ -85,7 +85,7 @@ async function chooseModel(model: string) {
 
 describe('the Gateways the Rows tab offers', () => {
   it('are the Gateways the console lists, by name, never a Runner or the Workspace server', () => {
-    expect(gatewaysOf([server('ws-1', 'dbdatakit-workspace'), server('plant', 'dbdatakit-runner'), server('b', 'dbdatakit-gateway'), server('a', 'dbdatakit-gateway', false), server('x', null)]))
+    expect(gatewaysOf([server('ws-1', PRODUCT.workspace), server('plant', PRODUCT.runner), server('b', PRODUCT.gateway), server('a', PRODUCT.gateway, false), server('x', null)]))
       .toEqual([{ id: 'a', name: 'a', reachable: false }, { id: 'b', name: 'b', reachable: true }])
   })
   it('are the ones whose store serves the model', () => {
@@ -113,7 +113,7 @@ describe('the Rows tab of a Store project', () => {
   })
 
   it('asks each reachable Gateway which models it serves, and reports one that does not answer without stopping the others', async () => {
-    const gateways = gatewaysOf([server('gw-edge', 'dbdatakit-gateway'), server('gw-plain', 'dbdatakit-gateway'), server('gw-broken', 'dbdatakit-gateway'), server('gw-away', 'dbdatakit-gateway', false)])
+    const gateways = gatewaysOf([server('gw-edge', PRODUCT.gateway), server('gw-plain', PRODUCT.gateway), server('gw-broken', PRODUCT.gateway), server('gw-away', PRODUCT.gateway, false)])
     const answers = await servedModels(gateways)
     expect(answers.map((a) => [a.gateway.id, a.models, a.problem])).toEqual([
       ['gw-away', null, 'The console cannot reach it.'], ['gw-broken', null, 'The Gateway did not answer in time.'], ['gw-edge', ['territories'], null], ['gw-plain', [], null],

@@ -60,8 +60,8 @@ What a deployer works with today:
   the moment a user exists and re-minted every restart until then. `dbdatasync invite` reprints one.
   Passkey relying-party defaults to `localhost`; a real hostname needs
   `DbDataSync:Auth:Passkeys:RelyingPartyId` + `Origins`, over HTTPS. `PasskeyOptions.Problem()` runs
-  at startup and `LogWarning`s a mismatch. Windows: `AdminGroup` / `ViewerGroup`. Escape hatch:
-  `DbDataSync:Auth:Disabled=true`.
+  at startup and `LogWarning`s a mismatch. Escape hatch: `DbDataSync:Auth:Disabled=true`. (The Sync server and
+  this sign-in are gone: people sign in at the console through the identity home, where Windows groups are mapped.)
 - **TLS** — `dbdatasync config cert …` issues/binds a certificate **on Windows only**. Linux has no
   in-product story and nothing documents the reverse-proxy alternative — which matters because
   passkeys need HTTPS anywhere but `localhost`.

@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { BuildsPanel } from './BuildsPanel'
 import { useRunnerVersion } from '../deploys'
 
@@ -28,9 +28,9 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
     calls.push({ method, path: url.pathname + url.search, body })
     const ws = `/relay/${server}/api/v1/projects/orders/workspaces/d1/builds`
     if (url.pathname === '/api/instances') return reply([
-      { id: server, name: 'Workspace', product: 'dbdatakit-workspace', reachable: true },
-      { id: 'r-1', name: 'jobs', product: 'dbdatakit-runner', reachable: true },
-      { id: 'g-1', name: 'edge', product: 'dbdatakit-gateway', reachable: true },
+      { id: server, name: 'Workspace', product: PRODUCT.workspace, reachable: true },
+      { id: 'r-1', name: 'jobs', product: PRODUCT.runner, reachable: true },
+      { id: 'g-1', name: 'edge', product: PRODUCT.gateway, reachable: true },
     ])
     if (url.pathname === '/api/deploys' && method === 'GET') return reply({ deploys })
     // serving in prod waits for the package's preflight: it found an error, so the version stays staged (409, the deploy kept) until the person confirms
