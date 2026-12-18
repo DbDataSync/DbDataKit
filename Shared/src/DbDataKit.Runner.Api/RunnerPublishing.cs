@@ -178,6 +178,28 @@ public sealed partial class RunnerPublishing
         Record(SettingVerb, actor, "setting", RequireTrialRunSetting, AuditEvent.Ok, new { value });
     }
 
+    /// <summary>The setting of the channels the group serves, the list <c>channels</c> of <c>runner.yaml</c>.</summary>
+    public const string ChannelsSetting = RunnerGroupConfig.ChannelsKey;
+
+    /// <summary>
+    /// The channels the group's <c>runner.yaml</c> names, or <see cref="RunnerGroupConfig.DefaultChannels"/> when it names none. Each instance reads the
+    /// list at its start, so a change applies at each instance's next start.
+    /// </summary>
+    public IReadOnlyList<string> GroupChannels => Config is { } config ? RunnerGroupConfig.Channels(config) : RunnerGroupConfig.DefaultChannels;
+
+    /// <summary>Sets the group's channels in <c>runner.yaml</c>, recorded in the name of <paramref name="actor"/>; a name that is no channel name, a name given twice, or no name is refused with 400.</summary>
+    public void SetChannels(IReadOnlyList<string> channels, RunnerActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(channels);
+        if (channels.Count == 0) throw new RunnerPublishException(400, "Name at least one channel.");
+        if (channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
+            throw new RunnerPublishException(400, $"'{bad}' is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.");
+        if (channels.GroupBy(c => c, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new RunnerPublishException(400, $"'{twice.Key}' is named twice.");
+        ConfigToChange().SetList(ChannelsSetting, channels, $"Serve the channels {string.Join(", ", channels)}", RunnerGroupConfig.AuthorOf(actor));
+        Record(SettingVerb, actor, "setting", ChannelsSetting, AuditEvent.Ok, new { value = channels });
+    }
+
     /// <summary>The channels' names that are production: the one the definitions call production.</summary>
     private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
 

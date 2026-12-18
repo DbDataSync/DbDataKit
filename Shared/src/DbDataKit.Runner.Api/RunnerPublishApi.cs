@@ -16,7 +16,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>PUT /api/v1/definitions/integration/{name}</c>: publish. Body: <c>manifest</c> (package/1 YAML), <c>artifacts</c> (<c>path</c>, <c>sha256</c>, <c>size</c>, <c>media_type</c>), <c>depends_on</c>, <c>channel</c>, <c>mode</c> (<c>serve</c> or <c>stage</c>), <c>expected_version</c>, <c>note</c>, <c>signature</c>.</item>
 /// <item><c>POST /api/v1/definitions/integration/{name}/activate|switch|rollback|retire</c>: body <c>channel</c> and <c>expected_version</c> (switch also <c>version</c>).</item>
 /// <item><c>PUT /api/v1/bindings/{channel}/integration/{name}</c>: body <c>slots</c> (slot to what it is bound to), optional <c>expected_revision</c>.</item>
-/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures]</c>; <c>GET /api/v1/posture-choices</c> (the loosened defaults with their effect and the recorded choices) and <c>PUT /api/v1/posture-choices</c> (an administrator chooses with <c>confirm</c> or revokes, plan 28a R19).</item>
+/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels]</c>; <c>GET /api/v1/posture-choices</c> (the loosened defaults with their effect and the recorded choices) and <c>PUT /api/v1/posture-choices</c> (an administrator chooses with <c>confirm</c> or revokes, plan 28a R19).</item>
 /// </list>
 /// <b>Who.</b> A publisher (the role Publisher of a paired server client, with the owner rules of <see cref="OwnerScope"/>) uploads, publishes, stages and binds packages it created; it cannot change one another client or an administrator
 /// made. A viewer reads. An administrator does everything and activates, switches, rolls back and retires. A refused call is audited (<see cref="RunnerPublishing.AuditRefused"/>) and answers 403.
@@ -142,8 +142,19 @@ public static partial class RunnerPublishApi
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             if (body.Json!["value"] is not JsonValue v || !v.TryGetValue<bool>(out var value)) return Error(400, "The body is {\"value\": true} or {\"value\": false}.");
-            publishing.SetRequireTrialRun(value, callerOf(context).Actor);
-            return Results.Json(new JsonObject { [RunnerPublishing.RequireTrialRunSetting] = value });
+            return Setting(() => publishing.SetRequireTrialRun(value, callerOf(context).Actor), new JsonObject { [RunnerPublishing.RequireTrialRunSetting] = value });
+        });
+
+        // the channels the group serves, in its runner.yaml: each instance reads them at its start
+        app.MapPut($"{root}/settings/channels", async (HttpContext context) =>
+        {
+            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.ChannelsSetting) is { } denied) return denied;
+            var body = await ReadBodyAsync(context);
+            if (body.Error is { } bad) return bad;
+            if (body.Json!["value"] is not JsonArray items || items.Any(i => i is not JsonValue v || !v.TryGetValue<string>(out _)))
+                return Error(400, "The body is {\"value\": [\"prod\", \"dev\"]}: the channels' names.");
+            var channels = items.Select(i => i!.GetValue<string>().Trim()).ToList();
+            return Setting(() => publishing.SetChannels(channels, callerOf(context).Actor), new JsonObject { [RunnerPublishing.ChannelsSetting] = new JsonArray([.. channels.Select(c => (JsonNode)c)]) });
         });
 
         // the posture (plan 28a R19): a default loosened on purpose is a recorded choice with the effect shown. PUT {"setting", "scope" (a package or "*"), "confirm": true, "note"} chooses; {"setting", "scope", "revoke": true} takes it back. Administrator, audited by the guard (runner.posture.choose / .revoke).
@@ -165,9 +176,20 @@ public static partial class RunnerPublishApi
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             if (body.Json!["value"] is not JsonValue v || !v.TryGetValue<bool>(out var value)) return Error(400, "The body is {\"value\": true} or {\"value\": false}.");
-            publishing.SetRequireSignatures(value, callerOf(context).Actor);
-            return Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = value });
+            return Setting(() => publishing.SetRequireSignatures(value, callerOf(context).Actor), new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = value });
         });
+    }
+
+    // a change of the group's settings file: a runner that keeps no copy (409), a value refused (400), or a file that does not read (409, naming it and the line)
+    private static IResult Setting(Action change, JsonObject answer)
+    {
+        try
+        {
+            change();
+            return Results.Json(answer);
+        }
+        catch (RunnerPublishException ex) { return Error(ex.Status, ex.Message); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { return Error(409, ex.Message); }
     }
 
     /// <summary>
@@ -201,7 +223,11 @@ public static partial class RunnerPublishApi
 
         app.MapGet($"{root}/settings", (HttpContext context) =>
             Deny(caller(context), ServerRole.Viewer) is { } denied ? denied
-                : Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun, ["max_artifact_bytes"] = publishing.MaxArtifactBytes }));
+                : Results.Json(new JsonObject
+                {
+                    [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun,
+                    [RunnerPublishing.ChannelsSetting] = new JsonArray([.. publishing.GroupChannels.Select(c => (JsonNode)c)]), ["max_artifact_bytes"] = publishing.MaxArtifactBytes,
+                }));
     }
 
     /// <summary>
