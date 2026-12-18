@@ -37,7 +37,7 @@ public sealed class BacklogController(ConsoleBacklog backlog) : ControllerBase
 {
     private BacklogService Service => backlog.Service;
 
-    private BacklogPerson Person => ConsoleBacklog.PersonOf(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name, User.IsInRole(nameof(UserRole.Admin)));
+    private BacklogPerson Person => ConsoleBacklog.PersonOf(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name, RoleClaims.IsAdmin(User));
 
     private IActionResult Run(Func<IActionResult> act)
     {

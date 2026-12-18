@@ -22,12 +22,12 @@ public sealed record IdentityPeople(IReadOnlyList<IdentityPerson> People);
 
 public sealed record PersonInviteInput(
     [property: Description("The address of the person invited.")] string Email,
-    [property: Description("admin or viewer; viewer when left out.")] string? Role = null,
+    [property: Description("The role the person gets in the app and on the server named: viewer, operator, author, approver or admin; viewer when left out.")] string? Role = null,
     [property: Description("An app the person gets the role in when they redeem the invitation, such as console.")] string? App = null,
     [property: Description("A server's instance id the person gets the role on when they redeem the invitation.")] string? Server = null);
 
-/// <summary>An invitation: its link holds the code, so it is given once.</summary>
-public sealed record IdentityInvite(string Url, string Expires, string Role);
+/// <summary>An invitation: its link holds the code, so it is given once. <c>Role</c> is what the person gets in the app and on the server it names, or null when it names neither.</summary>
+public sealed record IdentityInvite(string Url, string Expires, string? Role);
 
 public sealed record IdentityGroup(string Id, string Name, IReadOnlyList<string> Members);
 
@@ -143,7 +143,7 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
 
     public Operation<PersonInviteInput, IdentityInvite> PersonInvite => new("person", "invite", "Makes an invitation link for a new person of the identity home; the link is shown once", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Invite(input)))
-    { Needs = Admin, TargetInput = ["email"], Traits = GivesSecret };
+    { Needs = Admin, TargetInput = ["email"], Traits = GivesSecret, StoresRoles = true };
 
     public Operation<IdentityIdInput, IdentityDone> PersonDisable => new("person", "disable", "Disables a person: their sessions and tokens end, and the account is kept so the audit still names it", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Disable(input.Id)))
@@ -312,15 +312,19 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
     private IdentityInvite Invite(PersonInviteInput input)
     {
         var email = Required(input.Email, "An invitation is for an address: give \"email\".");
-        if (!Enum.TryParse<UserRole>(Blank(input.Role) ?? nameof(UserRole.Viewer), ignoreCase: true, out var role)) throw new OperationFailedException("The role is admin or viewer.");
+        var (app, server) = (Blank(input.App), Blank(input.Server));
+        // a role is held somewhere: an invitation that names no app and no server gives none, and one that names a role without a place is refused rather than read as nothing
+        if (app is null && server is null && Blank(input.Role) is { } nowhere)
+            throw new OperationFailedException($"The role '{nowhere}' is given in an app or on a server: name \"app\" or \"server\", or leave the role out.");
+        var name = (Blank(input.Role) ?? OperationRoles.Viewer).ToLowerInvariant();
+        if (!ServerRoles.TryParse([name], out _)) throw new OperationFailedException($"'{name}' is not a role: viewer, operator, author, approver or admin.");
         // the role in an app or on a server is given when the person redeems the invitation, since the account is made only then
-        var roles = new[] { role.ToString().ToLowerInvariant() };
         List<InviteGrant> grants = [];
-        if (Blank(input.App) is { } app) grants.Add(new InviteGrant(app, null, roles));
-        if (Blank(input.Server) is { } server) grants.Add(new InviteGrant(null, server, roles));
-        var minted = Stored(() => new IdentityInviteStore(state).Create(role, null, createdByUserId: null, lifetime: null, email: email, grants));
+        if (app is not null) grants.Add(new InviteGrant(app, null, [name]));
+        if (server is not null) grants.Add(new InviteGrant(null, server, [name]));
+        var minted = Stored(() => new IdentityInviteStore(state).Create(null, createdByUserId: null, lifetime: null, email: email, grants));
         // the code goes in the fragment, which a browser never sends to a server and an access log never records
-        return new IdentityInvite($"{publicUrl.TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}", Utc(minted.Invite.ExpiresAtUtc), role.ToString());
+        return new IdentityInvite($"{publicUrl.TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}", Utc(minted.Invite.ExpiresAtUtc), grants.Count == 0 ? null : name);
     }
 
     private IdentityDone Disable(string id)

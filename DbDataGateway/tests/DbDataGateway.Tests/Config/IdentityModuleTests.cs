@@ -137,9 +137,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         foreach (var path in new[] { "/.well-known/openid-configuration", IdentityHome.SignInPath, IdentityHome.InvitePath })
             Assert.Equal(HttpStatusCode.NotFound, (await management.GetAsync(path)).StatusCode);
 
-        var firstRun = File.ReadAllText(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName));
-        Assert.Contains("/invite#", firstRun);
-        Assert.Contains("dbdatakit-gateway identity invite", firstRun);
+        // no first-run invitation: people come by the invitations a console makes
+        Assert.False(File.Exists(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName)));
     }
 
     [Fact]
@@ -169,7 +168,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     {
         await StartAsync();
         var state = app!.Services.GetRequiredService<StateDatabase>();
-        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
+        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
 
         // the operator's commands, on the same state, with the server running
         static async Task<(int Exit, IDictionary<string, object?> Data)> Run(params string[] args)

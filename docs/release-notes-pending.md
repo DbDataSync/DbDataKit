@@ -1283,6 +1283,30 @@ into the files under it and it could crash. The new files take effect at the pro
   state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
   instances and how many are behind. What to do: nothing.
 
+## One vocabulary of roles, given by the identity home
+
+- **Changed: a console account has no role, and a person's roles come from the identity home alone.** The `role` column of an account and of an
+  invitation is gone from the state (the identity module's migration 9 removes it). A console's own account is a break-glass administrator: `admin`
+  on the console and on every server it manages, within the console's ceiling for that server. A person who signs in through the home holds on the
+  console what the home gives them in the app `console`, and on a server what the home gives them on that server, whether by an assignment to them,
+  to one of their groups, or a mapping of their Windows or Entra group. A viewer of the console holds nothing on a server until the home gives them a
+  role there. `dbdatakit-console user invite --role` is gone (an unknown flag, exit 2); `user list` and the Users screen show no role for an account.
+  A person who was a viewer of the console no longer holds viewer on every server: they lose it until the home assigns them a role on the server.
+  What to do: give each person who signs in through the home a role on every server they use (Users screen, or the home's role assignments).
+- **Changed: the console's Windows sign-in, its admin and viewer groups and its network trust are gone.** A console whose configuration has a
+  setting under `DbDataKit:Auth:Windows` (`AdminGroup`, `ViewerGroup`, ...) or `DbDataKit:Auth:Network` stops at start with a message naming the
+  setting. `/api/auth/windows` answers 404. What to do: remove those settings; sign in with Windows at the identity home (its Windows sign-in) and map
+  the Windows groups to roles there (`identity map-group --source windows`, or the Identity home screen's group mappings).
+- **Changed: `/api/auth/status` names the role in lower case (`admin`, `viewer`), and `null` when the person holds none here.** What to do: a script
+  that compared it with `Admin` or `Viewer` compares with the lower-case names.
+- **Changed: an invitation at the identity home that names roles says where they hold.** `identity invite --roles` needs `--app <id>` or
+  `--server <id>`, and the home's `POST /api/v1/identity/people` refuses `role` without `app` or `server`, naming them. An invitation with no role
+  invites a person who holds nothing until a role is assigned. The Gateway's home writes no first-run invitation: people come to it by an invitation
+  from a console's Users screen or from the Identity home screen. What to do: invite with `--app console` (or the server) beside `--roles`.
+- **Changed: the Gateway's `server run` refuses a flag it does not take.** Before, an unknown flag went into the Gateway's settings unread; now
+  `server run --bogus` stops with `Unexpected: --bogus.` and its usage, exit 2. Settings on the command line keep their form, `--Gateway:<key>=<value>`.
+  What to do: remove a misspelt or old flag from the service's command line.
+
 ## The ODBC proxy's sources are kept in the console's configuration
 
 - **New: the console keeps each ODBC proxy's sources, without their logins, in its configuration repository** (`servers/<instance id>/sources/`),

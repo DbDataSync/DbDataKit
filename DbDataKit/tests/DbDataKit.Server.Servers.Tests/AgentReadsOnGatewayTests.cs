@@ -46,7 +46,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -137,7 +137,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         // Ana's own call of the same operation, relayed by the console with no agent behind it; the Gateway records both as Ana's, and only the agent's names the client it came through
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
         var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
-        var (own, _) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, ana.Role, "entity-row", "write", new JsonObject
+        var (own, _) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, "entity-row", "write", new JsonObject
         {
             ["model"] = "nowhere", ["changes"] = new JsonArray(new JsonObject { ["action"] = "insert", ["entity"] = "territory", ["values"] = new JsonObject { ["code"] = "NO" } }),
         }, default);

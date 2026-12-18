@@ -74,7 +74,7 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
 
     private async Task<JsonNode> Get(string path)
     {
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana-" + Guid.NewGuid().ToString("N")[..6], null, UserRole.Viewer).Id).Id;
+        var session = TestPeople.Session(app.Services, "Ana-" + Guid.NewGuid().ToString("N")[..6], ConsoleRole.Viewer);
         var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         var response = await http.SendAsync(request);

@@ -367,6 +367,27 @@ public sealed class ConfigStartupTests
         Assert.Contains("--repo needs the data folder", error.ToString());
     }
 
+    [Theory]
+    [InlineData("--bogus")]
+    [InlineData("--Gateway")]
+    [InlineData("stray")]
+    [InlineData("--json")]
+    public async Task Server_run_refuses_a_flag_it_does_not_take_as_a_usage_error_naming_it(string argument)
+    {
+        var error = new StringWriter();
+        Assert.Equal(DbDataKit.Cli.CliExit.Usage, await Cli.RunAsync(["server", "run", "--repo", Path.GetTempPath(), argument], new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
+        Assert.Contains($"Unexpected: {argument}.", error.ToString());
+        Assert.Contains("Usage: server run", error.ToString());
+    }
+
+    [Fact]
+    public void Server_run_takes_its_flags_and_settings_in_either_form()
+    {
+        Assert.Empty(DbDataGateway.Server.Hosting.Cli.UnexpectedServerRunArguments(
+            ["--repo", "/data", "--skip-folder-permissions-check", "--development", "--Gateway:Tls:Mode=SelfSigned", "--Gateway:FlightSql:Listen", "http://127.0.0.1:0", "--Proxy:Listen:Port=9000"]));
+        Assert.Equal(["x", "--x=a:b"], DbDataGateway.Server.Hosting.Cli.UnexpectedServerRunArguments(["--Gateway:Tls:Mode=SelfSigned", "--repo=/data", "--development", "x", "--x=a:b"]));
+    }
+
     [Fact]
     public async Task A_folder_every_account_can_write_fails_the_folder_step_naming_the_switch_and_starts_with_a_warning_when_it_is_skipped()
     {

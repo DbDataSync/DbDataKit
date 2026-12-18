@@ -139,9 +139,9 @@ public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
         Assert.Contains(sources!["data_sources"]!.AsArray(), d => (string?)d!["name"] == "crm");   // the Gateway serves it: it reloaded its copy
 
         // a change made on the Gateway through its API is taken into the repository in the person's name, and the Gateway holds that commit
-        var ada = Get<DbDataKit.State.IUserAccounts>().CreateUser("Ada Admin", null, DbDataKit.State.UserRole.Admin);
+        var ada = Get<DbDataKit.State.IUserAccounts>().CreateUser("Ada Admin", null);
         var local = Crm.Replace("name: crm", "name: local", StringComparison.Ordinal);
-        var (wrote, wroteBody) = await Get<ConsoleRelay>().CallAsAsync(Instance(gatewayId), ada.Id, "Ada Admin", DbDataKit.State.UserRole.Admin, HttpMethod.Put, "/api/v1/data-sources/local",
+        var (wrote, wroteBody) = await Get<ConsoleRelay>().CallAsAsync(Instance(gatewayId), ada.Id, "Ada Admin", HttpMethod.Put, "/api/v1/data-sources/local",
             new { text = local, expected_version = (string?)null }, default);
         Assert.True(wrote == 200, $"{wrote} {wroteBody}");
         await distribution.PassAsync(default);

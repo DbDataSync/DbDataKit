@@ -106,9 +106,9 @@ public sealed class ConsoleConnectionsTests : IAsyncLifetime
 
     private static string Version(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> Copy(object body, UserRole role = UserRole.Admin, string person = "Ana")
+    private async Task<(HttpStatusCode Status, JsonNode Body)> Copy(object body, ConsoleRole role = ConsoleRole.Admin, string person = "Ana")
     {
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(person, null, role).Id).Id;
+        var session = TestPeople.Session(app.Services, person, role);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/connections/copy") { Content = JsonContent.Create(body) };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         var response = await http.SendAsync(request);
@@ -178,7 +178,7 @@ public sealed class ConsoleConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task A_person_the_target_does_not_let_write_is_refused_by_the_target_not_by_the_console()
     {
-        var (status, body) = await Copy(new { from = "gateway-src", name = "erp", to = "gateway-1", newName = "by-viewer" }, UserRole.Viewer);
+        var (status, body) = await Copy(new { from = "gateway-src", name = "erp", to = "gateway-1", newName = "by-viewer" }, ConsoleRole.Viewer);
 
         Assert.Equal(HttpStatusCode.Forbidden, status);
         Assert.Contains("needs admin", (string)body["error"]!);

@@ -67,18 +67,18 @@ public sealed class JoinByTokenTests
     /// <summary>Publishes a version signed with the console's publisher key to the Runner, with signatures required there, as an administrator of the console through its relay.</summary>
     private static async Task SignedVersionVerifiesAsync(WebApplication console, ConsoleRelay relay, RegisteredInstance runner, ConsoleSigningKey key)
     {
-        var person = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", null, UserRole.Admin);
-        using (var required = await relay.SendAsAsync(runner, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, "api/v1/settings/require_signatures",
+        var person = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", null);
+        using (var required = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/settings/require_signatures",
             System.Net.Http.Json.JsonContent.Create(new { value = true }), default))
             Assert.True(required.IsSuccessStatusCode, await required.Content.ReadAsStringAsync());
         var dll = System.Text.Encoding.UTF8.GetBytes("a stand-in assembly");
         var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(dll));
-        using (var upload = await relay.SendAsAsync(runner, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(dll), default))
+        using (var upload = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(dll), default))
             Assert.True(upload.IsSuccessStatusCode, await upload.Content.ReadAsStringAsync());
         const string manifest = "schema: package/1\nname: signed\nlaunch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }\n"
             + "built_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\ntasks:\n  - name: ok\n    entry: { type: T }\n";
         var signature = DbDataKit.State.Api.DefinitionSigning.Sign(key, "integration", "signed", manifest, [new ArtifactRef("DbDataKit.Runner.TestPackage.dll", sha, dll.Length, null)]);
-        using var publish = await relay.SendAsAsync(runner, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, "api/v1/definitions/integration/signed",
+        using var publish = await relay.SendAsAsync(runner, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/definitions/integration/signed",
             System.Net.Http.Json.JsonContent.Create(new { manifest, channel = "dev", mode = "stage", artifacts = new[] { new { path = "DbDataKit.Runner.TestPackage.dll", sha256 = sha, size = dll.Length } }, signature }), default);
         var answer = System.Text.Json.Nodes.JsonNode.Parse(await publish.Content.ReadAsStringAsync());
         Assert.True(publish.IsSuccessStatusCode, answer?.ToJsonString());

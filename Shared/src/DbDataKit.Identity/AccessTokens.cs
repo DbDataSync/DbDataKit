@@ -190,7 +190,7 @@ public sealed partial class AccessTokens(StateDatabase database, IUserAccounts u
         name = (name ?? "").Trim().ToLowerInvariant();
         if (!ServiceName().IsMatch(name)) throw new AccessTokenException("A service account's name is 1 to 63 lower case letters, digits, '.', '_' or '-', starting with a letter or digit (it is the user name its tokens go with).");
         if (FindServiceAccount(name) is not null) throw new AccessTokenException($"There is already a service account '{name}'.");
-        var user = users.CreateUser(name, null, UserRole.Viewer);
+        var user = users.CreateUser(name, null);
         var account = new ServiceAccount(user.Id, name, string.IsNullOrWhiteSpace(description) ? null : description.Trim(), createdBy, _clock.GetUtcNow());
         database.Retry(() =>
         {

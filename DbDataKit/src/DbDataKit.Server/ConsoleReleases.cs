@@ -57,7 +57,7 @@ public sealed class ConsoleReleases(StateDatabase state, ConsoleInstances instan
         public bool Holds(string approver, ReleaseItem item)
         {
             if (users.Get(approver) is not { Enabled: true } user) return false;
-            return instances.Registry.Find(item.Target) is { } instance && ServerRoles.Allows(relay.RolesHeldOn(instance, user.Id, user.Role), ServerRole.Admin);
+            return instances.Registry.Find(item.Target) is { } instance && ServerRoles.Allows(relay.RolesHeldOn(instance, user.Id), ServerRole.Admin);
         }
     }
 

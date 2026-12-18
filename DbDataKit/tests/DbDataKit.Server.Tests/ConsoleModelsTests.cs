@@ -63,8 +63,8 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada", UserRole.Admin);
-        viewer = SignIn("Vic", UserRole.Viewer);
+        admin = SignIn("Ada", ConsoleRole.Admin);
+        viewer = SignIn("Vic", ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -75,8 +75,8 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SignIn(string name, ConsoleRole role) =>
+        TestPeople.Session(app.Services, name, role);
 
     /// <summary>Calls the API and keeps every body that came back, so a test can say the key is in none of them.</summary>
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)

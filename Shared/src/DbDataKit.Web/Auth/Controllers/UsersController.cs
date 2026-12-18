@@ -10,21 +10,19 @@ public sealed record UserCredentialSummary(
 /// <param name="Id">The account's id.</param>
 /// <param name="DisplayName">The person's name.</param>
 /// <param name="Email">The account's address, if any.</param>
-/// <param name="Role">Admin or Viewer.</param>
 /// <param name="Enabled">Whether the person may sign in.</param>
 /// <param name="Credentials">The ways the person signs in.</param>
 /// <param name="EmailVerified">Whether the address is one this installation matches other ways of signing in on. False with an address: it was typed by the person and nobody checked it; an administrator can set it.</param>
 public sealed record UserSummary(
-    string Id, string DisplayName, string? Email, string Role, bool Enabled,
+    string Id, string DisplayName, string? Email, bool Enabled,
     IReadOnlyList<UserCredentialSummary> Credentials, bool EmailVerified = false);
 
-/// <param name="Role">Admin or Viewer.</param>
 /// <param name="Enabled">Whether the person may sign in.</param>
 /// <param name="Email">Sets the account's address: an administrator vouches for it, so it is the key the person's other ways of signing in are matched on (plan 13a U16). Refused when another account holds it.</param>
-public sealed record UpdateUserRequest(string? Role, bool? Enabled, string? Email = null);
+public sealed record UpdateUserRequest(bool? Enabled, string? Email = null);
 
 /// <summary>
-/// Who exists, what they may do, and how they get in. Each route runs one of <see cref="UserOperations"/> as the signed-in person, the same operation an agent calls. Any signed-in person reaches the
+/// Who has an account here, and how they get in. Each route runs one of <see cref="UserOperations"/> as the signed-in person, the same operation an agent calls. Any signed-in person reaches the
 /// route and the operation's decision point refuses one who is not an administrator, so a refused call is recorded by the operation like any other.
 /// </summary>
 [ApiController]
@@ -43,7 +41,7 @@ public sealed class UsersController(UserOperations operations, OperationPipeline
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, [FromBody] UpdateUserRequest request, CancellationToken cancellation)
     {
-        var input = OperationActions.Input(("id", id), ("role", request.Role), ("enabled", request.Enabled), ("email", request.Email));
+        var input = OperationActions.Input(("id", id), ("enabled", request.Enabled), ("email", request.Email));
         var result = await OperationActions.RunAsync(pipeline, operations.Update, currentUser, input, cancellation);
         return result.Error is { } error ? OperationActions.Refused(error) : Ok(result.Value);
     }

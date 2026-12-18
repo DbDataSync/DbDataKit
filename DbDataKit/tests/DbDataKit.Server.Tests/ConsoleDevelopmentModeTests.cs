@@ -38,7 +38,7 @@ public sealed class ConsoleDevelopmentModeTests : IDisposable
         {
             var status = JsonNode.Parse(await http.GetStringAsync("/api/auth/status"))!;
             Assert.True((bool)status["authenticated"]!);
-            Assert.Equal((DevelopmentAdministrator.Id, DevelopmentAdministrator.Name, "Admin"), ((string)status["userId"]!, (string)status["displayName"]!, (string)status["role"]!));
+            Assert.Equal((DevelopmentAdministrator.Id, DevelopmentAdministrator.Name, "admin"), ((string)status["userId"]!, (string)status["displayName"]!, (string)status["role"]!));
             Assert.True((bool)status["development"]!);
 
             // an administrator's page answers, and the person is the console's own user

@@ -45,7 +45,7 @@ public sealed class ConsoleScaleOutTests : IDisposable
         // a console that has been in use: a person, a skipped step, a failing block check and the alert it sent
         var dataset = "mssql://sales/dbo.orders";
         var before = ConsoleState.Open(directory, environment: environment);
-        var admin = new IdentityUserStore(before).CreateUser("Pat Admin", "pat@example.test", UserRole.Admin, emailVerified: true);
+        var admin = new IdentityUserStore(before).CreateUser("Pat Admin", "pat@example.test", emailVerified: true);
         new SetupItems(before).Skip("git-remotes", admin.Id);
         var quality = new QualityStore(before);
         var at = DateTimeOffset.Parse("2026-11-12T09:00:00Z");

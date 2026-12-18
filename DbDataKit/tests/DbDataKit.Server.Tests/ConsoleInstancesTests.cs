@@ -57,8 +57,8 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
         Assert.Null(unknown.KnownGeneration);
     }
 
-    private string SessionFor(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private string SessionFor(ConsoleRole role) =>
+        TestPeople.Session(app.Services, role + " person", role);
 
     private HttpRequestMessage Request(HttpMethod method, string path, string session, object? body = null)
     {
@@ -71,7 +71,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     [Fact]
     public async Task An_administrator_pairs_a_server_and_sees_how_it_is()
     {
-        var admin = SessionFor(UserRole.Admin);
+        var admin = SessionFor(ConsoleRole.Admin);
         var paired = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = server.NewCode(), name = "Test server" }));
         Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
         var summary = JsonNode.Parse(await paired.Content.ReadAsStringAsync())!;
@@ -92,7 +92,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     [Fact]
     public async Task A_wrong_code_a_plain_http_address_and_a_server_that_does_not_answer_are_refused_with_words()
     {
-        var admin = SessionFor(UserRole.Admin);
+        var admin = SessionFor(ConsoleRole.Admin);
         var wrong = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = "AAAAA-BBBBB-CCCCC-DDDDD" }));
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         Assert.Contains("code", (string)JsonNode.Parse(await wrong.Content.ReadAsStringAsync())!["error"]!);
@@ -110,7 +110,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     [Fact]
     public async Task Only_an_administrator_may_see_pair_or_forget_a_server()
     {
-        var viewer = SessionFor(UserRole.Viewer);
+        var viewer = SessionFor(ConsoleRole.Viewer);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Get, "/api/instances", viewer))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Post, "/api/instances", viewer, new { url = server.Url.AbsoluteUri, code = server.NewCode() }))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Delete, "/api/instances/x", viewer))).StatusCode);
@@ -120,7 +120,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     [Fact]
     public async Task A_server_that_stops_answering_is_listed_as_unreachable_and_can_be_forgotten()
     {
-        var admin = SessionFor(UserRole.Admin);
+        var admin = SessionFor(ConsoleRole.Admin);
         await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = server.NewCode() }));
         await server.StopAsync();
 

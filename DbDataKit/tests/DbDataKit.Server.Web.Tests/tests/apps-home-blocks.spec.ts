@@ -65,7 +65,7 @@ async function addAuthenticator(context: BrowserContext, page: Page) {
 /** Enrols a person at the home with an invitation and signs them in, in this page's own context (a passkey lives in one authenticator). */
 async function enrol(context: BrowserContext, page: Page, name: string, email: string) {
   await addAuthenticator(context, page)
-  const invitation = run(['identity', 'invite', '--email', email, '--role', 'admin', '--url', homeUrl])
+  const invitation = run(['identity', 'invite', '--email', email, '--url', homeUrl])
   await page.goto(invitation.url)
   await page.getByTestId('identity-invite-name').fill(name)
   await page.getByTestId('identity-invite-enrol').click()

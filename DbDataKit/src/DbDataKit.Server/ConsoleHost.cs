@@ -71,8 +71,6 @@ public static class ConsoleHost
         var relyingParty = $"{Auth.Section}:Passkeys:RelyingPartyId";
         if (string.IsNullOrWhiteSpace(builder.Configuration[relyingParty]))
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [relyingParty] = settings.Public.Host });
-        // People sign in with Windows at the identity home, never at the console: its own accounts are break-glass administrators with passkeys
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { [$"{Auth.Section}:Windows:Mode"] = nameof(FeatureMode.Disabled) });
 
         // The framework's key ring is kept with the rest of what the console owns, so a container that is replaced does not lose it and the log does not warn about it.
         builder.Services.AddDataProtection().SetApplicationName("dbdatakit-console").PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Volume, "dataprotection")));
@@ -115,16 +113,14 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
-            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []),
-            _ => settings.Directory);
+            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []));
         // the first-run link is a whole address: the one people open the console at (plan 23a FQ19)
         builder.Services.AddSingleton(new BootstrapInviteLocation(settings.Directory, settings.Public.GetLeftPart(UriPartial.Authority)));
         if (settings.Development)
-        {
             // every request without a session is the development administrator, made below; nobody redeems a first-run invitation
             builder.Services.AddSingleton<DevelopmentSignIn>();
-            foreach (var d in builder.Services.Where(d => d.ImplementationType == typeof(BootstrapInvite)).ToList()) builder.Services.Remove(d);
-        }
+        else
+            builder.Services.AddHostedService<BootstrapInvite>();
         // the servers this console manages, and the key it signs for them with
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
         builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
@@ -215,8 +211,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleHome>();
         builder.Services.AddSingleton(sp => new SignInMethod(SignInMethod.IdentityHome.Name) { Offered = () => sp.GetRequiredService<ConsoleHome>().Record is not null });
         builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
+        // what a person may do at the console: admin for its own accounts, the home's assignments in its app for everyone else
         ConsolePeople.Register(builder.Services);
-        builder.Services.AddSingleton(LocalAccounts.BreakGlass);
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
@@ -298,7 +294,7 @@ public static class ConsoleHost
         app.UseConsoleAuditTrail(Auth);
         // maintenance mode (plan 29b, C05): an administrator's session still works, so does the sign-in; the web app's own files are served before this and stay up
         var maintenance = new DbDataKit.State.Api.MaintenanceGate();
-        app.UseMaintenance(maintenance, context => context.User.IsInRole(nameof(DbDataKit.State.UserRole.Admin)), ["/api/auth"]);
+        app.UseMaintenance(maintenance, context => RoleClaims.IsAdmin(context.User), ["/api/auth"]);
         app.UseAuthorization();
         app.MapControllers();
         MapState(app, settings, maintenance);
@@ -372,9 +368,8 @@ public static class ConsoleHost
         {
             var user = context.User;
             var id = user.FindFirst(Auth.UserIdClaim)?.Value ?? user.Identity?.Name ?? "unknown";
-            return DbDataKit.State.Api.StateCaller.FromSession(id, user.Identity?.Name, role =>
-                role == DbDataKit.Web.Trust.ServerRole.Viewer ? user.IsInRole(nameof(DbDataKit.State.UserRole.Viewer)) || user.IsInRole(nameof(DbDataKit.State.UserRole.Admin))
-                : user.IsInRole(nameof(DbDataKit.State.UserRole.Admin)));
+            var held = RoleClaims.Of(user);
+            return DbDataKit.State.Api.StateCaller.FromSession(id, user.Identity?.Name, role => DbDataKit.Web.Trust.ServerRoles.Allows(held, role));
         }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
     }
 

@@ -67,7 +67,7 @@ async function addAuthenticator(context: BrowserContext, page: Page) {
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {
   await addAuthenticator(context, page)
-  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', `workspace-publish-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`, '--role', 'admin', '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
+  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', `workspace-publish-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
   await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
   await page.getByTestId('invite-name-input').fill('Workspace Publisher')
   await page.getByTestId('invite-enrol-button').click()
@@ -303,10 +303,9 @@ async function openInstance(browser: Browser) {
   try {
     const page = await context.newPage()
     await addAuthenticator(context, page)
-    const firstRun = fs.readFileSync(path.join(gateway.directory, 'identity', 'FIRST-RUN.txt'), 'utf8')
-    await page.goto(`${homeUrl}/invite#${firstRun.split('/invite#')[1].split(/\s/)[0]}`)
+    const invitation = gatewayCommand(['identity', 'invite', '--email', 'ada@example.com', '--url', homeUrl])
+    await page.goto(invitation.url)
     await page.getByTestId('identity-invite-name').fill('Ada Lovelace')
-    await page.getByTestId('identity-invite-email').fill('ada@example.com')
     await page.getByTestId('identity-invite-enrol').click()
     await expect(page.getByTestId('identity-invite-done')).toHaveText('Signed in as Ada Lovelace.')
     const ada = gatewayCommand(['identity', 'user-list']).users.find((u: any) => u.name === 'Ada Lovelace')

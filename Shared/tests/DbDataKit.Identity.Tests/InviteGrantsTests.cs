@@ -12,7 +12,7 @@ public sealed class InviteGrantsTests : IDisposable
     public void A_person_invited_to_the_console_holds_the_console_role_and_the_homes_server_role_once_they_redeem()
     {
         var invites = new IdentityInviteStore(_home.Database);
-        var minted = invites.Create(UserRole.Viewer, null, null, null, "ada@example.com",
+        var minted = invites.Create(null, null, null, "ada@example.com",
             [new InviteGrant("console", null, ["viewer"]), new InviteGrant(null, "gateway-1", ["viewer"])]);
 
         // the grants are kept with the invitation until the account exists
@@ -20,7 +20,7 @@ public sealed class InviteGrantsTests : IDisposable
         Assert.NotNull(found);
         Assert.Equal(2, found.Grants.Count);
 
-        var ada = _home.Users.CreateUser("Ada", null, UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         new InviteGrants(_home.Directory).Redeemed(found, ada);
 
         Assert.Equal(ServerRole.Viewer, _home.Directory.RolesIn(ada.Id, "console"));
@@ -32,8 +32,8 @@ public sealed class InviteGrantsTests : IDisposable
     public void An_invitation_without_grants_gives_no_role()
     {
         var invites = new IdentityInviteStore(_home.Database);
-        var found = invites.Find(invites.Create(UserRole.Admin, email: "bo@example.com").Code)!;
-        var bo = _home.Users.CreateUser("Bo", null, UserRole.Admin);
+        var found = invites.Find(invites.Create(email: "bo@example.com").Code)!;
+        var bo = _home.Users.CreateUser("Bo", null);
 
         new InviteGrants(_home.Directory).Redeemed(found, bo);
 

@@ -59,7 +59,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
 
     private string PersonName => User.Identity?.Name ?? PersonId;
 
-    private bool IsAdmin => User.IsInRole(nameof(UserRole.Admin));
+    private bool IsAdmin => RoleClaims.IsAdmin(User);
 
     // ---- definitions (AG16 in the console's folder, AG30, AG31, AG32) ----
 
@@ -139,7 +139,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         var servers = instances.Registry.All().Select(i => new { id = i.InstanceId, name = i.Name }).ToList();
         if (server is null || relay is null) return Ok(new { servers, projects = Array.Empty<object>(), workspaces = Array.Empty<object>() });
-        var who = new RelayPerson(PersonId, PersonName, IsAdmin ? UserRole.Admin : UserRole.Viewer);
+        var who = new RelayPerson(PersonId, PersonName);
         var (status, projects) = await relay.CallAsync(server, who, HttpMethod.Get, "/api/v1/projects", null, cancellation);
         if (status != 200) return Conflict(new { error = (string?)projects?["error"] ?? $"The server answered {status}." });
         JsonNode? workspaces = null;

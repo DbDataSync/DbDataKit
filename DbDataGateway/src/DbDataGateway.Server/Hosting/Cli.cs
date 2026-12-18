@@ -103,8 +103,39 @@ public static class Cli
         };
     }
 
+    /// <summary>How <c>server run</c> is called: its flags, and any setting as <c>--Section:Key=value</c> (or <c>--Section:Key value</c>), which overrides the file and the environment.</summary>
+    internal const string ServerRunUsage = "Usage: server run [--repo <data directory>] [--skip-folder-permissions-check] [--development] [--Gateway:<setting>=<value> ...]";
+
+    /// <summary>
+    /// The arguments <c>server run</c> does not take: a flag it does not know, or a word that is no setting's value. A setting names its section (<c>--Gateway:Tls:Mode=SelfSigned</c>), so a misspelled
+    /// flag such as <c>--bogus</c> is refused here rather than read as a setting nobody looks at.
+    /// </summary>
+    internal static IReadOnlyList<string> UnexpectedServerRunArguments(string[] args)
+    {
+        var unexpected = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            bool TakesValue() => i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            if (arg == "--repo") { if (TakesValue()) i++; continue; }
+            if (arg.StartsWith("--repo=", StringComparison.Ordinal) || arg == DbDataKit.Hosting.Startup.FolderPermissions.Flag || arg == DbDataKit.Hosting.Startup.DevelopmentFlag.Flag) continue;
+            if (arg.StartsWith("--", StringComparison.Ordinal) && arg.IndexOf(':') is > 2 and var colon && (arg.IndexOf('=') is var equals && (equals < 0 || colon < equals)))
+            {
+                if (equals < 0 && TakesValue()) i++;
+                continue;
+            }
+            unexpected.Add(arg);
+        }
+        return unexpected;
+    }
+
     private static async Task<int> RunServerAsync(string[] args, CliContext context)
     {
+        if (UnexpectedServerRunArguments(args) is { Count: > 0 } unexpected)
+        {
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', unexpected)}. {ServerRunUsage}");
+            return CliExit.Usage;
+        }
         // every step of the start is reported the same way in every server: the step that failed and why, in the startup-failure file (a service has
         // no console, and "Cannot start service" alone says nothing), the event log for a Windows service, and a non-zero exit
         // the switch that skips the folder step's check is not a configuration key on the command line: it becomes the key startup.skip_folder_permissions_check,

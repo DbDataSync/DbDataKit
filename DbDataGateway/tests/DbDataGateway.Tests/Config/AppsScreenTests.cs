@@ -88,8 +88,8 @@ public sealed class AppsScreenTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
         var serverId = GatewayStoreModule.ServerIdOf(options, State);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), serverId, ServerRole.Approver);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), serverId, ServerRole.Viewer);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), serverId, ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), serverId, ServerRole.Viewer);
 
         Store.PublishApp(Package("notes", "1.0.0", Models), "ada-laptop", note: "first");
         Store.PublishApp(Package("notes", "1.1.0", Models), "ada-laptop", note: "second");
@@ -674,7 +674,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
         var users = new IdentityUserStore(State);
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Heidi Hollerith", "heidi@example.invalid", UserRole.Viewer).Id), GatewayStoreModule.ServerIdOf(options, State), ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Heidi Hollerith", "heidi@example.invalid").Id), GatewayStoreModule.ServerIdOf(options, State), ServerRole.Approver);
         var own = Package("ledger", "1.0.0", "trust: trusted\n");
         // published as sandboxed would be refused for trust, so it is stored the way the gate allows: approved by Heidi first, published by Grace, then a second version approved by Grace herself is refused
         var gate = new AppApprovalStore(Definitions, approvers: new InMemoryApprovers().Add("u-heidi", "Heidi Hollerith", approver: true));

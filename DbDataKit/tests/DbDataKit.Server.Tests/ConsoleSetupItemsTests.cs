@@ -30,8 +30,8 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SessionFor(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana-" + Guid.NewGuid().ToString("N")[..6], null, role).Id).Id;
+    private string SessionFor(ConsoleRole role) =>
+        TestPeople.Session(app.Services, "Ana-" + Guid.NewGuid().ToString("N")[..6], role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, string? session, object? body = null)
     {
@@ -46,7 +46,7 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
     [Fact]
     public async Task Every_item_is_listed_in_order_and_none_is_skipped_on_a_new_install()
     {
-        var (status, body) = await Send(HttpMethod.Get, "/api/setup/items", SessionFor(UserRole.Viewer));
+        var (status, body) = await Send(HttpMethod.Get, "/api/setup/items", SessionFor(ConsoleRole.Viewer));
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal(SetupItems.Known, body!["items"]!.AsArray().Select(i => (string)i!["item"]!));
@@ -56,7 +56,7 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
     [Fact]
     public async Task An_administrator_skips_an_item_and_puts_it_back_and_a_viewer_cannot_and_an_unknown_item_is_refused()
     {
-        var admin = SessionFor(UserRole.Admin);
+        var admin = SessionFor(ConsoleRole.Admin);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/setup/items/connections", admin, new { skipped = true })).Status);
         var skipped = (await Send(HttpMethod.Get, "/api/setup/items", admin)).Body!["items"]!.AsArray().Single(i => (string)i!["item"]! == "connections")!;
         Assert.True((bool)skipped["skipped"]!);
@@ -67,7 +67,7 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Put, "/api/setup/items/connections", admin, new { skipped = false })).Status);
         Assert.All((await Send(HttpMethod.Get, "/api/setup/items", admin)).Body!["items"]!.AsArray(), i => Assert.False((bool)i!["skipped"]!));
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, "/api/setup/items/connections", SessionFor(UserRole.Viewer), new { skipped = true })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, "/api/setup/items/connections", SessionFor(ConsoleRole.Viewer), new { skipped = true })).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Put, "/api/setup/items/not-an-item", admin, new { skipped = true })).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/setup/items", null)).Status);
     }

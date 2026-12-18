@@ -17,4 +17,7 @@ public static class Policies
 {
     public const string Admin = "Admin";
     public const string Viewer = "Viewer";
+
+    /// <summary>Any person signed in here, whatever roles they hold: for what a person does with what is their own (the personal access tokens they make at the identity home).</summary>
+    public const string SignedIn = "SignedIn";
 }
