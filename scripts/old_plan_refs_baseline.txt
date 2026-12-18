@@ -419,7 +419,7 @@ DbDataGateway/tests/DbDataGateway.Tests/Support/FakeExportRelease.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/GatewayFixture.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/HomeSeed.cs: 1
 DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
-DbDataKit/README.md: 20
+DbDataKit/README.md: 19
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
@@ -501,7 +501,7 @@ DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeliveryTests.cs: 4
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeploymentLineageTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleEvaluationTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleGatewayLineageTests.cs: 1
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleHostTests.cs: 4
+DbDataKit/tests/DbDataKit.Server.Tests/ConsoleHostTests.cs: 3
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleHousekeepingTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleInstanceCliTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleInstancesTests.cs: 2
@@ -1160,7 +1160,7 @@ Shared/src/DbDataKit.Identity/AccessTokens.cs: 4
 Shared/src/DbDataKit.Identity/AppTokens.cs: 3
 Shared/src/DbDataKit.Identity/Clients.cs: 3
 Shared/src/DbDataKit.Identity/DbDataKit.Identity.csproj: 2
-Shared/src/DbDataKit.Identity/Directory.cs: 4
+Shared/src/DbDataKit.Identity/Directory.cs: 3
 Shared/src/DbDataKit.Identity/ExternalSignIns.cs: 2
 Shared/src/DbDataKit.Identity/HomeTokens.cs: 1
 Shared/src/DbDataKit.Identity/IdentityHome.cs: 6
@@ -1168,7 +1168,7 @@ Shared/src/DbDataKit.Identity/IdentityHomePages.cs: 1
 Shared/src/DbDataKit.Identity/IdentityVerbs.cs: 4
 Shared/src/DbDataKit.Identity/JwksTokenVerifier.cs: 1
 Shared/src/DbDataKit.Identity/KeySigningKeyProtector.cs: 2
-Shared/src/DbDataKit.Identity/OpenIdClient.cs: 6
+Shared/src/DbDataKit.Identity/OpenIdClient.cs: 5
 Shared/src/DbDataKit.Identity/OpenIdEndpoints.cs: 1
 Shared/src/DbDataKit.Identity/OpenIdProvider.cs: 5
 Shared/src/DbDataKit.Identity/UpstreamSignIn.cs: 2
@@ -1536,7 +1536,7 @@ Shared/src/DbDataKit.State.Engines/StateSettingsWriter.cs: 1
 Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs: 5
 Shared/src/DbDataKit.State/AccountKey.cs: 1
 Shared/src/DbDataKit.State/Agents/AgentStore.cs: 2
-Shared/src/DbDataKit.State/Agents/AgentsModule.cs: 9
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs: 8
 Shared/src/DbDataKit.State/Agents/EvaluationStore.cs: 2
 Shared/src/DbDataKit.State/Audit/AuditLog.cs: 2
 Shared/src/DbDataKit.State/Backlog/BacklogModule.cs: 7
@@ -1559,7 +1559,6 @@ Shared/src/DbDataKit.State/Delivery/SubscriptionStore.cs: 1
 Shared/src/DbDataKit.State/EngineFeatures.cs: 3
 Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 6
 Shared/src/DbDataKit.State/Identity/IdentityStores.cs: 1
-Shared/src/DbDataKit.State/Identity/IdentityUserStore.cs: 1
 Shared/src/DbDataKit.State/IdentitySchema.cs: 3
 Shared/src/DbDataKit.State/InviteStore.cs: 1
 Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs: 9
@@ -1617,7 +1616,6 @@ Shared/src/DbDataKit.State/Tracking/SyncPositionLogCopy.cs: 1
 Shared/src/DbDataKit.State/Tracking/TrackingFollower.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs: 2
-Shared/src/DbDataKit.State/UserStore.cs: 1
 Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs: 2
 Shared/src/DbDataKit.State/Verification/StateVerifier.cs: 1
 Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs: 4
@@ -1773,11 +1771,9 @@ Shared/src/DbDataKit.Web/Auth/ConsoleTokenAuthentication.cs: 1
 Shared/src/DbDataKit.Web/Auth/Controllers/UsersController.cs: 1
 Shared/src/DbDataKit.Web/Auth/IPasswordCredentials.cs: 1
 Shared/src/DbDataKit.Web/Auth/ISignOutHandler.cs: 1
-Shared/src/DbDataKit.Web/Auth/SessionAuthRegistration.cs: 2
 Shared/src/DbDataKit.Web/Auth/SessionAuthenticationHandler.cs: 2
 Shared/src/DbDataKit.Web/Auth/SessionSettingsFile.cs: 1
 Shared/src/DbDataKit.Web/Auth/SetupLink.cs: 3
-Shared/src/DbDataKit.Web/Auth/WindowsSignIn.cs: 2
 Shared/src/DbDataKit.Web/CertificateStatusEndpoint.cs: 1
 Shared/src/DbDataKit.Web/ConsoleAnnouncer.cs: 2
 Shared/src/DbDataKit.Web/ConsoleIdentity.cs: 1
@@ -1804,7 +1800,7 @@ Shared/src/DbDataKit.Web/PairingProof.cs: 1
 Shared/src/DbDataKit.Web/PairingService.cs: 1
 Shared/src/DbDataKit.Web/PairingStores.cs: 2
 Shared/src/DbDataKit.Web/PairingVerbs.cs: 2
-Shared/src/DbDataKit.Web/README.md: 7
+Shared/src/DbDataKit.Web/README.md: 6
 Shared/src/DbDataKit.Web/ReplayCache.cs: 1
 Shared/src/DbDataKit.Web/ServerIdentity.cs: 1
 Shared/src/DbDataKit.Web/ServerRole.cs: 1
@@ -2091,7 +2087,6 @@ Shared/tests/DbDataKit.State.Engines.Tests/StateSettingsResolverTests.cs: 1
 Shared/tests/DbDataKit.State.Engines.Tests/StateSettingsWriterTests.cs: 1
 Shared/tests/DbDataKit.State.Engines.Tests/StateSnapshotServiceTests.cs: 1
 Shared/tests/DbDataKit.State.Engines.Tests/SuiteEnvironmentTests.cs: 3
-Shared/tests/DbDataKit.State.Tests/AccountLinkingTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ActivationTransactionTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/AgentStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/AuditLogTests.cs: 1
@@ -2110,7 +2105,6 @@ Shared/tests/DbDataKit.State.Tests/KnowledgeIndexTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/KnowledgeVectorTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/KnowledgeVerifiedTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/MixedVersionGroupTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/ModuleAccountLinkingTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ModuleOneTimeValuesTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ModuleSessionSettingsTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/NotificationFeedStoreTests.cs: 1
@@ -2222,7 +2216,6 @@ Shared/tests/DbDataKit.Web.Tests/ManagementAuthenticationTests.cs: 1
 Shared/tests/DbDataKit.Web.Tests/OwnerScopeTests.cs: 1
 Shared/tests/DbDataKit.Web.Tests/SessionSettingsFileTests.cs: 1
 Shared/tests/DbDataKit.Web.Tests/SetupLinkTests.cs: 1
-Shared/tests/DbDataKit.Web.Tests/SignInTests.cs: 1
 Shared/tests/DbDataKit.Web.Tests/SuiteCompatibilityTests.cs: 2
 Shared/tests/DbDataKit.Web.Tests/TokenAttributesTests.cs: 1
 Shared/tests/DbDataKit.Web.Tests/TokenScopeTests.cs: 1
