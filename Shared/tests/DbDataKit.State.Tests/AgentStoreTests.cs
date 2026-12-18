@@ -225,6 +225,8 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Equal(new McpClientTokenRow("tok1", desktop.Id, Start, Start.AddDays(30), null), row);
         Assert.Equal(desktop.Id, store.ClientOfToken("tok1")!.Id);
         Assert.Null(store.ClientOfToken("made-at-the-home-for-something-else"));
+        store.MarkClientTokenUsed("tok1");
+        Assert.Equal(Start, Assert.Single(store.ClientTokens([desktop.Id])).LastUsedAt);
         Assert.True(row.IsActiveAt(Start));
         Assert.False(row.IsActiveAt(Start.AddDays(31)));
 
@@ -240,7 +242,7 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Empty(store.ClientTokens([]));
         Assert.Throws<ArgumentException>(() => store.RecordClientToken(desktop.Id, " ", null));
         // only the id is kept: the token itself never reaches the console's state
-        Assert.Equal(["id", "client", "created_at", "expires_at", "revoked_at"], Assert.Single(StateTableDefinitions.Read(AgentsModule.Module), t => t.Name == "mcp_client_token").Columns.Select(c => c.Name));
+        Assert.Equal(["id", "client", "created_at", "expires_at", "revoked_at", "last_used_at"], Assert.Single(StateTableDefinitions.Read(AgentsModule.Module), t => t.Name == "mcp_client_token").Columns.Select(c => c.Name));
     }
 
     [Theory, MemberData(nameof(Engines))]

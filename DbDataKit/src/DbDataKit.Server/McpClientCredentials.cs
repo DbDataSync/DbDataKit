@@ -36,6 +36,7 @@ public sealed class McpClientCredentials(ConsoleAgents agents, HomeAccessTokens 
             case ExternalConnectionState.NotUsable:
                 return null;
         }
+        agents.Store.MarkClientTokenUsed(verified.TokenId);
         return new AgentClientSignIn(person, client.Id, client.Name, client.Connection);
     }
 }

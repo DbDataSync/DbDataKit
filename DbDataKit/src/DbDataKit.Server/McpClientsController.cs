@@ -191,7 +191,7 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
             ownerName = users.Get(row.Owner)?.DisplayName ?? row.Owner,
             row.CreatedAt,
             rules = rules.Where(r => HoldsThrough(r, row.Connection, locations)).Select(r => new { setting = r.Setting, match = r.Match.Yaml, channel = r.Match.Channel, r.Item, where = "agent-policy.yml" }),
-            tokens = tokens.Select(t => new { t.Id, t.CreatedAt, t.ExpiresAt, t.RevokedAt, active = t.IsActiveAt(now) }),
+            tokens = tokens.Select(t => new { t.Id, t.CreatedAt, t.ExpiresAt, t.RevokedAt, t.LastUsedAt, active = t.IsActiveAt(now) }),
         };
     }
 }

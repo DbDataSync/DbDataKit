@@ -20,10 +20,10 @@ public sealed record ApprovalRow(Guid Id, string? ConversationId, string Person,
     DateTimeOffset RequestedAt, DateTimeOffset? AnsweredAt, string? AnsweredBy, string? Note);
 
 /// <summary>
-/// A token the identity home made for an MCP client, as the console keeps it: the home's id of the token, never its secret (the home holds only a hash of it), when it was made, when it ends and when the
-/// console revoked it. Who the token signs in as is the home's answer at each use.
+/// A token the identity home made for an MCP client, as the console keeps it: the home's id of the token, never its secret (the home holds only a hash of it), when it was made, when it ends, when the
+/// console revoked it and when it last signed in to the console. Who the token signs in as is the home's answer at each use.
 /// </summary>
-public sealed record McpClientTokenRow(string Id, string Client, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt)
+public sealed record McpClientTokenRow(string Id, string Client, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt, DateTimeOffset? LastUsedAt = null)
 {
     public bool IsActiveAt(DateTimeOffset now) => RevokedAt is null && (ExpiresAt is null || ExpiresAt > now);
 }
@@ -481,11 +481,11 @@ public sealed class AgentStore(StateDatabase database)
             using var connection = database.OpenConnection();
             var names = ids.Select((_, i) => "$c" + i).ToList();
             using var command = database.Command(Module, connection,
-                $"SELECT id, client, created_at, expires_at, revoked_at FROM {{table:mcp_client_token}} WHERE client IN ({string.Join(", ", names)}) ORDER BY created_at DESC, id;");
+                $"SELECT id, client, created_at, expires_at, revoked_at, last_used_at FROM {{table:mcp_client_token}} WHERE client IN ({string.Join(", ", names)}) ORDER BY created_at DESC, id;");
             for (var i = 0; i < ids.Count; i++) command.Bind(database, "c" + i, ids[i]);
             using var reader = command.ExecuteReader();
             var rows = new List<McpClientTokenRow>();
-            while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4)));
+            while (reader.Read()) rows.Add(new(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4), reader.NullableTime(5)));
             return (IReadOnlyList<McpClientTokenRow>)rows;
         });
     }
@@ -505,6 +505,19 @@ public sealed class AgentStore(StateDatabase database)
             return reader.Read() && ReadClient(reader) is { Connection.Length: > 0 } client ? client : null;
         });
 
+    /// <summary>Records that a token signed in to the console now.</summary>
+    public void MarkClientTokenUsed(string tokenId)
+    {
+        var now = database.Time.GetUtcNow();
+        database.Retry(() =>
+        {
+            using var connection = database.OpenConnection();
+            using var update = database.Command(Module, connection, "UPDATE {table:mcp_client_token} SET last_used_at = $at WHERE id = $id;");
+            update.Bind(database, "at", now).Bind(database, "id", tokenId);
+            update.ExecuteNonQuery();
+        });
+    }
+
     /// <summary>Marks a token of one of <paramref name="owner"/>'s clients revoked (any person's when null); the token's row, or null when there is no such token not revoked already.</summary>
     public McpClientTokenRow? RevokeClientToken(string tokenId, string? owner)
     {
@@ -517,10 +530,10 @@ public sealed class AgentStore(StateDatabase database)
             update.Bind(database, "at", now).Bind(database, "id", tokenId);
             if (owner is not null) update.Bind(database, "owner", owner);
             if (update.ExecuteNonQuery() != 1) return null;
-            using var read = database.Command(Module, connection, "SELECT id, client, created_at, expires_at, revoked_at FROM {table:mcp_client_token} WHERE id = $id;");
+            using var read = database.Command(Module, connection, "SELECT id, client, created_at, expires_at, revoked_at, last_used_at FROM {table:mcp_client_token} WHERE id = $id;");
             read.Bind(database, "id", tokenId);
             using var reader = read.ExecuteReader();
-            return reader.Read() ? new McpClientTokenRow(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4)) : null;
+            return reader.Read() ? new McpClientTokenRow(reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3), reader.NullableTime(4), reader.NullableTime(5)) : null;
         });
     }
 

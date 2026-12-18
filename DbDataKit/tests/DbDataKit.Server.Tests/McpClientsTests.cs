@@ -111,7 +111,9 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);
         Assert.Null(home.AtTheGateway(token));                                                                             // and at the home
         var listed = Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray())!;
-        Assert.False((bool)Assert.Single(listed["tokens"]!.AsArray())!["active"]!);
+        var listedToken = Assert.Single(listed["tokens"]!.AsArray())!;
+        Assert.False((bool)listedToken["active"]!);
+        Assert.NotNull((string?)listedToken["lastUsedAt"]);                                                                // when it last signed in here
     }
 
     [Fact]
