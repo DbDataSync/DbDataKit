@@ -1322,3 +1322,12 @@ into the files under it and it could crash. The new files take effect at the pro
   from its copy, so its list holds while the console is down, and a change on the Workspace's page or with `outbound set` is recorded in the
   person's name for the console to take. A list kept in the server's state is removed at the start, and the server logs its value. What to do:
   set the list again on the Workspace's page, with `dbdatakit-workspace outbound set`, or in the console's repository.
+
+## A Gateway group's host-name list and signature settings are files of its configuration
+
+- **Changed: the host-name list is `gateway/host-names.yaml` of the Gateway's configuration folder** (`servers/<instance id>/gateway/host-names.yaml`
+  in the console's repository). The Host names card and `PUT /api/v1/host-names` write the file in the person's name, and the console sends it to
+  the group's other instances. A list kept in the group's state is removed at the start, and the Gateway logs it. What to do: set the list again.
+- **Changed: the signature settings are `gateway/signatures.yaml`** (`required` and `optional` lists of kinds, `test_group`). The Publishers page and
+  `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write it. Settings kept in the state are removed at the start and logged.
+  What to do: set them again on the Publishers page.

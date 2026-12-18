@@ -93,12 +93,13 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-cert"), SecretValue.From(Convert.ToBase64String(named.Export(X509ContentType.Pkcs12, "pw"))), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-pw"), SecretValue.From("pw"), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:apps-cert"), SecretValue.From(Convert.ToBase64String(wildcard.Export(X509ContentType.Pkcs12))), TestContext.Current.CancellationToken);
-        HostNames.Save(new GroupSettings(TestGateway.StateOf(_dir)), new HostNameList(
+        Directory.CreateDirectory(Path.Combine(GatewayConfigFile.DirectoryIn(_dir), "gateway"));
+        File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(_dir), HostNames.FileName), HostNames.ToFile(new HostNameList(
         [
             new HostNameEntry("data.test"),
             new HostNameEntry("named.test", "secret:dbdatakit:gateway:test:named-cert", "secret:dbdatakit:gateway:test:named-pw"),
             new HostNameEntry("*.apps.test", "secret:dbdatakit:gateway:test:apps-cert"),
-        ], SignInHost: "data.test"));
+        ], SignInHost: "data.test")));
 
         var (publicPort, flightPort, managementPort) = (0, 0, 0);
         _app = await TestPorts.StartAsync(() =>

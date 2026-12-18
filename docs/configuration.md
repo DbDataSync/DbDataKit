@@ -50,7 +50,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
-| The state database: its instance id, the consoles it joined, the clients paired with it and the pairing codes that wait, the host-name list, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
+| The state database: its instance id, the consoles it joined, the clients paired with it and the pairing codes that wait, published data sources, semantic models, apps and views, sessions, the identity home (people, clients, signing keys), clients' secrets and the mask key, encrypted with the group's key, saved queries, audit | its schemas | the Gateway | `state backup` |
 
 ### The Runner
 

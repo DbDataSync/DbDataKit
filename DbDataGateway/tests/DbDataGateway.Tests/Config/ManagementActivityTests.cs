@@ -373,6 +373,15 @@ public sealed partial class ManagementTests
         Assert.Equal(["gateway/auth.yaml"], change["paths"]!.AsArray().Select(p => (string)p!).ToList());
         Assert.Contains("allowPassThrough: false", (string)copy["files"]!["gateway/auth.yaml"]!);
 
+        // the host-name list and the signature settings are files of the copy too, each change in the person's name
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Put, "/api/v1/host-names", ServerRole.Admin, JsonSerializer(new { names = new[] { new { name = "data.example.com" } }, signInHost = "data.example.com" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Put, "/api/v1/settings/signatures/data-source", ServerRole.Admin, "{\"required\":true}")).StatusCode);
+        copy = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        foreach (var file in new[] { DbDataGateway.Server.Tls.HostNames.FileName, DbDataGateway.Server.Management.GatewaySignatures.FileName })
+            Assert.Contains(copy["changes"]!.AsArray(), c => (string)c!["author"]!["name"]! == "Ada" && c["paths"]!.AsArray().Any(p => (string)p! == file));
+        Assert.Contains("data.example.com", (string)copy["files"]![DbDataGateway.Server.Tls.HostNames.FileName]!);
+        Assert.Contains("data-source", (string)copy["files"]![DbDataGateway.Server.Management.GatewaySignatures.FileName]!);
+
         // the Gateway keeps no history of its own: the console's repository has it
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/history", ServerRole.Admin)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Viewer)).StatusCode);
@@ -386,6 +395,7 @@ public sealed partial class ManagementTests
         var read = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/config/copy", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
         files["connections/sent.yaml"] = Scratch("sent");
+        files[DbDataGateway.Server.Tls.HostNames.FileName] = "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignInHost: sent.example.com\npublicPort: 443\n";
 
         var sent = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
         {
@@ -398,6 +408,28 @@ public sealed partial class ManagementTests
         var listed = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/data-sources", ServerRole.Admin)).Content.ReadAsStringAsync())!;
         Assert.Contains(listed["data_sources"]!.AsArray(), d => (string)d!["name"]! == "sent");
         Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("config.copy.apply", StringComparison.Ordinal) && e.Contains("abcdef12", StringComparison.Ordinal));
+        var names = JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/host-names", ServerRole.Admin)).Content.ReadAsStringAsync())!;
+        Assert.Equal("sent.example.com", (string)names["signInHost"]!);
+        Assert.Equal(443, (int)names["publicPort"]!);
+
+        // a host-name list or signature settings the Gateway cannot read are refused, naming the file
+        foreach (var (file, text, expected) in new[]
+        {
+            (DbDataGateway.Server.Tls.HostNames.FileName, "schema: host-names/1\nnames:\n  - name: sent.example.com\nsignIn: sent.example.com\n", "signIn"),
+            (DbDataGateway.Server.Tls.HostNames.FileName, "names: []\n", "schema"),
+            (DbDataGateway.Server.Management.GatewaySignatures.FileName, "schema: gateway-signatures/1\nrequired:\n  - app\noptional:\n  - app\n", "both"),
+        })
+        {
+            var wrong = new Dictionary<string, string>(files) { [file] = text };
+            var answered = await CallAsync(server, HttpMethod.Put, "/api/v1/config/copy", ServerRole.Admin, JsonSerializer(new
+            {
+                commit = "ccccccc1234567890abcdef1234567890abcdef1", digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(wrong), basis = (string)answer["local_digest"]!, files = wrong,
+            }));
+            var said = await answered.Content.ReadAsStringAsync();
+            Assert.True(answered.StatusCode == HttpStatusCode.UnprocessableEntity, said);
+            Assert.Contains(file, said);
+            Assert.Contains(expected, said);
+        }
 
         // a server.yaml the Gateway cannot read is refused, naming the file, and nothing is written
         var broken = new Dictionary<string, string>(files) { ["server.yaml"] = "schemaVersion: 2\nnotASetting: 1\n" };

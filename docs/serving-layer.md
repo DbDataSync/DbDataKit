@@ -104,7 +104,20 @@ proxy in front of the public listener.
 
 ## Host names
 
-The host-name list is the set of names a Gateway group answers for on its public listener, its Flight SQL listener and every module listener. It is kept in the group's state, so every instance of the group reads the same list and picks up a change within a few seconds, without a restart. An administrator edits it on the console's Gateway **Server settings** screen, in the **Host names** card, or with the management API (`GET` and `PUT /api/v1/host-names`). A save is recorded in the audit as `host-names set`.
+The host-name list is the set of names a Gateway group answers for on its public listener, its Flight SQL listener and every module listener. It is the file `gateway/host-names.yaml` of the Gateway's configuration folder, which is the Gateway's copy of its part of the console's configuration. The console's repository keeps it in `servers/<instance id>/gateway/host-names.yaml` and sends it to every instance of the group. An instance reads the file again as soon as it changes, without a restart. An administrator edits the list on the console's Gateway **Server settings** screen, in the **Host names** card, with the management API (`GET` and `PUT /api/v1/host-names`), or in the console's repository. A save on the Gateway is recorded in the person's name for the console to take, and in the audit as `host-names set`; the group's other instances get it when the console sends the part back.
+
+```yaml
+schema: host-names/1
+names:
+  - name: data.example.com
+    certificate: secret:data-certificate
+  - name: "*.apps.example.com"
+signInHost: data.example.com
+defaultAppHost: data.example.com
+publicPort: 443
+```
+
+The file is read strictly. An unknown field, a name that is not a DNS name, a mark that names a name not on the list, or another `schema` is refused with the file and the line: a part the console sends with such a file is refused whole, and a file edited by hand that does not read leaves the last list in use, which the **Host names** card shows. A wildcard is quoted, since a YAML value that starts with `*` is not text. A list kept in the group's state by an earlier release is removed at the start, and the Gateway logs it.
 
 An entry of the list is one of:
 - A DNS name, such as `data.example.com`.

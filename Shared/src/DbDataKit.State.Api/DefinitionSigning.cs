@@ -50,21 +50,59 @@ public sealed class TrustStoreVerifier(DefinitionTrustStore trust, bool allowRev
 }
 
 /// <summary>
-/// Whether a kind needs signed versions in a group (plan 30 PB03, default taken: owner delegated 2026-11-09): required for every kind unless an administrator set it off for the kind, or marked the group <c>test</c>.
-/// Kept in the group's settings (<c>signatures/&lt;kind&gt;</c> is <c>required</c> or <c>optional</c>; <c>group/mode</c> is <c>test</c> for a test group), so every instance reads the same.
+/// Where a group's signature settings are kept: for each kind, <c>required</c>, <c>optional</c> or nothing set, and whether the group is a test group. A
+/// change names the caller who made it, for a store that records it in a person's name.
 /// </summary>
-public sealed class SignaturePolicy(IGroupSettings settings)
+public interface ISignatureSettings
 {
-    public bool Required(string kind) => settings.Get($"signatures/{kind}") switch { "required" => true, "optional" => false, _ => !IsTestGroup };
+    /// <summary><c>required</c>, <c>optional</c>, or null when nobody set the kind.</summary>
+    string? Of(string kind);
+
+    /// <summary>Whether the group is marked a test group.</summary>
+    bool TestGroup { get; }
+
+    void Set(string kind, bool required, DefinitionsCaller? caller);
+
+    void SetTestGroup(bool test, DefinitionsCaller? caller);
+}
+
+/// <summary>
+/// Whether a kind needs signed versions in a group: required for every kind unless an administrator set it off for the kind, or marked the group
+/// <c>test</c>. The settings are read from <see cref="ISignatureSettings"/>, so every instance of a group reads the same.
+/// </summary>
+public sealed class SignaturePolicy(ISignatureSettings settings)
+{
+    /// <summary>A policy kept in the group's settings in its state (<c>signatures/&lt;kind&gt;</c> is <c>required</c> or <c>optional</c>; <c>group/mode</c> is <c>test</c> for a test group).</summary>
+    public SignaturePolicy(IGroupSettings settings) : this(new StateSignatureSettings(settings)) { }
+
+    public bool Required(string kind) => settings.Of(kind) switch { "required" => true, "optional" => false, _ => !IsTestGroup };
 
     /// <summary>True only when an administrator set the kind to <c>required</c> (not the default for a kind nobody set): what an instance holds a stored unsigned version to, because the per-kind routes that predate the shared API publish unsigned versions in a group that never asked for signatures.</summary>
-    public bool RequiredByAdministrator(string kind) => settings.Get($"signatures/{kind}") == "required";
+    public bool RequiredByAdministrator(string kind) => settings.Of(kind) == "required";
 
-    public bool IsTestGroup => settings.Get("group/mode") == "test";
+    public bool IsTestGroup => settings.TestGroup;
 
-    public void Set(string kind, bool required) => Put($"signatures/{kind}", required ? "required" : "optional");
+    public void Set(string kind, bool required, DefinitionsCaller? caller = null) => settings.Set(kind, required, caller);
 
-    public void MarkTestGroup(bool test) => Put("group/mode", test ? "test" : "production");
+    public void MarkTestGroup(bool test, DefinitionsCaller? caller = null) => settings.SetTestGroup(test, caller);
+}
+
+/// <summary>The signature settings kept in a group's settings in its state.</summary>
+public sealed class StateSignatureSettings(IGroupSettings settings) : ISignatureSettings
+{
+    /// <summary>The prefix of a kind's setting (<c>signatures/semantic-model</c>).</summary>
+    public const string KindPrefix = "signatures/";
+
+    /// <summary>The setting that marks a test group (<c>test</c>) or a production group (<c>production</c>).</summary>
+    public const string ModeSetting = "group/mode";
+
+    public string? Of(string kind) => settings.Get(KindPrefix + kind);
+
+    public bool TestGroup => settings.Get(ModeSetting) == "test";
+
+    public void Set(string kind, bool required, DefinitionsCaller? caller) => Put(KindPrefix + kind, required ? "required" : "optional");
+
+    public void SetTestGroup(bool test, DefinitionsCaller? caller) => Put(ModeSetting, test ? "test" : "production");
 
     private void Put(string name, string value)
     {

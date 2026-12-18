@@ -28,6 +28,25 @@ Back-end products (Build, the apps back end, DbDataStore, DbDataIntegration) **p
 
 **The client.** `DefinitionsClient` (`DbDataKit.State.Api`) is the caller's side over an `IDefinitionsLink`: `HEAD` and `PUT artifacts/{sha256}` for the files the group lacks, `PUT definitions/{kind}/{name}` (the manifest, channel, mode, `expected_version`, `depends_on`, format, extra body fields), `PUT bindings/...`, the reads (`NamesAsync`: a caller that only publishes lists the names it owns and no others, an administrator or viewer all of them), the adopt call (`AdoptAsync`), and the signature: it asks `GET trust/{kind}` and signs when the group trusts its key, goes unsigned when the group does not require signatures, and refuses before sending, naming the key and the administrator's call, when the group requires them and does not trust it. Build's `ProxyPublisher` publishes its data sources and models with it, and so does the Workspace server (`WorkspaceGatewayPublish`, `DbDataKit.Authoring.Server`, plan 33 SW01) for a Store project's entity models and a Build project's data source documents and semantic models: it names the data sources a model needs as slots when the publishing client did not make them, binds them itself where the Gateway lets a publishing client (its own data sources), and says what an administrator binds otherwise. The Workspace's app publish (and the apps API's `PUT /api/v1/apps/{name}`, which the removed `apps publish --to` called) is not on the shared route yet: an app version is one JSON text with every file in base64 until PB04 stores it as a manifest and files by hash, and moving it before then would be a partial route to migrate.
 
+### Signatures in a Gateway's configuration
+
+A Gateway group keeps its signature settings in the file `gateway/signatures.yaml` of its configuration folder, its copy of its part of the console's configuration. The console's repository keeps it in `servers/<instance id>/gateway/signatures.yaml`. `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write the file and record the change in the person's name, for the console to take; the Publishers page (`/trust`) makes these calls.
+
+```yaml
+schema: gateway-signatures/1
+required:
+  - semantic-model
+optional:
+  - data-source
+test_group: false
+```
+
+- `required` lists the kinds whose versions must be signed, and the only kinds whose unsigned versions an instance refuses to serve.
+- `optional` lists the kinds an administrator let publish unsigned versions.
+- A kind on neither list is required, unless `test_group` is `true`.
+
+A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A part the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. Settings kept in the group's state by an earlier release are removed at the start, and the Gateway logs their values.
+
 ## Deploying a build from the control service
 
 The control service deploys a build of a Workspace project to a Runner or a Gateway as the person who asks. The Workspace service builds the project

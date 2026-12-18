@@ -43,7 +43,7 @@ export interface SettingsViewProps {
   onReload: () => void
   /** The card of the PDF export component (it reads and installs on its own, so the settings view stays stateless). */
   exportCard?: ReactNode
-  /** The card of the group's host-name list (it reads and saves on its own: the list is in the group's state, not in server.yaml). */
+  /** The card of the group's host-name list (it reads and saves on its own: the list is gateway/host-names.yaml, not server.yaml). */
   hostNamesCard?: ReactNode
 }
 

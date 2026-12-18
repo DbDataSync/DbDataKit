@@ -11,8 +11,14 @@ public sealed class DefinitionsManagementTests : IDisposable
 
     private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
+    private readonly DirectoryInfo _config = Directory.CreateTempSubdirectory("gateway-config-");
+
+    // the Gateway's configuration folder, where its signature settings are kept
+    private DbDataKit.Config.Git.LocalConfigCopy Copy() => new(_config.FullName, [""]);
+
     public void Dispose()
     {
+        try { _config.Delete(recursive: true); } catch (IOException) { }
         _database?.Dispose();
     }
 
@@ -23,7 +29,7 @@ public sealed class DefinitionsManagementTests : IDisposable
         var store = ServingKinds.StoreOf(database);
         var navigation = (string n) => "{\"title\":\"" + n + "\",\"entries\":[]}";
         for (var i = 1; i <= 5; i++) store.Publish("app-nav", "menu", navigation("v" + i), "ada");
-        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database);
+        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database, Copy());
         var caller = DbDataGateway.Server.Management.ManagementCaller.Local("root");
 
         var dry = api.Handle("POST", "/api/v1/definitions/app-nav/menu/prune", "{\"keep\": 1}", caller);
@@ -48,8 +54,14 @@ public sealed class SharedPublishOnTheGatewayTests : IDisposable
 
     private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
+    private readonly DirectoryInfo _config = Directory.CreateTempSubdirectory("gateway-config-");
+
+    // the Gateway's configuration folder, where its signature settings are kept
+    private DbDataKit.Config.Git.LocalConfigCopy Copy() => new(_config.FullName, [""]);
+
     public void Dispose()
     {
+        try { _config.Delete(recursive: true); } catch (IOException) { }
         _database?.Dispose();
     }
 
@@ -57,13 +69,16 @@ public sealed class SharedPublishOnTheGatewayTests : IDisposable
     public void A_navigation_set_is_published_staged_read_and_rolled_back_through_the_shared_routes()
     {
         var database = Database.Open([DefinitionsModule.Module, PayloadStore.Module, DbDataKit.Web.Trust.TrustModule.Module], new StateScope(Group: "main"));
-        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database);
+        var api = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(database, Copy());
         var caller = DbDataGateway.Server.Management.ManagementCaller.Local("root");
         string Menu(string t) => System.Text.Json.JsonSerializer.Serialize(new { manifest = "{\"title\":\"" + t + "\",\"entries\":[]}" });
         // signed versions are required by default (PB03); a test group does not need them
         var unsigned = api.Handle("PUT", "/api/v1/definitions/app-nav/menu", Menu("one"), caller);
         Assert.Equal(403, unsigned.Status);
         Assert.Equal(200, api.Handle("PUT", "/api/v1/settings/group", "{\"mode\":\"test\"}", caller).Status);
+        // the mark is the group's signature settings file in the configuration folder, recorded for the console to take
+        Assert.Contains("test_group: true", File.ReadAllText(Path.Combine(_config.FullName, DbDataGateway.Server.Management.GatewaySignatures.FileName)));
+        Assert.Contains(Copy().Recorded(), c => c.Paths.Contains(DbDataGateway.Server.Management.GatewaySignatures.FileName));
         Assert.Equal(200, api.Handle("PUT", "/api/v1/definitions/app-nav/menu", Menu("one"), caller).Status);
         Assert.Equal(200, api.Handle("PUT", "/api/v1/definitions/app-nav/menu", Menu("two"), caller).Status);
         // a body the kind does not accept is refused naming the kind
