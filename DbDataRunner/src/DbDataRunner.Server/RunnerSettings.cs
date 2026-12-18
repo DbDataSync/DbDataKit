@@ -92,6 +92,12 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>The runner's own encrypted store as a provider of the chain connection slots resolve against (plan 28c E20d); null: none. <see cref="RunnerServer"/> sets it to the store in the server's directory.</summary>
     public DbDataKit.Secrets.ISecretProvider? SecretStore { get; init; }
 
+    /// <summary>The runner's Kerberos accounts, as a task's ticket is made from them (the group's store when the server starts; a test names its own).</summary>
+    public DbDataKit.Kerberos.KerberosProcessAccount.Source? Kerberos { get; init; }
+
+    /// <summary>Gets a task's ticket from a keytab (MIT's kinit when null).</summary>
+    public DbDataKit.Kerberos.KerberosSignInStep? KerberosSignIn { get; init; }
+
     /// <summary>Variables of the runner's environment a task process sees in addition to the executor's default list (<see cref="TaskEnvironmentVariable"/>).</summary>
     public IReadOnlyList<string> TaskEnvironment { get; init; } = [];
 
@@ -171,6 +177,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         Platform = Platform,
         TaskEnvironment = TaskEnvironment,
         SecretStore = SecretStore,
+        Kerberos = Kerberos,
+        KerberosSignIn = KerberosSignIn,
         ActivationMaxWait = ActivationMaxWait,
         WrapRunner = DataChanges is { } changes ? runner => new DataChangeRunner(runner, changes) : null,
         Connectors = Connectors,

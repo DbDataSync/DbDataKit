@@ -86,6 +86,9 @@ public sealed record KerberosAccount(
 /// </summary>
 public sealed partial record KerberosAccountRequest(string Name, string Account, string Domain, IReadOnlyList<string> Kdcs, IReadOnlyList<string> Spns)
 {
+    /// <summary>What a name is: 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or a digit (a connection's <c>kerberos_account</c> is checked against it too).</summary>
+    public const string NamePatternText = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
+
     /// <summary>Problems with the request, each in words; empty when it can be made.</summary>
     public IReadOnlyList<string> Check()
     {
@@ -100,7 +103,7 @@ public sealed partial record KerberosAccountRequest(string Name, string Account,
         return problems;
     }
 
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
+    [GeneratedRegex("^" + NamePatternText + "$")]
     private static partial Regex NamePattern();
 
     // sAMAccountName may not hold " / \ [ ] : ; | = , + * ? < > @ or a control character

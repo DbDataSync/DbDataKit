@@ -118,13 +118,17 @@ public static class HttpConnections
     }
 
     /// <summary>
-    /// The Windows sign-in of a connection of kind <c>report-catalog</c> (owner decision 2026-11-12): <c>windows</c> is the user and the password the secret holds (<c>DOMAIN\user</c> or <c>user@domain</c>), <c>integrated</c> is the identity the process runs as (nothing in the file).
+    /// The Windows sign-in of a connection of kind <c>report-catalog</c> or <c>http</c>: <c>windows</c> is the user and the password the secret holds (<c>DOMAIN\user</c> or <c>user@domain</c>), <c>integrated</c> is the service's Kerberos account
+    /// (<c>kerberos_account</c>, Negotiate only) or the identity the process runs as (nothing in the file).
     /// The credential is offered for NTLM and Negotiate <b>only</b>, never for Basic, so a server that asks for Basic is not given the password in clear text. Null for every other sign-in.
     /// </summary>
     internal static ICredentials? WindowsCredentials(ConnectionDefinition definition, string composedEndpoint, SignInSpec spec, ISecretResolver secrets)
     {
         if (spec.Method is not ("windows" or "integrated")) return null;
         NetworkCredential credential;
+        // a Kerberos account: the process signs in to the domain as it, and the server is offered Negotiate (Kerberos) only
+        var schemes = spec.KerberosAccount is null ? new[] { "Negotiate", "NTLM" } : ["Negotiate"];
+        if (spec.KerberosAccount is { } account) DbDataKit.Kerberos.KerberosProcessAccount.Current.Use(account, $"The connection '{definition.Name}'");
         if (spec.Method == "integrated") credential = CredentialCache.DefaultNetworkCredentials;
         else
         {
@@ -137,7 +141,7 @@ public static class HttpConnections
         var cache = new CredentialCache();
         // the prefix is the address the credential may be sent to: the host and port of the portal (the report server's address is on the same host in the usual setup, and a different one is added)
         foreach (var address in WindowsPrefixes(definition, composedEndpoint))
-            foreach (var scheme in new[] { "Negotiate", "NTLM" })
+            foreach (var scheme in schemes)
                 cache.Add(address, scheme, credential);
         return cache;
     }

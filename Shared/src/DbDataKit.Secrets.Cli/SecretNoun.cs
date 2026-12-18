@@ -24,6 +24,7 @@ public static class SecretNoun
         Forward(cli, console, "rewrap-keys", "Write the data keys again under the key ring's protection as it is now, after the host's master key was rotated", EffectClass.RepoFilesOnly, ""),
         Forward(cli, console, "import", "Read secrets from an export file", EffectClass.RepoFilesOnly, "<file> [--overwrite] [--passphrase-stdin]"),
         Forward(cli, console, "protect", "An inline, encrypted form of one value for a single field", EffectClass.OfflineOnly, "[--stdin]"),
+        Forward(cli, console, "kerberos", "Make the keytab of the Kerberos account the state login signs in as, from its password (prompt or stdin)", EffectClass.RepoFilesOnly, "<name> --account <sAMAccountName> --domain <dns name> [--kdc <host[:port]>]... [--stdin]"),
     ]);
 
     private static Verb Forward(Func<SecretCli> cli, Func<CliContext, IConsole> console, string name, string summary, EffectClass effect, string usage) =>

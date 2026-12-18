@@ -49,6 +49,7 @@ internal static class MetadataConnections
         using var login = new ResolvedLogin(role, mode, "runner:" + grant.Connection)
         {
             UserName = grant.User,
+            KerberosAccount = grant.KerberosAccount,
             Password = grant.Password is null ? null : SecretValue.From(grant.Password),
             ConnectionString = grant.ConnectionStringSecret is null ? null : SecretValue.From(grant.ConnectionStringSecret),
             Token = grant.Token is null ? null : SecretValue.From(grant.Token),

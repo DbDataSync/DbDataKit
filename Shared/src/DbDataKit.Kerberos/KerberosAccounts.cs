@@ -33,6 +33,22 @@ public sealed record KerberosCheck(bool Ok, string Message, uint KeytabKeyVersio
 public sealed class KerberosAccounts(string service, ISecretStore store, ISecretProvider reader, KdcClient? kdc = null, TimeProvider? clock = null,
     Func<string, IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<string>>>? locate = null)
 {
+    /// <summary>
+    /// The service part of the accounts a service keeps in its own store for itself (<c>dbdatakit:server:kerberos:&lt;name&gt;:...</c>, beside its state
+    /// login's password): the account its state login signs in as, which is read before the state, and so before the group's store, is open.
+    /// </summary>
+    public const string OwnService = "server";
+
+    /// <summary>The service's own accounts (<see cref="OwnService"/>), read through <paramref name="resolver"/>: what the state login reads.</summary>
+    public static KerberosAccounts Own(ISecretResolver resolver)
+    {
+        var store = new ResolverAccountStore(resolver);
+        return new KerberosAccounts(OwnService, store, store);
+    }
+
+    /// <summary>The service's own accounts, written to <paramref name="store"/>: what <c>&lt;program&gt; secret kerberos</c> makes on the service's machine.</summary>
+    public static KerberosAccounts Own(ISecretStore store, ISecretResolver resolver) => new(OwnService, store, new ResolverAccountStore(resolver));
+
     public const string SetVerb = "kerberos.account.set";
     public const string DeleteVerb = "kerberos.account.delete";
     public const string ReadVerb = "kerberos.keytab.read";

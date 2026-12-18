@@ -71,6 +71,8 @@ public sealed class SecretCli(
         "  rewrap-keys                     write the data keys again under the key ring's protection as it is now (the host runs it after `dbdatakit key rotate`)\n" +
         "  import <file> [--overwrite] [--passphrase-stdin]  read an export made by `export`\n" +
         "  protect [--stdin]               an inline, encrypted form of one value for a single field (Windows: dpapi:)\n" +
+        "  kerberos <name> --account <sAMAccountName> --domain <dns name> [--kdc <host[:port]>]... [--stdin]\n" +
+        "                                  make the keytab of the Kerberos account the state login names (Kerberos Account=<name>) from its password (prompt or stdin)\n" +
         "names look like dbdatakit:<service>:<kind>:<name>[:<part>]; refs like secret:<name>, env:X, file:/p. There is no command that prints a value.";
 
     public int Execute(string[] args, IConsole console, CancellationToken ct = default) =>
@@ -103,6 +105,7 @@ public sealed class SecretCli(
                 "key-restore" => await KeyRestoreAsync(positional, flags, console, ct).ConfigureAwait(false),
                 "rewrap-keys" => RewrapKeys(positional, console),
                 "protect" => Protect(positional, flags, console),
+                "kerberos" => await KerberosAsync(rest, console, ct).ConfigureAwait(false),
                 _ => Usage_(console, $"unknown command '{args[0]}'"),
             };
         }
@@ -167,6 +170,43 @@ public sealed class SecretCli(
         using var value = SecretValue.From(text);
         await store.SetAsync(name, value, ct).ConfigureAwait(false);
         console.WriteLine($"stored {name}");
+        return 0;
+    }
+
+    /// <summary>
+    /// Makes the keytab of an account the service keeps in its own store for itself, the one its state login names (<c>Kerberos Account=&lt;name&gt;</c>):
+    /// the password signs in to the domain once, then only the keys are kept. It runs on the service's machine because the state login is read before
+    /// the state, where the Kerberos accounts card keeps the others.
+    /// Design: docs/kerberos.md#the-state-login
+    /// </summary>
+    private async Task<int> KerberosAsync(string[] rest, IConsole console, CancellationToken ct)
+    {
+        string? name = null, account = null, domain = null;
+        var kdcs = new List<string>();
+        var stdin = false;
+        for (var i = 0; i < rest.Length; i++)
+        {
+            string Next() => i + 1 < rest.Length ? rest[++i] : throw new ArgumentException($"{rest[i]} needs a value.");
+            switch (rest[i].ToLowerInvariant())
+            {
+                case "--account": account = Next(); break;
+                case "--domain": domain = Next(); break;
+                case "--kdc": kdcs.Add(Next()); break;
+                case "--stdin": stdin = true; break;
+                default:
+                    if (rest[i].StartsWith("--", StringComparison.Ordinal) || name is not null) return Usage_(console, $"kerberos does not take '{rest[i]}'.");
+                    name = rest[i];
+                    break;
+            }
+        }
+        if (name is null || account is null || domain is null) return Usage_(console, "kerberos needs a name, --account and --domain.");
+        var password = ReadValue(console, stdin ? new Dictionary<string, string?> { ["--stdin"] = null } : new Dictionary<string, string?>(), $"Password of {account}@{domain.ToUpperInvariant()}: ", confirm: false, "password");
+        if (password is null) return 1;
+        if (password.Length == 0) { console.WriteError("empty password; nothing made."); return 1; }
+        var accounts = DbDataKit.Kerberos.KerberosAccounts.Own(store, resolver);
+        var made = await accounts.SetAsync(new DbDataKit.Kerberos.KerberosAccountRequest(name, account, domain, kdcs, []), password,
+            DbDataKit.Kerberos.KerberosActor.System("secret kerberos"), _ => { }, ct).ConfigureAwait(false);
+        console.WriteLine($"made the keytab of {made.Principal} (key version {made.KeyVersion}) as {accounts.KeytabSecret(made.Name)}; the state login names it with 'Kerberos Account={made.Name}'");
         return 0;
     }
 

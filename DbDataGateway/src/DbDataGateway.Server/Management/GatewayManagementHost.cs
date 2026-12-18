@@ -271,6 +271,11 @@ public static class GatewayManagementHost
         var identityAdmin = GatewayModules.Has(options, GatewayModules.Identity)
             ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
             : null;
+        // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one; a data source that names one signs this process in as it
+        var kerberosAccounts = app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
+            ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
+            : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit);
+        DbDataKit.Kerberos.KerberosProcessAccount.Current.Configure(kerberosAccounts.ProcessSource());
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),
             semanticModels,
@@ -326,10 +331,7 @@ public static class GatewayManagementHost
                     reference => app.Services.GetRequiredService<Secrets.SecretsRuntime>().ResolveSecret("Gateway:Apps:Addresses", reference)))),
             hostNames: new GatewayHostNamesManagement(app.Services.GetRequiredService<PublicCertificates>(), holder,
                 () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit),
-            // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one
-            kerberos: app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
-                ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
-                : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit),
+            kerberos: kerberosAccounts,
             copy: copy, reload: provider.ReloadNow, group: groupCopy);
         checks = management;
         var followLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Configuration");

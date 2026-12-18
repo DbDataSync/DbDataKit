@@ -51,7 +51,7 @@ public sealed class LoginResolver(ISecretResolver secrets, string app)
             if (spec.PasswordSecret is not null) password = await secrets.ResolveAsync(SecretRef.Parse(spec.PasswordSecret), ct).ConfigureAwait(false);
             if (spec.ConnectionStringSecret is not null) whole = await secrets.ResolveAsync(SecretRef.Parse(spec.ConnectionStringSecret), ct).ConfigureAwait(false);
             if (spec.TokenSecret is not null) token = await secrets.ResolveAsync(SecretRef.Parse(spec.TokenSecret), ct).ConfigureAwait(false);
-            return new ResolvedLogin(role, spec.Mode, "definition:" + source) { UserName = spec.User, Password = password, ConnectionString = whole, Token = token };
+            return new ResolvedLogin(role, spec.Mode, "definition:" + source) { UserName = spec.User, Password = password, ConnectionString = whole, Token = token, KerberosAccount = spec.KerberosAccount };
         }
         catch
         {

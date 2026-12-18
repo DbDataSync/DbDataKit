@@ -110,6 +110,12 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }
 
+    /// <summary>The runner's Kerberos accounts: a task whose connections name one gets its ticket cache; null: such a task is refused.</summary>
+    public DbDataKit.Kerberos.KerberosProcessAccount.Source? Kerberos { get; init; }
+
+    /// <summary>Gets a ticket from a keytab for a task (MIT's kinit when null; a test gives another).</summary>
+    public DbDataKit.Kerberos.KerberosSignInStep? KerberosSignIn { get; init; }
+
     public string ConnectionsDirectory => Path.Combine(Directory, "connections");
 
     public string CacheDirectory => Path.Combine(Directory, "cache");

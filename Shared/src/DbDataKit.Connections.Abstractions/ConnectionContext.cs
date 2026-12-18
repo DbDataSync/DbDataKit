@@ -15,6 +15,9 @@ public sealed class ResolvedLogin(LoginRole role, AuthMode mode, string source) 
     public SecretValue? ConnectionString { get; init; }
     public SecretValue? Token { get; init; }
 
+    /// <summary>An <c>integrated</c> login's Kerberos account (<see cref="LoginSpec.KerberosAccount"/>): composing the connection makes the process sign in as it.</summary>
+    public string? KerberosAccount { get; init; }
+
     public void Dispose()
     {
         Password?.Dispose();
