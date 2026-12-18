@@ -29,7 +29,7 @@ How the four services fit together, what runs where, and the changes planned. De
 | Control | `dbdatakit-console` | Serves the console, signs people in, manages the other services, relays the console's calls, pulls built packages from the Workspace service and deploys them to Runners and Gateways. The root of trust: it joins every service, makes every group key and renews every service's management certificate. | its own keys and the group keys, and the logins it hands to the services that use them (state logins, connection logins) while it passes them on |
 | Workspace | `dbdatakit-workspace` | Keeps the projects people and agents author, in git workspaces. Pulls dependencies, builds and checks projects. Never executes code from a project: a project's scripts and tests run on a Runner. Never publishes, binds, approves or starts a run: the control service does those. | none, ever |
 | Runner | `dbdatakit-runner` | Runs the tasks of deployed packages, each in its own process: Build refreshes, Sync replications, Store deploys, integrations, tests, DDL. Runs in groups. | the bulk-write, DDL and integration logins its tasks use |
-| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Its identity module is the install's one directory of people (turned on in its settings today; always on with the plan below). Runs in groups. | read logins and the Store's row-write login |
+| Gateway | `dbdatakit-gateway` | Serves end users: Flight SQL, semantic models, apps, store reads and writes, MCP for end users. Its identity module is the install's one directory of people (on in every Gateway that serves https). Runs in groups. | read logins and the Store's row-write login |
 
 - **Each service keeps running when the control service is down**: schedules, replications and queries go on. Only the console is unavailable.
 - **One control service manages several services of each kind**, and one service can be paired with several control services.
@@ -83,10 +83,11 @@ secret store as that person. The Workspace service never sees the login.
 
 ## Sign-in
 
-- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the Gateway's identity module, so end
-  users sign in without reaching the control service. Today it is turned on in a Gateway's settings, and the console keeps its own users beside it.
-- **Apps and the Gateway's agents sign people in through the identity home**; the console does so when it is started with the home's address, and
-  otherwise signs in its own users.
+- **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the identity module of every Gateway
+  that serves https, so end users sign in without reaching the control service.
+- **Apps, the Gateway's agents and the console sign people in through the identity home.** The console uses the home of the first Gateway it joined,
+  and keeps only a few break-glass administrators of its own, who sign in when the home cannot be reached. A person's roles on the console, a server
+  or an app are the home's assignments and group mappings; agents use tokens of the home made for a registered MCP client.
 - **The Runner and the Workspace keep no user accounts.** They accept a token from the console that names the person and their roles.
 
 ## State, backups and shared formats
@@ -214,10 +215,6 @@ Each service's program only runs and configures its service. Everything else is 
   from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
   passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,
   the people directory) keep their own stores.
-- **Planned.** One directory of people (`planning/IDENTITY.md`). The identity home is always the Gateway group's identity module, and every sign-in goes
-  through it: end users at the Gateway, people at the console, apps and agents. The console keeps no people of its own except a few local
-  break-glass administrators, who sign in when the home cannot be reached. Roles are one vocabulary of assignments, agents get one kind of token,
-  and Windows and Entra sign-ins arrive at the home only. The home on its own (`dbdatakit-console identity run`) goes.
 
 ## Where the conventions live
 
