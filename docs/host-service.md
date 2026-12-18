@@ -401,8 +401,8 @@ state:                                  # the state database of every service ("
   the names, addresses and ports of its `outbound` list. Any other value stops the host, naming the line.
 - `egress` names the egress sidecar's image, pinned like the services' images. It is the image `egress` of the release, and the install writes it.
   `network: gateway` needs it; with `network: relay` the host starts no sidecar.
-- `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
-  machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
+- A service's entry takes no `outbound` line: what a service reaches is its own outbound list, which the console gives the host ([What each
+  service may reach](#what-each-service-may-reach)). A line left there stops the host, naming the line and where the list is set.
 - `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
   default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
   host, naming the line.
@@ -528,40 +528,40 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 
 ### What each service may reach
 
-Each service's `outbound` list in `host.yaml` names what it may reach, in the form of the services' own outbound lists
-([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)):
+What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
+([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
+([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
+console, and the console's repository keeps it in the service's part.
 
-```yaml
-schema: host/1
-network: gateway
-egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>
-services:
-  console:
-    image: ghcr.io/example/dbdatakit-console@sha256:<digest>
-  runner:
-    image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
-    outbound:
-      - https://api.example.com            # the name api.example.com, port 443
-      - tcp://*.db.example.com:5432         # every name under db.example.com, port 5432
-      - tcp://10.20.0.15:1433               # that address, port 1433
-      - tcp://host.internal:1433            # SQL Server on this machine
-  workspace:
-    image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
-    outbound:
-      - https://api.nuget.org
-      - ssh://github.com
+The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
+it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
+list again after each change it takes into its repository, at its next pass over the servers' configuration (a minute at most, at once after a
+commit). The host gives the running sidecar its settings again at once, with no restart. A service beside the console is a server the console calls
+at the service's own name, such as `https://runner:7840`.
+
 ```
+{"api":2,"call":"outbound","service":"runner","entries":["https://api.example.com","tcp://*.db.example.com:5432","tcp://10.20.0.15:1433","tcp://host.internal:1433"]}
+  -> {"outbound":{"service":"runner","changed":true,"applied":true,"note":null}}
+```
+
+The host keeps the last list of each service in `/etc/dbdatakit/egress-lists.json`, which only root reads, so the sidecar starts with it before the
+console is up. The console's Bootstrap screen shows each service's list as the host holds it (the call `config`).
 
 - An entry is `scheme://host[:port]`. The scheme gives the port when the entry names none: `http` 80, `https` 443, `ssh` 22, `git` 9418; `tcp`
   needs a port. The sidecar allows TCP and UDP on the port; the scheme does not limit the protocol.
 - A name stands for itself alone. `api.example.com` lets the Runner resolve and reach `api.example.com`, and `x.api.example.com` stays unknown to it.
 - `*.db.example.com` stands for every name under `db.example.com`, and not for `db.example.com` itself.
-- An IPv4 address is reached without a name. An IPv6 address stops the host, naming the line: the gateway network carries IPv4 only.
+- An IPv4 address is reached without a name. An IPv6 address is refused, naming the entry: the gateway network carries IPv4 only.
 - `host.internal` is this machine ([The machine's own ports](#the-machines-own-ports)).
-- A service without `outbound` reaches nothing outside the machine's containers. The console, the Gateway and the Runner still reach each other
-  over their own networks, which need no entry.
+- A service the console gave no list reaches nothing outside the machine's containers. So does a service whose own list allows every destination
+  (no `outbound:` line): the sidecar forwards only what a list names, and the host's log and the call's answer say so. The console, the Gateway and
+  the Runner still reach each other over their own networks, which need no entry.
 - Each service has its own DNS server in the sidecar, so a service cannot resolve a name that only another service's list names. Its firewall
   rules are its own too: the Runner cannot reach the Workspace's `api.nuget.org` by its address either.
+
+On a machine whose services joined a console on another machine, no console runs beside the host to give it the lists: the sidecar keeps the lists
+of `/etc/dbdatakit/egress-lists.json`, and each service with none reaches nothing outside the machine's containers.
 
 A name that is not on the list does not resolve:
 
@@ -571,8 +571,6 @@ $ docker exec dbdatakit-runner getent hosts www.example.org; echo $?
 ```
 
 An address that is not on the list does not answer: the connection times out, since the sidecar drops it without a reply.
-
-The host reads the lists when it starts. After you change one, restart the host service: the host starts a new sidecar with the new lists.
 
 ### How a service's connections reach the sidecar
 
@@ -1352,6 +1350,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `logs` | 2 | every service | its own container's output |
 | `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
+| `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
 call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is

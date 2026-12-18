@@ -123,7 +123,7 @@ public sealed record EgressAttachment(string Service, string Network, string Int
 /// service (re)starts, the host gives the sidecar its settings again, so the ports the service publishes reach its new address.
 /// Design: docs/host-service.md#the-gateway-network
 /// </summary>
-public sealed class EgressSidecar(HostSettings settings, IServiceContainers platform, ILogger? log = null)
+public sealed class EgressSidecar(HostSettings settings, IServiceContainers platform, EgressLists lists, ILogger? log = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly Dictionary<string, NetworkAddress> networks = new(StringComparer.Ordinal);
@@ -210,7 +210,7 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
                 text.Append("service ").Append(service.Name).Append(' ').Append(GatewayNetwork.InterfaceOf(service.Name)).Append(' ').Append(Address(service.Name).GatewayWithBits).Append('\n');
             foreach (var service in settings.Services)
             {
-                var items = service.Outbound.Items;
+                var items = lists.Of(service.Name).Items;
                 foreach (var entry in items)
                 {
                     var port = entry.Port.ToString(CultureInfo.InvariantCulture);

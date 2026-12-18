@@ -152,6 +152,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleTrustService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
         builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's part of the central configuration, kept up to date on the server, and what the server changed taken in
+        builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>()));   // each service's outbound list, given to the host's egress sidecar
         builder.Services.AddSingleton<ConsoleConfigDistributionService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleConfigDistributionService>());
         builder.Services.AddSingleton<ConsoleGroupKeys>();   // plan 28c E20d: the keys of the groups this console manages, handed to each instance it joins

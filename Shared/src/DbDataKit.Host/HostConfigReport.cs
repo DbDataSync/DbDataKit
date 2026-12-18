@@ -55,9 +55,20 @@ public static class HostConfigReport
             ["volume"] = ServiceHost.VolumeNameOf(settings, s),
             ["volume_mount"] = ServiceContainerSpec.VolumePath,
             ["publish"] = new JsonArray([.. s.Publish.Select(p => (JsonNode)p)]),
-            ["outbound"] = new JsonArray([.. s.Outbound.Entries.Select(e => (JsonNode)e)]),
+            ["outbound"] = Outbound(settings, s.Name),
         })]),
     };
+
+    // the list the console gave the host for the service: absent when it gave none, null when the service's own list allows every destination
+    private static JsonNode? Outbound(HostSettings settings, string service)
+    {
+        try
+        {
+            var (given, entries) = EgressLists.Load(settings.Folders).Given(service);
+            return !given ? new JsonArray() : entries is null ? JsonValue.Create("every destination (the sidecar forwards none)") : new JsonArray([.. entries.Select(e => (JsonNode)e)]);
+        }
+        catch (InvalidDataException e) { return JsonValue.Create(e.Message); }
+    }
 
     /// <summary>The report as text for a person: the machine, then each service of <paramref name="report"/>.</summary>
     public static string Text(JsonObject report)

@@ -1492,7 +1492,7 @@ Shared/src/DbDataKit.Serving.Semantic/SemanticModels.cs: 8
 Shared/src/DbDataKit.Serving.Semantic/SemanticRest.cs: 1
 Shared/src/DbDataKit.Serving.Semantic/SemanticServing.cs: 6
 Shared/src/DbDataKit.State.Api/DefinitionKindHook.cs: 1
-Shared/src/DbDataKit.State.Api/DefinitionSigning.cs: 2
+Shared/src/DbDataKit.State.Api/DefinitionSigning.cs: 1
 Shared/src/DbDataKit.State.Api/DefinitionsApi.cs: 6
 Shared/src/DbDataKit.State.Api/DefinitionsClient.cs: 1
 Shared/src/DbDataKit.State.Api/IInstanceDirectory.cs: 2
@@ -2369,7 +2369,6 @@ Shared/web/runner/src/pages/PostureCard.tsx: 2
 Shared/web/runner/src/pages/PromoteDialog.tsx: 1
 Shared/web/runner/src/pages/PruneDialog.tsx: 1
 Shared/web/runner/src/pages/PublishFromFiles.tsx: 1
-Shared/web/runner/src/pages/PublishingSettings.tsx: 1
 Shared/web/runner/src/pages/RunUnits.tsx: 1
 Shared/web/runner/src/pages/RunsPage.tsx: 1
 Shared/web/runner/src/pages/TaskPanel.tsx: 3

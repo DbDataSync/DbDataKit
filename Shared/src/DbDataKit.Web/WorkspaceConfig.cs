@@ -1,13 +1,13 @@
 using DbDataKit.Config.Git;
 using DbDataKit.Outbound;
-using DbDataKit.Web.Trust;
 
-namespace DbDataWorkspace.Server;
+namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// The Workspace server's part of the console's configuration: <c>workspace.yaml</c> (format <c>workspace/1</c>), the settings a person chooses for the
 /// server, kept in a local copy in its volume. The console's repository keeps the file in <c>servers/&lt;instance id&gt;/workspace.yaml</c> and sends it to
-/// the server, which reads it from its copy, so it applies the settings while the console is down. Today the file holds the server's outbound list.
+/// the server, which reads it from its copy, so it applies the settings while the console is down. Today the file holds the server's outbound list,
+/// which the console also gives the host's egress sidecar.
 /// <code>
 /// schema: workspace/1
 /// outbound:

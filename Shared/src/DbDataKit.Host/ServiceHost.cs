@@ -28,7 +28,10 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     private string? stateContainer;
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
-    private readonly EgressSidecar? egress = settings.Network == HostNetwork.Gateway ? new EgressSidecar(settings, platform, log) : null;
+    // each service's outbound list as the console last gave it, which the sidecar applies
+    private readonly (EgressLists Lists, EgressSidecar? Sidecar) egressParts = EgressPartsOf(settings, platform, log);
+    private EgressLists lists => egressParts.Lists;
+    private EgressSidecar? egress => egressParts.Sidecar;
     private string? egressContainer;
     private bool egressApplied;
     // the services whose login in the state container is not made yet, or whose password is not in their store; the watch tries again
@@ -38,6 +41,54 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
 
     /// <summary>The settings the host runs with.</summary>
     public HostSettings Settings => settings;
+
+    private static (EgressLists, EgressSidecar?) EgressPartsOf(HostSettings settings, IServiceContainers platform, ILogger? log)
+    {
+        var lists = EgressLists.Load(settings.Folders);
+        return (lists, settings.Network == HostNetwork.Gateway ? new EgressSidecar(settings, platform, lists, log) : null);
+    }
+
+    /// <summary>Each service's outbound list as the console last gave it.</summary>
+    public EgressLists Lists => lists;
+
+    /// <summary>
+    /// The host API's call <c>outbound</c>, which only the console's container makes: <c>{"service": "runner", "entries": [...]}</c> (<c>null</c>
+    /// entries: the service's own list allows every destination) keeps the list as the one the egress sidecar applies for the service and gives the
+    /// running sidecar its settings again at once. Answers <c>{"outbound": {"service", "changed", "applied", "note"}}</c>; an entry the sidecar cannot
+    /// apply is refused naming it.
+    /// Design: docs/host-service.md#what-each-service-may-reach
+    /// </summary>
+    public async Task<System.Text.Json.Nodes.JsonObject> OutboundAsync(System.Text.Json.Nodes.JsonObject request, CancellationToken cancel)
+    {
+        var name = request["service"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        if (name is null || HostedService.Find(name) is null)
+            return new System.Text.Json.Nodes.JsonObject { ["error"] = $"the call outbound names a service, one of {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}" };
+        IReadOnlyList<string>? entries = null;
+        if (request["entries"] is System.Text.Json.Nodes.JsonArray array)
+        {
+            if (array.Any(e => e is not System.Text.Json.Nodes.JsonValue ev || !ev.TryGetValue<string>(out _)))
+                return new System.Text.Json.Nodes.JsonObject { ["error"] = "the entries of the call outbound are text, such as https://api.example.com" };
+            entries = [.. array.Select(e => e!.GetValue<string>())];
+        }
+        else if (request["entries"] is not null)
+            return new System.Text.Json.Nodes.JsonObject { ["error"] = "the entries of the call outbound are a list, or null for a service whose own list allows every destination" };
+        bool changed;
+        try { changed = lists.Set(name, entries); }
+        catch (DbDataKit.Outbound.OutboundSettingsException e) { return new System.Text.Json.Nodes.JsonObject { ["error"] = e.Message }; }
+        if (changed) log.LogInformation("The console gave the {Service}'s outbound list: {Entries}.", name, entries is null ? "every destination" : entries.Count == 0 ? "nothing" : string.Join(", ", entries));
+        var applied = false;
+        if (changed && egress is not null && egressContainer is not null) applied = egressApplied = await egress.ApplyAsync(egressContainer, cancel);
+        string? note = egress is null
+            ? $"The host runs with `network: {HostNetworks.Relay}`: the {name} checks its own list, and no sidecar applies it."
+            : entries is null
+                ? $"The {name}'s own list allows every destination, and the egress sidecar forwards only what a list names: the {name} reaches nothing outside the machine's containers until its list names what it reaches."
+                : changed && !applied ? "The egress sidecar is not running yet; it applies the list when the host starts it." : null;
+        if (entries is null && egress is not null) log.LogWarning("{Note}", note);
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["outbound"] = new System.Text.Json.Nodes.JsonObject { ["service"] = name, ["changed"] = changed, ["applied"] = applied, ["note"] = note },
+        };
+    }
 
     /// <summary>
     /// The host API's endpoint in each container, or null for a host that serves none: each container then gets the host's relay folder and the

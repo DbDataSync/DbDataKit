@@ -21,6 +21,9 @@ public sealed record SuiteService(string Product, string Program, string Windows
     /// <summary>What a person calls the service in a sentence: <c>console</c>, <c>Gateway</c>, <c>Runner</c>, <c>Workspace</c>.</summary>
     public string Word => SuiteServices.WordOf(this);
 
+    /// <summary>The service's short name, its program without <c>dbdatakit-</c>: <c>runner</c>. The host service names its container, its host folder and its entry in <c>host.yaml</c> by it.</summary>
+    public string ShortName => Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? Program["dbdatakit-".Length..] : Program;
+
     /// <summary>The Windows account the service runs as: <c>NT SERVICE\DbDataGateway</c>.</summary>
     public string WindowsAccount => $@"NT SERVICE\{WindowsName}";
 

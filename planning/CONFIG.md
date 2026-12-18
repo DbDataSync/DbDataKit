@@ -73,12 +73,3 @@ a 10-minute grace when the home is unreachable. The one way back when nobody can
 console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. The first part is answered: the console signs people in through the identity home of the
 Gateway that joins it and keeps only break-glass administrators of its own, who sign in when the home cannot be reached
 (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"). To settle: how a renamed console keeps its passkeys.
-
-### How the host's egress sidecar receives each service's list
-
-The host's egress sidecar reads the `outbound:` list of each service from `host.yaml`, so a list changed in the console reaches the service but
-not the sidecar. The list a service checks is in its part of the central configuration (the Runner's `runner.yaml`). Two ways for the sidecar to
-get it: the console calls the host API (a call `outbound`, which only the console's container may make, as with `upgrade`) after each change of a
-service's list; or each service relays its own list to the host. The second lets a service widen its own egress, which the sidecar exists to stop,
-so the first is the one to build. Open: what a machine with no console container does (a host joined to a console on another machine reaches it
-through the console's API, not its own container).

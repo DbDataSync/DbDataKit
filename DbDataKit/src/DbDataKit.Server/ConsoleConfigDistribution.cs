@@ -376,9 +376,12 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
     private readonly ILogger<ConsoleConfigDistributionService> _log;
     private readonly SemaphoreSlim _wake = new(0);
 
-    public ConsoleConfigDistributionService(ConsoleConfigDistribution distribution, ConsoleConfigRepository config, ConsoleRelay relay, ILogger<ConsoleConfigDistributionService> log)
+    private readonly ConsoleHostEgress? _egress;
+
+    public ConsoleConfigDistributionService(ConsoleConfigDistribution distribution, ConsoleConfigRepository config, ConsoleRelay relay, ILogger<ConsoleConfigDistributionService> log, ConsoleHostEgress? egress = null)
     {
         _distribution = distribution;
+        _egress = egress;
         _log = log;
         config.Committed += Request;
         relay.Wrote += _ => Request();
@@ -399,6 +402,10 @@ public sealed class ConsoleConfigDistributionService : BackgroundService
             try { await _distribution.PassAsync(stoppingToken); }
             catch (OperationCanceledException) { return; }
             catch (Exception ex) { _log.LogWarning(ex, "A pass over the servers' configuration failed"); }
+            // the egress sidecar of the host this console runs under applies each service's list as the repository has it after the pass
+            try { if (_egress is not null) await _egress.GiveAsync(stoppingToken); }
+            catch (OperationCanceledException) { return; }
+            catch (Exception ex) { _log.LogWarning(ex, "The host could not be given the services' outbound lists"); }
             try { await _wake.WaitAsync(Interval, stoppingToken); }
             catch (OperationCanceledException) { return; }
         }
