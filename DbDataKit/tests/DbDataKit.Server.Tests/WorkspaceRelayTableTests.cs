@@ -19,6 +19,8 @@ public sealed class WorkspaceRelayTableTests : IAsyncLifetime
     private static readonly Dictionary<(string Method, string Route), string> NotRelayed = new()
     {
         [("GET", "/api/v1/info")] = "what the server is, read by the console when it pairs, not by a screen",
+        [("GET", "/api/v1/config/copy")] = "the console reads the Workspace's local copy of its configuration itself, as itself (ConsoleConfigDistribution)",
+        [("PUT", "/api/v1/config/copy")] = "the console puts its part of the configuration on the Workspace itself, as itself (ConsoleConfigDistribution); a person changes the file in the console's repository",
         [("GET", "/api/v1/projects/{project}")] = "one project's record; the screens read the list of projects",
         [("POST", "/api/v1/state/move")] = "moving the state database is done on the server's command line",
         [("GET", "/api/v1/recovery")] = "the console reads it itself, as the signed-in administrator, for the Restore page (ConsoleRecovery), not through the relay",
