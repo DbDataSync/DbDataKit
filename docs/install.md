@@ -85,8 +85,8 @@ the program of the same release writes the same store. Before `dbdatakit-full` i
 extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
 
 Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
-`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
-account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
+`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot write its configuration in a folder another
+account owns.
 
 On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
 
@@ -182,10 +182,6 @@ login ([host-service.md](host-service.md#the-state-database)). The secrets overv
 $ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
 ```
-
-Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
-deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
-be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
 
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
 next start, and the console, which never listed that certificate, can no longer call it: join the server again with a new command from the Add a server screen.
@@ -307,19 +303,6 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 console prints ([Pairing](#pairing)).
 
 The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
-
-## The Gateway's configuration repository
-
-The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository
-whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure file names the folder, its
-owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an administrator's command run
-before the service first started, or a folder copied from another machine.
-
-Example: `C:\ProgramData\DbDataKit\gateway\config` is owned by `CONTOSO\ada`. The start-failure file says: `The configuration repository
-'C:\ProgramData\DbDataKit\gateway\config' cannot be opened: 'C:\ProgramData\DbDataKit\gateway\config' is owned by CONTOSO\ada, and
-NT SERVICE\DbDataGateway, the account this runs as, does not own it, so git refuses the repository. As an administrator, make NT SERVICE\DbDataGateway
-the owner of the folder and what is in it (icacls "C:\ProgramData\DbDataKit\gateway\config" /setowner "NT SERVICE\DbDataGateway" /T /C), then start
-it again.`
 
 ## One startup sequence
 
@@ -532,8 +515,8 @@ its protocol is built. Its address is written like the others, such as `https://
   start with. `pgwire` is not in that list.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
-names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
-listener, so inside the container it takes 7820 and is not published.
+names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820` and
+`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The host service publishes both, so people reach the identity home on 7820.
 
 When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `flightsql.listen` and
 `management.listen`, as the first instance reported them when it joined. The new instance keeps an address of its own and takes the scheme and the port

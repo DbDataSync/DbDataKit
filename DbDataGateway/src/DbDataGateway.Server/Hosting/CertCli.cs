@@ -38,7 +38,7 @@ public static class CertCli
         if (tls.Mode == TlsMode.Store)
             return StoreMode(rest, tls, console, time);
 
-        var setup = GatewayTls.CreateSetup(tls, dataDirectory, serviceName, () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options, dataDirectory), time, log: console.Out.WriteLine);
+        var setup = GatewayTls.CreateSetup(tls, dataDirectory, serviceName, () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options, dataDirectory), time);
         var command = new CertCommand(setup.Options, setup.Secrets, setup.Provider, time);
 
         switch (verb)

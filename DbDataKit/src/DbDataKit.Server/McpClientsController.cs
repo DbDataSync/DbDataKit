@@ -1,6 +1,7 @@
 using DbDataKit.Agents;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Auth.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -29,7 +30,7 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
 
     private string PersonName => User.Identity?.Name ?? PersonId ?? "unknown";
 
-    private bool IsAdmin => User.IsInRole(nameof(UserRole.Admin));
+    private bool IsAdmin => RoleClaims.IsAdmin(User);
 
     private static readonly IActionResult NoPerson = new ObjectResult(new { error = "Sign in as a person to register an MCP client: its tokens sign in as you." }) { StatusCode = StatusCodes.Status403Forbidden };
 
@@ -43,7 +44,7 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
         {
             person = PersonId,
             personName = PersonName,
-            role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value,
+            role = AuthStatus.RoleOf(RoleClaims.Of(User)),
             connection = client is null ? "web" : "mcp-client",
             client,
             clientId = client is null ? null : User.FindFirst(AgentClientClaims.ClientId)?.Value,

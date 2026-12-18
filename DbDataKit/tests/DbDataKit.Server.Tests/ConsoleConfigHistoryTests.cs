@@ -38,10 +38,10 @@ public sealed class ConsoleConfigHistoryTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Id, string Session) SignIn(string name, UserRole role)
+    private (string Id, string Session) SignIn(string name, ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role);
-        return (user.Id, app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id);
+        var user = TestPeople.Create(app.Services, name, role);
+        return (user.Id, TestPeople.Session(app.Services, user));
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session = null, object? body = null, string? bearer = null)
@@ -60,8 +60,8 @@ public sealed class ConsoleConfigHistoryTests : IAsyncLifetime
     [Fact]
     public async Task A_connection_saved_on_the_screen_is_a_commit_in_the_persons_name_and_undoing_it_writes_the_file_back()
     {
-        var (anaId, ana) = SignIn("Ana", UserRole.Admin);
-        var (boId, bo) = SignIn("Bo", UserRole.Admin);
+        var (anaId, ana) = SignIn("Ana", ConsoleRole.Admin);
+        var (boId, bo) = SignIn("Bo", ConsoleRole.Admin);
 
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", ana, new YamlBody(Crm))).Status);
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", bo, new YamlBody(Crm.Replace("/v1", "/v2")))).Status);
@@ -83,7 +83,7 @@ public sealed class ConsoleConfigHistoryTests : IAsyncLifetime
     [Fact]
     public async Task The_consoles_removal_of_a_connection_deleted_by_hand_is_a_commit_in_the_consoles_name()
     {
-        var (_, tess) = SignIn("Tess", UserRole.Admin);
+        var (_, tess) = SignIn("Tess", ConsoleRole.Admin);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", tess, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
         var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", tess, new McpClientTokenBody())).Body!["token"]!;
 
@@ -101,8 +101,8 @@ public sealed class ConsoleConfigHistoryTests : IAsyncLifetime
     [Fact]
     public async Task A_hand_edit_is_uncommitted_until_an_administrator_commits_it_and_a_commit_cannot_be_undone_while_it_waits()
     {
-        var (_, ana) = SignIn("Ana", UserRole.Admin);
-        var (_, vic) = SignIn("Vic", UserRole.Viewer);
+        var (_, ana) = SignIn("Ana", ConsoleRole.Admin);
+        var (_, vic) = SignIn("Vic", ConsoleRole.Viewer);
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", ana, new YamlBody(Crm))).Status);
         var added = (string)(await History(ana))[0]!["sha"]!;
 
@@ -120,7 +120,7 @@ public sealed class ConsoleConfigHistoryTests : IAsyncLifetime
     [Fact]
     public async Task The_consoles_directory_keeps_only_its_configuration_in_git()
     {
-        var (_, ana) = SignIn("Ana", UserRole.Admin);
+        var (_, ana) = SignIn("Ana", ConsoleRole.Admin);
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", ana, new YamlBody(Crm))).Status);
 
         // the state database, the certificate and the secrets are in the directory and never listed as changes

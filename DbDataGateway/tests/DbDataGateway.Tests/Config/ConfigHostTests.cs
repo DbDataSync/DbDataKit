@@ -113,6 +113,21 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
+    public void A_configuration_folder_an_earlier_release_made_a_git_repository_is_refused_naming_its_git_folder_and_what_to_do()
+    {
+        string dir = NewDataDirectory(FileSettings);
+        string git = Path.Combine(GatewayConfigFile.DirectoryIn(dir), ".git");
+        Directory.CreateDirectory(git);
+
+        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
+        Assert.Contains(git, ex.Message);
+        Assert.Contains("Delete that .git folder", ex.Message);
+
+        Directory.Delete(git);
+        Assert.Null(GatewayConfigFile.EarlierRepositoryMessage(dir));
+    }
+
+    [Fact]
     public async Task The_settings_come_from_the_config_folder_the_variables_and_the_command_line_and_no_json_file_of_the_framework()
     {
         string dir = NewDataDirectory(FileSettings);
@@ -128,13 +143,14 @@ public sealed class ConfigStartupTests
         Directory.CreateDirectory(Path.Combine(dir, "semantic-models", "sales"));
         File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{ \"Gateway\": { \"Tls\": { \"Mode\": \"Auto\" } } }");
         File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), "{}");
+        File.WriteAllText(Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd"), "a password");
         var logs = new CaptureLoggerProvider();
 
         await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"], b => b.Logging.AddProvider(logs));
 
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);   // the JSON file changed nothing
         var ignored = logs.Lines.Where(l => l.Level == LogLevel.Warning && l.Text.Contains("is ignored", StringComparison.Ordinal)).Select(l => l.Text).ToList();
-        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json") })
+        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd") })
             Assert.Single(ignored, l => l.StartsWith(Path.GetFullPath(path) + " is left from an earlier release", StringComparison.Ordinal));
     }
 
@@ -349,6 +365,27 @@ public sealed class ConfigStartupTests
         var error = new StringWriter();
         Assert.Equal(DbDataKit.Cli.CliExit.Usage, await Cli.RunAsync(["server", "run", "--repo"], new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
         Assert.Contains("--repo needs the data folder", error.ToString());
+    }
+
+    [Theory]
+    [InlineData("--bogus")]
+    [InlineData("--Gateway")]
+    [InlineData("stray")]
+    [InlineData("--json")]
+    public async Task Server_run_refuses_a_flag_it_does_not_take_as_a_usage_error_naming_it(string argument)
+    {
+        var error = new StringWriter();
+        Assert.Equal(DbDataKit.Cli.CliExit.Usage, await Cli.RunAsync(["server", "run", "--repo", Path.GetTempPath(), argument], new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
+        Assert.Contains($"Unexpected: {argument}.", error.ToString());
+        Assert.Contains("Usage: server run", error.ToString());
+    }
+
+    [Fact]
+    public void Server_run_takes_its_flags_and_settings_in_either_form()
+    {
+        Assert.Empty(DbDataGateway.Server.Hosting.Cli.UnexpectedServerRunArguments(
+            ["--repo", "/data", "--skip-folder-permissions-check", "--development", "--Gateway:Tls:Mode=SelfSigned", "--Gateway:FlightSql:Listen", "http://127.0.0.1:0", "--Proxy:Listen:Port=9000"]));
+        Assert.Equal(["x", "--x=a:b"], DbDataGateway.Server.Hosting.Cli.UnexpectedServerRunArguments(["--Gateway:Tls:Mode=SelfSigned", "--repo=/data", "--development", "x", "--x=a:b"]));
     }
 
     [Fact]

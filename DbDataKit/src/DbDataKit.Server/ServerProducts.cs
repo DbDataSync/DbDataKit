@@ -206,9 +206,16 @@ public static class ServerProducts
     /// <see cref="OdbcProxyRoutes"/>), each row with the role the signed-in person must hold (the relay checks it and the server checks it again).
     /// </summary>
     public static bool Relayable(string? product, string method, string path) =>
-        product == Workspace ? RoleNeeded(product, method, path) is not null
-        : IsOdbcProxy(product) ? Match(OdbcProxyRoutes, method, path) is not null
-        : product != Runner || RunnerRouteOf(method, path) is not null;
+        !(string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) && path.TrimStart('/').TrimEnd('/') == GroupKeySendRoute)
+        && (product == Workspace ? RoleNeeded(product, method, path) is not null
+            : IsOdbcProxy(product) ? Match(OdbcProxyRoutes, method, path) is not null
+            : product != Runner || RunnerRouteOf(method, path) is not null);
+
+    /// <summary>
+    /// The call that sends a group's key (a Runner's or a Gateway's), never relayed for any product: the console makes it itself (<c>group-key take</c>), and the key goes to the console's store,
+    /// never to a person's browser.
+    /// </summary>
+    public const string GroupKeySendRoute = "api/v1/group/key/send";
 
     /// <summary>
     /// The relay's table for a Workspace server, route by route: what a screen calls, and the role the call needs. Only these pass: a call this table does not name is refused whoever signed in. <c>{p}</c> is a project, <c>{id}</c> a workspace and

@@ -43,10 +43,10 @@ public sealed class McpClientsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Id, string Session) SignIn(string name, UserRole role)
+    private (string Id, string Session) SignIn(string name, ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role);
-        return (user.Id, app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id);
+        var user = TestPeople.Create(app.Services, name, role);
+        return (user.Id, TestPeople.Session(app.Services, user));
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session = null, object? body = null, string? bearer = null)
@@ -63,7 +63,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task A_registered_client_signs_in_with_its_token_as_its_person_and_revoking_it_ends_its_calls()
     {
-        var (tess, session) = SignIn("Tess", UserRole.Viewer);
+        var (tess, session) = SignIn("Tess", ConsoleRole.Viewer);
 
         var (status, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", "Claude Desktop on my laptop", "outside-agents"));
         Assert.Equal(HttpStatusCode.OK, status);
@@ -109,9 +109,9 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task Removing_a_client_ends_the_calls_of_every_token_and_only_its_owner_or_an_administrator_removes_it()
     {
-        var (_, owner) = SignIn("Uma", UserRole.Viewer);
-        var (_, stranger) = SignIn("Sam", UserRole.Viewer);
-        var (_, administrator) = SignIn("Ada", UserRole.Admin);
+        var (_, owner) = SignIn("Uma", ConsoleRole.Viewer);
+        var (_, stranger) = SignIn("Sam", ConsoleRole.Viewer);
+        var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", owner, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
         var first = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", owner, new McpClientTokenBody())).Body!["token"]!;
         var second = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", owner, new McpClientTokenBody())).Body!["token"]!;
@@ -140,7 +140,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task A_token_is_made_only_for_a_registered_client_and_the_old_token_routes_are_gone()
     {
-        var (_, session) = SignIn("Vic", UserRole.Viewer);
+        var (_, session) = SignIn("Vic", ConsoleRole.Viewer);
 
         Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, "/api/agents/clients/nosuch/tokens", session, new McpClientTokenBody())).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, "/api/agents/tokens", session, new { name = "ui mcp", connection = "outside-agents" })).Status);
@@ -152,7 +152,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     public async Task With_no_external_model_connection_a_client_cannot_be_registered_and_the_reason_is_named()
     {
         File.Delete(ConnectionFile("outside-agents"));
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
 
         var (status, body) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
         Assert.Equal(HttpStatusCode.BadRequest, status);
@@ -164,7 +164,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task With_one_external_connection_a_registration_that_names_none_is_still_refused_naming_the_field()
     {
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
 
         var (status, why) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
         Assert.Equal(HttpStatusCode.BadRequest, status);
@@ -176,7 +176,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     public async Task A_person_picks_one_of_the_external_connections_and_one_that_is_not_there_is_refused_naming_the_choices()
     {
         File.WriteAllText(ConnectionFile("outside-agents-no-data"), OutsideAgents.Replace("name: outside-agents", "name: outside-agents-no-data"));
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
 
         Assert.Equal(["outside-agents", "outside-agents-no-data"], (await Call(HttpMethod.Get, "/api/agents/clients/connections", session)).Body!.AsArray().Select(c => (string)c!["name"]!));
         var (unnamed, why) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
@@ -194,8 +194,8 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task Removing_the_external_connection_removes_its_clients_and_ends_their_tokens()
     {
-        var (_, administrator) = SignIn("Ada", UserRole.Admin);
-        var (tess, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
+        var (tess, session) = SignIn("Tess", ConsoleRole.Viewer);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
         var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
         var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
@@ -221,7 +221,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task A_connection_file_deleted_by_hand_removes_its_clients_at_their_next_call()
     {
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
         var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
 
@@ -236,7 +236,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     [Fact]
     public async Task A_client_registered_before_clients_had_a_connection_is_refused_as_an_unknown_token_and_kept()
     {
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
         var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
 

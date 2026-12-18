@@ -6,10 +6,10 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 1. A Gateway with the module on
 
-1. In the Gateway's `server.yaml` list the module (the identity home too, if this Gateway is the home):
+1. In the Gateway's `server.yaml` list the module:
 
    ```yaml
-   modules: [flightsql, identity, views]
+   modules: [flightsql, views]
    views: { listen: https://0.0.0.0:8820 }
    ```
 

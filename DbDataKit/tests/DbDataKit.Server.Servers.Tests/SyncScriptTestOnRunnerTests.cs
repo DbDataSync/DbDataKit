@@ -51,7 +51,7 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
-        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
+        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
 
         // the runner, paired with the console, which the runner trusts to sign what it deploys

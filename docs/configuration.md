@@ -22,8 +22,10 @@ Three things back up parts of this, and nothing else does:
 - `dbdatakit key export <file>` writes the host's master key under a passphrase, when an administrator runs it.
 - `secret key-backup <file>` writes a service's key ring under a passphrase, when an administrator runs it on a service installed without the host.
 
-The console's and the Gateway's configuration repositories are git repositories on the machine. Each change is a commit, so the history is there,
-but no product pushes them to a remote: copy the volume, or push the repository yourself.
+The console's configuration repository is a git repository on the console's machine. Each change is a commit, so the history is there, but the
+console does not push it to a remote: copy the volume, or push the repository yourself. The repository also holds each Gateway's and Runner's
+configuration under `servers/<instance id>/`, so a backup of the console's volume holds theirs. Each of those servers keeps a local copy of its part
+and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)).
 
 ## What each part keeps
 
@@ -32,19 +34,19 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
-| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
+| The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
-| The state database: users, passkeys, sessions, invitations, join tokens, each group's first instance, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
+| The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
 
 ### The Gateway
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads | data folder, a git repository | an administrator, the console through the management API, `state init` | git history on the machine, no remote |
+| `config/`: `server.yaml` (listeners, modules, authentication, the `state:` section) and the data sources and other files the Gateway reads; `.config-copy.json`, the console's commit the files are | data folder, a local copy of `servers/<instance id>/` of the console's repository | the console, which sends the part after each change; an administrator through the management API or by hand, and `state init`, each change recorded for the console to take | the console's repository |
 | `group/connections/`: the data sources the group publishes, written from the state by each instance | data folder | each instance | made again from the state |
 | The secret store (`secrets/`): the group's key, the password of its certificates, the secrets the console or a publishing client stored | volume | the Gateway; `PUT /api/v1/secrets/<name>` through the console; `secret set` on the machine | nothing |
 | `dbdatagateway-selfsigned.pfx`, `.cer`, and `dbdatagateway-public-selfsigned.pfx` for the names of its host-name list | volume | the Gateway | nothing |
@@ -55,7 +57,7 @@ but no product pushes them to a remote: copy the volume, or push the repository 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
-| `connections/`: connection files of the Runner's own, which win over a copy the console sent | volume | an administrator | nothing |
+| `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
 | `DBDATAKIT_RUNNER_GROUP`, `DBDATAKIT_RUNNER_CHANNELS` and the Runner's other variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
@@ -195,7 +197,10 @@ Serving on https://127.0.0.1:7840 ...
 - **Kept:** a file only root can read in `/etc/dbdatakit/host-keys/` (mode 0700). With `master_key: tpm` the file is sealed to the machine's TPM by
   `systemd-creds`, so a copy of the disk does not open it elsewhere.
 - **Made:** by the host at its first start.
-- **Expires:** never. It is not rotated.
+- **Rotates:** `sudo dbdatakit key rotate` makes a new master key and writes every service's key ring again under the keys derived from it
+  ([host-service.md](host-service.md#rotating-the-master-key)). The old key is deleted when every service is done. A rotation that stops halfway
+  leaves every ring readable, and running the command again finishes it. `dbdatakit status` shows the date of the last
+  rotation. Export the key again after a rotation: an export made before it holds the old key.
 - **Lost:** no service's key ring opens, so every secret in every volume of the machine is lost with it: the state passwords, the certificates'
   passwords, the copies of the group keys and every secret stored on the service. The way back is `dbdatakit key import <file>` from an export.
   Without an export, each service's secrets are made or set again: `dbdatakit state reset <service>` for the state password, a new certificate and a
@@ -240,6 +245,13 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Expires:** never. An administrator revokes it on a group's Publishers page.
 - **Lost:** the console makes a new key and adds it to each group at its next start. Versions signed with the old key still verify.
 
+### The console's client secret at the identity home
+
+- **Protects:** the console's sign-in through the identity home. The console sends it to the home when it trades a person's sign-in or refresh token.
+- **Kept:** in the console's secret store, `dbdatakit:server:identity-home:client-secret`. It is never in an environment variable or a settings file.
+- **Made:** by the console, when it registers itself at the home of the first Gateway that joins it ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
+- **Lost:** at its next start the console registers itself at the same home again, as a new client with a new secret. Until then nobody signs in through the home, and the sessions through the old client end. The break-glass administrators sign in as before.
+
 ### The group keys
 
 - **Protects:** what a group keeps encrypted in its shared state.
@@ -248,15 +260,46 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 - **Kept:** a copy in each instance's secret store, and a copy in the console's store under `dbdatakit:server:group-key:<instance id>`. The state
   holds a check value, so an instance given another key is refused at its start, naming the secret.
 - **Made:** by the console at the first join of an instance of the group, and handed to each instance in the join's answer. A Gateway that ran
-  alone first made its own key and sends it with its join; the console keeps that one.
+  alone first made its own key and sends it with its join; the console keeps that one when it holds no copy for the group.
+- **Checked at every join:** a joining instance sends the key it holds, if any, and the group's check value from its state. The console refuses
+  the join before the join token is spent, keeps nothing and leaves its copy as it is, when:
+  - its copy does not open the group's check value. The refusal names the group and says the console's copy does not open the group's state;
+  - the instance holds another key than the console's copy. The refusal names the group and the instance;
+  - the group has a key that neither the console nor the instance holds.
+
+  The instance checks the key it is handed against the check value too, and keeps nothing and refuses the join on a mismatch. A join from the
+  Servers page to an instance that is already joined (the Join button) is refused the same way. A join never replaces the console's copy.
+- **Taken from an instance:** the one way to replace the console's copy is `dbdatakit-console group-key take <server> [--from <instance address>
+  --code <code>]` on the console's machine, the Take the group's key button on the Servers page, or the agent tool `group_key_take`. The instance
+  at the server's registered address, or the one at `--from` paired first with a pairing code made on it, sends the key it holds, but only when
+  the key opens the group's state; the console keeps it in place of its copy. Each take is written to the console's audit as
+  `server.group.key.take`, with the group, the instance and whether the copy changed, never the key. The instance's call that sends the key
+  (`POST /api/v1/group/key/send`, administrator) is made by the console itself and never relayed, so the key never reaches a browser.
+
+  Example: Ana restores an older console volume, and its copy of the key of the Runner group `night` is wrong. She runs the join command of a new
+  Runner instance, and its start fails: "The console's copy of group night's key does not open the group's state ... Nothing was changed." On the
+  console's machine she runs `dbdatakit-console group-key take night`; the registered instance sends its key, and the console keeps it. She makes
+  a new join command and runs it, and the new instance joins with the group's key.
 - **Expires:** never. It is not rotated.
 - **Lost:**
   - On one instance: the instance joins again, and the console hands it the key.
-  - In the console only: the instances keep working. A Gateway instance that joins again sends its key, and the console keeps it. For a Runner group
-    the console has no way to get it back, and a new instance's join is refused because the console makes a key that is not the group's.
-  - Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets and its identity home's signing
-    keys, and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. The suite has no command that sets a new key
-    over a group whose state holds a check value.
+  - In the console only: the instances keep working. Take the key from an instance that holds it (`group-key take`, above). A join is refused
+    until then, and no new key is made.
+  - Everywhere: what the group encrypted cannot be read. A Gateway group loses its sessions, its clients' secrets, its identity home's signing
+    keys and the mask key, so every hashed mask changes. A Runner group loses the logins sent to it. `group-key reset --yes`, run on a machine
+    of the group, removes those values and the group's check value; the next join gives the group a new key, and the logins and secrets are sent
+    again. The reset is refused on an instance that holds the key, and each reset is written to the group's audit as `group.key.reset`.
+
+`group-key show` says whether this instance holds the key and whether the group has one:
+
+```
+$ dbdatakit-runner group-key show
+The group has a key, and this instance does not hold it (dbdatakit:runner:state:group-key): join it from the console, which hands the key over.
+$ dbdatakit-runner group-key reset --yes
+Removed 3 values the group kept under its lost key, and the group's check value. Join an instance from the console now: ...
+```
+
+The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdatakit-gateway group-key reset --yes`.
 
 ### The Gateway's mask key
 
@@ -334,3 +377,47 @@ state.
 A server can still be paired the older way, with a code made on the server (`<program> server pair`) and given to the console (`dbdatakit-console
 instance add --code`, or the pairing form of the Servers page). A server started with `DBDATAKIT_ANNOUNCE_URL` announces itself to a console that
 listens with `--announce-listen`, and waits for a person to confirm it on the Servers page.
+
+## The console's restore screens
+
+The console's **Restore** page, under Servers, shows an administrator what restoring each server depends on. It lists the console itself, every
+server it manages, and on a machine the host service runs, the machine. Each server reports its own part through `GET /api/v1/recovery`, which
+the console reads through the relay as the signed-in administrator. A service under the host adds the host's report of the machine, which it asks
+for with the host API's call `config` ([host-service.md](host-service.md#the-host-api)). The page reads; it changes nothing.
+
+The page has one tab per area:
+
+- **Overview**: each server with its product, its version, when it last reported and what needs a look first. A key ring that no backup covers, a
+  certificate within 30 days of its end, a state backup that is missing, failed or more than twice its interval old, a host that did not answer,
+  and a copy of the central configuration that is behind or held back are each named there.
+- **Bootstrap**: what each server reads before it reaches its state. It shows the data folder, the volume, the settings file, the listen addresses,
+  the state section with its password masked and whether the host started it. Under the host it also shows the host's report: the machine's
+  settings file, folders, master key, network and state database, and the service's image, host folder, volume and ports.
+- **Configuration**: one line per kind of configuration, with the servers that keep it. A kind marked **central** is kept in the console's
+  configuration repository, and each server holds a copy. Open a kind to see the files on each server, each named where it is on the machine
+  (`/etc/dbdatakit/runner/runner.yaml`, `volume dbdatakit-runner: gateways.json`) and, for a central kind, the commit the server's copy holds.
+  A copy that is behind is marked with the newest commit of the server's part, and a copy the console holds back names why, as the History
+  page's Servers card does ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)). The console's own repository shows its
+  newest commit. Click a server's name for all of its own configuration on one page.
+- **Keys and certificates**: each kind of key with what it protects, what is lost with it, how it rotates, when it expires and where it is kept.
+  These are the texts of the sections above, word for word. Under each kind, every server that holds one, with how it is protected, when it was
+  last rotated and when it expires. The host's master key is listed once for each machine.
+- **State**: each server's state engine, its connection with the password masked, where the setting came from, the backup folder, the interval and
+  how many backups are kept, and the last backup with its outcome. **Open** goes to the server's STATE panel.
+
+A server that does not answer is shown with the last report it gave and the day of that report, marked **last report**. The console keeps each
+server's last report in `recovery/<instance id>.json` of its volume, so it shows them after a restart too. A server of an older release, and the
+ODBC proxy, answer that they do not report; the page names them so.
+
+What each server reports:
+
+- **The console**: its signing key, its publisher key, its copy of each group's key, the framework's key ring in `dataprotection/`, its configuration
+  repository and `instances.yaml`.
+- **The Gateway**: its certificates, the group's key, the mask key, the identity home's signing keys, its `config/` folder (its copy of its part of
+  the central configuration, with the commit it holds) and the settings kept in its state.
+- **The Runner**: its certificate, the group's key, its `connections/` folder (its copy of its part of the central configuration, with the commit it
+  holds), `gateways.json` and the settings kept in its state.
+- **The Workspace**: its certificate, its projects and workspaces as git repositories, and the settings kept in its state.
+
+Every service also reports its key ring, its state login's password by reference, its settings file and, when the state is named by variables,
+`DBDATAKIT_STATE_<SERVICE>_*`. The report names files, folders, secrets and dates. It never holds a key, a password or a secret's value.

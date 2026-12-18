@@ -36,6 +36,13 @@ public sealed record ServerJoinInput(
 
 public sealed record ServerJoined(string Server, string? Instance, bool Already);
 
+public sealed record GroupKeyTakeInput(
+    [property: Description("The server whose group's key the console takes (a Runner or a Gateway): its id or name.")] string Id,
+    [property: Description("The address of the instance of the group that sends its key; the registered instance when left out.")] string? Url = null,
+    [property: Description("A pairing code made on that instance, when an address is given.")] string? Code = null);
+
+public sealed record GroupKeyTaken(string Server, string Instance, bool Changed);
+
 /// <summary>What an operation removed, by its id.</summary>
 public sealed record ServerDone(string Id);
 
@@ -100,8 +107,17 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
 
     public Operation<ServerIdInput, ServerDone> Forget => new("server", "forget", "Forgets a server this console manages: its screens and its calls through the console end", EffectClass.RepoFilesOnly,
-        (_, input, _) => instances.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is registered."))
+        async (_, input, ct) => await ForgetAsync(input.Id, ct))
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
+
+    /// <summary>Forgets a server, and the identity home with it when the server is the Gateway that serves the console's home.</summary>
+    private async Task<ServerDone> ForgetAsync(string id, CancellationToken ct)
+    {
+        var found = instances.Registry.Find(id) ?? throw NotFound("No such server is registered.");
+        if (!instances.Remove(found.InstanceId)) throw NotFound("No such server is registered.");
+        if (services.GetService(typeof(ConsoleHome)) is ConsoleHome home) await home.ForgetAsync(found.InstanceId, ct);
+        return new ServerDone(id);
+    }
 
     public Operation<ServerListInput, JoinTokenList> TokenList => new("join-token", "list", "Lists the join tokens still waiting to be used, never their values", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries))])))
@@ -115,8 +131,13 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         (_, input, _) => Task.FromResult(CancelToken(input.Id)))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
 
+    public Operation<GroupKeyTakeInput, GroupKeyTaken> GroupKeyTake => new("group-key", "take",
+        "Replaces the console's copy of a group's key with the key an instance of the group holds, which opens the group's state; the repair of a copy that is lost or wrong", EffectClass.RepoFilesOnly,
+        async (_, input, ct) => await TakeAsync(input, ct))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
+
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, Forget, TokenList, TokenCreate, TokenCancel];
+    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
 
     private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
 
@@ -161,6 +182,16 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
             throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
         var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinAsync(group, url, input.Code, ct);
         return join.Ok ? new ServerJoined(group.Name, join.Instance, join.Already) : throw new OperationFailedException(join.Error ?? "The instance could not join the group.");
+    }
+
+    private async Task<GroupKeyTaken> TakeAsync(GroupKeyTakeInput input, CancellationToken ct)
+    {
+        if (instances.Registry.Find(input.Id) is not { } group) throw NotFound("No such server is registered.");
+        Uri? url = null;
+        if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
+            throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
+        var take = await services.GetRequiredService<ConsoleGroupKeys>().TakeAsync(group, url, input.Code, ct);
+        return take.Ok ? new GroupKeyTaken(group.Name, take.Instance, take.Changed) : throw new OperationFailedException(take.Error ?? "The group's key could not be taken.");
     }
 
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)

@@ -274,7 +274,7 @@ public sealed class HomeIdentityTests : IDisposable
     public async Task An_address_nobody_verified_finds_nobody_for_windows()
     {
         // an address typed in without verification (an invitation not yet redeemed, say) is no key to an account
-        new IdentityUserStore(_state).CreateUser("Ada Lovelace", "ada@corp.example", UserRole.Viewer, emailVerified: false);
+        new IdentityUserStore(_state).CreateUser("Ada Lovelace", "ada@corp.example", emailVerified: false);
         var logon = new FakeLogon("ada@corp.example", "pw");
 
         Assert.Equal(CredentialResult.NotMine, await Windows(logon).ValidateAsync("ada@corp.example", "pw", default));

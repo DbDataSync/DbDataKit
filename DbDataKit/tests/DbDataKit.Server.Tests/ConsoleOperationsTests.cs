@@ -78,8 +78,8 @@ public sealed class ConsoleOperationsTests
         await using var host = new ConsoleOperationsHost();
         var services = host.App.Services;
         var users = services.GetRequiredService<IUserAccounts>();
-        var admin = users.CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
-        var bo = users.CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+        var admin = users.CreateUser("Ana", "ana@example.com", emailVerified: true);
+        var bo = users.CreateUser("Bo", "bo@example.com", emailVerified: true);
         var update = host.Operations.Single(o => o.Name == "user update");
         var agent = OperationCaller.Of(admin.Id, ["admin", "approver", "author", "operator", "viewer"], OperationConnection.McpClient, "claude-desktop");
         var approver = new YesApprover();
@@ -100,7 +100,7 @@ public sealed class ConsoleOperationsTests
         await using var host = new ConsoleOperationsHost();
         var services = host.App.Services;
         var users = services.GetRequiredService<IUserAccounts>();
-        var admin = users.CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var admin = users.CreateUser("Ana", "ana@example.com", emailVerified: true);
         var list = host.Operations.Single(o => o.Name == "user list");
         var pipeline = services.GetRequiredService<OperationPipeline>();
 
@@ -120,8 +120,8 @@ public sealed class ConsoleOperationsTests
         // an invitation link names the server's address, which a call over the web carries
         services.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { Request = { Scheme = "https", Host = new HostString("console.example") } };
         var users = services.GetRequiredService<IUserAccounts>();
-        var admin = users.CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
-        var bo = users.CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+        var admin = users.CreateUser("Ana", "ana@example.com", emailVerified: true);
+        var bo = users.CreateUser("Bo", "bo@example.com", emailVerified: true);
         var pipeline = services.GetRequiredService<OperationPipeline>();
         var agent = OperationCaller.Of(admin.Id, ["admin", "approver", "author", "operator", "viewer"], OperationConnection.McpClient, "claude-desktop");
         var session = new OperationSession();
@@ -134,8 +134,8 @@ public sealed class ConsoleOperationsTests
         Assert.Equal(2, updates.Asked.Count);
 
         var invites = new YesApprover();
-        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "cy@example.com" }, invites, session)).Ok);
-        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "di@example.com" }, invites, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["email"] = "cy@example.com" }, invites, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["email"] = "di@example.com" }, invites, session)).Ok);
         Assert.Equal(2, invites.Asked.Count);
         Assert.Contains(Traits.Outward, invites.Asked.Select(p => p.Traits & Traits.Outward));
     }

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace DbDataGateway.Tests.Flight;
 
-/// <summary>The generated PFX is protected with a password in the secret store, restricted, moved from an earlier version's password file and rotated.</summary>
+/// <summary>The generated PFX is protected with a password in the secret store, restricted and rotated.</summary>
 public sealed class TlsKeyProtectionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dbgateway-tlskey-" + Guid.NewGuid().ToString("N"));
@@ -23,7 +23,6 @@ public sealed class TlsKeyProtectionTests : IDisposable
 
     private string Pfx => Path.Combine(_root, GatewayTls.SelfSignedFileName);
 
-    private string PasswordFile => Pfx + GatewayTls.PasswordFileSuffix;
 
     private GatewayOptions Options(string? password = null) => new()
     {
@@ -50,23 +49,9 @@ public sealed class TlsKeyProtectionTests : IDisposable
         Assert.True(password.Length >= 40, "the password is random and long");
         using var reopened = X509CertificateLoader.LoadPkcs12FromFile(Pfx, password);
         Assert.Equal(cert.Thumbprint, reopened.Thumbprint);
-        Assert.False(File.Exists(PasswordFile), "no password sits in a file of its own");
-    }
-
-    [Fact]
-    public async Task A_password_file_of_an_earlier_version_is_moved_into_the_secret_store_and_deleted()
-    {
-        Directory.CreateDirectory(_root);
-        using var existing = DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Create(
-            DbDataKit.Hosting.Certificates.SelfSignedCertificateGenerator.Discover([], TimeProvider.System, 825));
-        File.WriteAllBytes(Pfx, existing.Export(X509ContentType.Pfx, "earlier-password"));
-        new ProtectedPasswordFile(PasswordFile, GatewayAcl.KeyFileIdentities(GatewayHost.ServiceName)).Write("earlier-password");
-
-        using var loaded = GatewayTls.Load(Options(), _root, NullLogger.Instance)!;
-
-        Assert.Equal(existing.Thumbprint, loaded.Thumbprint); // the console's pin still matches
-        Assert.False(File.Exists(PasswordFile));
-        Assert.Equal("earlier-password", await StoredPasswordAsync());
+        // no file beside the PFX holds the password
+        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Where(f => f != Pfx))
+            Assert.DoesNotContain(password, File.ReadAllText(file));
     }
 
     [Fact]
@@ -114,7 +99,6 @@ public sealed class TlsKeyProtectionTests : IDisposable
         using var loaded = GatewayTls.Load(Options("old-config-password"), _root, NullLogger.Instance)!;
 
         Assert.Equal(existing.Thumbprint, loaded.Thumbprint);
-        Assert.False(File.Exists(PasswordFile));
         Assert.Null(await StoredPasswordAsync());
     }
 

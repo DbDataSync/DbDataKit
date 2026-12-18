@@ -3,25 +3,29 @@ using System.Data.Common;
 namespace DbDataKit.State;
 
 /// <summary>
-/// Accounts and their credentials on the <c>identity</c> module (plan 29a Q09): the same behaviour and the same public methods as <see cref="UserStore"/>, which it replaces when each
-/// product moves (the console in Q15, the serving layer in Q16). One account, any number of credentials; an address is one account, and only an address a source vouches for is ever
-/// matched on. Times come from the database's clock, ids are UUID v7 as 32 hex digits.
+/// Accounts and their credentials on the <c>identity</c> module. One account, any number of credentials; an address is one account, and only an address a source vouches for is ever
+/// matched on. An account holds no role: what a person may do is the identity home's role assignments and group mappings (a console's own accounts are its break-glass administrators).
+/// Times come from the database's clock, ids are UUID v7 as 32 hex digits.
 /// </summary>
 public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
 {
     private const string Module = IdentityModule.Name;
-    private const string Columns = "id, display_name, email, role, enabled, created_at, email_key";
+    private const string Columns = "id, display_name, email, enabled, created_at, email_key";
 
     private string NewId() => database.NewId().ToString("N");
 
-    /// <inheritdoc cref="UserStore.CreateUser"/>
-    public UserRecord CreateUser(string displayName, string? email, UserRole role, bool emailVerified = false) =>
+    /// <summary>
+    /// A new account. <paramref name="emailVerified"/> says whether the address is one its source vouches for (an administrator typed it, the domain gave it): only then it becomes the account's key
+    /// and two sign-in methods can meet on it. An address nobody checked is stored for display and git attribution and is never matched on. A verified address another account already holds is
+    /// refused (<see cref="AccountConflictException"/>).
+    /// </summary>
+    public UserRecord CreateUser(string displayName, string? email, bool emailVerified = false) =>
         database.Retry(() =>
         {
             var key = emailVerified ? RequireKey(email) : null;
             if (key is not null && FindByEmail(key) is { } holder)
                 throw InUse(email!, holder);
-            var user = new UserRecord(NewId(), displayName, email?.Trim(), role, Enabled: true, database.Time.GetUtcNow(), key);
+            var user = new UserRecord(NewId(), displayName, email?.Trim(), Enabled: true, database.Time.GetUtcNow(), key);
             Insert(user, email);
             return user;
         });
@@ -30,9 +34,9 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
     {
         using var connection = database.OpenConnection();
         using var cmd = database.Command(Module, connection,
-            "INSERT INTO {table:account} (id, display_name, email, email_key, role, enabled, created_at) VALUES ($id, $name, $email, $key, $role, $enabled, $created);");
+            "INSERT INTO {table:account} (id, display_name, email, email_key, enabled, created_at) VALUES ($id, $name, $email, $key, $enabled, $created);");
         cmd.Bind(database, "id", user.Id).Bind(database, "name", user.DisplayName).Bind(database, "email", user.Email, System.Data.DbType.String)
-            .Bind(database, "key", user.EmailKey, System.Data.DbType.String).Bind(database, "role", user.Role.ToString()).Bind(database, "enabled", user.Enabled)
+            .Bind(database, "key", user.EmailKey, System.Data.DbType.String).Bind(database, "enabled", user.Enabled)
             .Bind(database, "created", user.CreatedAtUtc);
         try { cmd.ExecuteNonQuery(); }
         catch (Exception ex) when (user.EmailKey is not null && IsDuplicate(ex))
@@ -80,45 +84,6 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
         return Get(userId) ?? throw new InvalidOperationException($"No user '{userId}'.");
     }
 
-    /// <inheritdoc cref="UserStore.Rekey"/>
-    public UserRecord Rekey(string oldId, string newId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newId);
-        if (oldId == newId) return Get(oldId)!;
-        if (Get(newId) is not null) throw new AccountConflictException("Two accounts already exist for this person; an administrator has to remove one.");
-        var old = Get(oldId) ?? throw new InvalidOperationException($"No user '{oldId}'.");
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            void Run(string sql, params (string, object?)[] values)
-            {
-                using var cmd = database.Command(Module, connection, transaction, sql);
-                foreach (var (name, value) in values) cmd.Bind(database, name, value, value is null ? System.Data.DbType.String : null);
-                cmd.ExecuteNonQuery();
-            }
-
-            Run("UPDATE {table:account} SET email_key = NULL WHERE id = $old;", ("old", oldId));
-            Run("INSERT INTO {table:account} (id, display_name, email, email_key, role, enabled, created_at) VALUES ($new, $name, $email, $key, $role, $enabled, $created);",
-                ("new", newId), ("name", old.DisplayName), ("email", old.Email), ("key", old.EmailKey), ("role", old.Role.ToString()), ("enabled", old.Enabled), ("created", old.CreatedAtUtc));
-            foreach (var sql in new[]
-            {
-                "UPDATE {table:credential} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:session} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:invite} SET account_id = $new WHERE account_id = $old;",
-                "UPDATE {table:invite} SET created_by = $new WHERE created_by = $old;",
-                "UPDATE {table:invite} SET redeemed_by = $new WHERE redeemed_by = $old;",
-            })
-                Run(sql, ("new", newId), ("old", oldId));
-            // the notification position follows the person when the install keeps a feed (a lost position only shows old notifications as unread again)
-            if (database.Layout!.Has(NotificationsModule.Name))
-                Run("UPDATE {table:notifications.reader_position} SET reader_id = $new WHERE reader_id = $old;", ("new", newId), ("old", oldId));
-            Run("DELETE FROM {table:account} WHERE id = $old;", ("old", oldId));
-            transaction.Commit();
-        });
-        return Get(newId)!;
-    }
-
     public void AddCredential(string userId, string method, string subject, string? secret = null, string? label = null) =>
         database.Retry(() =>
         {
@@ -141,7 +106,7 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
             }
 
             using var cmd = database.Command(Module, connection, """
-                SELECT a.id, a.display_name, a.email, a.role, a.enabled, a.created_at, a.email_key
+                SELECT a.id, a.display_name, a.email, a.enabled, a.created_at, a.email_key
                 FROM {table:account} a JOIN {table:credential} c ON c.account_id = a.id
                 WHERE c.method = $method AND c.subject = $subject;
                 """);
@@ -195,8 +160,11 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
             return (IReadOnlyList<UserCredentialRecord>)credentials;
         });
 
-    /// <inheritdoc cref="UserStore.UpsertFederated"/>
-    public UserRecord UpsertFederated(string id, string displayName, string? email, UserRole role, bool emailVerified = false)
+    /// <summary>
+    /// An account under an id another system chose (the development administrator's fixed id), made on first use and kept in step after: the name follows, and a verified address is set when it
+    /// changes.
+    /// </summary>
+    public UserRecord UpsertFederated(string id, string displayName, string? email, bool emailVerified = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (string.IsNullOrWhiteSpace(email)) { email = null; emailVerified = false; }
@@ -204,7 +172,7 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
         {
             var key = emailVerified ? RequireKey(email) : null;
             if (key is not null && FindByEmail(key) is { } holder) throw InUse(email!, holder);
-            database.Retry(() => Insert(new UserRecord(id, displayName, email?.Trim(), role, true, database.Time.GetUtcNow(), key), email));
+            database.Retry(() => Insert(new UserRecord(id, displayName, email?.Trim(), true, database.Time.GetUtcNow(), key), email));
             return Get(id)!;
         }
 
@@ -214,14 +182,12 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "UPDATE {table:account} SET display_name = $name, role = $role WHERE id = $id;");
-            cmd.Bind(database, "id", id).Bind(database, "name", displayName).Bind(database, "role", role.ToString());
+            using var cmd = database.Command(Module, connection, "UPDATE {table:account} SET display_name = $name WHERE id = $id;");
+            cmd.Bind(database, "id", id).Bind(database, "name", displayName);
             cmd.ExecuteNonQuery();
         });
         return Get(id)!;
     }
-
-    public void SetRole(string userId, UserRole role) => Update(userId, "role", role.ToString());
 
     public void SetEnabled(string userId, bool enabled) => Update(userId, "enabled", enabled);
 
@@ -234,7 +200,7 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
             return cmd.ExecuteNonQuery() == 1;
         });
 
-    // the column name is one of three literals chosen in this class, never operator input
+    // the column name is one of two literals chosen in this class, never operator input
     private void Update(string userId, string column, object value) =>
         database.Retry(() =>
         {
@@ -245,6 +211,6 @@ public sealed class IdentityUserStore(StateDatabase database) : IUserAccounts
         });
 
     private static UserRecord Read(DbDataReader reader) => new(
-        reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), Enum.Parse<UserRole>(reader.GetString(3)),
-        reader.Bool(4), reader.Time(5), reader.IsDBNull(6) ? null : reader.GetString(6));
+        reader.GetString(0), reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+        reader.Bool(3), reader.Time(4), reader.IsDBNull(5) ? null : reader.GetString(5));
 }

@@ -120,7 +120,7 @@ public sealed partial class ManagementTests
         Assert.Contains("managed_by: build-1", File.ReadAllText(ConnectionOf("erp")));
 
         // the file made by hand is in the history as it was, then the adoption
-        var history = new GitCommitService(ConfigDirectory).GetHistory("connections/erp.yaml", 10);
+        var history = ConfigRecords.History(ConfigDirectory, "connections/erp.yaml", 10);
         Assert.Equal(["Data source erp adopted by build-1: the definition replaces the file made by hand", "Data source erp as it was before build-1 adopted it"], history.Take(2).Select(c => c.Message).ToArray());
         var audit = ConfigTestSupport.AuditEntries(dataDirectory);
         Assert.Contains(audit, a => (string)a["command"]! == "data-source adopt" && (string)a["target"]! == "erp" && (string)a["outcome"]! == "adopted by build-1" && (string)a["consoleId"]! == "build-1");
@@ -152,7 +152,7 @@ public sealed partial class ManagementTests
         Assert.Equal(HttpStatusCode.OK, done.StatusCode);
         var answer = JsonNode.Parse(await done.Content.ReadAsStringAsync())!;
         Assert.Equal(["batch_size", "allow_writes"], answer["replaced_by_next_publish"]!.AsArray().Select(f => (string)f!).ToArray());
-        var history = new GitCommitService(ConfigDirectory).GetHistory("connections/limited.yaml", 10);
+        var history = ConfigRecords.History(ConfigDirectory, "connections/limited.yaml", 10);
         Assert.Contains(history, c => c.Message.StartsWith("Data source limited as it was before", StringComparison.Ordinal));
     }
 }

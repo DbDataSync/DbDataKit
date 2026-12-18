@@ -26,7 +26,7 @@ function fakeServer(files: Record<string, string>, options: { planOthers?: boole
     const url = new URL(String(input), 'http://localhost')
     const path = decodeURIComponent(url.pathname)
     calls.push(`${init?.method ?? 'GET'} ${path}`)
-    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'Admin', name: 'ana' })
+    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
     if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
     const m = /^\/api\/v1\/projects\/([^/]+)\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)

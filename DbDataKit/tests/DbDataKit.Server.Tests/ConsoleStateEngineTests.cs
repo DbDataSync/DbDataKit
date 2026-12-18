@@ -17,13 +17,21 @@ public sealed class ConsoleStateEngineTests : IDisposable
         using var database = TestStateDatabase.CreateFor(directory);
         // what an earlier console wrote: one schema version for the whole database
         var old = database.Open(new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, NotificationSchema.Feed, IdentitySchema.AccountKeys]));
-        new UserStore(old).CreateUser("Pat", null, UserRole.Admin);
+        using (var connection = old.OpenConnection())
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = "INSERT INTO Users (Id, DisplayName, Role, Enabled, CreatedAtUtc) VALUES ('pat', 'Pat', 'Admin', 1, '2026-01-01T00:00:00Z');";
+            insert.ExecuteNonQuery();
+        }
 
         var refused = Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, database.ResolvedSettings));
 
         Assert.Contains(database.Name, refused.Message);
         Assert.Contains("one schema version", refused.Message);
-        Assert.Single(new UserStore(old).List());   // refused, not converted and not damaged
+        using var check = old.OpenConnection();      // refused, not converted and not damaged
+        using var count = check.CreateCommand();
+        count.CommandText = "SELECT COUNT(*) FROM Users;";
+        Assert.Equal(1L, Convert.ToInt64(count.ExecuteScalar()));
     }
 
     [Fact]
@@ -64,7 +72,7 @@ public sealed class ConsoleStateEngineTests : IDisposable
         var opened = ConsoleState.Open(directory, database.Settings, database.Environment);
 
         var users = new IdentityUserStore(opened);
-        var made = users.CreateUser("Pat", null, UserRole.Admin);
+        var made = users.CreateUser("Pat", null);
         Assert.Equal(made.Id, users.List().Single().Id);
         Assert.False(File.Exists(Path.Combine(directory, "state.db")));
     }

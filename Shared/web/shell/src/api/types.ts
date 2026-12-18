@@ -4,8 +4,7 @@ export interface AuthStatus {
   authenticated: boolean
   userId: string | null
   displayName: string | null
-  /** `Admin` or `Viewer`. Null when nobody is signed in, and on a deployment that has deliberately
-   * turned authentication off — where everything is permitted and nobody has a name. */
+  /** `admin` or `viewer`: what the person holds here. Null when nobody is signed in, or the person holds no role here. */
   role: string | null
   /** Sign-in methods this deployment offers, so the sign-in screen shows the ones that exist. */
   methods: string[]
@@ -64,7 +63,6 @@ export interface UserSummary {
   email: string | null
   /** Whether the address is one other ways of signing in are matched on (an administrator entered it, the domain or the identity home vouched for it); false with an address means the person typed it and nobody checked. */
   emailVerified: boolean
-  role: string
   enabled: boolean
   credentials: UserCredentialSummary[]
 }
@@ -73,5 +71,4 @@ export interface UserSummary {
 export interface CreatedInvite {
   url: string
   expiresAtUtc: string
-  role: string
 }

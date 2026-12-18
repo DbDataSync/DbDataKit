@@ -68,6 +68,7 @@ public sealed class SecretCli(
         "  export <file> [--prefix p] [--passphrase-stdin]   write the secrets, encrypted under a passphrase, to move a server\n" +
         "  key-backup <file> [--passphrase-stdin]   write the data keys, encrypted under a passphrase (keep the file out of git and the passphrase apart from it)\n" +
         "  key-restore <file> [--activate] [--passphrase-stdin]   read a key backup into this machine's key ring (re-keys a key another machine protected)\n" +
+        "  rewrap-keys                     write the data keys again under the key ring's protection as it is now (the host runs it after `dbdatakit key rotate`)\n" +
         "  import <file> [--overwrite] [--passphrase-stdin]  read an export made by `export`\n" +
         "  protect [--stdin]               an inline, encrypted form of one value for a single field (Windows: dpapi:)\n" +
         "names look like dbdatakit:<service>:<kind>:<name>[:<part>]; refs like secret:<name>, env:X, file:/p. There is no command that prints a value.";
@@ -100,6 +101,7 @@ public sealed class SecretCli(
                 "import" => await ImportAsync(positional, flags, console, ct).ConfigureAwait(false),
                 "key-backup" => KeyBackup(positional, flags, console),
                 "key-restore" => await KeyRestoreAsync(positional, flags, console, ct).ConfigureAwait(false),
+                "rewrap-keys" => RewrapKeys(positional, console),
                 "protect" => Protect(positional, flags, console),
                 _ => Usage_(console, $"unknown command '{args[0]}'"),
             };
@@ -279,6 +281,15 @@ public sealed class SecretCli(
         if (passphrase is null) return 1;
         var result = await admin.RestoreKeysAsync(positional[0], passphrase, flags.ContainsKey("--activate"), ct).ConfigureAwait(false);
         console.WriteLine($"restored {result.Restored.Count} key(s), kept {result.Kept.Count} the ring already had; the active key is {result.ActiveKeyId}");
+        return 0;
+    }
+
+    private int RewrapKeys(List<string> positional, IConsole console)
+    {
+        if (positional.Count != 0) return Usage_(console, "rewrap-keys takes no arguments.");
+        if (admin is null) { console.WriteError("rewrap-keys is not available here."); return 1; }
+        var count = admin.RewrapKeys();
+        console.WriteLine($"wrote {count} key(s) again under the key ring's protection");
         return 0;
     }
 

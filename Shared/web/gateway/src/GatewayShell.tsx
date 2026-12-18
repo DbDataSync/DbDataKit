@@ -20,7 +20,6 @@ const entries: Record<string, RailItem> = Object.fromEntries(([
   { to: '/tls', title: 'Certificate', testId: 'rail-tls', icon: icon(<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></>) },
   { to: '/activity', title: 'Activity', testId: 'rail-activity', icon: icon(<><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></>) },
   { to: '/settings', title: 'Server settings', testId: 'rail-settings', icon: icon(<><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>) },
-  { to: '/config', title: 'Configuration history', testId: 'rail-config', icon: icon(<><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="12" r="2.5" /><path d="M6 8.5v7M8.5 6.5c5 0 7 2 7 5" /></>) },
 ] as RailItem[]).map((item) => [item.testId!, item]))
 
 const admin = (testId: string): RailItem => ({ ...entries[testId], adminOnly: true })
@@ -35,7 +34,7 @@ export const gatewayNav: NavGroup[] = [
   { items: [entries['rail-overview']] },
   { title: 'Serving', items: [admin('rail-data-sources'), entries['rail-models'], entries['rail-saved-queries'], entries['rail-apps'], entries['rail-cache']] },
   { title: 'Access', items: [entries['rail-access'], admin('rail-identities'), admin('rail-identity-home'), entries['rail-trust'], admin('rail-secrets')] },
-  { title: 'Server', items: [admin('rail-tls'), admin('rail-activity'), admin('rail-settings'), admin('rail-config')] },
+  { title: 'Server', items: [admin('rail-tls'), admin('rail-activity'), admin('rail-settings')] },
 ]
 
 const Mark = () => icon(<><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 12l9 4 9-4" /><path d="M3 17l9 4 9-4" /></>)

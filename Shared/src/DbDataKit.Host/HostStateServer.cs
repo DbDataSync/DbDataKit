@@ -50,7 +50,10 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public string ContainerName => $"{settings.Prefix}-{Service}";
 
     /// <summary>The state container's volume, which holds the database's files: <c>dbdatakit-state</c>.</summary>
-    public string VolumeName => $"{settings.Prefix}-{Service}";
+    public string VolumeName => VolumeNameOf(settings);
+
+    /// <summary>The name of the state container's volume under <paramref name="settings"/>.</summary>
+    public static string VolumeNameOf(HostSettings settings) => $"{settings.Prefix}-{Service}";
 
     /// <summary>
     /// The network a service shares with the state container and with nothing else: <c>dbdatakit-state-runner</c>, or with the gateway network one

@@ -73,10 +73,10 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string Session(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana" + Guid.NewGuid().ToString("N")[..4], null, role).Id).Id;
+    private string Session(ConsoleRole role) =>
+        TestPeople.Session(app.Services, "Ana" + Guid.NewGuid().ToString("N")[..4], role);
 
-    private async Task<(HttpStatusCode Status, JsonNode? Body, string Text)> Call(HttpMethod method, string path, object? body = null, UserRole role = UserRole.Admin)
+    private async Task<(HttpStatusCode Status, JsonNode? Body, string Text)> Call(HttpMethod method, string path, object? body = null, ConsoleRole role = ConsoleRole.Admin)
     {
         var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = JsonContent.Create(body);
@@ -143,7 +143,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         Assert.True((bool)(await Call(HttpMethod.Post, "/api/state-connections/new-state/test")).Body!["ok"]!);
 
         // a viewer may not use any of it
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/state-connections", role: UserRole.Viewer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/state-connections", role: ConsoleRole.Viewer)).Status);
 
         var (removed, _, _) = await Call(HttpMethod.Delete, "/api/state-connections/new-state");
         Assert.Equal(HttpStatusCode.NoContent, removed);
@@ -266,6 +266,6 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
 
         var (_, progress, _) = await Call(HttpMethod.Get, "/api/state-moves/" + Uri.EscapeDataString("store-1"));
         Assert.Equal("succeeded", (string?)progress!["state"]);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/state-moves/start", new { server = "Store one", connection = "target" }, UserRole.Viewer)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/state-moves/start", new { server = "Store one", connection = "target" }, ConsoleRole.Viewer)).Status);
     }
 }

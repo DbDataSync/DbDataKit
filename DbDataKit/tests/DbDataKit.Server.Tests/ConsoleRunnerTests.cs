@@ -38,7 +38,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -172,6 +172,10 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs/../artifacts/x"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "HEAD", "api/v1/status"));                                   // HEAD is the one artifact route, not a pass for every read
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/settings/max_artifact_bytes"));
+        // the call that sends a group's key is the console's own, for every product: the key never reaches a browser
+        Assert.False(ServerProducts.Relayable("dbdatakit-gateway", "POST", "api/v1/group/key/send"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/group/key/send"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-gateway", "GET", "api/v1/group/key"));
     }
 
     /// <summary>The table, as the owner decision of 2026-11-08 fixed it: the routes UE06 and the screens before it use, and what UE08, UE10 and UE11 add, with the runner's own role for each. A route added or a role changed fails here until this list says so.</summary>
@@ -271,7 +275,7 @@ public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -388,10 +392,10 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         App = TestConsole.Build(new ConsoleSettings(Directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(Directory), _ => { }, webRoot: Path.Combine(Directory, "none"));
         await App.StartAsync();
         Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
-        Admin = Session(UserRole.Admin);
-        Viewer = Session(UserRole.Viewer);
+        Admin = Session(ConsoleRole.Admin);
         // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
         await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+        Viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -504,8 +508,8 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));
     }
 
-    public string Session(UserRole role) =>
-        App.Services.GetRequiredService<ISessionStore>().Create(App.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    public string Session(ConsoleRole role) =>
+        TestPeople.Session(App.Services, role + " person", role);
 
     public Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
     {

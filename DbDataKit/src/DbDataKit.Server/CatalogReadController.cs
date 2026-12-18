@@ -57,7 +57,7 @@ public sealed class CatalogReadController(ConsoleCatalogRead reads, ConsoleDraft
     public async Task<IActionResult> GatewayRead(string workspace, string project, [FromBody] GatewayReadBody body, CancellationToken ct)
     {
         if (current.Id is not { } id) return Unauthorized(new { error = "Sign in first." });
-        return Answer(await reads.GatewayAsync(workspace, project, body, new RelayPerson(id, current.Name, current.Role ?? UserRole.Viewer), ct));
+        return Answer(await reads.GatewayAsync(workspace, project, body, new RelayPerson(id, current.Name), ct));
     }
 
     [HttpPost("binding-test")]

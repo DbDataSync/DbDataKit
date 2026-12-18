@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "1e3b7eef8bb9e51bf679f82fd21990db0199560736f31e4d4c42b3a9b8f99239",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "2dbd6e39d19237b669ec567bb92e63b0b21b058c777f0be7951de1d99731a57e",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a63a860fc433e10e2c21a7609c54e4e02320ad10f9d572e464fadec92dee124c",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "f43371348d301ea6638a973039bfd63a8aebc760e3970855ddbfd1c5513031bd"
@@ -1008,6 +1008,70 @@
             "reads-definitions",
             "writes-definitions",
             "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "group_key_take",
+      "tool": {
+        "name": "group_key_take",
+        "description": "Replaces the console's copy of a group's key with the key an instance of the group holds, which opens the group's state; the repair of a copy that is lost or wrong [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server whose group's key the console takes (a Runner or a Gateway): its id or name."
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The address of the instance of the group that sends its key; the registered instance when left out."
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A pairing code made on that instance, when an address is given."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "instance": {
+              "type": "string"
+            },
+            "changed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "server",
+            "instance",
+            "changed"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
           ]
         }
       }

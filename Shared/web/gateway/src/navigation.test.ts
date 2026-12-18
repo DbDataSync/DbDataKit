@@ -10,7 +10,7 @@ describe('the Gateway\'s navigation', () => {
       ['', ['Overview']],
       ['Serving', ['Data sources', 'Models', 'Saved queries', 'Apps', 'Result cache']],
       ['Access', ['Access rules', 'Users and sign-in', 'Identity home', 'Publishers', 'Secrets']],
-      ['Server', ['Certificate', 'Activity', 'Server settings', 'Configuration history']],
+      ['Server', ['Certificate', 'Activity', 'Server settings']],
     ])
   })
 

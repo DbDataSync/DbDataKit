@@ -82,7 +82,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   const settings = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(settings, [
-    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
@@ -121,8 +121,8 @@ test.afterAll(async () => {
 test('the browser blocks an outside origin a sandboxed or an unapproved app asks for and lets an approved one through, and the about page says which is which', async ({ page, context }) => {
   await addAuthenticator(context, page)
 
-  // Ada enrols at the home with an invitation and is given a role on each instance (the home has an account already, the approver's service account, so it writes no FIRST-RUN.txt)
-  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--role', 'admin', '--url', homeUrl])
+  // Ada enrols at the home with an invitation and is given a role on each instance
+  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--url', homeUrl])
   await page.goto(invitation.url)
   await page.getByTestId('identity-invite-name').fill('Ada Lovelace')
   await page.getByTestId('identity-invite-enrol').click()

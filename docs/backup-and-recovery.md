@@ -3,6 +3,11 @@
 What to back up, with which command, and how to get a lost install back. Where each setting and key lives, and what losing each one costs, is in
 [configuration.md](configuration.md).
 
+The console's **Restore** page, under Servers, shows these parts for every server it manages: each key and certificate with when it expires or was
+last rotated, each piece of configuration with its files on each machine, and each server's state database with its last backup. Its Overview names
+what needs a look first, such as a key ring no backup covers or a state backup that failed
+([configuration.md](configuration.md#the-consoles-restore-screens)).
+
 | Part of the suite | How it is protected | Command or setting |
 | --- | --- | --- |
 | **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
@@ -54,6 +59,9 @@ On a machine the host service runs, every service's key ring is wrapped with a k
 $ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a passphrase of at least 12 characters, twice
 $ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new machine, before its services start
 ```
+
+Export it again after each `dbdatakit key rotate`: the rotation deletes the old master key, and an export made before it no longer opens the
+services' key rings ([host-service.md](host-service.md#rotating-the-master-key)).
 
 On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
 

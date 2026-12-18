@@ -83,9 +83,8 @@ owner's word. [PHASES.md](PHASES.md) has the summary.
 
 - **CONTAINERS impact:**
   - AGENTTOOLS-7's state wizard loses SQLite.
-  - AGENTTOOLS-23 (configuration in git) must fit configuration on a host folder, and should cover the host service's and the proxy's files.
+  - The servers' configuration in the console's repository (`DbDataKit/README.md`, "The servers' configuration") must fit configuration on a host folder, and should cover the host service's and the proxy's files.
 - **Review:**
-  - AGENTTOOLS-23 says "still to be planned"; make it an open design (H).
   - The open design on which verbs an agent is offered is overtaken by `OfferedCommands.cs` and AGENTTOOLS-33 (M).
   - AGENTTOOLS-7, -8 and -9 are L rows of 2 to 3 KB each. Split them by area (H).
   - "What exists today" runs 120 lines (M).

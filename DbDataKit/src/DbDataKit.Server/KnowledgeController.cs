@@ -42,7 +42,7 @@ public sealed class KnowledgeController(ConsoleKnowledge knowledge, ConsoleAgent
         return result.Error is { } error ? OperationActions.Refused(error) : answer(result.Value);
     }
 
-    private bool IsAdmin => User.IsInRole(nameof(UserRole.Admin));
+    private bool IsAdmin => RoleClaims.IsAdmin(User);
 
     /// <summary>The overview of the files with the index's state in it (the first line of the screen).</summary>
     private JsonObject Overview()

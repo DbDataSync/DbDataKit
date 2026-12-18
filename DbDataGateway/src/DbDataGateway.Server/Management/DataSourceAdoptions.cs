@@ -27,7 +27,7 @@ public sealed class DataSourceAdoptions(string configDirectory)
             Directory.CreateDirectory(Path.GetDirectoryName(FileOf(dataSource))!);
             var temp = FileOf(dataSource) + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, list.ToJsonString(Json), new UTF8Encoding(false));
-            ConfigFileReplace.Replace(temp, FileOf(dataSource));
+            DbDataKit.Config.Git.ConfigFileReplace.Replace(temp, FileOf(dataSource));
         }
     }
 

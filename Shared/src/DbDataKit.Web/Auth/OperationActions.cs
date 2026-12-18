@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Operations;
-using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,19 +13,19 @@ namespace DbDataKit.Web.Auth;
 /// </summary>
 public static class OperationActions
 {
-    /// <summary>The signed-in person as an operation's caller on the web, with the role names their console role stands for (an Admin holds every role name; a Viewer holds <c>viewer</c>); null when nobody is signed in.</summary>
+    /// <summary>The signed-in person as an operation's caller on the web, with the role names they hold here and what each implies; null when nobody is signed in.</summary>
     public static OperationCaller? CallerOf(CurrentUser user)
     {
         ArgumentNullException.ThrowIfNull(user);
-        if (user.Id is not { } id || user.Role is not { } role) return null;
-        return CallerOf(id, role, OperationConnection.Web);
+        if (user.Id is not { } id) return null;
+        return CallerOf(id, user.Roles, OperationConnection.Web);
     }
 
-    /// <summary>A person of this server as an operation's caller, with the role names their role stands for, as they connected.</summary>
-    public static OperationCaller CallerOf(string id, UserRole role, OperationConnection connection)
+    /// <summary>A person of this server as an operation's caller, with the role names they hold here and what each implies, as they connected.</summary>
+    public static OperationCaller CallerOf(string id, ServerRole roles, OperationConnection connection)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        return new OperationCaller(id, OperationEndpoints.RoleNames(role == UserRole.Admin ? ServerRole.Admin : ServerRole.Viewer), connection);
+        return new OperationCaller(id, OperationEndpoints.RoleNames(roles), connection);
     }
 
     /// <summary>Runs one call for the signed-in person; the result's <see cref="OperationResult.Value"/> is the typed output the controller answers with.</summary>

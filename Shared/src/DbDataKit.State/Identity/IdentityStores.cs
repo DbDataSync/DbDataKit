@@ -6,7 +6,7 @@ using System.Data.Common;
 namespace DbDataKit.State;
 
 /// <summary>
-/// Server-side sessions on the <c>identity</c> module: the same behaviour and methods as <see cref="SessionStore"/>. The session id is the bearer credential, 32 random bytes in hex. A session lasts
+/// Server-side sessions on the <c>identity</c> module, so signing somebody out, or disabling them, takes effect on their next request. The session id is the bearer credential, 32 random bytes in hex. A session lasts
 /// <see cref="SessionSettings.Length"/> from sign-in (use does not extend it); with an <see cref="SessionSettings.IdleTimeout"/>, one that was not used for that long is refused and removed (plan 13a U22).
 /// </summary>
 public sealed class IdentitySessionStore(StateDatabase database, SessionSettings? settings = null) : ISessionStore
@@ -14,8 +14,6 @@ public sealed class IdentitySessionStore(StateDatabase database, SessionSettings
     private const string Module = IdentityModule.Name;
 
     private readonly SessionSettings _settings = settings ?? SessionSettings.Default;
-
-    public static TimeSpan Lifetime => SessionStore.Lifetime;
 
     public SessionRecord Create(string userId)
     {
@@ -83,16 +81,23 @@ public sealed class IdentitySessionStore(StateDatabase database, SessionSettings
         });
 }
 
-/// <summary>Invitations on the <c>identity</c> module: the same behaviour and methods as <see cref="InviteStore"/>. The code is shown once and only its hash is kept.</summary>
+/// <summary>Invitations on the <c>identity</c> module. The code is shown once and only its hash is kept. An invitation gives no role of its own: one of the identity home may carry grants, roles
+/// in an app or on a server that the home assigns when it is redeemed.</summary>
 public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
 {
     private const string Module = IdentityModule.Name;
-    private const string Columns = "id, role, account_id, created_by, created_at, expires_at, redeemed_at, email";
+    private const string Columns = "id, account_id, created_by, created_at, expires_at, redeemed_at, email, grants";
 
-    public static TimeSpan DefaultLifetime => InviteStore.DefaultLifetime;
+    /// <summary>How long an invitation works unless its maker says otherwise: a day. An invitation that works for a month is a password with an expiry date nobody remembers.</summary>
+    public static TimeSpan DefaultLifetime { get; } = TimeSpan.FromHours(24);
 
-    public MintedInvite Create(UserRole role, string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null)
+    public MintedInvite Create(string? forUserId = null, string? createdByUserId = null, TimeSpan? lifetime = null, string? email = null) =>
+        Create(forUserId, createdByUserId, lifetime, email, []);
+
+    /// <summary>As the other <c>Create</c>, for a new person who is given <paramref name="grants"/> when they redeem it (the identity home applies them).</summary>
+    public MintedInvite Create(string? forUserId, string? createdByUserId, TimeSpan? lifetime, string? email, IReadOnlyList<InviteGrant> grants)
     {
+        if (grants.Count > 0 && email is null) throw new ArgumentException("Only an invitation for a new person gives roles: one for an existing account adds a way in.", nameof(grants));
         // An invitation that makes a new account says whose: the address is the account's key. One that adds a way in to an existing account needs none.
         if (email is not null)
         {
@@ -105,15 +110,16 @@ public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
 
         var code = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
         var now = database.Time.GetUtcNow();
-        var invite = new InviteRecord(database.NewId().ToString("N"), role, forUserId, createdByUserId, now, now + (lifetime ?? DefaultLifetime), null, email?.Trim());
+        var invite = new InviteRecord(database.NewId().ToString("N"), forUserId, createdByUserId, now, now + (lifetime ?? DefaultLifetime), null, email?.Trim()) { Grants = grants };
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();
             using var cmd = database.Command(Module, connection,
-                "INSERT INTO {table:invite} (id, code_hash, role, account_id, created_by, email, created_at, expires_at) VALUES ($id, $hash, $role, $account, $by, $email, $created, $expires);");
-            cmd.Bind(database, "id", invite.Id).Bind(database, "hash", Hash(code)).Bind(database, "role", role.ToString()).Bind(database, "account", forUserId, System.Data.DbType.String)
+                "INSERT INTO {table:invite} (id, code_hash, account_id, created_by, email, created_at, expires_at, grants) VALUES ($id, $hash, $account, $by, $email, $created, $expires, $grants);");
+            cmd.Bind(database, "id", invite.Id).Bind(database, "hash", Hash(code)).Bind(database, "account", forUserId, System.Data.DbType.String)
                 .Bind(database, "by", createdByUserId, System.Data.DbType.String).Bind(database, "email", invite.Email, System.Data.DbType.String)
-                .Bind(database, "created", invite.CreatedAtUtc).Bind(database, "expires", invite.ExpiresAtUtc);
+                .Bind(database, "created", invite.CreatedAtUtc).Bind(database, "expires", invite.ExpiresAtUtc)
+                .Bind(database, "grants", grants.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(grants), System.Data.DbType.String);
             cmd.ExecuteNonQuery();
         });
         return new MintedInvite(invite, code);
@@ -162,8 +168,11 @@ public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
         });
 
     private static InviteRecord Read(DbDataReader reader) => new(
-        reader.GetString(0), Enum.Parse<UserRole>(reader.GetString(1)), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3),
-        reader.Time(4), reader.Time(5), reader.NullableTime(6), reader.IsDBNull(7) ? null : reader.GetString(7));
+        reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2),
+        reader.Time(3), reader.Time(4), reader.NullableTime(5), reader.IsDBNull(6) ? null : reader.GetString(6))
+    {
+        Grants = reader.IsDBNull(7) ? [] : System.Text.Json.JsonSerializer.Deserialize<List<InviteGrant>>(reader.GetString(7)) ?? [],
+    };
 
     private static string Hash(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 }

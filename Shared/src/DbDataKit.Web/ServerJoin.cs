@@ -124,13 +124,14 @@ public static class ServerJoin
         var console = JoinRequestFile.Text(file.Console);
         // the console a server joins is on its outbound list without being listed: the join goes through the gate, and the list shows it
         outbound?.Add(DbDataKit.Outbound.OutboundReasons.Console, file.Console);
-        try { joined = await JoinClient.JoinAsync(file, self(), pending, ct, timeout: timeout, outbound: outbound).ConfigureAwait(false); }
+        var me = self();
+        try { joined = await JoinClient.JoinAsync(file, me, pending, ct, timeout: timeout, outbound: outbound).ConfigureAwait(false); }
         catch (JoinFailedException ex) { throw new ServerJoinException(console, ex.Message, ex.Answer, ex); }
         try { keep?.Invoke(joined); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             JoinRequestFile.Delete(path);
-            throw new ServerJoinException(console, $"{console} accepted the join, but this server could not keep what it handed over about its group: {ex.Message} " +
+            throw new ServerJoinException(console, $"{console} accepted the join, but this server could not keep what it handed over about its group {joined.Group ?? me.InstanceId}, so it does not take the console as a client: {ex.Message} " +
                 "The join token is used; make a new command on the console once this is fixed.", null, ex);
         }
         clients.Upsert(joined.AsPairedClient());

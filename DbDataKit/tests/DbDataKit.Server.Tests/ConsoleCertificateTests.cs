@@ -34,7 +34,7 @@ public sealed class ConsoleCertificateTests : IAsyncLifetime
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/v1/certificate")).StatusCode);
 
-        var session = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Vic", null, UserRole.Viewer).Id).Id;
+        var session = TestPeople.Session(app.Services, "Vic", ConsoleRole.Viewer);
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/certificate");
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
         var response = await http.SendAsync(request);

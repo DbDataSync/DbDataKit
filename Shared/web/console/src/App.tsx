@@ -17,6 +17,7 @@ import { ConfigHistoryPage } from './pages/ConfigHistoryPage'
 import { SecretsPage } from './pages/SecretsPage'
 import { ServerModule } from './pages/ServerModule'
 import { ServerStatePage } from './pages/ServerStatePage'
+import { RestorePage } from './pages/RestorePage'
 import { LineagePage } from './pages/LineagePage'
 import { QualityPage } from './pages/QualityPage'
 import { SetupPage } from './pages/SetupPage'
@@ -76,6 +77,12 @@ export default function App() {
       <Route path="/audit" element={<AuditPage />} />
       <Route path="/config-history" element={<ConfigHistoryPage />} />
       <Route path="/secrets" element={<SecretsPage />} />
+      <Route path="/restore" element={<RestorePage />} />
+      <Route path="/restore/bootstrap" element={<RestorePage area="bootstrap" />} />
+      <Route path="/restore/configuration" element={<RestorePage area="configuration" />} />
+      <Route path="/restore/configuration/:server" element={<RestorePage area="configuration" />} />
+      <Route path="/restore/keys" element={<RestorePage area="keys" />} />
+      <Route path="/restore/state" element={<RestorePage area="state" />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="*" element={<HomePage />} />
     </Routes>

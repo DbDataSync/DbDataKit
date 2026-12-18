@@ -59,7 +59,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
             ]);
             try
             {
@@ -97,23 +97,25 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        Assert.Contains(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
-        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { enabled: true, address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
+        // the home is on in every Gateway that serves https: the setting that turned it on is refused, naming it
+        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled" && d.Message.Contains("not a setting any more", StringComparison.Ordinal));
+        Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
         // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
-        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
+        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
-        Assert.Contains(Load("identity: { enabled: true, accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
-        Assert.DoesNotContain(Load("identity: { enabled: true, accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.Contains(Load("identity: { accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.DoesNotContain(Load("identity: { accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
 
         // Entra (O06b): the tenant over https, with the app's id and secret; no half a section
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
-        Assert.Contains(Load("identity: { enabled: true, entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.DoesNotContain(Load("identity: { enabled: true, windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
+        Assert.Contains(Load("identity: { entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
+        Assert.Contains(Load("identity: { entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.DoesNotContain(Load("identity: { windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
             d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
     }
 
@@ -135,9 +137,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         foreach (var path in new[] { "/.well-known/openid-configuration", IdentityHome.SignInPath, IdentityHome.InvitePath })
             Assert.Equal(HttpStatusCode.NotFound, (await management.GetAsync(path)).StatusCode);
 
-        var firstRun = File.ReadAllText(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName));
-        Assert.Contains("/invite#", firstRun);
-        Assert.Contains("dbdatakit-gateway identity invite", firstRun);
+        // no first-run invitation: people come by the invitations a console makes
+        Assert.False(File.Exists(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName)));
     }
 
     [Fact]
@@ -167,7 +168,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     {
         await StartAsync();
         var state = app!.Services.GetRequiredService<StateDatabase>();
-        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
+        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
 
         // the operator's commands, on the same state, with the server running
         static async Task<(int Exit, IDictionary<string, object?> Data)> Run(params string[] args)
@@ -365,7 +366,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var none = new DbDataGateway.Server.Management.GatewayManagement(configuration, dataDirectory, "gateway-1", "test");
         var refused = await none.HandleAsync("GET", IdentityAdminApi.Prefix + "/people", null, caller);
         Assert.Equal(404, refused.Status);
-        Assert.Contains("identity.enabled", (string?)refused.Body["error"]);
+        Assert.Contains("serves no identity home", (string?)refused.Body["error"]);
     }
 
     /// <summary>An audit log held in memory, for a test that builds the management object itself.</summary>
@@ -381,6 +382,39 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
         return new DbDataGateway.Server.Management.ManagementCaller(new DbDataKit.Web.Trust.ValidatedToken(client, "ada", "Ada", false, roles, new Dictionary<string, ServerRole>(), "token-1", now, now.AddMinutes(5)));
+    }
+
+    [Fact]
+    public async Task A_console_reads_where_the_home_is_and_registers_itself_there_with_its_own_token()
+    {
+        // what a joined console does to sign people in through this Gateway's home: read the home, then register as a client, both as the console itself
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "console-client-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        Directory.CreateDirectory(dataDirectory);
+        var home = new System.Text.Json.Nodes.JsonObject { ["issuer"] = "https://gateway.example.invalid:7820/identity", ["port"] = 7820, ["certificate_fingerprint"] = "ab12" };
+        var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
+            identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), identityHome: () => home, audit: new ListAudit());
+        var now = DateTimeOffset.UtcNow;
+        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
+            new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
+
+        var where = await served.HandleAsync("GET", "/api/v1/identity/home", null, Console(ServerRole.Admin));
+        Assert.Equal(200, where.Status);
+        Assert.Equal(7820, (int)where.Body["port"]!);
+        Assert.Equal(403, (await served.HandleAsync("GET", "/api/v1/identity/home", null, Console(ServerRole.Viewer))).Status);
+
+        var registered = await served.HandleAsync("POST", "/api/v1/identity/clients",
+            "{\"name\":\"DbDataKit console\",\"redirect_uris\":[\"https://console:7800/api/identity/callback\"],\"public\":false}", Console(ServerRole.Admin));
+        Assert.Equal(200, registered.Status);
+        Assert.False(string.IsNullOrEmpty((string?)registered.Body["secret"]));
+        Assert.Equal(403, (await served.HandleAsync("POST", "/api/v1/identity/clients", "{\"name\":\"x\",\"redirect_uris\":[\"https://x/cb\"]}", Console(ServerRole.Viewer))).Status);
+    }
+
+    [Fact]
+    public void A_Gateway_without_https_serves_no_home()
+    {
+        Assert.True(GatewayModules.Has(new GatewayOptions(), GatewayModules.Identity));
+        Assert.False(GatewayModules.Has(new GatewayOptions { Tls = new TlsOptions { Mode = TlsMode.None } }, GatewayModules.Identity));
     }
 
     [Fact]

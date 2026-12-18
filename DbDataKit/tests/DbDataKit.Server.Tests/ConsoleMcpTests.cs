@@ -50,10 +50,10 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (UserRecord User, string Session) SignIn(string name, UserRole role)
+    private (UserRecord User, string Session) SignIn(string name, ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, $"{name.ToLowerInvariant()}@example.com", role, emailVerified: true);
-        return (user, app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id);
+        var user = TestPeople.Create(app.Services, name, role, $"{name.ToLowerInvariant()}@example.com", emailVerified: true);
+        return (user, TestPeople.Session(app.Services, user));
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body, HttpResponseMessage Response)> Send(HttpMethod method, string path, string? session = null, object? body = null, string? bearer = null)
@@ -90,8 +90,8 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task An_agent_lists_the_tools_reads_as_its_person_and_a_change_waits_for_the_persons_approval_and_runs_once()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
-        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
+        var (bo, _) = SignIn("Bo", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
 
         var hello = await Rpc(token, "initialize", new JsonObject { ["protocolVersion"] = "2025-06-18" });
@@ -108,10 +108,10 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         Assert.Equal(["Ana", "Bo"], listed["result"]!["structuredContent"]!["users"]!.AsArray().Select(u => (string)u!["display_name"]!).Order());
 
         // a change waits in Ana's inbox and changes nothing yet
-        var asked = await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["role"] = "Admin" });
+        var asked = await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["email"] = "bo.new@example.com" });
         Assert.True((bool)asked["result"]!["isError"]!);
         Assert.Contains("waits for", Text(asked));
-        Assert.Equal(UserRole.Viewer, app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Role);
+        Assert.Equal("bo@example.com", app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Email);
         var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!;
         var request = (string)waiting["id"]!;
         Assert.Contains(request, Text(asked));
@@ -122,7 +122,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         var (answered, answer, _) = await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true));
         Assert.Equal(HttpStatusCode.OK, answered);
         Assert.True((bool)answer!["ran"]!, answer.ToJsonString());
-        Assert.Equal(UserRole.Admin, app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Role);
+        Assert.Equal("bo.new@example.com", app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Email);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
         var runs = app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "user.update")).Select(r => r.Entry).Where(e => e.ViaKind == "mcp_client").ToList();
         var run = Assert.Single(runs);   // the one run; the wait is in the agents' record, not here
@@ -131,7 +131,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         // the agent reads what came of it
         var status = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
         Assert.Equal(("approved", true), ((string)status["status"]!, (bool)status["ran"]!));
-        Assert.Contains("\"Admin\"", (string)status["output"]!);
+        Assert.Contains("bo.new@example.com", (string)status["output"]!);
 
         // a no never runs
         var again = await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["enabled"] = false });
@@ -145,9 +145,9 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task What_an_approved_step_gave_is_read_once_and_never_written_to_the_agents_record()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
-        await Call(token, "invite_create", new JsonObject { ["role"] = "Viewer", ["email"] = "bo@example.com" });
+        await Call(token, "invite_create", new JsonObject { ["email"] = "bo@example.com" });
         var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
 
@@ -173,10 +173,10 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task What_an_approved_step_gave_is_gone_24_hours_after_it_ran_when_the_agent_never_read_it()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
-        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
+        var (bo, _) = SignIn("Bo", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
-        await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["role"] = "Admin" });
+        await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["email"] = "bo.new@example.com" });
         var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
 
@@ -189,7 +189,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task A_persons_list_of_the_servers_is_not_recorded_and_an_agents_same_call_is_and_an_agents_join_token_waits_for_the_person()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
 
@@ -219,7 +219,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task A_persons_list_of_releases_and_connections_is_not_recorded_and_an_agents_same_call_is_and_an_agent_is_given_no_secret_to_keep()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
 
@@ -244,7 +244,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task An_agents_connection_file_with_a_typed_key_fails_with_the_error_on_its_line_and_the_audit_says_the_write_failed()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         const string Typed = "schema: connection/2\nkind: http\nname: crm\nendpoint: https://api.example.com/v1\nsign_in:\n  method: api_key\n  name: X-Api-Key\n  key_secret: sk-typed-into-the-file\n";
 
@@ -272,7 +272,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task A_persons_list_of_subscriptions_is_not_recorded_and_an_agents_same_call_is_and_an_agent_is_offered_a_persons_own_and_everyones_apart()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
 
@@ -292,7 +292,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task An_agent_has_its_persons_role_and_no_more()
     {
-        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
         var token = await TokenFor(session, "cursor");
 
         var refused = await Call(token, "user_list");
@@ -304,7 +304,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task Only_an_mcp_clients_token_reaches_the_endpoint()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
 
@@ -339,7 +339,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task Tess_agent_through_the_cloud_connection_outside_agents_is_refused_by_the_cloud_rule_and_not_by_the_built_in_agents_one()
     {
-        var (tess, session) = SignIn("Tess", UserRole.Viewer);
+        var (tess, session) = SignIn("Tess", ConsoleRole.Viewer);
         var token = await TokenFor(session, "claude-desktop");
         var who = (await Send(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Body!;
         Assert.Equal(("claude-desktop", "outside-agents"), ((string)who["client"]!, (string)who["modelConnection"]!));
@@ -398,8 +398,8 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     [Fact]
     public async Task While_the_install_policy_does_not_read_an_agents_read_and_write_are_refused_naming_the_file_and_a_persons_call_runs_until_it_is_fixed()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
-        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
+        var (bo, _) = SignIn("Bo", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         var policy = Path.Combine(directory, "agent-policy.yml");
         var good = File.ReadAllText(policy);

@@ -17,7 +17,8 @@ public static class IdentityHomeState
 
 /// <summary>What a host of the identity home supplies: where it is reached, where its state is, how its signing keys are protected.</summary>
 /// <param name="PublicUrl">The address every console, app and browser reaches the home at. Its scheme, host and port are the token issuer and the origin a passkey is bound to, so they must not change when the home moves.</param>
-/// <param name="FirstRunDirectory">Where the first-run invitation (<see cref="BootstrapInvite.FileName"/>) is written while the home has no user.</param>
+/// <param name="FirstRunDirectory">Where a first-run invitation (<see cref="BootstrapInvite.FileName"/>) is written while the home has no user; null: none is made, and people come to the home by the
+/// invitations a console or an administrator makes. An account the first-run invitation makes holds no role: what it may do is assigned at the home.</param>
 /// <param name="State">The state database that holds the home (the <c>identity</c> module, <see cref="IdentityModule.Module"/>, built into it).</param>
 /// <param name="Protector">Protects the private half of the signing keys at rest. Every instance that shares the state must be given the same one.</param>
 /// <param name="Auth">The product name of the home's own sign-in: its configuration section, cookie and scheme.</param>
@@ -28,7 +29,7 @@ public static class IdentityHomeState
 /// <param name="AppHosts">Whether a client (by id) is an apps host that may trade a person's refresh token for an app instance's access token (RFC 8693, plan 26 AP19); null: no client may.</param>
 public sealed record IdentityHomeOptions(
     Uri PublicUrl,
-    string FirstRunDirectory,
+    string? FirstRunDirectory,
     Func<IServiceProvider, StateDatabase> State,
     Func<IServiceProvider, ISigningKeyProtector> Protector,
     AuthProduct Auth,
@@ -79,18 +80,24 @@ public static class IdentityHome
         services.AddControllers()
             .AddApplicationPart(typeof(AuthController).Assembly)
             .AddJsonOptions(json => json.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        // the home's own sessions hold no role (no IHostRoles): a person signs in to the provider and manages their own tokens, and the home is administered through its operations
         var authentication = services.AddSessionAuth(options.Auth,
             options.State,
-            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>(), options.Auth, options.Issuer, [], []),
-            _ => options.FirstRunDirectory);
-        // mounted under a prefix, the first-run invitation names the whole address (<issuer>/invite#<code>), since the path alone would be the wrong one
-        if (options.Prefix.Length > 0) services.AddSingleton(new DbDataKit.Web.Auth.BootstrapInviteLocation(options.FirstRunDirectory, options.Issuer));
+            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>(), options.Auth, options.Issuer, [], []));
+        if (options.FirstRunDirectory is { } firstRun)
+        {
+            // mounted under a prefix, the first-run invitation names the whole address (<issuer>/invite#<code>), since the path alone would be the wrong one
+            services.AddSingleton(new DbDataKit.Web.Auth.BootstrapInviteLocation(firstRun, options.Prefix.Length > 0 ? options.Issuer : null));
+            services.AddHostedService<DbDataKit.Web.Auth.BootstrapInvite>();
+        }
         if (options.Windows is not null) authentication.AddNegotiate();
         UpstreamSignIn.Register(services, options);
         services.AddSingleton(sp => new AccessTokens(options.State(sp), sp.GetRequiredService<IUserAccounts>(), options.Tokens, sp.GetService<TimeProvider>()));
         // a user name and a personal access token, for clients that can send nothing else (the session handler tries it on Authorization: Basic)
         services.AddSingleton<IPasswordCredentials>(sp => sp.GetRequiredService<AccessTokens>());
         services.AddSingleton(sp => new HomeDirectory(options.State(sp)));
+        // an invitation made for a console or a server gives the new person their roles there as they redeem it
+        services.AddSingleton<DbDataKit.Web.Auth.IInviteRedemption>(sp => new InviteGrants(sp.GetRequiredService<HomeDirectory>()));
         services.AddSingleton(sp => new OidcClients(options.State(sp)));
         services.AddSingleton(sp => new SigningKeys(options.State(sp), options.Protector(sp)));
         services.AddSingleton(sp => new OpenIdProvider(options.State(sp), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<HomeDirectory>(),

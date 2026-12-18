@@ -1,0 +1,107 @@
+using System.Text.Json;
+using DbDataKit.Config.Git;
+using DbDataKit.Config.Yaml;
+using DbDataKit.Connections;
+using DbDataKit.State;
+using DbDataKit.Web.Trust;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+
+namespace DbDataKit.Runner.Api;
+
+/// <summary>
+/// The runner's local copy of its part of the console's configuration: the files of its <c>connections/</c> folder, which a run reads its connections
+/// from. The console reads the copy and puts its part in place through <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an
+/// administrator's; a part is taken only when every file in it loads as a connection, and each part taken or refused is in the runner's audit with the
+/// commit. The runner keeps running from the files while the console is down.
+/// Design: DbDataKit/README.md#the-servers-configuration
+/// </summary>
+public static class RunnerConfigCopyApi
+{
+    /// <summary>The paths of the runner's folder the copy owns.</summary>
+    public static readonly IReadOnlyList<string> Roots = ["connections/"];
+
+    /// <summary>The runner's copy in its volume <paramref name="directory"/>, the folder that holds <c>connections/</c>.</summary>
+    public static LocalConfigCopy Open(string directory) => new(directory, Roots);
+
+    /// <summary>Why the runner cannot run from these files, or null: each must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
+    public static string? Check(IReadOnlyDictionary<string, string> files)
+    {
+        var problems = new List<string>();
+        foreach (var (path, text) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            if (!path.EndsWith(".yaml", StringComparison.Ordinal) && !path.EndsWith(".yml", StringComparison.Ordinal)) { problems.Add($"{path}: a connection is a .yaml file."); continue; }
+            var load = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(text, path);
+            if (!load.Ok) problems.Add($"{path}: {string.Join(" ", load.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.Line > 0 ? $"line {d.Line}: {d.Message}" : d.Message))}");
+        }
+        return problems.Count == 0 ? null : "The runner cannot run from these files: " + string.Join("; ", problems);
+    }
+
+    /// <summary>
+    /// The copy as one instance of the runner's group (<see cref="GroupConfigCopy"/>): a part the console puts in place here is kept in the group's state, and
+    /// every instance follows it. A runner on its own is a group of one. <paramref name="instanceName"/> names this instance in the list the console reads.
+    /// </summary>
+    public static GroupConfigCopy Group(LocalConfigCopy copy, StateDatabase state, string instanceName, Action? changed = null)
+    {
+        var settings = new GroupSettings(state);
+        return new GroupConfigCopy(copy, settings.Get, settings.Put, instanceName, Check, applied: changed);
+    }
+
+    /// <summary>
+    /// Follows the group's part every <see cref="GroupConfigCopy.Interval"/> until <paramref name="stopping"/>, logging a reason this instance does not
+    /// take it once each time the reason changes. Call it once the host has started, so a host that fails to start leaves no timer behind.
+    /// </summary>
+    public static IDisposable Follow(GroupConfigCopy group, Action<string> log, CancellationToken stopping)
+    {
+        string? last = null;
+        var timer = new Timer(_ =>
+        {
+            // a look already under way when the host stops ends without logging, since the log is being closed
+            if (stopping.IsCancellationRequested) return;
+            try
+            {
+                var why = group.Follow();
+                if (why is not null && why != last && !stopping.IsCancellationRequested) log($"This instance does not hold its group's configuration: {why}");
+                last = why;
+            }
+            catch (Exception ex)
+            {
+                // a timer callback that throws ends the process, so a failure is never let out: one while the host stops (its state may be gone) is dropped
+                if (!stopping.IsCancellationRequested) log($"The group's configuration could not be followed: {ex}");
+            }
+        }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
+        stopping.Register(() => timer.Dispose());
+        return timer;
+    }
+
+    /// <param name="changed">Called after a part was put in place (the runner checks its connections again).</param>
+    /// <param name="group">The copy as an instance of the runner's group; null serves the copy alone.</param>
+    public static void Map(IEndpointRouteBuilder app, LocalConfigCopy copy, StateDatabase state, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId, Action? changed = null,
+        GroupConfigCopy? group = null)
+    {
+        var audit = new AuditLog(state, serviceId);
+        app.MapMethods(ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
+        {
+            var caller = callerOf(context);
+            var method = context.Request.Method;
+            if (!caller.Authorize(ServerRole.Admin).Allowed)
+            {
+                if (method == "PUT") Record(audit, caller.Actor, AuditEvent.Refused, new { status = 403 });
+                return Results.Json(ConfigCopyApi.Error("This needs the admin role."), statusCode: 403);
+            }
+            string? body = null;
+            if (method == "PUT")
+                using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
+            var (status, answer) = ConfigCopyApi.Handle(copy, method, body, Check, _ => changed?.Invoke(), group);
+            if (method == "PUT")
+                Record(audit, caller.Actor, status == 200 ? AuditEvent.Ok : AuditEvent.Refused,
+                    status == 200 ? new { commit = (string?)answer["held"]?["commit"] } : (object)new { status, reason = (string?)answer["error"] });
+            return Results.Json(answer, statusCode: status);
+        });
+    }
+
+    private static void Record(AuditLog audit, RunnerActor actor, string outcome, object detail) =>
+        audit.Record(new AuditEvent("person", actor.Id, ConfigCopyApi.ApplyVerb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "config", TargetId: "connections/",
+            Detail: JsonSerializer.Serialize(detail)));
+}

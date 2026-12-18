@@ -49,6 +49,7 @@ public static class Cli
         ExportCommand.Noun(),
         ConfigNoun(),
         StateNoun(),
+        GroupKeyNoun(),
         QueryNoun(),
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
         LineageCommand.Noun(),
@@ -102,8 +103,39 @@ public static class Cli
         };
     }
 
+    /// <summary>How <c>server run</c> is called: its flags, and any setting as <c>--Section:Key=value</c> (or <c>--Section:Key value</c>), which overrides the file and the environment.</summary>
+    internal const string ServerRunUsage = "Usage: server run [--repo <data directory>] [--skip-folder-permissions-check] [--development] [--Gateway:<setting>=<value> ...]";
+
+    /// <summary>
+    /// The arguments <c>server run</c> does not take: a flag it does not know, or a word that is no setting's value. A setting names its section (<c>--Gateway:Tls:Mode=SelfSigned</c>), so a misspelled
+    /// flag such as <c>--bogus</c> is refused here rather than read as a setting nobody looks at.
+    /// </summary>
+    internal static IReadOnlyList<string> UnexpectedServerRunArguments(string[] args)
+    {
+        var unexpected = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            bool TakesValue() => i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            if (arg == "--repo") { if (TakesValue()) i++; continue; }
+            if (arg.StartsWith("--repo=", StringComparison.Ordinal) || arg == DbDataKit.Hosting.Startup.FolderPermissions.Flag || arg == DbDataKit.Hosting.Startup.DevelopmentFlag.Flag) continue;
+            if (arg.StartsWith("--", StringComparison.Ordinal) && arg.IndexOf(':') is > 2 and var colon && (arg.IndexOf('=') is var equals && (equals < 0 || colon < equals)))
+            {
+                if (equals < 0 && TakesValue()) i++;
+                continue;
+            }
+            unexpected.Add(arg);
+        }
+        return unexpected;
+    }
+
     private static async Task<int> RunServerAsync(string[] args, CliContext context)
     {
+        if (UnexpectedServerRunArguments(args) is { Count: > 0 } unexpected)
+        {
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', unexpected)}. {ServerRunUsage}");
+            return CliExit.Usage;
+        }
         // every step of the start is reported the same way in every server: the step that failed and why, in the startup-failure file (a service has
         // no console, and "Cannot start service" alone says nothing), the event log for a Windows service, and a non-zero exit
         // the switch that skips the folder step's check is not a configuration key on the command line: it becomes the key startup.skip_folder_permissions_check,
@@ -125,6 +157,12 @@ public static class Cli
         var dataDirectory = GatewayConfigFile.ResolveDataDirectory(hostArgs);
         var service = DbDataKit.Hosting.Startup.SuiteServices.Gateway;
         var (result, app) = await StartAsync(hostArgs, skipFlag, dataDirectory, service, context);
+        if (!result.Succeeded && result.Error is OperationCanceledException && context.Cancellation.IsCancellationRequested)
+        {
+            // a stop asked for while the modules were still starting is a stop, not a failed start
+            if (app is not null) await app.DisposeAsync();
+            return CliExit.Ok;
+        }
         if (!result.Succeeded)
         {
             // invalid configuration keeps its documented exit code; its message names the key paths and sources, never a secret value
@@ -241,6 +279,22 @@ public static class Cli
     /// The shared <c>state show|test|grants|init</c> verbs over the gateway's state: the <c>state:</c> section of its <c>server.yaml</c> (and the environment variables that override it), where <c>state init</c> writes it, the file <c>state.db</c> in its data directory (<c>--repo</c> names it, as for the pairing verbs), the
     /// modules and the default group it opens them with, and a password that is a secret reference looked up as the server looks it up.
     /// </summary>
+    /// <summary>
+    /// <c>group-key show|reset</c> over the group's key (<see cref="State.GroupSessionKey"/>), opened as an instance that joins a console opens it, so
+    /// neither verb makes a key. A reset also removes the sessions and the identity home's signing keys, which the key protected too.
+    /// </summary>
+    private static Noun GroupKeyNoun() => DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo"], "[--repo <data directory>]",
+        args =>
+        {
+            var directory = args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : null;
+            var options = GatewayConfiguration.LoadOptions(directory);
+            if (directory is not null) options.DataDirectory = directory;
+            return new DbDataKit.Web.Trust.GroupKey(IdentityCommand.OpenState(options), () => DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(options), State.GroupSessionKey.JoinSpec);
+        },
+        State.GroupSessionKey.Discard,
+        (args, outcome, detail) => new DbDataKit.State.AuditLog(IdentityCommand.Open(args), State.GatewayState.ServiceId).Record(new DbDataKit.State.AuditEvent("person", "local:" + Environment.UserName,
+            DbDataKit.Web.Trust.GroupKeyCommand.ResetVerb, outcome, ViaKind: "command", TargetKind: "group", Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
+
     private static Noun StateNoun() => DbDataKit.State.Cli.StateVerbs.Create(new DbDataKit.State.Cli.StateVerbContext(
         Program, "the gateway",
         args =>
@@ -320,6 +374,7 @@ public static class Cli
         Secret("check", "Whether each reference resolves (every one in the settings when none is named)", EffectClass.OfflineOnly, "[<reference> ...]"),
         Secret("rotate-key", "Re-encrypt every secret under a new key", EffectClass.RepoFilesOnly, ""),
         Secret("export", "Write every secret to a file under a passphrase", EffectClass.OfflineOnly, "<file> [--prefix <prefix>] [--passphrase-stdin]"),
+        Secret("rewrap-keys", "Write the data keys again under the key ring's protection as it is now, after the host's master key was rotated", EffectClass.RepoFilesOnly, ""),
         Secret("import", "Read secrets from an export file", EffectClass.RepoFilesOnly, "<file> [--overwrite] [--passphrase-stdin]"),
         Secret("protect", "An inline, encrypted dpapi: reference for one value (Windows, machine scope)", EffectClass.OfflineOnly, "[--stdin]"),
     ]);

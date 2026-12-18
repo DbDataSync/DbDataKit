@@ -6,8 +6,8 @@ using DbDataKit.State;
 
 namespace DbDataKit.Server;
 
-/// <summary>A person as a server sees them through the console's relay: the account, the name and the role as they stand now.</summary>
-public sealed record RelayPerson(string Id, string? Name, UserRole Role);
+/// <summary>A person as a server sees them through the console's relay: the account and the name. What they hold on a server is decided when the call is made (the identity home's assignments, or admin for the console's own accounts).</summary>
+public sealed record RelayPerson(string Id, string? Name);
 
 /// <summary>Where an agent's Build commands run: a Build server the console manages, one of its projects and, for anything that changes files, a workspace (a branch of the project that is the person's own).</summary>
 public sealed record BuildTarget(string Server, string Project, string? Workspace);

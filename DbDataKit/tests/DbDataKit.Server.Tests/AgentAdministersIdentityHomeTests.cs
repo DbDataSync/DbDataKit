@@ -48,7 +48,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri($"https://127.0.0.1:{port}"), code.Code, "Identity home");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -141,7 +141,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         var operations = console.Services.GetRequiredService<ConsoleServerOperations>();
         var create = (await operations.AllAsync(CancellationToken.None)).Single(o => o.ToolName == "group_create_on_identity_home");
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
-        var caller = operations.CallerOn(create, DbDataKit.Web.Auth.OperationActions.CallerOf(ana.Id, ana.Role, DbDataKit.Operations.OperationConnection.EmbeddedAgent) with { Via = "claude-prod" });
+        var caller = operations.CallerOn(create, DbDataKit.Web.Auth.OperationActions.CallerOf(ana.Id, console.Services.GetRequiredService<DbDataKit.Web.Auth.IHostRoles>().RolesOf(ana.Id), DbDataKit.Operations.OperationConnection.EmbeddedAgent) with { Via = "claude-prod" });
         await ((Func<DbDataKit.Operations.OperationCaller, JsonObject, CancellationToken, Task<JsonObject>>)create.Handler)(caller, new JsonObject { ["name"] = "Stewards" }, CancellationToken.None);
 
         var made = Assert.Single(HomeRecord());

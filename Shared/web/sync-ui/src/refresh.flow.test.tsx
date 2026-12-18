@@ -69,7 +69,7 @@ function fakeConsole(workspace: string, files: Record<string, string>, { onlyPro
       return reply({ state: 'done', run_id: `run-${reads.length}`, link: '/servers/r-1/runs', runner: 'r-1', runner_name: 'runners-eu', channel: body.channel, production: body.channel === 'prod', connection: body.connection, cache: answer(body.connection, body.table) })
     }
     const path = full.replace(new RegExp(`^/relay/${workspace}`), '')
-    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'Admin', name: 'ana' })
+    if (path === '/api/auth/status') return reply({ authenticated: true, role: 'admin', name: 'ana' })
     if (path === '/api/v1/projects') return reply({ projects: [{ id: 'plant', kind: 'sync', title: null, created: '', workspaces: 1 }] })
     const m = /^\/api\/v1\/projects\/plant\/workspaces(?:\/([^/]+)(?:\/(.*))?)?$/.exec(path)
     if (!m) return reply({ error: 'no' }, 404)

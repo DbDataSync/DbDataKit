@@ -35,10 +35,10 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Session, string UserId) Session(UserRole role, string name)
+    private (string Session, string UserId) Session(ConsoleRole role, string name)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role);
-        return (app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id, user.Id);
+        var user = TestPeople.Create(app.Services, name, role);
+        return (TestPeople.Session(app.Services, user), user.Id);
     }
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
@@ -62,7 +62,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Fact]
     public async Task An_administrator_makes_a_token_and_sees_its_command_once_and_the_waiting_list_never_shows_a_value()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         using var made = await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"runner","roles":["viewer","operator"],"group":"night","minutes":30,"url":"https://console.example.com:7800/"}""");
         var answer = await Json(made, HttpStatusCode.OK);
         Assert.Equal("no-store", made.Headers.CacheControl?.ToString());
@@ -100,7 +100,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Fact]
     public async Task The_form_s_choices_are_the_console_s_own_lists_and_need_a_signed_in_person()
     {
-        var (viewer, _) = Session(UserRole.Viewer, "Vic");
+        var (viewer, _) = Session(ConsoleRole.Viewer, "Vic");
         var choices = await Json(await Send(HttpMethod.Get, "/api/join-tokens/choices", viewer), HttpStatusCode.OK);
 
         var products = choices["products"]!.AsArray().Select(p => new JoinProduct((string)p!["id"]!, (string)p["label"]!, (string)p["noun"]!, (string)p["program"]!));
@@ -118,7 +118,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Fact]
     public async Task Without_an_address_the_command_names_the_console_s_public_address_and_a_loopback_address_is_flagged()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var plain = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"gateway"}"""), HttpStatusCode.OK);
         Assert.StartsWith("dbdatakit-gateway pair --host https://console.example.com:7800 --token ", (string)plain["command"]!);
         Assert.Equal(["admin"], plain["roles"]!.AsArray().Select(r => (string)r!));
@@ -139,7 +139,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [InlineData("""{"product":"runner","url":"https://console:7800/console"}""", "it is https://, a host and a port")]
     public async Task What_cannot_be_made_is_refused_in_words_and_makes_no_token(string body, string words)
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var refused = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, body), HttpStatusCode.BadRequest);
         Assert.Contains(words.Replace("{products}", ConsoleJoins.ProductList), (string)refused["error"]!);
         Assert.Empty(app.Services.GetRequiredService<ConsoleJoins>().Tokens.All());
@@ -148,7 +148,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Fact]
     public async Task Cancel_ends_a_waiting_token_and_is_audited_and_a_spent_or_unknown_token_is_not_cancelled()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         var joins = app.Services.GetRequiredService<ConsoleJoins>();
         var first = (string)(await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"runner"}"""), HttpStatusCode.OK))["tokenId"]!;
         var second = (string)(await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"gateway"}"""), HttpStatusCode.OK))["tokenId"]!;
@@ -177,8 +177,8 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     [Fact]
     public async Task A_viewer_can_neither_make_list_nor_cancel_a_token()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
-        var (viewer, _) = Session(UserRole.Viewer, "Vic");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
+        var (viewer, _) = Session(ConsoleRole.Viewer, "Vic");
         var id = (string)(await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"runner"}"""), HttpStatusCode.OK))["tokenId"]!;
 
         using (var make = await Send(HttpMethod.Post, "/api/join-tokens", viewer, """{"product":"runner"}""")) Assert.Equal(HttpStatusCode.Forbidden, make.StatusCode);

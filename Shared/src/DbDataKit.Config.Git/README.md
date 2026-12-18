@@ -1,10 +1,10 @@
 # DbDataKit.Config.Git
 
-Git for a product's configuration directory: `GitCommitService` (auto-commit right after a configuration write reaches disk, so there is no staging step; history, diff and the author of each change), `GitAuthor` (who changed it, and through which console), worktrees and remotes for Build's authoring workspaces (`GitWorktrees`, `GitWorkspaceOperations`, `GitRemote`, `GitPullRequestLink`).
+Git for a product's configuration directory: `LocalConfigCopy` and `ConfigCopyApi` (a server's local copy of its part of the console's configuration), `GitCommitService` (auto-commit right after a configuration write reaches disk, so there is no staging step; history, diff and the author of each change), `GitAuthor` (who changed it, and through which console), worktrees and remotes for Build's authoring workspaces (`GitWorktrees`, `GitWorkspaceOperations`, `GitRemote`, `GitPullRequestLink`).
 
 ## The layout every product keeps
 
-A server's settings are YAML files in the `config` folder of its data directory, a folder a git repository can track:
+A server's settings are YAML files in the `config` folder of its data directory:
 
 ```
 <data>/config/
@@ -14,3 +14,46 @@ A server's settings are YAML files in the `config` folder of its data directory,
 ```
 
 Rules: one strict YAML format for every product (`DbDataKit.Config`); a file in an older format, an `appsettings.json` where `server.yaml` belongs, or a file with no `schemaVersion` is refused with a message that names the file, never converted; secrets are references to the store, which is kept outside the history. The same `connection/1` file is a Sync connection, a Gateway data source and a Build connection, so a console can copy one between servers. Each product's own README has its exact files.
+
+## The local copy
+
+`LocalConfigCopy` is a server's copy of its part of the console's configuration repository. It manages the files under the roots it is given
+(`[""]` for the Gateway's whole `config` folder, `["connections/"]` for a Runner's volume) and keeps `.config-copy.json` (format `config-copy/1`)
+beside them:
+
+```json
+{
+  "format": "config-copy/1",
+  "commit": "5f3c9a1b...",
+  "digest": "sha256:9d1e...",
+  "received_at": "2026-12-16T10:00:00Z",
+  "from": "console",
+  "files": { "server.yaml": "sha256:...", "connections/crm.yaml": "sha256:..." },
+  "changes": [ { "id": "a1b2c3d4e5f6", "message": "Add data source local", "author": { "name": "Ada", "email": "ada@example.com" }, "at": "...", "paths": ["connections/local.yaml"] } ],
+  "problem": null
+}
+```
+
+- `commit` and `files` say which commit of the console's repository the files were and how each file looked when it came. A file whose hash differs
+  now was changed on the machine; the console takes it as such.
+- `digest` is the SHA-256 over every managed file's path and hash, sorted by path. The console compares it with its own part to tell a server behind.
+- `changes` is the journal of changes the server made itself, with their author and message, kept until the console takes them.
+- `problem` is why the console holds the server back (a conflict or a secret's value), as the console sent it with `PUT {"problem": "..."}`
+  (`Report`). The server shows it in its read and log until the console sends a part, which clears it.
+- A path with a part that starts with a dot (`.git`, `.config-copy.json`) or a temporary file of `ConfigFileReplace` is never managed.
+- A manifest of another format is refused with a message naming the file.
+
+`LocalConfigCopy` implements `IConfigChangeLog`, the same interface `GitCommitService` does, so a server's writes record a change in either one.
+`Apply` replaces the managed files with the console's part: it refuses a path outside the roots or with a dot part (400), a file over 1 MiB (413),
+a `basis` that is not the digest of the files now (409), and files the server's own check refuses (422). `ConfigCopyApi` is the HTTP shape both
+servers serve at `/api/v1/config/copy`.
+
+## A group's instances
+
+`GroupConfigCopy` hands the part the console sent to one instance of a group to every other instance, through two settings of the group's
+shared state (`config-copy:part` and `config-copy:instances`, read and written with a compare-and-set). `Share` keeps the part after the console
+put it in place; `Follow`, which each instance runs every 10 seconds, puts a newer part in its own copy and records where the instance stands.
+`ConfigCopyApi` given the group lists every instance (`instances`) and the digest the group's state holds (`group_digest`). An instance that
+never held a part takes the group's; one whose files changed on its machine since its last part keeps them and reports a conflict, unless the
+part was shared with `force` (a person kept the console's version). `Apply` takes an `adjust` function for a value that differs on each machine
+of a group, such as a Gateway instance's listen address; the manifest keeps the hash of the text written, so the adjusted file is not a change.

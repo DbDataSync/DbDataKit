@@ -78,11 +78,10 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         var consoleDirectory = Path.Combine(directory, "console");
         // people who sign in through an identity home hold the roles it gives them on each server and project, which is how a person reads one project of a Workspace server and publishes on a Runner
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
-            services => services.AddSingleton(sp => new FederatedUsers(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<ISessionStore>(), HomeApp, FederationPolicy.With(t => t, t => t))));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(3) };
-        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
+        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
         session = console.Services.GetRequiredService<ISessionStore>().Create(personId).Id;
 
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
@@ -112,8 +111,9 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     private string SignedInThroughHome(string id, string name, Dictionary<string, IReadOnlyList<string>> roles)
     {
         roles[$"app:{HomeApp}"] = ["viewer"];
-        var user = console.Services.GetRequiredService<FederatedUsers>().SignIn(new HomeIdentity(id, name, null, [], roles))!;
-        return console.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        var federated = console.Services.GetRequiredService<FederatedUsers>();
+        var user = federated.SignIn(new HomeIdentity(id, name, null, [], roles), HomeApp)!;
+        return federated.Start(user.Id, new HomeGrant(null, null)).Id;
     }
 
     private Task<(HttpStatusCode Status, JsonNode? Body)> As(HttpMethod method, string path, JsonNode? body = null) => As(session, method, path, body);
@@ -638,7 +638,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         var staged = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
         var id = (string)staged.Body!["deploy"]!["id"]!;
-        var viewer = console.Services.GetRequiredService<ISessionStore>().Create(console.Services.GetRequiredService<IUserAccounts>().CreateUser("Vic Viewer", null, UserRole.Viewer).Id).Id;
+        var viewer = TestPeople.Session(console.Services, "Vic Viewer", ConsoleRole.Viewer);
         using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/deploys/{id}/runs") { Content = new StringContent(new JsonObject { ["task"] = "provision" }.ToJsonString(), Encoding.UTF8, "application/json") };
         request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={viewer}");
         using var response = await http.SendAsync(request);

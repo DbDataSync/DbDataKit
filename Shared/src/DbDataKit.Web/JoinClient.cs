@@ -15,8 +15,9 @@ namespace DbDataKit.Web.Trust;
 /// <param name="Name">The name the console lists it under; the instance id when null.</param>
 /// <param name="Listeners">The server's listen settings by their name in its settings file, which the console hands on to further instances of its group; null for none.</param>
 /// <param name="GroupKey">The key the server's group already holds, sent so a console that holds none for the group keeps it; null when the server holds none.</param>
+/// <param name="GroupCheck">The group's check value in the state the server shares, so the console refuses the join when its copy of the key does not open it; null when the group has no key.</param>
 public sealed record JoiningServer(string Product, string InstanceId, string? Name, Uri? Address, string CertificateFingerprint, ConsoleSigningKey Key, string? Group = null,
-    IReadOnlyDictionary<string, string[]>? Listeners = null, string? GroupKey = null);
+    IReadOnlyDictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null);
 
 /// <summary>The console a server joined: whom it trusts from now on, and the console's certificate it pins.</summary>
 /// <param name="Url">The console's address.</param>
@@ -71,7 +72,7 @@ public static class JoinClient
         var joinId = Base64Url.Encode(RandomNumberGenerator.GetBytes(16));
         var unsigned = new JoinRequest(joinId, Base64Url.Encode(key.PublicKey), null, self.Product, self.Group, self.InstanceId, self.Name, address,
             self.CertificateFingerprint, Base64Url.Encode(self.Key.PublicKey), ownGeneration, ownProgramVersion ?? SuiteCompatibility.ProgramVersion,
-            self.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, self.GroupKey);
+            self.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, self.GroupKey, self.GroupCheck);
         var request = unsigned with { Proof = Base64Url.Encode(key.Sign(JoinProof.Request(file.ConsoleThumbprint, unsigned))) };
         var console = JoinRequestFile.Text(file.Console);
 

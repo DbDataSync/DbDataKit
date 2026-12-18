@@ -1,4 +1,5 @@
 using DbDataGateway.Server.Secrets;
+using DbDataKit.Recovery;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -58,7 +59,7 @@ public static class GatewayManagementHost
             await callback.StartAsync(ct);
             await ServerJoin.RunAsync(dataDirectory,
                 () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), PairingProof.CertificateFingerprint(certificate),
-                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: HeldKey(options, sessionKey)),
+                    ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
                 pending, target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
                 keep: joined =>
                 {
@@ -90,14 +91,6 @@ public static class GatewayManagementHost
         return callback;
     }
 
-    /// <summary>The group's key as this instance holds it, sent with the join so a console that keeps none for the group keeps this one; null when it holds none.</summary>
-    private static string? HeldKey(GatewayOptions options, DbDataGateway.Server.State.GroupSessionKey sessionKey)
-    {
-        if (!sessionKey.Key.Held) return null;
-        var store = SecretsRuntime.OpenStore(options) as DbDataKit.Secrets.ISecretProvider;
-        using var held = store?.TryResolveAsync(DbDataKit.Secrets.SecretRef.Parse("secret:" + DbDataGateway.Server.State.GroupSessionKey.Secret)).AsTask().GetAwaiter().GetResult();
-        return held?.RevealString();
-    }
 
     /// <summary>Adds the management listener to Kestrel (after the Flight one). Only when the options ask for it and TLS is on.</summary>
     public static void Listen(KestrelServerOptions kestrel, GatewayOptions options, GatewayOwnCertificate holder)
@@ -141,6 +134,50 @@ public static class GatewayManagementHost
     }
 
     /// <summary>Maps pairing, the token check and the calls, and starts the local channel if asked. Called once, with the options the server started with.</summary>
+    /// <summary>What this Gateway's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(WebApplication app, GatewayOptions options, string hostDirectory, string dataDirectory, string serverYaml, string configDirectory,
+        string instanceId, GatewayOwnCertificate holder, DbDataKit.State.StateDatabase state)
+    {
+        var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+        var stateSettings = current.State.ToSettings();
+        var backedUp = stateSettings.Housekeeping.BackupDirectoryIn(dataDirectory) is not null;
+        return new DbDataKit.Recovery.RecoverySources
+        {
+            Service = DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program["dbdatakit-".Length..],
+            Product = DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program,
+            Version = GatewayHost.Version,
+            InstanceId = instanceId,
+            DataFolder = hostDirectory,
+            Volume = dataDirectory,
+            SettingsFile = serverYaml,
+            Listen = [.. current.Management.Listen],
+            Certificates = holder.Management is { Options.Path: { } managementPath } ? [new("its management certificate", managementPath, () => holder.Current)] : [],
+            State = stateSettings,
+            StateFrom = $"file {serverYaml}",
+            BackupBase = dataDirectory,
+            StateDatabase = state,
+            RunsService = DbDataGateway.Server.State.GatewayState.ServiceId,
+            Modules = [.. DbDataGateway.Server.State.GatewayState.Modules.Select(m => m.Name)],
+            Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(Secrets.SecretsRuntime.OpenStore(options, dataDirectory)),
+            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret)],
+            MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(
+            [
+                new(DbDataKit.Recovery.RecoveryKeys.GatewayMaskKey, "the mask key", "the group's state", "encrypted with the group's key", Covered: backedUp),
+                .. holder.Management is not null
+                    ? new[] { new DbDataKit.Recovery.RecoveryKey(DbDataKit.Recovery.RecoveryKeys.IdentityHomeSigningKeys, "its identity home's signing keys", "the group's state", "encrypted with the group's key", Covered: backedUp) }
+                    : [],
+                new(DbDataKit.Recovery.RecoveryKeys.ServiceCertificate, "its certificate for the names of its host-name list", Path.Combine(dataDirectory, Tls.PublicCertificates.SelfSignedFileName), "a PFX whose password is in the service's own store",
+                    Note: "made for the names of its host-name list; a certificate an administrator gives is the administrator's to renew"),
+            ]),
+            Configuration = () =>
+            [
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(new LocalConfigCopy(configDirectory, [""]), "its copy of its part of the central configuration: server.yaml, the data sources and the other files it reads", [configDirectory]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", ["the group's state"], Note: "the host-name list, published data sources, semantic models, apps and views"),
+            ],
+            HostEndpoint = Environment.GetEnvironmentVariable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
+        };
+    }
+
     public static GatewayManagement? Map(WebApplication app, GatewayOptions options, string dataDirectory, GatewayOwnCertificate holder, IConfigurationRoot configuration)
     {
         if (!options.Management.Enabled) return null;
@@ -158,11 +195,16 @@ public static class GatewayManagementHost
         var clients = files.Clients();
         var configDirectory = GatewayConfigFile.DirectoryIn(hostDirectory);
         var provider = configuration.Providers.OfType<GatewayConfigDirectoryProvider>().Single();
-        // the service makes its configuration folder at its first start, so it owns it; a folder another account owns stops the start naming the folder, its owner and the fix
-        var git = new GitRepositoryOwnership().Open(configDirectory);
-        // The history starts with the configuration as it was found, so the first change made through the API reads as a change to something.
-        if (git.GetHistory("", 1).Count == 0 && Directory.EnumerateFiles(configDirectory, "*.yaml", SearchOption.AllDirectories).ToList() is { Count: > 0 } found)
-            git.CommitChanges(found, "Configuration as found", new GitAuthor("dbdatakit-gateway", "dbdatakit-gateway@local.invalid"));
+        // The folder is this Gateway's local copy of its part of the console's configuration: it runs from the files there while the console is down, and
+        // records the changes it makes itself for the console to take into the central repository.
+        // Design: DbDataKit/README.md#the-servers-configuration
+        var copy = new LocalConfigCopy(configDirectory, [""]);
+        // The console calls a group at one instance's address: that instance keeps the part it is sent in the group's state, and every instance follows
+        // it there, keeping its own listen addresses in server.yaml.
+        var groupSettings = new GroupSettings(state);
+        GatewayManagement? checks = null;
+        var groupCopy = new GroupConfigCopy(copy, groupSettings.Get, groupSettings.Put, $"{Environment.MachineName} {configDirectory}",
+            check: files => checks?.CheckPart(files), adjust: (path, text) => checks?.KeepOwnAddresses(path, text) ?? text, applied: provider.ReloadNow);
         // the data sources need the management object's validation, and it needs them to route to: made in two steps
         GatewayDataSources? dataSources = null;
         // while in maintenance the instance's own row in the state stops being refreshed, so a move's comparison against the source sees no change in it (plan 29b C06)
@@ -174,7 +216,7 @@ public static class GatewayManagementHost
         // what one paired client owns, an administrator may hand to another (the group's hand-overs): every owner check below reads the owner through it
         var handovers = new DbDataKit.State.Api.OwnerHandovers(new GroupSettings(state));
         Func<string?, string?> ownerNow = handovers.Resolve;
-        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, git, findClient: clients.Find, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions,
+        dataSources = new GatewayDataSources(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<DataSourceCatalog>(), audit, copy, findClient: clients.Find, published: app.Services.GetRequiredService<Serving.PublishedDataSources>(), adoptions: adoptions,
             servingCatalog: () => app.Services.GetRequiredService<DbDataKit.Serving.IServingServices>().Catalog,
             // plan 30 PB02: the bindings of the data sources' secret slots, and whether the Gateway holds a secret a slot is bound to (resolved here, never returned)
             registry: new DbDataKit.State.DefinitionPublisher(state, Serving.ServingKinds.All, targetType: Serving.ServingKinds.TargetType),
@@ -197,7 +239,7 @@ public static class GatewayManagementHost
                     return text is null ? null : ownerNow(DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, dataSource + ".yaml").Definition?.ManagedBy);
                 }, audit, adoptions: adoptions, ruled: () => app.Services.GetRequiredService<Serving.RuledTables>(), ownerNow: ownerNow);
         app.Lifetime.ApplicationStopped.Register(() => { semanticModels.Dispose(); entityModels.Dispose(); });
-        var identities = new GatewayIdentities(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit, git);
+        var identities = new GatewayIdentities(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit, copy);
         var activity = new GatewayActivity(app.Services.GetRequiredService<SessionStore>(), app.Services.GetRequiredService<ActiveQueries>(), app.Services.GetRequiredService<QueryLimits>(),
             app.Services.GetRequiredService<LoginThrottle>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
             app.Services.GetRequiredService<DbDataKit.Monitoring.INotificationFeed>(), app.Services.GetRequiredService<RecentFailures>(), instanceId, GatewayHost.Version,
@@ -224,16 +266,27 @@ public static class GatewayManagementHost
         var servingCache = app.Services.GetRequiredService<DbDataGateway.Server.Serving.GatewayCache>();
         var cacheApi = new GatewayCacheManagement(servingCache, () => management.BuildLineage(), instanceId, audit, app.Services.GetService<DbDataGateway.Server.State.ServingCacheEpochStore>(), access: app.Services.GetRequiredService<Serving.GatewayAccess>());
         servingCache.Resolve = cacheApi.Resolve;
-        var serverSettings = new GatewayServerSettings(configDirectory, management, provider.ReloadNow, audit, git);
+        var serverSettings = new GatewayServerSettings(configDirectory, management, provider.ReloadNow, audit, copy);
         // the identity home this gateway serves: its screens' calls and the console's agents run its operations
-        var identityAdmin = options.Identity.Enabled
+        var identityAdmin = GatewayModules.Has(options, GatewayModules.Identity)
             ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
             : null;
-        management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate, git,
+        management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),
             semanticModels,
             pairedClients: clients.All,
             identityAdmin: identityAdmin,
+            // where a console reaches this home: the issuer people are sent to, the port the home answers on in this instance, and the certificate it presents there
+            identityHome: identityAdmin is null ? null : (Func<System.Text.Json.Nodes.JsonObject>)(() =>
+            {
+                var current = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
+                return new System.Text.Json.Nodes.JsonObject
+                {
+                    ["issuer"] = GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
+                    ["port"] = GatewayListeners.PortOf(current.Identity.Listen, current),
+                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Web.Trust.PairingProof.CertificateFingerprint(own) : null,
+                };
+            }),
             stateApi: stateApi,
             views: new GatewayViewsManagement(app.Services.GetRequiredService<Serving.GatewayViewsPublishing>(), GatewayModules.Has(options, GatewayModules.Views) ? app.Services.GetRequiredService<Serving.GatewayViews>() : null, audit),
             userQueries: new GatewayUserQueries(app.Services.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>(), app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(),
@@ -260,6 +313,7 @@ public static class GatewayManagementHost
             accessKeys: new GatewayAccessManagement(app.Services.GetRequiredService<DbDataGateway.Server.State.GroupMaskKey>(), servingCache, audit, inspector: new Serving.GatewayAccessInspector(
                 app.Services.GetRequiredService<Serving.GatewayAccess>(), () => app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(), app.Services.GetRequiredService<Serving.PublishedEntityModels>(), state,
                 app.Services.GetRequiredService<Secrets.SecretsRuntime>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue)),
+            groupKey: new GatewayGroupKeyManagement(() => app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>().Key, audit),
             definitions: new GatewayDefinitionsManagement(state, audit, handovers: handovers, isClient: id => clients.Find(id) is not null, hooks: GatewayDefinitionsManagement.HooksOf(state, semanticModels, app.Services.GetRequiredService<Serving.PublishedSemanticModels>(), dataSources, entityModels)),
             serverSettings: serverSettings,
             export: new GatewayExportManagement(new Export.ExportInstaller(Export.ExportInstaller.DefaultFetcher(), dataDirectory, GatewayHost.Version),
@@ -275,7 +329,30 @@ public static class GatewayManagementHost
             // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one
             kerberos: app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
                 ? GatewayKerberosAccounts.Over(kerberosGroup, audit)
-                : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit));
+                : GatewayKerberosAccounts.Over(SecretsRuntime.OpenStore(options), audit),
+            copy: copy, reload: provider.ReloadNow, group: groupCopy);
+        checks = management;
+        var followLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Configuration");
+        string? lastProblem = null;
+        // started once the host listens, so a host that fails to start leaves no timer behind; a look already under way when the host stops ends
+        // without logging, since the loggers are being disposed
+        var stopping = app.Lifetime.ApplicationStopping;
+        app.Lifetime.ApplicationStarted.Register(() =>
+        {
+            var follower = new Timer(_ =>
+            {
+                if (stopping.IsCancellationRequested) return;
+                try
+                {
+                    // logged once when it changes, not on every look
+                    var why = groupCopy.Follow();
+                    if (why is not null && why != lastProblem && !stopping.IsCancellationRequested) followLog.LogWarning("This instance does not hold its group's configuration: {Why}", why);
+                    lastProblem = why;
+                }
+                catch (Exception ex) when (!stopping.IsCancellationRequested) { followLog.LogWarning(ex, "The group's configuration could not be followed"); }
+            }, null, TimeSpan.FromSeconds(3), GroupConfigCopy.Interval);
+            stopping.Register(() => follower.Dispose());
+        });
         // a token one instance of a group accepted is refused by every other (plan 20 O02b): the used ids are in the state they share
         var used = new DbDataKit.State.IdentityOneTimeValues(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>());
         var validator = new ConsoleTokenValidator(instanceId, clients, new StateReplayCache(used, "management:" + instanceId));
@@ -299,6 +376,8 @@ public static class GatewayManagementHost
         var joinTarget = app.Services.GetRequiredService<GatewayJoinTarget>();
         (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
 
+        // what restoring this Gateway depends on: its folders, keys, configuration and state, for the console's restore screens
+        app.MapRecoveryReport(() => RecoverySources(app, options, hostDirectory, dataDirectory, serverYaml, configDirectory, instanceId, holder, state));
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below

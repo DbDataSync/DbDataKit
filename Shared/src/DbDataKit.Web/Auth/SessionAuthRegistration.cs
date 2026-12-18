@@ -9,8 +9,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace DbDataKit.Web.Auth;
 
 /// <summary>
-/// The registrations every host that signs people in shares (plan 13, U07): the options, the current user, the passkeys, the user, session and invitation stores over the host's <see cref="StateDatabase"/>, the first-run
-/// invitation, the session scheme, and the two policies with the fallback that closes anything unmarked. A host that also signs in with Windows adds <c>AddNegotiate()</c> to the builder this returns.
+/// The registrations every host that signs people in shares: the options, the current user, the passkeys, the account, session and invitation stores of the <c>identity</c> module over the host's
+/// <see cref="StateDatabase"/>, the session scheme, and the two policies with the fallback that closes anything unmarked. The policies read role claims, which the host's <see cref="IHostRoles"/> gives a
+/// session (none without one). A host that makes a first-run invitation registers <see cref="BootstrapInvite"/> itself.
 /// </summary>
 public static class SessionAuthRegistration
 {
@@ -18,9 +19,8 @@ public static class SessionAuthRegistration
     /// <param name="product">Whose sign-in this is; every cookie, section and claim derives from it.</param>
     /// <param name="state">The host's state database (a product may register a type derived from <see cref="StateDatabase"/>, so it says how to get it).</param>
     /// <param name="passkeys">The passkey options, built from the host's own configuration and public address.</param>
-    /// <param name="firstRunDirectory">Where the first-run invitation is written (the host's data directory).</param>
     /// <returns>The authentication builder, with the session scheme added.</returns>
-    public static AuthenticationBuilder AddSessionAuth(this IServiceCollection services, AuthProduct product, Func<IServiceProvider, StateDatabase> state, Func<IServiceProvider, PasskeyOptions> passkeys, Func<IServiceProvider, string> firstRunDirectory)
+    public static AuthenticationBuilder AddSessionAuth(this IServiceCollection services, AuthProduct product, Func<IServiceProvider, StateDatabase> state, Func<IServiceProvider, PasskeyOptions> passkeys)
     {
         services.AddHttpContextAccessor();
         services.AddSingleton(sp => AuthOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>(), product));
@@ -28,18 +28,11 @@ public static class SessionAuthRegistration
         services.AddSingleton<CurrentUser>();
         services.AddSingleton(passkeys);
         services.AddSingleton<PasskeyService>();
-        // The stores follow the database: one built from modules (plan 29) has the identity module's stores, an older one the older stores. Code that needs only what a sign-in needs
-        // asks for the interface; the concrete older stores stay registered for the hosts that have not moved (the identity home, Sync), and are created only if asked for.
-        services.AddSingleton(sp => new UserStore(state(sp)));
-        services.AddSingleton(sp => new SessionStore(state(sp)));
-        services.AddSingleton(sp => new InviteStore(state(sp)));
-        services.AddSingleton(sp => new OneTimeValues(state(sp), sp.GetService<TimeProvider>()));
-        services.AddSingleton<IUserAccounts>(sp => state(sp).Layout is null ? sp.GetRequiredService<UserStore>() : new IdentityUserStore(state(sp)));
-        services.AddSingleton<ISessionStore>(sp => state(sp).Layout is null ? sp.GetRequiredService<SessionStore>() : new IdentitySessionStore(state(sp), sp.GetService<SessionSettings>()));
-        services.AddSingleton<IInviteStore>(sp => state(sp).Layout is null ? sp.GetRequiredService<InviteStore>() : new IdentityInviteStore(state(sp)));
-        services.AddSingleton<IOneTimeValues>(sp => state(sp).Layout is null ? sp.GetRequiredService<OneTimeValues>() : new IdentityOneTimeValues(state(sp)));
-        services.AddSingleton(sp => new BootstrapInviteLocation(firstRunDirectory(sp)));
-        services.AddHostedService<BootstrapInvite>();
+        // The people are the identity module's: a database without the module layout has none, and is refused by name rather than read as if it had no accounts
+        services.AddSingleton<IUserAccounts>(sp => new IdentityUserStore(WithLayout(state(sp))));
+        services.AddSingleton<ISessionStore>(sp => new IdentitySessionStore(WithLayout(state(sp)), sp.GetService<SessionSettings>()));
+        services.AddSingleton<IInviteStore>(sp => new IdentityInviteStore(WithLayout(state(sp))));
+        services.AddSingleton<IOneTimeValues>(sp => new IdentityOneTimeValues(WithLayout(state(sp))));
         // the users and invitations as operations, and the one path they are called through; a host that offers operations to agents registers its own pipeline (its rule stages, its audit) first
         services.AddSingleton<UserOperations>();
         services.TryAddSingleton(sp => new OperationPipeline(new OperationPipelineOptions { Audit = sp.GetService<IOperationAudit>() }));
@@ -50,14 +43,19 @@ public static class SessionAuthRegistration
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(product.SchemeName, _ => { });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.Admin, policy => policy.RequireRole(nameof(UserRole.Admin)))
-            // An admin is a viewer too. Stating it here rather than putting both roles on every read endpoint keeps the attribute on a controller meaning what it says.
-            .AddPolicy(Policies.Viewer, policy => policy.RequireRole(nameof(UserRole.Admin), nameof(UserRole.Viewer)))
+            .AddPolicy(Policies.Admin, policy => policy.RequireRole(OperationRoles.Admin))
+            // An admin is a viewer too: the role claims carry what each role implies, so the policy asks for one name.
+            .AddPolicy(Policies.Viewer, policy => policy.RequireRole(OperationRoles.Viewer))
+            .AddPolicy(Policies.SignedIn, policy => policy.RequireAuthenticatedUser().RequireClaim(product.UserIdClaim))
             // Anything unmarked is closed: an endpoint added later is admin-only by omission rather than open by omission.
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .RequireRole(nameof(UserRole.Admin))
+                .RequireRole(OperationRoles.Admin)
                 .Build());
         return authentication;
     }
+
+    private static StateDatabase WithLayout(StateDatabase database) =>
+        database.Layout is not null ? database
+            : throw new InvalidOperationException("Signing people in needs a state database built from modules, with the identity module; this one has none.");
 }

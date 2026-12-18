@@ -55,6 +55,7 @@ public static class RunnerCli
         TasksNoun(environment),
         RunnerLabelVerbs.Create(environment),
         OutboundNoun(environment),
+        GroupKeyNoun(environment),
         RunnerLineageNoun.Create(environment),
         // plan 24a UC13: the serving groups this server tells when a task's run wrote datasets
         DbDataKit.Serving.Notify.GatewayNoun.Create(args => RunnerDataChanges.PairingsIn(DirectoryOf(args, environment)),
@@ -108,6 +109,29 @@ public static class RunnerCli
                     new DbDataKit.Runner.Connections.StoredConnectionCatalog(new ConnectionCopies(state)));
                 return RunnerOutbound.Problems(catalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list);
             }));
+    }
+
+    /// <summary>
+    /// <c>group-key show|reset</c> over the runner group's key (<see cref="RunnerGroupSecrets"/>): whether this instance holds it, and the way back
+    /// when it is lost on every instance and in the console. The key protects only the logins sent to the group, which the reset removes.
+    /// </summary>
+    private static Noun GroupKeyNoun(Func<string, string?>? environment)
+    {
+        StateDatabase Open(CliArgs args)
+        {
+            var directory = DirectoryOf(args, environment);
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupFrom(environment, args.Get("group")));
+        }
+
+        return DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo", "group"], "[--repo <server directory>] [--group <name>]",
+            args =>
+            {
+                var store = new RunnerSecretStore(DirectoryOf(args, environment), environment);
+                return new RunnerGroupSecrets(Open(args), () => store.Open(), store.Provider, () => store.Exists).Key;
+            },
+            Discard: null,
+            (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, DbDataKit.Web.Trust.GroupKeyCommand.ResetVerb, outcome, ViaKind: "command",
+                TargetKind: "group", TargetId: RunnerSettings.GroupFrom(environment, args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
     }
 
     /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: the database the environment or <c>server.yaml</c> names (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
@@ -209,7 +233,7 @@ public static class RunnerCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, new RunnerSecretStore(settings.Directory, environment).Open, line => context.Error.WriteLine(line), renewWhenDue: false))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, new RunnerSecretStore(settings.Directory, environment).Open, renewWhenDue: false))
             .Step(StartupStep.State, _ =>
             {
                 DbDataKit.State.Cli.HostStateSettings.WaitForPassword(settings!.State, () => RunnerState.StateSecrets(settings.Directory, environment), service.Program, environment, line => context.Error.WriteLine(line), cancellation: context.Cancellation);

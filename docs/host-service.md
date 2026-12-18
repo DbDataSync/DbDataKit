@@ -314,6 +314,7 @@ dbdatakit check  [--settings <file>]     # checks the settings and that the plat
 dbdatakit status [--settings <file>]     # prints the release the services run, then each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
+dbdatakit key rotate [--settings <file>]          # makes a new master key and writes every service's key ring again under it
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
@@ -339,6 +340,7 @@ workspace  running, starting
 $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
+master key last rotated on 2026-12-01 09:12 UTC
 ```
 
 Under systemd, `serve` tells systemd it is ready once the containers are started, and what it prints goes to the journal. Stopping the host
@@ -380,7 +382,8 @@ state:                                  # the state database of every service ("
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
-  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
+  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
+  people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing.
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
@@ -1213,6 +1216,13 @@ is at most 64 KB. Each request names the version of the API it is written for (`
 
 A request for another service's key is refused and written to the host's output as a warning.
 
+While a rotation of the master key is unfinished, the answer also has `other`, the second key the service's key ring may be wrapped with
+([Rotating the master key](#rotating-the-master-key)):
+
+```
+{"api":2,"call":"key"}   -> during a rotation: {"key":"q2Vb...=","other":"Zt8x...="}
+```
+
 The call `state` asks for the state database the host's settings name ([The state database](#the-state-database)). The answer is `null` when they
 name none:
 
@@ -1226,6 +1236,12 @@ not start it, if it did not. The console's container is told of every service th
 ```
 {"api":2,"call":"health"}   -> from the Runner's container: {"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "state":"running","health":"healthy","problem":null}]}
+```
+
+The console's container is also told when the master key was last rotated (`null` when it never was):
+
+```
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
 ```
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
@@ -1248,6 +1264,21 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
 {"api":2,"call":"logs","lines":20}                  -> {"logs":"info: ...\n","truncated":false}
 {"api":2,"call":"logs","service":"runner"}          -> from the Gateway's container: {"error":"the endpoint of the gateway's container gives the
                                                        gateway's own output only, never the runner's"}
+```
+
+The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
+service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
+told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
+report of what restoring it depends on, which the console's Restore page shows
+([configuration.md](configuration.md#the-consoles-restore-screens)):
+
+```
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+                               "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
+                               "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
+                               "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
+                               "publish":[],"outbound":[]}]}
 ```
 
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
@@ -1278,6 +1309,7 @@ The calls are the whole of what a container can ask the host. Each container may
 | `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
 | `health` | 2 | every service | its own container's state; the console is told of every service |
 | `logs` | 2 | every service | its own container's output |
+| `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
@@ -1294,13 +1326,13 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
   naming its version.
 - An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
-  same connection and keeps to it. Every call of version 1 works; `health`, `logs` and `upgrade` are refused, since that host does not have them.
+  same connection and keeps to it. Every call of version 1 works; `health`, `logs`, `config` and `upgrade` are refused, since that host does not have them.
 
 A host refuses a version it does not speak, and names the versions it does:
 
@@ -1453,6 +1485,42 @@ A sealed key opens only on the machine that sealed it. To move it, export it as 
 the passphrase, and the import on the other machine seals it again under that machine's setting.
 
 On Windows the host keeps the key under DPAPI for the machine, and `master_key: tpm` stops the host, naming the line.
+
+### Rotating the master key
+
+`dbdatakit key rotate` replaces the master key with a new one. Rotate it when a copy of the key may have left the machine (an old export, a disk
+image taken while the key was a plain file), or on the schedule your security policy sets.
+
+```
+$ sudo dbdatakit key rotate
+Made the master key 7d41e0c2a9f3 to take the place of 3f9c0a12be47.
+console    key ring under the new key
+runner     key ring under the new key
+workspace  key ring under the new key
+The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
+```
+
+The host does this for each service in turn:
+
+1. It records the rotation in `/etc/dbdatakit/host-keys/rotation.json` and adds the new key beside the old one, under the protection the
+   settings name (`master_key: tpm` seals it too).
+2. It stops the service's container and runs `<program> secret rewrap-keys` in a container of the same image. That container's endpoint gives the
+   key derived from the new master key, and the old one's as a second key, so the command opens each key file and writes it again under the new
+   key.
+3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
+
+When every service is done, the new key becomes the master key, the old one is deleted, and `dbdatakit status` shows the date. The host also gives
+the date to the console in its answer about the services' health (`master_key` in [The host API](#the-host-api)). A service whose container has not been made yet is counted as done: its key
+ring is made under the new key at its first start.
+
+A rotation that stops halfway (the command is interrupted, a service's container fails to start, the machine stops) leaves every key ring
+readable. While a rotation is unfinished, each service's endpoint gives two keys: a service not yet done gets the old key first and the new one
+second, and a service done gets them the other way round. Each service starts and reads its secrets either way. `dbdatakit status` says the
+rotation has not finished, and `dbdatakit key rotate` run again goes on with the services not yet done. `dbdatakit key import` is refused while a
+rotation is unfinished, and two rotations never run at once.
+
+Export the key again once the rotation finishes ([Moving the master key to another machine](#moving-the-master-key-to-another-machine)). An export
+made before the rotation holds the old key, which no longer opens the services' key rings.
 
 ### Moving the master key to another machine
 

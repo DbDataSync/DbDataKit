@@ -213,7 +213,7 @@ public sealed class ListenerPinningTests : IDisposable
         string[] two = ["https://127.0.0.1:9102", "https://127.0.0.1:9103"];
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings,
-            $"flightsql: {{ listen: {one} }}\npublic: {{ listen: [{two[0]}, {two[1]}] }}\nmanagement: {{ listen: https://127.0.0.1:9104 }}\nmodules: [flightsql, identity, apps, store, views, feeds, mcp]\n"
+            $"flightsql: {{ listen: {one} }}\npublic: {{ listen: [{two[0]}, {two[1]}] }}\nmanagement: {{ listen: https://127.0.0.1:9104 }}\nmodules: [flightsql, apps, store, views, feeds, mcp]\n"
             + "identity: { listen: https://127.0.0.1:9105 }\napps: { listen: [https://127.0.0.1:9106, https://127.0.0.1:9107], home: { clientId: test } }\nstore: { listen: https://127.0.0.1:9108 }\n"
             + "views: { listen: https://127.0.0.1:9109 }\nmcp: { listen: https://127.0.0.1:9110 }\nrest: { listen: https://127.0.0.1:9111 }\n");
         var o = GatewayConfiguration.LoadOptions(_dir);

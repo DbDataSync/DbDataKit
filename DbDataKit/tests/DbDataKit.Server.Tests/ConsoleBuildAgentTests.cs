@@ -38,11 +38,11 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
     /// <summary>A Build server as the console's relay reaches it: the calls are kept with the person they were made as.</summary>
     private sealed class FakeBuild : IBuildRelay
     {
-        public List<(string Server, string PersonId, string Role, string Method, string Path, string? Body)> Calls { get; } = [];
+        public List<(string Server, string PersonId, string Method, string Path, string? Body)> Calls { get; } = [];
 
         public Task<(int Status, JsonNode? Body)> CallAsync(string server, RelayPerson person, HttpMethod method, string path, object? body, CancellationToken cancellation)
         {
-            Calls.Add((server, person.Id, person.Role.ToString(), method.Method, path, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body)));
+            Calls.Add((server, person.Id, method.Method, path, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body)));
             if (path == "/api/v1/projects") return Ok(new JsonObject { ["projects"] = new JsonArray(new JsonObject { ["id"] = "sales" }) });
             if (path == "/api/v1/projects/sales/workspaces") return Ok(new JsonObject { ["workspaces"] = new JsonArray(new JsonObject { ["id"] = "ws1", ["owned"] = true }) });
             if (path == "/api/v1/skill") return Ok(new JsonObject { ["name"] = "dbdatabuild", ["version"] = "9.9", ["content"] = "---\nname: dbdatabuild\ndescription: Work in a dbdatabuild project\n---\nCompile, then read.\n" });
@@ -81,8 +81,8 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        (admin, adminId) = SignIn("Ada", UserRole.Admin);
-        other = SignIn("Olga", UserRole.Admin).Session;
+        (admin, adminId) = SignIn("Ada", ConsoleRole.Admin);
+        other = SignIn("Olga", ConsoleRole.Admin).Session;
     }
 
     public async ValueTask DisposeAsync()
@@ -93,10 +93,10 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Session, string Id) SignIn(string name, UserRole role)
+    private (string Session, string Id) SignIn(string name, ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role);
-        return (app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id, user.Id);
+        var user = TestPeople.Create(app.Services, name, role);
+        return (TestPeople.Session(app.Services, user), user.Id);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string session, object? body = null)
@@ -148,7 +148,7 @@ public sealed class ConsoleBuildAgentTests : IAsyncLifetime
         Assert.Empty(detail["diagnostics"]!.AsArray());       // agent check reads it clean against what the server said
         var asks = detail["prompting"]!.AsArray().ToDictionary(t => (string)t!["tool"]!, t => (string)t!["effective"]!);
         Assert.Equal(("DoNotAsk", "AskOnce"), (asks["project_show_graph"], asks["project_compile"]));
-        Assert.All(build.Calls, c => Assert.Equal((adminId, "Admin"), (c.PersonId, c.Role)));   // every call to the server was made as Ada
+        Assert.All(build.Calls, c => Assert.Equal(adminId, c.PersonId));   // every call to the server was made as Ada
         Assert.Contains("agent-installed", (await Call(HttpMethod.Get, "/api/agents/audit", admin)).Body!.AsArray().Select(a => (string)a!["kind"]!));
     }
 
