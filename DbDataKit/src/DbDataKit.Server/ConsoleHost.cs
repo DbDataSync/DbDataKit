@@ -190,6 +190,7 @@ public static class ConsoleHost
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
+        builder.Services.TryAddSingleton<IIdentityHomeCalls, RelayedIdentityHome>();
         builder.Services.AddSingleton<HomeAccessTokens>();
         builder.Services.AddSingleton<IAgentClientCredentials, McpClientCredentials>();
         builder.Services.AddSingleton<ConsoleQuality>();

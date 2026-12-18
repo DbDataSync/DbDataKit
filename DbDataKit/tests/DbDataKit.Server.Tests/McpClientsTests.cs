@@ -2,23 +2,26 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Identity;
 using DbDataKit.Server;
 using DbDataKit.State;
+using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// The MCP clients of the console: a person registers a client through an external model connection and is issued a token for it; the token, sent as a bearer token, signs in as that person through that
-/// client and reaches only what an agent's token may; revoking the token, removing the client or removing its connection ends its calls at once; the install policy's rules that can hold for a call through the
-/// client's connection are listed with it.
+/// The MCP clients of the console: a person of the identity home registers a client through an external model connection and is issued a token for it, which the home makes; the token, sent as a bearer
+/// token, signs in as that person through that client, at the console and at the Gateway that holds the home, and reaches only what an agent's token may; revoking the token, removing the client or removing
+/// its connection ends its calls at once; the install policy's rules that can hold for a call through the client's connection are listed with it.
 /// </summary>
 public sealed class McpClientsTests : IAsyncLifetime
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-mcp-clients-" + Guid.NewGuid().ToString("N")[..8]);
     private WebApplication app = null!;
     private HttpClient http = null!;
+    private TestHome home = null!;
 
     /// <summary>The external model connection outside agents connect through: their model runs in the cloud.</summary>
     internal const string OutsideAgents = "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n";
@@ -30,7 +33,9 @@ public sealed class McpClientsTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside, channel: prod }, actions: { reads-data: refuse } }\n  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n  - { match: { agent: built-in }, actions: { reads-data: ask } }\n");
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        home = new TestHome(Path.Combine(directory, "home"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
+            configure: services => services.AddSingleton<IIdentityHomeCalls>(home));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
@@ -43,9 +48,10 @@ public sealed class McpClientsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
+    /// <summary>A viewer is a person of the home; an administrator is one of the console's own accounts, whom the home does not know.</summary>
     private (string Id, string Session) SignIn(string name, ConsoleRole role)
     {
-        var user = TestPeople.Create(app.Services, name, role);
+        var user = role == ConsoleRole.Admin ? TestPeople.Create(app.Services, name, role) : home.Person(app.Services, name);
         return (user.Id, TestPeople.Session(app.Services, user));
     }
 
@@ -81,7 +87,8 @@ public sealed class McpClientsTests : IAsyncLifetime
 
         var (_, issued) = await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody(30));
         var token = (string)issued!["token"]!;
-        Assert.StartsWith("ddka_", token);
+        Assert.StartsWith(AccessTokens.TokenPrefix, token);
+        Assert.Equal(tess, home.AtTheGateway(token)?.Id);                                                                  // the same token signs Tess in at the Gateway
         Assert.DoesNotContain(token, (await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.ToJsonString());   // shown once
 
         // the token signs in as Tess, through the client
@@ -102,6 +109,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         var tokenId = (string)issued["record"]!["id"]!;
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"/api/agents/tokens/{tokenId}", session)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);
+        Assert.Null(home.AtTheGateway(token));                                                                             // and at the home
         var listed = Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray())!;
         Assert.False((bool)Assert.Single(listed["tokens"]!.AsArray())!["active"]!);
     }
@@ -195,7 +203,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     public async Task Removing_the_external_connection_removes_its_clients_and_ends_their_tokens()
     {
         var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
-        var (tess, session) = SignIn("Tess", ConsoleRole.Viewer);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
         var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
         var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
         var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
@@ -213,7 +221,8 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Post, "/mcp", body: ping, bearer: token)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);
         Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
-        Assert.NotNull(Assert.Single(app.Services.GetRequiredService<ConsoleAgents>().Store.Tokens(tess)).RevokedAt);
+        Assert.NotNull(Assert.Single(app.Services.GetRequiredService<ConsoleAgents>().Store.ClientTokens([id])).RevokedAt);
+        Assert.Null(home.AtTheGateway(token));
         Assert.Contains((await Call(HttpMethod.Get, "/api/agents/audit", administrator)).Body!.AsArray(),
             a => (string)a!["kind"]! == "mcp-client-removed" && ((string?)a["detail"] ?? "").Contains("external model connection 'outside-agents'"));
     }
@@ -250,7 +259,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         }
 
         var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
-        var unknown = AgentStore.TokenPrefix + "nosuch_secret";
+        var unknown = AccessTokens.TokenPrefix + "nosuch_secret";
         foreach (var (method, path, body) in new (HttpMethod, string, object?)[] { (HttpMethod.Get, "/api/agents/whoami", null), (HttpMethod.Post, "/mcp", ping) })
         {
             var refused = await Raw(method, path, body, token);
@@ -261,6 +270,84 @@ public sealed class McpClientsTests : IAsyncLifetime
         var kept = Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray())!;
         Assert.Equal(id, (string)kept["id"]!);   // the call removed nothing
         Assert.True((bool)Assert.Single(kept["tokens"]!.AsArray())!["active"]!);
+    }
+
+    [Fact]
+    public async Task A_token_the_home_made_for_something_else_and_a_token_of_the_old_kind_are_refused_saying_what_signs_in()
+    {
+        var (tess, _) = SignIn("Tess", ConsoleRole.Viewer);
+        var personal = new AccessTokens(home.State, new IdentityUserStore(home.State)).Create(tess, "excel", tess).Secret;
+        Assert.Equal(tess, home.AtTheGateway(personal)?.Id);                                                            // a good token at the Gateway
+
+        var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
+        var (status, why) = await Call(HttpMethod.Post, "/mcp", body: ping, bearer: personal);
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Equal(ConsoleMcp.NoClientToken, (string)why!["error"]!);
+        var (old, whyOld) = await Call(HttpMethod.Post, "/mcp", body: ping, bearer: "ddka_3f9c_secret");
+        Assert.Equal(HttpStatusCode.Unauthorized, old);
+        Assert.Equal(ConsoleMcp.RetiredClientToken, (string)whyOld!["error"]!);
+    }
+
+    [Fact]
+    public async Task The_home_is_asked_about_a_token_once_a_minute_and_a_home_that_does_not_answer_signs_no_new_token_in()
+    {
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
+        var first = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
+        var second = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
+
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: first)).Status);
+        var asked = home.Calls;
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: first)).Status);
+        Assert.Equal(asked, home.Calls);                                                       // kept for a minute
+
+        home.Answering = false;
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: first)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: second)).Status);
+        var (refused, why) = await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody());
+        Assert.Equal(HttpStatusCode.BadGateway, refused);
+        Assert.Contains("did not answer", (string)why!["error"]!);
+    }
+
+    [Fact]
+    public async Task An_own_administrator_of_the_console_is_issued_no_token_and_is_told_why()
+    {
+        var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", administrator, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
+
+        var (status, why) = await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", administrator, new McpClientTokenBody());
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Equal(McpClientsController.NotOfTheHome, (string)why!["error"]!);
+    }
+
+    [Fact]
+    public async Task An_administrator_registers_a_client_for_a_service_account_whose_token_signs_in_as_the_account()
+    {
+        var (_, administrator) = SignIn("Ada", ConsoleRole.Admin);
+        var (_, session) = SignIn("Tess", ConsoleRole.Viewer);
+        var account = await home.CallAsync(ServerRole.Admin, HttpMethod.Post, "service-accounts", new { name = "nightly-reports" }, CancellationToken.None);
+        var accountId = (string)account.Body!["id"]!;
+        new HomeDirectory(home.State).AssignApp(AssignmentSubject.User(accountId), HomeRecord.DefaultApp, ServerRole.Viewer);
+
+        // only an administrator, and only for an account the home has
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("nightly", Connection: "outside-agents", ServiceAccount: "nightly-reports"))).Status);
+        var (missing, why) = await Call(HttpMethod.Post, "/api/agents/clients", administrator, new McpClientBody("nightly", Connection: "outside-agents", ServiceAccount: "nope"));
+        Assert.Equal(HttpStatusCode.BadRequest, missing);
+        Assert.Contains("no service account named 'nope'", (string)why!["error"]!);
+
+        var (status, client) = await Call(HttpMethod.Post, "/api/agents/clients", administrator, new McpClientBody("nightly", Connection: "outside-agents", ServiceAccount: "nightly-reports"));
+        Assert.Equal(HttpStatusCode.OK, status);
+        var id = (string)client!["id"]!;
+        Assert.Equal(accountId, (string)client["owner"]!);
+        var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", administrator, new McpClientTokenBody(7))).Body!["token"]!;
+        var who = (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Body!;
+        Assert.Equal((accountId, "nightly-reports", "nightly"), ((string)who["person"]!, (string)who["personName"]!, (string)who["client"]!));
+        Assert.Equal(accountId, home.AtTheGateway(token)?.Id);
+
+        // an administrator issues no token for another person's client: that would sign in as them
+        var tessClient = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
+        Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, $"/api/agents/clients/{tessClient}/tokens", administrator, new McpClientTokenBody())).Status);
     }
 
     private async Task<(HttpStatusCode Status, string Body)> Raw(HttpMethod method, string path, object? body, string bearer)
