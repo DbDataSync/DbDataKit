@@ -516,15 +516,15 @@ public static class ConsoleCli
 
     private static Noun UserNoun(Func<string, string?>? environment) => new("user", "The people who can sign in to the console",
     [
-        new Verb("list", "The users: name, role, whether enabled, and how many ways each can sign in", EffectClass.OfflineOnly, "[--repo <console directory>]",
+        new Verb("list", "The break-glass administrators: name, whether enabled, and how many ways each can sign in", EffectClass.OfflineOnly, "[--repo <console directory>]",
             (args, context) => UserListAsync(args, context, environment),
             DataSchemas.Object([("users", DataSchemas.ListOf(DataSchemas.Object(
-                [("id", DataSchemas.String), ("name", DataSchemas.String), ("role", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
-                "id", "name", "role", "enabled", "credentials")))], "users")),
+                [("id", DataSchemas.String), ("name", DataSchemas.String), ("enabled", DataSchemas.Boolean), ("credentials", DataSchemas.Integer), ("email", DataSchemas.String), ("emailVerified", DataSchemas.Boolean)],
+                "id", "name", "enabled", "credentials")))], "users")),
         new Verb("invite", "Print an invitation for a break-glass administrator: a new one, or an existing one who has lost their way in (everyone else is invited at the identity home)", EffectClass.RepoFilesOnly, "(--email <address> | --user <id>) [--url <address>] [--repo <console directory>]",
             (args, context) => UserInviteAsync(args, context, environment),
-            DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.String)], "url", "expires", "role")),
-        new Verb("set-email", "Set a user's email address: the key their other ways of signing in (a Windows account, the identity home) are matched on", EffectClass.RepoFilesOnly, "--user <id> --email <address> [--repo <console directory>]",
+            DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
+        new Verb("set-email", "Set a break-glass administrator's email address", EffectClass.RepoFilesOnly, "--user <id> --email <address> [--repo <console directory>]",
             (args, context) => UserSetEmailAsync(args, context, environment),
             DataSchemas.Object([("id", DataSchemas.String), ("email", DataSchemas.String)], "id", "email")),
     ]);
@@ -763,7 +763,7 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "user", "url", "email" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: user invite (--email <address> | --user <id>) [--url <address>] [--repo <console directory>]"); return CliExit.Usage; }
-        // A new account is for a person, and the address is how the same person is recognised whichever way they sign in (a passkey, Windows, the identity home): so it is asked for.
+        // A new account is for a person, named by their address in the list and the audit: so it is asked for.
         var email = parsed.Get("email");
         if (parsed.Get("user") is null == string.IsNullOrWhiteSpace(email))
         {

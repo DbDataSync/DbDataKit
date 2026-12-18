@@ -99,7 +99,7 @@ export function SignedInAs() {
     <span className="row" style={{ gap: 8 }} data-testid="signed-in-as">
       <span style={{ font: '500 11.5px var(--ui)', color: 'var(--ink-4)' }}>
         {status.displayName}
-        {status.role === 'Viewer' && <span className="badge" style={{ marginLeft: 6 }}>VIEWER</span>}
+        {status.role === 'viewer' && <span className="badge" style={{ marginLeft: 6 }}>VIEWER</span>}
       </span>
       <button
         type="button"

@@ -19,6 +19,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
     private string viewer = "";
+    private string vicId = "";
 
     public async ValueTask InitializeAsync()
     {
@@ -31,7 +32,9 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        viewer = TestPeople.Session(app.Services, "Vic", ConsoleRole.Viewer);
+        var vic = TestPeople.Create(app.Services, "Vic", ConsoleRole.Viewer);
+        vicId = vic.Id;
+        viewer = TestPeople.Session(app.Services, vic);
     }
 
     public async ValueTask DisposeAsync()
@@ -140,9 +143,8 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         var result = answer!["result"]!;
         Assert.False((bool)result["isError"]!, result.ToJsonString());
         Assert.Equal("project", (string?)result["structuredContent"]!["projects"]![0]!["name"]);
-        var vic = app.Services.GetRequiredService<IUserAccounts>().List().Single(u => u.DisplayName == "Vic").Id;
         var entry = Assert.Single(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "knowledge.check")).Select(r => r.Entry));
-        Assert.Equal((vic, AuditEvent.Ok, "mcp_client", "claude-desktop"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.ViaId));
+        Assert.Equal((vicId, AuditEvent.Ok, "mcp_client", "claude-desktop"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.ViaId));
     }
 
     [Fact]

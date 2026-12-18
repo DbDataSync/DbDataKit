@@ -35,7 +35,7 @@ describe('the setup checklist (plan 23a FQ21)', () => {
 
 describe('loadFacts', () => {
   it('reads the people and the servers, and counts nothing for a page that does not answer', async () => {
-    const user = (over: object) => ({ id: 'u', displayName: 'Ada', email: null, emailVerified: false, role: 'Admin', enabled: true, credentials: [{ id: 'c' }], ...over }) as never
+    const user = (over: object) => ({ id: 'u', displayName: 'Ada', email: null, emailVerified: false, enabled: true, credentials: [{ id: 'c' }], ...over }) as never
     const facts = await loadFacts([], [user({})])
     expect(facts).toEqual({ signIn: true, servers: false, connections: false, deliveryChannels: false, qualityAlerts: false, projects: null })
     expect((await loadFacts([], [user({ credentials: [] })])).signIn).toBe(false)           // a person with no way in is not a way in

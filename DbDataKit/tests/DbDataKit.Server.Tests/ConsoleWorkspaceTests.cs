@@ -34,8 +34,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = Session(ConsoleRole.Admin);
-        viewer = Session(ConsoleRole.Viewer);
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
+        viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()

@@ -104,11 +104,11 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
         _admin = Session(ConsoleRole.Admin);
-        _viewer = Session(ConsoleRole.Viewer);
         var instances = _app.Services.GetRequiredService<ConsoleInstances>();
         await _runner.PairAsync(_app, "Runner one");
         await instances.PairAsync(_gatewayServer.Url, _gatewayServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Gateway", default);
         await instances.PairAsync(_runnerServer.Url, _runnerServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Other runner", default);
+        _viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()

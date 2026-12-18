@@ -460,7 +460,7 @@ public static class ExternalSources
     /// <summary>Microsoft Entra ID (or another OpenID Connect provider): the values of the id token's <c>groups</c> claim (Entra sends group object ids).</summary>
     public const string Entra = "entra";
 
-    /// <summary>A Windows (Negotiate) sign-in: group SIDs or <c>DOMAIN\group</c> names. The mapping and the records are here; no host feeds them yet (plan 13a U18, not done).</summary>
+    /// <summary>A Windows (Negotiate or Kerberos) sign-in at the home: group SIDs or <c>DOMAIN\group</c> names, recorded at each sign-in.</summary>
     public const string Windows = "windows";
 
     /// <summary>The longest group value that can be mapped (an index key on every engine).</summary>

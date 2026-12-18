@@ -4,7 +4,7 @@ import { ApiError, ErrorBanner, request, shellApi, useIsAdmin } from '@dbdatakit
 import type { CreatedInvite, UserSummary } from '@dbdatakit/shell'
 import { useAdminHost } from '../host'
 
-const COLUMNS = '1.6fr 1.6fr 0.9fr 0.8fr 2fr'
+const COLUMNS = '1.6fr 1.6fr 0.8fr 2fr'
 const HOME_COLUMNS = '1.6fr 1.8fr 1fr 0.8fr'
 const usersKey = ['users'] as const
 const homeKey = ['identity-home'] as const
@@ -155,7 +155,7 @@ function BreakGlass() {
   const [inviteEmail, setInviteEmail] = useState('')
   const [invite, setInvite] = useState<CreatedInvite | null>(null)
   const makeInvite = useMutation({
-    mutationFn: (forUserId?: string) => shellApi.invites.create('Admin', forUserId, forUserId ? undefined : inviteEmail.trim()),
+    mutationFn: (forUserId?: string) => shellApi.invites.create(forUserId, forUserId ? undefined : inviteEmail.trim()),
     onSuccess: (created) => setInvite(created),
   })
 
@@ -165,7 +165,7 @@ function BreakGlass() {
       <div className="card flush" style={{ marginTop: 20 }} data-testid="users-table">
         <div className="card-head"><span className="card-title">Break-glass administrators</span></div>
         <div className="grid-head" style={{ gridTemplateColumns: COLUMNS, gap: 14 }}>
-          <span>Name</span><span>Email</span><span>Role</span><span>Enabled</span><span>Ways to sign in</span>
+          <span>Name</span><span>Email</span><span>Enabled</span><span>Ways to sign in</span>
         </div>
         {users.isLoading && <div className="empty">Loading…</div>}
         {(users.data ?? []).map((user) => (
@@ -222,7 +222,6 @@ function UserRow({ user, busy, onEnabled, onRemove, onInvite, onEmail }: {
           if (email && email.trim()) onEmail(email.trim())
         }}>{user.emailVerified ? 'Change' : 'Set'}</button>
       </span>
-      <span data-testid="user-role">{user.role === 'Admin' ? 'Administrator' : user.role}</span>
       <input type="checkbox" checked={user.enabled} disabled={busy} onChange={(e) => onEnabled(e.target.checked)} data-testid="user-enabled-checkbox" />
       <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {user.credentials.map((credential) => (

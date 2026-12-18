@@ -212,9 +212,16 @@ read from the thing itself every time, so a change made outside the guard is cau
 
 ## Session sign-in (`DbDataKit.Web.Auth`)
 
-How the people who use the console sign in (plan 13, U05): `SessionAuthenticationHandler` (the session cookie, re-read from the state database on every request, with the
-loopback / remote network trust as the fallback), `PasskeyService` and `PasskeyOptions` (WebAuthn through fido2-net-lib, the relying-party checks), `WindowsSignIn` (a negotiated Windows identity and the admin / viewer
-groups), `BootstrapInvite` (the first-run invitation), `CurrentUser` (who is acting, and the author of a config commit) and `Policies`. The users, sessions and invites are `DbDataKit.State`'s.
+How people sign in to a host with sessions (the console and the identity home): `SessionAuthenticationHandler` (the session cookie, re-read from the state database on every request; no cookie
+signs nobody in), `PasskeyService` and `PasskeyOptions` (WebAuthn through fido2-net-lib, the relying-party checks), `BootstrapInvite` (the first-run invitation), `CurrentUser` (who is acting, their roles, and
+the author of a config commit) and `Policies`. The accounts, sessions and invitations are the identity state module's (`IdentityUserStore`, `IdentitySessionStore` and `IdentityInviteStore` of `DbDataKit.State`); an account
+holds no role.
+
+What a signed-in person may do is the host's answer: a host registers an `IHostRoles`, and the handler puts the roles it gives for the person on the principal as role claims named like server roles
+(`admin`, `viewer`, `operator`, ...; `RoleClaims`). The console answers with `admin` for its own accounts (its break-glass administrators) and with what the identity home gives a person of the home in the app
+`console`. A host that registers none gives its sessions no role: the identity home's own sessions sign a person in to the home's pages and to their own access tokens (`Policies.SignedIn`), and
+everything else there is the console's call through the relay. The policies `Policies.Admin` and `Policies.Viewer` need the role claim `admin` and `viewer`. The settings
+`<Product>:Auth:Windows` and `<Product>:Auth:Network` are not read: `AuthOptions.FromConfiguration` refuses a configuration that has either one, naming the setting.
 
 Nothing in it is one product's. `AuthProduct("DbDataKit")` derives the configuration section (`DbDataKit:Auth`), the cookie (`dbdatakit.session`), the scheme, the user-id claim, the invite command and the author a
 product's own changes are attributed to, so two products on one machine never share a cookie. A product passes its `AuthProduct` to `AuthOptions.FromConfiguration` and `PasskeyOptions.FromConfiguration` and registers

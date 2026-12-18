@@ -393,9 +393,9 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         await App.StartAsync();
         Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
         Admin = Session(ConsoleRole.Admin);
-        Viewer = Session(ConsoleRole.Viewer);
         // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
         await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+        Viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()

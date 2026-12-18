@@ -38,6 +38,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         _runner = await PairedRunner.StartAsync(RunnerId);
         await StartAsync();
         await _runner.PairAsync(_app);
+        _viewer = Session(ConsoleRole.Viewer);   // a person of the home, a viewer of the servers joined when they are made
     }
 
     private async Task StartAsync()

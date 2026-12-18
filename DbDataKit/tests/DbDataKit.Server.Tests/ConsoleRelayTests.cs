@@ -27,9 +27,9 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         (admin, adminId) = Session(ConsoleRole.Admin);
-        (viewer, _) = Session(ConsoleRole.Viewer);
         // Ceiling: what the server lets this console grant. A real pairing, so the server holds the console's key.
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver), "Fake", default);
+        (viewer, _) = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
