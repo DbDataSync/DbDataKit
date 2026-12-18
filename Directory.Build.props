@@ -10,4 +10,20 @@
   <PropertyGroup>
     <SkipJdbc Condition="'$(SkipJdbc)'=='' and '$(DBDATAKIT_TEST_SKIP_JDBC)'=='true'">true</SkipJdbc>
   </PropertyGroup>
+  <!-- Analyzer trial (trial branch only): -p:CodeQualityTrial=true adds the async, threading and disposal analyzers and the trial's severities
+       (codequality-trial/trial.globalconfig). Run it with codequality-trial/run.sh, which also turns warnings-as-errors off for that build. -->
+  <ItemGroup Condition="'$(CodeQualityTrial)'=='true'">
+    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <PackageReference Include="Meziantou.Analyzer" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <PackageReference Include="AsyncFixer" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)codequality-trial/trial.globalconfig" />
+  </ItemGroup>
+  <!-- Projects that own native or COM objects: Thread, Task.Run and thread-pool work are banned there in the trial. -->
+  <PropertyGroup Condition="'$(CodeQualityTrial)'=='true'">
+    <CodeQualityTrialBanned Condition="'$(MSBuildProjectName)'=='DbDataKit.Sandbox.Wslc' or '$(MSBuildProjectName)'=='DbDataKit.Sandbox' or '$(MSBuildProjectName)'=='DbDataKit.Host' or '$(MSBuildProjectName)'=='DbDataHost' or '$(MSBuildProjectName)'=='DbDataKit.Hosting.WindowsService' or '$(MSBuildProjectName)'=='DbDataKit.Connections.Odbc' or '$(MSBuildProjectName)'=='DbDataKit.Odbc.Metadata' or '$(MSBuildProjectName)'=='DbDataKit.OdbcProxy' or '$(MSBuildProjectName)'=='DbDataOdbcProxy' or '$(MSBuildProjectName)'=='DbDataGateway.Worker'">true</CodeQualityTrialBanned>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CodeQualityTrialBanned)'=='true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)codequality-trial/BannedSymbols.txt" />
+  </ItemGroup>
 </Project>
