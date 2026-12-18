@@ -2,7 +2,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError } from '@dbdatakit/shell'
+import { ApiError, PRODUCT } from '@dbdatakit/shell'
 import type { JoinChoices, JoinTokenMade, WaitingJoinToken } from '../api'
 import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, isConsoleAddress, productLabel, productNoun, toggleRole, type InviteForm } from '../joinTokens'
 import { InviteFormView, MadeCommandView, tokenFailure, WaitingTokensView, type InviteFormViewProps, type WaitingTokensViewProps } from './AddServerPage'
@@ -12,9 +12,9 @@ const NOW = Date.parse('2026-11-21T09:00:00Z')
 /** What the console answers on GET /api/join-tokens/choices (its own definitions; JoinTokensApiTests checks the answer). */
 const choices: JoinChoices = {
   products: [
-    { id: 'gateway', label: 'Gateway', noun: 'gateway', program: 'dbdatakit-gateway' },
-    { id: 'runner', label: 'Runner', noun: 'runner', program: 'dbdatakit-runner' },
-    { id: 'proxy-x32', label: 'ODBC proxy (32-bit)', noun: '32-bit ODBC proxy', program: 'dbdatakit-proxy-x32' },
+    { id: 'gateway', label: 'Gateway', noun: 'gateway', program: PRODUCT.gateway },
+    { id: 'runner', label: 'Runner', noun: 'runner', program: PRODUCT.runner },
+    { id: 'proxy-x32', label: 'ODBC proxy (32-bit)', noun: '32-bit ODBC proxy', program: PRODUCT.proxyX32 },
   ],
   roles: ['viewer', 'operator', 'author', 'approver', 'admin', 'publisher'],
   defaultRoles: ['admin'],
@@ -142,7 +142,7 @@ describe('the command just made', () => {
   })
 
   it('names the ODBC proxy by its bits, as a sentence reads it', () => {
-    const proxy = { ...made, product: 'proxy-x32', command: made.command.replace('dbdatakit-runner', 'dbdatakit-proxy-x32') }
+    const proxy = { ...made, product: 'proxy-x32', command: made.command.replace(PRODUCT.runner, PRODUCT.proxyX32) }
     expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={proxy} now={NOW} onCopy={() => {}} /></MemoryRouter>)).toContain('Run this on the 32-bit ODBC proxy&#x27;s machine')
   })
 

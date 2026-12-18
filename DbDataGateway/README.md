@@ -1,7 +1,5 @@
 # DbDataGateway
 
-> **Changing:** the subject IDENTITY ([planning/IDENTITY.md](../planning/IDENTITY.md)) is moving the suite to a single identity home in the Gateway group; what this page says about the identity home, the console's own users and sign-in describes today and will change.
-
 An Apache Arrow Flight SQL gateway for relational databases. Clients speak standard Arrow Flight SQL to the gateway;
 the gateway runs their queries against existing databases through ODBC or an ADO.NET provider and streams the results
 back as Arrow record batches, **compressed**. Its main job is shrinking result sets on the wire, but it does not
@@ -236,8 +234,8 @@ A gateway serves **modules** (plan 20, O01), listed in `server.yaml` as `modules
 
 ### The identity home
 
-The gateway can serve the install's **identity home** (plan 20, O06): who people are and what they may do, for every console and app, so people sign in without reaching the private console. It is the shared
-`DbDataKit.Identity` home, the same one `dbdatakit-console identity run` serves on its own. It is on in every Gateway that serves https (a Gateway with `tls.mode: none` does not serve it). The setting `identity.enabled` is refused with a message: remove the line. `identity:` in `server.yaml` sets where the home listens:
+Every Gateway that serves https serves the install's **identity home**: who people are and what they may do, for every console and app, so people sign in without reaching the private console. It is the shared
+`DbDataKit.Identity` home; a Gateway with `tls.mode: none` does not serve it. The setting `identity.enabled` is refused with a message: remove the line. `identity:` in `server.yaml` sets where the home listens:
 
 * **Its listener:** the public listener (`public.listen`, every address, a free port of the block unless one is written), or https on `identity.listen` when that is set; HTTP/1.1 and HTTP/2 for browsers, with the gateway's certificate; never the Flight or management port (the
   home's paths are a 404 there). TLS is required (a passkey needs a secure origin).
@@ -252,7 +250,7 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   (or `--user <id>` for another way in to an existing account), `identity user-list`,
   `identity client-add --name <name> --redirect <uri>` (a console or an app that signs people in through the home; the secret is shown once), `identity client-list`,
   `identity assign --user <id> (--server <id> [--project <name>] | --app <id>) --roles <roles|none>` and `identity map-group --source entra|windows --group <group> ... --roles <roles|none>`.
-* **Personal access tokens and service accounts** (13a U20): a person makes, lists and revokes their own tokens at the home, signed in (`/api/access-tokens`), and uses the token as the password, with their
+* **Personal access tokens and service accounts**: a person makes, lists and revokes their own tokens at the home, signed in (`/api/access-tokens`), and uses the token as the password, with their
   address as the user name, wherever a client can send only a user name and password. A token lasts 90 days unless asked otherwise, at most `identity.accessTokenMaxDays` (365 unless lowered); it is shown
   once and kept only as a hash. For unattended work, `identity service-account-add --name <name>`, then `identity assign --user <its id> ...` and `identity token-create --account <name> --name <name>
   [--days <n> | --no-expiry]` (the account's name is the user name). `identity token-list [--user <id>]` and `identity token-revoke --id <id>` see and revoke anyone's; `identity service-account-list` and
@@ -262,17 +260,17 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
   certificate fingerprint for the console's `admin` token.
 * **State and keys:** its people, roles, clients and signing keys are in the gateway's state database (`state:`), so gateways that share one are the same home. The signing keys are protected with the group's key
   `dbdatakit:gateway:state:session-key`, which the console hands every gateway of the group when it joins, so nothing is copied between gateways by hand. A gateway
-  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. Signing keys
-  protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are protected again with the group's key by the first start of a gateway that holds that
-  secret, which then removes it; until then, a gateway that does not hold it refuses to start and names it.
-* **Signing in through Entra ID** (O06b): register an app for the home in the tenant, with the redirect URI `<the home's address>/identity/upstream/entra/callback`, a client secret, and the `groups` claim in its id token;
+  whose key cannot read the signing keys in the state refuses to start and names the secret. A backup of the home is the state database and that secret. The earlier secret
+  `dbdatakit:gateway:identity:signing-keys` is not read: a gateway whose store holds it refuses to start, naming it; delete it with
+  `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
+* **Signing in through Entra ID**: register an app for the home in the tenant, with the redirect URI `<the home's address>/identity/upstream/entra/callback`, a client secret, and the `groups` claim in its id token;
   then `identity: { entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra } }` (the secret set with
   `dbdatakit-gateway secret set dbdatakit:gateway:identity:entra --stdin`). The sign-in page offers **Sign in with Microsoft Entra ID**; the person is the home's user found by their Entra id (or, with `trustEmail: true` for a
   tenant whose addresses its administrators set, by their address), and the groups their token carries get what `identity map-group --source entra` maps them to, again at every sign-in. A sign-in the tenant
   refuses, or whose token does not check out, signs nobody in and the page says why.
-* **Signing in with Windows** (O06b): `identity: { windows: { enabled: true } }` adds **Sign in with Windows** (Negotiate). On a Windows host the account's SID is the credential, its user principal name the
+* **Signing in with Windows**: `identity: { windows: { enabled: true } }` adds **Sign in with Windows** (Negotiate). On a Windows host the account's SID is the credential, its user principal name the
   account key, and its group SIDs and `DOMAIN\group` names what `identity map-group --source windows` matches. On Linux it needs the home's keytab (`KRB5_KTNAME`); the Kerberos name is then the credential.
-* **From a console** (13a U21): with `management:` on too, a paired console's Gateway screens have an **Identity home** item: people, role assignments, group mappings, groups, consoles and apps, service accounts and tokens, through the management API's `/api/v1/identity/...` (the admin role; a gateway with `identity` off answers 404). Each call runs one of the identity home's operations, which records each change and each refusal in the Gateway's audit (`group.create`, `attribute-mapping.add`, with what it acted on as the target); a paired console also offers these operations to agents (`docs/agent-tools.md`, "The identity home's tools").
+* **From a console**: with `management:` on too, a paired console's Gateway screens have an **Identity home** item: people, role assignments, group mappings, groups, consoles and apps, service accounts and tokens, through the management API's `/api/v1/identity/...` (the admin role; a Gateway that serves no https has no home and answers 404). Each call runs one of the identity home's operations, which records each change and each refusal in the Gateway's audit (`group.create`, `attribute-mapping.add`, with what it acted on as the target); a paired console also offers these operations to agents (`docs/agent-tools.md`, "The identity home's tools").
 * **In a group** (O02b): any gateway of the group serves the home, whichever one a browser or console reaches. What a sign-in holds between two requests (a passkey ceremony's challenge, an Entra sign-in's
   verifier and nonce) is in the state and used once, as are the ids of the management tokens a console sent, so a balancer needs no sticky sessions. The group's host-name list is a file of the group's part of the console's configuration, which the console sends to every gateway, so every gateway has the same sign-in host; join every gateway to the group from the
   console (`dbdatakit-console setup invite gateway --group <group>`), which hands each the group's key `dbdatakit:gateway:state:session-key` and, for the console to see one server, the group's instance id. **Windows sign-in with NTLM**

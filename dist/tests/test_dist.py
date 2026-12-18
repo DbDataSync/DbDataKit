@@ -184,7 +184,7 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         self.assertIn('Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.Create), "DbDataKit", name)', engines)
         self.assertIn('/var/lib/dbdatakit/{name}', engines)
         listed = engines.split("Services { get; }")[1].split("]")[0]
-        for service in list(self.SERVICES.values()) + ["gateway", "build", "identity", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
+        for service in list(self.SERVICES.values()) + ["gateway", "build", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
             self.assertIn(f'"{service}"', listed)
 
     def test_each_service_registers_the_folder_the_shared_reader_gives_it(self):

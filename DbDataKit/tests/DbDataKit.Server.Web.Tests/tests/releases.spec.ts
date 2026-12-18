@@ -1,5 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // Plan 21 CH02: the Releases screen over the console's release API, mocked in the page (the console side is the release tests of DbDataKit.Server.Tests), so the story needs the signed-in console only. It checks what the screen SENDS as well as what it shows:
 // the kind picker (a runner package, a Gateway definition) changes the servers offered and the placeholder, the form says why the draft cannot be made, and a release goes through draft, approved, running, stopped (an item failed) and resumed
@@ -14,7 +15,7 @@ test('a release is drafted with the kind picker, approved, started, stopped at a
   let releases: any[] = []
   let failFirstStart = true
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [server('rn-test', 'Test runner', 'dbdatakit-runner'), server('rn-prod', 'Prod runner', 'dbdatakit-runner'), server('gw-test', 'Test gateway', 'dbdatakit-gateway'), server('gw-prod', 'Prod gateway', 'dbdatakit-gateway')])
+    ? json(route, [server('rn-test', 'Test runner', PRODUCT.runner), server('rn-prod', 'Prod runner', PRODUCT.runner), server('gw-test', 'Test gateway', PRODUCT.gateway), server('gw-prod', 'Prod gateway', PRODUCT.gateway)])
     : route.fallback())
   const view = (id: string, name: string, body: any) => ({
     id, name, state: 'draft', createdBy: 'u1', createdByName: 'Releases Tester', createdAt: '2026-11-12T10:00:00Z', approvedBy: null, approvedByName: '', approvedAt: null, stoppedAt: null, stoppedReason: null, updatedAt: '2026-11-12T10:00:00Z',

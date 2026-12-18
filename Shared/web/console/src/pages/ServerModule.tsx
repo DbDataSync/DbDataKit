@@ -1,14 +1,13 @@
 import { lazy, Suspense } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
-import { ModuleProvider } from '@dbdatakit/shell'
+import { ModuleProvider, PRODUCT } from '@dbdatakit/shell'
 import { consoleApi } from '../api'
 import { ConsoleShell, useConsoleNav } from '../ConsoleShell'
 import { isOdbcProxy } from '../odbcProxy'
 import { OdbcProxyPage } from './OdbcProxyPage'
 
 const GatewayModule = lazy(() => import('@dbdatakit/gateway').then((m) => ({ default: m.GatewayModule })))
-const IdentityHomeModule = lazy(() => import('@dbdatakit/gateway').then((m) => ({ default: m.IdentityHomeModule })))
 const RunnerModule = lazy(() => import('@dbdatakit/runner').then((m) => ({ default: m.RunnerModule })))
 // The Workspace's screens with the Designers of the kinds that have one (a sync project's is `@dbdatakit/sync-ui`), registered before the module draws.
 const WorkspaceModule = lazy(() => Promise.all([import('@dbdatakit/workspace'), import('@dbdatakit/sync-ui')]).then(([workspace, sync]) => {
@@ -40,7 +39,7 @@ export function ServerModule() {
   if (!found.reachable) return <Notice testId="module-unreachable">{`${found.name} is not answering: ${found.problem ?? 'no answer'}.`}</Notice>
   // an ODBC proxy has one screen, the console's own: its sources and its audit
   if (isOdbcProxy(found.product)) return <OdbcProxyPage server={found} />
-  const Module = found.product === 'dbdatakit-gateway' ? GatewayModule : found.product === 'dbdatakit-runner' ? RunnerModule : found.product === 'dbdatakit-workspace' ? WorkspaceModule : found.product === 'dbdatakit-identity' ? IdentityHomeModule : null
+  const Module = found.product === PRODUCT.gateway ? GatewayModule : found.product === PRODUCT.runner ? RunnerModule : found.product === PRODUCT.workspace ? WorkspaceModule : null
   if (Module === null) return <Notice testId="module-none">{`The console has no screens for ${found.product ?? 'this kind of server'} yet.`}</Notice>
 
   return (

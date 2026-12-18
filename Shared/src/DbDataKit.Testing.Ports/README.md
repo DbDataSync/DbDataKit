@@ -13,8 +13,8 @@ Ports for the hosts a test starts, in every suite.
 A test never finds a port by binding port 0 and letting it go: the port is in the range outgoing connections take theirs from, so another
 connection can hold it before the host binds it (`scripts/check_test_ports.py` fails on such code).
 
-Example: a console test needs the identity home's address in the console's settings before either starts.
+Example: a test needs a server's address in another server's settings before either starts.
 
 ```csharp
-var home = await TestPorts.StartAsync(() => IdentityHost.Build(settings with { Listen = new Uri($"https://127.0.0.1:{TestPorts.Free()}") }));
+var runner = await TestPorts.StartAsync(() => RunnerServer.Build(settings with { Listen = new Uri($"https://127.0.0.1:{TestPorts.Free()}") }, certificate, log, state));
 ```

@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 import YAML from 'yaml'
 import { signInNewAdmin } from './people'
 import { RUNNER, SERVER, mockWorkspace } from './workspace-fake'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The two areas of a draft (Files and Designer, DbDataWorkspace/README.md) and the sync Designer, through the console against a Workspace server
 // mocked in the page (`workspace-fake.ts`), so the story needs the signed-in console only and takes no port. It signs in a new administrator, so its
@@ -463,8 +464,8 @@ async function mockCatalogRead(page: Page) {
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
     ? json(route, [
-      { id: SERVER, name: 'Workspace server', url: 'https://workspace.invalid', product: 'dbdatakit-workspace', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
-      { id: CATALOG_RUNNER, name: 'runners-eu', url: 'https://runner.invalid', product: 'dbdatakit-runner', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
+      { id: SERVER, name: 'Workspace server', url: 'https://workspace.invalid', product: PRODUCT.workspace, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
+      { id: CATALOG_RUNNER, name: 'runners-eu', url: 'https://runner.invalid', product: PRODUCT.runner, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null },
     ])
     : route.fallback())
   await page.route('**/api/workspace-catalog/**', async (route) => {

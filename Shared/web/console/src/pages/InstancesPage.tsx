@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, Field, request, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, Field, isManagedProduct, PRODUCT, request, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, type InstanceSummary } from '../api'
 import { PendingServers } from './PendingServers'
 import { Link } from 'react-router-dom'
@@ -72,8 +72,8 @@ export function InstancesPage() {
   const own = useQuery({ queryKey: ['console', 'certificate'], queryFn: () => request<OwnCertificate>('/api/v1/certificate'), enabled: isAdmin, refetchInterval: 60_000, retry: false })
   const reachable = (instances.data ?? []).filter((i) => i.reachable)
   const linkers = linkableServers(reachable)
-  const gateways = reachable.filter((i) => i.product === 'dbdatakit-gateway')
-  const runnerGroups = reachable.filter((i) => i.product === 'dbdatakit-runner')
+  const gateways = reachable.filter((i) => i.product === PRODUCT.gateway)
+  const runnerGroups = reachable.filter((i) => i.product === PRODUCT.runner)
 
   if (!isAdmin) {
     return (
@@ -139,7 +139,7 @@ export function InstancesPage() {
                 </span>
                 <span className="mono">{instance.url}</span>
                 <span className="row" style={{ gap: 8 }}>
-                  {instance.reachable && (instance.product === 'dbdatakit-gateway' || instance.product === 'dbdatakit-runner' || instance.product === 'dbdatakit-workspace' || instance.product === 'dbdatakit-identity') && (
+                  {instance.reachable && isManagedProduct(instance.product) && (
                     <Link to={`/servers/${instance.id}`} className="btn btn-primary" data-testid="instance-open-link">Open</Link>
                   )}
                   {instance.reachable && offersState(instance.product) && (

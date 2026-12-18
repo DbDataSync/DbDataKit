@@ -20,17 +20,16 @@ namespace DbDataGateway.Server.Hosting;
 /// state database, with the Gateway's certificate.
 /// <para>
 /// The signing keys live in the state, protected with the group's key (<see cref="GroupSessionKey"/>), which the console hands every instance at its join, so no
-/// key is copied between instances by hand. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with the group's key by the
-/// first start of an instance that holds that secret, which then removes it. An instance whose state still has such keys and which does not hold the secret refuses
-/// to start, naming it.
+/// key is copied between instances by hand. The earlier secret <see cref="RetiredSigningKeySecret"/> is not read: an instance whose store still holds it refuses to
+/// start, naming it.
 /// Design: docs/install.md#groups
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
     IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
 {
-    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; an instance that holds it moves the keys and removes it.</summary>
-    public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
+    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; a start refuses a store that still holds it.</summary>
+    public const string RetiredSigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
 
     /// <summary>The home's own sign-in: its cookie, its configuration section, and what a person is told to run for an invitation.</summary>
     public static readonly AuthProduct Auth = new("DbDataGatewayIdentity", "dbdatakit-gateway identity invite --email <address>");
@@ -117,42 +116,29 @@ public sealed class GatewayIdentityModule(
     }
 
     /// <summary>
-    /// The group's key, checked against the signing keys in the state. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with
-    /// the group's key when this instance holds that secret, and the secret is removed; without it, such keys stop the start, naming the secret.
+    /// The group's key, checked against the signing keys in the state. A store that still holds the earlier secret <see cref="RetiredSigningKeySecret"/> stops the start,
+    /// naming it; keys that do not open with the group's key stop it too, naming the group's key.
     /// </summary>
     private async Task<ISigningKeyProtector> ProtectorAsync(GatewayOptions current, CancellationToken cancellationToken)
     {
         sessionKey.Ensure();
-        var keys = new SigningKeys(state, sessionKey);
         var store = SecretsRuntime.OpenStore(current);
-        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + SigningKeySecret), cancellationToken))
+        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + RetiredSigningKeySecret), cancellationToken))
         {
             if (held is not null)
-            {
-                KeySigningKeyProtector previous;
-                try { previous = KeySigningKeyProtector.FromBase64(held.RevealString()); }
-                catch (FormatException ex) { throw new SecretConfigurationException(SigningKeySecret, $"The secret {SigningKeySecret} is not a key: {ex.Message} Remove it, if the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret} already.", ex); }
-                int moved;
-                try { moved = keys.Reprotect(previous); }
-                catch (CryptographicException ex)
-                {
-                    throw new SecretConfigurationException(SigningKeySecret,
-                        $"The identity home's signing keys in the state database open neither with the key in {SigningKeySecret} nor with the group's key {GroupSessionKey.Secret}. " +
-                        $"Start the instance that holds the key they were made with first, or join this instance to the group from the console that manages it.", ex);
-                }
-                await store.DeleteAsync(SecretName.Parse(SigningKeySecret), cancellationToken);
-                _log.LogInformation("The identity home's signing keys are protected with the group's key {GroupKey} now ({Moved} protected again); the secret {Earlier} is removed.", GroupSessionKey.Secret, moved, SigningKeySecret);
-            }
+                throw new SecretConfigurationException(RetiredSigningKeySecret,
+                    $"The secret {RetiredSigningKeySecret} is no longer read: the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret}. " +
+                    $"Delete it (dbdatakit-gateway secret delete {RetiredSigningKeySecret}) and start again.");
         }
         try
         {
-            keys.Current();
+            new SigningKeys(state, sessionKey).Current();
         }
         catch (CryptographicException ex)
         {
-            throw new SecretConfigurationException(SigningKeySecret,
-                $"The identity home's signing keys in the state database are protected with the key in {SigningKeySecret}, which this instance does not hold. Start once an instance of the group " +
-                $"that holds it (it protects them with the group's key {GroupSessionKey.Secret} and removes that secret), or set it in this instance's store (dbdatakit-gateway secret set {SigningKeySecret} --stdin).", ex);
+            throw new SecretConfigurationException(GroupSessionKey.Secret,
+                $"The identity home's signing keys in the state database do not open with the group's key {GroupSessionKey.Secret}. Start an instance of the group that holds the key " +
+                "they were made with, or join this instance to the group from the console that manages it.", ex);
         }
         return sessionKey;
     }

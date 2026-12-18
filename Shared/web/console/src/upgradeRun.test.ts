@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { isFinished, isRunning, offersUpgrade, outcomeSentence, progressLines, upgradeBase, type UpgradeStatus } from './upgradeRun'
+import { PRODUCT } from '@dbdatakit/shell'
 
-const status = (over: Partial<UpgradeStatus>): UpgradeStatus => ({ product: 'dbdatakit-gateway', version: '1.0.0', generation: 1, install_method: 'Archive', can_apply: true, reason: null, state: 'none', problem: null, draining: false, active_work: 0, ...over })
+const status = (over: Partial<UpgradeStatus>): UpgradeStatus => ({ product: PRODUCT.gateway, version: '1.0.0', generation: 1, install_method: 'Archive', can_apply: true, reason: null, state: 'none', problem: null, draining: false, active_work: 0, ...over })
 
 describe('upgradeRun helpers', () => {
   it('reaches a server through the relay', () => {
     expect(upgradeBase('a b')).toBe('/relay/a%20b/api/v1/upgrade')
   })
   it('offers the upgrade for the products that mount it', () => {
-    expect(offersUpgrade('dbdatakit-gateway')).toBe(true)
+    expect(offersUpgrade(PRODUCT.gateway)).toBe(true)
     expect(offersUpgrade('dbdatasync')).toBe(false)
     expect(offersUpgrade(null)).toBe(false)
   })

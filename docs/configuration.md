@@ -123,7 +123,7 @@ These are on the machine only, and a rebuilt machine needs them again before any
 ## Where each part keeps its audit
 
 Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner and the
-Workspace. The standalone identity home (`dbdatakit-console identity run`) writes its audit to `management-audit.log` in its folder. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
+Workspace. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
 how it ended. It never holds a value: no secret, no file's content.
 
 The audit records:
@@ -343,13 +343,9 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
 ### The identity home's signing keys
 
 - **Protects:** the tokens the home issues. A console or an app that trusts the home checks them against the home's published keys.
-- **Kept:**
-  - In a Gateway's identity home: in the group's state, encrypted with the group's key.
-  - In a home that runs on its own (`dbdatakit-console identity run`): in its state, encrypted with the framework's key ring in `dataprotection/` of
-    the home's directory.
+- **Kept:** in the Gateway group's state, encrypted with the group's key.
 - **Made:** at the home's first use.
-- **Lost:** a Gateway's home loses them with the group's key. A home that runs on its own loses them with `dataprotection/`, which `state backup`
-  does not hold: the home does not start, and the suite has no way back. Back up that folder with the state.
+- **Lost:** with the group's key: the Gateway's home does not start, naming the group's key.
 
 ### Passkeys
 

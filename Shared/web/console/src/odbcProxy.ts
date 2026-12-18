@@ -1,12 +1,12 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 
 /** The products of the ODBC proxy's two programs, as each reports itself. */
-export const ODBC_PROXY_PRODUCTS = ['dbdatakit-proxy-x64', 'dbdatakit-proxy-x32'] as const
+export const ODBC_PROXY_PRODUCTS = [PRODUCT.proxyX64, PRODUCT.proxyX32] as const
 
 export const isOdbcProxy = (product: string | null | undefined): boolean => ODBC_PROXY_PRODUCTS.includes(product as (typeof ODBC_PROXY_PRODUCTS)[number])
 
 /** The drivers a proxy reads through, by its program: a source is read with drivers of the program's bitness. */
-export const bitsOf = (product: string | null | undefined): string => (product === 'dbdatakit-proxy-x32' ? '32-bit' : '64-bit')
+export const bitsOf = (product: string | null | undefined): string => (product === PRODUCT.proxyX32 ? '32-bit' : '64-bit')
 
 /** One login a source names: the reference and whether the proxy's store holds it. */
 export interface ProxySourceLogin { reference: string; held: boolean }

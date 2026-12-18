@@ -3,10 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { emptyPromoteForm, type PromoteAnswer } from '../promote'
 import { PromoteDialogView, type PromoteDialogViewProps } from './PromoteDialog'
+import { PRODUCT } from '@dbdatakit/shell'
 
 function props(over: Partial<PromoteDialogViewProps> = {}): PromoteDialogViewProps {
   return {
-    name: 'orders', servers: [{ id: 'runner-2', name: 'Prod runner', product: 'dbdatakit-runner', reachable: true }], channels: ['test', 'prod'], versions: [1, 2], form: { ...emptyPromoteForm, fromChannel: 'test', toChannel: 'test' },
+    name: 'orders', servers: [{ id: 'runner-2', name: 'Prod runner', product: PRODUCT.runner, reachable: true }], channels: ['test', 'prod'], versions: [1, 2], form: { ...emptyPromoteForm, fromChannel: 'test', toChannel: 'test' },
     busy: false, failure: null, result: null, onForm: () => {}, onSend: () => {}, onCancel: () => {}, ...over,
   }
 }
