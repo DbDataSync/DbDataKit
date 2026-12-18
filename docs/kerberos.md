@@ -305,6 +305,7 @@ She opens `https://identity.corp.example.com`, clicks **Sign in with Windows**, 
 
 ### The account is the Gateway's one account
 
-The Windows sign-in signs the Gateway's process in as its account ([One account per process](#one-account-per-process)). A data source that names
+The Windows sign-in signs the Gateway's process in as its account when the Gateway starts ([One account per process](#one-account-per-process)),
+because the home reads people's groups over LDAP with the process's ticket. A data source that names
 another Kerberos account is then refused, and the message names both. Bind the data sources that sign in with a Kerberos account to the same account,
 or give them a password login.

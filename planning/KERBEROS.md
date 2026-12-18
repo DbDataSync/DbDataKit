@@ -65,20 +65,6 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Proposed decisions
 
-### KERBEROS-P2: The Windows sign-in on Linux signs the Gateway in as its account (awaiting the owner)
-
-Ana runs the Gateway on Linux with `identity: { windows: { enabled: true, kerberosAccount: web } }`, and a data source `dw` with
-`kerberos_account: etl`. Built: when the Gateway starts, its process signs in to the domain as `web`, because the home reads people's groups
-over LDAP with the process's ticket. From then on `dw` is refused, and the message names `web` and `etl`. She binds `dw` to `web` (the account's keytab then holds the SPN `HTTP/identity.corp.example.com`
-beside its own keys), or gives `dw` a password login.
-
-- Option A (built, recommended): the sign-in's account is the process's one account, as every other Kerberos use in a process is. One rule to learn,
-  one ticket cache, and LDAP is read with the library everyone uses.
-- Option B: the home takes tickets with `web`'s keytab only as the acceptor, and reads the person's group SIDs from the ticket's PAC (decrypted with
-  that keytab), so the process stays free for `etl`. Group names (`DOMAIN\name`) and nested groups outside the PAC's domain would need LDAP, so
-  mappings would name SIDs only. More code of our own: PAC parsing and its signature checks.
-- Option C: the identity home runs in a process of its own beside the Gateway, with its own Kerberos account. A process the suite does not start today.
-
 ## Shared areas touched
 
 - `DbDataKit.Connections*`, `DbDataKit.Secrets*`, `DbDataKit.Runner`, `DbDataKit.Identity`, `DbDataKit.Web` (sign-in), `testenv/`,
