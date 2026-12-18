@@ -91,3 +91,13 @@ in a folder of its own worked.
 
 On a hosted runner, 7 of 74 dispatches of one branch stopped because a wslc call waited for good. Every call the host makes has a time limit
 because of this.
+
+## 10. Request: Persistent and OpenExisting in the public SDK
+
+The public SDK always passes `WSLCSessionFlagsNone`. Because a session whose last reference is released is terminated, and `Terminate` after an image load
+or after many concurrent connections to a published port does not return (above), a host service that restarts or crashes cannot keep its session. Please
+let `WslcCreateSession` take the existing `Persistent` and `OpenExisting` flags, and add a way to open a session by name. Counts from the lab (3.1.0): an
+SDK `LoadImage` after the session started left it unable to end 4 of 5 times with the usual stop and 3 of 5 with a straight-line stop; 50 concurrent
+downloads through published ports left it unable to end 7 of 7 times with each of three stops; the controls ended in under 2 s 10 of 10 times. Through the
+compatibility interface a `Persistent` session stayed listed after its creator was killed 3 of 3 times and `Persistent|OpenExisting` reopened it 10 of 10 times in
+3 ms; the session made that way answered every call with `E_FAIL`, so what a valid session needs from its creator should be documented.

@@ -173,3 +173,21 @@ So wslc alone leaves the session unable to end after this traffic; neither the s
 (draining it first, and straight-only traffic stuck 2 / 3 before) changes it. Control none/C running (`s3`).
 Control none/C: 0 / 5 stuck (terminate 0.6 to 1.3 s). Together with none/A 0 / 5 (earlier): both stops pass the control 10 of 10.
 srv1 is left on wslc 3.1.0 with the spike installed (service DbDataKitSpike, build with the lab switches; `recipes.py` needs it). No file server of mine is running.
+
+## Persistent session (owner's direction: the session stays alive outside our service, the service joins it)
+
+Tried on 3.1.0 with the compatibility COM interface (`dbdatakit-spike session-flags`; `--storage-mb`, `--memory-mb`, `--boot-ms` now settable):
+- Persistence itself works: a session created with `Persistent` (1) stays listed (`wslc system session list`) after its creator process is killed
+  (3 of 3 creators killed), and a new process reopens it with `Persistent|OpenExisting` (3) in 2 to 3 ms: 10 of 10 reopens, each by a new process that was then killed.
+- BUT the session my code creates is not usable: every call into it, ours (`OpenContainer`) and the CLI's (`wslc --session pers images`, `load`), answers
+  `E_FAIL` (0x80004005, "Unspecified error") after 2.5 s, with the VM running (Hyper-V-Compute shows the compute system). Larger storage (256 GB), 4 GB memory
+  and a 120 s boot timeout changed nothing. The SDK's own sessions work with the same settings as far as the IDL shows, so something the SDK or the service
+  sets that my hand-written call lacks is missing (the CLI's default session `wslc-cli-<user>` is made by the service-side `EnterSession`, and its name is
+  reserved: reopening it gives 0x80040607). Not found yet; needs either the exact settings (read the service source for what a started session needs) or
+  creating the session through `IWSLCSessionManager.EnterSession`/`CreateSession` of wslc.idl.
+- So tests 1 to 3 of this request (stress after a kill and reopen, a 2-hour soak, what ends a persistent session) are NOT run: they need a working persistent session.
+  Also: the SDK's `Session` cannot adopt a session made another way, so joining it means calling the compatibility COM interface for every container, volume,
+  network and process call (a second API surface behind one interface, `ISessionProvider`).
+Design notes for the host (unchanged by the result): create when `OpenExisting` finds no session (the error then is the "not found" one, to be recorded), otherwise
+reopen; compare each running container's labels and configuration fingerprint with what the host wants and recreate only a mismatch; containers keep running while
+the host is upgraded; storage under `C:\ProgramData\DbDataKit\WslcData`. 

@@ -86,6 +86,8 @@ public static class SessionFlagsProbe
         }
     }
 
+    private static string Arg(string[] args, string name, string fallback) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : fallback;
+
     public static int Run(string[] args)
     {
         if (args.Length < 5)
@@ -107,10 +109,10 @@ public static class SessionFlagsProbe
         {
             DisplayName = args[2],
             StoragePath = args[3],
-            MaximumStorageSizeMb = 4096,
+            MaximumStorageSizeMb = ulong.Parse(Arg(args, "--storage-mb", "4096"), System.Globalization.CultureInfo.InvariantCulture),
             CpuCount = 2,
-            MemoryMb = 2048,
-            BootTimeoutMs = 30000,
+            MemoryMb = uint.Parse(Arg(args, "--memory-mb", "2048"), System.Globalization.CultureInfo.InvariantCulture),
+            BootTimeoutMs = uint.Parse(Arg(args, "--boot-ms", "30000"), System.Globalization.CultureInfo.InvariantCulture),
             NetworkingMode = 2,
             FeatureFlags = 1 | 8,
         };
