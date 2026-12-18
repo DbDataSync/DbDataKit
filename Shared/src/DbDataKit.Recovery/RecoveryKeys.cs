@@ -30,6 +30,7 @@ public static class RecoveryKeys
     public const string ConsoleDataProtection = "console-data-protection";
     public const string IdentityHomeSigningKeys = "identity-home-signing-keys";
     public const string StateLoginPassword = "state-login-password";
+    public const string StateLoginKerberosAccount = "state-login-kerberos-account";
 
     /// <summary>Every kind, in the order of the docs.</summary>
     public static IReadOnlyList<RecoveryKeyKind> All { get; } =
@@ -111,6 +112,13 @@ public static class RecoveryKeys
             Rotates: null,
             Expires: null,
             Lost: "`dbdatakit state reset <service>` makes a new one under the host. Without the host, set a new password on the login and store it with `<program> secret set dbdatakit:server:state:host --stdin`."),
+        new(StateLoginKerberosAccount, "The state login's Kerberos account",
+            Protects: "the service's login to its state database when the login signs in to the domain as a Kerberos account (`Kerberos Account=<name>` in the state connection, in place of a password).",
+            Kept: "in the service's own store, `dbdatakit:server:kerberos:<name>:keytab` and `dbdatakit:server:kerberos:<name>:account`.",
+            Made: "by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin`, with the account's password on standard input (`docs/kerberos.md`, \"The state login\").",
+            Rotates: null,
+            Expires: null,
+            Lost: "run the same command again with the account's password."),
     ];
 
     /// <summary>The kind a report names, or null.</summary>

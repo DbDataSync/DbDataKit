@@ -364,7 +364,7 @@ in, `dbdatakit-console user invite --role admin --email <address>` run on the co
   the state connection, in place of a password).
 - **Kept:** in the service's own store, `dbdatakit:server:kerberos:<name>:keytab` and `dbdatakit:server:kerberos:<name>:account`.
 - **Made:** by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin`, with the account's password on standard
-  input ([kerberos.md](kerberos.md#the-state-login)).
+  input (`docs/kerberos.md`, "The state login").
 - **Lost:** run the same command again with the account's password.
 
 ## What a join records
