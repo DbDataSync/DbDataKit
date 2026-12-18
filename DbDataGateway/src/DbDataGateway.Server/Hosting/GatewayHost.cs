@@ -384,8 +384,9 @@ public static class GatewayHost
         // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
         builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             secrets: sp.GetRequiredService<SecretsRuntime>(), group: sp.GetRequiredService<GroupCertificate>())));
-        builder.Services.AddSingleton(sp => DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
-            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")));
+        // the slots' bindings of the group's definitions are a file of its part, which every publisher over the state reads
+        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
+            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<DbDataKit.State.NotificationFeedStore>());
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.State.SavedQueryStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));

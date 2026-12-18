@@ -530,7 +530,7 @@ public sealed partial class RunnerPublishing
             CheckBind(name, channel, slots, confirm);
             try
             {
-                foreach (var (slot, to) in slots.OrderBy(s => s.Key, StringComparer.Ordinal)) Publisher.Bind(channel, Kind, name, slot, to, actor.Id, expectedRevision);
+                Publisher.BindSlots(channel, Kind, name, slots, ChangeBy(actor, $"Bind {name} {string.Join(", ", slots.Keys.Order(StringComparer.Ordinal))} in {channel}"), expectedRevision);
             }
             catch (Exception ex) when (Translate(ex) is { } translated) { throw translated; }
 
@@ -558,7 +558,7 @@ public sealed partial class RunnerPublishing
             if (string.IsNullOrWhiteSpace(to)) throw new RunnerPublishException(400, $"The slot '{slot}' must be bound to something.");
         }
 
-        var needs = UnconfirmedAfter(name, channel, slots).Where(u => !Chosen(u.Scope) && confirm?.Contains(u.Scope, StringComparer.Ordinal) != true).ToList();
+        var needs = UnconfirmedAfter(name, channel, slots).Where(u => !Confirmed(name, SlotOf(u), u.Release) && confirm?.Contains(u.Scope, StringComparer.Ordinal) != true).ToList();
         if (needs.Count > 0) throw new RunnerPostureConfirmationException(needs);
     }
 
@@ -574,7 +574,7 @@ public sealed partial class RunnerPublishing
         try
         {
             CheckUnbind(name, channel, slot);
-            var removed = Publisher.Unbind(channel, Kind, name, slot, actor.Id);
+            var removed = Publisher.Unbind(channel, Kind, name, slot, ChangeBy(actor, $"Unbind {name} {slot} in {channel}"));
             if (removed)
             {
                 Record(UnbindVerb, actor, "package", target, AuditEvent.Ok, new { kind = Kind, name, channel, slot });
@@ -602,13 +602,24 @@ public sealed partial class RunnerPublishing
                     throw new RunnerPublishException(409, $"The slot '{slot}' is declared by version {version} of '{name}', which channel '{channel}' serves or has staged: bind it to another connection instead of emptying it, or retire that version first.");
     }
 
-    /// <summary>The recorded choices of the posture setting <c>production_binding_on_non_production</c> for the bindings of runner slots (scope <c>bindings/runner/&lt;package&gt;/&lt;slot&gt;/&lt;channel&gt;</c>): the Runner's own <c>posture_choice</c> table, the same code as every other choice.</summary>
+    /// <summary>The choices of the loosened defaults that are not a binding's (the Runner's <c>posture_choice</c>).</summary>
     public PostureGuard Posture { get; }
 
-    /// <summary>The scope of the choice for one slot of a package in a channel.</summary>
+    /// <summary>The scope a refused bind names for one slot of a package in a channel, which the caller passes back in <c>confirm</c>.</summary>
     public static string PostureScope(string package, string slot, string channel) => DbDataKit.Runner.Connections.RunnerSlotResolver.ProductionBindingScope(package, slot, channel);
 
-    private bool Chosen(string scope) => Posture.Choices.List(scope).Any(c => c.Setting == PostureSetting.ProductionBindingOnNonProduction.Name);
+    /// <summary>The name and words a change of the group's bindings file is recorded under.</summary>
+    public static BindingChange ChangeBy(RunnerActor actor, string message)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return new BindingChange(actor.Id, message, actor.Name, actor.ViaKind == "command", actor.ViaId);
+    }
+
+    /// <summary>True when the binding of <paramref name="slot"/> in <paramref name="channel"/> carries the confirmation that it uses production's connection.</summary>
+    private bool Confirmed(string name, string slot, string channel) => Publisher.ChannelBindingsOf(channel, Kind, name).ProductionConfirmed.ContainsKey(slot);
+
+    // the slot of a refusal's item, which names it package/slot
+    private static string SlotOf(RunnerUnconfirmedBinding u) => u.Slot[(u.Slot.IndexOf('/', StringComparison.Ordinal) + 1)..];
 
     private static IEnumerable<RunnerUnconfirmedBinding> Unconfirmed(IReadOnlyList<DefinitionBinding> bindings)
     {
@@ -630,16 +641,91 @@ public sealed partial class RunnerPublishing
         return [.. Unconfirmed(after)];
     }
 
-    /// <summary>Records the choice of every unconfirmed binding the package has now (a bind that made one was refused unless an administrator confirmed it), and takes back the choices of bindings that no longer share production's connection.</summary>
+    /// <summary>
+    /// Writes the confirmation into each channel's binding that uses production's connection now (a bind that made one was refused unless an administrator confirmed it), and takes it out
+    /// of the bindings that no longer share production's connection.
+    /// </summary>
     internal void ReconcilePosture(string name, RunnerActor actor, string? note)
     {
-        var setting = PostureSetting.ProductionBindingOnNonProduction;
-        var now = Unconfirmed(Publisher.BindingsOf(Kind, name)).ToList();
-        foreach (var u in now.Where(u => !Chosen(u.Scope)))
-            Posture.Choose(setting, u.Scope, actor.Id, note ?? $"{u.Slot} ({u.Release}) uses {u.Connection}", confirmed: true);
-        var prefix = $"bindings/runner/{name}/";
-        foreach (var held in Posture.Choices.List().Where(c => c.Setting == setting.Name && c.Scope.StartsWith(prefix, StringComparison.Ordinal) && now.All(n => n.Scope != c.Scope)))
-            Posture.Revoke(setting, held.Scope, actor.Id, "the binding no longer shares production's connection");
+        var needed = Unconfirmed(Publisher.BindingsOf(Kind, name)).ToList();
+        var at = DateTimeOffset.UtcNow;
+        foreach (var entry in Publisher.BindingStore.Read().Where(e => e.Kind == Kind && e.Name == name))
+        {
+            var want = needed.Where(n => n.Release == entry.Channel).Select(n => (Slot: SlotOf(n), n.Release, n.Connection)).ToList();
+            if (want.Count == 0 && entry.ProductionConfirmed.Count == 0) continue;
+            if (want.Count == entry.ProductionConfirmed.Count && want.All(w => entry.ProductionConfirmed.ContainsKey(w.Slot))) continue;
+            Publisher.BindingStore.Change(Kind, name, entry.Channel, current =>
+            {
+                var grants = new Dictionary<string, BindingGrant>(StringComparer.Ordinal);
+                foreach (var w in want)
+                    grants[w.Slot] = current.ProductionConfirmed.TryGetValue(w.Slot, out var held) ? held : new BindingGrant(actor.Id, at, note ?? $"{name}/{w.Slot} ({w.Release}) uses {w.Connection}");
+                return current with { ProductionConfirmed = grants };
+            }, ChangeBy(actor, $"Confirm the production connections of {name} in {entry.Channel}"));
+        }
+    }
+
+    // ---- running outside the sandbox
+
+    public const string AllowUnsandboxedVerb = "runner.package.unsandboxed.allow";
+    public const string RevokeUnsandboxedVerb = "runner.package.unsandboxed.revoke";
+
+    /// <summary>Who allowed <paramref name="version"/> of the package to run outside the sandbox in <paramref name="channel"/>, or null.</summary>
+    public BindingGrant? UnsandboxedGrant(string name, string channel, string version) =>
+        Publisher.ChannelBindingsOf(channel, Kind, name).RunWithoutSandbox.GetValueOrDefault(version);
+
+    /// <summary>
+    /// Allows one version of a package to run outside the sandbox in one channel, written into that channel's binding of the package. Refused (409) unless <paramref name="confirmed"/>:
+    /// the caller shows the effect and asks. Allowing it in one channel does not allow it in another, and a later version waits for its own allowance.
+    /// </summary>
+    public BindingGrant AllowUnsandboxed(string name, string channel, int version, string? note, bool confirmed, RunnerActor actor)
+    {
+        var target = $"{name}/{channel}";
+        try
+        {
+            CheckUnsandboxed(name, channel, version);
+            if (!confirmed)
+                throw new RunnerPublishException(409, $"Version {version} of '{name}' in '{channel}' was not allowed, so nothing changed. {PostureSetting.Unsandboxed.Effect} Allow it again with confirm set to say that you accept this.");
+            var key = version.ToString(CultureInfo.InvariantCulture);
+            var grant = new BindingGrant(actor.Id, DateTimeOffset.UtcNow, note);
+            Publisher.BindingStore.Change(Kind, name, channel, current =>
+            {
+                if (current.RunWithoutSandbox.ContainsKey(key)) return current;
+                return current with { RunWithoutSandbox = new Dictionary<string, BindingGrant>(current.RunWithoutSandbox, StringComparer.Ordinal) { [key] = grant } };
+            }, ChangeBy(actor, $"Allow {name} version {version} to run without the sandbox in {channel}"));
+            var held = UnsandboxedGrant(name, channel, key)!;
+            Record(AllowUnsandboxedVerb, actor, "package", target, AuditEvent.Ok, new { kind = Kind, name, channel, version, note });
+            return held;
+        }
+        catch (RunnerPublishException ex)
+        {
+            Record(AllowUnsandboxedVerb, actor, "package", target, AuditEvent.Refused, new { kind = Kind, name, channel, version, status = ex.Status, reason = ex.Message });
+            throw;
+        }
+    }
+
+    /// <summary>Takes back the allowance of one version in one channel; false when there was none.</summary>
+    public bool RevokeUnsandboxed(string name, string channel, int version, RunnerActor actor)
+    {
+        CheckUnsandboxed(name, channel, version);
+        var key = version.ToString(CultureInfo.InvariantCulture);
+        var removed = false;
+        Publisher.BindingStore.Change(Kind, name, channel, current =>
+        {
+            if (!current.RunWithoutSandbox.ContainsKey(key)) return current;
+            removed = true;
+            var grants = new Dictionary<string, BindingGrant>(current.RunWithoutSandbox, StringComparer.Ordinal);
+            grants.Remove(key);
+            return current with { RunWithoutSandbox = grants };
+        }, ChangeBy(actor, $"Stop allowing {name} version {version} to run without the sandbox in {channel}"));
+        if (removed) Record(RevokeUnsandboxedVerb, actor, "package", $"{name}/{channel}", AuditEvent.Ok, new { kind = Kind, name, channel, version });
+        return removed;
+    }
+
+    private static void CheckUnsandboxed(string name, string channel, int version)
+    {
+        if (!PackageManifestValidator.NameRule.IsMatch(name)) throw new RunnerPublishException(400, $"'{name}' is not a package name.");
+        if (!PackageManifestValidator.NameRule.IsMatch(channel)) throw new RunnerPublishException(400, $"'{channel}' is not a channel name.");
+        if (version < 1) throw new RunnerPublishException(400, "version is the number of a version of the package, from 1.");
     }
 
     // ---- reading
@@ -728,15 +814,25 @@ public sealed partial class RunnerPublishing
             return new JsonObject { ["runs_as"] = RunIsolation.Suite, ["label"] = RunIsolation.Label(RunIsolation.Suite) };
         var unhosted = manifest.Tasks.Where(t => !t.IsHosted).Select(t => t.Name).ToList();
         if (unhosted.Count == 0) return new JsonObject { ["runs_as"] = RunIsolation.Sandboxed, ["label"] = RunIsolation.Label(RunIsolation.Sandboxed) };
-        var scope = PostureSetting.VersionScope(name, version.ToString(CultureInfo.InvariantCulture));
+        var key = version.ToString(CultureInfo.InvariantCulture);
         var tasks = new JsonArray([.. unhosted.Select(t => (JsonNode)JsonValue.Create(t)!)]);
-        return Posture.Choices.Find(scope, PostureSetting.Unsandboxed.Name) is { } allowed
-            ? new JsonObject
+        // the channels that serve the version or have it staged, and what each allowed
+        var channels = Publisher.HeadsOf(Kind, name).Where(h => h.Active == version || h.Staged == version).Select(h => h.Channel).ToHashSet(StringComparer.Ordinal);
+        var allowed = Publisher.BindingStore.Read().Where(e => e.Kind == Kind && e.Name == name && e.RunWithoutSandbox.ContainsKey(key))
+            .ToDictionary(e => e.Channel, e => e.RunWithoutSandbox[key], StringComparer.Ordinal);
+        var waiting = channels.Where(c => !allowed.ContainsKey(c)).Order(StringComparer.Ordinal).ToList();
+        var result = new JsonObject
+        {
+            ["runs_as"] = waiting.Count == 0 && allowed.Count > 0 ? RunIsolation.Unsandboxed : Waiting,
+            ["label"] = waiting.Count == 0 && allowed.Count > 0 ? RunIsolation.Label(RunIsolation.Unsandboxed) : "Waiting for an administrator to allow it unsandboxed",
+            ["tasks_not_hosted"] = tasks,
+            ["allowed_in"] = new JsonArray([.. allowed.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => (JsonNode)new JsonObject
             {
-                ["runs_as"] = RunIsolation.Unsandboxed, ["label"] = RunIsolation.Label(RunIsolation.Unsandboxed), ["scope"] = scope, ["tasks_not_hosted"] = tasks,
-                ["allowed_by"] = allowed.ChosenBy, ["allowed_at"] = allowed.ChosenAt.UtcDateTime.ToString("O"), ["note"] = allowed.Note,
-            }
-            : new JsonObject { ["runs_as"] = Waiting, ["label"] = "Waiting for an administrator to allow it unsandboxed", ["scope"] = scope, ["tasks_not_hosted"] = tasks };
+                ["channel"] = a.Key, ["allowed_by"] = a.Value.By, ["allowed_at"] = a.Value.At.UtcDateTime.ToString("O"), ["note"] = a.Value.Note,
+            })]),
+            ["waiting_channels"] = new JsonArray([.. waiting.Select(c => (JsonNode)JsonValue.Create(c)!)]),
+        };
+        return result;
     }
 
     /// <summary>One integration: its versions, what each channel serves (active, previous, staged), the bindings, what each instance reports and the latest events. Null when there is no such package.</summary>
@@ -764,7 +860,7 @@ public sealed partial class RunnerPublishing
             {
                 // plan 27a IX17: a non-production channel that uses the connection production uses, and whether an administrator confirmed it
                 var shares = Unconfirmed(shared).Any(u => u.Scope == PostureScope(name, b.Slot, b.Channel));
-                return (JsonNode)new JsonObject { ["channel"] = b.Channel, ["slot"] = b.Slot, ["bound_to"] = b.BoundTo, ["revision"] = b.Revision, ["shares_production"] = shares, ["confirmed"] = shares && Chosen(PostureScope(name, b.Slot, b.Channel)) };
+                return (JsonNode)new JsonObject { ["channel"] = b.Channel, ["slot"] = b.Slot, ["bound_to"] = b.BoundTo, ["revision"] = b.Revision, ["shares_production"] = shares, ["confirmed"] = shares && Confirmed(name, b.Slot, b.Channel) };
             })]),
             ["slots"] = Slots(name, heads),
             ["instances"] = new JsonArray([.. heads.SelectMany(h => Publisher.Status.List(Kind, name, h.Channel)).Select(s => (JsonNode)new JsonObject

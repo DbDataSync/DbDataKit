@@ -105,7 +105,7 @@ public static class RunnerServer
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
             [
-                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections and its group's settings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName)]),
+                DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.GatewaysList, "the Gateways it tells", [Path.Combine(settings.Volume, RunnerDataChanges.FileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the bindings and their confirmations"),
             ],
@@ -129,6 +129,8 @@ public static class RunnerServer
         // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
         // group's settings a person chooses (its channels, outbound list and publishing requirements); an earlier release's settings in the state are named and dropped
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
+        // the slots' bindings are bindings.yaml of the same copy, which every part of this server reads
+        RunnerConfigCopyApi.UseBindings(state, configCopy);
         var groupConfig = RunnerGroupConfig.Open(configCopy);
         RunnerGroupConfig.DropSettingsInState(new GroupSettings(state), log);
         // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.

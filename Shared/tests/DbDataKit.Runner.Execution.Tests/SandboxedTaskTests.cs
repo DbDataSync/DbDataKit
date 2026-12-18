@@ -55,12 +55,12 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
 
     private static Func<StateDatabase, AuthorCodePolicy> Policy(ISandboxClient launcher, SandboxMissing missing) => database =>
     {
-        var choices = new PostureChoices(database);
+        var publisher = new DefinitionPublisher(database, null);
         return new AuthorCodePolicy
         {
             Launcher = launcher,
             Missing = missing,
-            Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
+            Allowance = (package, channel, version) => publisher.ChannelBindingsOf(channel, DbDataKit.Runner.Staging.PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version),
             AuditService = "dbdatakit-runner",
         };
     };
@@ -83,7 +83,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
 
         Assert.Equal(TaskEndState.Failed, result.End.State);
         Assert.Null(result.ExitCode);
-        Assert.Equal(AuthorCodePolicy.NotAllowedMessage(ExecutorHarness.Package, "1.0.0", "ok"), result.End.Failure!.Message);
+        Assert.Equal(AuthorCodePolicy.NotAllowedMessage(ExecutorHarness.Package, ExecutorHarness.Channel, "1.0.0", "ok"), result.End.Failure!.Message);
         Assert.Contains("Version 1.0.0 of 'sample' is not written for hosted connections", result.End.Failure.Message);
         Assert.Contains("the Runner's Packages screen", result.End.Failure.Message);
         Assert.DoesNotContain("(pid ", Text(h, result.RunId));
@@ -95,7 +95,8 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
     public async Task An_allowed_version_runs_in_a_process_of_its_own_with_its_label_and_an_audit_row(string engine)
     {
         using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Refuse));
-        new PostureGuard(h.Database, "dbdatakit-runner").Choose(PostureSetting.Unsandboxed, PostureSetting.VersionScope(ExecutorHarness.Package, "1.0.0"), "ana", "opens its own SFTP connection", confirmed: true);
+        new DefinitionPublisher(h.Database, null).BindingStore.Change(DbDataKit.Runner.Staging.PackageActivator.Kind, ExecutorHarness.Package, ExecutorHarness.Channel,
+            e => e with { RunWithoutSandbox = new Dictionary<string, BindingGrant> { ["1.0.0"] = new("ana", DateTimeOffset.UtcNow, "opens its own SFTP connection") } }, new BindingChange("ana", "allow"));
         var request = await h.SampleRequest("ok") with { Code = RunCode.Author };
 
         var result = await h.Executor.RunAsync(request, Cancel);
@@ -111,8 +112,10 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         // the detail is JSON, which PostgreSQL keeps in its own layout
         var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
         Assert.Equal(("allowed", "ana", "1.0.0"), ((string)detail["reason"]!, (string)detail["allowed_by"]!, (string)detail["version"]!));
-        // the allowance itself is in the audit too, with who chose it
-        Assert.Contains(new AuditLog(h.Database, "dbdatakit-runner").Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "ana");
+        // another channel is not allowed by it
+        var elsewhere = await h.SampleRequest("ok") with { Code = RunCode.Author };
+        elsewhere = elsewhere with { Task = new TaskRef(elsewhere.Task.Package, "test", elsewhere.Task.Task) };
+        Assert.Equal(TaskEndState.Failed, (await h.Executor.RunAsync(elsewhere, Cancel)).End.State);
 
         // another version of the same package is not allowed by it
         var next = await h.SampleRequest("ok") with { Code = RunCode.Author, PackageVersion = "1.0.1" };

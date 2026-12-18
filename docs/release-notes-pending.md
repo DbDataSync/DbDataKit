@@ -1355,6 +1355,25 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: the signature settings are `gateway/signatures.yaml`** (`required` and `optional` lists of kinds, `test_group`). The Publishers page and
   `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write it. Settings kept in the state are removed at the start and logged.
   What to do: set them again on the Publishers page.
+## A Runner's bindings are bindings.yaml of its part of the central configuration
+
+- **Breaking: the bindings of a Runner's package slots are `bindings.yaml` of its part** (`servers/<instance id>/bindings.yaml` of the console's
+  repository, and a copy in the Runner's volume), and the state's `definition_binding` table is dropped at the upgrade. A Gateway's bindings are
+  `gateway/bindings.yaml` of its part. What to do: bind each package's slots again on the console's Bindings page, on the Runner's Packages page,
+  or with `PUT /api/v1/bindings/<channel>/integration/<package>`. A version that needs a slot with no binding is refused at activation, naming the
+  slot and the channel.
+- **Changed: the confirmation that a non-production channel uses production's connection is a field of that channel's binding**
+  (`production_confirmed` in `bindings.yaml`), not a posture choice in the Runner's state. The bind refuses (409) until it is confirmed, and a run
+  is refused when its channel's binding in the copy has no confirmation. `package allow-production-binding` writes the same field, for a slot bound
+  in the channel. What to do: confirm each such binding again; the refusal names the scope to confirm.
+- **Breaking: a version not written for hosted connections is allowed to run without the sandbox per channel.** `PUT /api/v1/run-without-sandbox`
+  with the package, the channel and the version allows it, written into the channel's binding (`run_without_sandbox`); version 4 allowed in `test`
+  still waits in `prod`. `PUT /api/v1/posture-choices` refuses the setting `unsandboxed` and names the new route, and the earlier allowances in the
+  state are not read. The Packages page has **Allow unsandboxed in <channel>** for each channel that serves the version without an allowance. What
+  to do: allow each such version again in each channel it runs in.
+- **Changed: the definitions module of the state is at version 8 and is not compatible with version 7:** an instance of the previous release
+  stops reading bindings once the table is dropped. What to do: upgrade every instance of a group together.
+
 ## The console gives the host each service's outbound list
 
 - **Breaking: a service's `outbound:` line in `host.yaml` stops the host.** The message names the file and the line and says where the list is

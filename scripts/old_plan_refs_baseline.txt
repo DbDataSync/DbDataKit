@@ -1369,7 +1369,7 @@ Shared/src/DbDataKit.Runner/ArtifactCache.cs: 2
 Shared/src/DbDataKit.Runner/ArtifactFile.cs: 1
 Shared/src/DbDataKit.Runner/ArtifactKeep.cs: 1
 Shared/src/DbDataKit.Runner/Connections/IConnectionCatalog.cs: 4
-Shared/src/DbDataKit.Runner/Connections/RunnerSlotResolver.cs: 7
+Shared/src/DbDataKit.Runner/Connections/RunnerSlotResolver.cs: 6
 Shared/src/DbDataKit.Runner/DbDataKit.Runner.csproj: 1
 Shared/src/DbDataKit.Runner/Deployments/RunnerDeploymentLineage.cs: 7
 Shared/src/DbDataKit.Runner/Execution/InDoubtReconciler.cs: 1
@@ -1542,7 +1542,7 @@ Shared/src/DbDataKit.State/Definitions/DefinitionFormats.cs: 2
 Shared/src/DbDataKit.State/Definitions/DefinitionKinds.cs: 7
 Shared/src/DbDataKit.State/Definitions/DefinitionPromoter.cs: 3
 Shared/src/DbDataKit.State/Definitions/DefinitionPrune.cs: 2
-Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 13
+Shared/src/DbDataKit.State/Definitions/DefinitionPublisher.cs: 11
 Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 4
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 10
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
@@ -2585,7 +2585,7 @@ docs/apps.md: 43
 docs/authoring-parity.md: 111
 docs/bi-tools-on-semantic-models.md: 12
 docs/branch-cleanup.md: 2
-docs/channel-bindings.md: 14
+docs/channel-bindings.md: 12
 docs/code-comments.md: 1
 docs/engine-support.md: 6
 docs/examples/excel-hello/config.js: 1

@@ -166,8 +166,8 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Assert.Contains(shown["structuredContent"]!["channels"]!.AsArray(), c => (string)c!["channel"]! == "dev" && (int?)c["active"] == 1);
 
         // the version runs outside the sandbox only once an administrator allows it: Ana does, on the Runner, as the Packages screen does
-        var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, "/api/v1/posture-choices",
-            new JsonObject { ["setting"] = "unsandboxed", ["scope"] = "sample@1", ["confirm"] = true }, default);
+        var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, "/api/v1/run-without-sandbox",
+            new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["version"] = 1, ["confirm"] = true }, default);
         Assert.True(allowed == 200, $"{allowed} {why}");
 
         // the run waits for Ana too; approved, the Runner starts it as her, and the agent reads how it ended and its log at once

@@ -43,6 +43,7 @@ internal sealed class PairedRunner : IAsyncDisposable
     {
         var directory = Directory.CreateTempSubdirectory("ddk-paired-runner").FullName;
         var state = StateOpener.Open(TestFolderStates.For(directory).ResolvedSettings, Path.Combine(directory, "state.db"), [.. RunnerNames.EngineModules, TrustModule.Module], new StateScope(Group: RunnerNames.DefaultGroup, Service: RunnerNames.ServiceId));
+        RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(Path.Combine(directory, "runner")));
         var host = new RunnerHost(new RunnerHostSettings(Path.Combine(directory, "runner"))
         {
             Channels = ["dev", "prod"],
