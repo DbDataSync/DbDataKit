@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { shellApi } from '../api/shellApi'
-import { useAuthStatus, useSignInWithWindows, useSignOut } from '../api/hooks'
+import { useAuthStatus, useSignOut } from '../api/hooks'
 import { ErrorBanner } from './ErrorBanner'
 import { getCredential, isSupported } from './webauthn'
 
 /**
  * Whether anybody is signed in, and how to change that.
  *
- * The sign-in screen offers the methods this deployment actually configured, which the server says —
- * a screen offering Windows authentication on a Linux host would be a button that cannot work.
+ * The sign-in screen offers the methods this deployment offers, which the server says: a passkey, and the identity home once one is set up.
  */
 export function SignInScreen({ product }: { product: string }) {
   const { data: status } = useAuthStatus()
-  const signIn = useSignInWithWindows()
   const queryClient = useQueryClient()
   const [passkeyError, setPasskeyError] = useState<unknown>(null)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
@@ -38,19 +36,7 @@ export function SignInScreen({ product }: { product: string }) {
       <div className="card" style={{ maxWidth: 460, margin: '10vh auto' }}>
         <div className="card-head"><span className="card-title">Sign in to {product}</span></div>
         <div className="card-body">
-          <ErrorBanner error={signIn.error ?? passkeyError} />
-
-          {status?.methods.includes('windows') && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={signIn.isPending}
-              onClick={() => signIn.mutate()}
-              data-testid="sign-in-windows"
-            >
-              {signIn.isPending ? 'Signing in…' : 'Sign in with Windows'}
-            </button>
-          )}
+          <ErrorBanner error={passkeyError} />
 
           {isSupported() && status?.methods.includes('passkeys') && (
             <button

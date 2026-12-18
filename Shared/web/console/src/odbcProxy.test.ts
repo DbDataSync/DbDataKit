@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auditLine, bitsOf, isOdbcProxy, isSourceName, loginReference, loginsIn, proxyApi, withPasswordKey, writeBody } from './odbcProxy'
+import { PRODUCT } from '@dbdatakit/shell'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -7,11 +8,11 @@ describe('the ODBC proxy screen', () => {
   const access = 'Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\\data\\sales.accdb;Uid=reader'
 
   it('knows the proxy by its two programs and names the drivers each reads with', () => {
-    expect(isOdbcProxy('dbdatakit-proxy-x64')).toBe(true)
-    expect(isOdbcProxy('dbdatakit-proxy-x32')).toBe(true)
-    expect(isOdbcProxy('dbdatakit-gateway')).toBe(false)
-    expect(bitsOf('dbdatakit-proxy-x32')).toBe('32-bit')
-    expect(bitsOf('dbdatakit-proxy-x64')).toBe('64-bit')
+    expect(isOdbcProxy(PRODUCT.proxyX64)).toBe(true)
+    expect(isOdbcProxy(PRODUCT.proxyX32)).toBe(true)
+    expect(isOdbcProxy(PRODUCT.gateway)).toBe(false)
+    expect(bitsOf(PRODUCT.proxyX32)).toBe('32-bit')
+    expect(bitsOf(PRODUCT.proxyX64)).toBe('64-bit')
   })
 
   it('finds the logins of the source its connection string names, and adds a password key once', () => {

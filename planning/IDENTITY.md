@@ -21,15 +21,13 @@ are one vocabulary of assignments, agents get one kind of token, and Windows and
   (`HomeAccessTokens`; `docs/agent-tools.md`, "MCP clients"). The Gateway's modules accept the same tokens. The Runner and the Workspace accept
   only the console's tokens: an agent reaches them through the console's `/mcp`.
 - **Two Windows sign-ins.** The home's Windows upstream with mapped groups, and the Gateway's Flight sign-in by account name on Windows.
-- **The docs disagree with the code and with each other:** `docs/architecture.md` says the Gateway hosts the home by default and that the console
-  signs people in through it; the Identity README, `DbDataKit/README.md` and `docs/suite-listeners-and-auth.md` describe a standalone home with
-  screens and Windows sign-in it does not have, and planned feeds that are built.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| IDENTITY-5 | One description of identity: `Shared/src/DbDataKit.Identity/README.md` describes the home as it is, and `docs/suite-listeners-and-auth.md`, `DbDataKit/README.md`, the Gateway README, `docs/install.md` and `docs/configuration.md` agree with it and the code (how the home is turned on in a container install, who signs in where, what happens when the home is down) | | S | the docs check passes; the disagreements listed under "What exists today" are gone (checked by hand: doc pages) |
+
+None left: what is open is the designs below.
 
 ## Open designs
 

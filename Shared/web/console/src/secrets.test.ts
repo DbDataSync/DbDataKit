@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { counts, findings, type ServerSecrets } from './secrets'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const gateway: ServerSecrets = {
-  server: 'gw1', serverName: 'Gateway prod', product: 'dbdatakit-gateway', problem: null,
+  server: 'gw1', serverName: 'Gateway prod', product: PRODUCT.gateway, problem: null,
   overview: {
-    product: 'dbdatakit-gateway', provider: 'secret-store',
+    product: typeof PRODUCT.gateway, provider: 'secret-store',
     secrets: [{ name: 'dbdatakit:gateway:ds:old', reference: 'secret:dbdatakit:gateway:ds:old', updated: '2026-11-01T10:00:00Z', used_by: [] }, { name: 'dbdatakit:gateway:ds:erp', reference: 'secret:dbdatakit:gateway:ds:erp', updated: null, used_by: ['erp'] }],
     references: [
       { reference: 'secret:dbdatakit:gateway:ds:erp', kind: 'secret', status: 'present', used_by: ['erp'] },
@@ -14,8 +15,8 @@ const gateway: ServerSecrets = {
     missing: ['secret:dbdatakit:gateway:ds:crm'], unused: ['dbdatakit:gateway:ds:old'],
   },
 }
-const runner: ServerSecrets = { server: 'rn1', serverName: 'Runner', product: 'dbdatakit-runner', problem: null, overview: { product: 'dbdatakit-runner', provider: 'runner-store', secrets: [], references: [], missing: [], unused: [] } }
-const silent: ServerSecrets = { server: 'rn2', serverName: 'Old runner', product: 'dbdatakit-runner', overview: null, problem: 'There is no such call.' }
+const runner: ServerSecrets = { server: 'rn1', serverName: 'Runner', product: PRODUCT.runner, problem: null, overview: { product: PRODUCT.runner, provider: 'runner-store', secrets: [], references: [], missing: [], unused: [] } }
+const silent: ServerSecrets = { server: 'rn2', serverName: 'Old runner', product: PRODUCT.runner, overview: null, problem: 'There is no such call.' }
 
 describe('the findings of the secrets overview', () => {
   it('lists what needs somebody first: a reference nothing answers, then a secret nothing names, then a reference outside the store', () => {

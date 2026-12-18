@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The Apps screen's editors (plan 33, UE01 to UE03) against a Gateway whose management routes are mocked in the page: the same words and test ids as `gateway-apps.spec.ts`, which runs the real Gateway. The mock keeps
 // state and answers the routes of `GatewayApps` the screen calls (what it refuses, it refuses in the words of the store: `AppInstanceStore`), and keeps every body it is sent, so the story checks what the screen SENDS as well as
@@ -87,7 +88,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
   const decode = (files: Record<string, string> | undefined) => files ?? {}
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [{ id: SERVER, name: 'Apps gateway', url: 'https://gateway.invalid', product: 'dbdatakit-gateway', version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
+    ? json(route, [{ id: SERVER, name: 'Apps gateway', url: 'https://gateway.invalid', product: PRODUCT.gateway, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null }])
     : route.fallback())
   await page.route(`**/relay/${SERVER}/api/v1/**`, async (route) => {
     const request = route.request()

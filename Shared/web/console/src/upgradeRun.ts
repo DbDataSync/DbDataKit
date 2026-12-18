@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 
 export interface UpgradeStep { name: string; state: string; error: string | null; at: string | null }
 
@@ -45,7 +45,7 @@ export const upgradeBase = (id: string) => `/relay/${encodeURIComponent(id)}/api
 
 /** The products whose servers mount the upgrade endpoints: the Gateway and the Runner (the Workspace server does not yet). */
 export function offersUpgrade(product: string | null): boolean {
-  return product === 'dbdatakit-gateway' || product === 'dbdatakit-runner'
+  return product === PRODUCT.gateway || product === PRODUCT.runner
 }
 
 export const upgradeRunApi = {

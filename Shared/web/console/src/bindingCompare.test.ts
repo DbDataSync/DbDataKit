@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adoptWords, decisionOf, differing, heldWords, itemTitle, loosenedServers, publishWords, summary, type CompareItem, type PostureEntry } from './bindingCompare'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const item = (over: Partial<CompareItem> = {}): CompareItem => ({
   id: 'binding/agent/helper/model:default/test', family: 'binding', name: 'helper', definitionKind: 'agent', slot: 'model:default', channel: 'test', state: 'differs',
@@ -42,9 +43,9 @@ describe('IX25: compare, adopt and publish', () => {
     const effect = 'The server uses its data folder whatever its owner.'
     expect(loosenedServers(undefined)).toEqual([])
     expect(loosenedServers([
-      { server: 'console', product: 'dbdatakit-console', setting, effect },
-      { server: 'Gateway', product: 'dbdatakit-gateway', setting, effect },
-      { server: 'Gateway', product: 'dbdatakit-gateway', setting, effect },
+      { server: 'console', product: PRODUCT.console, setting, effect },
+      { server: 'Gateway', product: PRODUCT.gateway, setting, effect },
+      { server: 'Gateway', product: PRODUCT.gateway, setting, effect },
     ])).toEqual([{ setting, effect, servers: ['console', 'Gateway'] }])
   })
 })
