@@ -1352,3 +1352,17 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: a service's state login can sign in with a Kerberos account (`Kerberos Account=<name>` in the state connection).** The account is kept in the
   service's own store, made by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin` with the password on
   standard input. What to do: nothing, unless you want the state login to use the domain.
+
+## The identity home runs only in the Gateway
+
+- **Breaking: `dbdatakit-console identity` is gone.** The identity home no longer runs on its own: `identity run`, its `state-*` verbs and its
+  pairing verbs (`identity pair`, `identity clients`, `identity unpair`) are answered as an unknown noun (exit 2). The install's identity home is
+  the identity module of its Gateway; administer it on the Gateway's Identity home screen in the console, or with `dbdatakit-gateway identity ...`.
+- **Breaking: the variables of that home stop a service.** `DBDATAKIT_DATA_IDENTITY`, `DBDATAKIT_STATE_IDENTITY_ENGINE` and
+  `DBDATAKIT_STATE_IDENTITY_CONNECTION` (and the earlier `DBDATAKIT_IDENTITY_DIR` and `DBDATAKIT_IDENTITY_STATE_*`) are refused at start with a
+  message naming the variable. What to do: unset them.
+- **Breaking: a Gateway whose secret store holds `dbdatakit:gateway:identity:signing-keys` refuses to start, naming it.** The Gateway's home
+  protects its signing keys with the group's key only. What to do: `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
+  Signing keys that do not open with the group's key also stop the start, naming the group's key.
+- **Removed: the console's screens for a server of the product `dbdatakit-identity`.** A console that still lists such a server says it has no
+  screens for it; forget it on the Servers page.

@@ -31,7 +31,6 @@ WINDOWS_PORTS = [(80, 80), (443, 443), (135, 135), (445, 445), (3389, 3389), (50
 # (service and listener, file, pattern with the port as group 1, the Nth match that counts, the sub-block in SuiteServices.cs or None)
 LISTENERS = [
     ("DbDataKit (the console)", "DbDataKit/src/DbDataKit.Server/ConsoleSettings.cs", r'DefaultListen = "https://[^":]+:(\d+)"', 1, "Console"),
-    ("DbDataKit identity home on its own", "DbDataKit/src/DbDataKit.Server/IdentityHost.cs", r'DefaultListen = "https://[^":]+:(\d+)"', 1, "Console"),
     ("DbDataWorkspace", "DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceSettings.cs", r'DefaultListen = "https://[^":]+:(\d+)"', 1, "Workspace"),
     ("DbDataRunner", "DbDataRunner/src/DbDataRunner.Server/RunnerSettings.cs", r'DefaultListen = "https://[^":]+:(\d+)"', 1, "Runner"),
 ]

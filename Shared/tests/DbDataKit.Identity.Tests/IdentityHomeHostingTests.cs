@@ -13,8 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Identity.Tests;
 
 /// <summary>
-/// Plan 20 O06: the home as shared hosting code (what the serving layer and <c>identity run</c> both host), the key protection that lets instances of a group share the signing keys, and the
-/// administration verbs both command lines have.
+/// The home as shared hosting code (what the Gateway's identity module hosts), the key protection that lets instances of a group share the signing keys, and the
+/// administration verbs of the command line.
 /// </summary>
 public sealed class IdentityHomeHostingTests : IDisposable
 {

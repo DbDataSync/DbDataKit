@@ -473,8 +473,7 @@ The address the server listens on cannot be read: Access to the path '/var/lib/d
 
 Run it with `sudo`, or give the address: `dbdatakit-runner health check --url https://127.0.0.1:7841/health/live`.
 
-`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given. The identity home on its
-own (`dbdatakit-console identity run`) listens on 7819 unless `--listen` says otherwise.
+`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given.
 
 Example: on a workstation with WSL, 7840 is inside a reserved range; the Runner takes 7841, pins it, and the console's Servers page shows
 `https://host:7841`.
@@ -598,9 +597,8 @@ by hand. The instance keeps the key in its own secret store. A key that does not
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
 
 A Gateway group's identity home protects its signing keys with the same key, so every instance that joined the group signs people in and checks the
-home's tokens with no other key copied. Signing keys a Gateway protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are
-protected again with the group's key at the next start of an instance that holds that secret, which then removes it. Until that start, an instance
-that does not hold the secret refuses to start and names it, so start the instance that made the home first.
+home's tokens with no other key copied. The earlier secret `dbdatakit:gateway:identity:signing-keys` is not read: an instance whose store
+holds it refuses to start and names it. Delete it with `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
 
 A Gateway that ran alone before it joined made its own key at its first start, and its state holds values protected with that key. The Gateway sends
 the key with its join:
