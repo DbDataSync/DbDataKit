@@ -27,7 +27,7 @@ are one vocabulary of assignments, agents get one kind of token, and Windows and
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 
-None left: what is open is the designs and proposals below.
+None left: what is open is the designs below.
 
 ## Open designs
 
