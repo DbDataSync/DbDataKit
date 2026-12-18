@@ -63,14 +63,12 @@ public sealed class ConsoleRecoveryTests : IAsyncLifetime
         console = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
-        var users = console.Services.GetRequiredService<IUserAccounts>();
-        var sessions = console.Services.GetRequiredService<ISessionStore>();
-        admin = sessions.Create(users.CreateUser("Ada Admin", null, UserRole.Admin).Id).Id;
-        viewer = sessions.Create(users.CreateUser("Vic Viewer", null, UserRole.Viewer).Id).Id;
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
         await instances.PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin), "runner-a", default);
         await instances.PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Admin), "gateway-a", default);
         await instances.PairAsync(older.Url, older.NewCodeWith(ServerRole.Admin), "workspace-old", default);
+        admin = TestPeople.Session(console.Services, "Ada Admin", ConsoleRole.Admin);
+        viewer = TestPeople.Session(console.Services, "Vic Viewer", ConsoleRole.Viewer);     // a viewer of the console and of the servers paired above
     }
 
     public async ValueTask DisposeAsync()
