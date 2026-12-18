@@ -50,7 +50,7 @@ public sealed class SessionAuthenticationHandler(
         // an outside agent that connects through a registered MCP client: its token signs in as the person who registered the client, and the principal names the client
         if (agentClients is not null && Request.Headers.Authorization.FirstOrDefault() is { } bearer && bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             && bearer["Bearer ".Length..].Trim() is var clientToken && clientToken.StartsWith(agentClients.Prefix, StringComparison.Ordinal))
-            return Task.FromResult(FromAgentClient(clientToken));
+            return FromAgentClientAsync(clientToken);
 
         var sessionId = Request.Cookies[authOptions.CookieName];
         if (string.IsNullOrEmpty(sessionId))
@@ -88,9 +88,9 @@ public sealed class SessionAuthenticationHandler(
         return AuthenticateResult.Success(ticket);
     }
 
-    private AuthenticateResult FromAgentClient(string token)
+    private async Task<AuthenticateResult> FromAgentClientAsync(string token)
     {
-        if (agentClients!.Verify(token) is not { } signIn) return AuthenticateResult.Fail("The token is not valid.");
+        if (await agentClients!.VerifyAsync(token, Context.RequestAborted) is not { } signIn) return AuthenticateResult.Fail("The token is not valid.");
         var ticket = Ticket(signIn.User);
         ((ClaimsIdentity)ticket.Principal.Identity!).AddClaims([
             new Claim(PasswordCredentials.MethodClaim, AgentClientClaims.Method),

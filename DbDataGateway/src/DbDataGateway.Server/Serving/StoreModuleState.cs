@@ -137,7 +137,7 @@ public sealed class StoreCallers(StateDatabase state, Func<string> serverId, Ope
     /// <summary>A bearer token: a personal access token (a person's or a service account's), or an access token the home issued (ES256, checked against the home's signing keys when this instance holds their key).</summary>
     public UserRecord? IdentifyBearer(string token)
     {
-        if (token.StartsWith("ddk_", StringComparison.Ordinal)) return new AccessTokens(state, _users).VerifyBearer(token);
+        if (token.StartsWith(AccessTokens.TokenPrefix, StringComparison.Ordinal)) return new AccessTokens(state, _users).VerifyBearer(token);
         if (provider?.Verify(token, "at+jwt") is { } claims && claims.GetValueOrDefault("aud") as string == provider.Issuer && claims.GetValueOrDefault("sub") is string sub)
             return _users.Get(sub) is { Enabled: true } found ? found : null;
         return null;
@@ -157,7 +157,7 @@ public sealed class StoreCallers(StateDatabase state, Func<string> serverId, Ope
 
     public StoreCaller? Authenticate(string? authorization) =>
         Identify(authorization) is { } user
-            ? CallerOf(user) with { Interactive = authorization is not null && authorization.StartsWith("Bearer ", StringComparison.Ordinal) && !authorization[7..].Trim().StartsWith("ddk_", StringComparison.Ordinal) }
+            ? CallerOf(user) with { Interactive = authorization is not null && authorization.StartsWith("Bearer ", StringComparison.Ordinal) && !authorization[7..].Trim().StartsWith(AccessTokens.TokenPrefix, StringComparison.Ordinal) }
             : null;
 
     /// <summary>The caller an enabled home user is now, with the roles the home gives them now (a call that runs later, for a person who asked earlier, is checked again as that person), or null.</summary>

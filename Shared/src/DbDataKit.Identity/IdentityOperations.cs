@@ -113,6 +113,11 @@ public sealed record ServiceAccountTokenCreateInput(
     [property: Description("How many days it works; the home's default when left out.")] int? Days = null,
     [property: Description("True for a token that never expires, where the home allows one.")] bool? NoExpiry = null);
 
+public sealed record AccessTokenCreateInput(
+    [property: Description("The person's or the service account's id.")] string User,
+    [property: Description("The token's name, saying where it is used.")] string Name,
+    [property: Description("How many days it works; the home's default when left out.")] int? Days = null);
+
 /// <summary>A token made: its secret is given once.</summary>
 public sealed record IdentityTokenMade(string Id, string Token, string UserName, string? Expires);
 
@@ -237,6 +242,10 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         (_, input, _) => Task.FromResult(TokenList(Blank(input.User))))
     { Needs = Admin };
 
+    public Operation<AccessTokenCreateInput, IdentityTokenMade> AccessTokenCreate => new("access-token", "create", "Makes an access token for a person or a service account (a console makes one for an MCP client); the token is shown once", EffectClass.RepoFilesOnly,
+        (caller, input, _) => Task.FromResult(CreateToken(input, caller.Person)))
+    { Needs = Admin, TargetInput = ["user"], Traits = GivesSecret };
+
     public Operation<IdentityIdInput, IdentityDone> AccessTokenRevoke => new("access-token", "revoke", "Revokes anyone's access token", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Tokens.Revoke(input.Id) ? new IdentityDone(input.Id) : throw NotFound("token that is not already revoked")))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
@@ -266,7 +275,7 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         AppClientList, AppClientRegister, AppClientRemove,
         GroupMappingList, GroupMappingSet, GroupMappingRemove,
         AttributeMappingList, AttributeMappingAdd, AttributeMappingRemove,
-        AccessTokenList, AccessTokenRevoke,
+        AccessTokenList, AccessTokenCreate, AccessTokenRevoke,
         ServiceAccountList, ServiceAccountCreate, ServiceAccountRemove, ServiceAccountTokenCreate,
     ];
 
@@ -466,6 +475,14 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         var name = Required(input.Name, "A service account needs a name.");
         var account = Stored(() => Tokens.CreateServiceAccount(name, Blank(input.Description), actor));
         return new IdentityMade(account.UserId, account.Name);
+    }
+
+    private IdentityTokenMade CreateToken(AccessTokenCreateInput input, string actor)
+    {
+        if (Blank(input.User) is not { } id || _users.Get(id) is not { } user) throw NotFound("person or service account");
+        var name = Required(input.Name, "A token needs a name.");
+        var made = Stored(() => Tokens.Create(user.Id, name, actor, input.Days is { } days ? TimeSpan.FromDays(days) : null));
+        return new IdentityTokenMade(made.Record.Id, made.Secret, user.DisplayName, made.Record.ExpiresAtUtc is { } expires ? Utc(expires) : null);
     }
 
     private IdentityTokenMade CreateServiceToken(ServiceAccountTokenCreateInput input, string actor)
