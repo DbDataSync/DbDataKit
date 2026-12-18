@@ -206,12 +206,12 @@ Each service's program only runs and configures its service. Everything else is 
   management listener keeps its own certificate, outside the list.
 - **In progress.** The Runner and the Gateway sign in to a Windows domain from their Linux containers as a service account. An administrator enters the
   account and its password once. The service keeps a keytab of the account's AES keys in its own secret store, never in the console's or the
-  Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections that sign in with an account, and people's Windows sign-in to the identity home on Linux, are planned.
+  Workspace's, and writes it to a file only in memory for a sign-in (`docs/kerberos.md`). Connections and a service's state login sign in with an account. On Linux, people sign in with Windows at the identity home: the Gateway takes their tickets with one of its accounts and reads their groups from the domain over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux").
 - **In progress.** One source of configuration (`planning/CONFIG.md`). The suite is one application, split into parts for security, scale, resilience
   and network location. Every setting a person chooses is authored, versioned and backed up in the console's configuration repository, and each part
   keeps a local copy so it runs while the console is down. Built so far: each Gateway, Runner and ODBC proxy keeps its part (`servers/<instance id>/`)
   as a local copy and reports the commit it holds; the console reaches one instance of a group, which hands the part to the others through the group's
-  state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. System configuration (connections, outbound lists and other network reach, and which
+  state database. A file changed on both sides, or a secret's value written in a file, stops that server's updates until a person keeps one side. A Runner's group is the `group:` line of its server.yaml, which the host service writes from the Runner's entry in host.yaml. A Runner group's settings (channels, outbound list, require_signatures, require_trial_run) are the file runner.yaml in the Runner's part of the console's configuration repository; the Runner reads them from its local copy. System configuration (connections, outbound lists and other network reach, and which
   connection each slot or channel is bound to, with its posture confirmation) lives there; a server keeps in its state only what it derives and runs
   from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
   passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,
