@@ -33,7 +33,7 @@ public static class ConsoleCommands
     /// <summary>The commands that are the host's own; every other first word is the console's.</summary>
     public static IReadOnlySet<string> HostCommands { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "serve", "check", "status", "key", "service", "settings", "state", "upgrade", "release", "join", "help", "-h", "--help",
+        "serve", "check", "status", "key", "service", "settings", "state", "upgrade", "release", "join", "vm", "channel", "help", "-h", "--help",
     };
 
     /// <summary>

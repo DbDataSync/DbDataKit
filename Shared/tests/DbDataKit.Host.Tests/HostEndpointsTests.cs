@@ -157,7 +157,7 @@ public sealed class HostEndpointsTests : IDisposable
         Assert.Empty(without["Env"]!.AsArray());
 
         var with = DockerServiceContainers.Body(spec with { RelayFolder = "/usr/lib/dbdatakit/relay" });
-        Assert.Equal(["/etc/dbdatakit/runner:/data:rw", "dbdatakit-runner:/volume:rw", "/usr/lib/dbdatakit/relay:/host/relay:ro"],
+        Assert.Equal(["/etc/dbdatakit/runner:/data:rw,Z", "dbdatakit-runner:/volume:rw", "/usr/lib/dbdatakit/relay:/host/relay:ro,z"],
             with["HostConfig"]!["Binds"]!.AsArray().Select(b => b!.GetValue<string>()));
         Assert.Equal(["DBDATAKIT_HOST_ENDPOINT=unix:/tmp/dbdatakit-host/host.sock"], with["Env"]!.AsArray().Select(b => b!.GetValue<string>()));
         Assert.NotEqual(spec.Fingerprint, (spec with { RelayFolder = "/usr/lib/dbdatakit/relay" }).Fingerprint);

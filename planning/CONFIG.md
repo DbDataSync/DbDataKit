@@ -32,26 +32,6 @@ console, and the value lives only in the stores of the groups that use it.
 
 ## Proposed decisions
 
-### CONFIG-P6: with no ceiling set, a Runner group's default limits are also its ceiling (as built, awaiting the owner)
-
-**Scenario.** Ben publishes `nightly-load`, whose manifest asks for `memory_mb: 8192` and `timeout: 3h`. The group's `runner.yaml` has no
-`limits:` section. Before this change the task got what it asked for, up to the sandbox launcher's ceiling, because the posture setting
-`longer_limits` was never enforced. Now the run starts with 2048 MiB and one hour, and its log says: "The task's memory limit in MiB of 8192 is over
-the group's ceiling of 2048 (limits.ceiling.memory_mb in runner.yaml, or limits.packages.nightly-load.memory_mb for this package alone), so the task
-runs with 2048." Ana raises it on the Publishing card or adds `limits: { packages: { nightly-load: { memory_mb: 8192, timeout: 4h } } }`.
-
-**Options.**
-
-1. As built: a ceiling that is not set is the default (one hour and 2048 MiB unless `limits.default` says otherwise), so a package gets more only
-   when an administrator raised the ceiling, for the group or for that package. This is what `longer_limits` promised: "a task runs within the
-   runner's default time and memory limits".
-2. No group ceiling unless `limits.ceiling` is set: a task gets what it asks, and only the sandbox launcher's ceiling (and the machine's) holds it.
-   Packages that ask for more keep working after the upgrade, and a group that wants a ceiling sets one.
-3. A built-in ceiling above the default (for example four hours and 8192 MiB) when none is set.
-
-**Recommendation.** Option 1: an ask above the default is a choice an administrator makes once, in `runner.yaml`, where it is reviewed with the
-rest of the group's settings, and the run's log names the setting, so the first lowered run tells the reader what to change.
-
 ## Open designs
 
 ### Where a secret's value comes from
