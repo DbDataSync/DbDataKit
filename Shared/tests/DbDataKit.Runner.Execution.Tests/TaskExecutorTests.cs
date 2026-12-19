@@ -201,6 +201,20 @@ public sealed class TaskExecutorTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task The_sample_task_that_checks_its_sandbox_fails_outside_one_naming_its_account(string engine)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the task reads its account from /proc");
+        Assert.SkipWhen(Environment.UserName == "nobody", "the task would find the sandbox's account");
+        using var h = new ExecutorHarness(engine);
+        var request = await h.SampleRequest("sandboxed");
+
+        var result = await h.Executor.RunAsync(request);
+
+        Assert.True(result.End.State == TaskEndState.Failed, Why(h, request, result));
+        Assert.Contains("it is not in the sandbox", Why(h, request, result));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_task_over_its_memory_limit_is_killed_by_the_watchdog_and_ends_limit_exceeded(string engine)
     {
         using var h = new ExecutorHarness(engine, s => s.Limits = new LimitOptions { DisableCgroup = true, DisableJobObject = true, SampleInterval = TimeSpan.FromMilliseconds(40) });
