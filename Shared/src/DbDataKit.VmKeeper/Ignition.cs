@@ -18,6 +18,12 @@ public static class Ignition
     /// <summary>The Ignition specification the configuration is written in, which Flatcar's and Fedora CoreOS's Ignition both read.</summary>
     public const string SpecVersion = "3.3.0";
 
+    /// <summary>The unit that runs the guest side of the channel.</summary>
+    public const string ChannelUnit = "dbdatakit-channel.service";
+
+    /// <summary>The unit that gives the data disk's folders their SELinux labels, on a system that enforces SELinux.</summary>
+    public const string LabelsUnit = "dbdatakit-labels.service";
+
     private const int ModeOwnerOnly = 0x180;   // 0600
     private const int ModeExecutable = 0x1ED;  // 0755
 
@@ -84,6 +90,28 @@ public static class Ignition
                 RequiresMountsFor=/var/lib/docker
                 """)),
         });
+        if (OsSystems.EnforcesSelinux(os))
+        {
+            // The data disk's file system is new to the system's policy: each file on it has the label of the disk's mount point, which systemd may not
+            // run and Docker may not use for its layers. Once, the folders get the labels the policy gives their paths; what Docker and the host
+            // write later is labelled by the policy as it is written.
+            units.Add(Unit(LabelsUnit, $"""
+                [Unit]
+                Description=DbDataKit: the SELinux labels of the data disk's folders
+                RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(os, b.MountedAt)))}
+                Before=docker.service dbdatakit-seed.service {ChannelUnit}
+                ConditionPathExists=!{GuestLayout.LabelsDoneFile}
+
+                [Service]
+                Type=oneshot
+                RemainAfterExit=yes
+                ExecStart=/usr/sbin/restorecon -R {string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(os, b.MountedAt) + "/"))}
+                ExecStart=/usr/bin/touch {GuestLayout.LabelsDoneFile}
+
+                [Install]
+                WantedBy=multi-user.target
+                """));
+        }
         units.Add(Unit("dbdatakit-seed.service", $"""
             [Unit]
             Description=DbDataKit: installs the host service's release from the keeper's seed disk
@@ -109,27 +137,21 @@ public static class Ignition
             ConditionPathExists={HostSettingsFile.DefaultPath}
             """));
         units.Add(host);
-        units.Add(Unit("dbdatakit-channel.socket", $"""
+        // the host program listens on vsock itself: Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket
+        units.Add(Unit(ChannelUnit, $"""
             [Unit]
             Description=DbDataKit: the keeper's channel to the host service
-
-            [Socket]
-            ListenStream=vsock::{GuestLayout.ChannelPort}
-            Accept=yes
-
-            [Install]
-            WantedBy=sockets.target
-            """));
-        units.Add(Unit("dbdatakit-channel@.service", $"""
-            [Unit]
-            Description=DbDataKit: a command the keeper passes to the host service
+            RequiresMountsFor={OsSystems.RealPath(os, GuestLayout.ProgramFolder)}
+            After=dbdatakit-seed.service
 
             [Service]
-            ExecStart={GuestLayout.Program} channel serve
-            StandardInput=socket
-            StandardOutput=socket
-            StandardError=journal
-            """, enabled: false));
+            ExecStart={GuestLayout.Program} channel listen
+            Restart=always
+            RestartSec=2
+
+            [Install]
+            WantedBy=multi-user.target
+            """));
         foreach (var unit in OsSystems.SelfUpdateUnits(os)) units.Add(new JsonObject { ["name"] = unit, ["mask"] = true });
 
         var config = new JsonObject
@@ -185,6 +207,8 @@ public static class Ignition
         tar -x -C "$work" -f "$seed"
         find {{GuestLayout.ProgramFolder}} -mindepth 1 -delete
         cp -a "$work/program/." {{GuestLayout.ProgramFolder}}/
+        # the copies keep the labels of the work folder; on a system that enforces SELinux the program needs those of its own folder to run
+        if command -v selinuxenabled > /dev/null && selinuxenabled; then restorecon -R {{GuestLayout.ProgramFolder}}/; fi
         for archive in "$work"/images/*.tar; do
           [[ -e $archive ]] || continue
           echo "loading the images of $(basename "$archive")"

@@ -59,4 +59,7 @@ public static class GuestLayout
 
     /// <summary>The release the seed disk last installed, on the data disk.</summary>
     public const string SeedVersionFile = DataMount + "/seed-version";
+
+    /// <summary>Written once the data disk's folders have their SELinux labels, on a system that enforces SELinux.</summary>
+    public const string LabelsDoneFile = DataMount + "/selinux-labelled";
 }

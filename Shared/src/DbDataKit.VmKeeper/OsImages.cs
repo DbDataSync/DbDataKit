@@ -102,6 +102,9 @@ public static class OsSystems
     public static string RealPath(string os, string path) =>
         os == FedoraCoreOs && path.StartsWith("/opt/", StringComparison.Ordinal) ? "/var" + path : path;
 
+    /// <summary>Whether the system enforces SELinux, so the data disk's folders need the labels the policy gives their paths.</summary>
+    public static bool EnforcesSelinux(string os) => os == FedoraCoreOs;
+
     /// <summary>
     /// The units that would update the system in place, which the keeper turns off: an upgrade is the keeper's swap of the image, so the data disk
     /// always sits under a release that was pinned and tested.

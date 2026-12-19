@@ -6,7 +6,7 @@ namespace DbDataKit.VmKeeper.Tests;
 
 /// <summary>
 /// The Ignition configuration the keeper writes: the data disk's file system kept when it is there, its folders mounted where the container platform
-/// and the Linux host keep their files, the host's own unit as the install writes it, the channel's socket and key, the system's own updates turned off,
+/// and the Linux host keep their files, the host's own unit as the install writes it, the channel's listener and key, the system's own updates turned off,
 /// and an administrator's configuration merged in only when it is Ignition 3.
 /// </summary>
 public sealed class IgnitionTests
@@ -57,6 +57,17 @@ public sealed class IgnitionTests
     }
 
     [Fact]
+    public void On_fedora_coreos_the_data_disks_folders_get_their_selinux_labels_once_before_docker_and_the_seed()
+    {
+        var labels = UnitOf(Config(OsSystems.FedoraCoreOs), Ignition.LabelsUnit)["contents"]!.GetValue<string>();
+        Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
+        Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
+        Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
+        Assert.DoesNotContain(Config()["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == Ignition.LabelsUnit);
+        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScriptText);
+    }
+
+    [Fact]
     public void The_host_runs_from_the_unit_the_install_writes_after_the_seed_and_the_channel_serves_one_command_per_connection_with_its_key()
     {
         var config = Config();
@@ -67,9 +78,9 @@ public sealed class IgnitionTests
         var dropin = host["dropins"]!.AsArray().Single()!["contents"]!.GetValue<string>();
         Assert.Contains("After=dbdatakit-seed.service", dropin);
         Assert.Contains("ConditionPathExists=/etc/dbdatakit/host.yaml", dropin);
-        Assert.Contains("ListenStream=vsock::7870", UnitOf(config, "dbdatakit-channel.socket")["contents"]!.GetValue<string>());
-        Assert.Contains("Accept=yes", UnitOf(config, "dbdatakit-channel.socket")["contents"]!.GetValue<string>());
-        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel serve", UnitOf(config, "dbdatakit-channel@.service")["contents"]!.GetValue<string>());
+        var channel = UnitOf(config, "dbdatakit-channel.service")["contents"]!.GetValue<string>();
+        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen", channel);
+        Assert.Contains("Restart=always", channel);
         Assert.Equal(Convert.ToBase64String(Key), FileText(config, GuestLayout.ChannelKeyFile));
         var key = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>() == GuestLayout.ChannelKeyFile)!;
         Assert.Equal(0x180, key["mode"]!.GetValue<int>());

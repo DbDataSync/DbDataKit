@@ -91,6 +91,59 @@ public sealed class GuestChannelTests : IDisposable
     }
 
     [Fact]
+    public async Task The_listener_serves_connections_side_by_side_and_stops_when_cancelled()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the guest end runs in a Linux VM");
+        var path = Path.Combine(root, "listen.sock");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen(4);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var log = new StringWriter();
+        var listening = GuestChannel.ListenAsync(async ct => new NetworkStream(await listener.AcceptAsync(ct), ownsSocket: true), Key, "/bin/sh", log, stop.Token);
+
+        async Task<Socket> Connect()
+        {
+            var keeper = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            await keeper.ConnectAsync(new UnixDomainSocketEndPoint(path), Cancel);
+            return keeper;
+        }
+        // the first command waits for its input while the second runs to its end
+        var first = await Connect();
+        await using var firstStream = new NetworkStream(first, ownsSocket: true);
+        var firstOutput = new MemoryStream();
+        var waiting = new SemaphoreSlim(0);
+        var firstRun = GuestChannel.RunAsync(firstStream, Key, ["-c", "cat"], new GateStream(waiting, "late\n"), firstOutput, new MemoryStream(), () => first.Shutdown(SocketShutdown.Send), Cancel);
+        var (code, output, _) = await RunAsync(await Connect(), Key, ["-c", "echo second"], null);
+        Assert.Equal((0, "second\n"), (code, output));
+        waiting.Release();
+        Assert.Equal(0, await firstRun);
+        Assert.Equal("late\n", Encoding.UTF8.GetString(firstOutput.ToArray()));
+
+        await stop.CancelAsync();
+        await listening;
+        Assert.Equal("", log.ToString());
+    }
+
+    // standard input that gives its text only once the test lets it
+    private sealed class GateStream(SemaphoreSlim gate, string text) : MemoryStream(Encoding.UTF8.GetBytes(text))
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            await gate.WaitAsync(ct);
+            gate.Release();
+            return await base.ReadAsync(buffer, ct);
+        }
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct)
+        {
+            await gate.WaitAsync(ct);
+            gate.Release();
+            return await base.ReadAsync(buffer, offset, count, ct);
+        }
+    }
+
+    [Fact]
     public async Task A_request_of_another_version_is_refused_naming_both()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the guest end runs in a Linux VM");

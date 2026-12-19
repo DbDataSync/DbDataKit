@@ -144,15 +144,20 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>dbdatakit channel serve</c>, inside a VM the keeper keeps: serves one command the keeper sends through the channel on standard input and
-    /// output, which systemd connects to the vsock connection (<c>dbdatakit-channel@.service</c>), by running this program with the command's words.
+    /// <c>dbdatakit channel listen</c>, inside a VM the keeper keeps: listens on vsock at the channel's port and serves each command the keeper sends by
+    /// running this program with the command's words (<c>dbdatakit-channel.service</c> runs it). It stops when the service stops.
     /// Design: docs/vm-keeper.md#the-channel
     /// </summary>
     private static async Task<int> ChannelAsync(string[] args, TextWriter error, CancellationToken stop)
     {
-        if (args is not ["channel", "serve"])
+        if (args is not ["channel", "listen"])
         {
-            await error.WriteLineAsync("dbdatakit: channel takes serve, which systemd runs for each connection of the keeper's channel inside a VM.");
+            await error.WriteLineAsync("dbdatakit: channel takes listen, which the unit dbdatakit-channel.service runs inside a VM the keeper keeps.");
+            return 2;
+        }
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the channel listens inside the keeper's Linux VM only.");
             return 2;
         }
         byte[] key;
@@ -165,9 +170,23 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: the channel's key {GuestLayout.ChannelKeyFile} cannot be read: {e.Message}");
             return 1;
         }
-        await using var input = Console.OpenStandardInput();
-        await using var output = Console.OpenStandardOutput();
-        return await GuestChannel.ServeAsync(input, output, key, Environment.ProcessPath ?? GuestLayout.Program, stop);
+        VsockListener listener;
+        try
+        {
+            listener = new VsockListener(GuestLayout.ChannelPort);
+        }
+        catch (VmKeeperException e)
+        {
+            await error.WriteLineAsync("dbdatakit: " + e.Message);
+            return 1;
+        }
+        using (listener)
+        using (stop.Register(listener.Dispose))
+        {
+            await error.WriteLineAsync($"The keeper's channel listens on vsock port {GuestLayout.ChannelPort}.");
+            await GuestChannel.ListenAsync(listener.AcceptAsync, key, Environment.ProcessPath ?? GuestLayout.Program, error, stop);
+        }
+        return 0;
     }
 
     [GeneratedRegex(@"^dbdatakit-v([0-9A-Za-z.+-]+)-linux-x64\.zip$")]

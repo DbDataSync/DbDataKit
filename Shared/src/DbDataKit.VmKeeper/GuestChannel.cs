@@ -93,6 +93,45 @@ public static class GuestChannel
     }
 
     /// <summary>
+    /// Serves every connection <paramref name="accept"/> gives, each at once on its own, until <paramref name="ct"/> is cancelled, then waits for the
+    /// commands that run. A connection that fails is written to <paramref name="log"/> with its error, and the others go on.
+    /// </summary>
+    public static async Task ListenAsync(Func<CancellationToken, Task<Stream>> accept, byte[] key, string program, TextWriter log, CancellationToken ct)
+    {
+        var serving = new List<Task>();
+        while (true)
+        {
+            Stream connection;
+            try
+            {
+                connection = await accept(ct);
+            }
+            catch (Exception e) when (e is ObjectDisposedException or OperationCanceledException && ct.IsCancellationRequested)
+            {
+                break;
+            }
+            serving.RemoveAll(t => t.IsCompleted);
+            serving.Add(ServeOneAsync(connection));
+        }
+        await Task.WhenAll(serving);
+
+        async Task ServeOneAsync(Stream connection)
+        {
+            await using (connection)
+            {
+                try
+                {
+                    await ServeAsync(connection, connection, key, program, ct);
+                }
+                catch (Exception e) when (e is IOException or VmKeeperException or OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    await log.WriteLineAsync($"A command of the keeper's channel ended with an error: {e}");
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// Serves one request on the guest: reads it from <paramref name="input"/>, checks its version and key against <paramref name="key"/>, runs
     /// <paramref name="program"/> with its words, passing the rest of <paramref name="input"/> as the command's standard input, and writes the frames to
     /// <paramref name="output"/>. Returns the command's exit code, or 2 for a refused request.

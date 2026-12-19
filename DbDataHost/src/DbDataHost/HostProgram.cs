@@ -47,7 +47,7 @@ namespace DbDataHost;
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
 /// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
 /// Flatcar or Fedora CoreOS (KVM and QEMU here), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
-/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>). <c>channel serve</c> is the channel's guest side, which systemd runs in the VM.</item>
+/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>). <c>channel listen</c> is the channel's guest side, which a unit runs in the VM.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
