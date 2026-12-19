@@ -269,6 +269,7 @@
     <Project Path="tests/DbDataKit.State.Api.Tests/DbDataKit.State.Api.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Cli.Tests/DbDataKit.State.Cli.Tests.csproj" />
     <Project Path="tests/DbDataKit.Identity.Tests/DbDataKit.Identity.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Join.Tests/DbDataKit.Join.Tests.csproj" />
     <Project Path="tests/DbDataKit.SampleData.Tests/DbDataKit.SampleData.Tests.csproj" />
     <Project Path="tests/DbDataKit.Schema.Tests/DbDataKit.Schema.Tests.csproj" />
     <Project Path="tests/DbDataKit.Runner.Abstractions.Tests/DbDataKit.Runner.Abstractions.Tests.csproj" />

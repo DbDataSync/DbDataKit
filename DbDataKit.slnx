@@ -282,6 +282,7 @@
     <Project Path="Shared/tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Identity.Tests/DbDataKit.Identity.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Join.Tests/DbDataKit.Join.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Engines.Tests/DbDataKit.State.Engines.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Api.Tests/DbDataKit.State.Api.Tests.csproj" />
