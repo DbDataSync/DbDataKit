@@ -7,7 +7,7 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private const string VmUsage =
-        "Usage: dbdatakit vm create --folder <dir> --os flatcar|fedora-coreos --os-version <version> --image <file> --release <zip> [--release-file <file>]...\n" +
+        "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> [--release-file <file>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
         "       dbdatakit vm start|stop|status --folder <dir> [--accel kvm|tcg]\n" +

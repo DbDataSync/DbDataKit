@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 The suite in a VM the keeper runs on Hyper-V (`dbdatakit vm`, docs/vm-keeper.md, "Hyper-V on Windows"): the Windows build of the keeper boots the
-vendor's Hyper-V image of Flatcar or Fedora CoreOS under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
+vendor's Hyper-V image of Fedora CoreOS under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
 pairs; the Linux host service inside starts the console, the Gateway and the Runner from the images on the seed disk and joins them to the console. The
 check runs a sandboxed task of the sample package on the Runner, upgrades the system to the next pinned release, checks that the services kept their
 data and still run a sandboxed task, rolls back to the first release and checks it again. It is check-vm.sh's check, on Windows: the commands reach the
@@ -10,7 +10,7 @@ adds it to the job's summary.
 
 Run as an administrator of a machine with the Hyper-V role, with the images saved in one archive, the host's Linux release packaged, the keeper's
 Windows program published and the sample package published:
-  pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit.exe program> <the release's zip> <flatcar|fedora-coreos> <a folder for the OS images> <the sample package's folder> `
+  pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> `
     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
 The archive is `docker save` of the five images. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
 (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
@@ -18,10 +18,9 @@ The archive is `docker save` of the five images. The check boots the first relea
 param(
     [Parameter(Mandatory, Position = 0)][string]$Program,
     [Parameter(Mandatory, Position = 1)][string]$Release,
-    [Parameter(Mandatory, Position = 2)][ValidateSet('flatcar', 'fedora-coreos')][string]$Os,
-    [Parameter(Mandatory, Position = 3)][string]$OsImages,
-    [Parameter(Mandatory, Position = 4)][string]$Package,
-    [Parameter(Mandatory, Position = 5)][string]$Archive,
+    [Parameter(Mandatory, Position = 2)][string]$OsImages,
+    [Parameter(Mandatory, Position = 3)][string]$Package,
+    [Parameter(Mandatory, Position = 4)][string]$Archive,
     [Parameter(ValueFromRemainingArguments)][string[]]$Named
 )
 $ErrorActionPreference = 'Stop'
@@ -29,6 +28,9 @@ $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
+$os = 'fedora-coreos'
+# the program as published, which Windows names with its extension
+if (-not (Test-Path $Program -PathType Leaf) -and (Test-Path "$Program.exe" -PathType Leaf)) { $Program = "$Program.exe" }
 $Program = (Resolve-Path $Program).Path
 $Release = (Resolve-Path $Release).Path
 $Package = (Resolve-Path $Package).Path
@@ -135,24 +137,18 @@ try {
     $toImage = (& python -I (Join-Path $repo 'DbDataHost/tests/fetch_os_image.py') $os $to $OsImages hyperv | Select-Object -Last 1)
     $took.fetch = (Clock) - $mark
 
-    # An image's id is the one the guest's Docker gives it when it loads the archive, and the two image stores give different ids: Docker's own store
-    # (Flatcar's Docker 28) names an image by the digest of its config, which the archive's manifest.json names; containerd's store (Fedora CoreOS's
-    # Docker 29) by the digest of the manifest or index the archive's OCI index.json names for its tag
-    $manifestFolder = Join-Path $work 'manifest'
-    New-Item -ItemType Directory -Path $manifestFolder | Out-Null
-    & tar -x -f $Archive -C $manifestFolder manifest.json index.json
-    $manifest = Get-Content (Join-Path $manifestFolder 'manifest.json') -Raw | ConvertFrom-Json
-    $index = Get-Content (Join-Path $manifestFolder 'index.json') -Raw | ConvertFrom-Json
+    # An image's id is the one the guest's Docker gives it when it loads the archive: Fedora CoreOS's Docker keeps its images in containerd's store,
+    # which names an image by the digest of the manifest or index the archive's OCI index.json names for its tag
+    $indexFolder = Join-Path $work 'index'
+    New-Item -ItemType Directory -Path $indexFolder | Out-Null
+    & tar -x -f $Archive -C $indexFolder index.json
+    $index = Get-Content (Join-Path $indexFolder 'index.json') -Raw | ConvertFrom-Json
     function IdOf([string]$service) {
         $name = $images[$service]
         if (-not ($name.Split('/')[-1].Contains(':'))) { $name += ':latest' }
-        if ($os -eq 'flatcar') {
-            $found = @($manifest | Where-Object { $_.RepoTags -contains $name })
-            if ($found.Count -ne 1) { throw "the archive's manifest.json names $name $($found.Count) times, not once" }
-            return 'sha256:' + ($found[0].Config.Split('/')[-1] -replace '\.json$', '')
-        }
-        $full = if ($name.Split('/')[0].Contains('.')) { $name } elseif ($name.Contains('/')) { "docker.io/$name" } else { "docker.io/library/$name" }
-        $found = @($index.manifests | Where-Object { $_.annotations -and $_.annotations.'io.containerd.image.name' -eq $full })
+        $first = $name.Split('/')[0]
+        $full = if ($name.Contains('/') -and ($first.Contains('.') -or $first.Contains(':'))) { $name } elseif ($name.Contains('/')) { "docker.io/$name" } else { "docker.io/library/$name" }
+        $found = @($index.manifests | Where-Object { $_.PSObject.Properties['annotations'] -and $_.annotations.'io.containerd.image.name' -eq $full })
         if ($found.Count -ne 1) { throw "the archive's index.json names $full $($found.Count) times, not once" }
         $found[0].digest
     }
@@ -210,8 +206,8 @@ try {
         throw "the Runner does not list $expected succeeded runs of the sandboxed task within three minutes"
     }
 
-    # Flatcar's VERSION_ID is its release, Fedora CoreOS's is its major version and IMAGE_VERSION the release
-    function SystemVersion { (Guest '. /etc/os-release && echo "${IMAGE_VERSION:-$VERSION_ID}"').Trim() }
+    # Fedora CoreOS's VERSION_ID is its major version and IMAGE_VERSION the release
+    function SystemVersion { (Guest '. /etc/os-release && echo "$IMAGE_VERSION"').Trim() }
     function Booted { & $Program vm run --folder $vm --wait 300 -- --help | Out-Null }
 
     $mark = Clock
@@ -225,6 +221,14 @@ try {
     $defined = Get-VM -Name $hyperVName
     if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
     if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
+    # Secure Boot checked the boot loader with the template of Microsoft's UEFI certificate authority, and the guest booted under it
+    $firmware = Get-VMFirmware -VM $defined
+    if ($firmware.SecureBoot -ne 'On' -or $firmware.SecureBootTemplate -ne 'MicrosoftUEFICertificateAuthority') {
+        throw "Hyper-V's VM $hyperVName boots with Secure Boot $($firmware.SecureBoot) and the template $($firmware.SecureBootTemplate)"
+    }
+    # the firmware's SecureBoot variable: four bytes of attributes, then 1 when Secure Boot is on
+    $secureBoot = ((Guest 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c') -join ' ').Trim() -split '\s+'
+    if ($secureBoot[-1] -ne '1') { throw "the guest's firmware reports Secure Boot as $($secureBoot -join ' '), not on" }
     Joined
     $took.services = (Clock) - $mark - $took.boot
     $version = (& curl.exe -skf "https://${address}:7800/version") -join ''

@@ -28,13 +28,15 @@ public static class HyperVLayout
     /// <summary>The key of the VM's key-value pairs that Ignition's Hyper-V platform reads, in parts <c>ignition.config.0</c>, <c>.1</c>, ...</summary>
     public const string IgnitionKey = "ignition.config";
 
+    /// <summary>
+    /// Hyper-V's Secure Boot template "Microsoft UEFI Certificate Authority", which trusts boot loaders that authority signs, as Linux systems' shim is.
+    /// </summary>
+    public const string SecureBootTemplate = "272e7447-90a4-4563-a4b9-8e4ab00526ce";
+
     /// <summary>The longest value of one key-value pair the keeper writes; Hyper-V takes values of up to 2048 bytes.</summary>
     public const int IgnitionChunk = 900;
 
-    /// <summary>
-    /// The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers (for systemd-networkd, which Flatcar runs, and
-    /// NetworkManager, which Fedora CoreOS runs), and the Hyper-V socket's module.
-    /// </summary>
+    /// <summary>The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers, and the Hyper-V socket's module.</summary>
     public static GuestPlatform GuestOf(VirtualMachine machine, IReadOnlyList<string> dnsServers) => new(
         DataDevice: "/dev/disk/dbdatakit/data",
         SeedDevice: "/dev/disk/dbdatakit/seed",
@@ -49,17 +51,7 @@ public static class HyperVLayout
                 SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNELS=="*:0:0:2", SYMLINK+="disk/dbdatakit/seed"
 
                 """),
-            new GuestFile("/etc/systemd/network/00-dbdatakit.network", $"""
-                [Match]
-                MACAddress={Mac(machine, separator: ":")}
-
-                [Network]
-                Address={AddressOf(machine)}/24
-                Gateway={HostAddress}
-                {string.Join("\n", dnsServers.Select(d => "DNS=" + d))}
-
-                """),
-            // the same settings for NetworkManager, which Fedora CoreOS runs in place of systemd-networkd; each system reads only its own file
+            // the network's settings for NetworkManager, which manages Fedora CoreOS's network
             new GuestFile("/etc/NetworkManager/system-connections/dbdatakit.nmconnection", $"""
                 [connection]
                 id=dbdatakit

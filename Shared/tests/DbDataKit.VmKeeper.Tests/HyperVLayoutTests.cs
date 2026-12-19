@@ -63,7 +63,7 @@ public sealed class HyperVLayoutTests : IDisposable
     [Fact]
     public void Ignition_reaches_the_vm_as_numbered_pairs_of_a_gzipped_configuration_that_replaces_itself_with_the_keepers()
     {
-        var ignition = Ignition.Write("dbdatakit", OsSystems.Flatcar, new byte[32], guest: HyperVLayout.GuestOf(Machine(), ["10.0.0.53"]));
+        var ignition = Ignition.Write("dbdatakit", OsSystems.FedoraCoreOs, new byte[32], guest: HyperVLayout.GuestOf(Machine(), ["10.0.0.53"]));
         var pairs = HyperVLayout.IgnitionPairs(ignition);
 
         Assert.True(pairs.Count > 1, "a configuration this size is cut in more than one pair");
@@ -93,11 +93,11 @@ public sealed class HyperVLayoutTests : IDisposable
     }
 
     [Fact]
-    public void The_guest_names_its_disks_by_scsi_location_sets_its_address_for_both_systems_and_formats_the_data_disk_in_a_unit_of_its_own()
+    public void The_guest_names_its_disks_by_scsi_location_sets_its_address_and_formats_the_data_disk_in_a_unit_of_its_own()
     {
         var machine = Machine();
         var guest = HyperVLayout.GuestOf(machine, ["10.0.0.53", "10.0.0.54"]);
-        var config = JsonNode.Parse(Ignition.Write("dbdatakit", OsSystems.Flatcar, new byte[32], guest: guest))!;
+        var config = JsonNode.Parse(Ignition.Write("dbdatakit", OsSystems.FedoraCoreOs, new byte[32], guest: guest))!;
 
         Assert.Null(config["storage"]!["filesystems"]);
         string FileText(string path)
@@ -106,11 +106,6 @@ public sealed class HyperVLayoutTests : IDisposable
             return Encoding.UTF8.GetString(Convert.FromBase64String(file["contents"]!["source"]!.GetValue<string>()["data:;base64,".Length..]));
         }
         Assert.Contains("ENV{ID_PATH}==\"*-lun-1\", SYMLINK+=\"disk/dbdatakit/data\"", FileText("/etc/udev/rules.d/90-dbdatakit-disks.rules"));
-        var network = FileText("/etc/systemd/network/00-dbdatakit.network");
-        Assert.Contains($"MACAddress={HyperVLayout.Mac(machine, ":")}\n", network);
-        Assert.Contains($"Address={HyperVLayout.AddressOf(machine)}/24\n", network);
-        Assert.Contains("Gateway=10.78.70.1\n", network);
-        Assert.Contains("DNS=10.0.0.53\nDNS=10.0.0.54\n", network);
         var connection = FileText("/etc/NetworkManager/system-connections/dbdatakit.nmconnection");
         Assert.Contains($"mac-address={HyperVLayout.Mac(machine, ":")}\n", connection);
         Assert.Contains($"address1={HyperVLayout.AddressOf(machine)}/24,10.78.70.1\n", connection);

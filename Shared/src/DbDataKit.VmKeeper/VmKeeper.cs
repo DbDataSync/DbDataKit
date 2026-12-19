@@ -209,7 +209,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     /// <summary>The machine the platform starts for <paramref name="record"/>.</summary>
     public VirtualMachine Machine(VmRecord record) => new(
         record.Name, Folder, record.Cpus, record.MemoryMib, Path.Combine(Folder, record.System.Disk), DataDisk, SeedFile,
-        IgnitionFile, OsSystems.IgnitionFirmwareItem(record.Os), record.ContextId, record.Ports.Select(PortForward.Parse).ToList());
+        IgnitionFile, OsSystems.IgnitionFirmwareItem, record.ContextId, record.Ports.Select(PortForward.Parse).ToList());
 
     // vsock context ids 0 to 2 are reserved; each folder gets its own, so two VMs on one machine never take the same
     internal static uint ContextIdOf(string folder) => 3 + (BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(folder)), 0) % 0x7FFF0000u);

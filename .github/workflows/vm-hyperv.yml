@@ -63,10 +63,6 @@ jobs:
     if: ${{ always() && (needs.vm-inputs.result == 'success' || inputs.inputs_run != '') }}
     runs-on: windows-2025
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [flatcar, fedora-coreos]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -82,7 +78,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/os-images/downloads
-          key: vm-os-images-${{ matrix.os }}-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+          key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
       - name: The keeper for Windows
         shell: pwsh
         run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
@@ -91,14 +87,14 @@ jobs:
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
-          ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit.exe') $release ${{ matrix.os }} (Join-Path $env:RUNNER_TEMP 'os-images') `
+          ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
             (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
       - name: What Hyper-V showed of the VM when the check failed
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: vm-hyperv-diagnostics-${{ matrix.os }}
+          name: vm-hyperv-diagnostics
           path: ${{ runner.temp }}/vm-check-diagnostics
           retention-days: 7
           if-no-files-found: ignore

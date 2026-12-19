@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace DbDataKit.VmKeeper;
 
 /// <summary>A vendor's published operating system image, pinned by its version and the SHA-256 of the file a VM's disk is backed by.</summary>
-/// <param name="Os">The system: <see cref="OsSystems.Flatcar"/> or <see cref="OsSystems.FedoraCoreOs"/>.</param>
+/// <param name="Os">The system, <see cref="OsSystems.FedoraCoreOs"/>.</param>
 /// <param name="Version">The vendor's release.</param>
 /// <param name="Platform">The vendor's platform the image is built for: <c>qemu</c> (a qcow2 image) or <c>hyperv</c> (a VHDX).</param>
 /// <param name="Url">Where the vendor publishes it.</param>
@@ -83,17 +83,17 @@ public static class OsImages
     }
 }
 
-/// <summary>The operating systems the keeper boots, and what each one's image needs from it.</summary>
+/// <summary>
+/// The operating system the keeper boots, Fedora CoreOS, and what its image needs from the keeper. The record of a VM and the pins name the system,
+/// so a VM's folder says what it runs. Design: docs/vm-keeper.md#the-operating-system
+/// </summary>
 public static class OsSystems
 {
-    /// <summary>Flatcar Container Linux, stable channel.</summary>
-    public const string Flatcar = "flatcar";
-
     /// <summary>Fedora CoreOS, stable stream.</summary>
     public const string FedoraCoreOs = "fedora-coreos";
 
     /// <summary>Every system the keeper knows.</summary>
-    public static readonly IReadOnlyList<string> All = [Flatcar, FedoraCoreOs];
+    public static readonly IReadOnlyList<string> All = [FedoraCoreOs];
 
     /// <summary>Refuses a system the keeper does not know, naming the ones it does.</summary>
     public static void Check(string os)
@@ -102,24 +102,20 @@ public static class OsSystems
     }
 
     /// <summary>The QEMU firmware configuration item the system's Ignition reads its configuration from.</summary>
-    public static string IgnitionFirmwareItem(string os) => os == Flatcar ? "opt/org.flatcar-linux/config" : "opt/com.coreos/config";
+    public const string IgnitionFirmwareItem = "opt/com.coreos/config";
 
     /// <summary>
     /// The path a mount unit names for <paramref name="path"/> on the system: systemd mounts only at a path without a link in it, and Fedora CoreOS
-    /// keeps <c>/opt</c> as a link to <c>/var/opt</c>, so <c>/opt/dbdatakit</c> is mounted at <c>/var/opt/dbdatakit</c> there and reached through the
-    /// link at its usual path.
+    /// keeps <c>/opt</c> as a link to <c>/var/opt</c>, so <c>/opt/dbdatakit</c> is mounted at <c>/var/opt/dbdatakit</c> and reached through the link
+    /// at its usual path.
     /// </summary>
-    public static string RealPath(string os, string path) =>
-        os == FedoraCoreOs && path.StartsWith("/opt/", StringComparison.Ordinal) ? "/var" + path : path;
-
-    /// <summary>Whether the system enforces SELinux, so the data disk's folders need the labels the policy gives their paths.</summary>
-    public static bool EnforcesSelinux(string os) => os == FedoraCoreOs;
+    public static string RealPath(string path) => path.StartsWith("/opt/", StringComparison.Ordinal) ? "/var" + path : path;
 
     /// <summary>
     /// The units that would update the system in place, which the keeper turns off: an upgrade is the keeper's swap of the image, so the data disk
     /// always sits under a release that was pinned and tested.
     /// </summary>
-    public static IReadOnlyList<string> SelfUpdateUnits(string os) => os == Flatcar ? ["update-engine.service", "locksmithd.service"] : ["zincati.service"];
+    public static IReadOnlyList<string> SelfUpdateUnits { get; } = ["zincati.service"];
 }
 
 /// <summary>A refusal of the keeper, with the reason in words.</summary>

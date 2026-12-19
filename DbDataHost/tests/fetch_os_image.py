@@ -29,7 +29,7 @@ def sha256_of(path):
 
 
 def download(url, path):
-    # curl, as the repository's other fetch scripts use: Flatcar's server answers 403 to Python's own client
+    # curl, as the repository's other fetch scripts use, with their time limits and retries
     subprocess.run(["curl", "-fsSL", "--connect-timeout", "30", "--max-time", "900", "--retry", "5", "--retry-all-errors", "--retry-delay", "5", "-o", path, url], check=True)
 
 
@@ -45,7 +45,7 @@ def fetch(os_name, version, folder, platform="qemu"):
     os.makedirs(downloads, exist_ok=True)
     compressed = pin["compression"] is not None
     expected = pin["download_sha256"] if compressed else pin["sha256"]
-    # Flatcar names each release's image the same, so the download's name starts with the system and the version
+    # the download's name starts with the system and the version, so a file of one pin is never taken for another's
     download_file = os.path.join(downloads, f"{os_name}-{version}-" + pin["url"].rsplit("/", 1)[1])
     if not (os.path.exists(download_file) and sha256_of(download_file) == expected):
         part = download_file + ".part"

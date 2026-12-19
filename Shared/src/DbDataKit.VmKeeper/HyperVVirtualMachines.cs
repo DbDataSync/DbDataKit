@@ -133,10 +133,10 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         system["SnapshotDataRoot"] = machine.Folder;
         system["SwapFileDataRoot"] = machine.Folder;
         system["Notes"] = new[] { HyperVLayout.AddressNote + address };
-        // Secure Boot is off: Flatcar's boot loader is not signed by Microsoft's UEFI certificate authority, the only one Hyper-V's templates
-        // trust for Linux, and the firmware refuses it ("The image's hash and certificate are not allowed (DB)").
-        // Design: docs/vm-keeper.md#secure-boot
-        system["SecureBootEnabled"] = false;
+        // Secure Boot checks Fedora CoreOS's boot loader (shim), which Microsoft's UEFI certificate authority signs; Hyper-V's default template
+        // trusts only Windows' own authority, so the VM takes the template of the third-party one. Design: docs/vm-keeper.md#secure-boot
+        system["SecureBootEnabled"] = true;
+        system["SecureBootTemplateId"] = HyperVLayout.SecureBootTemplate;
         system["AutomaticStartupAction"] = (ushort)3;    // started again at the machine's boot when it ran at its shutdown
         system["AutomaticShutdownAction"] = (ushort)4;   // shut down with the machine
         var defined = Invoke(management, "DefineSystem", p => p["SystemSettings"] = Text(system), $"defining the VM {name}");

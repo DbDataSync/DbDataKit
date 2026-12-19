@@ -36,10 +36,10 @@ public sealed class VmKeeperTests : IDisposable
     {
         var images = new Dictionary<string, (string, OsImage)>
         {
-            ["1"] = Image(OsSystems.Flatcar, "1"),
-            ["2"] = Image(OsSystems.Flatcar, "2"),
-            ["3"] = Image(OsSystems.Flatcar, "3"),
-            ["c"] = Image(OsSystems.FedoraCoreOs, "c"),
+            ["1"] = Image(OsSystems.FedoraCoreOs, "1"),
+            ["2"] = Image(OsSystems.FedoraCoreOs, "2"),
+            ["3"] = Image(OsSystems.FedoraCoreOs, "3"),
+            ["c"] = Image("another-system", "c"),
         };
         var platform = new FakePlatform();
         return (new VmKeeper(Path.Combine(root, "vm"), platform, images.Values.Select(i => i.Item2).ToList()), platform, images);
@@ -50,7 +50,7 @@ public sealed class VmKeeperTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
         var (keeper, platform, images) = Keeper();
-        var made = await keeper.CreateAsync(new VmCreate("suite", OsSystems.Flatcar, "1", images["1"].File, Release(), null, [], null)
+        var made = await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null)
         {
             Ports = [PortForward.Parse("7800")],
         }, Cancel);
@@ -88,14 +88,14 @@ public sealed class VmKeeperTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
         var (keeper, _, images) = Keeper();
-        await keeper.CreateAsync(new VmCreate("suite", OsSystems.Flatcar, "1", images["1"].File, Release(), null, [], null), Cancel);
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel);
         Assert.Contains("is not a pinned image", (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeAsync("c", images["c"].File, TimeSpan.Zero, Cancel))).Message);
-        Assert.Contains("runs flatcar 1 already", (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeAsync("1", images["1"].File, TimeSpan.Zero, Cancel))).Message);
+        Assert.Contains("runs fedora-coreos 1 already", (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeAsync("1", images["1"].File, TimeSpan.Zero, Cancel))).Message);
         var wrong = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeAsync("2", images["3"].File, TimeSpan.Zero, Cancel));
-        Assert.Contains("is not the pinned image of flatcar 2", wrong.Message);
+        Assert.Contains("is not the pinned image of fedora-coreos 2", wrong.Message);
         Assert.Equal("1", keeper.Read().System.Version);
         Assert.Contains("holds the VM suite already",
-            (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.CreateAsync(new VmCreate("other", OsSystems.Flatcar, "1", images["1"].File, Release(), null, [], null), Cancel))).Message);
+            (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.CreateAsync(new VmCreate("other", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel))).Message);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class VmKeeperTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
         var (keeper, _, images) = Keeper();
-        await keeper.CreateAsync(new VmCreate("suite", OsSystems.Flatcar, "1", images["1"].File, Release(), null, [], null), Cancel);
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel);
         var file = Path.Combine(keeper.Folder, "vm.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("vm/1", "vm/9"));
         Assert.Contains("of the schema vm/9; this keeper reads vm/1", Assert.Throws<VmKeeperException>(keeper.Read).Message);
@@ -121,15 +121,14 @@ public sealed class VmKeeperTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the QEMU backend runs on Linux, with Linux paths");
         var machine = new VirtualMachine("suite", "/vm", 2, 4096, "/vm/system-1.qcow2", "/vm/data.qcow2", "/vm/seed.img", "/vm/ignition.json",
-            OsSystems.IgnitionFirmwareItem(OsSystems.Flatcar), 77, [PortForward.Parse("7800"), PortForward.Parse("2222:22")]);
+            OsSystems.IgnitionFirmwareItem, 77, [PortForward.Parse("7800"), PortForward.Parse("2222:22")]);
         var args = string.Join(' ', new QemuVirtualMachines().Arguments(machine));
         Assert.Contains("-machine q35,accel=kvm -cpu host", args);
         Assert.Contains("virtio-blk-pci,drive=data,serial=dbdatakit-data", args);
         Assert.Contains("file=/vm/seed.img,format=raw,readonly=on", args);
-        Assert.Contains("-fw_cfg name=opt/org.flatcar-linux/config,file=/vm/ignition.json", args);
+        Assert.Contains("-fw_cfg name=opt/com.coreos/config,file=/vm/ignition.json", args);
         Assert.Contains("vhost-vsock-pci,guest-cid=77", args);
         Assert.Contains("hostfwd=tcp:127.0.0.1:7800-:7800,hostfwd=tcp:127.0.0.1:2222-:22", args);
-        Assert.Contains("opt/com.coreos/config", OsSystems.IgnitionFirmwareItem(OsSystems.FedoraCoreOs));
     }
 
     [Fact]
@@ -137,7 +136,7 @@ public sealed class VmKeeperTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the QEMU backend runs on Linux, with Linux paths");
         var machine = new VirtualMachine("suite", "/a,b", 2, 4096, "/a,b/system-1.qcow2", "/a,b/data.qcow2", null, "/a,b/ignition.json",
-            OsSystems.IgnitionFirmwareItem(OsSystems.Flatcar), 77, []);
+            OsSystems.IgnitionFirmwareItem, 77, []);
         var args = string.Join(' ', new QemuVirtualMachines().Arguments(machine));
         Assert.Contains("file=/a,,b/system-1.qcow2,format=qcow2", args);
         Assert.Contains("file,id=serial0,path=/a,,b/console.log,append=on", args);

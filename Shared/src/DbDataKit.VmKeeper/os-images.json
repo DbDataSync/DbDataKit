@@ -2,24 +2,6 @@
   "about": "The operating system images the VM keeper boots, each a vendor's published image pinned by version and by the SHA-256 of the file the keeper uses as the read-only backing file of a VM's disk (for a compressed download, also the SHA-256 of the download). The keeper refuses a file whose hash differs. Design: docs/vm-keeper.md#the-operating-system-images",
   "images": [
     {
-      "os": "flatcar",
-      "version": "4757.2.5",
-      "platform": "qemu",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.5/flatcar_production_qemu_image.img",
-      "sha256": "4cfd71084246a21f5d45fc1afd6f0fe5d4c4588466e02decbb192441a0097722",
-      "compression": null,
-      "download_sha256": null
-    },
-    {
-      "os": "flatcar",
-      "version": "4757.2.6",
-      "platform": "qemu",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.6/flatcar_production_qemu_image.img",
-      "sha256": "fb4d14d0ed5b36b81763aff59d8769ea7a78eea9c40b216524a08d60c7de885b",
-      "compression": null,
-      "download_sha256": null
-    },
-    {
       "os": "fedora-coreos",
       "version": "45.20261118.3.1",
       "platform": "qemu",
@@ -36,24 +18,6 @@
       "sha256": "3250cf405f63c97d4ed50a74e4e8611baddb89b7636f85aed63e37bd1c3bf8d7",
       "compression": "xz",
       "download_sha256": "69e7760943dcdb6c2dc8054632475c533cf15149b4cc9cad5505cad69ee3fbb1"
-    },
-    {
-      "os": "flatcar",
-      "version": "4757.2.5",
-      "platform": "hyperv",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.5/flatcar_production_hyperv_vhdx_image.vhdx.zip",
-      "sha256": "c7065f08077f9066c441b4ddee01c2436df7b9fbd24589cdb98782aebdbd4380",
-      "compression": "zip",
-      "download_sha256": "b70da957a68c43b213c20b1bfb25cd0984694cad837b726a5e90f5287d94f9dc"
-    },
-    {
-      "os": "flatcar",
-      "version": "4757.2.6",
-      "platform": "hyperv",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.6/flatcar_production_hyperv_vhdx_image.vhdx.zip",
-      "sha256": "cbb856cf59c15b7bee3fa176b81a72794a559785dd5b45518dfa748457eaf458",
-      "compression": "zip",
-      "download_sha256": "e51b3129b96593ed92ec568b82bc50a40b880ea2b305b7a58fd56e5fa3f1d3f0"
     },
     {
       "os": "fedora-coreos",

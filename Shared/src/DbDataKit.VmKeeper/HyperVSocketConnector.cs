@@ -34,9 +34,9 @@ public sealed class HyperVSocketConnector(Func<Guid> vmId, Guid serviceId, uint 
             ct.ThrowIfCancellationRequested();
             throw new VmKeeperException($"The VM's channel (Hyper-V VM {id}, vsock port {port}) does not answer ({e.SocketErrorCode}): the VM is not running, or its host service's channel is not up yet.", e);
         }
-        catch (ObjectDisposedException) when (ct.IsCancellationRequested)
+        catch (ObjectDisposedException e) when (ct.IsCancellationRequested)
         {
-            throw new OperationCanceledException(ct);
+            throw new OperationCanceledException("The connection to the VM's channel was cancelled.", e, ct);
         }
         var stream = new NetworkStream(socket, ownsSocket: true);
         return new GuestConnection(stream, () => socket.Shutdown(SocketShutdown.Send));

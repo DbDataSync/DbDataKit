@@ -15,7 +15,7 @@ namespace DbDataKit.VmKeeper;
 /// </summary>
 public static class Ignition
 {
-    /// <summary>The Ignition specification the configuration is written in, which Flatcar's and Fedora CoreOS's Ignition both read.</summary>
+    /// <summary>The Ignition specification the configuration is written in, which Fedora CoreOS's Ignition reads.</summary>
     public const string SpecVersion = "3.3.0";
 
     /// <summary>The unit that makes the data disk's folders before they are mounted.</summary>
@@ -105,7 +105,7 @@ public static class Ignition
                 """));
         foreach (var (folder, path) in GuestLayout.Binds)
         {
-            var mountedAt = OsSystems.RealPath(os, path);
+            var mountedAt = OsSystems.RealPath(path);
             units.Add(Unit(MountUnitName(mountedAt), $"""
                 [Unit]
                 Description=DbDataKit: {path} on the data disk
@@ -139,34 +139,31 @@ public static class Ignition
                 RequiresMountsFor=/var/lib/containerd
                 """)),
         });
-        if (OsSystems.EnforcesSelinux(os))
-        {
-            // The data disk's file system is new to the system's policy: each file on it has the label of the disk's mount point, which systemd may not
-            // run and Docker may not use for its layers. Once, the folders get the labels the policy gives their paths; what Docker and the host
-            // write later is labelled by the policy as it is written.
-            units.Add(Unit(LabelsUnit, $"""
-                [Unit]
-                Description=DbDataKit: the SELinux labels of the data disk's folders
-                RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(os, b.MountedAt)))}
-                Before=docker.service dbdatakit-seed.service {ChannelUnit}
-                ConditionPathExists=!{GuestLayout.LabelsDoneFile}
+        // The data disk's file system is new to the system's policy: each file on it has the label of the disk's mount point, which systemd may not
+        // run and Docker may not use for its layers. Once, the folders get the labels the policy gives their paths; what Docker and the host
+        // write later is labelled by the policy as it is written.
+        units.Add(Unit(LabelsUnit, $"""
+            [Unit]
+            Description=DbDataKit: the SELinux labels of the data disk's folders
+            RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(b.MountedAt)))}
+            Before=docker.service dbdatakit-seed.service {ChannelUnit}
+            ConditionPathExists=!{GuestLayout.LabelsDoneFile}
 
-                [Service]
-                Type=oneshot
-                RemainAfterExit=yes
-                ExecStart=/usr/sbin/restorecon -R {string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(os, b.MountedAt) + "/"))}
-                ExecStart=/usr/bin/touch {GuestLayout.LabelsDoneFile}
+            [Service]
+            Type=oneshot
+            RemainAfterExit=yes
+            ExecStart=/usr/sbin/restorecon -R {string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(b.MountedAt) + "/"))}
+            ExecStart=/usr/bin/touch {GuestLayout.LabelsDoneFile}
 
-                [Install]
-                WantedBy=multi-user.target
-                """));
-        }
+            [Install]
+            WantedBy=multi-user.target
+            """));
         units.Add(Unit("dbdatakit-seed.service", $"""
             [Unit]
             Description=DbDataKit: installs the host service's release from the keeper's seed disk
             Requires=docker.service
             After=docker.service local-fs.target
-            RequiresMountsFor={GuestLayout.DataMount} {OsSystems.RealPath(os, GuestLayout.ProgramFolder)} {HostSettingsFile.DefaultFolders}
+            RequiresMountsFor={GuestLayout.DataMount} {OsSystems.RealPath(GuestLayout.ProgramFolder)} {HostSettingsFile.DefaultFolders}
 
             [Service]
             Type=oneshot
@@ -182,7 +179,7 @@ public static class Ignition
             [Unit]
             Requires=dbdatakit-seed.service
             After=dbdatakit-seed.service
-            RequiresMountsFor={HostSettingsFile.DefaultFolders} {OsSystems.RealPath(os, GuestLayout.ProgramFolder)} /var/lib/docker
+            RequiresMountsFor={HostSettingsFile.DefaultFolders} {OsSystems.RealPath(GuestLayout.ProgramFolder)} /var/lib/docker
             ConditionPathExists={HostSettingsFile.DefaultPath}
             """));
         units.Add(host);
@@ -190,7 +187,7 @@ public static class Ignition
         units.Add(Unit(ChannelUnit, $"""
             [Unit]
             Description=DbDataKit: the keeper's channel to the host service
-            RequiresMountsFor={OsSystems.RealPath(os, GuestLayout.ProgramFolder)}
+            RequiresMountsFor={OsSystems.RealPath(GuestLayout.ProgramFolder)}
             After=dbdatakit-seed.service
 
             [Service]
@@ -201,12 +198,12 @@ public static class Ignition
             [Install]
             WantedBy=multi-user.target
             """));
-        foreach (var unit in OsSystems.SelfUpdateUnits(os)) units.Add(new JsonObject { ["name"] = unit, ["mask"] = true });
+        foreach (var unit in OsSystems.SelfUpdateUnits) units.Add(new JsonObject { ["name"] = unit, ["mask"] = true });
 
         var files = new JsonArray(
             File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
             File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
-            // Flatcar mounts /etc noexec: the unit runs the script with bash
+            // the unit runs the script with bash, so it needs no execute permission where it lies
             File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice)), ModeExecutable));
         if (!guest.IgnitionFormatsData) files.Add(File(GuestLayout.FormatScript, Encoding.UTF8.GetBytes(FormatScript(guest.DataDevice)), ModeExecutable));
         foreach (var file in guest.Files) files.Add(File(file.Path, Encoding.UTF8.GetBytes(file.Contents), file.Mode, overwrite: true));
