@@ -213,7 +213,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         var serial = Related(settings, "Msvm_SerialPortSettingData").First(s => (string)s["ElementName"] == "COM 1");
         serial["Connection"] = new[] { HyperVLayout.ConsolePipe(machine) };
         Invoke(management, "ModifyResourceSettings", p => p["ResourceSettings"] = new[] { Text(memory), Text(processor), Text(serial) }, $"setting the memory, processors and console of {name}");
-        EnableTpm(settings, name);
+        if (Environment.GetEnvironmentVariable("DBDATAKIT_TEST_VM_PROBE_TPM") != "off") EnableTpm(settings, name);
 
         var wanted = new Dictionary<int, string> { [0] = machine.SystemDisk, [1] = machine.DataDisk };
         if (machine.SeedDisk is not null) wanted[2] = machine.SeedDisk;

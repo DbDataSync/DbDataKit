@@ -151,6 +151,12 @@ function Dump {
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
     if (Test-Path $consoleLog) { Write-Host '--- the serial console so far'; Get-Content $consoleLog -Tail 120 | Write-Host }
+    # Hyper-V's own logs of the VM's worker and of the management service, which answer while the service is stuck on the VM
+    foreach ($log in 'Microsoft-Windows-Hyper-V-Worker-Admin', 'Microsoft-Windows-Hyper-V-VMMS-Admin', 'Microsoft-Windows-Hyper-V-Compute-Admin') {
+        Write-Host "--- $log"
+        Get-WinEvent -LogName $log -MaxEvents 40 -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
+            ForEach-Object { Write-Host "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.LevelDisplayName): $($_.Message -replace '\s+', ' ')" }
+    }
     Write-Host '--- the guest''s TPM and vsock'; Guest 'ls -l /dev/tpm* 2>&1; sudo dmesg | grep -i -E "tpm|vsock|hv_sock|hv_vmbus"; lsmod | grep -E "vsock|hv_sock"; sudo ss -a --vsock 2>&1; modinfo -n hv_sock 2>&1; ls -d /sys/module/hv* 2>&1; grep -i -E "vsock|hv_" /lib/modules/$(uname -r)/modules.builtin 2>&1; zcat /proc/config.gz 2>/dev/null | grep -i -E "VSOCK|HYPERV"; uname -r; sudo journalctl -b --no-pager -u systemd-modules-load 2>&1 | tail -n 5' 2>&1 | Write-Host
     Write-Host '--- the guest''s channel'; Guest 'sudo systemctl status --no-pager -n 20 dbdatakit-channel.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
@@ -189,7 +195,7 @@ try {
     foreach ($service in 'console', 'gateway', 'runner') { $settings += "  ${service}:", "    image: $(IdOf $service)" }
     $settings += 'state:', '  engine: postgres', "  image: $(IdOf state)"
     # the host seals its master key to the VM's virtual TPM, and stops at its start when it finds none
-    $settings += 'master_key: tpm'
+    if ($env:DBDATAKIT_TEST_VM_PROBE_TPM -ne 'off') { $settings += 'master_key: tpm' }
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $settings -Encoding utf8NoBOM
 
     # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
@@ -250,7 +256,7 @@ try {
     # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
     $defined = Get-VM -Name $hyperVName
     if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
-    if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
+    if ($env:DBDATAKIT_TEST_VM_PROBE_TPM -ne 'off' -and -not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
     # Secure Boot checked the boot loader with the template of Microsoft's UEFI certificate authority, and the guest booted under it
     $firmware = Get-VMFirmware -VM $defined
     if ($firmware.SecureBoot -ne 'On' -or $firmware.SecureBootTemplate -ne 'MicrosoftUEFICertificateAuthority') {

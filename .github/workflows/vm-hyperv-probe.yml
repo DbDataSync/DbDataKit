@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        console: ['on', 'off']
+        tpm: ['on', 'off']
         attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
@@ -46,7 +46,7 @@ jobs:
       - name: The check
         shell: pwsh
         env:
-          DBDATAKIT_TEST_VM_PROBE_CONSOLE: ${{ matrix.console }}
+          DBDATAKIT_TEST_VM_PROBE_TPM: ${{ matrix.tpm }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
