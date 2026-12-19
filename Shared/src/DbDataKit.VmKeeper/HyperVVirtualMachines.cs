@@ -141,21 +141,35 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         system["AutomaticShutdownAction"] = (ushort)4;   // shut down with the machine
         var defined = Invoke(management, "DefineSystem", p => p["SystemSettings"] = Text(system), $"defining the VM {name}");
         var vm = Get(scope, (string)defined["ResultingSystem"]);
-        var settings = SettingsOf(vm);
-
-        EnableTpm(settings, name);
-        Add(management, settings, Default(ScsiController), $"adding the SCSI controller of {name}");
-        var adapter = Default("Microsoft:Hyper-V:Synthetic Ethernet Port");
-        adapter["ElementName"] = "dbdatakit";
-        adapter["StaticMacAddress"] = true;
-        adapter["Address"] = HyperVLayout.Mac(machine);
-        adapter["VirtualSystemIdentifiers"] = new[] { Guid.NewGuid().ToString("B") };
-        var adapterPath = Add(management, settings, adapter, $"adding the network adapter of {name}");
-        var connection = Default("Microsoft:Hyper-V:Ethernet Connection");
-        connection["Parent"] = adapterPath;
-        connection["HostResource"] = new[] { Switch()!.Path.Path };
-        Add(management, settings, connection, $"connecting {name} to the switch {HyperVLayout.SwitchName}");
-        return vm;
+        try
+        {
+            var settings = SettingsOf(vm);
+            Add(management, settings, Default(ScsiController), $"adding the SCSI controller of {name}");
+            var adapter = Default("Microsoft:Hyper-V:Synthetic Ethernet Port");
+            adapter["ElementName"] = "dbdatakit";
+            adapter["StaticMacAddress"] = true;
+            adapter["Address"] = HyperVLayout.Mac(machine);
+            adapter["VirtualSystemIdentifiers"] = new[] { Guid.NewGuid().ToString("B") };
+            var adapterPath = Add(management, settings, adapter, $"adding the network adapter of {name}");
+            var connection = Default("Microsoft:Hyper-V:Ethernet Connection");
+            connection["Parent"] = adapterPath;
+            connection["HostResource"] = new[] { Switch()!.Path.Path };
+            Add(management, settings, connection, $"connecting {name} to the switch {HyperVLayout.SwitchName}");
+            return vm;
+        }
+        catch (Exception defining)
+        {
+            // a VM half defined would be found and started at the next start: it is removed, and the error that stopped it is the one reported
+            try
+            {
+                Invoke(management, "DestroySystem", p => p["AffectedSystem"] = vm.Path.Path, $"removing the half-defined VM {name}");
+            }
+            catch (VmKeeperException removing)
+            {
+                throw new AggregateException($"Defining the VM {name} failed, and so did removing what was defined of it.", defining, removing);
+            }
+            throw;
+        }
     }
 
     // A virtual TPM, whose state Hyper-V encrypts with a key protector of this machine's local guardian (its certificates are in the machine's
@@ -164,20 +178,25 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
     private void EnableTpm(ManagementObject settings, string name)
     {
         var service = Service("Msvm_SecurityService");
-        var security = Related(settings, "Msvm_SecuritySettingData").Single();
+        var security = SecurityOf(settings);
+        if ((bool)security["TpmEnabled"]) return;
         var protector = LocalKeyProtector();
         Invoke(service, "SetKeyProtector", p =>
         {
             p["SecuritySettingData"] = Text(security);
             p["KeyProtector"] = protector;
         }, $"giving {name} the key protector of this machine's local guardian");
-        security = Related(settings, "Msvm_SecuritySettingData").Single();
+        security = SecurityOf(settings);
         security["TpmEnabled"] = true;
         Invoke(service, "ModifySecuritySettings", p => p["SecuritySettingData"] = Text(security), $"turning on the virtual TPM of {name}");
     }
 
-    // Each start sets what may differ from the definition: the size, the console's pipe, and the disks at their SCSI locations (the system disk
-    // changes at each upgrade and rollback).
+    // the security settings are tied to the VM's settings by an association of their own
+    private static ManagementObject SecurityOf(ManagementObject settings) =>
+        settings.GetRelated("Msvm_SecuritySettingData").Cast<ManagementObject>().Single();
+
+    // Each start sets what may differ from the definition: the size, the console's pipe, the disks at their SCSI locations (the system disk
+    // changes at each upgrade and rollback), and the virtual TPM when it is off.
     private void Configure(ManagementObject vm, VirtualMachine machine, string name)
     {
         var scope = virtualization.Value;
@@ -193,6 +212,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         var serial = Related(settings, "Msvm_SerialPortSettingData").First(s => (string)s["ElementName"] == "COM 1");
         serial["Connection"] = new[] { HyperVLayout.ConsolePipe(machine) };
         Invoke(management, "ModifyResourceSettings", p => p["ResourceSettings"] = new[] { Text(memory), Text(processor), Text(serial) }, $"setting the memory, processors and console of {name}");
+        EnableTpm(settings, name);
 
         var wanted = new Dictionary<int, string> { [0] = machine.SystemDisk, [1] = machine.DataDisk };
         if (machine.SeedDisk is not null) wanted[2] = machine.SeedDisk;

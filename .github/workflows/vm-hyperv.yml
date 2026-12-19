@@ -1,15 +1,20 @@
 name: VM on Hyper-V (task branch)
 
 on:
-  push:
-    branches: [backup/ctrhost-28]
   workflow_dispatch:
+    inputs:
+      inputs_run:
+        description: "A run of this workflow whose vm-inputs artifact to take, instead of building it again."
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   vm-inputs:
+    if: ${{ inputs.inputs_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -55,6 +60,7 @@ jobs:
 
   vm-hyperv:
     needs: vm-inputs
+    if: ${{ always() && (needs.vm-inputs.result == 'success' || inputs.inputs_run != '') }}
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -66,6 +72,8 @@ jobs:
         with:
           name: vm-inputs
           path: ${{ runner.temp }}/vm-inputs
+          run-id: ${{ inputs.inputs_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Restore the pinned images of the system
         uses: actions/cache@v4
         with:

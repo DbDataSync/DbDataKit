@@ -82,8 +82,9 @@ $sshOptions = @('-i', $sshKey, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnow
 function Guest([string]$command) { & ssh -n @sshOptions "core@$address" $command }
 function InRunner([string]$command) { Guest "sudo docker exec -i dbdatakit-runner $command" }
 
+$started = $false
 function Dump {
-    if (-not $address) { return }
+    if (-not $started) { return }
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
@@ -172,6 +173,7 @@ try {
 
     $mark = Clock
     Keeper start
+    $started = $true
     $consoleJob = Start-Console $consolePipe
     Booted
     $took.boot = (Clock) - $mark
