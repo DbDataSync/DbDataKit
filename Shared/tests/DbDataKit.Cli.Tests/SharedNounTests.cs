@@ -105,6 +105,18 @@ public sealed class SharedNounTests
     }
 
     [Fact]
+    public async Task A_removed_command_is_refused_with_what_to_do_instead()
+    {
+        var io = new Io();
+
+        Assert.Equal(CliExit.Usage, await Router().RunAsync(["ui", "mcp", "--allow-writes"], io.Context()));
+
+        Assert.Equal($"dbdatademo: {RemovedCommands.UiMcp}\n", io.Error.ToString().Replace("\r\n", "\n"));
+        Assert.Contains("https://<gateway>/mcp", RemovedCommands.UiMcp);
+        Assert.Null(RemovedCommands.RefusalOf(["ui", "terminal"]));
+    }
+
+    [Fact]
     public void A_noun_with_more_verbs_keeps_its_own_and_lists_the_specs()
     {
         var noun = ServerNoun.Create((_, _) => Task.FromResult(0)).With(new Verb("pair", "Pair a console", EffectClass.RepoFilesOnly, "", (_, _) => Task.FromResult(0)));

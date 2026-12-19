@@ -34,7 +34,6 @@ public sealed class ConfigStartupTests
             ("DBDATAKIT_ADVERTISE_URL", "https://gw.example:8815"),
             ("DBDATAKIT_INSTANCE_NAME", "gw-1"),
             ("DBDATAKIT_SECRET_DBDATAKIT_GATEWAY_DATASOURCE_ERP", "x"),
-            ("DBDATAKIT_GATEWAY_PASSWORD", "x"),
             ("DBDATAKIT_UPGRADE_CHANNEL", "stable"),
             ("DBDATAKIT_STATE_ENGINE", DbDataKit.Testing.State.TestFolderStates.For(DataDir).Engine),   // the state the suite's variables name: the data directory's test database
             ("DBDATAKIT_STATE_CONNECTION", DbDataKit.Testing.State.TestFolderStates.For(DataDir).Connection),
