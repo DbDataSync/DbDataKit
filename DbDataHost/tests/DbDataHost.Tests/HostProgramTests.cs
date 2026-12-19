@@ -438,6 +438,60 @@ public sealed class HostProgramTests : IDisposable
         return (code, output.ToString(), error.ToString());
     }
 
+    private const string ConsoleThumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
+
+    [Fact]
+    public async Task Join_takes_its_token_from_standard_input_only_and_refuses_what_it_cannot_use_before_anything_is_sent()
+    {
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        string[] Join(params string[] more) => ["join", "--console", "https://console.example.com:7800", "--console-thumbprint", ConsoleThumbprint, "--settings", path, .. more];
+
+        var (code, _, error) = await RunWith("", Join("--token", "k7d2mq4x5vbn6r3ta2wq4zj7pa"));
+        Assert.Equal(2, code);
+        Assert.Contains("the join token is never an argument", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "https://console.example.com:7800", "--token", "-"]);
+        Assert.Equal(2, code);
+        Assert.Contains("join needs --console, --token - and --console-thumbprint", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "http://console:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint]);
+        Assert.Equal(2, code);
+        Assert.Contains("--console is 'http://console:7800'", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "https://console:7800", "--token", "-", "--console-thumbprint", "sha1:00"]);
+        Assert.Equal(2, code);
+        Assert.Contains("--console-thumbprint is 'sha1:00', which is not sha256: and 64 hex digits", error);
+        if (!OperatingSystem.IsLinux()) return;
+        (code, _, error) = await RunWith("not a token\n", Join("--token", "-", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("that is not a join token", error);
+        (code, _, error) = await RunWith("\n", Join("--token", "-", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("no join token came", error);
+
+        // a console that does not answer: nothing is written into the settings
+        var before = File.ReadAllText(path);
+        (code, _, error) = await RunWith(DbDataKit.Web.Trust.JoinTokenText.New() + "\n",
+            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"]);
+        Assert.Equal(1, code);
+        Assert.Contains("this machine did not join the console. https://127.0.0.1:1 could not be reached", error);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Join_refuses_a_machine_that_runs_its_own_console_or_has_joined_another_naming_the_lines()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var token = DbDataKit.Web.Trust.JoinTokenText.New() + "\n";
+        var local = Settings($"schema: host/1\nfolders: {root}\nservices:\n  console:\n    image: {Digest}\n");
+        var (code, _, error) = await RunWith(token, ["join", "--console", "https://console.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--settings", local]);
+        Assert.Equal(1, code);
+        Assert.Contains("`services.console` runs a console on this machine", error);
+
+        var joined = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://first.example.com:7800\n  thumbprint: {ConsoleThumbprint}\n  machine: m1.example.com\n");
+        (code, _, error) = await RunWith(token, ["join", "--console", "https://second.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--machine", "m1.example.com", "--settings", joined]);
+        Assert.Equal(1, code);
+        Assert.Contains("names the console at https://first.example.com:7800", error);
+        Assert.Contains("host forget m1.example.com", error);
+    }
+
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)
     {
         var output = new StringWriter();

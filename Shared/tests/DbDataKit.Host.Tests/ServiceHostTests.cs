@@ -190,6 +190,68 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task With_a_console_on_another_machine_each_service_joins_by_a_token_the_host_asks_for_and_a_service_added_later_joins_with_no_command()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        // no console runs here: each service tells its id, and the console on the other machine is asked through the host's signed requests
+        platform.Exec = (_, command) => ConsoleAnswer(new { id = command[0]["dbdatakit-".Length..] });
+        var remote = new HostConsole(new Uri("https://console.example.com:7800"), new string('c', 64), "m1.example.com");
+        List<string> asked = [];
+        var listed = new HashSet<string>();
+        var joins = new RemoteServiceJoins(remote, (service, id, _) =>
+        {
+            asked.Add($"{service.Name}:{service.Group}:{id}");
+            return Task.FromResult(id is not null && listed.Contains(id)
+                ? new DbDataKit.Web.Trust.HostTokenAnswer(true, null, null)
+                : new DbDataKit.Web.Trust.HostTokenAnswer(false, DbDataKit.Web.Trust.JoinTokenText.New(), DateTimeOffset.UtcNow.AddMinutes(15)));
+        });
+        HostSettings Remote(params SuiteService[] services) => Settings(services) with { Console = remote };
+
+        var statuses = await new ServiceHost(Remote(SuiteServices.Runner), platform) { RemoteJoins = joins }.StartAsync(Cancel);
+        Assert.Null(Assert.Single(statuses).Problem);
+        Assert.Equal(["runner::"], asked);
+        var request = DbDataKit.Web.Trust.JoinRequestFile.Read(Path.Combine(root, "runner", "join-request.yaml"))!;
+        Assert.Equal(new Uri("https://console.example.com:7800"), request.Console);
+        Assert.Equal(new Uri("https://m1.example.com:7840"), request.Address);
+        Assert.Equal(new string('c', 64), request.ConsoleThumbprint);
+
+        // the runner joined: a host that starts again asks with its id and writes nothing
+        File.Delete(Path.Combine(root, "runner", "join-request.yaml"));
+        listed.Add("runner");
+        var again = new ServiceHost(Remote(SuiteServices.Runner), platform) { RemoteJoins = joins };
+        Assert.Null(Assert.Single(await again.StartAsync(Cancel)).Problem);
+        Assert.Equal(["runner::", "runner::runner"], asked);
+        Assert.False(File.Exists(Path.Combine(root, "runner", "join-request.yaml")));
+
+        // a Gateway added to the settings later is joined at the host's next start, with no command
+        var later = await new ServiceHost(Remote(SuiteServices.Gateway, SuiteServices.Runner), platform) { RemoteJoins = joins }.StartAsync(Cancel);
+        Assert.All(later, s => Assert.Null(s.Problem));
+        Assert.Equal(new Uri("https://m1.example.com:7822"), DbDataKit.Web.Trust.JoinRequestFile.Read(Path.Combine(root, "gateway", "join-request.yaml"))!.Address);
+        Assert.Contains("gateway::", asked);
+    }
+
+    [Fact]
+    public async Task A_console_on_another_machine_that_refuses_a_service_leaves_it_unjoined_and_the_watch_asks_again()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        platform.Exec = (_, command) => ConsoleAnswer(new { id = command[0]["dbdatakit-".Length..] });
+        var remote = new HostConsole(new Uri("https://console.example.com:7800"), new string('c', 64), "m1.example.com");
+        var tries = 0;
+        var joins = new RemoteServiceJoins(remote, (_, _, _) =>
+        {
+            tries++;
+            throw new DbDataKit.Web.Trust.HostJoinException("https://console.example.com:7800 refused: the workspace is not among the services the token names (runner).", refused: true);
+        });
+        var host = new ServiceHost(Settings(SuiteServices.Workspace) with { Console = remote }, platform) { RemoteJoins = joins };
+        Assert.Null(Assert.Single(await host.StartAsync(Cancel)).Problem);
+        Assert.False(File.Exists(Path.Combine(root, "workspace", "join-request.yaml")));
+        await host.CheckAsync(Cancel);
+        Assert.True(tries >= 2, $"the console was asked {tries} times");
+    }
+
+    [Fact]
     public async Task A_Runner_s_group_is_written_into_its_server_yaml_before_it_starts_it_joins_by_a_token_for_the_group_and_its_login_names_the_group()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

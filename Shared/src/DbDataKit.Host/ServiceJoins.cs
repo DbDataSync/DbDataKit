@@ -164,7 +164,15 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
             throw new ServiceJoinException($"The console at {console.Address.GetLeftPart(UriPartial.Authority)} gave no join token for the {service.Name}: {e.Message}", e);
         }
         if (answer.Listed) return JoinStep.Joined;
-        var text = JoinRequestFile.From(console.Address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(console.Thumbprint), answer.Token!, console.AddressOf(service.Service)).Text();
+        string text;
+        try
+        {
+            text = JoinRequestFile.From(console.Address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(console.Thumbprint), answer.Token!, console.AddressOf(service.Service)).Text();
+        }
+        catch (ArgumentException e)
+        {
+            throw new ServiceJoinException($"The console at {console.Address.GetLeftPart(UriPartial.Authority)} answered the {service.Name}'s request with a join request the host cannot write: {e.Message}", e);
+        }
         if (OperatingSystem.IsWindows()) throw new ServiceJoinException("This host writes join requests on Linux only.");
         HostFolders.WriteOwnedFile(request, Encoding.UTF8.GetBytes(text), uid, gid);
         return JoinStep.Written;
