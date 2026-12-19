@@ -1,0 +1,44 @@
+# What GitHub's Windows Server 2025 runner allows for a VM of our own: whether the Hyper-V role and its WMI API (root\virtualization\v2) can be
+# turned on without a restart, and whether the Host Compute Service (vmcompute, the API WSL and wslc start their VMs through) runs.
+name: VM on Windows (probe)
+
+on:
+  push:
+    branches: [backup/ctrhost-28]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Hyper-V on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: What the runner has
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          "== CPU"; Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions | Format-List
+          "== hypervisor present"; (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
+          "== features"; Get-WindowsFeature | Where-Object { $_.Name -match 'Hyper|Container|VirtualMachine|Subsystem' } | Format-Table Name, InstallState -AutoSize
+          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'Hyper|Container|VirtualMachine|Subsystem' } | Format-Table FeatureName, State -AutoSize
+          "== services"; Get-Service vmms, vmcompute, hns, HvHost -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType -AutoSize
+          "== WMI root\virtualization\v2"; try { Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService -ErrorAction Stop | Select-Object Name, ElementName | Format-List } catch { "not there: $($_.Exception.Message)" }
+          "== hcsdiag"; Get-Command hcsdiag -ErrorAction SilentlyContinue | Select-Object Source; hcsdiag list
+          "== computecore.dll"; Test-Path "$env:SystemRoot\System32\computecore.dll"; Test-Path "$env:SystemRoot\System32\vmcompute.dll"
+          "== GuestCommunicationServices"; Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices'
+      - name: Turn on the Hyper-V role
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $result = Install-WindowsFeature -Name Hyper-V, Hyper-V-PowerShell -ErrorAction Continue
+          $result | Format-List
+          "== after"; Get-WindowsFeature Hyper-V, Hyper-V-PowerShell | Format-Table Name, InstallState -AutoSize
+          Get-Service vmms -ErrorAction SilentlyContinue | Format-Table Name, Status -AutoSize
+          try { Start-Service vmms -ErrorAction Stop; "vmms started" } catch { "vmms: $($_.Exception.Message)" }
+          try { Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService -ErrorAction Stop | Select-Object Name | Format-List } catch { "WMI: $($_.Exception.Message)" }
+          try { Import-Module Hyper-V -ErrorAction Stop; Get-VMHost | Format-List } catch { "Hyper-V module: $($_.Exception.Message)" }
