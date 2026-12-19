@@ -1,8 +1,7 @@
 # CONTAINERS: the VM spike
 
 What the spike of a Linux VM for Windows found: the suite's Linux host service, unchanged, in a VM that boots a vendor's container operating
-system from its published image. CTRHOST-27 ran it on Linux with KVM and QEMU in place of Hyper-V; CTRHOST-28 runs the Windows pass and adds its
-findings here. How the keeper works is in [docs/vm-keeper.md](../../../docs/vm-keeper.md).
+system from its published image. CTRHOST-27 ran it on Linux with KVM and QEMU in place of Hyper-V; CTRHOST-28 ran it on Windows with Hyper-V. How the keeper works is in [docs/vm-keeper.md](../../../docs/vm-keeper.md).
 
 ## What was proved on Linux
 
@@ -72,16 +71,17 @@ Fedora CoreOS needed more:
 
 ## Which system
 
-Flatcar is the system (the owner agreed; `docs/vm-keeper.md`, "The operating system images"), and CI boots only Flatcar:
+Fedora CoreOS is the system on both platforms (the owner's answer to CTRHOST-P58; `docs/vm-keeper.md`, "The operating system images"):
 
-- its image is a third of Fedora CoreOS's on disk (590 MB against 2 GB), which matters for a Windows installer that ships or downloads it;
-- it needed two small changes where Fedora CoreOS needed five, and its SELinux is not enforcing, so the labels unit and the relabelling at upgrade
-  do not exist there;
-- Microsoft is its main maintainer, it publishes images for Hyper-V and Azure, and it has an LTS channel beside stable;
-- its upgrade and rollback were faster on the runner (120 and 112 s against 156 and 143 s); its first boot was slower (96 s against 43 s).
+- its kernel has Hyper-V sockets (`CONFIG_HYPERV_VSOCKETS=m`), so the channel is vsock in the guest under QEMU and under Hyper-V;
+- Microsoft's UEFI certificate authority signs Fedora's shim, so the Hyper-V VM boots with Secure Boot on;
+- one system is tested and shipped on Linux and on Windows, with SELinux enforcing in the guest.
 
-Fedora CoreOS's case is its enforcing SELinux, a second wall between the containers and the guest, and its newer Docker. Both work today; the
-keeper's code for each is small, and the second one can stay supported at the cost of a second CI leg.
+Flatcar was the first choice on Linux (a third of the image's size, fewer changes, faster upgrades). On Hyper-V it booted, its TPM worked and
+the services joined, but the channel never answered: Flatcar's kernel is built without Hyper-V sockets
+(`# CONFIG_HYPERV_VSOCKETS is not set` in `flatcar_production_image_kernel_config.txt` of stable 4757.2.6, beta 4890.1.0 and alpha 4917.0.0),
+and its loader is not signed by Microsoft's UEFI certificate authority, so Secure Boot had to be off. Its pins and its cases are gone from the
+keeper.
 
 ## The channel
 
@@ -90,22 +90,48 @@ The keeper's commands reach the host in the VM over vsock port 7870 with a key o
 VM (`docs/vm-keeper.md`, "The channel"). The guest side is the same on Hyper-V: a Hyper-V socket to the service id of port 7870
 (`00001ebe-facb-11e6-bd58-64006a7986d3`) arrives in a Linux guest as vsock on that port.
 
-## What CTRHOST-28 must check on Windows
+## What was proved on Windows
 
-- **The image.** Each vendor's image for Hyper-V, pinned by version and hash, used as the parent of a differencing disk; whether it needs
-  converting first (a VHD to a VHDX for a Generation 2 VM).
-- **Ignition on Hyper-V.** There is no firmware configuration: Ignition's Hyper-V platform reads the configuration from the KVP data exchange.
-  Check that each system's Hyper-V image reads it there, how the keeper writes it before the first boot and its size limit (the configuration is
-  a few KB), and that it is read again on the first boot of an upgraded disk.
-- **The seed and data disks** as VHDX: the seed is a raw tar on the disk, so a fixed-size VHDX written byte for byte; the data disk's serial
-  number, which the guest finds by `/dev/disk/by-id/virtio-<serial>` under QEMU, is a SCSI disk under Hyper-V, so the guest names the disks
-  another way (by-path, or a file system label for the data disk).
-- **The channel.** `AF_HYPERV` from the Windows program to the VM's id and the service id above, the service id registered under
-  `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices`, and who on the Windows machine may open it (the key
-  stays needed whatever the answer).
-- **Networking.** Windows NAT for outbound, a NAT mapping per published port, and whether the client's address arrives at the console and the
-  Gateway through it.
-- **Start at boot.** The VM started by the Windows service with nobody signed in, and stopped cleanly at shutdown.
-- **The master key** under DPAPI, handed to the Linux host at boot instead of the file the host keeps on Linux.
-- **CI.** Whether GitHub's Windows runners can turn on the Hyper-V role (nested virtualization); if not, the checks run in the lab and are
-  recorded here by hand.
+The CI job `vm-hyperv` of the console's workflow (`DbDataHost/tests/check-vm.ps1`) runs on GitHub's `windows-2025` runner, which has the Hyper-V
+role on with no install or restart. It runs check-vm.sh's checks through the keeper's Windows build, and also checks that:
+
+- the VM is a Generation 2 VM with Secure Boot on and the template `MicrosoftUEFICertificateAuthority`, and the guest's firmware reports Secure
+  Boot on;
+- the VM has a virtual TPM, and the host inside starts with `master_key: tpm`, its master key sealed to that TPM;
+- Hyper-V starts the VM again when Windows boots (`AutomaticStartAction` is `StartIfRunning`);
+- the console answers at the guest's address on the keeper's switch.
+
+On the runner (2 virtual CPUs and 6 GiB for the VM), in seconds:
+
+| System | Fetch the images | Boot to the channel | Services joined after it | Sandboxed task | Upgrade to the channel | Rollback to the channel |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fedora CoreOS 45.20261118.3.1 on Hyper-V | 66 | 82 | 4 | 8 | 171 | 163 |
+
+The fetch is of the two pinned VHDX downloads (1.08 GB each) without the Actions cache. The job took about 10 minutes to the end of the check.
+
+What each part needed on Hyper-V:
+
+- **The image.** Fedora CoreOS's `hyperv` image is a VHDX in a zip, used as the parent of a differencing VHDX as it is downloaded; no
+  conversion.
+- **Ignition.** Ignition's Hyper-V platform reads the configuration from the VM's key-value pairs. A value holds at most 2048 bytes, so the
+  keeper gzips the configuration into a small one that replaces itself and cuts it into parts of 900 characters (`ignition.config.<n>`). An
+  upgraded system disk reads them again at its first boot.
+- **The disks.** The seed is a fixed VHD (the tar archive and the format's footer of 512 bytes); the guest names the data and seed disks by their
+  SCSI location with a udev rule; the data disk is formatted by a unit of the keeper's, since its name only exists after that rule.
+- **The channel.** `AF_HYPERV` to the VM's id and the service id of port 7870, registered under `GuestCommunicationServices`; .NET's
+  `ConnectAsync` cannot connect it (it binds first, which a Hyper-V socket refuses), so the keeper connects with the blocking call on a pool
+  thread. In the guest, `hv_sock` is loaded at boot and the VMware and virtio vsock transports are blocked, since the first transport loaded
+  takes the guest-to-host side.
+- **Networking.** An internal switch `dbdatakit` with the machine at `10.78.70.1/24`, a Windows NAT behind it, a static address per VM from its
+  folder in a NetworkManager connection, and a NAT mapping per published port. Windows NAT does not forward the loopback address, so the
+  machine reaches the guest at its address.
+- **Start at boot.** Hyper-V's own automatic start and stop; no Windows service of the keeper runs at boot.
+- **The master key.** The host's `master_key: tpm` on the VM's virtual TPM, whose state Hyper-V protects with the machine's local guardian
+  (the owner's answer to CTRHOST-P56). The host's systemd unit had hidden `/dev/tpmrm0` from the host with `PrivateDevices=yes`; the unit
+  now binds it in, on every Linux machine.
+
+Not checked yet, since a GitHub runner cannot do them; they need a Windows machine of the lab:
+
+- that the VM comes back after a real restart of Windows, with nobody signed in (the runner is not restarted);
+- whether the client's address arrives at the console and the Gateway through a NAT mapping from another machine (the runner has no second
+  machine on its network).

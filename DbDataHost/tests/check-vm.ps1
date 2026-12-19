@@ -60,13 +60,16 @@ function Keeper { & $Program vm @args --folder $vm }
 # The serial console is a named pipe Hyper-V serves while the VM runs; a job copies it to a file, connecting again after each restart of the VM
 $consoleLog = Join-Path $work 'console.log'
 $consoleJob = $null
+# The job stops when the check sets $consoleState.Stop and closes the pipe it copies, since a thread job's copy cannot be interrupted otherwise
+$consoleState = [hashtable]::Synchronized(@{ Stop = $false; Client = $null })
 function Start-Console([string]$pipe) {
-    Start-ThreadJob -ArgumentList $pipe, $consoleLog -ScriptBlock {
-        param($pipe, $log)
+    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $consoleState -ScriptBlock {
+        param($pipe, $log, $state)
         $name = $pipe -replace '^\\\\\.\\pipe\\', ''
-        while ($true) {
+        while (-not $state.Stop) {
             try {
                 $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::InOut)
+                $state.Client = $client
                 $client.Connect(2000)
                 $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
                 try { $client.CopyTo($file) } finally { $file.Dispose(); $client.Dispose() }
@@ -297,8 +300,17 @@ catch {
 }
 finally {
     $PSNativeCommandUseErrorActionPreference = $false
-    if (Test-Path (Join-Path $vm 'vm.json')) { & $Program vm stop --folder $vm *> $null }
-    if ($consoleJob) { Stop-Job $consoleJob; Remove-Job $consoleJob -Force }
+    if (Test-Path (Join-Path $vm 'vm.json')) {
+        $mark = Clock
+        & $Program vm stop --folder $vm 2>&1 | Write-Host
+        Write-Host "the VM stopped in $((Clock) - $mark) s"
+    }
+    if ($consoleJob) {
+        $consoleState.Stop = $true
+        if ($consoleState.Client) { $consoleState.Client.Dispose() }
+        if (-not (Wait-Job $consoleJob -Timeout 30)) { Write-Host 'the console job did not stop within 30 s' }
+        Remove-Job $consoleJob -Force
+    }
     if (Test-Path $consoleLog) {
         Write-Host '--- the end of the serial console'; Get-Content $consoleLog -Tail 80 | Write-Host
         if (Test-Path $diagnostics) { Copy-Item $consoleLog $diagnostics }
