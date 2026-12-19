@@ -21,10 +21,7 @@ KINDS = {"derived", "environment", "ephemeral", "secret", "content", "history", 
 
 # the tables that still hold settings a person chooses; a table leaves this list when its settings move into the configuration repository
 KNOWN_CONFIGURATION = {
-    ("DbDataKit/src/DbDataKit.Server/SetupItems.cs", "item"),
     ("Shared/src/DbDataKit.State/Runner/RunnerModule.cs", "instance_label"),
-    ("Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs", "alert_rule"),
-    ("Shared/src/DbDataKit.State/Agents/AgentsModule.cs", "evaluation_minimum"),
 }
 
 LIST = os.path.join("scripts", "state_tables.txt")

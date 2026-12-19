@@ -242,6 +242,16 @@
       "files": [ { "path": "Shared/src/DbDataKit.Knowledge.Onnx/ModelFiles.cs", "sha256": null } ]
     },
     {
+      "id": "alerts",
+      "title": "Alert rules of the console (alerts.yml, alerts: N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new: the rule of each fixed alert kind (failed-run, late-data, approvals-waiting, expiring-preview) under `rules:`: enabled, channel, recipients, cooldown_minutes, release_channel; a kind with no entry is off. It replaces the state table delivery.alert_rule, which a migration drops with what it held (set the rules again on the Delivery page). The console reads the file on each alert pass; an unknown key or kind, a bad value and a format number it does not read stop the alerts with the file and the line",
+      "version_source": { "file": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "sha256": null } ]
+    },
+    {
       "id": "bindings",
       "title": "Bindings of slots to connections per release channel (bindings.yml, bindings: N)",
       "current": 1,

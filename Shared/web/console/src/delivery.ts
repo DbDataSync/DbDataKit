@@ -213,7 +213,7 @@ export const deliveryApi = {
 
 export interface AlertRule { kind: string; title: string; enabled: boolean; channel: string | null; recipients: string[]; cooldownMinutes: number; releaseChannel: string | null; version: number }
 export interface FailingAlert { source: string; kind: string; recipient: string | null; lastSentAt: string; message: string | null }
-export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[] }
+export interface AlertOverview { rules: AlertRule[]; failing: FailingAlert[]; channels: string[]; releaseChannels: string[]; problem?: string | null }
 
 /** What the alert editor holds: the recipients as the person typed them (commas, semicolons or lines), the cool-down as text. */
 export interface AlertForm { enabled: boolean; channel: string; recipients: string; cooldownMinutes: string; releaseChannel: string }

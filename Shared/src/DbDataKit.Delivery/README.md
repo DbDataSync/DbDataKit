@@ -112,14 +112,26 @@ A person subscribes to a dashboard or a report on a schedule: `SubscriptionSpec.
 
 ## Alerts (plan 22a GP16)
 
-`AlertService` turns what `IAlertSource`s say is wrong into messages by the rules of `AlertStore` (`alert_rule`, `alert_state` of the `delivery` module, migration 4). The kinds are fixed (`AlertKinds`: `failed-run`, `late-data`, `approvals-waiting`, `expiring-preview`); a kind is **off until an administrator turns it on** (nothing is sent or remembered for a kind that is off), and a rule names a delivery channel, optional addresses, a cool-down and a release channel.
+`AlertService` turns what `IAlertSource`s say is wrong into messages by the rules it reads from an `IAlertRules` at the start of each pass, and remembers what it told in `AlertStore` (`alert_state` of the `delivery` module). The console's rules are `alerts.yml` in its configuration repository (`AlertRulesFile`, format `alerts/1`, below); the state keeps no rule. The kinds are fixed (`AlertKinds`: `failed-run`, `late-data`, `approvals-waiting`, `expiring-preview`); a kind is **off until an administrator turns it on** (nothing is sent or remembered for a kind that is off), and a rule names a delivery channel, optional addresses, a cool-down and a release channel.
 
 - **Once, then after the cool-down.** A source is told when it starts failing; while it keeps failing it stays quiet until the cool-down has passed, then it is told again. The cool-down is per source **and recipient** (`alert_state`), so adding a recipient tells only that one.
 - **One "recovered".** A source that was told and is not failing any more gets one `Recovered` message per recipient and its row says `ok`; later passes say nothing.
 - **No channel: the feed only.** A rule with no channel raises the alert in the notification feed (`Alert`, `AlertRecovered`) and sends no message; a told alert is raised in the feed in either case.
 - **A source that cannot be read** ends the pass with the reason (`AlertRunResult.Problems`) and tells nothing as recovered; a channel that is not configured or not bound is a problem of the pass and nothing is remembered, so the next pass tries again.
 - **Sources.** `HealthAlertSource` maps `HealthEvaluator` findings (failed run; overdue, lagging and failed checks as late data); `RunHistoryAlertSource` reads the last run of each job in the `runs` module. Approvals and previews have no source yet: a host registers its own `IAlertSource`.
-- The console runs the pass every minute (`ConsoleAlertSender`) and edits the rules on the Delivery page, tab Alerts (`/api/delivery/alerts`).
+- The console runs the pass every minute (`ConsoleAlertSender`) and edits the rules on the Delivery page, tab Alerts (`/api/delivery/alerts`). A save rewrites only that kind's entry of `alerts.yml`, keeps the file's comments and is a commit naming the person; a save against a rule that changed since it was read, on the page or by hand, is refused and the page asks to reload. A file that does not read stops every pass with its problem, shown on the Alerts tab, until it is fixed: the alerts never go quiet without saying why.
+
+```yaml
+alerts: 1
+rules:
+  failed-run:
+    enabled: true
+    channel: ops-mail                     # a delivery channel; left out: the notification feed only
+    recipients: [ana@example.com]         # needs a channel; a webhook channel ignores them
+    cooldown_minutes: 30                  # 1 to 10080; 60 when left out
+    release_channel: test                 # left out: prod
+  late-data: { enabled: false }
+```
 - **A fixed set, not a rule language.** The kinds are a closed list a person turns on or off per install, with recipients (a channel and
   addresses); what makes a source fail (how late is late, how many failures) is a setting of the source, never an expression an administrator writes.
   A fixed set can be tested kind by kind and explained in a sentence on the Alerts tab; a new need is a new kind.

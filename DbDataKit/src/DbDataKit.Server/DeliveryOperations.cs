@@ -70,8 +70,8 @@ public sealed record DeliveryAlertRuleView(string Kind, string Title, bool Enabl
 /// <summary>Something failing now that an alert has told: where, which kind, to whom (none: the channel) and when.</summary>
 public sealed record DeliveryAlertFailingView(string Source, string Kind, string? Recipient, DateTimeOffset LastSentAt, string? Message);
 
-/// <summary>The alert rules (every kind, off until set), what is failing now, and the channels a rule may name.</summary>
-public sealed record DeliveryAlerts(IReadOnlyList<DeliveryAlertRuleView> Rules, IReadOnlyList<DeliveryAlertFailingView> Failing, IReadOnlyList<string> Channels, IReadOnlyList<string> ReleaseChannels);
+/// <summary>The alert rules (every kind, off until set; none when <c>alerts.yml</c> cannot be read, with <paramref name="Problem"/> saying why), what is failing now, and the channels a rule may name.</summary>
+public sealed record DeliveryAlerts(IReadOnlyList<DeliveryAlertRuleView> Rules, IReadOnlyList<DeliveryAlertFailingView> Failing, IReadOnlyList<string> Channels, IReadOnlyList<string> ReleaseChannels, string? Problem = null);
 
 /// <summary>The input of <c>alert set</c>.</summary>
 public sealed record DeliveryAlertSetInput(
@@ -194,9 +194,9 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
     // ---- alerts ----
 
     public Operation<DeliveryNoInput, DeliveryAlerts> AlertList => new("alert", "list", "Lists the alert rules (every kind, off until set), what is failing now and has been told, and the channels a rule may name", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new DeliveryAlerts([.. delivery.Alerts.Rules().Select(View)],
+        (_, _, _) => Task.FromResult(new DeliveryAlerts([.. (delivery.AlertRules.Read().Rules ?? []).Select(View)],
             [.. delivery.Alerts.States(failingOnly: true).Select(s => new DeliveryAlertFailingView(s.Source, s.Kind, s.Recipient == AlertStateRow.ChannelRecipient ? null : s.Recipient, s.LastSentAt, s.LastMessage))],
-            delivery.Channels.Names, delivery.ReleaseChannels)))
+            delivery.Channels.Names, delivery.ReleaseChannels, delivery.AlertRules.Problem)))
     { Needs = Admin };
 
     public Operation<DeliveryAlertSetInput, DeliveryAlertSet> AlertSet => new("alert", "set", "Sets one alert rule: whether its kind is on, its channel and recipients, its cool-down and its release channel", EffectClass.RepoFilesOnly,
@@ -345,17 +345,22 @@ public sealed class DeliveryOperations(ConsoleDelivery delivery)
         if (channel is not null && delivery.Channels.Find(channel) is null && !delivery.Channels.Names.Contains(channel, StringComparer.OrdinalIgnoreCase))
             throw Refusal(null, "unknown_channel", $"The channel '{channel}' is not configured ({(delivery.Channels.Names.Count == 0 ? "no channel is bound yet: bind one on this page" : "channels: " + string.Join(", ", delivery.Channels.Names))}).");
         var recipients = (input.Recipients ?? []).Select(r => r.Trim()).Where(r => r.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (recipients.FirstOrDefault(r => !System.Net.Mail.MailAddress.TryCreate(r, out _) || !r.Contains('@')) is { } bad) throw Refusal(null, "invalid", $"'{bad}' is not an email address.");
+        if (recipients.FirstOrDefault(r => !AlertRulesFile.IsAddress(r)) is { } bad) throw Refusal(null, "invalid", $"'{bad}' is not an email address.");
         if (recipients.Count > 0 && channel is null) throw Refusal(null, "invalid", "Recipients need a channel; with no channel the alert is shown in the notification feed only.");
         try
         {
-            return delivery.Alerts.SetRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim(), input.Version)
-                ? new DeliveryAlertSet(View(delivery.Alerts.Rules().Single(r => r.Kind == input.Kind)))
+            var rule = new AlertRule(input.Kind, input.Enabled, channel, recipients, input.CooldownMinutes ?? AlertRule.DefaultCooldownMinutes, string.IsNullOrWhiteSpace(input.ReleaseChannel) ? null : input.ReleaseChannel.Trim());
+            return delivery.AlertRules.Set(rule, input.Version)
+                ? new DeliveryAlertSet(View(delivery.AlertRules.Rules().Single(r => r.Kind == input.Kind)))
                 : throw Refusal(OperationFailures.Conflict, "stale", "Another administrator changed this rule first; reload it.");
         }
         catch (ArgumentException e)
         {
             throw new OperationFailedException(e.Message, e) { Code = "invalid" };
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new OperationFailedException(e.Message, e) { Reason = OperationFailures.Conflict, Code = "unreadable" };
         }
     }
 
