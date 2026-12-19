@@ -157,7 +157,6 @@ public static class SuiteEnvironment
         // keys, passwords and upgrade (the DBDATA_SECRET_<NAME> variables are a prefix rule, below)
         yield return new("DBDATA_SECRETS_KEY_FILE", "DBDATAKIT_SECRETS_KEY_FILE");
         yield return new("DBDATA_SIGNING_KEY", "DBDATAKIT_SIGNING_KEY");
-        yield return new("DBGATEWAY_PASSWORD", "DBDATAKIT_GATEWAY_PASSWORD");
         yield return new("DBGATEWAY_WORKER_SECRET", "DBDATAKIT_GATEWAY_WORKER_SECRET");
         foreach (var setting in new[] { "CHANNEL", "MIRROR", "REPO" })
             yield return new($"DBDATA_UPGRADE_{setting}", $"DBDATAKIT_UPGRADE_{setting}");
@@ -226,6 +225,7 @@ public static class SuiteEnvironment
     [
         new("DBDATAKIT_DATA_IDENTITY", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_ENGINE", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_CONNECTION", HomeOnItsOwn),
         new("DBDATAKIT_IDENTITY_DIR", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_ENGINE", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_CONNECTION", HomeOnItsOwn),
+        new("DBGATEWAY_PASSWORD", "a password is never kept in the environment; the Gateway's semantic commands ask for it when they run."),
     ];
 
     private static string Message(string old, string replacement) =>
