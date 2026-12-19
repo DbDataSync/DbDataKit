@@ -7,6 +7,9 @@
     <AssemblyName>dbdatakit</AssemblyName>
     <RootNamespace>DbDataHost</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- the program is self-contained and needs nothing of the machine but its C library: no ICU either, which minimal systems such as Flatcar
+         do not have. The host formats and compares only invariant and ordinal text. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Host" />

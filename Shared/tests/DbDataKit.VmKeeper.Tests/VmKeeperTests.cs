@@ -132,6 +132,18 @@ public sealed class VmKeeperTests : IDisposable
     }
 
     [Fact]
+    public void A_comma_in_a_folder_is_doubled_so_qemu_reads_it_as_part_of_the_path_and_the_console_log_is_appended()
+    {
+        var machine = new VirtualMachine("suite", "/a,b", 2, 4096, "/a,b/system-1.qcow2", "/a,b/data.qcow2", null, "/a,b/ignition.json",
+            OsSystems.IgnitionFirmwareItem(OsSystems.Flatcar), 77, []);
+        var args = string.Join(' ', new QemuVirtualMachines().Arguments(machine));
+        Assert.Contains("file=/a,,b/system-1.qcow2,format=qcow2", args);
+        Assert.Contains("file,id=serial0,path=/a,,b/console.log,append=on", args);
+        Assert.Contains("unix:/a,,b/qmp.sock,server=on", args);
+        Assert.Contains("file=/a,,b/ignition.json", args);
+    }
+
+    [Fact]
     public void Each_pinned_image_is_https_with_a_sha256_and_each_system_has_two_releases_to_upgrade_between()
     {
         foreach (var image in OsImages.All)

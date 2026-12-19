@@ -93,7 +93,7 @@ public static class Ignition
             [Service]
             Type=oneshot
             RemainAfterExit=yes
-            ExecStart={GuestLayout.SeedScript}
+            ExecStart=/bin/bash {GuestLayout.SeedScript}
             TimeoutStartSec=30min
 
             [Install]
@@ -149,6 +149,7 @@ public static class Ignition
                 ["files"] = new JsonArray(
                     File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
                     File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
+                    // Flatcar mounts /etc noexec: the unit runs the script with bash
                     File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScriptText), ModeExecutable)),
             },
             ["systemd"] = new JsonObject { ["units"] = units },

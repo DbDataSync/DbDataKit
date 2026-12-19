@@ -67,25 +67,30 @@ public sealed class QemuVirtualMachines : IVirtualMachines
             "-m", machine.MemoryMib.ToString(CultureInfo.InvariantCulture),
             "-nodefaults", "-no-user-config", "-display", "none",
             "-daemonize", "-pidfile", Path.Combine(machine.Folder, "qemu.pid"),
-            "-qmp", $"unix:{Path.Combine(machine.Folder, "qmp.sock")},server=on,wait=off",
-            "-serial", "file:" + Path.Combine(machine.Folder, "console.log"),
-            "-drive", $"if=none,id=system,file={machine.SystemDisk},format=qcow2,discard=unmap",
+            "-qmp", $"unix:{Value(Path.Combine(machine.Folder, "qmp.sock"))},server=on,wait=off",
+            // Appended, so the boots before an upgrade or a rollback stay readable after it.
+            "-chardev", $"file,id=serial0,path={Value(Path.Combine(machine.Folder, "console.log"))},append=on",
+            "-serial", "chardev:serial0",
+            "-drive", $"if=none,id=system,file={Value(machine.SystemDisk)},format=qcow2,discard=unmap",
             "-device", "virtio-blk-pci,drive=system,serial=dbdatakit-system,bootindex=1",
-            "-drive", $"if=none,id=data,file={machine.DataDisk},format=qcow2,discard=unmap",
+            "-drive", $"if=none,id=data,file={Value(machine.DataDisk)},format=qcow2,discard=unmap",
             "-device", $"virtio-blk-pci,drive=data,serial={GuestLayout.DataSerial}",
         };
         if (machine.SeedDisk is not null)
         {
-            args.AddRange(["-drive", $"if=none,id=seed,file={machine.SeedDisk},format=raw,readonly=on"]);
+            args.AddRange(["-drive", $"if=none,id=seed,file={Value(machine.SeedDisk)},format=raw,readonly=on"]);
             args.AddRange(["-device", $"virtio-blk-pci,drive=seed,serial={GuestLayout.SeedSerial}"]);
         }
-        args.AddRange(["-fw_cfg", $"name={machine.IgnitionFirmwareItem},file={machine.IgnitionFile}"]);
+        args.AddRange(["-fw_cfg", $"name={machine.IgnitionFirmwareItem},file={Value(machine.IgnitionFile)}"]);
         var forwards = string.Concat(machine.Ports.Select(p => $",hostfwd=tcp:{p.Address}:{p.HostPort}-:{p.GuestPort}"));
         args.AddRange(["-netdev", "user,id=net0" + forwards, "-device", "virtio-net-pci,netdev=net0"]);
         args.AddRange(["-device", $"vhost-vsock-pci,guest-cid={machine.ContextId.ToString(CultureInfo.InvariantCulture)}"]);
         args.AddRange(["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]);
         return args;
     }
+
+    /// <summary>A value inside a QEMU option list, where a comma separates options and a doubled comma is a comma.</summary>
+    private static string Value(string text) => text.Replace(",", ",,", StringComparison.Ordinal);
 
     public async Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct)
     {
