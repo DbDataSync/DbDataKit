@@ -104,7 +104,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
                 if (ServerGroup.Problem(group) is { } problem) throw new ArgumentException($"The {grant.Service}'s group: {problem}.");
             }
             if (!ServerRoles.TryParse(grant.Roles, out var ceiling) || ceiling == ServerRole.None)
-                throw new ArgumentException($"'{string.Join(',', grant.Roles)}' is not a role ceiling: give roles from {string.Join(", ", ServerRoles.Names(ServerRoles.All))}.");
+                throw new ArgumentException($"'{string.Join(',', grant.Roles)}' is not a role ceiling: give roles from {string.Join(", ", JoinChoices.Current.Roles)}.");
         }
         return grants;
     }
