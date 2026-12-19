@@ -361,6 +361,7 @@ network: relay                          # or gateway: each service reaches only 
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
 master_key: file                        # or tpm: the master key sealed to the machine's TPM
 trusted_release_commits: []             # further commits whose releases this machine trusts from any branch
+prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -375,6 +376,10 @@ services:
 state:                                  # the state database of every service ("The state database" below)
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
+console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
+  address: https://console.example.com:7800
+  thumbprint: sha256:<64 hex digits>    # the console's certificate, pinned by every call to it
+  machine: runner-1.example.com         # where the console calls this machine's services
 ```
 
 - `schema` is required and must be `host/1`.
@@ -385,7 +390,8 @@ state:                                  # the state database of every service ("
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
-  and the Workspace publish nothing.
+  and the Workspace publish nothing. On a machine whose settings name a `console:` section, each service also publishes the port the console calls
+  it at: the Gateway 7822, the Runner 7840 and the Workspace 7860. A `publish` line that leaves that port out stops the host, naming the line.
 - `group`, under `runner`, names the Runner's group ([A Runner's group](#a-runners-group)): 1 to 64 lowercase letters, digits, `-` or `_`,
   starting with a letter or digit. Without it the Runner is in `main`. A name of another form, or `group` under another service, stops the host,
   naming the line.
@@ -409,7 +415,15 @@ state:                                  # the state database of every service ("
 - `trusted_release_commits` lists full commit ids whose releases this machine trusts from any branch, such as a snapshot on a test machine
   ([Trusting a branch's release on a test machine](#trusting-a-branchs-release-on-a-test-machine)). Without it, the host trusts releases of `main`
   and of its version tags alone. A value that is not 40 hex digits stops the host, naming the line.
-- `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
+- `prefix` starts the name of every container, volume and network the host makes, and is the value of the label `dbdatakit.host` on each of them:
+  with `prefix: ddk2` the Runner's container is `ddk2-runner`. It is 1 to 24 lower-case letters and digits, starting with a letter; the default is
+  `dbdatakit`. Two host services on one container platform, each with its own settings file, `folders` and prefix, leave each other's containers
+  alone. A test machine uses this to stand for two machines.
+- `console` names a console on another machine that this machine's services join ([Joining a console on another
+  machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the console's
+  https address; `thumbprint`, `sha256:` and the 64 hex digits of the console's certificate; and `machine`, the name or address the console calls
+  this machine's services at. The section and `services.console` together stop the host, naming both lines, since the services join one console.
+- `platform`, `folders`, `watch_seconds`, `releases`, `network`, `master_key` and `prefix` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -813,13 +827,86 @@ What the host does before each start of a service, including a start after a cra
   again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
-- The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints
-  ([install.md](install.md#pairing)).
+- The console runs on another machine and `dbdatakit join` wrote it into the settings: the host asks that console for the service's token
+  ([Joining a console on another machine](#joining-a-console-on-another-machine)).
+- No console runs on this machine and the settings name none: the host does not join the service. Join the machine with `dbdatakit join`.
 - The console has not passed its health check within the 3 minutes, or its command fails: the host starts the service without a request and logs
   why. Every `watch_seconds` it tries again; once the console makes the request, the host starts the service again so it joins.
 
 A join that the console refuses stops the service at its join step, and the service's startup-failure file in its host folder says what the console
 answered. The host starts the service again with its usual wait, and replaces the request once its token has ended.
+
+A service in a container the host started does not run `pair`: the command refuses there and names `dbdatakit join`, because the host joins its
+services.
+
+## Joining a console on another machine
+
+A machine whose host service runs a Gateway, a Runner or a Workspace, and no console, joins a console on another machine once, with one command.
+After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command.
+
+1. On the console's machine, an administrator makes one single-use token for the machine's services, on the Servers page (Add a server, "A
+   machine's services") or on the command line. The token names each service the machine may join, a Gateway's or a Runner's group after a colon,
+   and the role ceiling the console gets on each:
+
+   ```
+   $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
+   Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+       sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
+   It asks for the token; type or paste: k7d2mq4x5vbn6r3ta2wq4zj7pa
+   ```
+
+   The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
+   the token works (15 by default).
+2. On the other machine, with `services` naming what it runs, root runs the command. It asks for the token without echo; piped in, the token is the
+   first line of standard input. The token is never an argument, so no process list or shell history keeps it:
+
+   ```
+   $ sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
+   Join token:
+   This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
+   The host service started again (`systemctl restart dbdatakit`); each service joins the console at its start.
+   ```
+
+   The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
+   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
+   systemd does not run the host service, start it with `dbdatakit serve`.
+3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
+   into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+
+The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
+only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
+leaves the machine's key as it is.
+
+What the console refuses, with what `dbdatakit join` prints:
+
+- A token used already: `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
+- A token past its time: `The join token expired at 2026-12-19 10:15:00Z.`, with the same advice.
+- A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
+- A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
+  services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
+- A certificate other than the thumbprint: the command sends nothing and names both thumbprints.
+
+The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
+`console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
+
+A machine's token for a service is also refused when the service is not one the machine's token named, when the machine was forgotten, and when
+the machine's clock is more than 5 minutes from the console's. The host then logs the console's answer and asks again every `watch_seconds`.
+
+The console lists the machines that joined and forgets one on its command line. A forgotten machine gets no more tokens; the services that joined
+stay listed until `instance remove`:
+
+```
+$ sudo dbdatakit host list
+h-4f2a9c01b7e3  runner-1.example.com  runner:eu, gateway  joined 2026-12-19 10:02:11Z with a token of Ada
+$ sudo dbdatakit host forget runner-1.example.com
+Forgot the machine runner-1.example.com (h-4f2a9c01b7e3): its host gets no more join tokens. Its services stay listed until 'instance remove'.
+```
+
+The console's audit records each machine's join as `host.join`, each refused request for a service's token as `host.token`, and each machine
+forgotten as `host.forget`; the token's value is never in it.
+
+With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
 ## The state database
 

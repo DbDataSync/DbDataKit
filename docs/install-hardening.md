@@ -83,6 +83,10 @@ Run this on the runner's machine, as an administrator, before 2026-11-21 14:15:0
 On the server's machine, the command writes a small join request into the service's folder and restarts the service. At its next start the service
 joins the console and deletes the request.
 
+A machine whose services run in containers under the host service joins once with `sudo dbdatakit join` and a token made for the machine
+(`dbdatakit setup invite host`). The command reads the token on standard input, and the host then joins each service at its start
+([host-service.md](host-service.md#joining-a-console-on-another-machine)).
+
 What protects the join:
 
 - The token works once and expires after 15 minutes unless you choose a longer time, up to 24 hours. Five refused tries cancel it.
