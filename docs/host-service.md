@@ -8,6 +8,9 @@ read another one.
 The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
 ([sandbox.md](sandbox.md)) is a separate program and still runs author code for the Runner and the Workspace.
 
+The same program can also keep the host service in a VM of its own, on a container operating system its vendor publishes: `dbdatakit vm`
+([vm-keeper.md](vm-keeper.md)). Inside the VM the host service runs exactly as on any Linux machine.
+
 ## The release
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
@@ -37,7 +40,8 @@ $ cat images.json
 ## Install it on Linux
 
 `install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
-to check the release's attestation, and no .NET runtime.
+to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system such
+as Flatcar Container Linux, which has none.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -772,6 +776,18 @@ other accounts write in it; it holds the runner's settings and must be closed to
 ```
 
 `dbdatakit status` then shows `runner     not started: ...` with the same reason. Fix the folder and restart the host service.
+
+### SELinux
+
+On a machine that enforces SELinux (Fedora, Fedora CoreOS, Red Hat Enterprise Linux), a container may write only files labelled for containers. The
+host asks the platform to set these labels when it starts a container:
+
+- each service's host folder is mounted with `Z`: the platform labels it for that one container, so the service can write its settings and logs
+  and no other container can read them;
+- the relay folder is mounted read-only with `z`: the label every container may read, since each service container and each sandboxed run uses it.
+
+Where SELinux is off, the platform ignores both. Without them, a service on such a machine stops at its start with `Access to the path
+'/data/...' is denied`.
 
 ## What the host does at its start
 
@@ -1543,7 +1559,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade` and `join`. Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade`, `join`, `vm` and `channel`
+([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 

@@ -90,7 +90,7 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertEqual({"repo"}, runs(affected.affected(REPO, [".github/workflows/dist-msi-ci.yml"])))
 
     def test_the_host_service_runs_the_console_s_image_job_and_its_own_suite(self):
-        for path in ("DbDataHost/tests/check-images.sh", "Shared/src/DbDataKit.Host/ServiceJoins.cs"):
+        for path in ("DbDataHost/tests/check-images.sh", "Shared/src/DbDataKit.Host/ServiceJoins.cs", "Shared/src/DbDataKit.VmKeeper/os-images.json"):
             result = affected.affected(REPO, [path])
             self.assertTrue(result["suites"]["console"]["own"], path)   # the images job starts the images with the host
         self.assertTrue(result["suites"]["shared"]["run"])             # the library's own tests

@@ -565,6 +565,26 @@
       "note": "read by GatewayConfigDirectory and bound strictly by GatewayConfig (DbDataGateway.Server): server.yaml carries schemaVersion, which covers gateway/auth.yaml too; a file of an older schemaVersion is migrated by GatewayConfigMigrations (1 to 2 changes defaults only), one of a newer one is refused naming the file. The folder is the Gateway's local copy of servers/<instance id>/ of the console's configuration repository (config-copy). Design: DbDataGateway/README.md#configuration",
       "version_source": { "file": "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfig.cs", "pattern": "public const int LatestSchemaVersion = (\\d+);" },
       "files": [ { "path": "DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfig.cs", "sha256": null } ]
+    },
+    {
+      "id": "vm-record",
+      "title": "The VM keeper's record of a VM (vm.json in the VM's folder, schema: vm/N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "written by `dbdatakit vm create`, `upgrade` and `rollback` (VmKeeper of DbDataKit.VmKeeper) and read by every `dbdatakit vm` command: the VM's name, its operating system, the release and system disk it boots and the one it can roll back to, its CPUs, memory and data disk size, its vsock context id, its forwarded ports and the host's release on its seed disk. JSON, in a folder only its owner can read. Another schema is refused naming the file and both schemas. Design: docs/vm-keeper.md#its-commands",
+      "version_source": { "file": "Shared/src/DbDataKit.VmKeeper/VmKeeper.cs", "pattern": "public const string CurrentSchema = \"vm/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.VmKeeper/VmKeeper.cs", "sha256": null } ]
+    },
+    {
+      "id": "vm-channel",
+      "title": "The VM keeper's channel (a command of `dbdatakit vm run` to the host service in the VM over vsock, version N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "spoken by GuestChannel of DbDataKit.VmKeeper on both ends: the keeper (`dbdatakit vm run`) and `dbdatakit channel listen` in the VM, on vsock port 7870. The request is a 4-byte big-endian length and a JSON object of at most 64 KB, `{\"channel\":<version>,\"key\":<base64 of the channel's key>,\"args\":[<words>]}`, then the command's standard input until the keeper closes its sending side. The answer is frames of a kind byte (1 output, 2 error, 3 exit code, 4 refused), a 4-byte big-endian length and that many bytes. A request of another version, without the key, or naming `channel` is refused with a refused frame that says why. Both ends ship in the host's program, so a change moves the number on both at once. Design: docs/vm-keeper.md#the-channel",
+      "version_source": { "file": "Shared/src/DbDataKit.VmKeeper/GuestChannel.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.VmKeeper/GuestChannel.cs", "sha256": null } ]
     }
   ]
 }
