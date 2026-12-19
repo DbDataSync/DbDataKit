@@ -84,7 +84,7 @@ On the server's machine, the command writes a small join request into the servic
 joins the console and deletes the request.
 
 A machine whose services run in containers under the host service joins once with `sudo dbdatakit join` and a token made for the machine
-(`dbdatakit setup invite host`). The command reads the token on standard input, and the host then joins each service at its start
+(`dbdatakit setup invite host`), and the host then joins each service at its start
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 What protects the join:
@@ -107,6 +107,30 @@ What you do:
 
 When a join is refused, the service does not start, and its failure file says why: the token was already used, it expired, it was made for another
 kind of server or another group, or the console's certificate does not match the thumbprint.
+
+## Passwords and secrets on the command line
+
+No command of the suite takes a password, a passphrase or a secret value as an argument, since a process list, a shell history and a log keep
+arguments. At a terminal, the command asks for the value and reads it without echo. A new value that would lock something out if it were mistyped,
+such as a secret stored with `secret set` or a state login's password given with `dbdatakit state password`, is asked twice:
+
+```
+$ dbdatakit-runner secret kerberos state --account svc --domain corp.example.com
+Password of svc@CORP.EXAMPLE.COM:
+made the keytab of svc@CORP.EXAMPLE.COM (key version 2) as dbdatakit:server:kerberos:state:keytab; the state login names it with 'Kerberos Account=state'
+```
+
+When standard input is not a terminal, the command reads the value from it instead. Scripts use this, and so does the host service when it stores a
+password in a service's store by running the service's `secret set` in its container. Pipe from a file or a secret manager, not from `echo` with the
+value written in the script.
+
+These commands work this way: `secret set`, `secret protect`, `secret kerberos`, and the passphrase of `secret export`, `secret import`,
+`secret key-backup` and `secret key-restore` in every program; `service install` with a `DOMAIN\user` account; the host's `state logins --admin`,
+`state reset --admin`, `upgrade --admin`, `state password` and `key export|import`; and the Gateway's `query run`. `--stdin`,
+`--passphrase-stdin` and `--password-stdin` are refused, and so are the Gateway's `--password` and `--password-secret`, each naming the option.
+
+A join token is the exception: it works once and only for a few minutes, so the console prints it inside the command it makes. `--token -` asks
+for it without echo instead, for whoever wants it out of the shell history.
 
 ## Planned changes
 

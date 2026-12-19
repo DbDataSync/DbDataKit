@@ -214,7 +214,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             return new PostgresWayBack(new PsqlInContainer(platform, container), HostStateDatabase.ContainerDatabase);
         }
         if (admin is null)
-            throw new HostUpgradeException($"The state database is on an external server, and the host keeps its way back there through an administrator's login: name it with --admin <login> and give its password on standard input.");
+            throw new HostUpgradeException($"The state database is on an external server, and the host keeps its way back there through an administrator's login: name it with --admin <login>; the host asks for its password, or reads it when it is piped in.");
         return state.Engine == EngineNames.SqlServer
             ? new SqlServerWayBack(state.Connection, admin)
             : new PostgresWayBack(new NpgsqlAdmin(state.Connection, admin), HostStateServer.DatabaseOf(state.Connection));

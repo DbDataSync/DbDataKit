@@ -91,7 +91,7 @@ public static partial class HostProgram
         if (token != "-")
             line = token;
         else if (input is null && !Console.IsInputRedirected)
-            line = new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret("Join token: ");
+            line = DbDataKit.Cli.HiddenInput.Read("Join token: ");
         else
             line = await (input ?? Console.In).ReadLineAsync(stop);
         if (JoinTokenText.Normalize(line) is not { } joinToken)

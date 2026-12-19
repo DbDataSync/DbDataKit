@@ -25,11 +25,11 @@ namespace DbDataHost;
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
 /// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
 /// <item><c>state logins [&lt;service&gt;] --admin &lt;login&gt; [--settings &lt;file&gt;]</c>: on the external state server the settings name, makes each
-/// service's login (or the one named) through an administrator's login, whose password is read from standard input and kept nowhere, and stores
+/// service's login (or the one named) through an administrator's login, whose password is asked without echo, or read from piped standard input, and kept nowhere, and stores
 /// each login's new password in its service's own store; a login whose password the running service holds already is kept.</item>
 /// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
 /// settings name, for an administrator who makes them without the host.</item>
-/// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
+/// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login (asked twice without echo, or the first line of piped standard input) in the
 /// service's own store, through its <c>secret set</c> in its running container, or in a short-lived container of its image when it does not run.</item>
 /// <item><c>state reset &lt;service&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: gives the service's login a new password and stores it in the
 /// service's own store in one step, then starts the service again; for when the two no longer match. On an external server it needs an
@@ -37,7 +37,7 @@ namespace DbDataHost;
 /// <item><c>upgrade --images &lt;images.json&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: with the host service stopped, checks the release, pulls its
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
-/// named with <c>--admin</c>, its password the first line of standard input.</item>
+/// named with <c>--admin</c>, its password asked without echo or the first line of piped standard input.</item>
 /// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
 /// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
@@ -61,7 +61,7 @@ public static partial class HostProgram
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
-        "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
+        "       dbdatakit state password <service> [--settings <file>]   (the password is asked twice without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
@@ -456,8 +456,8 @@ public static partial class HostProgram
             if (admin is null)
             {
                 await error.WriteLineAsync(verb == "reset"
-                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, its password on standard input, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
-                    : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, its password on standard input. {Usage}");
+                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, whose password the host asks for or reads when piped, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
+                    : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, whose password the host asks for or reads when piped. {Usage}");
                 return 2;
             }
             if (await ReadAdminAsync(admin, input, error, stop) is not { } login) return 2;
@@ -466,10 +466,21 @@ public static partial class HostProgram
             return await LoginsAsync(settings, path, services, server, output, error, stop, logging);
         }
 
-        var password = await (input ?? Console.In).ReadLineAsync(stop);
+        // a person at a terminal types the password without echo, twice, since a mistyped one would keep the service from signing in
+        string? password;
+        if (input is null && DbDataKit.Cli.HiddenInput.HasTerminal)
+        {
+            password = DbDataKit.Cli.HiddenInput.Read($"Password of the {named}'s state login: ");
+            if (!string.IsNullOrEmpty(password) && DbDataKit.Cli.HiddenInput.Read("Confirm password: ") != password)
+            {
+                await error.WriteLineAsync("dbdatakit: the passwords do not match; nothing done.");
+                return 2;
+            }
+        }
+        else password = await (input ?? Console.In).ReadLineAsync(stop);
         if (string.IsNullOrEmpty(password))
         {
-            await error.WriteLineAsync("dbdatakit: the password is the first line of standard input, and none came.");
+            await error.WriteLineAsync("dbdatakit: the password is typed at the terminal or is the first line of standard input, and none came.");
             return 2;
         }
         var service = services[0];
@@ -522,7 +533,7 @@ public static partial class HostProgram
     private static async Task<HostAdminLogin?> ReadAdminAsync(string admin, TextReader? input, TextWriter error, CancellationToken stop)
     {
         var password = input is null && !Console.IsInputRedirected
-            ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret($"Password of {admin}: ")
+            ? DbDataKit.Cli.HiddenInput.Read($"Password of {admin}: ")
             : await (input ?? Console.In).ReadLineAsync(stop);
         if (!string.IsNullOrEmpty(password)) return new HostAdminLogin(admin, password);
         await error.WriteLineAsync($"dbdatakit: the password of {admin} is typed at the terminal or is the first line of standard input, and none came.");
@@ -587,8 +598,9 @@ public static partial class HostProgram
 
     /// <summary>
     /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
-    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input (nothing when standard input is a
-    /// terminal); the answer's text is printed, cleaned, and its exit code returned.
+    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input. At a terminal, a <c>secret</c> command that asks for a value
+    /// is asked here, without echo, and the answer is piped in, since the console's container has no terminal; any other command gets nothing on its
+    /// standard input. The answer's text is printed, cleaned, and its exit code returned.
     /// </summary>
     private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
@@ -632,6 +644,13 @@ public static partial class HostProgram
                 await error.WriteLineAsync($"dbdatakit: the host passes at most {ConsoleCommands.MaxInputBytes} bytes of standard input to the console.");
                 return 2;
             }
+        }
+        else if (words[0] == "secret" && DbDataKit.Secrets.Cli.SecretCli.PromptFor(words.Skip(1).ToList()) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
+        {
+            // the console's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
+            var typed = DbDataKit.Secrets.Cli.SecretCli.Ask(new DbDataKit.Secrets.Cli.SystemConsole(), prompt);
+            if (typed is null) return 1;
+            piped = System.Text.Encoding.UTF8.GetBytes(typed + "\n");
         }
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
@@ -832,14 +851,13 @@ public static partial class HostProgram
         if (input is null && !Console.IsInputRedirected)
         {
             // a person at a terminal types the passphrase without echo, as `secret key-backup` asks it; a passphrase being chosen is asked twice
-            var terminal = new DbDataKit.Secrets.Cli.SystemConsole();
-            line = terminal.ReadSecret("Passphrase: ");
+            line = DbDataKit.Cli.HiddenInput.Read("Passphrase: ");
             if (string.IsNullOrEmpty(line))
             {
                 await error.WriteLineAsync("dbdatakit: no passphrase was typed; nothing done.");
                 return 2;
             }
-            if (command == "key export" && terminal.ReadSecret("Confirm passphrase: ") != line)
+            if (command == "key export" && DbDataKit.Cli.HiddenInput.Read("Confirm passphrase: ") != line)
             {
                 await error.WriteLineAsync("dbdatakit: the passphrases do not match; nothing done.");
                 return 2;

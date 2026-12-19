@@ -87,7 +87,7 @@ public sealed class HostProgramTests : IDisposable
         var none = new StringWriter();
         code = await HostProgram.RunAsync(["state", "password", "runner", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
         Assert.Equal(2, code);
-        Assert.Contains("the password is the first line of standard input, and none came", none.ToString());
+        Assert.Contains("the password is typed at the terminal or is the first line of standard input, and none came", none.ToString());
 
         // a state container the host starts needs neither command
         var container = Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
@@ -118,7 +118,7 @@ public sealed class HostProgramTests : IDisposable
 
         var (code, _, error) = await Run("state", "logins", "--settings", path);
         Assert.Equal(2, code);
-        Assert.Contains("name it with --admin <login>, its password on standard input", error);
+        Assert.Contains("name it with --admin <login>, whose password the host asks for or reads when piped", error);
         (code, _, error) = await Run("state", "logins", "--admin", "dbadmin", "secret-in-an-argument", "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("does not run a service named 'secret-in-an-argument'", error);

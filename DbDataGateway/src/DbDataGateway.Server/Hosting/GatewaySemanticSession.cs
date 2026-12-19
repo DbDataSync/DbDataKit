@@ -7,7 +7,7 @@ using Grpc.Net.Client;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// The Gateway's way of connecting for the <c>semantic</c> noun (plan 19, J15): a Flight SQL session as a user of a running gateway. The password is read from <c>DBDATAKIT_GATEWAY_PASSWORD</c> (or <c>--password</c>, which no usage advertises), so an agent that
+/// The Gateway's way of connecting for the <c>semantic</c> noun (plan 19, J15): a Flight SQL session as a user of a running gateway. The password is read from <c>DBDATAKIT_GATEWAY_PASSWORD</c>, or asked for without echo at a terminal (never <c>--password</c>), so an agent that
 /// is offered these commands never puts it in a tool call. The statement goes to the model's source, <c>semantic:&lt;model&gt;</c>, and runs as that user.
 /// </summary>
 internal sealed class GatewaySemanticSession(GatewayFlightClient client) : ISemanticSession
@@ -27,7 +27,11 @@ internal sealed class GatewaySemanticSession(GatewayFlightClient client) : ISema
             return ForToken(arguments.Get("address") ?? "https://localhost:7821", token.Trim(), arguments.Has("insecure"));
         }
         var user = arguments.Get("user")!;
-        var password = arguments.Get("password") ?? Environment.GetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD") ?? throw new InvalidOperationException("The password is the DBDATAKIT_GATEWAY_PASSWORD environment variable.");
+        if (arguments.Has("password"))
+            throw new InvalidOperationException("semantic does not take --password: a password is never an argument. It is the DBDATAKIT_GATEWAY_PASSWORD environment variable, or asked for without echo at a terminal.");
+        var password = Environment.GetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD")
+            ?? (ReferenceEquals(context.In, Console.In) ? DbDataKit.Cli.HiddenInput.Read($"Password of {user}: ") : null)
+            ?? throw new InvalidOperationException("The password is the DBDATAKIT_GATEWAY_PASSWORD environment variable, or is asked for at a terminal.");
         var handler = new SocketsHttpHandler();
         #pragma warning disable CA5359 // --insecure is the person's own choice, for a Gateway on a self-signed certificate
         if (arguments.Has("insecure")) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;

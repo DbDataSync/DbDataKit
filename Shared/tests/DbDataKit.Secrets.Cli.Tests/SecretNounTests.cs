@@ -67,7 +67,7 @@ public class SecretNounTests
         console.IsInputRedirected = true;
         console.Stdin = password + "\n";
 
-        var exit = await router.RunAsync(["secret", "kerberos", "state", "--account", "svc-state", "--domain", "example.com", "--kdc", kdc.Address, "--stdin"], Context());
+        var exit = await router.RunAsync(["secret", "kerberos", "state", "--account", "svc-state", "--domain", "example.com", "--kdc", kdc.Address], Context());
 
         Assert.Equal(0, exit);
         Assert.Contains("dbdatakit:server:kerberos:state:keytab", store.Data.Keys);

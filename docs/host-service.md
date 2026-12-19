@@ -113,7 +113,7 @@ $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit
 ...
 Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
 Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
-Then make each service's login through an administrator's login of that server, its password on standard input: dbdatakit state logins --admin <login>
+Then make each service's login through an administrator's login of that server (it asks for the login's password): dbdatakit state logins --admin <login>
 ```
 
 Before the first start:
@@ -136,10 +136,11 @@ $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
 Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
-Its password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it nowhere:
+The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it nowhere:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 console    dbdatakit_console: made on the server, with a new password stored in the console's own store as dbdatakit:server:state:host.
 gateway    dbdatakit_gateway_main: made on the server, with a new password stored in the gateway's own store as dbdatakit:server:state:host.
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
@@ -959,7 +960,7 @@ not read. The host starts it again with its usual wait.
 The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's own
 certificate ([install.md](install.md#the-servers-own-certificate)). A service's secrets overview does not list a name under
 `dbdatakit:server:state:`, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse one with 409 and record the refusal in its audit. The
-answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name> --stdin` on the
+answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name>` on the
 service's machine.
 
 ### A state container the host starts
@@ -989,7 +990,7 @@ Once the database answers, the host makes the database `dbdatakit`. Then, after 
 1. The login is in the database and the service's store holds `dbdatakit:server:state:host`: nothing changes.
 2. Either one is missing: the host makes a new password of 32 random bytes. It sets it on the login, making the login when it is new and letting it
    create its schemas in `dbdatakit`. Then it stores the password in the service's store by running the service's `secret set
-   dbdatakit:server:state:host --stdin` in its container, with the password on standard input.
+   dbdatakit:server:state:host` in its container, with the password piped in.
 
 The host keeps no copy of a password. The login is given the password as its SCRAM verifier, so the password itself never reaches the database or
 its log. A service whose volume was replaced gets a new password the same way at its next start.
@@ -1040,11 +1041,12 @@ The database must be on the server before the services start. The administrator 
 #### The host makes the logins
 
 Start the host service. Each service writes its `state:` section and waits for its password. Then run `dbdatakit state logins` with an
-administrator's login. Its password is the first line of standard input, or is typed without echo at a terminal. The host keeps it only in memory
+administrator's login. The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it only in memory
 while the command runs:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
 ```
 
@@ -1095,15 +1097,17 @@ Run them with `psql` as an administrator: `\password` asks for the login's passw
 `CREATE LOGIN`, `CREATE USER` and `GRANT CREATE SCHEMA, CREATE TABLE`, with a place for the password in `CREATE LOGIN`. Each login owns the schemas
 it creates, and no login is granted another's.
 
-Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host, on standard
-input:
+Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host. It asks for
+the password twice, without echo, since a mistyped one would keep the service from signing in; a script pipes it in instead:
 
 ```
-$ sudo dbdatakit state password runner < runner-password.txt
+$ sudo dbdatakit state password runner
+Password of the runner's state login:
+Confirm password:
 Stored the password of the runner's login dbdatakit_runner_main in the runner's own store, as dbdatakit:server:state:host.
 ```
 
-The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
+The host stores it by running the Runner's `secret set dbdatakit:server:state:host` in the Runner's container, with the password piped in, where the waiting Runner takes
 it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
 command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
 its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, `state logins`, `state grants`
@@ -1204,12 +1208,13 @@ Before the new images first start, the upgrade keeps three things:
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
-On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, or is typed without echo at
-a terminal, and the host keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+On an external server, name an administrator's login with `--admin`. The host asks for its password, which is typed without
+echo (a script pipes it in instead), and keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin
+Password of dbadmin:
 ```
 
 `dbdatakit status` shows the way back the machine keeps:
@@ -1548,10 +1553,13 @@ The console's answer is text that the host prints, never a command that the host
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
-What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument. For example,
-`sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt` stores the console's state password in its own store. <!-- retired-name-ok -->
+A secret is never an argument. A `secret` command that takes a value (`set`, `protect`, `kerberos`, and the passphrase of `export`, `import`,
+`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the console's container has no terminal, and the answer is
+piped into the console's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
+value:` and stores the console's state password in its own store.
 
-When standard input is a terminal, the console's command gets nothing on it, and a command that asks a question cannot be answered.
+What is piped into the command reaches the console's command on its standard input instead, up to 1 MiB, so a script gives the value that way.
+When standard input is a terminal, any other console command gets nothing on it, and a command that asks a question cannot be answered.
 
 The command fails, and the host says why, when:
 

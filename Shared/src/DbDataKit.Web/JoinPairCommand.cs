@@ -62,7 +62,7 @@ public static class JoinPairCommand
         }
         if (token == "-")
             token = (ReferenceEquals(context.In, Console.In) && !Console.IsInputRedirected
-                ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret("Join token: ")
+                ? DbDataKit.Cli.HiddenInput.Read("Join token: ")
                 : await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";
 
         JoinRequestFile request;

@@ -497,7 +497,7 @@ public static class ConsoleCli
 
     /// <summary>
     /// The shared <c>secret</c> verbs over the console's own store (<see cref="ConsoleSecrets"/>): in a host's container,
-    /// <c>dbdatakit-console secret set dbdatakit:server:state:host --stdin</c> stores the password of the console's state login. The store is opened,
+    /// <c>dbdatakit-console secret set dbdatakit:server:state:host</c> stores the password of the console's state login. The store is opened,
     /// and its key made, only when a verb runs; a value comes from a hidden prompt or standard input, never an argument.
     /// </summary>
     private static Noun SecretNoun(Func<string, string?>? environment)

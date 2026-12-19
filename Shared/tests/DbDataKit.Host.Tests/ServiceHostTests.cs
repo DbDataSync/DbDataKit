@@ -496,7 +496,7 @@ public sealed class ServiceHostTests : IDisposable
                         Logins[set.Groups[1].Value] = set.Groups[2].Value;
                     return (0, "", "");
                 }
-                if (command is [_, "secret", "set", "dbdatakit:server:state:host", "--stdin"])
+                if (command is [_, "secret", "set", "dbdatakit:server:state:host"])
                 {
                     Stored[id] = input.TrimEnd('\n');
                     return (0, "stored dbdatakit:server:state:host\n", "");
@@ -623,7 +623,7 @@ public sealed class ServiceHostTests : IDisposable
         var stored = new Dictionary<string, string>();
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
             return (0, "", "");
         };
@@ -676,7 +676,7 @@ public sealed class ServiceHostTests : IDisposable
             : (127, "", "no such command");
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
             return (0, "", "");
         };

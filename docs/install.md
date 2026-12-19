@@ -101,7 +101,7 @@ $ sudo -u dbdatakit-runner env DBDATAKIT_DATA=/var/lib/dbdatakit /opt/dbdatakit-
 ```
 
 The folder `/var/lib/dbdatakit/runner` is the one systemd gives the unit at its start. Make it first, owned by the service's user, so that `secret
-set` can make the store in it. `secret set` asks for the password, or reads it from standard input with `--stdin`.
+set` can make the store in it. `secret set` asks for the password without echo, twice. A script pipes it in instead.
 
 A command run as root against a service's folder stops when it needs that service's store, and names the account to run it as:
 

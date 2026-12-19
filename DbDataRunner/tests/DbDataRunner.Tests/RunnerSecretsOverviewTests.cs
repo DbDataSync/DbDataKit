@@ -76,7 +76,7 @@ public sealed class RunnerSecretsOverviewTests
         await using var h = new RunnerHarness();
         await h.StartAsync();
         Assert.True(new DbDataRunner.Server.RunnerSecretStore(h.Directory).Exists, "the runner keeps its certificate's password in its store");
-        // what the host stores through the runner's own command (`secret set --stdin`), never through the API
+        // what the host stores through the runner's own command (`secret set`, the password piped in), never through the API
         using (var state = DbDataKit.Secrets.SecretValue.From(Value))
             await new DbDataRunner.Server.RunnerSecretStore(h.Directory).Open().SetAsync(DbDataKit.Secrets.ServerOwnedSecrets.StatePassword, state, TestContext.Current.CancellationToken);
 

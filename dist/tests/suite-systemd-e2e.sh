@@ -6,7 +6,7 @@
 #   - each service's state database is named before its first start, as docs/install.md ("The state database of a service installed on its own") says: a
 #     PostgreSQL on this machine (a container on 127.0.0.1:15432), a database per service, /etc/<program>/state.env, read by the unit through a drop-in,
 #     with the engine and the connection, which names the login's password as secret:dbdatakit:server:state:host, and the password stored once in the
-#     service's own secret store by `<program> secret set --stdin` run as the service's user;
+#     service's own secret store by `<program> secret set`, the password piped in, run as the service's user;
 #   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<program> is mode 0700;
 #   - the sandbox launcher that install.sh sets up for the Runner and the Workspace is running: its start probes the runtime image the release pins (a dry
 #     run's image is served by a registry on the machine, which DBDATAKIT_TEST_RUNTIME_REGISTRY names);
@@ -110,7 +110,7 @@ for s in "${SERVICES[@]}"; do
   # the password goes into the service's own store once, as the service's user, so the key ring is that user's; the folder is the one systemd
   # gives the unit (StateDirectory), made here before the first start
   sudo install -d -o "$1" -g "$GROUP" -m 0700 "/var/lib/dbdatakit/$3"
-  printf '%s' "$STATE_PASSWORD" | sudo -u "$1" env DBDATAKIT_DATA=/var/lib/dbdatakit "/opt/$1/$1" secret set "$STATE_SECRET" --stdin \
+  printf '%s' "$STATE_PASSWORD" | sudo -u "$1" env DBDATAKIT_DATA=/var/lib/dbdatakit "/opt/$1/$1" secret set "$STATE_SECRET" \
     || fail "$1 secret set stored the state password as $1"
 done
 sudo systemctl daemon-reload

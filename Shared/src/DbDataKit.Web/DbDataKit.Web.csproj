@@ -20,6 +20,5 @@
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
-    <ProjectReference Include="..\DbDataKit.Secrets.Cli\DbDataKit.Secrets.Cli.csproj" />
   </ItemGroup>
 </Project>

@@ -38,7 +38,7 @@ cd artifacts/publish/win-x64
 # edit %ProgramData%\DbDataKit\gateway\config\server.yaml (see config.example\), then:
 ./dbdatakit-gateway.exe server run         # run in a console (there is no default command); --repo <folder> runs it on another data directory
 ./dbdatakit-gateway.exe service install   # or register the Windows service (elevated prompt), then: dbdatakit-gateway service start
-./dbdatakit-gateway.exe query run --insecure --user me --password ddk_... --datasource erp --sql "SELECT 1"
+./dbdatakit-gateway.exe query run --insecure --user me --datasource erp --sql "SELECT 1"   # asks for the token: Password or token of me:
 ```
 
 On first start the gateway writes `dbdatagateway-selfsigned.pfx` and `.cer` to its data directory
@@ -75,7 +75,7 @@ dbdatakit-gateway export status [--repo <data directory>]
 ## Service, containers and health
 
 ```
-dbdatakit-gateway service install [--name N] [--account A] [--password-secret env:NAME|file:PATH] [--data-dir PATH] [--dry-run]
+dbdatakit-gateway service install [--name N] [--account A] [--data-dir PATH] [--dry-run]
 dbdatakit-gateway service uninstall|start|stop|restart|status|check [--name N]
 dbdatakit-gateway service unit [--name N] [--exec /opt/dbdatakit-gateway/dbdatakit-gateway]     # hardened systemd unit that runs "server run"
 ```
@@ -84,8 +84,9 @@ The service is registered through the Service Control Manager API (no `sc.exe`).
 `NT SERVICE\DbDataGateway`, which has no password and no rights beyond what it is granted: read/execute on the install
 directory and modify on the data directory (the only places it needs). Use `--account DOMAIN\name$` for a group managed
 service account, or `--account DOMAIN\user` with a password. `--account LocalSystem` needs `--allow-localsystem`.
-A password is never put on the service command line; give it with `--password-secret env:NAME` or `file:PATH`, or type it at the
-prompt. `--password` is still accepted but prints a warning, because command lines are visible to other users.
+With `--account DOMAIN\user`, `service install` asks for the account's password (`Password of CORP\svc-gateway:`) and reads it
+without echo; a script pipes it in instead. A password is never an argument, a variable or a file: `--password`, `--password-secret` and
+`--password-stdin` are refused, naming the option.
 `service check` checks the service settings and directory permissions. The service restarts after a crash (5 s, 5 s, 60 s;
 the counter resets after a day) and starts at boot. A start that fails ("Cannot start service") writes why to `startup-failure-dbdatakit-gateway.txt` in the
 shared logs folder (`%ProgramData%\DbDataKit\logs`), as every server of the suite does, and, as a service, to the Application event log (source
@@ -265,7 +266,7 @@ Every Gateway that serves https serves the install's **identity home**: who peop
   `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
 * **Signing in through Entra ID**: register an app for the home in the tenant, with the redirect URI `<the home's address>/identity/upstream/entra/callback`, a client secret, and the `groups` claim in its id token;
   then `identity: { entra: { authority: https://login.microsoftonline.com/<tenant id>/v2.0, clientId: <app id>, clientSecret: secret:dbdatakit:gateway:identity:entra } }` (the secret set with
-  `dbdatakit-gateway secret set dbdatakit:gateway:identity:entra --stdin`). The sign-in page offers **Sign in with Microsoft Entra ID**; the person is the home's user found by their Entra id (or, with `trustEmail: true` for a
+  `dbdatakit-gateway secret set dbdatakit:gateway:identity:entra`, which asks for it). The sign-in page offers **Sign in with Microsoft Entra ID**; the person is the home's user found by their Entra id (or, with `trustEmail: true` for a
   tenant whose addresses its administrators set, by their address), and the groups their token carries get what `identity map-group --source entra` maps them to, again at every sign-in. A sign-in the tenant
   refuses, or whose token does not check out, signs nobody in and the page says why.
 * **Signing in with Windows**: `identity: { windows: { enabled: true } }` adds **Sign in with Windows** (Negotiate). On a Windows host the account's SID is the credential, its user principal name the

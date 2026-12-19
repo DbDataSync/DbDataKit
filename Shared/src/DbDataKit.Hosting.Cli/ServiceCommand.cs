@@ -74,8 +74,9 @@ public sealed class ServiceCommandContext
 }
 
 /// <summary>
-/// <c>service install|uninstall|start|stop|restart|status|check|unit|run</c>. Passwords are only read from stdin
-/// (<c>--password-stdin</c>), never from the command line.
+/// <c>service install|uninstall|start|stop|restart|status|check|unit|run</c>. The password of an account that needs one is asked for without echo
+/// at a terminal, or is the first line of standard input when it is piped; never an argument.
+/// Design: docs/install-hardening.md#passwords-and-secrets-on-the-command-line
 /// </summary>
 public sealed class ServiceCommand(
     ServiceCommandContext context,
@@ -93,7 +94,7 @@ public sealed class ServiceCommand(
 
     public const string Usage =
         "Usage: service <install|uninstall|start|stop|restart|status|check|unit|run> [options]\n" +
-        "  install   [--account virtual|gmsa$|DOMAIN\\user] [--password-stdin] [--allow-localsystem]\n" +
+        "  install   [--account virtual|gmsa$|DOMAIN\\user] [--allow-localsystem]   (a DOMAIN\\user account's password is asked for, or read when piped)\n" +
         "            [--data-dir PATH] [--skip-folder-permissions-check] [--dry-run] [--allow-downgrade --installed-version V]\n" +
         "  run       run in the foreground (same as starting the product with --console)";
 
@@ -115,7 +116,12 @@ public sealed class ServiceCommand(
 
         if (parsed.Has("password"))
         {
-            console.Error.WriteLine("Passwords are not accepted on the command line. Use --password-stdin and pipe the value in.");
+            console.Error.WriteLine("Passwords are not accepted on the command line. The account's password is asked for without echo, or read from standard input when it is piped in.");
+            return ExitCodes.Usage;
+        }
+        if (parsed.Has("password-stdin"))
+        {
+            console.Error.WriteLine("service install does not take --password-stdin: the account's password is asked for without echo at a terminal, and read from standard input when it is piped in.");
             return ExitCodes.Usage;
         }
 
@@ -217,16 +223,11 @@ public sealed class ServiceCommand(
 
         var spec = BuildSpec(parsed);
         SecureString? password = null;
-        if (parsed.Has("password-stdin"))
+        if (!dryRun && spec.EffectiveAccount.RequiresPassword)
         {
-            var line = console.ReadLine();
-            if (string.IsNullOrEmpty(line))
-            {
-                console.Error.WriteLine("--password-stdin was given but standard input was empty.");
-                return ExitCodes.Usage;
-            }
-
-            password = SecureStrings.From(line);
+            // an empty answer keeps the password a registration under the same account already has; the provisioner refuses it for a new account
+            var line = console.ReadHidden($"Password of {spec.EffectiveAccount.Name}: ") ?? console.ReadLine();
+            if (!string.IsNullOrEmpty(line)) password = SecureStrings.From(line);
         }
 
         using (password)

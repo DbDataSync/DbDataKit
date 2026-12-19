@@ -35,10 +35,10 @@ public sealed class ConsoleCommandsTests
     {
         var platform = new Platform { Console = new ServiceContainer("c1", "dbdatakit-console", Labels("console"), ServiceContainerState.Running, null, 0) };
 
-        await ConsoleCommands.AskAsync(Settings(SuiteServices.Console), platform, ["secret", "set", "dbdatakit:server:state:host", "--stdin"], Cancel, "s3cret\n"u8.ToArray());
+        await ConsoleCommands.AskAsync(Settings(SuiteServices.Console), platform, ["secret", "set", "dbdatakit:server:state:host"], Cancel, "s3cret\n"u8.ToArray());
 
         Assert.Equal("s3cret\n", platform.Input);
-        Assert.Equal(["dbdatakit-console", "secret", "set", "dbdatakit:server:state:host", "--stdin"], platform.Ran!.Value.Command);
+        Assert.Equal(["dbdatakit-console", "secret", "set", "dbdatakit:server:state:host"], platform.Ran!.Value.Command);
     }
 
     [Fact]
