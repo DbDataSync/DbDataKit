@@ -15,7 +15,9 @@ is its event-log source. In the docs and planning it is "the host service". The 
   `/etc/dbdatakit/host.yaml` (`host/1`), starts the service containers with fixed options behind one platform interface (`IServiceContainers`),
   checks each host folder, restarts a container that stops and adopts the running containers when it starts again, and joins the Gateway, the
   Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
-  `DbDataHost/tests/check-images.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
+  `DbDataHost/tests/check-images.sh`), or, once `dbdatakit join` has spent a token the console made for the machine, to a console on another
+  machine, a service added later included (`docs/host-service.md`, "Joining a console on another machine"; the images job runs
+  `DbDataHost/tests/check-remote-join.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
   container with Docker's exec, keeps its master key in a file only root can read or sealed to the machine's TPM, and exports and imports it (`docs/host-service.md`, "The host API" and "The key of each service"). The
   host API (`host-api` in `docs/formats.json`) is at version 2; the host answers versions 1 and 2, an image asks a host of version 1 again in that
   version, and what each container may ask is one table (`HostApiCalls`): its own key, the state database, its own health and output (the console
@@ -57,7 +59,6 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and `logs`: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux), and `dbdatakit logs <service>` prints a service's output. `dbdatakit config show <service>` prints, on the machine, the same report of the host's and the service's settings that the console's Restore page shows on its Bootstrap tab, from the one definition of that report (`HostConfigReport` in `DbDataKit.Host`, which the host API's call `config` answers), so it works while the console is down; backing up a service's host folder is part of the one backup set (BACKUPRESTORE-1) | CTRHOST-2 | S | a test of `logs` and of `config show` (its output matches the report the console reads), and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
-| CTRHOST-26 | A host joins its services to a console on another machine: the console's Servers page and `dbdatakit-console setup invite host` make one single-use token for a machine, naming each service it may join with its group and role ceiling, and print one command for that machine (`sudo dbdatakit join --console <address> --token - --console-thumbprint sha256:<hex>`, the token read from standard input); the host keeps the console's address and thumbprint in `host.yaml`, writes each listed service's join request with the console's real address, starts the services, and joins a service added to `services:` later the same way it joins one beside a local console (a fresh token from the console through the host's own join, not by hand); the services are called back at the machine's published addresses. The per-service `pair` command inside a container goes, and `docs/install.md`'s "Pairing" and "Setting up one machine, or inviting another" describe the container install only | none | M | tests: two hosts on one Linux machine with separate folders, one running only the console and the other only a Runner and a Gateway, the second joined with `dbdatakit join` and listed by the console as ready; a token used twice, for another service or past its time is refused naming why; a service added to the second host's `services:` joins at the next start with no command typed |
 
 ## Open designs
 
@@ -90,7 +91,32 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-None.
+### CTRHOST-P1: A machine joins once and keeps a key of its own for the services it adds later (awaiting the owner)
+
+Ana makes a token for `runner-1` on the console's Add a server screen, ticking Runner with the group `eu`, Gateway and Workspace, and runs
+`sudo dbdatakit join ...` there with `services:` naming the Runner and the Gateway. Built: the command spends the token once and sends the
+public half of an Ed25519 key the host makes and keeps in `host-keys/machine` (beside the master key, sealed the same way). The console records
+the machine by that key, with the services the token named. A month later she adds `workspace` to `services:`; at the host's next start it asks
+the console for a 15-minute token for the Workspace, signed with the machine's key, and the Workspace joins with no command. A service the token
+did not name is refused at every ask, and `sudo dbdatakit host forget runner-1` stops the machine's asks; the console lists and forgets machines on
+its command line only (`host list`, `host forget`), and the Servers page lists each service once it has joined.
+
+- Option A (built, recommended): the machine's lasting key, the services fixed by the token, the command line to list and forget machines. The
+  token stays single-use and nothing secret is kept in `host.yaml`.
+- Option B: the same, and the Servers page also lists the machines and forgets one, beside the services.
+- Option C: no key on the machine: each service added later needs a new token, typed on the machine with `dbdatakit join` again.
+
+### CTRHOST-P2: `host.yaml` takes `prefix`, so two host services share one container platform (awaiting the owner)
+
+The test of a machine joining a console on another machine runs two host services on one Linux machine, one with `prefix: ddk1` and only the
+console, the other with `prefix: ddk2` and a Runner and a Gateway, each with its own settings file and folders. Built: `prefix` is a key of
+`host/1` (1 to 24 lower-case letters and digits, starting with a letter; default `dbdatakit`); it starts the names of the host's containers,
+volumes and networks and is their `dbdatakit.host` label, so each host leaves the other's containers alone. A person sees it in the settings file
+and in `docs/host-service.md`.
+
+- Option A (built, recommended): an optional settings key, documented, so a test machine and a person who wants two hosts on one machine use the
+  same thing.
+- Option B: the same name change through a command-line option that `serve` and the test take, kept out of the settings file and the docs.
 
 ## Needs from other subjects
 
