@@ -129,7 +129,7 @@ cat > "$work/package.yaml" <<'YAML'
 schema: package/1
 name: sample
 launch: { kind: assembly, assembly: DbDataKit.Runner.TestPackage.dll }
-built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }
+built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
 tasks:
   - name: sandboxed
     entry: { type: DbDataKit.Runner.TestPackage.Sandboxed }
