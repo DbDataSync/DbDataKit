@@ -119,6 +119,8 @@ function Dump {
     HyperVView 'failed'
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
+    Write-Host '--- the guest''s TPM and vsock'; Guest 'ls -l /dev/tpm* 2>&1; sudo dmesg | grep -i -E "tpm|vsock|hv_sock|hv_vmbus"; lsmod | grep -E "vsock|hv_sock"; sudo ss -a --vsock 2>&1' 2>&1 | Write-Host
+    Write-Host '--- the guest''s channel'; Guest 'sudo systemctl status --no-pager -n 20 dbdatakit-channel.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the data disk''s file system'; Guest 'sudo journalctl --no-pager -n 20 -u dbdatakit-format.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s images'; Guest 'sudo docker images --no-trunc' 2>&1 | Write-Host
