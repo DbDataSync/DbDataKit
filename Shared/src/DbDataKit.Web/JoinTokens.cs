@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace DbDataKit.Web.Trust;
@@ -84,9 +83,7 @@ public static class JoinTokens
     /// <summary>Refused tries with one token before it is cancelled.</summary>
     public const int MaxTries = 5;
 
-    public const int TokenBytes = 16;
-    private const string Alphabet = "abcdefghijklmnopqrstuvwxyz234567";
-    private static readonly byte[] KeyContext = Encoding.ASCII.GetBytes("dbdata-join-v1-key");
+    public const int TokenBytes = JoinTokenText.TokenBytes;
 
     /// <summary>Makes a token for <paramref name="scope"/>, made by <paramref name="madeBy"/>.</summary>
     /// <exception cref="ArgumentException">The scope or the lifetime is not one a token can have.</exception>
@@ -97,67 +94,20 @@ public static class JoinTokens
         var life = lifetime ?? DefaultLifetime;
         if (life <= TimeSpan.Zero || life > MaxLifetime) throw new ArgumentException($"A join token lives from one minute to {MaxLifetime.TotalHours:0} hours.", nameof(lifetime));
         var now = (clock ?? TimeProvider.System).GetUtcNow();
-        var token = Encode(RandomNumberGenerator.GetBytes(TokenBytes));
+        var token = JoinTokenText.New();
         var id = "jt-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
         var record = new JoinTokenRecord(id, VerifierFor(token)!, scope.Product, scope.Ceiling, scope.Group, madeBy, madeByName, now, now + life);
         return new MintedJoinToken(token, record);
     }
 
-    /// <summary>The token as written, or null when <paramref name="text"/> is not one; case, spaces and dashes are ignored.</summary>
-    public static string? Normalize(string? text)
-    {
-        if (text is null) return null;
-        var normal = new string(text.Where(c => c != '-' && !char.IsWhiteSpace(c)).Select(char.ToLowerInvariant).ToArray());
-        return normal.Length == 26 && normal.All(Alphabet.Contains) && Decode(normal) is not null ? normal : null;
-    }
+    /// <summary>The token as written, or null when <paramref name="text"/> is not one (<see cref="JoinTokenText.Normalize"/>).</summary>
+    public static string? Normalize(string? text) => JoinTokenText.Normalize(text);
 
-    /// <summary>The key a join is signed with, made from the token; null when the text is not a token.</summary>
-    public static ConsoleSigningKey? KeyFor(string? token)
-    {
-        if (Normalize(token) is not { } normal || Decode(normal) is not { } raw) return null;
-        var seed = HKDF.DeriveKey(HashAlgorithmName.SHA256, raw, ConsoleSigningKey.SeedLength, salt: [], info: KeyContext);
-        return ConsoleSigningKey.FromSeed(seed);
-    }
+    /// <summary>The key a join is signed with, made from the token (<see cref="JoinTokenText.KeyFor"/>).</summary>
+    public static ConsoleSigningKey? KeyFor(string? token) => JoinTokenText.KeyFor(token);
 
-    /// <summary>What the console keeps of a token: the base64url public half of <see cref="KeyFor"/>.</summary>
-    public static string? VerifierFor(string? token) => KeyFor(token) is { } key ? Base64Url.Encode(key.PublicKey) : null;
-
-    private static string Encode(byte[] bytes)
-    {
-        var text = new StringBuilder();
-        int buffer = 0, bits = 0;
-        foreach (var b in bytes)
-        {
-            buffer = (buffer << 8) | b;
-            bits += 8;
-            while (bits >= 5)
-            {
-                text.Append(Alphabet[(buffer >> (bits - 5)) & 31]);
-                bits -= 5;
-            }
-        }
-        if (bits > 0) text.Append(Alphabet[(buffer << (5 - bits)) & 31]);
-        return text.ToString();
-    }
-
-    private static byte[]? Decode(string text)
-    {
-        var bytes = new List<byte>(TokenBytes);
-        int buffer = 0, bits = 0;
-        foreach (var c in text)
-        {
-            buffer = (buffer << 5) | Alphabet.IndexOf(c);
-            bits += 5;
-            if (bits >= 8)
-            {
-                bytes.Add((byte)(buffer >> (bits - 8)));
-                bits -= 8;
-            }
-            buffer &= (1 << bits) - 1;
-        }
-        // 26 characters carry 130 bits: the last two must be zero, so each token has exactly one spelling
-        return bytes.Count == TokenBytes && buffer == 0 ? [.. bytes] : null;
-    }
+    /// <summary>What the console keeps of a token (<see cref="JoinTokenText.VerifierFor"/>).</summary>
+    public static string? VerifierFor(string? token) => JoinTokenText.VerifierFor(token);
 }
 
 /// <summary>

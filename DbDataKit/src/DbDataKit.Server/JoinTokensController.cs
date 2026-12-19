@@ -12,18 +12,37 @@ namespace DbDataKit.Server;
 /// <param name="Group">The group the server joins; none when empty.</param>
 /// <param name="Minutes">How long the token works, 1 to 1440; 15 when not given.</param>
 /// <param name="Url">The address the server's machine reaches the console at; the console's own public address when empty.</param>
-public sealed record JoinTokenRequest(string? Product, IReadOnlyList<string>? Roles, string? Group, int? Minutes, string? Url);
+/// <param name="Services">For <c>host</c>: the services the machine may join (<c>runner:eu</c> names a Runner's group).</param>
+public sealed record JoinTokenRequest(string? Product, IReadOnlyList<string>? Roles, string? Group, int? Minutes, string? Url, IReadOnlyList<string>? Services = null);
 
 /// <summary>A token just made: the command to run on the server's machine, shown once, and the token's id, scope and end.</summary>
 /// <param name="Loopback">The command names a loopback address, which only a server on the console's machine reaches.</param>
-public sealed record JoinTokenMade(string Command, string TokenId, string Product, IReadOnlyList<string> Roles, string? Group, DateTimeOffset Expires, bool Loopback);
+public sealed record JoinTokenMade(string Command, string TokenId, string Product, IReadOnlyList<string> Roles, string? Group, DateTimeOffset Expires, bool Loopback)
+{
+    /// <summary>A machine's token (<c>host</c>), which its command asks for when it runs rather than carrying it; null for a server's, whose command holds it.</summary>
+    public string? Token { get; init; }
+
+    /// <summary>The services a machine's token names; null for a server's.</summary>
+    public IReadOnlyList<string>? Services { get; init; }
+}
 
 /// <summary>What the Add a server form offers, from the console's own definitions: the servers that join, the roles a ceiling can hold, the ceiling a
 /// token gets when none is chosen, and how long a token works when not told and at most.</summary>
-public sealed record JoinChoices(IReadOnlyList<JoinProduct> Products, IReadOnlyList<string> Roles, IReadOnlyList<string> DefaultRoles, int DefaultMinutes, int MaxMinutes)
+public sealed record JoinChoices(IReadOnlyList<JoinProduct> Products, IReadOnlyList<string> Roles, IReadOnlyList<string> DefaultRoles, int DefaultMinutes, int MaxMinutes,
+    JoinMachineChoice Machine)
 {
     public static JoinChoices Current { get; } = new(ConsoleJoins.Joinable, ServerRoles.Names(ServerRoles.All), ServerRoles.Names(JoinTokens.DefaultCeiling),
-        (int)JoinTokens.DefaultLifetime.TotalMinutes, (int)JoinTokens.MaxLifetime.TotalMinutes);
+        (int)JoinTokens.DefaultLifetime.TotalMinutes, (int)JoinTokens.MaxLifetime.TotalMinutes, JoinMachineChoice.Current);
+}
+
+/// <summary>
+/// The token for a machine's services, which the form offers beside the single servers: its product id (<c>host</c>), its names, the services a
+/// machine's host joins, and those that take a group.
+/// </summary>
+public sealed record JoinMachineChoice(string Id, string Label, string Noun, IReadOnlyList<string> Services, IReadOnlyList<string> GroupServices)
+{
+    public static JoinMachineChoice Current { get; } = new(ConsoleHosts.Product, "A machine's services (host service)", "machine",
+        [.. ConsoleHosts.Services.Select(s => s.ShortName)], [.. ConsoleHosts.GroupServices.Select(s => s.ShortName)]);
 }
 
 /// <summary>A token that waits to be used, as the Add a server screen lists it: never its value.</summary>
@@ -56,7 +75,8 @@ public sealed class JoinTokensController(ServerAreaOperations operations, Operat
     public async Task<IActionResult> Make([FromBody] JoinTokenRequest request, CancellationToken cancellation)
     {
         var roles = request.Roles is null ? null : new JsonArray([.. request.Roles.Select(r => (JsonNode?)JsonValue.Create(r))]);
-        var input = OperationActions.Input(("product", request.Product), ("roles", roles), ("group", request.Group), ("minutes", request.Minutes), ("url", request.Url));
+        var services = request.Services is null ? null : new JsonArray([.. request.Services.Select(r => (JsonNode?)JsonValue.Create(r))]);
+        var input = OperationActions.Input(("product", request.Product), ("roles", roles), ("group", request.Group), ("minutes", request.Minutes), ("url", request.Url), ("services", services));
         var result = await OperationActions.RunAsync(pipeline, operations.TokenCreate, currentUser, input, cancellation);
         if (result.Error is { } error) return OperationActions.Refused(error);
         // the answer holds the token: no cache along the way keeps it

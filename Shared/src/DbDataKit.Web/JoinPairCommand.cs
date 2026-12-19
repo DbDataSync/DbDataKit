@@ -14,13 +14,16 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 {
     /// <summary>How long the command waits for the restarted service to join before it says where to look.</summary>
     public TimeSpan JoinWait { get; init; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>Reads an environment variable of the process; a test gives its own.</summary>
+    public Func<string, string?> Variable { get; init; } = Environment.GetEnvironmentVariable;
 }
 
 /// <summary>
 /// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
 /// the command the console prints for a server to join it. It writes <c>join-request.yaml</c> into the server's data folder and restarts the server's
 /// service, which joins at its start as its own account (<see cref="ServerJoin"/>). With no service registered it says how to start the server.
-/// <c>--token -</c> reads the token from standard input. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
+/// <c>--token -</c> asks for the token without echo at a terminal, or reads the first line piped in. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
 /// a server run from a checkout or a second data folder joins at its own start, and an installed service on the same machine keeps running untouched.
 /// Design: docs/install.md#pairing
 /// </summary>
@@ -48,7 +51,19 @@ public static class JoinPairCommand
             await context.Error.WriteLineAsync("Run the command the console printed (dbdatakit-console setup invite, or the console's Add a server screen) as it is.");
             return CliExit.Usage;
         }
-        if (token == "-") token = (await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";
+        // a container the host service started has the host's endpoint: the host joins its services, and a request written here would be the
+        // container's alone, outside the host's record of the machine's join
+        if (!string.IsNullOrEmpty(options.Variable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName)))
+        {
+            await context.Error.WriteLineAsync($"`{options.Program} {Name}` does not run in a container the host service started: the host joins its services. " +
+                "On the machine, as root, run `dbdatakit join` with the command the console's Servers page or `dbdatakit-console setup invite host` prints; " +
+                "a service on a machine that joined already joins at its next start with no command.");
+            return CliExit.Usage;
+        }
+        if (token == "-")
+            token = (ReferenceEquals(context.In, Console.In) && !Console.IsInputRedirected
+                ? DbDataKit.Cli.HiddenInput.Read("Join token: ")
+                : await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";
 
         JoinRequestFile request;
         try { request = JoinRequestFile.From(host, thumbprint, token, parsed.Get("address")); }

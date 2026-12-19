@@ -132,13 +132,41 @@ public class ServiceCommandTests
     }
 
     [Fact]
-    public void Password_from_stdin_is_used_and_never_echoed()
+    public void A_password_piped_in_is_used_and_never_echoed()
     {
         var (cmd, scm, _) = Make();
         var console = new BufferConsole("hunter2");
-        Assert.Equal(0, cmd.Execute(["install", "--account", @"CORP\alice", "--password-stdin"], console));
+        Assert.Equal(0, cmd.Execute(["install", "--account", @"CORP\alice"], console));
+        Assert.True(scm.LastPasswordSupplied);
+        Assert.Empty(console.Prompts);
+        Assert.DoesNotContain("hunter2", console.OutWriter.ToString() + console.ErrorWriter);
+    }
+
+    [Fact]
+    public void At_a_terminal_the_password_is_asked_for_without_echo_and_a_managed_account_is_not_asked()
+    {
+        var (cmd, scm, _) = Make();
+        var console = new BufferConsole { Terminal = _ => "hunter2" };
+        Assert.Equal(0, cmd.Execute(["install", "--account", @"CORP\alice"], console));
+        Assert.Equal(new[] { @"Password of CORP\alice: " }, console.Prompts);
         Assert.True(scm.LastPasswordSupplied);
         Assert.DoesNotContain("hunter2", console.OutWriter.ToString() + console.ErrorWriter);
+
+        var (managed, _, _) = Make();
+        var quiet = new BufferConsole { Terminal = _ => "hunter2" };
+        Assert.Equal(0, managed.Execute(["install", "--account", @"CORP\gmsa-svc$"], quiet));
+        Assert.Empty(quiet.Prompts);
+    }
+
+    [Fact]
+    public void Password_stdin_is_refused_as_a_clean_break_naming_how_the_password_is_read()
+    {
+        var (cmd, scm, _) = Make();
+        var console = new BufferConsole("hunter2");
+        Assert.Equal(ExitCodes.Usage, cmd.Execute(["install", "--account", @"CORP\alice", "--password-stdin"], console));
+        Assert.Contains("does not take --password-stdin", console.ErrorWriter.ToString());
+        Assert.Contains("asked for without echo", console.ErrorWriter.ToString());
+        Assert.Empty(scm.Operations);
     }
 
     [Fact]

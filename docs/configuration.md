@@ -359,15 +359,15 @@ in, `dbdatakit-console user invite --role admin --email <address>` run on the co
 - **Kept:** in the service's own store, `dbdatakit:server:state:host`. The secrets screens and the secrets API leave it out.
 - **Made:** by the host when it starts a state container or is given an administrator's login; otherwise by the database's administrator.
 - **Lost:** `dbdatakit state reset <service>` makes a new one under the host. Without the host, set a new password on the login and store it with
-  `<program> secret set dbdatakit:server:state:host --stdin`.
+  `<program> secret set dbdatakit:server:state:host`, which asks for it.
 
 ### The state login's Kerberos account
 
 - **Protects:** the service's login to its state database when the login signs in to the domain as a Kerberos account (`Kerberos Account=<name>` in
   the state connection, in place of a password).
 - **Kept:** in the service's own store, `dbdatakit:server:kerberos:<name>:keytab` and `dbdatakit:server:kerberos:<name>:account`.
-- **Made:** by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin`, with the account's password on standard
-  input (`docs/kerberos.md`, "The state login").
+- **Made:** by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name>`, which asks for the account's password
+  (`docs/kerberos.md`, "The state login").
 - **Lost:** run the same command again with the account's password.
 
 ## What a join records

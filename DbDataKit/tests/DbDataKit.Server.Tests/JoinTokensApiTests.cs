@@ -110,6 +110,10 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         Assert.Equal(ServerRoles.Names(JoinTokens.DefaultCeiling), choices["defaultRoles"]!.AsArray().Select(r => (string)r!));
         Assert.Equal(JoinTokens.DefaultLifetime.TotalMinutes, (int)choices["defaultMinutes"]!);
         Assert.Equal(JoinTokens.MaxLifetime.TotalMinutes, (int)choices["maxMinutes"]!);
+        var machine = choices["machine"]!;
+        Assert.Equal(ConsoleHosts.Product, (string)machine["id"]!);
+        Assert.Equal(ConsoleHosts.Services.Select(s => s.ShortName), machine["services"]!.AsArray().Select(s => (string)s!));
+        Assert.Equal(ConsoleHosts.GroupServices.Select(s => s.ShortName), machine["groupServices"]!.AsArray().Select(s => (string)s!));
 
         using var anonymous = await http.GetAsync("/api/join-tokens/choices");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
@@ -131,7 +135,12 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
 
     [Theory]
     // {products}: the list the console names, from ConsoleJoins.ProductList (an attribute takes constants only)
-    [InlineData("""{"product":"store"}""", "Choose the server that joins: {products}.")]
+    [InlineData("""{"product":"store"}""", "Choose what joins: host (a machine's host service), or one server: {products}.")]
+    [InlineData("""{"product":"host"}""", "Name the services the machine may join: gateway, runner or workspace.")]
+    [InlineData("""{"product":"host","services":["runner","store"]}""", "'store' is not a service a machine's host joins")]
+    [InlineData("""{"product":"host","services":["workspace:eu"]}""", "The workspace joins no group")]
+    [InlineData("""{"product":"host","services":["runner"],"group":"eu"}""", "names a group with its service, such as runner:eu")]
+    [InlineData("""{"product":"runner","services":["runner"]}""", "Services are named for a machine's token (host) only.")]
     [InlineData("""{"product":"runner","roles":["chief"]}""", "is not a role ceiling")]
     [InlineData("""{"product":"runner","minutes":2000}""", "from 1 to 1440 minutes")]
     [InlineData("""{"product":"runner","group":"no spaces"}""", "the group is letters")]

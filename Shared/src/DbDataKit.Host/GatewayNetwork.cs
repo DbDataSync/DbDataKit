@@ -210,7 +210,10 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
                 text.Append("service ").Append(service.Name).Append(' ').Append(GatewayNetwork.InterfaceOf(service.Name)).Append(' ').Append(Address(service.Name).GatewayWithBits).Append('\n');
             foreach (var service in settings.Services)
             {
-                var items = lists.Of(service.Name).Items;
+                // a console on another machine is on every joining service's list without being listed, as a service's own outbound gate adds it
+                var items = settings.Console is { } console && service.Service != DbDataKit.Hosting.Startup.SuiteServices.Console
+                    ? [.. lists.Of(service.Name).Items, .. DbDataKit.Outbound.OutboundList.Parse([$"tcp://{console.Address.Authority}"], "the console's address").Items]
+                    : lists.Of(service.Name).Items;
                 foreach (var entry in items)
                 {
                     var port = entry.Port.ToString(CultureInfo.InvariantCulture);

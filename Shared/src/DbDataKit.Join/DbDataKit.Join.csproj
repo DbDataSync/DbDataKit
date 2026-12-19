@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Web.Trust</RootNamespace>
+    <Description>The parts of a join to the console that need no web server: a join token's text and the key made from it, the Ed25519 keys that sign a join, the console's thumbprint, the join request a server reads at its start (join-request/1), a connection pinned to the console's certificate, and the host service's join of a machine and the service tokens it asks for.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Hosting.Certificates\DbDataKit.Hosting.Certificates.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Web" />
+    <InternalsVisibleTo Include="DbDataKit.Web.Tests" />
+    <InternalsVisibleTo Include="DbDataKit.Host" />
+    <InternalsVisibleTo Include="dbdatakit-console" />
+    <InternalsVisibleTo Include="DbDataKit.Server.Tests" />
+  </ItemGroup>
+</Project>

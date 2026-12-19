@@ -55,11 +55,11 @@ public class EndToEndTests : IDisposable
         everything.Add(list);
 
         var file = Path.Combine(_root, "move.yaml");
-        everything.Add(Run(cli, new FakeConsole { IsInputRedirected = true, Stdin = "a passphrase for moving\n" }, "export", file, "--passphrase-stdin"));
+        everything.Add(Run(cli, new FakeConsole { IsInputRedirected = true, Stdin = "a passphrase for moving\n" }, "export", file));
         Assert.DoesNotContain(Sentinel, File.ReadAllText(file));
 
         var (other, otherStore) = Open("b");
-        everything.Add(Run(other, new FakeConsole { IsInputRedirected = true, Stdin = "a passphrase for moving\n" }, "import", file, "--passphrase-stdin"));
+        everything.Add(Run(other, new FakeConsole { IsInputRedirected = true, Stdin = "a passphrase for moving\n" }, "import", file));
         everything.Add(Run(other, new FakeConsole(), "check"));
         using (var moved = await otherStore.TryResolveAsync(SecretRef.Parse("secret:" + Name))) Assert.Equal(Sentinel, moved!.RevealString());
 

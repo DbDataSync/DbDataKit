@@ -84,6 +84,84 @@ public sealed class HostSettingsFileTests
         Assert.Equal([7820, 7821], settings.Services.Single().Publish);
     }
 
+    private const string Thumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
+
+    private static string RemoteConsole(string machine = "runner-1.example.com") =>
+        $"console:\n  address: https://console.example.com:7800\n  thumbprint: {Thumbprint}\n  machine: {machine}\n";
+
+    [Fact]
+    public void A_console_on_another_machine_is_kept_with_its_thumbprint_and_each_service_then_publishes_the_port_the_console_calls_it_at()
+    {
+        var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n  runner:\n    image: {Digest}\n  workspace:\n    image: {Digest}\n" + RemoteConsole());
+        var console = settings.Console!;
+        Assert.Equal(new Uri("https://console.example.com:7800"), console.Address);
+        Assert.Equal(Thumbprint["sha256:".Length..], console.Thumbprint);
+        Assert.Equal("runner-1.example.com", console.Machine);
+        Assert.Equal([7820, 7821, 7822], settings.Services.Single(s => s.Name == "gateway").Publish);
+        Assert.Equal([7840], settings.Services.Single(s => s.Name == "runner").Publish);
+        Assert.Equal([7860], settings.Services.Single(s => s.Name == "workspace").Publish);
+        Assert.Equal("https://runner-1.example.com:7822", console.AddressOf(SuiteServices.Gateway));
+        Assert.Equal("https://runner-1.example.com:7840", console.AddressOf(SuiteServices.Runner));
+        Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Console);
+    }
+
+    [Fact]
+    public void A_console_on_another_machine_beside_one_on_this_machine_or_a_publish_line_without_its_port_is_refused_naming_the_lines()
+    {
+        Assert.Contains("`console` names the console at https://console.example.com:7800 and `services.console` (line 3) runs a console on this machine",
+            Refusal($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n" + RemoteConsole()));
+        Assert.Contains("`services.runner.publish` names 7841, and the console at https://console.example.com:7800 calls the runner at port 7840; add 7840",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    publish: [7841]\n" + RemoteConsole()));
+        Assert.Contains("`console.thumbprint` (line 7) is not sha256: and 64 hex digits",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: sha1:00\n  machine: m1\n"));
+        Assert.Contains("`console.machine` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: {Thumbprint}\n"));
+        Assert.Contains("`console.address` (line 6) is 'http://c:7800'", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: http://c:7800\n  thumbprint: {Thumbprint}\n  machine: m1\n"));
+        Assert.Contains("`console.port` (line 9) is not a setting of the host service", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n" + RemoteConsole() + "  port: 1\n"));
+    }
+
+    [Fact]
+    public void The_prefix_names_the_host_s_containers_and_is_dbdatakit_unless_the_file_names_another()
+    {
+        Assert.Equal("dbdatakit", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Prefix);
+        Assert.Equal("ddk2", Read($"schema: host/1\nprefix: ddk2\nservices:\n  runner:\n    image: {Digest}\n").Prefix);
+        Assert.Contains("`prefix` (line 2) is 'Ddk-2'; it is 1 to 24 lower-case letters and digits", Refusal($"schema: host/1\nprefix: Ddk-2\nservices:\n  runner:\n    image: {Digest}\n"));
+    }
+
+    [Fact]
+    public void Join_writes_the_console_into_the_file_once_keeping_every_line_and_refuses_another_console_or_a_console_of_this_machine()
+    {
+        var folder = Directory.CreateTempSubdirectory("host-settings-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "host.yaml");
+            var text = $"schema: host/1\n# the services\nservices:\n  runner:\n    image: {Digest}\n";
+            File.WriteAllText(path, text);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var console = new HostConsole(new Uri("https://console.example.com:7800"), Thumbprint["sha256:".Length..], "m1.example.com");
+            HostSettingsFile.WriteConsole(path, console);
+            var written = File.ReadAllText(path);
+            Assert.StartsWith(text, written);
+            Assert.Equal(console, HostSettingsFile.Load(path).Console);
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+
+            // the same console again changes nothing; another one fails loudly, naming both and the way out
+            HostSettingsFile.WriteConsole(path, console);
+            Assert.Equal(written, File.ReadAllText(path));
+            var other = Assert.Throws<HostSettingsException>(() => HostSettingsFile.WriteConsole(path, console with { Address = new Uri("https://other.example.com:7800") })).Message;
+            Assert.Contains("names the console at https://console.example.com:7800", other);
+            Assert.Contains("not https://other.example.com:7800", other);
+            Assert.Contains("host forget m1.example.com", other);
+            Assert.Equal(written, File.ReadAllText(path));
+
+            File.WriteAllText(path, $"schema: host/1\nservices:\n  console:\n    image: {Digest}\n");
+            Assert.Contains("`services.console` runs a console on this machine", Assert.Throws<HostSettingsException>(() => HostSettingsFile.WriteConsole(path, console)).Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void A_file_of_another_schema_or_none_is_refused_naming_both()
     {

@@ -152,6 +152,18 @@ public sealed class CliGrammarTests
 
         Assert.Equal(CliExit.Usage, result.Exit);
         Assert.Contains("dbdatakit-gateway query run --user", result.Error);
+        Assert.DoesNotContain("--password", result.Error);
+    }
+
+    [Fact]
+    public async Task Query_run_refuses_a_password_in_its_arguments_without_printing_it()
+    {
+        var result = await Run("query", "run", "--user", "me", "--password", "hunter2", "--sql", "SELECT 1");
+
+        Assert.Equal(CliExit.Usage, result.Exit);
+        Assert.Contains("does not take --password", result.Error);
+        Assert.Contains("asked for without echo", result.Error);
+        Assert.DoesNotContain("hunter2", result.Error + result.Out);
     }
 
     [Fact]

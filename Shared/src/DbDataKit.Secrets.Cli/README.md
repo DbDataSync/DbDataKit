@@ -10,17 +10,22 @@ The shared `secret` commands, framework-free. A product mounts them under its ow
 
 | Command | Behaviour |
 |---|---|
-| `set <name> [--stdin]` | the value from stdin (when redirected, or `--stdin`) or a hidden, confirmed prompt; a value in argv is a usage error (exit 2) |
+| `set <name>` | at a terminal, asks for the value without echo, twice; when stdin is piped, reads it from there; a value in argv is a usage error (exit 2) |
 | `list [prefix]` | names with when each was written and the key it uses (default prefix `dbdatakit:`) |
 | `delete <name>` (`rm`) | delete |
 | `check [ref...]` | resolves each reference given, or every one in the configuration; prints `ok` or `not found`, never a value; exits 1 if any does not resolve; DPAPI blobs are elided |
 | `rotate-key` | a new data key, every value encrypted again under it, the old key deleted; an interrupted rotation is finished |
-| `key-backup <file> [--passphrase-stdin]` | the store's data keys, each sealed under a passphrase (AES-256-GCM, PBKDF2-SHA256), to restore the key on a lost or new machine (plan 22a GP21, format `secret-key/1`); never put in git, keep the passphrase apart |
-| `key-restore <file> [--activate] [--passphrase-stdin]` | reads a key backup into this machine's key ring under this machine's own key protection (a key DPAPI bound to another machine is re-keyed); a key the ring has is kept; a wrong passphrase or a changed file is refused before anything is stored |
+| `key-backup <file>` | the store's data keys, each sealed under a passphrase (AES-256-GCM, PBKDF2-SHA256), to restore the key on a lost or new machine (plan 22a GP21, format `secret-key/1`); never put in git, keep the passphrase apart |
+| `key-restore <file> [--activate]` | reads a key backup into this machine's key ring under this machine's own key protection (a key DPAPI bound to another machine is re-keyed); a key the ring has is kept; a wrong passphrase or a changed file is refused before anything is stored |
 | `rewrap-keys` | writes every key of the key ring again under the ring's current protection, so a ring wrapped with the host's key opens with the host's new master key; `dbdatakit key rotate` runs it in each service's container ([docs/host-service.md](../../../docs/host-service.md#rotating-the-master-key)) |
-| `export <file> [--prefix p] [--passphrase-stdin]` | the secrets, encrypted under a passphrase (asked twice, hidden, or the first line of stdin), to move a server; the store's key is not in the file |
-| `import <file> [--overwrite] [--passphrase-stdin]` | read such a file; names already there are kept unless `--overwrite` |
-| `protect [--stdin]` | the inline, encrypted form of one value for a single field (Windows: `dpapi:`); prints that form, not the value |
+| `export <file> [--prefix p]` | the secrets, encrypted under a passphrase (asked twice without echo, or the first line of stdin when piped), to move a server; the store's key is not in the file |
+| `import <file> [--overwrite]` | read such a file; names already there are kept unless `--overwrite` |
+| `protect` | the inline, encrypted form of one value for a single field (Windows: `dpapi:`); prints that form, not the value |
 
 Exit codes: 0 ok, 1 failed or something did not resolve, 2 usage. `set` strips exactly one trailing newline from stdin; other whitespace is kept.
+
+A value or a passphrase is asked for at a terminal, without echo, through the one prompt of the suite (`HiddenInput` in `DbDataKit.Cli`); when
+stdin is piped, it is read from there, which is how a script or the host service's call into a container gives it. `--stdin` and
+`--passphrase-stdin` are refused, naming the switch. `SecretCli.PromptFor` names what a command asks for, so a caller that runs the command where
+no terminal is (the host service passing a `secret` command to the console's container) asks the person itself and pipes the answer in.
 `get --reveal` and `test` of earlier versions are gone (`check` replaces `test`).

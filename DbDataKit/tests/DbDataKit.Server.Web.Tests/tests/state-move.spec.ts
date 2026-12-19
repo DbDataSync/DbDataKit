@@ -158,7 +158,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     await expect(page.getByTestId('move-start')).toHaveCount(0)
 
     // the operator sets it there, then the checks pass
-    execFileSync('dotnet', ['exec', storeDll, 'secret', 'set', `dbdatakit:server:state:${connectionName}`, '--stdin', '--repo', storeDirectory], { input: password + '\n', stdio: ['pipe', 'ignore', 'inherit'] })
+    execFileSync('dotnet', ['exec', storeDll, 'secret', 'set', `dbdatakit:server:state:${connectionName}`, '--repo', storeDirectory], { input: password + '\n', stdio: ['pipe', 'ignore', 'inherit'] })
     await page.getByTestId('move-check').click()
     await expect(page.getByTestId('move-start')).toBeVisible()
     await expect(page.getByTestId('move-check-item').filter({ hasText: /Not ready/ })).toHaveCount(0)

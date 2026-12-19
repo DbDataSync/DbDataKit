@@ -7,7 +7,8 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The host service's work on the service containers: at its start it adopts the containers it finds running as the settings ask, replaces those
 /// made from other settings, starts the rest and removes those of services the machine no longer runs; then it watches them and starts again a
-/// container that stops. Before it starts a service other than the console, it joins it to the console that runs beside it (<see cref="ServiceJoins"/>).
+/// container that stops. Before it starts a service other than the console, it joins it to the console that runs beside it (<see cref="ServiceJoins"/>),
+/// or to the console on another machine that <c>dbdatakit join</c> named (<see cref="RemoteServiceJoins"/>).
 /// Every call to the platform goes through <see cref="IServiceContainers"/>.
 /// Design: docs/host-service.md#what-the-host-does-at-its-start
 /// </summary>
@@ -95,6 +96,12 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// variable that names its endpoint, and the host starts the container's relay once it runs and again whenever it finds the relay gone.
     /// </summary>
     public HostEndpoints? Endpoints { get; init; }
+
+    /// <summary>
+    /// How the services join a console on another machine (<see cref="HostSettings.Console"/>); null when the console runs here, or the machine has
+    /// not joined one.
+    /// </summary>
+    public RemoteServiceJoins? RemoteJoins { get; init; }
 
     /// <summary>
     /// Brings the platform to what the settings ask, and returns each service's state. A service whose image or host folder is not right is not started,
@@ -398,6 +405,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     private async Task<JoinStep?> JoinAsync(HostedService service, (long Uid, long Gid) account, string folder, string? id, bool waitForConsole, CancellationToken cancel)
     {
+        if (JoinsConsole(service) && settings.Console is { } remote && RemoteJoins is { } remoteJoins)
+            return await JoinRemoteAsync(service, remoteJoins, remote, account, folder, id, cancel);
         if (!JoinsConsole(service) || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return null;
         var ready = await ConsoleReadyAsync(console, waitForConsole, cancel);
         if (ready is null)
@@ -421,6 +430,27 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console; it tries again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
+            return null;
+        }
+    }
+
+    // the join to a console on another machine: no container to wait for, and a console that does not answer is asked again by the watch
+    private async Task<JoinStep?> JoinRemoteAsync(HostedService service, RemoteServiceJoins remoteJoins, HostConsole remote, (long Uid, long Gid) account, string folder, string? id, CancellationToken cancel)
+    {
+        try
+        {
+            var step = await remoteJoins.PrepareAsync(service, id, folder, account.Uid, account.Gid, cancel);
+            unjoined.Remove(service.Name);
+            unverified.Remove(service.Name);
+            if (step == JoinStep.Written)
+                log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start, and the console calls it at {Address}.",
+                    service.Name, folder, service.Name, remote.Address.GetLeftPart(UriPartial.Authority), remote.AddressOf(service.Service));
+            return step;
+        }
+        catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            unjoined.Add(service.Name);
+            log.LogWarning(e, "The host could not join the {Service} to the console at {Console}; it tries again in {Seconds} seconds.", service.Name, remote.Address.GetLeftPart(UriPartial.Authority), settings.WatchSeconds);
             return null;
         }
     }
@@ -599,9 +629,9 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             await RestartToJoinAsync(service, found.Id, cancel);
     }
 
-    // whether the service joins the console of this machine: every service but the console, when the console runs here
+    // whether the service joins a console: every service but the console, when the console runs here or the machine joined one on another machine
     private bool JoinsConsole(HostedService service) =>
-        service.Service != SuiteServices.Console && settings.Services.Any(s => s.Service == SuiteServices.Console);
+        service.Service != SuiteServices.Console && (settings.Services.Any(s => s.Service == SuiteServices.Console) || (settings.Console is not null && RemoteJoins is not null));
 
     // the service's instance id, asked of the service in its running container the first time and kept; null while it has none or cannot say
     private async Task<string?> IdAsync(HostedService service, string container, CancellationToken cancel)

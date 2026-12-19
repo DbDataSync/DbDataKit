@@ -71,7 +71,7 @@ public static class RunnerCli
 
     /// <summary>
     /// The shared <c>secret</c> verbs over the runner's own store (<see cref="RunnerSecretStore"/>), in the folders the server itself uses: in a host's
-    /// container, <c>dbdatakit-runner secret set dbdatakit:server:state:host --stdin</c> stores the password of the runner's state login. The store
+    /// container, <c>dbdatakit-runner secret set dbdatakit:server:state:host</c> stores the password of the runner's state login. The store
     /// is opened, and its key made, only when a verb runs; a value comes from a hidden prompt or standard input, never an argument.
     /// </summary>
     private static Noun SecretNoun(Func<string, string?>? environment)

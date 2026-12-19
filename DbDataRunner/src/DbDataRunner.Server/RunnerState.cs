@@ -65,7 +65,7 @@ public static class RunnerState
 
     /// <summary>
     /// The resolver for the references in the state's connection string: the environment, then the runner's own store, where a runner in a host's
-    /// container keeps its login's password (<c>dbdatakit-runner secret set dbdatakit:server:state:host --stdin</c>).
+    /// container keeps its login's password (<c>dbdatakit-runner secret set dbdatakit:server:state:host</c>).
     /// </summary>
     public static ISecretResolver StateSecrets(string directory, Func<string, string?>? environment) =>
         new SecretResolverChain([new EnvSecretProvider(environment), new RunnerSecretStore(directory, environment).Provider]);

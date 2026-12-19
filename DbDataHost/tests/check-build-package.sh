@@ -2,7 +2,7 @@
 # A Build package runs as a task of the Runner the host service started (docs/host-service.md, "Joining the services"; DbDataBuild/docs/operations.md,
 # "Publishing a project to a runner"). On the host's state container it makes two databases with a login each: cafe_source, whose table shop.orders
 # holds three rows, and cafe_target. A Build project copies shop.orders from the connection `source` into `target`. The Runner gets the two
-# connections as files of its catalog (/volume/connections), each login a reference to a secret of its own store, which `secret set --stdin` fills
+# connections as files of its catalog (/volume/connections), each login a reference to a secret of its own store, which `secret set` fills from what is piped in
 # in its container; no login is in a variable of the Runner, its settings or its host folder. The project's target is deployed, the project is
 # written as a package (`project publish --to runner --out`), the Runner's slots `source` and `target` are bound to its connections, the Build
 # runtime package and the project's package are installed, a fourth row is added to the source after the deploy's own copy, and the task
@@ -101,9 +101,9 @@ engine: postgres
 read_login: { connection_string_secret: "secret:dbdatakit:runner:connection:cafe_target:read" }
 write_login: { connection_string_secret: "secret:dbdatakit:runner:connection:cafe_target:write" }
 YAML
-in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_source:read --stdin <<< "$source_login" > /dev/null
-in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:read --stdin <<< "$target_login" > /dev/null
-in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write --stdin <<< "$target_login" > /dev/null
+in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_source:read <<< "$source_login" > /dev/null
+in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:read <<< "$target_login" > /dev/null
+in_runner dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write <<< "$target_login" > /dev/null
 
 # the packages, carried into the Runner's volume as its own account's files, installed, bound and run
 in_runner sh -c 'rm -rf /volume/check-build && mkdir -p /volume/check-build/runtime /volume/check-build/cafe'

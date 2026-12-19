@@ -52,7 +52,7 @@ public interface IServiceContainers
     /// <summary>
     /// Runs <paramref name="command"/> in the running container as the container's own account, with <paramref name="input"/> on its standard input,
     /// and returns its exit code and output. The host gives a secret to a command only this way, never in its arguments, a variable or a file: a
-    /// service's <c>secret set --stdin</c>, or the SQL that sets a login's password in the state container.
+    /// service's <c>secret set</c>, which reads a value piped in, or the SQL that sets a login's password in the state container.
     /// </summary>
     Task<(int ExitCode, string Stdout, string Stderr)> ExecAsync(string id, IReadOnlyList<string> command, ReadOnlyMemory<byte> input, CancellationToken cancel);
 

@@ -396,6 +396,14 @@ jobs:
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-images.sh "$RUNNER_TEMP/host/dbdatakit" \
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev
+      # A machine's services join a console on another machine: two host services on this runner stand for two machines, the console alone under
+      # one, a Runner under the other. One single-use token for the machine, spent with `dbdatakit join`; a token that names another service, one
+      # used already and one that expired are refused naming why; a Gateway added to the machine's services later joins with no command
+      # (DbDataHost/tests/check-remote-join.sh; docs/host-service.md, "Joining a console on another machine").
+      - name: A machine's services join a console on another machine with one token and dbdatakit join
+        run: |
+          sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-remote-join.sh "$RUNNER_TEMP/host/dbdatakit" \
+            console=dbdatakit-console:dev runner=dbdatakit-runner:dev gateway=dbdatakit-gateway:dev
       # The host gives a service its state database on an external server: the host's settings name the engine and the server with no login and no
       # password, the host makes the login through an administrator's login given on standard input (`dbdatakit state logins`, then `state reset
       # --admin`), or the administrator makes it with `dbdatakit state grants` and gives its password with `dbdatakit state password`; the service

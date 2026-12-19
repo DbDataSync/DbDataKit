@@ -109,7 +109,7 @@ The join route takes no credentials, because a joining server has nothing but it
 apply.
 
 **The server's side: `pair` and the join step.** `JoinPairCommand` is the one-word command `<program> pair --host --token
---console-thumbprint [--address] [--repo]` (`--token -` reads the token from standard input). It writes `join-request.yaml` into the server's data
+--console-thumbprint [--address] [--repo]` (`--token -` asks for the token without echo at a terminal, or reads the first line piped in). It writes `join-request.yaml` into the server's data
 folder and restarts the server's registered service (`ServiceRestarter` of `DbDataKit.Hosting.Cli`: the Windows service, or the systemd unit when it
 is installed), then waits up to 90 seconds for the service to delete the request. With no service registered it prints the `server run` command
 to start. `ServerJoin.RunAsync` is the join step: with a request in the data folder it joins while the server's listener is up (so it answers

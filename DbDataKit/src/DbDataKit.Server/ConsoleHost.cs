@@ -130,6 +130,8 @@ public static class ConsoleHost
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             () => PairingProof.CertificateFingerprint(management.Current!), sp.GetRequiredService<EncryptedFileSecretStore>()));
+        // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
+        builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>()));
         // the renewal of every server's management certificate and of the console's own, over the links the old certificates authenticate
         builder.Services.AddSingleton<ConsoleCertificateRenewal>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleCertificateRenewal>());
@@ -327,6 +329,8 @@ public static class ConsoleHost
                 // its configuration is taken into the central repository and its part sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous();
+        // a machine's host service has no sign-in either, only the signature of the machine's token, then of its own key: the routes check them themselves
+        ConsoleHostJoinRoutes.Map(app, () => PairingProof.CertificateFingerprint(management.Current!));
         app.MapRelay();
         app.MapFederation();
 

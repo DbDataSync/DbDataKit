@@ -96,17 +96,5 @@ public static class PairingClient
     internal static SocketsHttpHandler PinnedSocket(string? fingerprint, Action<string>? observe) => PinnedSocket(fingerprint is null ? null : [fingerprint], observe);
 
     /// <summary>A socket handler that accepts only a certificate whose fingerprint is one of <paramref name="fingerprints"/> (any, when null) and tells <paramref name="observe"/> the fingerprint it saw.</summary>
-    internal static SocketsHttpHandler PinnedSocket(IReadOnlyCollection<string>? fingerprints, Action<string>? observe) => new()
-    {
-        SslOptions = new SslClientAuthenticationOptions
-        {
-            RemoteCertificateValidationCallback = (_, certificate, _, _) =>
-            {
-                if (certificate is null) return false;
-                var actual = PairingProof.CertificateFingerprint(certificate);
-                observe?.Invoke(actual);
-                return fingerprints is null || fingerprints.Contains(actual, StringComparer.Ordinal);
-            },
-        },
-    };
+    internal static SocketsHttpHandler PinnedSocket(IReadOnlyCollection<string>? fingerprints, Action<string>? observe) => PinnedConnections.Socket(fingerprints, observe);
 }

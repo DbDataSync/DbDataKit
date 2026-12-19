@@ -320,6 +320,10 @@ An agent's `server_confirm`, `server_pair`, `server_join`, `group_key_take`, `se
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
 
+`join_token_create` with the product `host` and `services` (such as `["runner:eu", "gateway"]`) makes a machine's token: the answer holds the
+`dbdatakit join` command with the token in it, and the token in `token`
+([host-service.md](host-service.md#joining-a-console-on-another-machine)).
+
 ### The console's releases
 
 The releases of the Releases screen are operations of the console. The screen calls them as the signed-in person, and an agent calls the same tools

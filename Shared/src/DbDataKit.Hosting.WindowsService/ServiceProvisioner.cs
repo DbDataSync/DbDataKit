@@ -90,7 +90,7 @@ public sealed class ServiceProvisioner(
         {
             if (accountChanges && (password is null || password.Length == 0))
             {
-                throw new ServiceInstallException($"Account '{account.Name}' needs a password; supply it with --password-stdin.");
+                throw new ServiceInstallException($"Account '{account.Name}' needs a password; type it when `service install` asks, or pipe it in.");
             }
         }
         else if (password is not null && password.Length > 0)

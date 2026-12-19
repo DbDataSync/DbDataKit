@@ -60,7 +60,7 @@ public class SecretsOverviewTests
     public void The_refusal_names_the_command_that_changes_the_secret()
     {
         Assert.Contains("dbdatakit state reset <service>", ServerOwnedSecrets.HowToChange(ServerOwnedSecrets.StatePassword, "dbdatakit-runner"));
-        Assert.Contains("dbdatakit-runner secret set dbdatakit:server:state:host --stdin", ServerOwnedSecrets.HowToChange(ServerOwnedSecrets.StatePassword, "dbdatakit-runner"));
+        Assert.Contains("dbdatakit-runner secret set dbdatakit:server:state:host' on", ServerOwnedSecrets.HowToChange(ServerOwnedSecrets.StatePassword, "dbdatakit-runner"));
         Assert.Contains("dbdatakit-runner cert renew", ServerOwnedSecrets.HowToChange(CertificateSecrets.Server, "dbdatakit-runner"));
     }
 }
