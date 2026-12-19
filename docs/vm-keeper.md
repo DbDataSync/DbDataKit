@@ -295,8 +295,11 @@ the data disk needs the TPM's state, and the TPM's state needs the guardian's ke
 the key in a file only root reads on the data disk, readable by whoever can read the disk. Write `master_key: tpm` into the settings the seed
 carries (`--host-settings`) for a VM on Hyper-V.
 
-Moving such a VM to another machine needs the master key exported first, as for any machine whose key is sealed
-([host-service.md](host-service.md#moving-the-master-key-to-another-machine)).
+Moving such a VM to another machine needs the master key exported first with `dbdatakit key export`, because the TPM's key protector belongs to
+the machine that made the VM: the copied VM boots on the new machine, but its TPM does not open there, and neither do the services' key rings.
+Export the key inside the VM before the move (`dbdatakit vm run --folder <dir> -- key export <file>`), keep the file and its passphrase apart, and
+import it in the VM on the new machine before its services start ([backup-and-recovery.md](backup-and-recovery.md#the-keys),
+[host-service.md](host-service.md#moving-the-master-key-to-another-machine)).
 
 ## Its commands
 

@@ -62,6 +62,16 @@ $ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new mach
 Export it again after each `dbdatakit key rotate`: the rotation deletes the old master key, and an export made before it no longer opens the
 services' key rings ([host-service.md](host-service.md#rotating-the-master-key)).
 
+The host in a VM on Hyper-V seals its master key to the VM's virtual TPM, and the TPM's state opens only with a key protector of the Windows
+machine that made the VM ([vm-keeper.md](vm-keeper.md#the-master-key-on-hyper-v)). A copy of the VM's folder on another machine starts, but its
+services cannot open their key rings. Before you move the VM, export the master key inside it, copy the file out (over SSH as the user `core`,
+with a key given at `vm create --ignition`, [vm-keeper.md](vm-keeper.md)), and import it in the VM on the new machine before its services start:
+
+```
+dbdatakit vm run --folder <dir> -- key export /var/lib/dbdatakit/master-export.yaml < passphrase.txt
+ssh core@<the VM's address> sudo cat /var/lib/dbdatakit/master-export.yaml > master-export.yaml    # vm status prints the address
+```
+
 On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
 
 ```
