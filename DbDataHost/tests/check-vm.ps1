@@ -56,6 +56,22 @@ $from, $to = $versions[0], $versions[1]
 $took = [ordered]@{}
 function Clock { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Keeper { & $Program vm @args --folder $vm }
+# The guest's journal while the keeper shuts it down, read over SSH until the guest's network goes: what the guest waited on in its shutdown
+$journalLog = Join-Path $work 'shutdown-journal.log'
+function Watch-Shutdown {
+    Start-ThreadJob -ArgumentList $address, $sshOptions, $journalLog -ScriptBlock {
+        param($address, $options, $log)
+        & ssh -n @options "core@$address" 'sudo journalctl -f -n 0 -o short-precise' *>> $log
+    }
+}
+function Show-Shutdown([string]$label, $job) {
+    if ($job) { $null = Wait-Job $job -Timeout 5; Remove-Job $job -Force }
+    if (Test-Path $journalLog) {
+        Write-Host "--- the guest's journal in its shutdown for the $label"
+        Get-Content $journalLog -Tail 80 | Write-Host
+        Remove-Item $journalLog
+    }
+}
 # A keeper command that changes the VM, stopped after its time limit so the check fails with the diagnostics instead of the job's limit
 function KeeperWithin([int]$seconds) {
     $words = @('vm') + $args + @('--folder', $vm)
@@ -195,7 +211,7 @@ try {
     foreach ($service in 'console', 'gateway', 'runner') { $settings += "  ${service}:", "    image: $(IdOf $service)" }
     $settings += 'state:', '  engine: postgres', "  image: $(IdOf state)"
     # the host seals its master key to the VM's virtual TPM, and stops at its start when it finds none
-    if ($env:DBDATAKIT_TEST_VM_PROBE_TPM -ne 'off') { $settings += 'master_key: tpm' }
+    $settings += 'master_key: tpm'
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $settings -Encoding utf8NoBOM
 
     # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
@@ -250,13 +266,13 @@ try {
     Keeper start
     $started = $true
     $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
-    if ($env:DBDATAKIT_TEST_VM_PROBE_CONSOLE -ne 'off') { $consoleJob = Start-Console $consolePipe }
+    $consoleJob = Start-Console $consolePipe
     Booted
     $took.boot = (Clock) - $mark
     # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
     $defined = Get-VM -Name $hyperVName
     if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
-    if ($env:DBDATAKIT_TEST_VM_PROBE_TPM -ne 'off' -and -not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
+    if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
     # Secure Boot checked the boot loader with the template of Microsoft's UEFI certificate authority, and the guest booted under it
     $firmware = Get-VMFirmware -VM $defined
     if ($firmware.SecureBoot -ne 'On' -or $firmware.SecureBootTemplate -ne 'MicrosoftUEFICertificateAuthority') {
@@ -302,14 +318,16 @@ tasks:
     }
 
     $mark = Clock
-    KeeperWithin 300 upgrade --os-version $to --image $toImage
+    $watch = Watch-Shutdown
+    try { KeeperWithin 300 upgrade --os-version $to --image $toImage } finally { Show-Shutdown 'upgrade' $watch }
     Booted
     $took.upgrade = (Clock) - $mark
     if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
     Kept "after the upgrade to $to" 2
 
     $mark = Clock
-    KeeperWithin 300 rollback
+    $watch = Watch-Shutdown
+    try { KeeperWithin 300 rollback } finally { Show-Shutdown 'rollback' $watch }
     Booted
     $took.rollback = (Clock) - $mark
     if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
