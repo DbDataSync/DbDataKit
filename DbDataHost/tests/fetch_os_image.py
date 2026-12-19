@@ -5,16 +5,15 @@
 It prints the path of the image the keeper reads. The download is kept as the vendor published it in <folder>/downloads/, which is the folder a
 CI cache keeps; a file there with the pinned SHA-256 is not downloaded again. An uncompressed download is the image itself. A compressed one is
 checked against its own pinned SHA-256 and unpacked to <folder>/<os>-<version>-qemu.img, which is checked against the image's. A hash that
-differs fails naming both. A failed download is tried twice more.
+differs fails naming both. A failed download is tried again by curl.
 Design: docs/vm-keeper.md#the-operating-system-images
 """
 import hashlib
 import json
 import lzma
 import os
+import subprocess
 import sys
-import time
-import urllib.request
 
 PINS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Shared", "src", "DbDataKit.VmKeeper", "os-images.json")
 CHUNK = 1 << 20
@@ -29,17 +28,8 @@ def sha256_of(path):
 
 
 def download(url, path):
-    for attempt in range(1, 4):
-        try:
-            with urllib.request.urlopen(url, timeout=60) as answer, open(path, "wb") as out:
-                while block := answer.read(CHUNK):
-                    out.write(block)
-            return
-        except OSError as e:
-            print(f"the download of {url} failed (attempt {attempt} of 3): {e}", file=sys.stderr)
-            if attempt == 3:
-                raise
-            time.sleep(10 * attempt)
+    # curl, as the repository's other fetch scripts use: Flatcar's server answers 403 to Python's own client
+    subprocess.run(["curl", "-fsSL", "--connect-timeout", "30", "--max-time", "900", "--retry", "5", "--retry-all-errors", "--retry-delay", "5", "-o", path, url], check=True)
 
 
 def fetch(os_name, version, folder):
