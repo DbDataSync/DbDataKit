@@ -51,6 +51,18 @@
       "additionalProperties": false,
       "properties": { "cloud": { "enum": ["allow", "refuse"] } }
     },
+    "evaluation": {
+      "type": "object",
+      "description": "The lowest score an agent's evaluation may have before a version of it is promoted to a channel.",
+      "additionalProperties": false,
+      "properties": {
+        "minimums": {
+          "type": "object",
+          "description": "An agent's name to its channels' minimum scores: sales-helper: { main: 0.8 }.",
+          "additionalProperties": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 } }
+        }
+      }
+    },
     "data-rules": {
       "type": "array",
       "description": "The agent data rules: each a match (which agents' calls it is about) and actions (what happens to them). Every rule that applies to a call is read and the strictest wins; the order does not matter.",

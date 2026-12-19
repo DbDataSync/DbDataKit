@@ -108,13 +108,15 @@ public sealed class ConsoleAgents
     private readonly IBuildRelay? _relay;
     private readonly IUserAccounts? _users;
     private readonly IHostRoles? _roles;
+    private readonly ConsoleConfigRepository? _config;
     private IReadOnlyList<BuildCommand>? _surface;
     private readonly object _surfaceLock = new();
 
     private sealed class Live(AgentSession session, string agent) { public AgentSession Session { get; } = session; public string Agent { get; } = agent; public Task? Running { get; set; } public CancellationTokenSource? Cancel { get; set; } }
 
-    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null, IHostRoles? roles = null)
+    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null, IHostRoles? roles = null, ConsoleConfigRepository? config = null)
     {
+        _config = config;
         _relay = relay;
         _users = users;
         _roles = roles;
@@ -129,7 +131,7 @@ public sealed class ConsoleAgents
         Memories = new MemoryService(new StateMemoryStore(_store), _time);
     }
 
-    /// <summary>The runs of agents' evaluation sets and the minimum scores before a promotion (plan 27a AG23), kept in the <c>agents</c> module.</summary>
+    /// <summary>The runs of agents' evaluation sets (plan 27a AG23), kept in the <c>agents</c> module; the minimum scores before a promotion are the policy's (<see cref="EvaluationMinimum"/>).</summary>
     public EvaluationStore Evaluations { get; }
 
     /// <summary>The models the slots are bound to (the agent's own, and the judge's slot for evaluations).</summary>
@@ -362,6 +364,7 @@ public sealed class ConsoleAgents
         var file = Path.Combine(AgentsFolder, name, "agent.yml");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, yaml);
+        _config?.Commit([file], $"Change the agent '{name}'");
         return (true, detail);
     }
 
@@ -418,9 +421,50 @@ public sealed class ConsoleAgents
         var normalised = PolicyEditing.Write(policy);
         Directory.CreateDirectory(_directory);
         File.WriteAllText(PolicyFile, normalised);
+        _config?.Commit([PolicyFile], "Change the install's agent policy");
         foreach (var change in changes)
             _store.RecordAudit(null, null, change.Loosens ? "policy-loosened" : "policy-changed", person, "install-policy", "1", "console", null, null, change.Text);
         return (true, diagnostics, changes, false);
+    }
+
+    /// <summary>The minimum score of <paramref name="agent"/>'s evaluation before a promotion to <paramref name="channel"/>, from the install policy; null when none is set.</summary>
+    public decimal? EvaluationMinimum(string agent, string channel) => Policy(out _).EvaluationMinimum(agent, channel);
+
+    /// <summary>
+    /// Sets (or, with null, removes) the minimum score of an agent's evaluation before a promotion to a channel, as <c>evaluation.minimums.&lt;agent&gt;.&lt;channel&gt;</c> of
+    /// <c>agent-policy.yml</c>: the rest of the file and its comments stay as they are, the change is committed in the person's name and audited as a policy change. A policy
+    /// file that does not read is refused, naming it, and nothing is written.
+    /// </summary>
+    public void SetEvaluationMinimum(string agent, string channel, decimal? minimum, string person)
+    {
+        if (minimum is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(minimum), "A minimum score is from 0 to 1.");
+        var before = ReadPolicy();
+        if (before is { Ok: false }) throw new InvalidOperationException(AgentDataRules.Unreadable("agent-policy.yml", before));
+        var was = before?.Policy ?? AgentPolicy.None;
+        if (was.EvaluationMinimum(agent, channel) == minimum) return;
+        var text = File.Exists(PolicyFile) ? File.ReadAllText(PolicyFile) : PolicyEditing.Write(AgentPolicy.None);
+        var path = $"evaluation.minimums.{agent}.{channel}";
+        var edit = minimum is { } value
+            ? DbDataKit.Config.Yaml.YamlEditor.Set(text, path, DbDataKit.Config.Yaml.YamlValue.Raw(value.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)), "agent-policy.yml")
+            : DbDataKit.Config.Yaml.YamlEditor.Remove(text, path, "agent-policy.yml");
+        var written = edit.Text is { } edited && AgentPolicyLoader.Load(edited, "agent-policy.yml") is { Ok: true } read && read.Policy!.EvaluationMinimum(agent, channel) == minimum
+            ? edited
+            : PolicyEditing.Write(was with { EvaluationMinimums = WithMinimum(was.EvaluationMinimums, agent, channel, minimum) });
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(PolicyFile, written);
+        _config?.Commit([PolicyFile], minimum is null ? $"Remove the minimum score of '{agent}' before a promotion to {channel}" : $"Set the minimum score of '{agent}' before a promotion to {channel}");
+        var now = AgentPolicyLoader.Load(written, "agent-policy.yml").Policy ?? AgentPolicy.None;
+        foreach (var change in PolicyEditing.Describe(was, now))
+            _store.RecordAudit(null, null, change.Loosens ? "policy-loosened" : "policy-changed", person, "install-policy", "1", "console", null, null, change.Text);
+    }
+
+    private static Dictionary<string, IReadOnlyDictionary<string, decimal>> WithMinimum(IReadOnlyDictionary<string, IReadOnlyDictionary<string, decimal>> minimums, string agent, string channel, decimal? minimum)
+    {
+        var all = minimums.ToDictionary(m => m.Key, m => m.Value, StringComparer.Ordinal);
+        var channels = new Dictionary<string, decimal>(all.GetValueOrDefault(agent) ?? new Dictionary<string, decimal>(), StringComparer.Ordinal);
+        if (minimum is { } value) channels[channel] = value; else channels.Remove(channel);
+        if (channels.Count == 0) all.Remove(agent); else all[agent] = channels;
+        return all;
     }
 
     // ---- conversations ----

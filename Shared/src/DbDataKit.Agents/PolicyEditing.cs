@@ -67,6 +67,12 @@ public static class PolicyEditing
             if (!policy.PersonMemory) text.Append("  person: off\n");
             if (!policy.WorkMemory) text.Append("  work: off\n");
         }
+        if (policy.EvaluationMinimums.Count > 0)
+        {
+            text.Append("evaluation:\n  minimums:\n");
+            foreach (var (agent, channels) in policy.EvaluationMinimums.OrderBy(a => a.Key, StringComparer.Ordinal))
+                text.Append("    ").Append(agent).Append(": { ").Append(string.Join(", ", channels.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}: {Score(c.Value)}"))).Append(" }\n");
+        }
         return text.ToString();
     }
 
@@ -126,6 +132,19 @@ public static class PolicyEditing
                 changes.Add(new PolicyChange($"{kind} memories", now, now
                     ? $"Agents may remember things about {(kind == "person" ? "the person" : "the work")} again, unless an agent's own file turns it off. (memory: {kind}: on)"
                     : $"No agent writes or reads {kind} memories: what is kept stays in the list, and is not given to a model. (memory: {kind}: off)"));
+
+        foreach (var agent in before.EvaluationMinimums.Keys.Concat(after.EvaluationMinimums.Keys).Distinct().OrderBy(a => a, StringComparer.Ordinal))
+            foreach (var channel in (before.EvaluationMinimums.GetValueOrDefault(agent)?.Keys ?? []).Concat(after.EvaluationMinimums.GetValueOrDefault(agent)?.Keys ?? []).Distinct().OrderBy(c => c, StringComparer.Ordinal))
+            {
+                var was = before.EvaluationMinimum(agent, channel);
+                var now = after.EvaluationMinimum(agent, channel);
+                if (was == now) continue;
+                var loosens = was is { } w && (now is null || now < w);
+                changes.Add(new PolicyChange($"evaluation minimum of {agent} in {channel}", loosens, now is null
+                    ? $"Removes the minimum score of {agent} before a promotion to {channel} (it was {Score(was!.Value)}): a version is promoted whatever its evaluation scored."
+                    : was is null ? $"Sets a minimum score of {Score(now.Value)} for {agent} before a promotion to {channel}: a version whose last evaluation scored less is not promoted."
+                    : $"{(loosens ? "Lowers" : "Raises")} the minimum score of {agent} before a promotion to {channel} from {Score(was.Value)} to {Score(now.Value)}."));
+            }
 
         if (before.CloudFallback != after.CloudFallback)
             changes.Add(new PolicyChange("fallback to cloud providers", after.CloudFallback, after.CloudFallback
@@ -187,6 +206,8 @@ public static class PolicyEditing
             : match.Agent is not null || match.Channel is not null ? kind : "every agent";
         return who + (match.Channel is null ? "" : $" in the channel '{match.Channel}'");
     }
+
+    private static string Score(decimal score) => score.ToString("0.0#", CultureInfo.InvariantCulture);
 
     private static string Effect(Prompting setting, bool has, string trait) => !has
         ? $"agents may then set what any tool with that trait asks, down to the tool's own default."

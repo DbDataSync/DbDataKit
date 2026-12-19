@@ -98,7 +98,7 @@ public sealed class DefinitionsClientTests : IDisposable
         var payloads = new PayloadStore(database);
         var trust = new DefinitionTrustStore(database);
         var settings = new GroupSettings(database);
-        var policy = new SignaturePolicy(settings);
+        var policy = new SignaturePolicy(new MemorySignatureSettings());
         var hook = new OwnedHook();
         var api = new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, settings, "serving",
             verifier: new TrustStoreVerifier(trust), policy: policy, trust: trust, hooks: [hook, slotted]);

@@ -60,7 +60,7 @@ public sealed class PromotionTests : IDisposable
         var payloads = new PayloadStore(database);
         var trust = new DefinitionTrustStore(database);
         var api = new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, new GroupSettings(database), "serving",
-            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new GroupSettings(database)), trust: trust);
+            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new MemorySignatureSettings()), trust: trust);
         return new Group(name, api, trust);
     }
 

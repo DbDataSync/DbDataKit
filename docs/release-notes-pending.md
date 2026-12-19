@@ -1446,6 +1446,51 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: the Windows sign-in on Linux signs the Gateway's process in as its account**, so a data source that names another Kerberos account is
   refused, naming both. What to do: bind those data sources to the same account, or give them a password login.
 
+## Security choices live in the files they loosen, and the Runner's tasks get the group's limits
+
+- **Breaking: the console's confirmations of production's connection in another release channel are written into `bindings.yml`.** A delivery
+  release entry that uses the connection `prod` uses carries `production_confirmed` (`by`, `at`, `note`):
+  `test: { connection: pager-main, production_confirmed: { by: ana, at: "2026-12-19T09:00:00Z" } }`. The Bindings page writes it when you confirm.
+  The console no longer keeps them in its state (the table `bindings.posture_choice` is dropped). What to do: confirm those channels again on the
+  Bindings page.
+- **Breaking: a console whose folder holds `bindings-posture.json` does not start.** The message names the file and the confirmations it holds. What
+  to do: confirm the channels again on the Bindings page (or write `production_confirmed` into `bindings.yml`), then delete the file.
+- **Removed: the Runner's posture choices.** `GET` and `PUT /api/v1/posture-choices`, the Security posture card of the Runner's Packages page, the
+  agent tools `posture_list`, `posture_choose` and `posture_revoke`, and the table `runner.posture_choice` (dropped at the next start) are gone.
+  The settings `run_in_process`, `privileged_account`, `recompile_on_instance` and `per_package_account` have no replacement setting: a task runs in
+  a new container of the sandbox launcher under its fixed account, or in a process of its own only where an administrator allowed its version in
+  that channel; a task reaches a system with the login of the connection its slot is bound to, and a Kerberos account gives it a ticket only; the
+  Runner runs only the published files of a version. What to do: nothing.
+- **New: the group's `runner.yaml` sets the default and the ceiling of the tasks' time, memory and CPU, and a package's own ceiling** (`limits:`
+  with `default`, `ceiling` and `packages.<package>`). A task gets the lower of its manifest's ask and its ceiling; the run's log names the setting
+  to raise when an ask is lowered. With no `limits:` section, the ceiling is the default of one hour and 2048 MiB. This replaces the posture choice
+  `longer_limits`. What to do: if a package asks for more than one hour or 2048 MiB, raise `limits.ceiling` or add a `limits.packages.<package>`
+  entry, on the Publishing card of the Runner's Packages page or in the console's repository.
+- **Breaking: `runner.yaml` is `schema: runner/2`.** A file that says `runner/1` is refused, naming the file, when the Runner starts and when the
+  console sends it. What to do: change the first line to `schema: runner/2`.
+- **New: Take back in `<channel>` on a version of the Runner's Packages page** takes back the allowance to run it without the sandbox in that channel.
+- **Changed: settings an earlier release kept in a state database are no longer removed at the start.** The Runner (`outbound-list`,
+  `require_signatures`, `require_trial_run`, `require_sandbox_run`), the Gateway (the host-name list, the signature settings) and the Workspace
+  (`outbound-list`) do not read them and leave them where they are, without a log line. What to do: set each of them in its file, as before.
+- **New: the agent tool `setting_set` sets the tasks' limits** (`setting: limits`, with `default`, `ceiling` and a list of `packages`), and
+  `setting_show` shows them.
+- **Breaking: the console's alert rules are `alerts.yml` in its configuration repository** (`alerts: 1`, then under `rules:` each kind with
+  `enabled`, `channel`, `recipients`, `cooldown_minutes` and `release_channel`; a kind with no entry is off). The Alerts tab of the Delivery page
+  writes the kind's entry, keeps the file's comments and commits the change in your name. A file that does not read stops every alert pass with its
+  problem, shown on the Alerts tab. The table `delivery.alert_rule` is dropped at the next start with the rules it held. What to do: turn your alerts
+  on again on the Delivery page.
+- **Breaking: the minimum evaluation score of an agent before a promotion is `evaluation.minimums` of `agent-policy.yml`**
+  (`evaluation: { minimums: { reporter: { prod: 0.8 } } }`). The agent's evaluation panel writes it and commits it in your name; lowering or removing
+  one is recorded as a loosening of the policy. The table `agents.evaluation_minimum` is dropped at the next start. What to do: set the minimums again
+  on each agent's evaluation panel.
+- **Changed: the console commits the agent definitions and the agent policy it saves**, in the name of the person who saved them; before, they stayed
+  uncommitted until an administrator committed them by hand. What to do: nothing.
+- **Breaking: the labels an administrator gives a Runner are kept in the group's `runner.yaml`, by machine** (`labels: { build-01: [gpu, site:oslo] }`).
+  Every runner on the machine has them; the Tasks page, `PUT /api/v1/instances/<id>/labels` and the agent tool `label_set` write the section for the
+  instance's machine, and `label add|remove` take `--host <machine>` beside `--instance`. A label of a kind the runner reports about itself
+  (`network:`, `os:`, `memory_limit:`, `cpu_limit:`, `odbc:`) is refused. The labels set before stay on the instances that are running and are gone
+  at their next heartbeat. What to do: give your machines their labels again.
+
 ## A machine's services join a console on another machine with `dbdatakit join`
 
 - **New: `sudo dbdatakit join --console <address> --token <token> --console-thumbprint sha256:<hex>` joins the services of a machine's host service to a console on another machine.** The console makes one single-use token for the machine with `dbdatakit setup invite host <service>[:<group>]...` or on the Add a server screen ("A machine's services"); the token names each service the machine may join, with a Gateway's or a Runner's group and a role ceiling. The command takes the token as its argument, or with `--token -` asks for it without echo or reads the first line piped in; it writes the console's address, thumbprint and the machine's name as the `console:` section of `host.yaml`, and restarts the host service, which then joins each service at its start, a service added to `services:` later included. A token used twice, past its time, made for one server, or missing a service the settings name is refused, naming why. `dbdatakit host list` and `dbdatakit host forget <id or machine>` list and forget the machines on the console. See docs/host-service.md, "Joining a console on another machine". What to do: nothing on a machine whose host runs the console; on a machine that ran a Gateway, a Runner or a Workspace with no console, run the new command once.

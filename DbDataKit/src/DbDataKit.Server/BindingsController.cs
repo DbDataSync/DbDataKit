@@ -31,7 +31,7 @@ public sealed record BindingsView(string File, string Yaml, IReadOnlyList<Diagno
 /// <summary>
 /// The Bindings screen's API (plan 27a IX23, <c>docs/channel-bindings.md</c>): every slot of the console that binds a name to a connection per release channel (the model slots and the delivery channels), with whether each choice can be used now, and the writes through
 /// <see cref="ConsoleBindings"/>: one slot at a time, or the file as text. The runner's package slots are not here: the screen reads them from the runner in the same shape. A save that would make production's connection serve a non-production release channel of a delivery
-/// channel is refused (409) until it is confirmed, then recorded (IX17).
+/// channel is refused (409) until it is confirmed, then written into the release channel's entry as <c>production_confirmed</c>.
 /// </summary>
 [ApiController]
 [Route("api/bindings")]
@@ -122,7 +122,7 @@ public sealed class BindingsController(ConsoleBindings bindings, ConsoleModels m
     public IActionResult Check([FromBody] BindingsYamlBody body)
     {
         var (result, diagnostics) = bindings.Check(body.Yaml);
-        return Ok(new { diagnostics, needsConfirmation = result.Bindings is { } set ? ConsoleBindings.Unconfirmed(set).Where(u => !bindings.Confirmed(u.Scope)) : [] });
+        return Ok(new { diagnostics, needsConfirmation = result.Bindings is { } set ? ConsoleBindings.NeedingConfirmation(set) : [] });
     }
 
     /// <summary>Writes the file as text (comments kept), as the strict reader and the checker allow it.</summary>

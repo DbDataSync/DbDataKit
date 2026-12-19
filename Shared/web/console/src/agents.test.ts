@@ -124,6 +124,12 @@ describe('the policy form', () => {
     expect(yaml).toContain('reads-data: refuse')
     expect(yaml).not.toContain('cloud-providers')
   })
+  it('keeps the evaluation minimums it does not show, so saving the form does not drop them', () => {
+    const form = policyFromYaml('agent-policy: 1\nevaluation:\n  minimums:\n    sales-helper: { main: 0.8 }\n').form!
+    const written = policyToYaml({ ...form, tenantOnly: true })
+    expect(policyFromYaml(written).form!.evaluation).toEqual({ minimums: { 'sales-helper': { main: 0.8 } } })
+    expect(policyToYaml(emptyPolicy())).not.toContain('evaluation')
+  })
   it('keeps a data-rules that is not a list as it is, so the server refuses it with its own message', () => {
     const form = policyFromYaml('agent-policy: 1\ndata-rules:\n  cloud-providers: { reads-data: refuse }\n').form!
     expect(form.cloudReadsData).toBe('allow')

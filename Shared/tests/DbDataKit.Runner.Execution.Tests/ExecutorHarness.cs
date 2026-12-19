@@ -38,6 +38,7 @@ public sealed partial class ExecutorHarness : IDisposable
             Slots = slots,
             Connectors = slots is null ? null : settings.Connectors?.Invoke(slots),
             AuthorCode = settings.AuthorCode?.Invoke(Database),
+            GroupLimits = settings.GroupLimits,
         });
     }
 
@@ -63,6 +64,9 @@ public sealed partial class ExecutorHarness : IDisposable
 
         /// <summary>Makes the policy author code runs under from the harness's state database; null: every run runs in a process of its own, as suite code does.</summary>
         public Func<StateDatabase, AuthorCodePolicy>? AuthorCode { get; set; }
+
+        /// <summary>The group's limits, read at the start of each run; null: a task gets what it asks.</summary>
+        public Func<GroupLimits>? GroupLimits { get; set; }
 
         /// <summary>The protocol host's options (a test adds an interceptor that records every message).</summary>
         public RunnerProtocolHostOptions? Host { get; set; }

@@ -37,9 +37,18 @@ public sealed record BindingResolution(string Slot, string ReleaseChannel, IRead
     public BindingEntry? Primary => Entries.Count > 0 ? Entries[0] : null;
 }
 
-/// <summary>One slot and what it is bound to in each release channel (<c>*</c> included, as written).</summary>
-public sealed record SlotBinding(SlotKind Kind, string Name, IReadOnlyDictionary<string, IReadOnlyList<BindingEntry>> PerChannel, int Line = 0)
+/// <summary>An administrator's confirmation that a release channel's entry may use the connection production uses: who, when and why, as the file records it.</summary>
+public sealed record ProductionConfirmation(string By, DateTimeOffset At, string? Note);
+
+/// <summary>
+/// One slot and what it is bound to in each release channel (<c>*</c> included, as written). <see cref="Confirmed"/> holds, by release channel, the
+/// confirmations that the entry uses production's connection (a delivery channel's <c>production_confirmed</c>); null is none.
+/// </summary>
+public sealed record SlotBinding(SlotKind Kind, string Name, IReadOnlyDictionary<string, IReadOnlyList<BindingEntry>> PerChannel, int Line = 0, IReadOnlyDictionary<string, ProductionConfirmation>? Confirmed = null)
 {
+    /// <summary>The confirmation recorded for a release channel's entry (or <c>*</c>), or null.</summary>
+    public ProductionConfirmation? ConfirmationOf(string release) => Confirmed is { } all && all.TryGetValue(release, out var c) ? c : null;
+
     /// <summary>
     /// The one rule (<c>docs/channel-bindings.md</c>): the release channel's own entry; else the <c>*</c> entry when the file has one (written on purpose); else <b>unbound</b>. A release channel never takes another's entry, production's included, and an
     /// absent release channel is production (<see cref="BindingSet.Production"/>).

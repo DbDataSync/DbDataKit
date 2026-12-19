@@ -84,8 +84,9 @@ public sealed record AlertRunResult(int Sent, int Recovered, int Quiet, int Feed
 /// Turns what the alert sources say into messages (plan 22a GP16): a <b>failed run sends once, not every minute</b> (a source still failing stays quiet until the rule's cool-down has passed, then it is told again), a <b>recovered source sends one "recovered"</b>
 /// and is marked ok, and an alert whose rule has <b>no channel</b> is <b>shown in the notification feed only</b>. The state is per source and recipient (<c>alert_state</c>), so a cool-down is each recipient's own. A kind that is off is neither told nor tracked.
 /// The message goes through the delivery service (the outbox, the retries, the release-channel binding) with source <c>alert:&lt;kind&gt;</c>. A source that cannot be read ends the pass without telling anything as recovered.
+/// The rules are read from <paramref name="rules"/> at the start of each pass, so a saved or hand-edited <c>alerts.yml</c> applies from the next pass.
 /// </summary>
-public sealed class AlertService(AlertStore store, DeliveryService delivery, IReadOnlyList<IAlertSource> sources, INotificationFeed? feed = null, TimeProvider? time = null, ILogger<AlertService>? log = null, IAlertCooldown? cooldown = null)
+public sealed class AlertService(IAlertRules rules, AlertStore store, DeliveryService delivery, IReadOnlyList<IAlertSource> sources, INotificationFeed? feed = null, TimeProvider? time = null, ILogger<AlertService>? log = null, IAlertCooldown? cooldown = null)
 {
     /// <summary>The notification kinds an alert and a recovery are raised under.</summary>
     public const string FeedKind = "Alert";
@@ -96,7 +97,7 @@ public sealed class AlertService(AlertStore store, DeliveryService delivery, IRe
 
     public async Task<AlertRunResult> RunOnceAsync(CancellationToken cancellationToken = default)
     {
-        var rules = store.Rules().ToDictionary(r => r.Kind, StringComparer.Ordinal);
+        var byKind = rules.Rules().ToDictionary(r => r.Kind, StringComparer.Ordinal);
         var readings = new List<AlertReading>();
         var problems = new List<string>();
         foreach (var source in sources)
@@ -121,7 +122,7 @@ public sealed class AlertService(AlertStore store, DeliveryService delivery, IRe
 
         foreach (var reading in readings.GroupBy(r => r.Source, StringComparer.Ordinal).Select(g => g.First()))
         {
-            if (!rules.TryGetValue(reading.Kind, out var rule) || !rule.Enabled) continue;
+            if (!byKind.TryGetValue(reading.Kind, out var rule) || !rule.Enabled) continue;
             failingNow.Add(reading.Source);
             var anyTold = false;
             var quietFor = TimeSpan.FromMinutes(rule.CooldownMinutes);
@@ -146,7 +147,7 @@ public sealed class AlertService(AlertStore store, DeliveryService delivery, IRe
         // what was failing and is not now: one "recovered" to each recipient that was told, then the row says ok
         foreach (var state in states.Values.Where(s => s.Status == AlertStateRow.Failing && !failingNow.Contains(s.Source)))
         {
-            var rule = rules.GetValueOrDefault(state.Kind);
+            var rule = byKind.GetValueOrDefault(state.Kind);
             if (rule is { Enabled: true })
             {
                 var text = $"Recovered: {state.LastMessage ?? state.Source}";

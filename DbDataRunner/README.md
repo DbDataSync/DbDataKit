@@ -118,7 +118,7 @@ The runner serves the channels its group's `runner.yaml` lists, `prod` and `dev`
 | `GET /api/v1/operations`, `POST /api/v1/operations/<noun>/<verb>` | the Runner's operations, which the console offers to agents on its `/mcp` ([docs/agent-tools.md](../docs/agent-tools.md#the-runners-tools)): `package list`, `show` and `publish`, `channel list`, `task list`, `run`, `pause` and `resume`, `run list`, `show` and `cancel`. A call runs as the person the token names, with the role each operation needs (viewer to read, operator to start, pause and cancel, an administrator to publish), and is written to the management audit in the Runner's state as theirs |
 | `GET /api/v1/status` | the state engine, the channels served, what this machine reports (`memory_limit`, `cpu_limit`, `os`, `network`), this process's instance id and every task's status: next due, last run, what is running or waiting, whether it is paused |
 | `GET /api/v1/instances[?all=true]` | the group's live instances (host, version, labels with their source, capabilities, items running); `all=true` adds the ones that are gone or silent past their lease, marked `live: false`, which is how the console shows a runner that left |
-| `GET /api/v1/instances/<id>/labels`, `PUT /api/v1/instances/<id>/labels` with `labels` | the labels of an instance with who set each (viewer); the second sets the administrator's labels of a running instance to exactly the list (an administrator; each change audited as `runner.label.add` or `remove`; a label that is not one, one the machine reports, more than 32 or a gone instance is refused) |
+| `GET /api/v1/instances/<id>/labels`, `PUT /api/v1/instances/<id>/labels` with `labels` | the labels of an instance with who set each (viewer); the second sets the administrator's labels of the running instance's machine to exactly the list, in the `labels` section of `runner.yaml` (an administrator; each change audited as `runner.label.add` or `remove`; a label that is not one, one of a kind the machine reports, more than 32 or a gone instance is refused) |
 | `GET /api/v1/lineage` | the deployment graph of the group in the shared lineage wire form (plan 18, plan 28c E24): package, version, channel, runner instance and runtime nodes, the version each instance holds in each channel with its state, and the newest runs joined to the version they named; the design lineage each active version carries (`lineage/design.json`: Build's models and column edges, Sync's replications, plan 18 G18) with a slot's tables named by the connection the channel binds, and the newest run of a task that wrote a table along the edges into it (`runs`); the console joins it with the other servers and answers "where is this deployed" from it (viewer) |
 | `GET /api/v1/tracking`, `POST /api/v1/tracking/divergences/<id>/resolve` with `{"resolution": "archive"\|"reset"}` | the runner's own copy of Build's tracking tables (plan 28c E16, E18): per identity (`buildtracking:<engine>://<server>/<database>.<schema>.tracking@<connection>`) and stream the checkpoint and row count, and every divergence, open or resolved, with its common point (viewer); the second resolves an open divergence of that copy with the same rules as every copy of Build's tracking: `archive` keeps the copy's later rows apart, `reset` deletes them, and the copy then follows the target again from the common point (an administrator; audited as `runner.tracking.resolve`, a refusal too; 404 for no such divergence, 409 for one already closed). A project turns the copy off with `tracking: {runner_copy: false}` in its `dbdatabuild.yml`: the follower step after a refresh and the `catch-up` task then copy nothing and say so in the run log |
 | `GET /api/v1/quality`, `GET /api/v1/quality/history?dataset=&check=`, `POST /api/v1/quality/release` with `{"dataset": ..., "check": ...}` | the results of the data quality checks the group's tasks evaluated (plan 35 I3), in the group's `quality` module: every check with its latest result and block, the newest results of one check with the run that made each (viewer), and the release of a block a failing check set (an administrator; audited as `runner.quality.release`, a refusal too). `POST /api/v1/quality/run` with `{"dataset": ...}` (operator; plan 35 I3a) queues the `check` task of the package and channel whose run recorded the dataset's newest result (202 with the run; 404 when no result names a run it knows; 409 when that package has no `check` task or one is queued); a refusal for the role is audited as `runner.quality.run`. The shape is the one every server that keeps results answers, so the console's Quality page shows them; `can_run` is false, because a dataset's checks are evaluated by the task that loads it (below, "Checks a task evaluates") |
@@ -252,9 +252,72 @@ connection and the reference.
 
 ## The security posture
 
-The suite gives simple options, guardrails and secure defaults, and **administrators decide**: it does not refuse a configuration because it could be a security concern, it makes the choice explicit, and every loosened default is a recorded choice (who, when, what changes). One kind of runner: any runner can run any task, and an administrator may label runners and route packages by label (`requires`). The environment is the administrator's: the runner reports what the machine can enforce and reach (`os`, `network`, `memory_limit`, `cpu_limit`) and enforces no network policy of its own. The defaults: every task in its own process, under the runner's low-privilege service account, with time and memory limits and packages only from published, hash-verified artifacts. A package that asks for more (run in process, longer limits, a more privileged account, a recompile on the instance) gets it only through a posture choice. A runner's own write logins are acceptable by design: Build's write login leaving Build is no concern, as DbDataStore's data write login already lives outside its server.
+Administrators decide how loose a Runner group is. The suite does not refuse a setup because it could be a security concern: it makes each choice
+explicit, and each loosened default is written where the thing it loosens is set, with who chose it and when. Any runner can run any task. An
+administrator may label runners and route packages by label (`requires`). The runner reports what its machine can enforce and reach (`os`,
+`network`, `memory_limit`, `cpu_limit`) and does not enforce a network policy of its own beyond the group's outbound list.
 
-An administrator reads and records the choices from the console's Packages screen (the **Security posture** card) or the API: `GET /api/v1/posture-choices` gives every default that can be loosened with what it is today and what loosening it changes, and the choices recorded so far (who, when, for which package or `*`); `PUT /api/v1/posture-choices` with `{"setting", "scope", "confirm": true, "note"}` records one (refused with the effect named when `confirm` is not set) and with `{"setting", "scope", "revoke": true}` takes it back. Both are audited (`runner.posture.choose`, `runner.posture.revoke`). The choice of a production connection in a non-production channel is made where the binding is made, not here.
+What a task runs with, and where each choice is made:
+
+- **Where it runs.** A task of author code written for hosted connections runs in a container of the sandbox launcher, a new container for each
+  run. Any other version of author code runs in a process of its own only in a channel where an administrator allowed that version
+  (`run_without_sandbox` in the channel's binding of the package, [Author code and the sandbox](#author-code-and-the-sandbox)). Allowing version 4 in
+  `test` does not allow version 5, or version 4 in `prod`.
+- **Which account it runs as.** In the sandbox, the process runs as the launcher's sandbox account (`sandbox_uid`, 65534 by default), which has no
+  rights on the machine ([docs/sandbox.md](../docs/sandbox.md)). The account a task reaches a database or a service with is the connection's own
+  login, chosen when the task's slot is bound to a connection in the channel. A connection that signs in with a Kerberos account gives the task a
+  ticket of that one account, and never its keytab ([docs/kerberos.md](../docs/kerberos.md#the-ticket-of-a-task)).
+- **Which code it runs.** The Runner runs only the files of a published version, checked against their hashes when they are cached. It never
+  compiles or rebuilds a package: a package is built and tested before it is published (`package build`, `package test`, or a Workspace project).
+- **How long and how much.** The group's `limits` in `runner.yaml` set the default and the ceiling of time, memory and CPU, and a package's own
+  ceiling ([The limits of a task](#the-limits-of-a-task)).
+- **Which connection it writes to.** A non-production channel bound to the connection production uses needs an administrator's confirmation,
+  written as `production_confirmed` in that binding ([docs/channel-bindings.md](../docs/channel-bindings.md)).
+
+A runner's own write logins are expected: Build's write login on a runner is no more exposed than DbDataStore's data write login, which already
+lives outside its server.
+
+## The limits of a task
+
+A task's manifest asks for its limits (`limits: { timeout: 30m, memory_mb: 512, cpu: 1 }`). The Runner gives it the lower of its ask and the group's
+ceiling, and the group's default for a limit it does not ask for. The `limits` section of the group's `runner.yaml` sets both:
+
+```yaml
+limits:
+  default: { timeout: 1h, memory_mb: 2048 }
+  ceiling: { timeout: 4h, memory_mb: 4096, cpu: 2 }
+  packages:
+    nightly-load: { memory_mb: 8192 }
+```
+
+| Part | What it sets | Absent |
+| --- | --- | --- |
+| `default` | the limit of a task that does not ask for one | one hour, 2048 MiB, no CPU limit |
+| `ceiling` | the most a task gets, whatever it asks | the default |
+| `packages.<package>` | the most a task of that package gets, in place of `ceiling` | `ceiling` |
+
+Each part takes `timeout` (a length of time: `90m`, `4h`, `1d`), `memory_mb` (MiB) and `cpu` (cores). With the file above, a task of `orders`
+that asks for 8192 MiB runs with 4096, and a task of `nightly-load` that asks for 8192 MiB runs with 8192. A task that asks for nothing runs with
+one hour and 2048 MiB. With no `limits` section at all, the default is also the ceiling: a task gets more than one hour and 2048 MiB only
+after an administrator raises the ceiling in `runner.yaml`, for the group or for its package, where the change is reviewed with the rest of the
+group's settings.
+
+When an ask is lowered, the run's log has a warning that names the setting to raise:
+
+```
+The task's memory limit in MiB of 8192 is over the group's ceiling of 4096 (limits.ceiling.memory_mb in runner.yaml, or limits.packages.orders.memory_mb for this package alone), so the task runs with 4096.
+```
+
+A task in the sandbox is then held to the launcher's own ceilings (`limits:` of its settings file, [docs/sandbox.md](../docs/sandbox.md#the-settings-file)),
+which are the machine's hard limits; the log says so in the same way when one of them lowers a limit again. The Runner reads the section at the
+start of each run, so a change applies to the next run. A default over its ceiling is refused, naming both settings, so a task that asks for
+nothing never gets more than one that asks. An administrator changes the section on the Publishing card of the Runner's Packages page (**Limits of
+the tasks**), with `PUT /api/v1/settings/limits`, or with the agent tool `setting_set` (`setting: limits`, the packages as a list of entries
+that each name their `package`). Each replaces the whole section:
+
+```json
+{"value": {"default": {"timeout": "1h"}, "ceiling": {"memory_mb": 4096}, "packages": {"nightly-load": {"memory_mb": 8192}}}}
+```
 
 ## Author code and the sandbox
 
@@ -268,7 +331,7 @@ Any other task of author code runs only when an administrator allowed its versio
 with `{"package": "supplier-orders", "channel": "test", "version": 4, "confirm": true}`, or **Allow unsandboxed in test** on the package's Versions
 on the Packages screen. The allowance is a field of that channel's binding of the package in the group's `bindings.yaml` (`run_without_sandbox`, by
 version, with who and when), so allowing version 4 in `test` does not allow it in `prod`. `"revoke": true` in place of `confirm` takes it back.
-`PUT /api/v1/posture-choices` refuses the setting `unsandboxed` and names this route. A run of such a version, and a run without a sandbox at
+A run of such a version, and a run without a sandbox at
 `sandbox.missing: allow`, is written to the audit as `runner.run.unsandboxed`; an allowance as `runner.package.unsandboxed.allow`.
 
 Each run records how it ran (`isolation` and `isolation_note` of `GET /api/v1/runs`): `suite`, `sandboxed` or `unsandboxed`. Each version in
@@ -290,11 +353,15 @@ A Runner group's settings are in one file, `runner.yaml`, in the Runner's part o
 there, so it applies the settings while the console is down. Nothing of it is read from the state database.
 
 ```yaml
-schema: runner/1
+schema: runner/2
 channels: [prod, test, dev]
 outbound: ["https://gateway.internal:8443", "tcp://sql01.internal:1433"]
 require_signatures: true
 require_trial_run: true
+limits:
+  ceiling: { timeout: 4h, memory_mb: 4096 }
+labels:
+  build-01: [gpu, site:oslo]
 ```
 
 | Setting | What it does | Absent |
@@ -303,6 +370,8 @@ require_trial_run: true
 | `outbound` | the group's outbound list ([Where the Runner connects](#where-the-runner-connects)) | the Runner connects anywhere |
 | `require_signatures` | a version that is not signed by a key the group trusts is refused ([Publishing packages](#publishing-packages)) | `false` |
 | `require_trial_run` | `activate` and `switch` on `prod` need a trial run of the version first ([What is served](#what-is-served)) | `false` |
+| `limits` | the default and the ceiling of the tasks' time, memory and CPU ([The limits of a task](#the-limits-of-a-task)) | one hour and 2048 MiB, which are also the ceiling |
+| `labels` | the labels an administrator gives the runners of each machine, by machine name ([Groups, labels and routing](#groups-labels-and-routing)); each runner reads its machine's at its start and at each heartbeat | no label but the ones a runner reports |
 
 A person changes a setting in one of three places:
 
@@ -310,16 +379,17 @@ A person changes a setting in one of three places:
 - On the Runner, through the console's screens or the Runner's API: the Runner writes the file, keeps its comments, and records the change in the
   person's name. The console commits it at its next pass, so the history shows `runners-eu: Require signed versions` by Ana. The Publishing card of
   the Runner's Packages page has a control for each setting (the outbound list is the card beside it), and `PUT /api/v1/settings/<setting>` is the
-  same for `require_signatures`, `require_trial_run` (`{"value": true}`) and `channels` (`{"value": ["prod", "test", "dev"]}`), for an administrator.
+  same for `require_signatures`, `require_trial_run` (`{"value": true}`), `channels` (`{"value": ["prod", "test", "dev"]}`) and `limits`, for an
+  administrator.
 - At the Runner's command line (`outbound set`, `package require-signatures on`): the same, in the name of the person at the machine.
 
 A file that does not read stops the Runner at start and fails each read of a setting, naming the file and the line. Three examples: a line
-`require_signatures: yes` (a flag is `true` or `false`), a key `runner/1` does not have, and a channel name with capital letters. The console's copy
+`require_signatures: yes` (a flag is `true` or `false`), a key `runner/2` does not have, and a channel name with capital letters. A file that
+still says `schema: runner/1` is refused, naming the file: change its first line to `schema: runner/2`. The console's copy
 of a file like that is refused by the Runner when it is sent, with the same message, and the Runner keeps the file it had.
 
-The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. A setting an
-earlier release kept in the group's state (`outbound-list`, `require_signatures`, `require_trial_run`, `require_sandbox_run`) is removed from the
-state when the Runner starts. The log says its value and that it is set in `runner.yaml` now; set it again there.
+The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. The Runner
+reads none of these settings from its state database; a value an earlier release kept there is not used, so set it again in `runner.yaml`.
 
 The group's name is not one of these settings: it says which state database rows are the instance's, so the Runner reads it before its copy
 exists ([The group](#the-group)).
@@ -481,7 +551,7 @@ its first start: the group decides its state rows and its instance id, so a Runn
 
 `GET /api/v1/instances` and the `instances` list of `GET /api/v1/status` show the live instances: id, host, version, labels (each with who set it), capabilities and how many items each is running.
 
-A **label** is `name` or `name:value`. The runner reports what it finds as read-only labels (`network:outside`, `os:linux`, `memory_limit:enforced|watched`); an administrator adds others with `label add`, for one instance (an id from `label list`, or `this` for the live runner on this machine; a restarted runner keeps its administrator's labels). A task lists the labels it needs in its manifest (`requires: [network:outside, gpu]`); a work item is claimed only by a runner that has every one. A task whose label no live runner has stays pending, and the `waiting_reason` of its entry in the status call (and `tasks list`) names the label; once a runner has the label it starts within a tick. A version whose required label no live runner has must not activate (`RoutingCheck.CanActivate`, used by staging in plan 30).
+A **label** is `name` or `name:value`. The runner reports what it finds as read-only labels (`network:outside`, `os:linux`, `memory_limit:enforced|watched`); an administrator gives others to a machine, in the `labels` section of the group's `runner.yaml` ([The group's settings](#the-groups-settings)), on the Tasks page or with `label add` (`--instance` with an id from `label list` or `this` for the live runner on this machine, or `--host` with the machine's name, which works with no runner running). Every runner on the machine has the machine's labels: the instance named has a change at once, the others at their next heartbeat, and a runner that restarts reads them again from the file. The state database keeps only a copy of them for each live instance, made again at each heartbeat, beside the labels the runner reports. A task lists the labels it needs in its manifest (`requires: [network:outside, gpu]`); a work item is claimed only by a runner that has every one. A task whose label no live runner has stays pending, and the `waiting_reason` of its entry in the status call (and `tasks list`) names the label; once a runner has the label it starts within a tick. A version whose required label no live runner has must not activate (`RoutingCheck.CanActivate`, used by staging in plan 30).
 
 ## Integrations with outside systems: what is built and what is not
 
@@ -493,7 +563,7 @@ An **integration** is a package of the kind `integration` (the kind every packag
 | Checkpoints, a ledger of processed files, idempotency keys, a store for refused records, retries with back-off for temporary failures, concurrency limits per package and per connection | Connection kinds SFTP, SCP, FTPS, SMB, object storage, and OAuth 2 authorization code (the `http` kind with API key, basic, OAuth 2 client credentials and client certificates is built, IX01 and IX02, in `DbDataKit.Connections.Http`); a task's slots bind suite connections; the file trigger's seam (`IFileSource`) has a local folder as its only source |
 | Triggers: schedule, after another run, webhook (signed, replays refused, into the inbox; the runner's end), file arrival (local folder), a DbDataStore change (the engine's half: a feed source, once per look), by hand | The serving layer's end of webhooks; the client of a Store's change feed; chained runs of Sync and Build (they move onto the runner later, plan 28 section 8) |
 | Deployment lineage of packages, versions, channels, runners and runs | Lineage nodes for outside systems ("read from" and "wrote to" calls); landing helpers (staging tables through `DbDataKit.Transfer`, DbDataStore rows through its API, documents); change detection as a library; dry runs; project templates |
-| Posture choices and per-channel connection bindings | The rule that an outbound step in a non-production channel uses that channel's connection or is refused |
+| Per-channel connection bindings, with production confirmations and the versions allowed to run without the sandbox in them | The rule that an outbound step in a non-production channel uses that channel's connection or is refused |
 
 **[`docs/integrations.md`](../docs/integrations.md) is the one page for integrations** (what one is, the package kinds, the manifest, authoring, build and test, publish, and what is built per part). A csx integration (C# files with `#r "nuget:"` lines) is built and tested with `dbdatakit-runner package build` and `package test`, which need only the .NET runtime, not the SDK; a compiled .NET project needs the SDK. Both are authored in a workspace as an `integration` project (IX20, IX24), or built with `package build --out` and published from a folder with "Publish a package from files" on the Runner's Packages screen.
 

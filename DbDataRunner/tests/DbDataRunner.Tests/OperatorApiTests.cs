@@ -11,7 +11,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 28a R25 and R19 over the management API of a real server: the operator answers an in-doubt step, replays and discards dead letters, reads the table of units of a run; an administrator reads and sets the posture choices with their effect shown.
+/// Plan 28a R25 and R19 over the management API of a real server: the operator answers an in-doubt step, replays and discards dead letters, reads the table of units of a run; the posture choices have no route of their own.
 /// Each act is audited and a role below the one needed is refused.
 /// </summary>
 public sealed class OperatorApiTests
@@ -141,40 +141,12 @@ public sealed class OperatorApiTests
     }
 
     [Fact]
-    public async Task The_posture_is_read_with_its_effects_and_chosen_by_an_administrator_who_confirms_it()
+    public async Task The_loosened_defaults_have_no_route_since_a_binding_and_the_groups_limits_hold_them()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
 
-        var (status, posture) = await h.GetAsync("/api/v1/posture-choices");
-        Assert.Equal(HttpStatusCode.OK, status);
-        var longer = posture!["settings"]!.AsArray().Single(s => (string)s!["name"]! == "longer_limits")!;
-        Assert.Contains("more time and memory", (string)longer["effect"]!);
-        Assert.Empty(posture["choices"]!.AsArray());
-
-        // not confirmed: nothing changes and the answer names the effect
-        var (refused, text) = await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "sample" });
-        Assert.Equal(HttpStatusCode.Conflict, refused);
-        Assert.Contains("not confirmed", (string)text!["error"]!);
-        Assert.Empty((await h.GetAsync("/api/v1/posture-choices")).Body!["choices"]!.AsArray());
-
-        // a viewer and an operator cannot choose; a bad setting and a bad scope are refused
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Operator, new { setting = "longer_limits", scope = "sample", confirm = true })).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "nothing", scope = "sample", confirm = true })).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "Bad Scope", confirm = true })).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "production_binding_on_non_production", scope = "sample", confirm = true })).Status);
-
-        var (chosen, choice) = await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "sample", confirm = true, note = "nightly load" }, subject: "grace");
-        Assert.Equal(HttpStatusCode.OK, chosen);
-        Assert.Equal(("grace", "nightly load"), ((string)choice!["chosen_by"]!, (string)choice["note"]!));
-        var listed = Assert.Single((await h.GetAsync("/api/v1/posture-choices")).Body!["choices"]!.AsArray())!;
-        Assert.Equal(("longer_limits", "sample"), ((string)listed["setting"]!, (string)listed["scope"]!));
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "grace" && r.Entry.TargetId == "longer_limits");
-
-        // revoke: the default applies again; a second revoke finds nothing
-        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "sample", revoke = true })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "sample", revoke = true })).Status);
-        Assert.Empty((await h.GetAsync("/api/v1/posture-choices")).Body!["choices"]!.AsArray());
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: PostureGuard.RevokeVerb, Limit: 20)), r => r.Entry.TargetId == "longer_limits");
+        Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync("/api/v1/posture-choices")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "longer_limits", scope = "sample", confirm = true })).Status);
     }
 }

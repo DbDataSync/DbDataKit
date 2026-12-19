@@ -166,7 +166,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, ok);
         var (slot, grant) = Assert.Single(Confirmed());
         Assert.Equal(("source", "the dev crm is the live one this week"), (slot, grant.Note));
-        Assert.Empty(new PostureChoices(Console, BindingPostureModule.Name).List());       // the console's own table is for its own bindings
+        Assert.Empty(_app.Services.GetRequiredService<ConsoleBindings>().AllChoices());      // the console's bindings.yml holds its own confirmations only
 
         // its own connection takes the choice back
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, Slot, _admin, new RunnerSlotBody(new() { ["dev"] = "crm-sandbox" }))).Status);
@@ -177,25 +177,25 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         _runner.Publishing.Publisher.ChannelBindingsOf("dev", RunnerPublishing.Kind, "orders").ProductionConfirmed;
 
     [Fact]
-    public async Task The_choices_of_the_earlier_file_move_into_the_consoles_own_table_once_keeping_who_and_when_and_the_file_is_renamed_never_deleted()
+    public void The_file_an_earlier_release_kept_the_confirmations_in_stops_the_consoles_start_naming_it_and_the_scopes_it_holds()
     {
-        _stopRunner = false;
-        await DisposeAsync();
-        _stopRunner = true;
-        Directory.CreateDirectory(_directory);
-        Directory.CreateDirectory(Path.Combine(_directory, "connections"));
-        File.WriteAllText(Path.Combine(_directory, ConsoleBindings.EarlierChoicesFileName),
-            """{ "bindings/delivery/alerts/test": { "Scope": "bindings/delivery/alerts/test", "ChosenBy": "ada", "ChosenAt": "2026-11-10T09:30:00+00:00", "Note": "the live hook this week" } }""");
-        await StartAsync();
+        var directory = Path.Combine(Path.GetTempPath(), "dbdatakit-earlier-choices-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, ConsoleBindings.EarlierChoicesFileName);
+            File.WriteAllText(path, """{ "bindings/delivery/alerts/test": { "Scope": "bindings/delivery/alerts/test", "ChosenBy": "ada", "ChosenAt": "2026-11-10T09:30:00+00:00", "Note": "the live hook this week" } }""");
+            var refused = Assert.Throws<InvalidOperationException>(() => TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: directory));
+            Assert.Contains(path, refused.Message, StringComparison.Ordinal);
+            Assert.Contains("bindings/delivery/alerts/test", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("production_confirmed", refused.Message, StringComparison.Ordinal);
+            Assert.True(File.Exists(path));                                                  // never moved or deleted by the console
 
-        var bindings = _app.Services.GetRequiredService<ConsoleBindings>();
-        Assert.True(bindings.Confirmed("bindings/delivery/alerts/test"));
-        var choice = bindings.ChoiceOf("bindings/delivery/alerts/test")!;
-        Assert.Equal(("ada", "the live hook this week"), (choice.ChosenBy, choice.Note));
-        Assert.Equal(new DateTimeOffset(2026, 11, 10, 9, 30, 0, TimeSpan.Zero), choice.ChosenAt);
-        Assert.False(File.Exists(Path.Combine(_directory, ConsoleBindings.EarlierChoicesFileName)));
-        Assert.True(File.Exists(Path.Combine(_directory, ConsoleBindings.EarlierChoicesFileName + ".moved")));
-        Assert.Single(new PostureChoices(Console, BindingPostureModule.Name).List());
-        Assert.Contains(new AuditLog(Console, ConsoleState.ServiceId).Read(new AuditQuery(VerbPrefix: "bindings.posture.move")), e => e.Entry.Outcome == AuditEvent.Ok);
+            File.WriteAllText(path, "not json");
+            Assert.Contains("does not read", Assert.Throws<InvalidOperationException>(() => ConsoleBindings.RefuseEarlierChoicesFile(directory)).Message, StringComparison.Ordinal);
+            File.Delete(path);
+            ConsoleBindings.RefuseEarlierChoicesFile(directory);
+        }
+        finally { TestFolders.Delete(directory); }
     }
 }

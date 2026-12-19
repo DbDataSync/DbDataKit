@@ -177,7 +177,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, fallback, memory; policy text is knowledge, not this format. data-rules is a list of rules, each a match (channel, agent, model-provider, model-location) and actions (reads-data: allow, ask or refuse), changed in place while the format is open, the number stays 1; the earlier mapping (channels, model-providers, mcp-clients, cloud-providers) and the match key mcp-client are refused naming the file",
+      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, fallback, memory; policy text is knowledge, not this format. data-rules is a list of rules, each a match (channel, agent, model-provider, model-location) and actions (reads-data: allow, ask or refuse), changed in place while the format is open, the number stays 1; the earlier mapping (channels, model-providers, mcp-clients, cloud-providers) and the match key mcp-client are refused naming the file; evaluation: { minimums: { <agent>: { <channel>: score } } } added in place: the minimum scores before a promotion, which the console kept in its state before",
       "version_source": { "file": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "sha256": null } ]
     },
@@ -242,12 +242,22 @@
       "files": [ { "path": "Shared/src/DbDataKit.Knowledge.Onnx/ModelFiles.cs", "sha256": null } ]
     },
     {
+      "id": "alerts",
+      "title": "Alert rules of the console (alerts.yml, alerts: N)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "new: the rule of each fixed alert kind (failed-run, late-data, approvals-waiting, expiring-preview) under `rules:`: enabled, channel, recipients, cooldown_minutes, release_channel; a kind with no entry is off. It replaces the state table delivery.alert_rule, which a migration drops with what it held (set the rules again on the Delivery page). The console reads the file on each alert pass; an unknown key or kind, a bad value and a format number it does not read stop the alerts with the file and the line",
+      "version_source": { "file": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.Delivery/Alerts/AlertRules.cs", "sha256": null } ]
+    },
+    {
       "id": "bindings",
       "title": "Bindings of slots to connections per release channel (bindings.yml, bindings: N)",
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a IX23 (docs/channel-bindings.md): ONE file for every name the console binds to a connection per release channel: the model slots (`models:`: per slot and release channel an ordered list of connection and model, the primary first and the fallback after it; the earlier model-slots/1 file models/_slots.yml, never released, is gone and refused naming the file) and the delivery channels (`delivery:`: per delivery channel name and release channel one connection; a name alone binds prod only; the earlier `delivery.channels` of settings.yaml, never released, is refused naming the file and the new place). One rule: a release channel's own entry, else the `*` entry written on purpose, else unbound; never another release channel's. The runner's package slots stay in package/1 and its binding store (frozen) and are only shown in the same shape",
+      "note": "new with plan 27a IX23 (docs/channel-bindings.md): ONE file for every name the console binds to a connection per release channel: the model slots (`models:`: per slot and release channel an ordered list of connection and model, the primary first and the fallback after it; the earlier model-slots/1 file models/_slots.yml, never released, is gone and refused naming the file) and the delivery channels (`delivery:`: per delivery channel name and release channel one connection; a name alone binds prod only; the earlier `delivery.channels` of settings.yaml, never released, is refused naming the file and the new place). One rule: a release channel's own entry, else the `*` entry written on purpose, else unbound; never another release channel's. The runner's package slots stay in package/1 and its binding store (frozen) and are only shown in the same shape. A delivery release entry may be a mapping `{ connection, production_confirmed: { by, at, note } }`: the administrator's confirmation that a non-production release channel uses the connection prod uses (refused on prod; the console's earlier bindings-posture.json stops its start, naming the file)",
       "version_source": { "file": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/BindingsLoader.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/BindingsLoader.cs", "sha256": null } ]
     },
@@ -464,10 +474,10 @@
     {
       "id": "runner-group",
       "title": "A Runner group's settings (runner.yaml in the Runner's part of the console's configuration, schema: runner/N)",
-      "current": 1,
+      "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
+      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run, and since runner/2 the section limits (default, ceiling and packages.<package>, each with timeout, memory_mb and cpu) and, added in place while the format is open, the section labels (machine name -> a list of the administrator's labels of the runners on it, which the state's runner.instance_label held before); a runner/1 file is refused naming the file and the section it lacks; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
       "version_source": {
         "file": "Shared/src/DbDataKit.Runner.Api/RunnerGroupConfig.cs",
         "pattern": "public const string Format = \"runner/(\\d+)\";"

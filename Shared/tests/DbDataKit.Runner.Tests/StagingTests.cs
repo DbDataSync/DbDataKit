@@ -238,7 +238,7 @@ public sealed class StagingTests
     {
         using var rig = new Rig(engine);
         var (id, follower) = rig.Instance();
-        rig.Instances.SetLabel(id, "os:linux", InstanceLabel.Admin);
+        rig.Instances.ReplaceAdminLabels(id, ["os:linux"]);
         rig.Publish(Package(Version1), PublishMode.Serve);
         rig.Publish(Package(Version2Keeps, requires: ["gpu"]), PublishMode.Stage);
 
@@ -253,7 +253,7 @@ public sealed class StagingTests
         Assert.Empty(pass.Activated);
 
         // a runner that has the label: the same version stages ready (the follower prepares again once the status is not final: here a fresh version)
-        rig.Instances.SetLabel(id, "gpu", InstanceLabel.Admin);
+        rig.Instances.ReplaceAdminLabels(id, ["gpu"]);
         rig.Publish(Package(Version2Keeps, requires: ["gpu"], built: new BuiltAgainst("10.0", "1.0", "dbdatakit.runner.v1")), PublishMode.Stage);
         Assert.Single((await follower.PassAsync()).Prepared);
         Assert.Equal(InstanceStates.Ready, StatusOf(rig, id).State);

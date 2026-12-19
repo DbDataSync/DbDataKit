@@ -45,7 +45,7 @@ test_group: false
 - `optional` lists the kinds an administrator let publish unsigned versions.
 - A kind on neither list is required, unless `test_group` is `true`.
 
-A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A part the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. Settings kept in the group's state by an earlier release are removed at the start, and the Gateway logs their values.
+A kind under both lists, an unknown key or another `schema` is refused with the file and the line. A part the console sends with such a file is refused whole; a file edited by hand that does not read stops each publish with a 409 that names the file. The Gateway does not read these settings from its state.
 
 ## Deploying a build from the control service
 

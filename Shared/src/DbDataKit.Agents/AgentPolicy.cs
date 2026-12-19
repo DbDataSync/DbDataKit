@@ -20,6 +20,16 @@ public sealed record AgentPolicy(PromptingPolicy Prompting, PolicyLimits Limits,
     /// <summary>The agent data rules, the list under <c>data-rules:</c>, one per item and trait, in the order of the file. Design: docs/agent-tools.md#agent-data-rules</summary>
     public IReadOnlyList<AgentDataRule> DataRules { get; init; } = [];
 
+    /// <summary>
+    /// The lowest score an agent's evaluation may have before a version of it is promoted to a channel, by agent and channel, from <c>evaluation: { minimums: { sales-helper: { main: 0.8 } } }</c>;
+    /// an agent or channel with no entry has no minimum. Design: Shared/src/DbDataKit.Agents/README.md#evaluation-sets-evaluation-plan-27a-ag23
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, decimal>> EvaluationMinimums { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, decimal>>(StringComparer.Ordinal);
+
+    /// <summary>The minimum score of <paramref name="agent"/> before a promotion to <paramref name="channel"/>, or null when none is set.</summary>
+    public decimal? EvaluationMinimum(string agent, string channel) =>
+        EvaluationMinimums.TryGetValue(agent, out var channels) && channels.TryGetValue(channel, out var minimum) ? minimum : null;
+
     /// <summary>Whether a slot's list may fall through to a cloud provider after its first model: a tenant-only install says <c>fallback: { cloud: refuse }</c> and a failing local model never sends the conversation to a cloud one.</summary>
     public bool AllowsFallbackTo(bool cloud) => !cloud || CloudFallback;
 }
@@ -47,7 +57,10 @@ public static class AgentPolicyLoader
 
     public const string Kind = "agent-policy";
 
-    public static readonly string[] Keys = ["agent-policy", "prompting", "limits", "fallback", "data-rules", "memory"];
+    public static readonly string[] Keys = ["agent-policy", "prompting", "limits", "fallback", "data-rules", "memory", "evaluation"];
+
+    /// <summary>The keys of <c>evaluation:</c>: the minimum scores before a promotion.</summary>
+    public static readonly string[] EvaluationKeys = ["minimums"];
 
     public static readonly string[] MemoryKeys = ["person", "work"];
 
@@ -91,7 +104,7 @@ public static class AgentPolicyLoader
             CheckKeys(map, Keys, "the install policy");
             var fallback = FallbackPart(map);
             var (person, work) = MemoryPart(map);
-            return new AgentPolicy(PromptingPart(map), Limits(map), fallback, person, work) { DataRules = Rules(map) };
+            return new AgentPolicy(PromptingPart(map), Limits(map), fallback, person, work) { DataRules = Rules(map), EvaluationMinimums = EvaluationPart(map) };
         }
 
         private bool CheckFormat(YamlMapping map)
@@ -277,6 +290,30 @@ public static class AgentPolicyLoader
             if (node is YamlScalar s && Array.IndexOf(AgentDataRules.Kinds, s.Value) >= 0) return s.Value;
             Bad(node, $"`{(node as YamlScalar)?.Value}` is not an agent data rule.", $"Use one of: {string.Join(", ", AgentDataRules.Kinds)}.");
             return null;
+        }
+
+        /// <summary><c>evaluation: { minimums: { &lt;agent&gt;: { &lt;channel&gt;: 0.8 } } }</c>: each a score from 0 to 1.</summary>
+        private Dictionary<string, IReadOnlyDictionary<string, decimal>> EvaluationPart(YamlMapping map)
+        {
+            var minimums = new Dictionary<string, IReadOnlyDictionary<string, decimal>>(StringComparer.Ordinal);
+            if (map.Get("evaluation") is not { } node) return minimums;
+            if (node is not YamlMapping m) { Bad(node, "`evaluation` is a mapping: `{ minimums: { sales-helper: { main: 0.8 } } }`."); return minimums; }
+            CheckKeys(m, EvaluationKeys, "`evaluation`");
+            if (m.Get("minimums") is not { } list) return minimums;
+            if (list is not YamlMapping agents) { Bad(list, "`minimums` maps an agent to its channels' minimum scores: `sales-helper: { main: 0.8 }`."); return minimums; }
+            foreach (var agent in agents.Entries)
+            {
+                if (!AgentDefinitionLoader.IsName(agent.Key.Value)) { Bad(agent.Key, $"`{agent.Key.Value}` is not the name of an agent."); continue; }
+                if (agent.Value is not YamlMapping channels) { Bad(agent.Value, $"The minimums of `{agent.Key.Value}` map a channel to a score from 0 to 1: `{{ main: 0.8 }}`."); continue; }
+                var scores = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                foreach (var channel in channels.Entries)
+                {
+                    if (channel.Value is YamlScalar { Value: var text } && decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var score) && score is >= 0 and <= 1) scores[channel.Key.Value] = score;
+                    else Bad(channel.Value, $"The minimum of `{agent.Key.Value}` in `{channel.Key.Value}` is `{(channel.Value as YamlScalar)?.Value}`: a score is from 0 to 1, such as 0.8.");
+                }
+                if (scores.Count > 0) minimums[agent.Key.Value] = scores;
+            }
+            return minimums;
         }
 
         /// <summary><c>fallback: { cloud: refuse }</c>: a tenant-only install, where a slot's list never falls through to a cloud provider; <c>allow</c> (the default) lets it.</summary>

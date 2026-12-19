@@ -64,11 +64,11 @@ export function EvaluationPanel({ name }: { name: string }) {
 
           <h4>Before a promotion</h4>
           <div data-testid="evaluation-promotion" data-refused={s.promotion.refusal !== null}>{promotionLine(s)}</div>
-          {s.minimum && <div className="hint" data-testid="evaluation-minimum">Minimum {scoreWords(s.minimum.minimum)} for {s.channel}, set by {s.minimum.setBy} on {new Date(s.minimum.setAt).toLocaleDateString()}.</div>}
+          {s.minimum !== null && <div className="hint" data-testid="evaluation-minimum">Minimum {scoreWords(s.minimum)} for {s.channel}, kept in the install's agent policy (<code>evaluation.minimums</code> of agent-policy.yml); its history is on the Configuration history page.</div>}
           {isAdmin && (
             <div style={{ marginTop: 6 }}>
               <input value={minimum} onChange={(e) => setMinimum(e.target.value)} placeholder="minimum score, 0 to 100 (blank for none)" aria-label="Minimum score" data-testid="evaluation-minimum-input" style={{ width: 280 }} />{' '}
-              <button type="button" className="btn btn-sm" disabled={parsed === null || setMin.isPending} onClick={() => parsed && setMin.mutate(parsed.value)} data-testid="evaluation-minimum-set">Record the minimum</button>
+              <button type="button" className="btn btn-sm" disabled={parsed === null || setMin.isPending} onClick={() => parsed && setMin.mutate(parsed.value)} data-testid="evaluation-minimum-set">Save the minimum</button>
             </div>
           )}
         </>

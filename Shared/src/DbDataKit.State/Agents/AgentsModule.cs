@@ -238,6 +238,10 @@ public static class AgentsModule
         CREATE INDEX {index:mcp_client_token_by_client} ON {table:mcp_client_token}(client, created_at);
         DROP TABLE {table:agent_token};
         """,
+        """
+        -- The minimum score before a promotion is the install policy's (agent-policy.yml, evaluation.minimums): it is configuration, not state.
+        DROP TABLE {table:evaluation_minimum};
+        """,
     ];
 
     private static StateModule Make(StateScopeKind scope) => new(Name, scope, Migrations, retention: [new RetentionRule("turn_text", "created_at", TextDays)]);

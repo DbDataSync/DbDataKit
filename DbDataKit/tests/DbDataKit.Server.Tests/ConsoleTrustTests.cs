@@ -144,7 +144,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         var payloads = new PayloadStore(state);
         var trust = new DefinitionTrustStore(state);
         var api = new DefinitionsApi(new DefinitionPublisher(state, kinds, payloads, "serving"), new DefinitionStore(state), kinds, payloads, new GroupSettings(state), "serving",
-            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new GroupSettings(state)), trust: trust);
+            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new MemorySignatureSettings()), trust: trust);
         server.MapMethods("/api/v1/{**route}", ["GET", "PUT", "POST"], async (string route, HttpContext context) =>
         {
             var token = context.ManagementToken();

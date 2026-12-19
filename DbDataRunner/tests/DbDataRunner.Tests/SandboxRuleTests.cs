@@ -51,10 +51,7 @@ public sealed class SandboxRuleTests
         Assert.Equal("failed", Text(refused, "outcome"));
         Assert.Equal(AuthorCodePolicy.NotAllowedMessage("sample", "dev", version, "ok"), Text(refused["failure"], "message"));
 
-        // the posture setting is not where it is allowed any more; an allowance in another channel does not let it run here; an operator cannot allow it
-        var (old, oldBody) = await h.CallAsync(HttpMethod.Put, "/api/v1/posture-choices", ServerRole.Admin, new { setting = "unsandboxed", scope = $"sample@{version}", confirm = true });
-        Assert.Equal(HttpStatusCode.BadRequest, old);
-        Assert.Contains(RunnerPublishApi.RunWithoutSandboxPath, Text(oldBody, "error"));
+        // an allowance in another channel does not let it run here; an operator cannot allow it
         Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, RunnerPublishApi.RunWithoutSandboxPath, ServerRole.Operator, new { package = "sample", channel = "dev", version = installed.Version, confirm = true })).Status);
         Assert.Equal(HttpStatusCode.Conflict, (await h.CallAsync(HttpMethod.Put, RunnerPublishApi.RunWithoutSandboxPath, ServerRole.Admin, new { package = "sample", channel = "dev", version = installed.Version })).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, RunnerPublishApi.RunWithoutSandboxPath, ServerRole.Admin, new { package = "sample", channel = "prod", version = installed.Version, confirm = true }, subject: "ana")).Status);

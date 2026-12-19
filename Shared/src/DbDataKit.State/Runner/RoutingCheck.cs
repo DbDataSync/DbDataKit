@@ -26,6 +26,14 @@ public static class RunnerLabels
 
     /// <summary>The prefix of the capabilities (and labels) that name an installed ODBC driver (<c>odbc:sqlserver18</c>).</summary>
     public const string OdbcLabelPrefix = "odbc:";
+
+    /// <summary>Whether a label is of a kind only the runner reports about itself (<c>network:</c>, <c>os:</c>, <c>memory_limit:</c>, <c>cpu_limit:</c>, <c>odbc:</c>), which an administrator cannot give.</summary>
+    public static bool IsReportedKind(string label)
+    {
+        var text = Normalize(label);
+        var colon = text.IndexOf(':');
+        return colon > 0 && (CapabilityLabels.Contains(text[..colon], StringComparer.Ordinal) || text.StartsWith(OdbcLabelPrefix, StringComparison.Ordinal));
+    }
 }
 
 /// <summary>

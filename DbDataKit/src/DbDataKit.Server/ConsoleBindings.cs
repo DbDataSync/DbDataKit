@@ -24,8 +24,10 @@ public sealed record BindingsSaveOutcome(bool Saved, IReadOnlyList<DiagnosticVie
 /// <summary>
 /// The bindings of the console (plan 27a IX23, <c>docs/channel-bindings.md</c>): <c>bindings.yml</c> in the console's directory, which connection each model slot and each delivery channel uses in each release channel, read by the one strict reader
 /// (<see cref="BindingsLoader"/>) and written by the one writer. <see cref="ConsoleModels"/> and <see cref="ConsoleDelivery"/> read their slots from here and no place else; the screens edit through <see cref="SetSlot"/>, <see cref="RemoveSlot"/> and <see cref="Save"/>.
-/// <b>A production connection in a non-production release channel of a slot that sends or writes (a delivery channel) is an explicit, confirmed, recorded choice</b> (IX17; the posture setting <see cref="PostureSetting.ProductionBindingOnNonProduction"/>, scoped to the slot and release channel):
-/// a save that would make one is refused until it is confirmed, and the choice is recorded with who and when. The runner's own package slots are not here (the runner keeps its store, <c>package/1</c> is frozen); the screens read them from the runner.
+/// <b>A production connection in a non-production release channel of a slot that sends or writes (a delivery channel) is an explicit, confirmed, recorded choice</b> (the posture setting <see cref="PostureSetting.ProductionBindingOnNonProduction"/>, scoped to the slot and release channel):
+/// a save that would make one is refused until it is confirmed, and the confirmation is written into the release channel's entry in the file (<c>production_confirmed</c>: who, when, a note) and audited.
+/// The runner's own package slots are not here; the screens read them from the runner.
+/// Design: docs/channel-bindings.md#productions-connection-in-a-non-production-release-channel-ix17
 /// </summary>
 public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoices
 {
@@ -36,19 +38,18 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
     private (string Yaml, BindingsResult Result) _read = ("", new BindingsResult(BindingSet.Empty, []));
 
     private readonly AuditLog _audit;
-    private readonly PostureChoices _choices;
+    private readonly TimeProvider _clock;
 
     /// <summary>The git repository each change of <c>bindings.yml</c> is committed to, naming who made it; none in a test that keeps no history.</summary>
     public ConsoleConfigRepository? Config { get; init; }
 
-    public ConsoleBindings(ConsoleSettings settings, ConsoleConnections connections, AuditLog audit, StateDatabase state)
+    public ConsoleBindings(ConsoleSettings settings, ConsoleConnections connections, AuditLog audit, TimeProvider? clock = null)
     {
         _directory = settings.Volume;
         _connections = connections;
         _audit = audit;
-        _choices = new PostureChoices(state, BindingPostureModule.Name);
+        _clock = clock ?? TimeProvider.System;
         Targets = new ConsoleBindingTargets(connections);
-        MoveEarlierChoices();
     }
 
     public string File => Path.Combine(_directory, BindingsLoader.FileName);
@@ -140,12 +141,22 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
         return list;
     }
 
-    /// <summary>Writes the file given as text (the person's own, comments kept): refused when it does not read or names a connection that does not fit, and until every production-in-non-production choice it makes is confirmed.</summary>
+    /// <summary>
+    /// Writes the file given as text (the person's own, comments kept): refused when it does not read or names a connection that does not fit, and until every production-in-non-production
+    /// choice it makes is confirmed, in the file or by <paramref name="confirmed"/>. A confirmation given here is written into the entry it confirms.
+    /// </summary>
     public BindingsSaveOutcome Save(string yaml, IReadOnlyCollection<string>? confirmed, string actor, string? note)
     {
         var (result, diagnostics) = Check(yaml);
         if (diagnostics.Any(d => d.Severity == "error") || result.Bindings is not { } set) return new(false, diagnostics, []);
-        return Write(yaml, set, diagnostics, confirmed, actor, note);
+        var needs = NeedingConfirmation(set);
+        if (needs.Any(u => confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true))
+            return new(false, diagnostics, [.. needs.Where(u => confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true)]);
+        var text = yaml;
+        foreach (var u in needs) text = WithConfirmation(text, set, u, Confirmation(actor, note, u));
+        var reread = BindingsLoader.Load(text, BindingsLoader.FileName);
+        if (reread.Bindings is not { } written) return new(false, [.. reread.Diagnostics.Select(DiagnosticView.Of)], []);
+        return Write(text, written, diagnostics, actor, note);
     }
 
     /// <summary>Binds one slot: <paramref name="perChannel"/> is its release channels and, for each, its ordered choices (nothing at all removes the slot). The file is written again from what it holds (its comments are not kept).</summary>
@@ -154,14 +165,32 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
         if (KindOf(section, name) is not { } kind) return Refused($"There is no section '{section}'. Sections: models, delivery.");
         var (_, read) = Read();
         if (read.Bindings is not { } current) return new(false, [.. read.Diagnostics.Select(DiagnosticView.Of)], []);
-        var slot = new SlotBinding(kind, name, new Dictionary<string, IReadOnlyList<BindingEntry>>(perChannel.Where(c => c.Value.Count > 0), StringComparer.Ordinal));
+        var channels = new Dictionary<string, IReadOnlyList<BindingEntry>>(perChannel.Where(c => c.Value.Count > 0), StringComparer.Ordinal);
+        // a confirmation stays with an entry that keeps its connection; an entry moved to another connection is confirmed again when it needs to be
+        var before = current.Find(kind, name);
+        var kept = new Dictionary<string, ProductionConfirmation>(StringComparer.Ordinal);
+        foreach (var (release, entries) in channels)
+            if (before?.ConfirmationOf(release) is { } held && before.PerChannel.TryGetValue(release, out var was) && was.Count > 0 && entries.Count > 0 && was[0].Connection == entries[0].Connection)
+                kept[release] = held;
+        var slot = new SlotBinding(kind, name, channels, Confirmed: kept);
+        var unconfirmed = Unconfirmed(current.With(slot)).Where(u => u.Slot == name && u.Section == SectionOf(kind) && !kept.ContainsKey(u.Release)).ToList();
+        if (unconfirmed.Any(u => confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true))
+        {
+            var (_, early) = Check(BindingsWriter.Write(current.With(slot)));
+            return new(false, early, [.. unconfirmed.Where(u => confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true)]);
+        }
+        foreach (var u in unconfirmed) kept[u.Release] = Confirmation(actor, note, u);
+        // a confirmation of an entry that no longer uses production's connection says nothing, so it goes
+        var needed = Unconfirmed(current.With(slot)).Where(u => u.Slot == name && u.Section == SectionOf(kind)).Select(u => u.Release).ToHashSet(StringComparer.Ordinal);
+        foreach (var release in kept.Keys.Where(r => !needed.Contains(r)).ToList()) kept.Remove(release);
+        slot = slot with { Confirmed = kept.Count == 0 ? null : kept };
         var set = current.With(slot);
         var text = BindingsWriter.Write(set);
         var reread = BindingsLoader.Load(text, BindingsLoader.FileName);
         var diagnostics = reread.Diagnostics.Select(DiagnosticView.Of).ToList();
         if (reread.Bindings is { } checkedSet) diagnostics.AddRange(BindingsLoader.Check(checkedSet, Targets, BindingsLoader.FileName).Select(DiagnosticView.Of));
         if (diagnostics.Any(d => d.Severity == "error") || reread.Bindings is null) return new(false, diagnostics, []);
-        return Write(text, reread.Bindings, diagnostics, confirmed, actor, note);
+        return Write(text, reread.Bindings, diagnostics, actor, note);
     }
 
     public BindingsSaveOutcome RemoveSlot(string section, string name, string actor)
@@ -172,23 +201,22 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
 
     private static BindingsSaveOutcome Refused(string message) => new(false, [new DiagnosticView(BindingsLoader.BadValue, "error", BindingsLoader.FileName, 0, 0, message, null)], []);
 
-    private BindingsSaveOutcome Write(string text, BindingSet set, IReadOnlyList<DiagnosticView> diagnostics, IReadOnlyCollection<string>? confirmed, string actor, string? note)
+    private BindingsSaveOutcome Write(string text, BindingSet set, IReadOnlyList<DiagnosticView> diagnostics, string actor, string? note)
     {
         lock (_lock)
         {
-            var before = Unconfirmed(Current);
-            var needs = Unconfirmed(set).Where(u => !Confirmed(u.Scope) && confirmed?.Contains(u.Scope, StringComparer.Ordinal) != true).ToList();
-            if (needs.Count > 0) return new(false, diagnostics, needs);
-
+            var before = Confirmations(Current);
             Directory.CreateDirectory(_directory);
             System.IO.File.WriteAllText(File, text);
-            Config?.Commit([File], string.IsNullOrWhiteSpace(note) ? "Change the bindings" : $"Change the bindings: {note.Trim()}");
+            var now = Confirmations(set);
+            var given = now.Where(n => !before.Any(b => b.Scope == n.Scope && b.ChosenAt == n.ChosenAt && b.ChosenBy == n.ChosenBy)).ToList();
+            var taken = before.Where(b => now.All(n => n.Scope != b.Scope)).ToList();
+            var message = string.IsNullOrWhiteSpace(note) ? "Change the bindings" : $"Change the bindings: {note.Trim()}";
+            if (given.Count > 0) message += $" (production's connection confirmed for {string.Join(", ", given.Select(g => g.Scope))})";
+            Config?.Commit([File], message);
             _stamp = "\0";
-            var now = Unconfirmed(set);
-            foreach (var u in now.Where(u => !Confirmed(u.Scope)))
-                Choose(u.Scope, actor, note ?? $"{u.Slot} ({u.Release}) uses {u.Connection}");
-            foreach (var gone in before.Where(b => now.All(n => n.Scope != b.Scope)))
-                Revoke(gone.Scope, actor, "the binding no longer shares production's connection");
+            foreach (var g in given) Audit("bindings.posture.choose", actor, g.Scope, g.Note);
+            foreach (var t in taken) Audit("bindings.posture.revoke", actor, t.Scope, "the binding no longer shares production's connection");
         }
 
         Changed?.Invoke();
@@ -198,53 +226,70 @@ public sealed class ConsoleBindings : DbDataKit.Delivery.IProductionBindingChoic
     /// <summary>A recorded production-in-non-production choice: who, when, why.</summary>
     public sealed record Choice(string Scope, string ChosenBy, DateTimeOffset ChosenAt, string? Note);
 
-    /// <summary>The file the choices were kept in before they moved into the state's <c>bindings.posture_choice</c> (IX23, <c>docs/channel-bindings.md</c>).</summary>
+    /// <summary>The file in which an earlier release kept these choices; it is not read, and the console does not start while it is there.</summary>
     public const string EarlierChoicesFileName = "bindings-posture.json";
 
-    private string EarlierChoicesFile => Path.Combine(_directory, EarlierChoicesFileName);
-
     /// <summary>
-    /// Moves the choices of the earlier file into the table, once: each keeps who, when and why, the file is renamed <c>bindings-posture.json.moved</c> (never deleted), and the move is audited (<c>bindings.posture.move</c>). A file that does not read
-    /// is left where it is and named by the audit, never silently dropped.
+    /// Stops the console's start, naming the file, when the volume in <paramref name="directory"/> still holds <see cref="EarlierChoicesFileName"/>: the confirmations it held are not
+    /// carried over, so an administrator confirms each again (or writes <c>production_confirmed</c> into <c>bindings.yml</c>) and deletes the file.
     /// </summary>
-    private void MoveEarlierChoices()
+    public static void RefuseEarlierChoicesFile(string directory)
     {
-        if (!System.IO.File.Exists(EarlierChoicesFile)) return;
-        Dictionary<string, Choice>? earlier;
-        try { earlier = JsonSerializer.Deserialize<Dictionary<string, Choice>>(System.IO.File.ReadAllText(EarlierChoicesFile)); }
-        catch (JsonException ex)
+        var path = Path.Combine(directory, EarlierChoicesFileName);
+        if (!System.IO.File.Exists(path)) return;
+        string listed;
+        try
         {
-            _audit.Record(new AuditEvent("system", "console", "bindings.posture.move", AuditEvent.Failed, ViaKind: "console", TargetKind: PostureGuard.SettingKind, TargetId: PostureSetting.ProductionBindingOnNonProduction.Name, Detail: JsonSerializer.Serialize(new { file = EarlierChoicesFile, problem = ex.Message })));
-            return;
+            var earlier = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(System.IO.File.ReadAllText(path));
+            listed = earlier is { Count: > 0 } ? $" It names: {string.Join(", ", earlier.Keys.Order(StringComparer.Ordinal))}." : "";
         }
-
-        foreach (var (scope, choice) in earlier ?? [])
-            _choices.Record(scope, PostureSetting.ProductionBindingOnNonProduction.Name, choice.ChosenBy, choice.Note, choice.ChosenAt);
-        System.IO.File.Move(EarlierChoicesFile, EarlierChoicesFile + ".moved", overwrite: true);
-        _audit.Record(new AuditEvent("system", "console", "bindings.posture.move", AuditEvent.Ok, ViaKind: "console", TargetKind: PostureGuard.SettingKind, TargetId: PostureSetting.ProductionBindingOnNonProduction.Name, Detail: JsonSerializer.Serialize(new { from = EarlierChoicesFileName, count = earlier?.Count ?? 0 })));
+        catch (JsonException ex) { listed = $" It does not read ({ex.Message})."; }
+        throw new InvalidOperationException(
+            $"{path} is where an earlier release kept the confirmations of delivery channels that use production's connection in another release channel, and it is not read.{listed} " +
+            $"A confirmation is the field `{BindingsLoader.ConfirmationKey}` of the release channel's entry in {BindingsLoader.FileName} now: confirm each again on the Bindings page once the console runs (a message that needs one is refused until then), and delete {path} to start the console.");
     }
 
-    /// <summary>Every choice of the console's own table (<c>bindings.posture_choice</c>), for the combined list of IX25.</summary>
-    public IReadOnlyList<PostureChoice> AllChoices() => _choices.List();
+    /// <summary>Every confirmation the file records, as the combined list reads them.</summary>
+    public IReadOnlyList<PostureChoice> AllChoices() => Confirmations(Current);
 
-    /// <summary>Whether the production-in-non-production choice of a scope was recorded (confirmed by an administrator).</summary>
+    /// <summary>Whether the production-in-non-production choice of a scope is recorded in the file.</summary>
     public bool Confirmed(string scope) => ChoiceOf(scope) is not null;
 
     /// <summary>Whether the delivery channel's entry (a release channel, or <c>*</c>) was confirmed to use production's connection: what the sender asks before each message.</summary>
     public bool Confirmed(string channel, string entry) => Confirmed(ScopeOf(SlotKind.Delivery, channel, entry));
 
     public Choice? ChoiceOf(string scope) =>
-        _choices.List(scope).FirstOrDefault(c => c.Setting == PostureSetting.ProductionBindingOnNonProduction.Name) is { } c ? new Choice(c.Scope, c.ChosenBy, c.ChosenAt, c.Note) : null;
+        AllChoices().FirstOrDefault(c => c.Scope == scope) is { } c ? new Choice(c.Scope, c.ChosenBy, c.ChosenAt, c.Note) : null;
 
-    private void Choose(string scope, string actor, string? note)
+    /// <summary>The bindings of a set that use production's connection in a non-production release channel and whose entry records no confirmation.</summary>
+    public static IReadOnlyList<UnconfirmedBinding> NeedingConfirmation(BindingSet set) => [.. Unconfirmed(set).Where(u => !IsConfirmed(set, u))];
+
+    private static bool IsConfirmed(BindingSet set, UnconfirmedBinding u) =>
+        set.Slots.FirstOrDefault(s => SectionOf(s.Kind) == u.Section && s.Name == u.Slot)?.ConfirmationOf(u.Release) is not null;
+
+    private static IReadOnlyList<PostureChoice> Confirmations(BindingSet set) =>
+        [.. set.Slots.Where(s => s.Confirmed is not null).SelectMany(s => s.Confirmed!.Select(c =>
+            new PostureChoice(ScopeOf(s.Kind, s.Name, c.Key), PostureSetting.ProductionBindingOnNonProduction.Name, c.Value.By, c.Value.At, c.Value.Note)))
+            .OrderBy(c => c.Scope, StringComparer.Ordinal)];
+
+    private ProductionConfirmation Confirmation(string actor, string? note, UnconfirmedBinding u) =>
+        new(actor, _clock.GetUtcNow(), string.IsNullOrWhiteSpace(note) ? $"{u.Slot} ({u.Release}) uses {u.Connection}" : note.Trim());
+
+    /// <summary>
+    /// The person's text with a confirmation written into the entry it confirms, keeping the rest of the text and its comments. When the entry is written in a form that cannot be
+    /// changed in place, the file is written again from what it holds (its comments are not kept).
+    /// </summary>
+    private static string WithConfirmation(string text, BindingSet set, UnconfirmedBinding u, ProductionConfirmation confirmation)
     {
-        _choices.Record(scope, PostureSetting.ProductionBindingOnNonProduction.Name, actor, note);
-        _audit.Record(new AuditEvent("person", actor, "bindings.posture.choose", ViaKind: "console", TargetKind: PostureGuard.SettingKind, TargetId: PostureSetting.ProductionBindingOnNonProduction.Name, Detail: JsonSerializer.Serialize(new { scope, note })));
+        var path = $"{u.Section}.{u.Slot}.{u.Release}";
+        var value = DbDataKit.Config.Yaml.YamlValue.Raw($"{{ connection: \"{u.Connection}\", {BindingsLoader.ConfirmationKey}: {BindingsWriter.Confirmation(confirmation)} }}");
+        var edit = DbDataKit.Config.Yaml.YamlEditor.Set(text, path, value, BindingsLoader.FileName);
+        if (edit.Text is { } edited && BindingsLoader.Load(edited, BindingsLoader.FileName).Bindings is { } read && IsConfirmed(read, u)) return edited;
+        var slot = set.Slots.First(s => SectionOf(s.Kind) == u.Section && s.Name == u.Slot);
+        var confirmed = new Dictionary<string, ProductionConfirmation>(slot.Confirmed ?? new Dictionary<string, ProductionConfirmation>(), StringComparer.Ordinal) { [u.Release] = confirmation };
+        return BindingsWriter.Write(set.With(slot with { Confirmed = confirmed }));
     }
 
-    private void Revoke(string scope, string actor, string? note)
-    {
-        if (!_choices.Revoke(scope, PostureSetting.ProductionBindingOnNonProduction.Name)) return;
-        _audit.Record(new AuditEvent("person", actor, "bindings.posture.revoke", ViaKind: "console", TargetKind: PostureGuard.SettingKind, TargetId: PostureSetting.ProductionBindingOnNonProduction.Name, Detail: JsonSerializer.Serialize(new { scope, note })));
-    }
+    private void Audit(string verb, string actor, string scope, string? note) =>
+        _audit.Record(new AuditEvent("person", actor, verb, ViaKind: "console", TargetKind: PostureSetting.AuditTargetKind, TargetId: PostureSetting.ProductionBindingOnNonProduction.Name, Detail: JsonSerializer.Serialize(new { scope, note })));
 }

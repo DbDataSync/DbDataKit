@@ -9,7 +9,7 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// Plan 27a IX23: the Runner is a separate server and keeps its own copy of a console connection (<c>connection_copy</c>): the console sends the definition with secret references, never a value; the references resolve on the runner; an http slot resolves from the
-/// copy through the same resolver as a database slot; and a non-production channel bound to the connection production uses is refused (409) until an administrator confirms it, recorded in the runner's own <c>posture_choice</c>.
+/// copy through the same resolver as a database slot; and a non-production channel bound to the connection production uses is refused (409) until an administrator confirms it, recorded as <c>production_confirmed</c> in the runner's <c>bindings.yaml</c>.
 /// </summary>
 public sealed class RunnerConnectionCopyTests
 {

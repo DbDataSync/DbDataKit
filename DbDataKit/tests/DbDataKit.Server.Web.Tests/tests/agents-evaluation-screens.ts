@@ -19,7 +19,7 @@ export async function mockEvaluation(page: Page): Promise<EvaluationMock> {
       { name: 'gadget', file: 'agents/helper/tests/evaluation/gadget.yml', task: 'What is the gadget?', checks: ['answer-contains: gadget'], hasRubric: false, passAt: 1 },
     ],
     runs: mock.runs === 0 ? [] : [{ id: 'run1', agent: 'helper', agentVersion: 'abc123', channel: 'main', model: 'scripted', knowledgeVersions: ['policy/refunds.md@v3'], trigger: 'manual', score: 0.42, passed: 1, total: 2, cost: 0.0016, startedAt: '2026-11-12T09:00:00Z', finishedAt: '2026-11-12T09:00:30Z' }],
-    minimum: mock.minimum === null ? null : { minimum: mock.minimum, setBy: 'Evaluation Tester', setAt: '2026-11-12T09:10:00Z' },
+    minimum: mock.minimum,
     promotion: { version: 'abc123', refusal: refusal() },
   })
   await page.route('**/api/agents/helper/evaluation', (route) => json(route, state()))
@@ -67,10 +67,10 @@ export async function evaluationStory(page: Page, mock: EvaluationMock) {
   await expect(widget.locator('[data-method="suite"]').first()).toContainText('Held')
   await expect(page.getByTestId('evaluation-case-result').filter({ hasText: 'gadget' }).first()).toHaveAttribute('data-passed', 'false')
 
-  // a minimum is a recorded choice; a promotion below it is refused, naming the score
+  // a minimum is a setting of the install's agent policy; a promotion below it is refused, naming the score
   await page.getByTestId('evaluation-minimum-input').fill('80')
   await page.getByTestId('evaluation-minimum-set').click()
-  await expect(page.getByTestId('evaluation-minimum')).toContainText('Minimum 80% for main, set by Evaluation Tester')
+  await expect(page.getByTestId('evaluation-minimum')).toContainText('Minimum 80% for main, kept in the install\'s agent policy')
   await expect(page.getByTestId('evaluation-promotion')).toHaveAttribute('data-refused', 'true')
   await expect(page.getByTestId('evaluation-promotion')).toContainText('its last evaluation scored 0.42 (1 of 2 cases passed), below the minimum of 0.80 set for main')
   await page.getByTestId('evaluation-minimum-input').fill('40')
