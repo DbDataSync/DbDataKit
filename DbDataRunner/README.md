@@ -298,7 +298,9 @@ limits:
 
 Each part takes `timeout` (a length of time: `90m`, `4h`, `1d`), `memory_mb` (MiB) and `cpu` (cores). With the file above, a task of `orders`
 that asks for 8192 MiB runs with 4096, and a task of `nightly-load` that asks for 8192 MiB runs with 8192. A task that asks for nothing runs with
-one hour and 2048 MiB.
+one hour and 2048 MiB. With no `limits` section at all, the default is also the ceiling: a task gets more than one hour and 2048 MiB only
+after an administrator raises the ceiling in `runner.yaml`, for the group or for its package, where the change is reviewed with the rest of the
+group's settings.
 
 When an ask is lowered, the run's log has a warning that names the setting to raise:
 
