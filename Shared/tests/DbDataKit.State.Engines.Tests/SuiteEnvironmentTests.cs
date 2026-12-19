@@ -165,7 +165,7 @@ public sealed class SuiteEnvironmentTests
             "DBDATAWORKSPACE_STATE_ENGINE", "DBDATAWORKSPACE_STATE_CONNECTION", "DBDATABUILD_STATE_ENGINE", "DBDATABUILD_STATE_CONNECTION",
             // SC31a
             "DBDATAKIT_CONSOLE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_URL", "DBDATAKIT_CONSOLE_ANNOUNCE_LISTEN",
-            "DBDATA_SECRETS_KEY_FILE", "DBDATA_SIGNING_KEY", "DBGATEWAY_PASSWORD", "DBGATEWAY_WORKER_SECRET",
+            "DBDATA_SECRETS_KEY_FILE", "DBDATA_SIGNING_KEY", "DBGATEWAY_WORKER_SECRET",
             "DBDATA_UPGRADE_CHANNEL", "DBDATA_UPGRADE_MIRROR", "DBDATA_UPGRADE_REPO",
             "DBDATARUNNER_MAX_ARTIFACT_BYTES", "DBDATARUNNER_ACTIVATION_MAX_WAIT_SECONDS", "DBDATARUNNER_TASK_ENVIRONMENT", "DBDATARUNNER_CLIENT_DIR",
             "DBDATAGATEWAY_CLIENT_DIR", "DBDATASYNC_API_URL", "DBDATASYNC_RUNNER_TOKEN", "DBDATASYNC_STATE_ENDPOINT",
@@ -191,6 +191,16 @@ public sealed class SuiteEnvironmentTests
         Assert.Contains(name, problem);
         Assert.Contains("identity module of its Gateway", problem);
         Assert.Equal(problem, Assert.Throws<SuiteEnvironmentException>(() => SuiteEnvironment.RefuseOldNames(Env((name, "x")))).Message);
+    }
+
+    [Fact]
+    public void The_gateways_old_password_variable_is_refused_with_no_replacement_since_no_variable_holds_a_password()
+    {
+        var problem = SuiteEnvironment.OldNameProblem(Env(("DBGATEWAY_PASSWORD", "x")));
+        Assert.NotNull(problem);
+        Assert.Contains("DBGATEWAY_PASSWORD", problem);
+        Assert.Contains("ask for it when they run", problem);
+        Assert.DoesNotContain("DBDATAKIT_GATEWAY_PASSWORD", problem);
     }
 
     [Theory]

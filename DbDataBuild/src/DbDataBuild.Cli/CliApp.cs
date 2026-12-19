@@ -11,11 +11,16 @@ public static class CliApp
 {
     public const int ExitOk = CommandExit.Ok, ExitFindings = CommandExit.Findings, ExitUsage = CommandExit.Usage, ExitNotImplemented = CommandExit.NotImplemented, ExitBusy = CommandExit.Busy, ExitInternal = CommandExit.Internal;
 
-    /// <param name="input">Where interactive answers are read from. Only used when <paramref name="interactive"/> is true.</param>
+    /// <param name="input">Where interactive answers are read from (only when <paramref name="interactive"/> is true), and where the <c>semantic</c> commands read the token piped to them.</param>
     /// <param name="interactive">Whether a person is there to answer questions (a terminal). Commands that ask refuse to run without one unless they are given everything.</param>
     /// <param name="environment">Where logins are read from (connection strings in environment variables). Defaults to the process environment.</param>
     public static int Run(string[] args, TextWriter output, TextWriter error, TextReader? input = null, bool interactive = false, Func<string, string?>? environment = null)
     {
+        if (DbDataKit.Cli.RemovedCommands.RefusalOf(args) is { } removed)
+        {
+            error.WriteLine($"{ProductInfo.Cli}: {removed}");
+            return ExitUsage;
+        }
         return Guarded(args, error, () => { DbDataBuild.Execution.DriverSettings.Apply(); return Build(output, error, input ?? TextReader.Null, interactive, environment ?? Environment.GetEnvironmentVariable).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null }).Invoke(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false }); }, output);
     }
 
@@ -485,7 +490,7 @@ public static class CliApp
                         foreach (var o in new Option[] { smGateway, smAddress, smPort, smCa, smInsecure, smServerDir }) cmd.Options.Add(o);
                         cmd.SetAction(pr => Reported(pr, spec, (o, e) => SemanticCommand.Run(spec, verb, pr.GetValue(smModel)!, smAttribute is null ? null : pr.GetValue(smAttribute),
                             smSql is null ? null : pr.GetValue(smSql), smRequest is null ? null : pr.GetValue(smRequest), smMaxRows is null ? null : pr.GetValue(smMaxRows), smSearch is null ? null : pr.GetValue(smSearch), smLimit is null ? null : pr.GetValue(smLimit),
-                            new SemanticCommand.Connection(pr.GetValue(smGateway), pr.GetValue(smAddress), pr.GetValue(smPort), pr.GetValue(smCa), pr.GetValue(smInsecure), pr.GetValue(smServerDir)), o, e)));
+                            new SemanticCommand.Connection(pr.GetValue(smGateway), pr.GetValue(smAddress), pr.GetValue(smPort), pr.GetValue(smCa), pr.GetValue(smInsecure), pr.GetValue(smServerDir)), input, environment ?? Environment.GetEnvironmentVariable, o, e)));
                         break;
                     }
                 case "help dialects":

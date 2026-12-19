@@ -16,14 +16,15 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
-    public async Task Ui_mcp_is_an_unknown_command_as_any_other()
+    public async Task Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
     {
         var removed = await Run("ui", "mcp");
-        var invented = await Run("nonsense", "mcp");
 
-        Assert.Equal(invented.Exit, removed.Exit);
-        Assert.NotEqual(0, removed.Exit);
-        Assert.Equal(invented.Error.Replace("nonsense", "ui"), removed.Error);
+        Assert.Equal(CliExit.Usage, removed.Exit);
+        Assert.Equal($"dbdatakit-gateway: {RemovedCommands.UiMcp}\n", removed.Error);
+        Assert.Contains("/mcp", removed.Error);
+        Assert.Contains("registered MCP client", removed.Error);
+        Assert.Contains("is not a command", (await Run("nonsense", "mcp")).Error);
     }
 
     [Fact]

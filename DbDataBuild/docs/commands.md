@@ -43,7 +43,7 @@ Generated from the command tree of `dbdatabuild` (`UPDATE_GOLDEN=1 dotnet test t
 | [`connection key-map show`](#connection-key-map-show) | `C→` | Target read-only | Read the map of a key kept in the target (method: key_map): how many mappings it has, the largest integer and where the identity is; with --show-values the mappings, filtered by --value, --text, --part or --contains |
 | [`connection key-map repair`](#connection-key-map-repair) | `C⇒D` | Target writes (DDL and/or data, as the plan states) | An administrator's repair of a key map, one explicit operation (add a missing mapping, set the text of a mapping, remove a mapping nothing uses, reseed the identity): a dry run unless --apply, which needs --reason, writes in one transaction and records who, when and before/after in the repair log beside the map |
 | [`connection publish`](#connection-publish) | `P⇒T` | Tracking tables only | Store the project and model metadata as JSON in the connection for introspection |
-| [`semantic describe`](#semantic-describe) | `—` | Offline only | What a semantic model published to a paired Gateway offers: its dimensions, attributes, measures, hierarchies and saved queries (read as the person whose token is in DBDATAKIT_GATEWAY_TOKEN) |
+| [`semantic describe`](#semantic-describe) | `—` | Offline only | What a semantic model published to a Gateway offers: its dimensions, attributes, measures, hierarchies and saved queries (read as the person whose token the command asks for) |
 | [`semantic query`](#semantic-query) | `—` | Offline only | Run a semantic query on a published model: semantic SQL (--sql) or a request (--request, JSON); read as the caller, at most --max-rows rows |
 | [`semantic explain`](#semantic-explain) | `—` | Offline only | What a semantic query would run on the sources, one row per scan, without running it |
 | [`semantic members`](#semantic-members) | `—` | Offline only | The values an attribute of a published model takes, to choose a parameter's value from |
@@ -780,7 +780,7 @@ Usage: `dbdatabuild connection publish [connection] [models]... [options]`
 
 ## semantic describe
 
-What a semantic model published to a paired Gateway offers: its dimensions, attributes, measures, hierarchies and saved queries (read as the person whose token is in DBDATAKIT_GATEWAY_TOKEN).
+What a semantic model published to a Gateway offers: its dimensions, attributes, measures, hierarchies and saved queries (read as the person whose token the command asks for).
 
 Effect: Offline only. Reads and writes: `—`.
 

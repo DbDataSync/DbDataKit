@@ -51,7 +51,7 @@ public static class Cli
         StateNoun(),
         GroupKeyNoun(),
         QueryNoun(),
-        DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
+        DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage, environment),
         LineageCommand.Noun(),
         HealthNoun(),
     ], GatewayHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));

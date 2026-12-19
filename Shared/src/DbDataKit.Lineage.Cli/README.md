@@ -1,6 +1,6 @@
 # DbDataKit.Lineage.Cli
 
-The `lineage` noun of the shared command surface (plan 18, G04). A product adds it to its `NounRouter` with `LineageNoun.Create(source)`, where `source` returns the server's `LineageGraph`; the same verbs then run in the command line, over `--format json` and as tools of `ui mcp`.
+The `lineage` noun of the shared command surface (plan 18, G04). A product adds it to its `NounRouter` with `LineageNoun.Create(source)`, where `source` returns the server's `LineageGraph`; the same verbs then run in the command line and over `--format json`.
 
 | Verb | Answers |
 | --- | --- |

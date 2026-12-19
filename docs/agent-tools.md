@@ -1,6 +1,19 @@
 # Agents and the suite: what exists today
 
-An AI agent can drive the suite today **from the outside**, through the commands each product already has. There is **a first agent inside the suite**: the console runs back-end agents (below); there is no model provider yet, no front-end agent and no `mcp` module in the serving layer. The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md). This page is the built half: what an agent can use now, and where each piece is described.
+An AI agent connects to the suite over MCP, as the person who registered its [MCP client](#mcp-clients), with a token the identity home issued to that client:
+
+- An agent of an administrator or an author connects to the console's endpoint, `https://<console>/mcp` ([The console's MCP endpoint](#the-consoles-mcp-endpoint)). The console offers its own operations and those of the Workspace, the Runner and the Gateway it manages.
+- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
+
+No command line serves MCP. `ui mcp`, which served a program's commands to an agent over standard input and output, is refused with the way to connect instead.
+
+Running `dbdatakit-gateway ui mcp` answers: <!-- retired-name-ok -->
+
+```
+dbdatakit-gateway: 'ui mcp' was removed: no command line serves MCP. Connect the agent to the Gateway's MCP endpoint, https://<gateway>/mcp, with an access token of the identity home issued to a registered MCP client (the console's Agents page, tab MCP clients), sent as 'Authorization: Bearer <token>'.
+```
+
+`dbdatabuild` and `dbdatasync` answer the same. Remove a `ui mcp` entry from an agent's configuration, such as a project's `.mcp.json`, and add the endpoint with the client's token. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
 
 ## The commands are the tools
 
@@ -182,7 +195,11 @@ the identity home gives that person. The same token signs the person in at the G
   the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
   client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
   reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
-  rules and the approval inbox apply.
+  rules and the approval inbox apply. Tess connects Claude Code to the Gateway with the same token:
+
+  ```
+  claude mcp add --transport http gateway https://gateway.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
+  ```
 - The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
   when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
   owner. ..." Such an administrator signs in through the home to use an MCP client.
