@@ -40,6 +40,11 @@ is its event-log source. In the docs and planning it is "the host service". The 
   (`HostUpgrades`; `docs/host-service.md`, "Upgrade from the console"). Both ways, the install and `serve`'s pulls check the release's
   Sigstore attestation `release.sigstore.json` against the suite's release workflow (`ReleaseAttestation`, `docs/host-service.md`, "Signed releases"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
+- The VM keeper `dbdatakit vm` (library `Shared/src/DbDataKit.VmKeeper`, `docs/vm-keeper.md`) runs the unchanged Linux host in a VM on Linux
+  with KVM and QEMU: Flatcar Container Linux or Fedora CoreOS from the vendor's pinned image under a qcow2 overlay, a data disk of its own, the
+  machine set up by Ignition, the host's commands over vsock with a key, and an upgrade and rollback of the system that keep the data disk. The
+  virtualization is one interface (`IVirtualMachines`) with the QEMU class; CI's job `vm` proves it on both systems. The findings, and what the
+  Windows pass must check, are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
   service grows from it.
@@ -59,8 +64,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and `logs`: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux), and `dbdatakit logs <service>` prints a service's output. `dbdatakit config show <service>` prints, on the machine, the same report of the host's and the service's settings that the console's Restore page shows on its Bootstrap tab, from the one definition of that report (`HostConfigReport` in `DbDataKit.Host`, which the host API's call `config` answers), so it works while the console is down; backing up a service's host folder is part of the one backup set (BACKUPRESTORE-1) | CTRHOST-2 | S | a test of `logs` and of `config show` (its output matches the report the console reads), and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
-| CTRHOST-27 | The Linux spike of a Linux VM for Windows (owner, 2026-12-19; [A Linux VM on Hyper-V](#a-linux-vm-on-hyper-v)): a VM keeper behind one interface for the virtualization (`IVirtualMachines`), with a KVM and QEMU backend now and Hyper-V later, that boots Flatcar Container Linux, or Fedora CoreOS if Flatcar falls short, from the vendor's published image used read-only as the backing file of an overlay disk, with a data disk of our own mounted at `/var/lib/docker` and `/var/lib/dbdatakit` and the machine set up by an Ignition file the keeper writes; the unchanged Linux host `dbdatakit` on the data disk as a systemd service; the keeper's commands reaching that host over vsock on one port, through a channel whose host side is one small class per platform (`AF_VSOCK` on Linux, `AF_HYPERV` on Windows); an upgrade that swaps the OS image and keeps the data disk, and a rollback to the previous image. The findings (sizes, boot and upgrade times, what Flatcar and CoreOS each needed) go into `planning/plans/CONTAINERS/VM-SPIKE.md` | none | M | a CI job on a Linux runner with KVM boots the VM, starts the console, Runner and Gateway inside through the Linux host, joins them, runs a sandboxed task, upgrades the OS image to the next release with the services' data kept, and rolls back |
-| CTRHOST-28 | The Windows pass of the VM spike (owner, 2026-12-19): the Hyper-V backend of `IVirtualMachines` through Hyper-V's WMI API (`root\virtualization\v2`), the vendor's VHDX as the parent of a differencing disk, the VM started at boot with nobody signed in, the `AF_HYPERV` side of the channel, Windows NAT for outbound and a NAT mapping per published port (and whether the client's address arrives), the master key under DPAPI handed to the Linux host at boot; and whether GitHub's Windows runners can turn on the Hyper-V role, which decides whether these checks run in CI or in the lab. The findings go into the same file | CTRHOST-27 | M | the checks run in the lab or CI and their results are in `planning/plans/CONTAINERS/VM-SPIKE.md`; checked by hand where the role cannot be turned on in CI |
+| CTRHOST-28 | The Windows pass of the VM spike (owner, 2026-12-19): the Hyper-V backend of `IVirtualMachines` through Hyper-V's WMI API (`root\virtualization\v2`), the vendor's VHDX as the parent of a differencing disk, the VM started at boot with nobody signed in, the `AF_HYPERV` side of the channel, Windows NAT for outbound and a NAT mapping per published port (and whether the client's address arrives), the master key under DPAPI handed to the Linux host at boot; and whether GitHub's Windows runners can turn on the Hyper-V role, which decides whether these checks run in CI or in the lab. The findings go into `planning/plans/CONTAINERS/VM-SPIKE.md`, beside the Linux pass's | none | M | the checks run in the lab or CI and their results are in `planning/plans/CONTAINERS/VM-SPIKE.md`; checked by hand where the role cannot be turned on in CI |
 
 ## Open designs
 
@@ -97,7 +101,7 @@ the images, the host API, the sandbox (gVisor included), the egress gateway with
 - The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the
   Windows host drives the containers itself through the relay.
 
-CTRHOST-27 tries it on Linux with KVM, CTRHOST-28 on Windows.
+On Linux with KVM it works on both systems (`docs/vm-keeper.md`, `planning/plans/CONTAINERS/VM-SPIKE.md`); CTRHOST-28 tries it on Windows.
 
 ### Podman machine as the fallback on Windows
 
@@ -114,7 +118,37 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-None.
+### CTRHOST-P54: Flatcar Container Linux for the VM, Fedora CoreOS kept as the second system
+
+Awaiting the owner. The keeper boots either system today, and CI's job `vm` runs one leg for each on every pull request that touches the host
+(about 16 minutes of a runner each). An administrator on Windows will install the suite with one system inside, which the installer ships or
+downloads, and every fix that the system needs is made for it.
+
+For example: an administrator runs the Windows installer; it puts a 590 MB Flatcar image on the machine (Fedora CoreOS: 890 MB to download, 2 GB on
+disk), boots it in about a minute and a half (Fedora CoreOS: under a minute), and upgrades it in two minutes (Fedora CoreOS: two and a half).
+
+- **Flatcar (recommended).** A third of the size; it needed two small changes (the seed run through `bash`, image ids from Docker's own store)
+  where Fedora CoreOS needed five (the `/opt` link, an SELinux labels unit, the data disk mounted outside Ignition, a listener of the host's own,
+  containerd's store on the data disk); Microsoft is its main maintainer, it publishes Hyper-V images and has an LTS channel. CI then runs only the
+  Flatcar leg, and the Fedora CoreOS code stays, checked by its unit tests, until the owner drops it.
+- **Fedora CoreOS.** SELinux enforcing in the guest, a second wall between the containers and the system, and a newer Docker (29). CI runs only
+  its leg.
+- **Both, in CI on each pull request.** No choice to make yet, at the cost of a second leg on every host change.
+
+### CTRHOST-P55: the keeper's channel carries a key
+
+Awaiting the owner. On Linux any local user can open a vsock connection to a VM, and the guest's listener runs `dbdatakit <words>` as root, so
+the channel would otherwise give every user of the machine root in the VM, and with it the services' keys.
+
+For example: a user without `sudo` on the Linux machine connects to the VM's vsock port 7870 and asks for `key export`. The guest refuses: `The
+host service in the VM refused the command: the request does not carry the channel's key.`, and runs nothing.
+
+- **A key of 32 random bytes per VM (built, recommended).** The keeper makes it with the VM, keeps it in the VM's folder (mode 0600, the
+  folder readable by its owner only) and gives it to the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). Whoever can read
+  the VM's folder can run the host's commands in it, which is whoever can read its disks anyway. On Windows the same key protects the Hyper-V
+  socket, whatever Hyper-V's own access rules turn out to allow.
+- **No key, rely on the platform.** On Hyper-V only administrators may open a Hyper-V socket by default, but on Linux nothing limits vsock, so
+  the keeper would need its own rule per platform.
 
 ## Needs from other subjects
 

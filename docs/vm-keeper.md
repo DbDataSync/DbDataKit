@@ -108,9 +108,19 @@ writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings ini
 none and the file does not exist yet), and records the version. An upgrade of the system therefore installs nothing again: the program, the
 images and the settings are on the data disk.
 
-The images the services run are named in `host.yaml` by their ids or digests, as on any machine. An image loaded from the seed keeps the id it had
-where it was saved, so a `host.yaml` written with `docker image inspect --format '{{.Id}}' <image>` on the machine that saved it names the same
-image in the VM.
+The images the services run are named in `host.yaml` by their digests or ids, as on any machine. A digest (`<image>@sha256:<digest>`) names the
+same image everywhere. An id depends on where Docker keeps its images: Flatcar's Docker keeps them in its own store, which names an image by the
+digest of its config, and Fedora CoreOS's Docker keeps them in containerd's store, which names it by the digest of its manifest or index. An id
+copied from `docker image inspect --format '{{.Id}}' <image>` on the machine that saved the archive is the id in the VM only when both keep their
+images the same way. For Flatcar, take the config's digest from the archive's `manifest.json` instead:
+
+```
+$ tar -xOf images.tar manifest.json | jq -r '.[] | select(.RepoTags | index("dbdatakit-console:dev")) | .Config'
+blobs/sha256/13088ef3cb2f58cd627fa30200aa4925a5a4daaf1101180aec6f95927c939d20
+```
+
+The image's id in the VM is then `sha256:13088ef3...`. A `host.yaml` that names an id the VM does not hold stops that service, and the host's
+journal says `The host does not pull sha256:...`.
 
 ## The channel
 
