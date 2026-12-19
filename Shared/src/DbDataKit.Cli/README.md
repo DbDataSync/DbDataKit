@@ -33,10 +33,11 @@ A noun that exists in several command lines is built once and means the same thi
 
 `RemovedCommands` lists the commands that were removed and says what to do instead; `NounRouter` and Build's own parser refuse them with that
 sentence and exit code 2, where any other unknown command gets "is not a command". No command line serves MCP: `ui mcp` is refused with the way to
-connect an agent instead. Example:
+connect an agent instead.
+
+Running `dbdatakit-gateway ui mcp` answers: <!-- retired-name-ok -->
 
 ```
-$ dbdatakit-gateway ui mcp
 dbdatakit-gateway: 'ui mcp' was removed: no command line serves MCP. Connect the agent to the Gateway's MCP endpoint, https://<gateway>/mcp, with an access token of the identity home issued to a registered MCP client (the console's Agents page, tab MCP clients), sent as 'Authorization: Bearer <token>'.
 ```
 

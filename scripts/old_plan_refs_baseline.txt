@@ -183,7 +183,7 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/SemanticFilesTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
-DbDataGateway/README.md: 64
+DbDataGateway/README.md: 63
 DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
@@ -219,7 +219,6 @@ DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayFeedsModule.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 20
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayIdentityModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayMcpModule.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySemanticSession.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayStoreModule.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewaySubscriptions.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayViewsModule.cs: 1
