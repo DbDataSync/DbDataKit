@@ -57,6 +57,8 @@ public static class HyperVLayout
 
                 """),
             new GuestFile("/etc/modules-load.d/dbdatakit.conf", "hv_sock\n"),
+            // Linux takes one transport from the guest to its host: the first vsock socket would load VMware's by the address family's alias
+            new GuestFile("/etc/modprobe.d/dbdatakit-vsock.conf", "blacklist vmw_vsock_vmci_transport\nblacklist vmw_vsock_virtio_transport\n"),
         ]);
 
     /// <summary>The VM's address on the keeper's network, from its folder.</summary>

@@ -112,6 +112,7 @@ public sealed class HyperVLayoutTests : IDisposable
         Assert.Contains("Gateway=10.78.70.1\n", network);
         Assert.Contains("DNS=10.0.0.53\nDNS=10.0.0.54\n", network);
         Assert.Equal("hv_sock\n", FileText("/etc/modules-load.d/dbdatakit.conf"));
+        Assert.Contains("blacklist vmw_vsock_vmci_transport\n", FileText("/etc/modprobe.d/dbdatakit-vsock.conf"));
         Assert.Contains("mkfs.ext4 -q -L dbdatakit-data /dev/disk/dbdatakit/data", FileText(GuestLayout.FormatScript));
         Assert.Contains("/dev/disk/dbdatakit/seed", FileText(GuestLayout.SeedScript));
 
