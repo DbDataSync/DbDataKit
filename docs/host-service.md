@@ -113,7 +113,7 @@ $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit
 ...
 Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
 Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
-Then make each service's login through an administrator's login of that server, its password on standard input: dbdatakit state logins --admin <login>
+Then make each service's login through an administrator's login of that server (it asks for the login's password): dbdatakit state logins --admin <login>
 ```
 
 Before the first start:
@@ -136,10 +136,11 @@ $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
 Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
-Its password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it nowhere:
+The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it nowhere:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 console    dbdatakit_console: made on the server, with a new password stored in the console's own store as dbdatakit:server:state:host.
 gateway    dbdatakit_gateway_main: made on the server, with a new password stored in the gateway's own store as dbdatakit:server:state:host.
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
@@ -361,6 +362,7 @@ network: relay                          # or gateway: each service reaches only 
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
 master_key: file                        # or tpm: the master key sealed to the machine's TPM
 trusted_release_commits: []             # further commits whose releases this machine trusts from any branch
+prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -375,6 +377,10 @@ services:
 state:                                  # the state database of every service ("The state database" below)
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
+console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
+  address: https://console.example.com:7800
+  thumbprint: sha256:<64 hex digits>    # the console's certificate, pinned by every call to it
+  machine: runner-1.example.com         # where the console calls this machine's services
 ```
 
 - `schema` is required and must be `host/1`.
@@ -385,7 +391,8 @@ state:                                  # the state database of every service ("
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
-  and the Workspace publish nothing.
+  and the Workspace publish nothing. On a machine whose settings name a `console:` section, each service also publishes the port the console calls
+  it at: the Gateway 7822, the Runner 7840 and the Workspace 7860. A `publish` line that leaves that port out stops the host, naming the line.
 - `group`, under `runner`, names the Runner's group ([A Runner's group](#a-runners-group)): 1 to 64 lowercase letters, digits, `-` or `_`,
   starting with a letter or digit. Without it the Runner is in `main`. A name of another form, or `group` under another service, stops the host,
   naming the line.
@@ -409,7 +416,15 @@ state:                                  # the state database of every service ("
 - `trusted_release_commits` lists full commit ids whose releases this machine trusts from any branch, such as a snapshot on a test machine
   ([Trusting a branch's release on a test machine](#trusting-a-branchs-release-on-a-test-machine)). Without it, the host trusts releases of `main`
   and of its version tags alone. A value that is not 40 hex digits stops the host, naming the line.
-- `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
+- `prefix` starts the name of every container, volume and network the host makes, and is the value of the label `dbdatakit.host` on each of them:
+  with `prefix: ddk2` the Runner's container is `ddk2-runner`. It is 1 to 24 lower-case letters and digits, starting with a letter; the default is
+  `dbdatakit`. Two host services on one container platform, each with its own settings file, `folders` and prefix, leave each other's containers
+  alone. A test machine uses this to stand for two machines, and a person who wants two hosts on one machine uses the same key.
+- `console` names a console on another machine that this machine's services join ([Joining a console on another
+  machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the console's
+  https address; `thumbprint`, `sha256:` and the 64 hex digits of the console's certificate; and `machine`, the name or address the console calls
+  this machine's services at. The section and `services.console` together stop the host, naming both lines, since the services join one console.
+- `platform`, `folders`, `watch_seconds`, `releases`, `network`, `master_key` and `prefix` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -813,13 +828,87 @@ What the host does before each start of a service, including a start after a cra
   again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
-- The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints
-  ([install.md](install.md#pairing)).
+- The console runs on another machine and `dbdatakit join` wrote it into the settings: the host asks that console for the service's token
+  ([Joining a console on another machine](#joining-a-console-on-another-machine)).
+- No console runs on this machine and the settings name none: the host does not join the service. Join the machine with `dbdatakit join`.
 - The console has not passed its health check within the 3 minutes, or its command fails: the host starts the service without a request and logs
   why. Every `watch_seconds` it tries again; once the console makes the request, the host starts the service again so it joins.
 
 A join that the console refuses stops the service at its join step, and the service's startup-failure file in its host folder says what the console
 answered. The host starts the service again with its usual wait, and replaces the request once its token has ended.
+
+A service in a container the host started does not run `pair`: the command refuses there and names `dbdatakit join`, because the host joins its
+services.
+
+## Joining a console on another machine
+
+A machine whose host service runs a Gateway, a Runner or a Workspace, and no console, joins a console on another machine once, with one command.
+After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command.
+
+1. On the console's machine, an administrator makes one single-use token for the machine's services, on the Servers page (Add a server, "A
+   machine's services") or on the command line. The token names each service the machine may join, a Gateway's or a Runner's group after a colon,
+   and the role ceiling the console gets on each:
+
+   ```
+   $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
+   Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+       sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+   ```
+
+   The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
+   the token works (15 by default).
+2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
+   history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
+   echo, or reads the first line piped in:
+
+   ```
+   $ sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+   This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
+   The host service started again (`systemctl restart dbdatakit`); each service joins the console at its start.
+   ```
+
+   The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
+   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
+   systemd does not run the host service, start it with `dbdatakit serve`.
+3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
+   into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+
+The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
+only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
+leaves the machine's key as it is. The key is why the machine needs only one command: the join token stays single-use, `host.yaml` holds nothing
+secret, and a service added to `services:` later asks the console for a 15-minute token of its own, signed with the key, but only for a service
+the machine's token named.
+
+What the console refuses, with what `dbdatakit join` prints:
+
+- A token used already: `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
+- A token past its time: `The join token expired at 2026-12-19 10:15:00Z.`, with the same advice.
+- A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
+- A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
+  services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
+- A certificate other than the thumbprint: the command sends nothing and names both thumbprints.
+
+The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
+`console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
+
+A machine's token for a service is also refused when the service is not one the machine's token named, when the machine was forgotten, and when
+the machine's clock is more than 5 minutes from the console's. The host then logs the console's answer and asks again every `watch_seconds`.
+
+The console lists the machines that joined and forgets one on its command line only; the Servers page lists each service once it has joined. A forgotten machine gets no more tokens; the services that joined
+stay listed until `instance remove`:
+
+```
+$ sudo dbdatakit host list
+h-4f2a9c01b7e3  runner-1.example.com  runner:eu, gateway  joined 2026-12-19 10:02:11Z with a token of Ada
+$ sudo dbdatakit host forget runner-1.example.com
+Forgot the machine runner-1.example.com (h-4f2a9c01b7e3): its host gets no more join tokens. Its services stay listed until 'instance remove'.
+```
+
+The console's audit records each machine's join as `host.join`, each refused request for a service's token as `host.token`, and each machine
+forgotten as `host.forget`; the token's value is never in it.
+
+With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
 ## The state database
 
@@ -873,7 +962,7 @@ not read. The host starts it again with its usual wait.
 The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's own
 certificate ([install.md](install.md#the-servers-own-certificate)). A service's secrets overview does not list a name under
 `dbdatakit:server:state:`, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse one with 409 and record the refusal in its audit. The
-answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name> --stdin` on the
+answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name>` on the
 service's machine.
 
 ### A state container the host starts
@@ -903,7 +992,7 @@ Once the database answers, the host makes the database `dbdatakit`. Then, after 
 1. The login is in the database and the service's store holds `dbdatakit:server:state:host`: nothing changes.
 2. Either one is missing: the host makes a new password of 32 random bytes. It sets it on the login, making the login when it is new and letting it
    create its schemas in `dbdatakit`. Then it stores the password in the service's store by running the service's `secret set
-   dbdatakit:server:state:host --stdin` in its container, with the password on standard input.
+   dbdatakit:server:state:host` in its container, with the password piped in.
 
 The host keeps no copy of a password. The login is given the password as its SCRAM verifier, so the password itself never reaches the database or
 its log. A service whose volume was replaced gets a new password the same way at its next start.
@@ -954,11 +1043,12 @@ The database must be on the server before the services start. The administrator 
 #### The host makes the logins
 
 Start the host service. Each service writes its `state:` section and waits for its password. Then run `dbdatakit state logins` with an
-administrator's login. Its password is the first line of standard input, or is typed without echo at a terminal. The host keeps it only in memory
+administrator's login. The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it only in memory
 while the command runs:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
 ```
 
@@ -1009,15 +1099,17 @@ Run them with `psql` as an administrator: `\password` asks for the login's passw
 `CREATE LOGIN`, `CREATE USER` and `GRANT CREATE SCHEMA, CREATE TABLE`, with a place for the password in `CREATE LOGIN`. Each login owns the schemas
 it creates, and no login is granted another's.
 
-Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host, on standard
-input:
+Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host. It asks for
+the password twice, without echo, since a mistyped one would keep the service from signing in; a script pipes it in instead:
 
 ```
-$ sudo dbdatakit state password runner < runner-password.txt
+$ sudo dbdatakit state password runner
+Password of the runner's state login:
+Confirm password:
 Stored the password of the runner's login dbdatakit_runner_main in the runner's own store, as dbdatakit:server:state:host.
 ```
 
-The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
+The host stores it by running the Runner's `secret set dbdatakit:server:state:host` in the Runner's container, with the password piped in, where the waiting Runner takes
 it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
 command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
 its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, `state logins`, `state grants`
@@ -1118,12 +1210,13 @@ Before the new images first start, the upgrade keeps three things:
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
-On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, or is typed without echo at
-a terminal, and the host keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+On an external server, name an administrator's login with `--admin`. The host asks for its password, which is typed without
+echo (a script pipes it in instead), and keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin
+Password of dbadmin:
 ```
 
 `dbdatakit status` shows the way back the machine keeps:
@@ -1450,7 +1543,7 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state` and `upgrade`. Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade` and `join`. Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 
@@ -1462,10 +1555,13 @@ The console's answer is text that the host prints, never a command that the host
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
-What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument. For example,
-`sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt` stores the console's state password in its own store. <!-- retired-name-ok -->
+A secret is never an argument. A `secret` command that takes a value (`set`, `protect`, `kerberos`, and the passphrase of `export`, `import`,
+`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the console's container has no terminal, and the answer is
+piped into the console's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
+value:` and stores the console's state password in its own store.
 
-When standard input is a terminal, the console's command gets nothing on it, and a command that asks a question cannot be answered.
+What is piped into the command reaches the console's command on its standard input instead, up to 1 MiB, so a script gives the value that way.
+When standard input is a terminal, any other console command gets nothing on it, and a command that asks a question cannot be answered.
 
 The command fails, and the host says why, when:
 

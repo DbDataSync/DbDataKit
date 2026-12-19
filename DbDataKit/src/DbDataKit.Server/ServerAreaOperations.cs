@@ -49,11 +49,12 @@ public sealed record ServerDone(string Id);
 public sealed record JoinTokenList(IReadOnlyList<WaitingJoinToken> Tokens);
 
 public sealed record JoinTokenCreateInput(
-    [property: Description("The server the token is for: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one).")] string Product,
+    [property: Description("What the token is for: host (the services of a machine's host service, named in services), or one server: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one).")] string Product,
     [property: Description("The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
     [property: Description("The group the server joins; none when left out.")] string? Group = null,
     [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
-    [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null);
+    [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null,
+    [property: Description("For host: the services the machine may join, each gateway, runner or workspace, a Gateway's or a Runner's group after a colon (runner:eu).")] IReadOnlyList<string>? Services = null);
 
 public sealed record JoinTokenIdInput([property: Description("The token's id, as join-token list gives it.")] string Id);
 
@@ -197,7 +198,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException($"Choose the server that joins: {ConsoleJoins.ProductList}.");
+        var host = product == ConsoleHosts.Product;
+        if (!host && !ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException($"Choose what joins: {ConsoleHosts.Product} (a machine's host service), or one server: {ConsoleJoins.ProductList}.");
+        if (!host && input.Services is { Count: > 0 }) throw new OperationFailedException($"Services are named for a machine's token ({ConsoleHosts.Product}) only.");
+        if (host && !string.IsNullOrWhiteSpace(input.Group)) throw new OperationFailedException("A machine's token names a group with its service, such as runner:eu, not on its own.");
         var ceiling = JoinTokens.DefaultCeiling;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
             throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from {string.Join(", ", JoinChoices.Current.Roles)}.");
@@ -211,7 +215,22 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
             throw new OperationFailedException($"The console's address '{given}' cannot be used: it is https://, a host and a port, such as https://console.example.com:7800.");
         address = ServerJoin.AddressFor(address);
 
-        var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, input.Minutes is { } m ? TimeSpan.FromMinutes(m) : null);
+        var lifetime = input.Minutes is { } m ? TimeSpan.FromMinutes(m) : (TimeSpan?)null;
+        if (host)
+        {
+            IReadOnlyList<HostGrant> grants = [.. (input.Services ?? []).Select(w => w.Trim().Split(':', 2)).Select(p => new HostGrant(p[0].ToLowerInvariant(), p.Length > 1 ? p[1] : null, [.. ServerRoles.Names(ceiling)]))];
+            try { ConsoleHosts.Check(grants); }
+            catch (ArgumentException ex) { throw new OperationFailedException($"The machine's join token cannot be made: {ex.Message}", ex); }
+            var fingerprint = joins.CertificateFingerprint ?? throw new OperationFailedException("The console has no certificate to name in the command yet.");
+            // the operation records its own entry, so the token is not audited twice
+            var hostToken = services.GetRequiredService<ConsoleHosts>().Mint(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false);
+            return new JoinTokenMade(ConsoleHosts.Command(address, hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
+            {
+                Token = hostToken.Token,
+                Services = [.. grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service)],
+            };
+        }
+        var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime);
         return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
     }
 

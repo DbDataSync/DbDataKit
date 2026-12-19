@@ -98,7 +98,10 @@ names are checked, a channel other than `prod` that would use the connection `pr
 are secret references the runner's store resolves. For example, a Build package with the slots `source` and `target`:
 
 ```
-$ dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write --stdin < target-login.txt
+$ dbdatakit-runner secret set dbdatakit:runner:connection:cafe_target:write
+Secret value:
+Confirm value:
+stored dbdatakit:runner:connection:cafe_target:write
 $ dbdatakit-runner package bind cafe source=cafe_source target=cafe_target --channel dev
 cafe in dev: source -> cafe_source, target -> cafe_target.
 $ dbdatakit-runner package install package/package.yaml package/files --channel dev

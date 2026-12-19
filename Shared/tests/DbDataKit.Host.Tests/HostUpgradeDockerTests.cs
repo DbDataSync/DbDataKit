@@ -366,7 +366,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
 
     /// <summary>
     /// A stand-in Runner image of <paramref name="version"/>, on the engine's own image, that keeps its table in the schema <c>&lt;login&gt;_test</c>: its program <c>dbdatakit-runner</c> answers the host's
-    /// <c>secret list</c> and <c>secret set --stdin</c> with a file in its volume, and its process opens the state with <paramref name="query"/>.
+    /// <c>secret list</c> and <c>secret set</c> with a file in its volume, and its process opens the state with <paramref name="query"/>.
     /// </summary>
     private async Task<string> StandInAsync(string baseImage, int version, string login, string connect, Func<string, string> query, CancellationToken cancel, bool mssql = false)
     {

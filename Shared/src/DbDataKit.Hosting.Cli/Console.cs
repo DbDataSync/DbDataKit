@@ -8,8 +8,11 @@ public interface IConsole
 
     TextWriter Error { get; }
 
-    /// <summary>One line from standard input (for --password-stdin); null at end of input.</summary>
+    /// <summary>One line from standard input, for a password piped in; null at end of input.</summary>
     string? ReadLine();
+
+    /// <summary>Asks <paramref name="prompt"/> at the terminal without echo; null when standard input is not a terminal, so the caller reads <see cref="ReadLine"/>.</summary>
+    string? ReadHidden(string prompt);
 }
 
 public sealed class SystemConsole : IConsole
@@ -19,6 +22,8 @@ public sealed class SystemConsole : IConsole
     public TextWriter Error => Console.Error;
 
     public string? ReadLine() => Console.In.ReadLine();
+
+    public string? ReadHidden(string prompt) => DbDataKit.Cli.HiddenInput.Read(prompt);
 }
 
 /// <summary>Captures output and feeds scripted input; used by tests and embedding hosts.</summary>
@@ -35,6 +40,19 @@ public sealed class BufferConsole(params string[] inputLines) : IConsole
     public TextWriter Error => ErrorWriter;
 
     public string? ReadLine() => _input.Count > 0 ? _input.Dequeue() : null;
+
+    /// <summary>The terminal a test types at: it answers each prompt; without it the scripted lines are piped input and nothing is asked.</summary>
+    public Func<string, string?>? Terminal { get; init; }
+
+    /// <summary>Each prompt asked, in order.</summary>
+    public List<string> Prompts { get; } = [];
+
+    public string? ReadHidden(string prompt)
+    {
+        if (Terminal is null) return null;
+        Prompts.Add(prompt);
+        return Terminal(prompt);
+    }
 }
 
 public interface IElevationChecker

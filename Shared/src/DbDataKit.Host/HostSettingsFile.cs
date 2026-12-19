@@ -5,6 +5,7 @@ using DbDataKit.Dialect;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Outbound;
 using DbDataKit.Sandbox;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Host;
 
@@ -31,8 +32,11 @@ namespace DbDataKit.Host;
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// network: gateway                        # or relay (the default): the services' only way out is the egress sidecar
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
-///   # and under a service, what it may reach through the sidecar:
-///   #   outbound: [tcp://db.example.com:1433, https://*.example.com, tcp://host.internal:7870]
+/// prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
+/// console:                                # a console on another machine, written by `dbdatakit join`; never beside services.console
+///   address: https://console.example.com:7800
+///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
+///   machine: runner-1.example.com         # where the console calls this machine's services
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -47,7 +51,11 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state"];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey];
+    private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
+
+    /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
+    public const string ConsoleKey = "console";
     private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
@@ -110,7 +118,7 @@ public static partial class HostSettingsFile
             if (settings.GetEntry("outbound") is { } outbound)
                 throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {outbound.Key.Line}) is no longer read: what a service reaches through the egress sidecar is the service's own outbound list " +
                     "(the Runner's runner.yaml, the Workspace's workspace.yaml), which the console gives the host. Remove the line, and set the list on the service's page in the console.");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Group = Group(settings, service, source, name) });
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name, root.Get(ConsoleKey) is not null)) { Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -150,13 +158,78 @@ public static partial class HostSettingsFile
             masterKey = HostKeyProtections.Find(word)
                 ?? throw new HostSettingsException($"{source}: `master_key` (line {masterKeyNode.Line}) is '{word}'; it is {HostKeyProtections.File} or {HostKeyProtections.Tpm}.");
         }
+        var prefix = HostSettings.DefaultPrefix;
+        if (root.Get("prefix") is { } prefixNode)
+        {
+            prefix = Text(prefixNode, source, "prefix");
+            if (!PrefixPattern().IsMatch(prefix))
+                throw new HostSettingsException($"{source}: `prefix` (line {prefixNode.Line}) is '{prefix}'; it is 1 to 24 lower-case letters and digits that start with a letter, like {HostSettings.DefaultPrefix}.");
+        }
+        var console = Console(root, source);
+        if (console is not null)
+        {
+            if (servicesNode.GetEntry("console") is { } local)
+                throw new HostSettingsException($"{source}: `{ConsoleKey}` names the console at {console.Address.GetLeftPart(UriPartial.Authority)} and `services.console` (line {local.Key.Line}) runs a console on this machine; " +
+                    "the services join one console. Remove `services.console`, or remove the `console:` section to join the console of this machine.");
+            // the console calls each service back at its management listener, so a list of ports that leaves it out is refused
+            foreach (var service in services.Where(s => !s.Publish.Contains(HostedService.ManagementPort(s.Service))))
+                throw new HostSettingsException($"{source}: `services.{service.Name}.publish` names {string.Join(", ", service.Publish)}, and the console at {console.Address.GetLeftPart(UriPartial.Authority)} " +
+                    $"calls the {service.Name} at port {HostedService.ManagementPort(service.Service)}; add {HostedService.ManagementPort(service.Service)} to the list, or remove the line.");
+        }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
-            TrustedReleaseCommits = TrustedCommits(root, source),
+            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console,
         };
+    }
+
+    /// <summary>
+    /// Writes the section <c>console:</c> naming <paramref name="console"/> at the end of the settings file <paramref name="path"/>, keeping every other
+    /// line and the file's mode, through a file beside it so the settings are never half written. A file that names the same console already is left
+    /// as it is; one that names another console, or runs a console itself, is refused naming the lines, since the services join one console.
+    /// </summary>
+    public static void WriteConsole(string path, HostConsole console)
+    {
+        var settings = Load(path);
+        var address = console.Address.GetLeftPart(UriPartial.Authority);
+        if (settings.Services.Any(s => s.Service == SuiteServices.Console))
+            throw new HostSettingsException($"{path}: `services.console` runs a console on this machine, and its services join it with no command. Remove `services.console` to join the console at {address} instead.");
+        if (settings.Console is { } named)
+        {
+            if (named.Address.GetLeftPart(UriPartial.Authority) == address && named.Thumbprint == console.Thumbprint && named.Machine == console.Machine) return;
+            throw new HostSettingsException($"{path}: the `{ConsoleKey}:` section names the console at {named.Address.GetLeftPart(UriPartial.Authority)} ({Thumbprints.Format(named.Thumbprint)}, this machine as {named.Machine}), " +
+                $"not {address} ({Thumbprints.Format(console.Thumbprint)}, this machine as {console.Machine}). The services join one console: to join another, forget this machine on the first console " +
+                $"(`dbdatakit-console host forget {named.Machine}`), remove the `{ConsoleKey}:` section, and run the command again.");
+        }
+        var text = File.ReadAllText(path);
+        var section = $"{(text.Length == 0 || text.EndsWith('\n') ? "" : "\n")}{ConsoleKey}:                                # written by `dbdatakit join`\n" +
+            $"  address: {address}\n  thumbprint: {Thumbprints.Format(console.Thumbprint)}\n  machine: {console.Machine}\n";
+        var temporary = path + ".new";
+        File.WriteAllText(temporary, text + section);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    // the console: section, a console on another machine that `dbdatakit join` names
+    private static HostConsole? Console(YamlMapping root, string source)
+    {
+        if (root.Get(ConsoleKey) is not { } node) return null;
+        if (node is not YamlMapping section)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}` (line {node.Line}) must be a mapping of address, thumbprint and machine, as `dbdatakit join` writes it.");
+        Known(section, ConsoleKeys, source, ConsoleKey + ".");
+        string Required(string key) => section.Get(key) is { } value ? Text(value, source, $"{ConsoleKey}.{key}")
+            : throw new HostSettingsException($"{source}: `{ConsoleKey}.{key}` is missing; run `dbdatakit join` again with the command the console printed, or remove the `{ConsoleKey}:` section.");
+        var address = Required("address");
+        if (JoinAddresses.Problem(address) is { } wrong)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}.address` (line {section.Get("address")!.Line}) is '{address}': {wrong}.");
+        var thumbprint = Thumbprints.Parse(Required("thumbprint"))
+            ?? throw new HostSettingsException($"{source}: `{ConsoleKey}.thumbprint` (line {section.Get("thumbprint")!.Line}) is not sha256: and 64 hex digits, as the console's command prints it.");
+        var machine = Required("machine");
+        if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}.machine` (line {section.Get("machine")!.Line}) is '{machine}', which is not a host name or an address.");
+        return new HostConsole(new Uri(new Uri(address).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service
@@ -227,9 +300,16 @@ public static partial class HostSettingsFile
         return [.. commits.Distinct(StringComparer.Ordinal)];
     }
 
-    private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)
+    /// <summary>
+    /// The ports a service publishes when its entry names none and its console is on another machine (<paramref name="remoteConsole"/>): the ports
+    /// of <see cref="DefaultPublish(SuiteService)"/> and the listener the console calls it at.
+    /// </summary>
+    public static IReadOnlyList<int> DefaultPublish(SuiteService service, bool remoteConsole) =>
+        remoteConsole && !DefaultPublish(service).Contains(HostedService.ManagementPort(service)) ? [.. DefaultPublish(service), HostedService.ManagementPort(service)] : DefaultPublish(service);
+
+    private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name, bool remoteConsole)
     {
-        if (settings.Get("publish") is not { } node) return [.. DefaultPublish(service)];
+        if (settings.Get("publish") is not { } node) return [.. DefaultPublish(service, remoteConsole)];
         var items = node is YamlSequence sequence ? sequence.Items : [node];
         var ports = new List<int>();
         var block = service.Ports;
@@ -282,6 +362,9 @@ public static partial class HostSettingsFile
             ? value
             : throw new HostSettingsException($"{source}: `{key}` (line {node.Line}) must be a whole number from {min} to {max}, not '{text}'.");
     }
+
+    [GeneratedRegex("^[a-z][a-z0-9]{0,23}$")]
+    private static partial Regex PrefixPattern();
 
     // <name>@sha256:<64 hex>, or sha256:<64 hex> (the id of an image on this machine)
     [GeneratedRegex("^([a-z0-9][a-z0-9._/:-]*@)?sha256:[0-9a-f]{64}$")]

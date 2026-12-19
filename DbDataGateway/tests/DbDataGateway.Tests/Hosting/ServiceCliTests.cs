@@ -36,13 +36,13 @@ public sealed class ServiceCliTests
     {
         public InMemoryServiceControlManager Scm { get; } = new();
         public RecordingAcl Acl { get; } = new();
-        public BufferConsole Console { get; } = new();
-        public Dictionary<string, string> Env { get; } = [];
-        public string? Prompted { get; private set; }
-        public string PromptAnswer { get; set; } = "typed-secret";
         public bool Elevated { get; set; } = true;
         public bool Windows { get; set; } = true;
-        public bool CanPrompt { get; set; }
+        /// <summary>The console: a terminal that answers "typed-secret" when <see cref="CanPrompt"/>, otherwise the lines of <see cref="Piped"/> on standard input.</summary>
+        public bool CanPrompt { get; init; }
+        public string[] Piped { get; init; } = [];
+        public BufferConsole Console => _console ??= new BufferConsole(Piped) { Terminal = CanPrompt ? _ => "typed-secret" : null };
+        private BufferConsole? _console;
 
         public int Run(params string[] args) => ServiceCli.Run(args, new ServiceCliEnvironment
         {
@@ -53,9 +53,7 @@ public sealed class ServiceCliTests
             BinaryPath = Exe,
             DefaultDataDirectory = () => DataDir,
             IsWindows = Windows,
-            GetEnvironmentVariable = name => Env.GetValueOrDefault(name),
             PrincipalResolver = account => new WellKnownPrincipalResolver(account.Kind == ServiceAccountKind.VirtualAccount ? ServiceSid.FromName(account.Name[(account.Name.LastIndexOf((char)92) + 1)..]) : "S-1-5-21-1-2-3-1001"),
-            PromptPassword = CanPrompt ? p => { Prompted = p; return PromptAnswer; } : null,
         });
 
         public string Out => Console.OutWriter.ToString();
@@ -122,69 +120,41 @@ public sealed class ServiceCliTests
         Assert.DoesNotContain("--data-dir", cfg.BinaryPathName);
     }
 
-    [Fact]
-    public void Password_on_the_command_line_still_works_but_warns_and_never_reaches_the_service_definition()
-    {
-        var rig = new Rig();
-        Assert.Equal(0, rig.Run("install", "--account", @"CORP\svc-gateway", "--password", "hunter2"));
-
-        Assert.Contains("Warning: --password", rig.Err);
-        Assert.Contains("--password-secret", rig.Err);
-        Assert.True(rig.Scm.LastPasswordSupplied);
-        Assert.DoesNotContain("hunter2", rig.Out + rig.Err);
-        Assert.DoesNotContain("hunter2", rig.Scm.GetConfig("DbDataGateway")!.BinaryPathName);
-        Assert.DoesNotContain(rig.Scm.Operations, o => o.Contains("hunter2"));
-    }
-
-    [Fact]
-    public void Password_secret_reads_an_environment_variable_or_a_file_without_a_warning()
-    {
-        var rig = new Rig();
-        rig.Env["GATEWAY_SVC_PW"] = "from-env";
-        Assert.Equal(0, rig.Run("install", "--account", @"CORP\svc", "--password-secret", "env:GATEWAY_SVC_PW"));
-        Assert.True(rig.Scm.LastPasswordSupplied);
-        Assert.DoesNotContain("Warning", rig.Err);
-        Assert.DoesNotContain("from-env", rig.Out + rig.Err);
-
-        string file = Path.Combine(Path.GetTempPath(), "dbgateway-pw-" + Guid.NewGuid().ToString("N"));
-        File.WriteAllText(file, "from-file\r\nsecond line ignored\r\n");
-        try
-        {
-            var fileRig = new Rig();
-            Assert.Equal(0, fileRig.Run("install", "--account", @"CORP\svc", "--password-secret", "file:" + file));
-            Assert.True(fileRig.Scm.LastPasswordSupplied);
-            Assert.DoesNotContain("from-file", fileRig.Out + fileRig.Err);
-        }
-        finally
-        {
-            File.Delete(file);
-        }
-    }
-
     [Theory]
-    [InlineData("env:NOT_SET", "empty or not set")]
-    [InlineData("vault:thing", "Unknown --password-secret scheme")]
-    [InlineData("file:C:\\definitely\\not\\here.txt", "Cannot read the file")]
-    public void Bad_secret_references_fail_with_a_usage_error_and_change_nothing(string reference, string message)
+    [InlineData("--password", "hunter2")]
+    [InlineData("--password-secret", "env:GATEWAY_SVC_PW")]
+    [InlineData("--password-secret", "file:C:\\pw.txt")]
+    [InlineData("--password-stdin", null)]
+    public void A_password_from_an_argument_a_variable_or_a_file_is_refused_naming_the_option_and_nothing_is_registered(string option, string? value)
     {
-        var rig = new Rig();
-        Assert.Equal(ExitCodes.Usage, rig.Run("install", "--account", @"CORP\svc", "--password-secret", reference));
-        Assert.Contains(message, rig.Err);
+        var rig = new Rig { CanPrompt = true };
+        string[] args = value is null ? ["install", "--account", @"CORP\svc", option] : ["install", "--account", @"CORP\svc", option, value];
+        Assert.Equal(ExitCodes.Usage, rig.Run(args));
+        Assert.Contains($"does not take {option}", rig.Err);
+        Assert.Contains("asked for without echo", rig.Err);
         Assert.Empty(rig.Scm.Operations);
+        Assert.Empty(rig.Console.Prompts);
+        if (value is not null) Assert.DoesNotContain(value, rig.Out + rig.Err);
     }
 
     [Fact]
-    public void An_account_that_needs_a_password_is_prompted_for_it_when_a_terminal_is_available()
+    public void An_account_that_needs_a_password_is_asked_for_it_at_a_terminal_and_reads_it_when_it_is_piped()
     {
         var rig = new Rig { CanPrompt = true };
         Assert.Equal(0, rig.Run("install", "--account", @"CORP\svc"));
-        Assert.Equal(@"Password for CORP\svc: ", rig.Prompted);
+        Assert.Equal(new[] { @"Password of CORP\svc: " }, rig.Console.Prompts);
         Assert.True(rig.Scm.LastPasswordSupplied);
         Assert.DoesNotContain("typed-secret", rig.Out + rig.Err);
+        Assert.DoesNotContain(rig.Scm.Operations, o => o.Contains("typed-secret"));
 
-        var noTerminal = new Rig();
-        Assert.Equal(ExitCodes.Failure, noTerminal.Run("install", "--account", @"CORP\svc"));
-        Assert.Contains("password", noTerminal.Err);
+        var piped = new Rig { Piped = ["from-a-script"] };
+        Assert.Equal(0, piped.Run("install", "--account", @"CORP\svc"));
+        Assert.True(piped.Scm.LastPasswordSupplied);
+        Assert.DoesNotContain("from-a-script", piped.Out + piped.Err);
+
+        var nothing = new Rig();
+        Assert.Equal(ExitCodes.Failure, nothing.Run("install", "--account", @"CORP\svc"));
+        Assert.Contains("needs a password; type it when `service install` asks, or pipe it in", nothing.Err);
     }
 
     [Fact]
@@ -192,7 +162,7 @@ public sealed class ServiceCliTests
     {
         var rig = new Rig { CanPrompt = true };
         Assert.Equal(0, rig.Run("install", "--account", @"CORP\gmsa-gateway$"));
-        Assert.Null(rig.Prompted);
+        Assert.Empty(rig.Console.Prompts);
         Assert.False(rig.Scm.LastPasswordSupplied);
     }
 
@@ -200,9 +170,8 @@ public sealed class ServiceCliTests
     public void An_account_that_does_not_exist_is_reported_after_registration_not_thrown()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Account lookup is Windows-only.");
-        var rig = new Rig();
-        rig.Env["PW"] = "x";
-        int rc = ServiceCli.Run(["install", "--account", @"NO_SUCH_DOMAIN_9\nobody", "--password-secret", "env:PW"], new ServiceCliEnvironment
+        var rig = new Rig { Piped = ["x"] };
+        int rc = ServiceCli.Run(["install", "--account", @"NO_SUCH_DOMAIN_9\nobody"], new ServiceCliEnvironment
         {
             Scm = rig.Scm,
             Acl = rig.Acl,
@@ -210,7 +179,6 @@ public sealed class ServiceCliTests
             Console = rig.Console,
             BinaryPath = Exe,
             DefaultDataDirectory = () => DataDir,
-            GetEnvironmentVariable = name => rig.Env.GetValueOrDefault(name),
         });
         Assert.Equal(ExitCodes.Failure, rc);
         Assert.Contains("directory permissions could not be applied", rig.Err);

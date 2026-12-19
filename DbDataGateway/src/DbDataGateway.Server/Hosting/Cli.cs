@@ -334,7 +334,7 @@ public static class Cli
     private static Noun ServiceNoun() => new("service", "Registration of 'server run' with Windows or systemd",
     [
         Service("install", "Register the Windows service (run elevated); it runs as NT SERVICE\\<name> unless --account says otherwise", EffectClass.TargetWrites,
-            "[--name N] [--account A] [--password-secret env:NAME|file:PATH] [--data-dir PATH] [--skip-folder-permissions-check] [--dry-run]"),
+            "[--name N] [--account A] [--data-dir PATH] [--skip-folder-permissions-check] [--dry-run]"),
         Service("uninstall", "Stop and remove the service", EffectClass.TargetWrites, "[--name N]"),
         Service("status", "Whether the service is installed and running", EffectClass.OfflineOnly, "[--name N]"),
         Service("start", "Start the service", EffectClass.TargetWrites, "[--name N]"),
@@ -368,15 +368,15 @@ public static class Cli
 
     private static Noun SecretNoun() => new("secret", "The encrypted secret store, secret references and protected values",
     [
-        Secret("set", "Store one secret; the value comes from a prompt or standard input, never an argument", EffectClass.RepoFilesOnly, "<name> [--stdin]"),
+        Secret("set", "Store one secret; the value is asked for without echo, or read from standard input when piped, never an argument", EffectClass.RepoFilesOnly, "<name>"),
         Secret("list", "Names and when each was written, never values", EffectClass.OfflineOnly, "[<prefix>]"),
         Secret("delete", "Remove one secret", EffectClass.RepoFilesOnly, "<name>"),
         Secret("check", "Whether each reference resolves (every one in the settings when none is named)", EffectClass.OfflineOnly, "[<reference> ...]"),
         Secret("rotate-key", "Re-encrypt every secret under a new key", EffectClass.RepoFilesOnly, ""),
-        Secret("export", "Write every secret to a file under a passphrase", EffectClass.OfflineOnly, "<file> [--prefix <prefix>] [--passphrase-stdin]"),
+        Secret("export", "Write every secret to a file under a passphrase", EffectClass.OfflineOnly, "<file> [--prefix <prefix>]"),
         Secret("rewrap-keys", "Write the data keys again under the key ring's protection as it is now, after the host's master key was rotated", EffectClass.RepoFilesOnly, ""),
-        Secret("import", "Read secrets from an export file", EffectClass.RepoFilesOnly, "<file> [--overwrite] [--passphrase-stdin]"),
-        Secret("protect", "An inline, encrypted dpapi: reference for one value (Windows, machine scope)", EffectClass.OfflineOnly, "[--stdin]"),
+        Secret("import", "Read secrets from an export file", EffectClass.RepoFilesOnly, "<file> [--overwrite]"),
+        Secret("protect", "An inline, encrypted dpapi: reference for one value (Windows, machine scope)", EffectClass.OfflineOnly, ""),
     ]);
 
     private static Verb Secret(string name, string summary, EffectClass effect, string usage) =>
@@ -398,8 +398,8 @@ public static class Cli
     private static Noun QueryNoun() => new("query", "A client for smoke-testing a running gateway",
     [
         new Verb("run", "Run one query against a gateway and print the result", EffectClass.OfflineOnly,
-            "--user U --password P --sql \"...\" [--address URL] [--datasource N] [--compression none|gzip|zstd|lz4] [--max-rows N] [--insecure]",
-            (args, context) => QueryCommand.RunAsync(args, context.Out, context.Error), DataSchemas.None),
+            QueryCommand.Usage,
+            (args, context) => QueryCommand.RunAsync(args, context.Out, context.Error, context.In), DataSchemas.None),
     ]);
 
     // ---- health ----

@@ -31,5 +31,5 @@ public static class ServerOwnedSecrets
         ? $"{name} is part of the Kerberos account '{name.Name}', whose keytab the service makes from the account's password; change or remove it on the Kerberos accounts screen of this service in the console (PUT or DELETE /api/v1/kerberos/accounts/{name.Name})."
         : name.Kind == CertificateKind
         ? $"{name} is the password of this service's own certificate and is kept by the service; renew the certificate with '{program} cert renew' on its machine."
-        : $"{name} is the password of this service's state login and is kept by the service; change it with 'dbdatakit state reset <service>' on the host, or '{program} secret set {name} --stdin' on the service's machine.";
+        : $"{name} is the password of this service's state login and is kept by the service; change it with 'dbdatakit state reset <service>' on the host, or '{program} secret set {name}' on the service's machine.";
 }

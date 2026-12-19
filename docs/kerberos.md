@@ -225,15 +225,16 @@ service part `server`:
 - `dbdatakit:server:kerberos:<name>:keytab`
 - `dbdatakit:server:kerberos:<name>:account`
 
-An administrator makes it on the service's machine with the program's `secret kerberos` command. The command asks for the password, or reads it from
-standard input with `--stdin`, signs in to prove it and stores the keytab:
+An administrator makes it on the service's machine with the program's `secret kerberos` command. The command asks for the account's password without echo,
+signs in to prove it and stores the keytab:
 
 ```
-$ printf '%s\n' "$PASSWORD" | dbdatakit-runner secret kerberos state --account svc-dbdatakit --domain corp.example.com --stdin
+$ dbdatakit-runner secret kerberos state --account svc-dbdatakit --domain corp.example.com
+Password of svc-dbdatakit@CORP.EXAMPLE.COM:
 made the keytab of svc-dbdatakit@CORP.EXAMPLE.COM (key version 2) as dbdatakit:server:kerberos:state:keytab; the state login names it with 'Kerberos Account=state'
 ```
 
-`--kdc <host[:port]>` names a domain controller to ask, once for each, when the domain's DNS records cannot be found from the machine.
+A script pipes the password in instead of typing it. `--kdc <host[:port]>` names a domain controller to ask, once for each, when the domain's DNS records cannot be found from the machine.
 
 The state login is the service's one account: the service's process signs in as it ([One account per process](#one-account-per-process)). On the
 Runner and the Gateway, a connection that names another account is then refused. Use the state login's account for those connections too, or give

@@ -306,6 +306,24 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task In_a_container_the_host_service_started_pair_is_refused_naming_dbdatakit_join_and_writes_nothing()
+    {
+        var token = Mint();
+        var error = new StringWriter();
+        var options = new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)))
+        {
+            Variable = name => name == DbDataKit.Secrets.Store.HostApiProtocol.VariableName ? "unix:/tmp/dbdatakit-host/host.sock" : null,
+        };
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
+        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+            new CliContext(new StringWriter(), error, new StringReader(""), Ct));
+        Assert.Equal(CliExit.Usage, exit);
+        Assert.Contains("does not run in a container the host service started", error.ToString());
+        Assert.Contains("dbdatakit join", error.ToString());
+        Assert.Null(JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName)));
+    }
+
+    [Fact]
     public async Task A_restarted_service_that_does_not_join_in_time_is_reported_and_a_failed_restart_says_why()
     {
         var token = Mint();

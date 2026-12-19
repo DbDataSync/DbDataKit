@@ -13,7 +13,7 @@ public sealed class JoinRequestFileException(string message, Exception? inner = 
 /// </summary>
 /// <param name="Console">The console's https address.</param>
 /// <param name="ConsoleThumbprint">The SHA-256 of the console's certificate, 64 lower-case hex digits (written <c>sha256:</c> and the digits).</param>
-/// <param name="Token">The join token, as <see cref="JoinTokens.Normalize"/> writes it.</param>
+/// <param name="Token">The join token, as <see cref="JoinTokenText.Normalize"/> writes it.</param>
 /// <param name="Address">The address the console calls this server at; null to let the server say its own.</param>
 public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, string Token, Uri? Address = null)
 {
@@ -25,10 +25,10 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
     /// <summary>A request from what a person typed; throws <see cref="ArgumentException"/> naming the value that is not right.</summary>
     public static JoinRequestFile From(string console, string consoleThumbprint, string token, string? address = null)
     {
-        if (JoinService.AddressProblem(console) is { } c) throw new ArgumentException($"The console's address '{console}' cannot be used: {c}.", nameof(console));
+        if (JoinAddresses.Problem(console) is { } c) throw new ArgumentException($"The console's address '{console}' cannot be used: {c}.", nameof(console));
         var thumbprint = Thumbprints.Parse(consoleThumbprint) ?? throw new ArgumentException($"The console's thumbprint is written {Thumbprints.Prefix} and 64 hex digits, as the console printed it.", nameof(consoleThumbprint));
-        var normal = JoinTokens.Normalize(token) ?? throw new ArgumentException("That is not a join token (26 letters and digits, as the console printed it).", nameof(token));
-        if (address is not null && JoinService.AddressProblem(address) is { } a) throw new ArgumentException($"The address '{address}' cannot be used: {a}.", nameof(address));
+        var normal = JoinTokenText.Normalize(token) ?? throw new ArgumentException("That is not a join token (26 letters and digits, as the console printed it).", nameof(token));
+        if (address is not null && JoinAddresses.Problem(address) is { } a) throw new ArgumentException($"The address '{address}' cannot be used: {a}.", nameof(address));
         return new JoinRequestFile(new Uri(console), thumbprint, normal, address is null ? null : new Uri(address));
     }
 

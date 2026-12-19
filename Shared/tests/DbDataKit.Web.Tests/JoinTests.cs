@@ -379,17 +379,6 @@ public sealed class JoinTokenTests
         Assert.NotEqual(minted.Token, JoinTokens.Mint(new JoinScope("gateway", ServerRole.Admin), "user-1").Token);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("abc")]
-    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaa1")]   // 1 is not in the alphabet
-    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaab")]   // the last two bits must be zero
-    public void Text_that_is_not_a_token_has_no_key(string text)
-    {
-        Assert.Null(JoinTokens.Normalize(text));
-        Assert.Null(JoinTokens.KeyFor(text));
-    }
-
     [Fact]
     public void A_token_lives_fifteen_minutes_by_default_and_at_most_a_day()
     {
@@ -414,53 +403,5 @@ public sealed class JoinTokenTests
 
         Assert.Equal(1, store.RemoveEndedBefore(clock.Now + TimeSpan.FromMinutes(1)));
         Assert.Equal([waiting.Id], store.All().Select(r => r.Id));
-    }
-
-    [Theory]
-    [InlineData("sha256:" + "AB12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12", "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12")]
-    [InlineData("ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12", null)]
-    [InlineData("sha256:ab12", null)]
-    [InlineData("sha1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12", null)]
-    public void A_thumbprint_is_sha256_and_64_hex_digits(string text, string? expected) => Assert.Equal(expected, Thumbprints.Parse(text));
-}
-
-public sealed class JoinRequestFileTests : IDisposable
-{
-    private readonly string _dir = Directory.CreateTempSubdirectory("join-request").FullName;
-    private const string Thumbprint = "sha256:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string PathOf() => Path.Combine(_dir, JoinRequestFile.FileName);
-
-    [Fact]
-    public void A_request_is_written_for_its_owner_only_and_read_back()
-    {
-        var token = JoinTokens.Mint(new JoinScope("runner", ServerRole.Admin), "u").Token;
-        var request = JoinRequestFile.From("https://console:7800", Thumbprint, token.ToUpperInvariant(), "https://runner:7841");
-
-        request.Write(PathOf());
-
-        Assert.Equal(request, JoinRequestFile.Read(PathOf()));
-        Assert.Contains("schema: join-request/1", File.ReadAllText(PathOf()), StringComparison.Ordinal);
-        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(PathOf()));
-        JoinRequestFile.Delete(PathOf());
-        Assert.Null(JoinRequestFile.Read(PathOf()));
-    }
-
-    [Theory]
-    [InlineData("schema: join-request/2\n", "is join-request/2; this program reads join-request/1")]
-    [InlineData("console: https://console:7800\n", "has no 'schema'")]
-    [InlineData("schema: join-request/1\nconsole: https://console:7800\nconsole_thumbprint: " + Thumbprint + "\ntoken: x\ngroup: sales\n", "has the key 'group'")]
-    [InlineData("schema: join-request/1\nconsole: https://console:7800\nconsole_thumbprint: " + Thumbprint + "\n", "has no 'token'")]
-    [InlineData("schema: join-request/1\nconsole: http://console:7800\nconsole_thumbprint: " + Thumbprint + "\ntoken: x\n", "must start with https://")]
-    public void A_file_that_cannot_be_used_is_refused_naming_it(string text, string says)
-    {
-        File.WriteAllText(PathOf(), text);
-
-        var refused = Assert.Throws<JoinRequestFileException>(() => JoinRequestFile.Read(PathOf()));
-
-        Assert.Contains(PathOf(), refused.Message, StringComparison.Ordinal);
-        Assert.Contains(says, refused.Message, StringComparison.Ordinal);
     }
 }

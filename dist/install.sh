@@ -477,7 +477,7 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
   elif [ "$STATE_DATABASE" = none ]; then
     echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
     echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block $EXE"
-    echo "Then make each service's login through an administrator's login of that server, its password on standard input: $EXE state logins --admin <login>"
+    echo "Then make each service's login through an administrator's login of that server (it asks for the login's password): $EXE state logins --admin <login>"
   elif [ -n "$SYSTEMD_DIR" ] || [ ! -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1 || [ "$PLATFORM_ANSWERS" = 0 ]; then
     echo "Start the host service, which starts the state database and the services and joins them to the console: systemctl enable --now --no-block $EXE"
   else

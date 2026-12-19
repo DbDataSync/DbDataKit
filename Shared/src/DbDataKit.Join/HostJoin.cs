@@ -1,0 +1,146 @@
+using System.Globalization;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+namespace DbDataKit.Web.Trust;
+
+/// <summary>A service a host runs, as its join names it: the service (<c>runner</c>) and, for a Runner, its group.</summary>
+public sealed record HostJoinService(string? Service, string? Group);
+
+/// <summary>
+/// What a host sends the console to join a machine (<see cref="HostJoinPaths.Join"/>): the machine's name, the host's own Ed25519 key, the services its
+/// settings name, and a <see cref="Proof"/> that it holds the machine's token, never the token.
+/// </summary>
+/// <param name="TokenKey">The base64url public key made from the token (<see cref="JoinTokenText.VerifierFor"/>): how the console finds the token.</param>
+/// <param name="Proof">The base64url signature of <see cref="HostJoinProof.Join"/> with the key made from the token.</param>
+/// <param name="Machine">The name the console calls the machine's services at, such as <c>srv-2.example.com</c>.</param>
+/// <param name="PublicKey">The host's own base64url Ed25519 key, which signs its later requests for service tokens.</param>
+/// <param name="Services">The services the host's settings name now; each must be one the token lets the machine join.</param>
+public sealed record HostJoinRequest(string? TokenKey, string? Proof, string? Machine, string? PublicKey, HostJoinService[]? Services);
+
+/// <summary>A service a machine may join, as the token named it: the service, its group (null for none) and the console's role ceiling there.</summary>
+public sealed record HostGrant(string Service, string? Group, string[] Roles);
+
+/// <summary>The console's answer to a machine it joined: who it is, and the services the machine may join.</summary>
+public sealed record HostJoinAnswer(string ConsoleId, string ConsoleName, string Machine, HostGrant[] Grants);
+
+/// <summary>
+/// A host's request for a service's join token (<see cref="HostJoinPaths.Token"/>), signed with the host's own key: the service, a Runner's group, and
+/// the instance id the service has when it has one, so the console can say it lists it already.
+/// </summary>
+/// <param name="PublicKey">The host's own base64url Ed25519 key, as the console recorded it when the machine joined.</param>
+/// <param name="Service">The service the token is for (<c>runner</c>).</param>
+/// <param name="Group">A Runner's group, from the host's settings; null for another service.</param>
+/// <param name="InstanceId">The service's instance id, when it has one yet.</param>
+/// <param name="Time">When the request was made (ISO 8601); the console takes a request made within <see cref="HostJoinProof.MaxSkew"/> of its own clock.</param>
+/// <param name="Signature">The base64url signature of <see cref="HostJoinProof.Token"/> with the host's key.</param>
+public sealed record HostTokenRequest(string? PublicKey, string? Service, string? Group, string? InstanceId, string? Time, string? Signature);
+
+/// <summary>The console's answer: <see cref="Listed"/> when it lists the service's instance already, otherwise a single-use token for it.</summary>
+public sealed record HostTokenAnswer(bool Listed, string? Token, DateTimeOffset? Expires);
+
+/// <summary>The routes of a machine's join on the console. A host has no sign-in, only its signatures, so neither route takes one.</summary>
+public static class HostJoinPaths
+{
+    public const string Join = "/api/v1/join/host";
+    public const string Token = "/api/v1/join/host/token";
+}
+
+/// <summary>
+/// The texts the host's signatures cover. Each covers the console's certificate as the host pinned it, so a proof made for one console is refused by
+/// another.
+/// </summary>
+public static class HostJoinProof
+{
+    public const string Version = "dbdata-host-join-v1";
+
+    /// <summary>How far a token request's time may be from the console's clock.</summary>
+    public static readonly TimeSpan MaxSkew = TimeSpan.FromMinutes(5);
+
+    public static byte[] Join(string consoleFingerprint, HostJoinRequest request) => Text(
+        Version + "-join", consoleFingerprint, request.Machine, request.PublicKey,
+        string.Join(',', (request.Services ?? []).Select(s => $"{s.Service}:{s.Group}")));
+
+    public static byte[] Token(string consoleFingerprint, HostTokenRequest request) => Text(
+        Version + "-token", consoleFingerprint, request.PublicKey, request.Service, request.Group, request.InstanceId, request.Time);
+
+    private static byte[] Text(params string?[] parts) => Encoding.UTF8.GetBytes(string.Join('\n', parts.Select(p => p ?? "")));
+}
+
+/// <summary>A machine's join or a service token the console did not give. <see cref="Refused"/>: the console answered no, in <see cref="Answer"/>; otherwise it was not reached.</summary>
+public sealed class HostJoinException(string message, bool refused, string? answer = null, Exception? inner = null) : Exception(message, inner)
+{
+    public bool Refused { get; } = refused;
+
+    /// <summary>What the console said when it refused; null when it did not answer.</summary>
+    public string? Answer { get; } = answer;
+}
+
+/// <summary>
+/// The host's half of a machine's join: <see cref="JoinAsync"/> spends the machine's token, and <see cref="TokenAsync"/> asks for a service's join token
+/// later, signed with the host's own key. Both go over TLS pinned to the console's thumbprint.
+/// Design: docs/host-service.md#joining-a-console-on-another-machine
+/// </summary>
+public static class HostJoinClient
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private sealed record Refusal(string? Error);
+
+    /// <summary>Joins the machine with <paramref name="token"/>; the answer names the services it may join.</summary>
+    /// <exception cref="HostJoinException">The console refused, could not be reached, or presented another certificate.</exception>
+    public static async Task<HostJoinAnswer> JoinAsync(Uri console, string thumbprint, string token, string machine, ConsoleSigningKey key,
+        IReadOnlyList<HostJoinService> services, CancellationToken ct, TimeSpan? timeout = null)
+    {
+        var tokenKey = JoinTokenText.KeyFor(token) ?? throw new HostJoinException("That is not a join token (26 letters and digits, as the console printed it).", refused: false);
+        var unsigned = new HostJoinRequest(Base64Url.Encode(tokenKey.PublicKey), null, machine, Base64Url.Encode(key.PublicKey), [.. services]);
+        var request = unsigned with { Proof = Base64Url.Encode(tokenKey.Sign(HostJoinProof.Join(thumbprint, unsigned))) };
+        var answer = await PostAsync<HostJoinAnswer>(console, thumbprint, HostJoinPaths.Join, request, ct, timeout);
+        return answer is { ConsoleId: not null, Grants: not null } ? answer : throw new HostJoinException($"{Text(console)} answered the join with something that is not a join's answer.", refused: false);
+    }
+
+    /// <summary>Asks for a join token for <paramref name="service"/>, or learns that the console lists its instance <paramref name="instanceId"/> already.</summary>
+    /// <exception cref="HostJoinException">The console refused, could not be reached, or presented another certificate.</exception>
+    public static async Task<HostTokenAnswer> TokenAsync(Uri console, string thumbprint, ConsoleSigningKey key, string service, string? group, string? instanceId,
+        CancellationToken ct, TimeProvider? clock = null, TimeSpan? timeout = null)
+    {
+        var time = (clock ?? TimeProvider.System).GetUtcNow().ToString("O", CultureInfo.InvariantCulture);
+        var unsigned = new HostTokenRequest(Base64Url.Encode(key.PublicKey), service, group, instanceId, time, null);
+        var request = unsigned with { Signature = Base64Url.Encode(key.Sign(HostJoinProof.Token(thumbprint, unsigned))) };
+        var answer = await PostAsync<HostTokenAnswer>(console, thumbprint, HostJoinPaths.Token, request, ct, timeout);
+        return answer is not null && (answer.Listed || JoinTokenText.Normalize(answer.Token) is not null)
+            ? answer
+            : throw new HostJoinException($"{Text(console)} answered the request for the {service}'s join token with something that is not a token.", refused: false);
+    }
+
+    private static async Task<T?> PostAsync<T>(Uri console, string thumbprint, string path, object request, CancellationToken ct, TimeSpan? timeout)
+    {
+        var seen = "";
+        using var http = new HttpClient(PinnedConnections.Socket([thumbprint], f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        HttpResponseMessage response;
+        try { response = await http.PostAsJsonAsync(new Uri(console, path), request, Json, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            if (seen.Length > 0 && seen != thumbprint)
+                throw new HostJoinException($"{Text(console)} presented the certificate {Thumbprints.Format(seen)}, not {Thumbprints.Format(thumbprint)} as the command said, so nothing was sent. " +
+                    "Check the address; something may be answering in the console's place. If the console's certificate was renewed, make a new command on the console.", refused: false, inner: ex);
+            throw new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
+        }
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                Refusal? refusal = null;
+                try { refusal = await response.Content.ReadFromJsonAsync<Refusal>(Json, ct); }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException) { /* the status says enough */ }
+                var said = refusal?.Error ?? $"The console refused ({(int)response.StatusCode}).";
+                throw new HostJoinException($"{Text(console)} refused: {said}", refused: true, said);
+            }
+            try { return await response.Content.ReadFromJsonAsync<T>(Json, ct); }
+            catch (JsonException) { return default; }
+        }
+    }
+
+    private static string Text(Uri console) => console.GetLeftPart(UriPartial.Authority);
+}

@@ -207,11 +207,11 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// Stores <paramref name="password"/> as <see cref="PasswordSecret"/> in the store of <paramref name="service"/>, by running the service's own
-    /// <c>secret set --stdin</c> in its running container <paramref name="container"/>, with the password on its standard input.
+    /// <c>secret set</c> in its running container <paramref name="container"/>, with the password on its standard input.
     /// </summary>
     public static async Task<(bool Ok, string? Problem)> StorePasswordAsync(IServiceContainers platform, string container, HostedService service, string password, CancellationToken cancel)
     {
-        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret, "--stdin"], Encoding.UTF8.GetBytes(password + "\n"), cancel);
+        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret], Encoding.UTF8.GetBytes(password + "\n"), cancel);
         return result.ExitCode == 0 ? (true, null) : (false, $"`{service.Service.Program} secret set` exited with {result.ExitCode}: {Output(result)}");
     }
 
