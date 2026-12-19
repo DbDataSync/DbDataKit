@@ -17,8 +17,6 @@ namespace DbDataKit.VmKeeper;
 [SupportedOSPlatform("windows")]
 public sealed class HyperVVirtualMachines : IVirtualMachines
 {
-    // the secure boot template that trusts Microsoft's UEFI certificate authority, which signs the shim Linux systems boot through
-    private const string UefiCertificateAuthorityTemplate = "272e7447-90a4-4563-a4b9-8e4ab00526ce";
     private const string GuestCommunicationServices = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices";
 
     private readonly IReadOnlyList<string>? dns;
@@ -135,8 +133,9 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         system["SnapshotDataRoot"] = machine.Folder;
         system["SwapFileDataRoot"] = machine.Folder;
         system["Notes"] = new[] { HyperVLayout.AddressNote + address };
-        system["SecureBootEnabled"] = true;
-        system["SecureBootTemplateId"] = UefiCertificateAuthorityTemplate;
+        // Secure Boot is off: Flatcar's boot loader is not signed by Microsoft's UEFI certificate authority, the only one Hyper-V's templates
+        // trust for Linux, and the firmware refuses it ("The image's hash and certificate are not allowed (DB)")
+        system["SecureBootEnabled"] = false;
         system["AutomaticStartupAction"] = (ushort)3;    // started again at the machine's boot when it ran at its shutdown
         system["AutomaticShutdownAction"] = (ushort)4;   // shut down with the machine
         var defined = Invoke(management, "DefineSystem", p => p["SystemSettings"] = Text(system), $"defining the VM {name}");
