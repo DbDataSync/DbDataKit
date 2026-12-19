@@ -59,6 +59,8 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and `logs`: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux), and `dbdatakit logs <service>` prints a service's output. `dbdatakit config show <service>` prints, on the machine, the same report of the host's and the service's settings that the console's Restore page shows on its Bootstrap tab, from the one definition of that report (`HostConfigReport` in `DbDataKit.Host`, which the host API's call `config` answers), so it works while the console is down; backing up a service's host folder is part of the one backup set (BACKUPRESTORE-1) | CTRHOST-2 | S | a test of `logs` and of `config show` (its output matches the report the console reads), and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
+| CTRHOST-27 | The Linux spike of a Linux VM for Windows (owner, 2026-12-19; [A Linux VM on Hyper-V](#a-linux-vm-on-hyper-v)): a VM keeper behind one interface for the virtualization (`IVirtualMachines`), with a KVM and QEMU backend now and Hyper-V later, that boots Flatcar Container Linux, or Fedora CoreOS if Flatcar falls short, from the vendor's published image used read-only as the backing file of an overlay disk, with a data disk of our own mounted at `/var/lib/docker` and `/var/lib/dbdatakit` and the machine set up by an Ignition file the keeper writes; the unchanged Linux host `dbdatakit` on the data disk as a systemd service; the keeper's commands reaching that host over vsock on one port, through a channel whose host side is one small class per platform (`AF_VSOCK` on Linux, `AF_HYPERV` on Windows); an upgrade that swaps the OS image and keeps the data disk, and a rollback to the previous image. The findings (sizes, boot and upgrade times, what Flatcar and CoreOS each needed) go into `planning/plans/CONTAINERS/VM-SPIKE.md` | none | M | a CI job on a Linux runner with KVM boots the VM, starts the console, Runner and Gateway inside through the Linux host, joins them, runs a sandboxed task, upgrades the OS image to the next release with the services' data kept, and rolls back |
+| CTRHOST-28 | The Windows pass of the VM spike (owner, 2026-12-19): the Hyper-V backend of `IVirtualMachines` through Hyper-V's WMI API (`root\virtualization\v2`), the vendor's VHDX as the parent of a differencing disk, the VM started at boot with nobody signed in, the `AF_HYPERV` side of the channel, Windows NAT for outbound and a NAT mapping per published port (and whether the client's address arrives), the master key under DPAPI handed to the Linux host at boot; and whether GitHub's Windows runners can turn on the Hyper-V role, which decides whether these checks run in CI or in the lab. The findings go into the same file | CTRHOST-27 | M | the checks run in the lab or CI and their results are in `planning/plans/CONTAINERS/VM-SPIKE.md`; checked by hand where the role cannot be turned on in CI |
 
 ## Open designs
 
@@ -75,6 +77,27 @@ do the same work as the systemd service: start the services' containers, join th
 the socket, so no service container ever gets it. The same image would run on Kubernetes, starting the services as pods through the Kubernetes API
 instead of the Docker socket. Not needed for the first release; the host's work is written behind one interface for starting containers, so a second
 way of starting them can be added later.
+
+### A Linux VM on Hyper-V
+
+wslc stays the Windows path Microsoft is building, and the host keeps a wslc backend as a preview until it is stable in the lab. Beside it, the
+Windows machine can run the suite in a Linux VM of its own on Hyper-V, with three layers: a small Windows program (a Windows service) that keeps the
+VM, the unchanged Linux host `dbdatakit` inside it, and the same containers as on any Linux machine. Inside the VM everything is the Linux suite:
+the images, the host API, the sandbox (gVisor included), the egress gateway with CoreDNS and Kerberos with keytabs.
+
+- The operating system is Flatcar Container Linux or Fedora CoreOS, read-only and published by its vendor for Hyper-V. The Windows program uses the
+  vendor's VHDX read-only as the parent of a differencing disk, sets the machine up with an Ignition file at its first boot, and upgrades by swapping
+  in the next release's image, so the suite never packages or patches a distribution. A data VHDX of our own holds `/var/lib/docker` and
+  `/var/lib/dbdatakit`, and is what a backup copies.
+- The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, keeps the
+  master key under DPAPI and hands it to the Linux host at boot, and passes `dbdatakit` commands to the Linux host over a Hyper-V socket (vsock in
+  the VM).
+- On a developer's machine or a CI runner, the same program can run the Linux host in a WSL distribution instead of a VM, with no Hyper-V role:
+  a vendor's WSL image with Docker, set up by our script, for development and testing only.
+- The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the
+  Windows host drives the containers itself through the relay.
+
+CTRHOST-27 tries it on Linux with KVM, CTRHOST-28 on Windows.
 
 ### Podman machine as the fallback on Windows
 
