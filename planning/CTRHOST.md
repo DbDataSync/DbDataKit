@@ -91,17 +91,7 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P2: `host.yaml` takes `prefix`, so two host services share one container platform (awaiting the owner)
-
-The test of a machine joining a console on another machine runs two host services on one Linux machine, one with `prefix: ddk1` and only the
-console, the other with `prefix: ddk2` and a Runner and a Gateway, each with its own settings file and folders. Built: `prefix` is a key of
-`host/1` (1 to 24 lower-case letters and digits, starting with a letter; default `dbdatakit`); it starts the names of the host's containers,
-volumes and networks and is their `dbdatakit.host` label, so each host leaves the other's containers alone. A person sees it in the settings file
-and in `docs/host-service.md`.
-
-- Option A (built, recommended): an optional settings key, documented, so a test machine and a person who wants two hosts on one machine use the
-  same thing.
-- Option B: the same name change through a command-line option that `serve` and the test take, kept out of the settings file and the docs.
+None.
 
 ## Needs from other subjects
 

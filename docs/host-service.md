@@ -419,7 +419,7 @@ console:                                # a console on another machine, written 
 - `prefix` starts the name of every container, volume and network the host makes, and is the value of the label `dbdatakit.host` on each of them:
   with `prefix: ddk2` the Runner's container is `ddk2-runner`. It is 1 to 24 lower-case letters and digits, starting with a letter; the default is
   `dbdatakit`. Two host services on one container platform, each with its own settings file, `folders` and prefix, leave each other's containers
-  alone. A test machine uses this to stand for two machines.
+  alone. A test machine uses this to stand for two machines, and a person who wants two hosts on one machine uses the same key.
 - `console` names a console on another machine that this machine's services join ([Joining a console on another
   machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the console's
   https address; `thumbprint`, `sha256:` and the 64 hex digits of the console's certificate; and `machine`, the name or address the console calls
