@@ -192,6 +192,13 @@ public sealed record ServiceContainerSpec(
     /// <summary>Where the host folder is mounted in the container.</summary>
     public const string DataPath = "/data";
 
+    /// <summary>
+    /// The bind of a service's host folder at <see cref="DataPath"/>: read-write, and with <c>Z</c>, which on a machine that enforces SELinux labels the
+    /// folder for that one container, so the service can write it and no other container can; the platform ignores it where SELinux is off.
+    /// Design: docs/host-service.md#selinux
+    /// </summary>
+    public static string HostFolderBind(string hostFolder) => $"{hostFolder}:{DataPath}:rw,Z";
+
     /// <summary>Where the service's volume is mounted in the container.</summary>
     public const string VolumePath = "/volume";
 

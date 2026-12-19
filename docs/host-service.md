@@ -777,6 +777,18 @@ other accounts write in it; it holds the runner's settings and must be closed to
 
 `dbdatakit status` then shows `runner     not started: ...` with the same reason. Fix the folder and restart the host service.
 
+### SELinux
+
+On a machine that enforces SELinux (Fedora, Fedora CoreOS, Red Hat Enterprise Linux), a container may write only files labelled for containers. The
+host asks the platform to set these labels when it starts a container:
+
+- each service's host folder is mounted with `Z`: the platform labels it for that one container, so the service can write its settings and logs
+  and no other container can read them;
+- the relay folder is mounted read-only with `z`: the label every container may read, since each service container and each sandboxed run uses it.
+
+Where SELinux is off, the platform ignores both. Without them, a service on such a machine stops at its start with `Access to the path
+'/data/...' is denied`.
+
 ## What the host does at its start
 
 When `serve` starts, the host compares what runs on the platform with its settings, service by service:
