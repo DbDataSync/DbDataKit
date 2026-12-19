@@ -1,6 +1,4 @@
-# What GitHub's Windows Server 2025 runner allows for a VM of our own: whether the Hyper-V role and its WMI API (root\virtualization\v2) can be
-# turned on without a restart, and whether the Host Compute Service (vmcompute, the API WSL and wslc start their VMs through) runs.
-name: VM on Windows (probe)
+name: VM on Hyper-V (task branch)
 
 on:
   push:
@@ -11,34 +9,76 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    name: Hyper-V on Windows Server 2025
-    runs-on: windows-2025
-    timeout-minutes: 15
+  vm-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: What the runner has
-        shell: pwsh
-        continue-on-error: true
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/bun-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-base
+          dockerfile: dist/images/Dockerfile.base
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
         run: |
-          $ErrorActionPreference = 'Continue'
-          "== CPU"; Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions | Format-List
-          "== hypervisor present"; (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
-          "== features"; Get-WindowsFeature | Where-Object { $_.Name -match 'Hyper|Container|VirtualMachine|Subsystem' } | Format-Table Name, InstallState -AutoSize
-          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'Hyper|Container|VirtualMachine|Subsystem' } | Format-Table FeatureName, State -AutoSize
-          "== services"; Get-Service vmms, vmcompute, hns, HvHost -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType -AutoSize
-          "== WMI root\virtualization\v2"; try { Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService -ErrorAction Stop | Select-Object Name, ElementName | Format-List } catch { "not there: $($_.Exception.Message)" }
-          "== hcsdiag"; Get-Command hcsdiag -ErrorAction SilentlyContinue | Select-Object Source; hcsdiag list
-          "== computecore.dll"; Test-Path "$env:SystemRoot\System32\computecore.dll"; Test-Path "$env:SystemRoot\System32\vmcompute.dll"
-          "== GuestCommunicationServices"; Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices'
-      - name: Turn on the Hyper-V role
-        shell: pwsh
-        continue-on-error: true
+          docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
+          for image in console gateway runner; do
+            docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
+          done
+          docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+          docker pull postgres:17
+      - name: The images, the host's release and the sample package, for the jobs that run them in a VM
         run: |
-          $ErrorActionPreference = 'Continue'
-          $result = Install-WindowsFeature -Name Hyper-V, Hyper-V-PowerShell -ErrorAction Continue
-          $result | Format-List
-          "== after"; Get-WindowsFeature Hyper-V, Hyper-V-PowerShell | Format-Table Name, InstallState -AutoSize
-          Get-Service vmms -ErrorAction SilentlyContinue | Format-Table Name, Status -AutoSize
-          try { Start-Service vmms -ErrorAction Stop; "vmms started" } catch { "vmms: $($_.Exception.Message)" }
-          try { Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService -ErrorAction Stop | Select-Object Name | Format-List } catch { "WMI: $($_.Exception.Message)" }
-          try { Import-Module Hyper-V -ErrorAction Stop; Get-VMHost | Format-List } catch { "Hyper-V module: $($_.Exception.Message)" }
+          out="$RUNNER_TEMP/vm-inputs"
+          mkdir -p "$out"
+          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17
+          DbDataHost/scripts/package.sh "$(date -u +%Y.%-m.%-d.%H%M)" "$out/release"
+          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
+          ls -la "$out" "$out/release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+          retention-days: 1
+          compression-level: 1
+
+  vm-hyperv:
+    needs: vm-inputs
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      - name: Restore the pinned images of the system
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/os-images/downloads
+          key: vm-os-images-flatcar-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: The keeper for Windows
+        shell: pwsh
+        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
+      - name: The suite runs in a VM on Hyper-V, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
+        shell: pwsh
+        run: |
+          $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
+          $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
+          ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit.exe') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
+            (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
