@@ -162,9 +162,13 @@ public static partial class HostProgram
     {
         try
         {
-            using var active = Process.Start(new ProcessStartInfo("systemctl", ["is-active", "--quiet", HostInstall.UnitName]) { UseShellExecute = false });
+            // a machine without systemd answers on standard error; that only means the unit is not running here
+            using var active = Process.Start(new ProcessStartInfo("systemctl", ["is-active", "--quiet", HostInstall.UnitName])
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            });
             if (active is null) return false;
-            await active.WaitForExitAsync(stop);
+            await Task.WhenAll(active.StandardOutput.ReadToEndAsync(stop), active.StandardError.ReadToEndAsync(stop), active.WaitForExitAsync(stop));
             if (active.ExitCode != 0) return false;
             using var restart = Process.Start(new ProcessStartInfo("systemctl", ["restart", HostInstall.UnitName]) { UseShellExecute = false });
             if (restart is null) return false;
