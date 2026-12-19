@@ -54,7 +54,7 @@ Three folders of the data disk are mounted where the host and Docker keep their 
 | --- | --- | --- |
 | `docker` | `/var/lib/docker` | the images, the containers and the volumes, the state container's database among them |
 | `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service and the host's master key |
-| `opt` | `/opt/dbdatakit` | the host's program and its release files |
+| `opt` | `/opt/dbdatakit` | the host's program and its release files (on Fedora CoreOS, where `/opt` is a link to `/var/opt`, the folder is mounted at `/var/opt/dbdatakit`) |
 
 The VM's folder holds the disks, the record `vm.json`, the channel's key, the Ignition configuration and the serial console's output,
 `console.log`. The keeper makes the folder readable by its owner only, and writes the key and the Ignition configuration with mode 0600.
@@ -68,12 +68,16 @@ system disk, so after an upgrade it sets the new system up again in the same way
 The configuration:
 
 - names the VM's host name;
-- makes the data disk's file system if it has none, and mounts it and its three folders;
+- makes the data disk's file system if it has none. A unit of its own mounts it, makes its three folders and mounts them. Ignition itself never
+  mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which on Fedora CoreOS would take away
+  the SELinux labels of the program and of Docker's files at each upgrade;
+- on Fedora CoreOS, which enforces SELinux, adds `dbdatakit-labels.service`, which gives the three folders the labels the system's policy
+  gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
 - writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
 - adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;
 - adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
   service once `/etc/dbdatakit/host.yaml` exists;
-- adds the channel's socket ([The channel](#the-channel));
+- adds `dbdatakit-channel.service`, the channel's listener ([The channel](#the-channel));
 - masks the system's own updates (Flatcar's `update-engine` and `locksmithd`, Fedora CoreOS's `zincati`), since the keeper upgrades the system by
   giving it a new image.
 
@@ -97,7 +101,8 @@ It holds, in this order:
 - `images/`: the image archives `--load-images` names, each made with `docker save`.
 
 At each boot `dbdatakit-seed.service` reads `version` first. When `/var/lib/dbdatakit/seed-version` holds the same version, the release is
-installed already and the service stops there. Otherwise it puts the program into `/opt/dbdatakit`, loads each image archive with `docker load`,
+installed already and the service stops there. Otherwise it puts the program into `/opt/dbdatakit` (and gives it the SELinux labels of that
+folder when SELinux is on), loads each image archive with `docker load`,
 writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has
 none and the file does not exist yet), and records the version. An upgrade of the system therefore installs nothing again: the program, the
 images and the settings are on the data disk.
@@ -108,10 +113,11 @@ image in the VM.
 
 ## The channel
 
-The host's commands reach the guest over vsock, a socket between the machine and its VM that needs no network. In the guest, the socket unit
-`dbdatakit-channel.socket` listens on vsock port 7870 and starts `dbdatakit channel serve` for each connection, with the connection on its
-standard input and output. `dbdatakit vm run -- <words>` connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root,
-the way an administrator runs it with `sudo` on a Linux machine:
+The host's commands reach the guest over vsock, a socket between the machine and its VM that needs no network. In the guest,
+`dbdatakit-channel.service` runs `dbdatakit channel listen`, which listens on vsock port 7870 and serves each connection on its own. The host's
+program listens itself because Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket. `dbdatakit vm run -- <words>`
+connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root, the way an administrator runs it with `sudo` on a Linux
+machine:
 
 ```
 $ dbdatakit vm run --folder ~/vm -- instance list

@@ -8,6 +8,9 @@ read another one.
 The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
 ([sandbox.md](sandbox.md)) is a separate program and still runs author code for the Runner and the Workspace.
 
+The same program can also keep the host service in a VM of its own, on a container operating system its vendor publishes: `dbdatakit vm`
+([vm-keeper.md](vm-keeper.md)). Inside the VM the host service runs exactly as on any Linux machine.
+
 ## The release
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
@@ -37,7 +40,8 @@ $ cat images.json
 ## Install it on Linux
 
 `install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
-to check the release's attestation, and no .NET runtime.
+to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system such
+as Flatcar Container Linux, which has none.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -1543,7 +1547,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade` and `join`. Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade`, `join`, `vm` and `channel`
+([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 
