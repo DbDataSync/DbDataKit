@@ -96,8 +96,9 @@ The install does these things:
    and the services and the console answers its health check. The host then joins the Gateway, the Runner and the Workspace to the console.
 
 The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
-are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
-waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. It sees a
+private `/dev` that holds only the TPM's resource manager, `/dev/tpmrm0`, which `master_key: tpm` seals the master key with
+([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). systemd waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
 The install does not start the unit in these cases, and prints the command that starts it instead:
 
