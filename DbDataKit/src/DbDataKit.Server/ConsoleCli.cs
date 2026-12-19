@@ -33,6 +33,7 @@ public static class ConsoleCli
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         InstanceNoun(environment),
+        HostNoun(environment),
         GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
@@ -318,6 +319,49 @@ public static class ConsoleCli
             ["reachable"] = parsed.Has("offline") ? null : s.Reachable, ["ready"] = s.Ready, ["product"] = s.Product, ["version"] = s.Version, ["problem"] = s.Problem,
             ["generation"] = s.KnownGeneration, ["outside_n_minus_1"] = s.OutsideSupport,
         }).ToList();
+        return CliExit.Ok;
+    }
+
+    private static Noun HostNoun(Func<string, string?>? environment) => new("host", "The machines whose host service joined this console with `dbdatakit join`",
+    [
+        new Verb("list", "The machines that joined: id, name, the services each may join, and when", EffectClass.OfflineOnly, "[--repo <console directory>]",
+            (args, context) => HostListAsync(args, context, environment),
+            DataSchemas.Object([("hosts", DataSchemas.ListOf(DataSchemas.Object(
+                [("id", DataSchemas.String), ("machine", DataSchemas.String), ("services", DataSchemas.StringList), ("joined", DataSchemas.String), ("made_by", DataSchemas.String)],
+                "id", "machine", "services", "joined")))], "hosts")),
+        new Verb("forget", "Forget a machine, so its host gets no more join tokens; its services stay listed until 'instance remove'", EffectClass.RepoFilesOnly, "<id or machine> [--repo <console directory>]",
+            (args, context) => HostForgetAsync(args, context, environment), DataSchemas.Object([("forgot", DataSchemas.String)], "forgot")),
+    ]);
+
+    private static async Task<int> HostListAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: host list [--repo <console directory>]"); return CliExit.Usage; }
+        var database = OpenState(parsed, environment);
+        var hosts = new ConsoleHosts(database, new ConsoleJoins(database)).List();
+        static string ServicesOf(JoinedHost h) => string.Join(", ", h.Grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service));
+        if (hosts.Count == 0) await context.Out.WriteLineAsync("No machine has joined with `dbdatakit join`.");
+        foreach (var h in hosts)
+            await context.Out.WriteLineAsync($"{h.Id}  {h.Machine}  {ServicesOf(h)}  joined {h.JoinedAt.UtcDateTime:u} with a token of {h.MadeByName ?? h.MadeBy}");
+        context.Data["hosts"] = hosts.Select(h => new Dictionary<string, object?>
+        {
+            ["id"] = h.Id, ["machine"] = h.Machine, ["services"] = h.Grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service).ToList(),
+            ["joined"] = h.JoinedAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), ["made_by"] = h.MadeByName ?? h.MadeBy,
+        }).ToList();
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> HostForgetAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: host forget <id or machine> [--repo <console directory>]"); return CliExit.Usage; }
+        var database = OpenState(parsed, environment);
+        JoinedHost? forgot;
+        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
+        catch (ArgumentException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        if (forgot is null) { await context.Error.WriteLineAsync($"No machine is called '{parsed.Words[0]}'. 'host list' shows them."); return CliExit.Failure; }
+        await context.Out.WriteLineAsync($"Forgot the machine {forgot.Machine} ({forgot.Id}): its host gets no more join tokens. Its services stay listed until 'instance remove'.");
+        context.Data["forgot"] = forgot.Id;
         return CliExit.Ok;
     }
 

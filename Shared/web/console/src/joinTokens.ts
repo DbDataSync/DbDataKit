@@ -8,11 +8,25 @@ export interface InviteForm {
   minutes: string
   /** The console's address as the server's machine reaches it. */
   url: string
+  /** For a machine's token: the services it may join. */
+  services: string[]
+  /** For a machine's token: the group typed for a Gateway or a Runner, by service. */
+  serviceGroups: Record<string, string>
 }
 
-/** The form as it opens: no server chosen, the console's default ceiling and lifetime (as `setup invite` makes a token), no group, the address this browser reached the console at. */
+/** The form as it opens: nothing chosen, the console's default ceiling and lifetime (as `setup invite` makes a token), no group, the address this browser reached the console at. */
 export function emptyInviteForm(origin: string, choices: JoinChoices): InviteForm {
-  return { product: '', roles: [...choices.defaultRoles], group: '', minutes: String(choices.defaultMinutes), url: origin }
+  return { product: '', roles: [...choices.defaultRoles], group: '', minutes: String(choices.defaultMinutes), url: origin, services: [], serviceGroups: {} }
+}
+
+/** Whether the form makes a machine's token (`dbdatakit join`) rather than a single server's. */
+export function isMachine(form: InviteForm, choices: JoinChoices): boolean {
+  return form.product === choices.machine.id
+}
+
+/** Every product the form offers, the machine's services first, for the names a token is shown by. */
+export function allProducts(choices: JoinChoices): JoinProduct[] {
+  return [{ id: choices.machine.id, label: choices.machine.label, noun: choices.machine.noun, program: 'dbdatakit' }, ...choices.products]
 }
 
 const groupPattern = /^[A-Za-z0-9._-]{1,64}$/
@@ -20,10 +34,15 @@ const groupPattern = /^[A-Za-z0-9._-]{1,64}$/
 /** What is wrong with the form, field by field, in the words shown beside it; empty when the token can be made. */
 export function inviteProblems(form: InviteForm, choices: JoinChoices): Partial<Record<keyof InviteForm, string>> {
   const problems: Partial<Record<keyof InviteForm, string>> = {}
-  if (!choices.products.some((p) => p.id === form.product)) problems.product = 'Choose the server that joins.'
+  if (!allProducts(choices).some((p) => p.id === form.product)) problems.product = 'Choose the server that joins.'
   if (form.roles.length === 0) problems.roles = 'Choose at least one role.'
-  const group = form.group.trim()
-  if (group && !groupPattern.test(group)) problems.group = 'A group is letters, digits and . _ -, up to 64.'
+  if (isMachine(form, choices)) {
+    if (form.services.length === 0) problems.services = 'Choose at least one service the machine runs.'
+    else if (form.services.some((s) => (form.serviceGroups[s] ?? '').trim() && !groupPattern.test((form.serviceGroups[s] ?? '').trim()))) problems.serviceGroups = 'A group is letters, digits and . _ -, up to 64.'
+  } else {
+    const group = form.group.trim()
+    if (group && !groupPattern.test(group)) problems.group = 'A group is letters, digits and . _ -, up to 64.'
+  }
   const minutes = form.minutes.trim()
   if (!/^\d+$/.test(minutes) || Number(minutes) < 1 || Number(minutes) > choices.maxMinutes) problems.minutes = `A whole number of minutes from 1 to ${choices.maxMinutes}.`
   if (!isConsoleAddress(form.url)) problems.url = 'An https address with a host and a port, such as https://console.example.com:7800.'
@@ -39,13 +58,26 @@ export function isConsoleAddress(text: string): boolean {
 
 /** The body of the request that makes the token: the roles in the order the form lists them, an empty group as none. */
 export function inviteRequest(form: InviteForm, choices: JoinChoices): JoinTokenRequest {
-  return {
+  const request: JoinTokenRequest = {
     product: form.product,
     roles: choices.roles.filter((r) => form.roles.includes(r)),
-    group: form.group.trim() || null,
+    group: isMachine(form, choices) ? null : form.group.trim() || null,
     minutes: Number(form.minutes.trim()),
     url: form.url.trim().replace(/\/+$/, ''),
   }
+  if (isMachine(form, choices)) {
+    // in the order the console lists them, a group after a colon where one was typed
+    request.services = choices.machine.services.filter((s) => form.services.includes(s)).map((s) => {
+      const group = choices.machine.groupServices.includes(s) ? (form.serviceGroups[s] ?? '').trim() : ''
+      return group ? `${s}:${group}` : s
+    })
+  }
+  return request
+}
+
+/** The services with one turned on or off. */
+export function toggleService(services: string[], service: string, on: boolean): string[] {
+  return on ? (services.includes(service) ? services : [...services, service]) : services.filter((s) => s !== service)
 }
 
 /** The roles with one turned on or off. */

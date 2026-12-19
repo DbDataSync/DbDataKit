@@ -14,6 +14,9 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 {
     /// <summary>How long the command waits for the restarted service to join before it says where to look.</summary>
     public TimeSpan JoinWait { get; init; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>Reads an environment variable of the process; a test gives its own.</summary>
+    public Func<string, string?> Variable { get; init; } = Environment.GetEnvironmentVariable;
 }
 
 /// <summary>
@@ -46,6 +49,15 @@ public static class JoinPairCommand
         {
             await context.Error.WriteLineAsync($"Usage: {options.Program} {Name} {Usage}");
             await context.Error.WriteLineAsync("Run the command the console printed (dbdatakit-console setup invite, or the console's Add a server screen) as it is.");
+            return CliExit.Usage;
+        }
+        // a container the host service started has the host's endpoint: the host joins its services, and a request written here would be the
+        // container's alone, outside the host's record of the machine's join
+        if (!string.IsNullOrEmpty(options.Variable(DbDataKit.Secrets.Store.HostApiProtocol.VariableName)))
+        {
+            await context.Error.WriteLineAsync($"`{options.Program} {Name}` does not run in a container the host service started: the host joins its services. " +
+                "On the machine, as root, run `dbdatakit join` with the command the console's Servers page or `dbdatakit-console setup invite host` prints; " +
+                "a service on a machine that joined already joins at its next start with no command.");
             return CliExit.Usage;
         }
         if (token == "-") token = (await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";

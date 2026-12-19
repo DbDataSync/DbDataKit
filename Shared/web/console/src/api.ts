@@ -141,6 +141,8 @@ export interface JoinTokenRequest {
   group: string | null
   minutes: number | null
   url: string | null
+  /** For a machine's token (`host`): the services it may join, a group after a colon (`runner:eu`). */
+  services?: string[]
 }
 
 /** A join token just made: the command that spends it, shown once, and the token's id, scope and end. */
@@ -153,6 +155,19 @@ export interface JoinTokenMade {
   expires: string
   /** The command names a loopback address, which only a server on the console's machine reaches. */
   loopback: boolean
+  /** A machine's token, which its command asks for when it runs rather than carrying it; absent for a single server's. */
+  token?: string | null
+  /** The services a machine's token names. */
+  services?: string[] | null
+}
+
+/** The token for a machine's services (`dbdatakit join`): its product id, names, the services a machine's host joins and those that take a group. */
+export interface JoinMachineChoice {
+  id: string
+  label: string
+  noun: string
+  services: string[]
+  groupServices: string[]
 }
 
 /** A server that joins the console by a token: its id (`runner`, `proxy-x64`), the name the screen shows, the name a sentence uses, its program. */
@@ -171,6 +186,7 @@ export interface JoinChoices {
   defaultRoles: string[]
   defaultMinutes: number
   maxMinutes: number
+  machine: JoinMachineChoice
 }
 
 /** A join token still waiting to be used: never its value. */
