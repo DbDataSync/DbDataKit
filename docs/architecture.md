@@ -156,7 +156,7 @@ Each service's program only runs and configures its service. Everything else is 
 
 - **In progress.** The suite runs as containers, one per service, started by a host service (`dbdatakit`) on each machine. On Linux it is built: it
   starts the services' images on Docker or Podman with fixed options (every capability dropped, a read-only root, only the service's own folder and
-  volume, a network for each pair of services that call each other), joins them to the console, gives each container an endpoint to the host and a
+  volume, a network for each pair of services that call each other), joins them to the console, on the same machine or, with `dbdatakit join` and a single-use token for the machine, on another, gives each container an endpoint to the host and a
   key of its own, derived from the host's master key, and gives each service a login to its state database, in a PostgreSQL the host starts or on an
   external server, with the password kept only in the service's own secret store, and it can keep its master key sealed to the machine's TPM. It also starts the sandboxed runs the Runner and the Workspace ask
   for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
