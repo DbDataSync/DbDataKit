@@ -91,21 +91,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P1: A machine joins once and keeps a key of its own for the services it adds later (awaiting the owner)
-
-Ana makes a token for `runner-1` on the console's Add a server screen, ticking Runner with the group `eu`, Gateway and Workspace, and runs
-`sudo dbdatakit join ...` there with `services:` naming the Runner and the Gateway. Built: the command spends the token once and sends the
-public half of an Ed25519 key the host makes and keeps in `host-keys/machine` (beside the master key, sealed the same way). The console records
-the machine by that key, with the services the token named. A month later she adds `workspace` to `services:`; at the host's next start it asks
-the console for a 15-minute token for the Workspace, signed with the machine's key, and the Workspace joins with no command. A service the token
-did not name is refused at every ask, and `sudo dbdatakit host forget runner-1` stops the machine's asks; the console lists and forgets machines on
-its command line only (`host list`, `host forget`), and the Servers page lists each service once it has joined.
-
-- Option A (built, recommended): the machine's lasting key, the services fixed by the token, the command line to list and forget machines. The
-  token stays single-use and nothing secret is kept in `host.yaml`.
-- Option B: the same, and the Servers page also lists the machines and forgets one, beside the services.
-- Option C: no key on the machine: each service added later needs a new token, typed on the machine with `dbdatakit join` again.
-
 ### CTRHOST-P2: `host.yaml` takes `prefix`, so two host services share one container platform (awaiting the owner)
 
 The test of a machine joining a console on another machine runs two host services on one Linux machine, one with `prefix: ddk1` and only the

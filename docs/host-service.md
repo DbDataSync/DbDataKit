@@ -876,7 +876,9 @@ After that the host joins each service at its start, and a service added to `ser
 
 The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
 only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
-leaves the machine's key as it is.
+leaves the machine's key as it is. The key is why the machine needs only one command: the join token stays single-use, `host.yaml` holds nothing
+secret, and a service added to `services:` later asks the console for a 15-minute token of its own, signed with the key, but only for a service
+the machine's token named.
 
 What the console refuses, with what `dbdatakit join` prints:
 
@@ -893,7 +895,7 @@ The join refuses before it sends anything when the settings run a console themse
 A machine's token for a service is also refused when the service is not one the machine's token named, when the machine was forgotten, and when
 the machine's clock is more than 5 minutes from the console's. The host then logs the console's answer and asks again every `watch_seconds`.
 
-The console lists the machines that joined and forgets one on its command line. A forgotten machine gets no more tokens; the services that joined
+The console lists the machines that joined and forgets one on its command line only; the Servers page lists each service once it has joined. A forgotten machine gets no more tokens; the services that joined
 stay listed until `instance remove`:
 
 ```
