@@ -142,3 +142,5 @@ Shared/src/DbDataKit.Scheduling/SchedulingModule.cs work_item ephemeral a piece 
 Shared/src/DbDataKit.Scheduling/SchedulingModule.cs run_lock ephemeral a lock that keeps two runs from overlapping
 Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_state ephemeral up to when a job's scheduled times are dealt with
 Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_pause ephemeral a job an operator paused, until it is resumed
+DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs host_token ephemeral a machine's single-use join token until it is used
+DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs joined_host environment a machine that joined through its host service, with its public key
