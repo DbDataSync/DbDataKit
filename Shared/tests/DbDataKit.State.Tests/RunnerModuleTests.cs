@@ -39,7 +39,7 @@ public sealed class RunnerModuleTests : IDisposable
         var database = Open(engine);
         var layout = database.Layout!;
         using var connection = database.OpenConnection();
-        foreach (var table in new[] { "instance", "instance_label", "capability", "posture_choice", "task_projection", "trigger_state" })
+        foreach (var table in new[] { "instance", "instance_label", "capability", "task_projection", "trigger_state" })
         {
             using var cmd = database.Command(RunnerModule.Name, connection, $"SELECT COUNT(*) FROM {{table:{table}}};");
             Assert.Equal(0L, Convert.ToInt64(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
@@ -134,31 +134,14 @@ public sealed class RunnerModuleTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void A_posture_choice_is_recorded_listed_and_found_for_a_package_or_for_all(string engine)
+    public void The_table_of_posture_choices_is_dropped_and_its_name_is_left_out_of_the_layout(string engine)
     {
-        var choices = new PostureChoices(Open(engine));
-        Assert.False(choices.IsChosen("orders", "run_in_process"));
-
-        choices.Record("orders", "run_in_process", "alice", "the vendor library is not thread safe");
-        choices.Record(RunnerModule.AllPackages, "longer_limits", "bob");
-
-        Assert.True(choices.IsChosen("orders", "run_in_process"));
-        Assert.False(choices.IsChosen("customers", "run_in_process"));          // another package, no choice
-        Assert.True(choices.IsChosen("customers", "longer_limits"));            // install-wide
-        Assert.False(choices.IsChosen("orders", "privileged_account"));
-        var choice = choices.Find("orders", "run_in_process")!;
-        Assert.Equal(("orders", "alice", Start, "the vendor library is not thread safe"), (choice.Scope, choice.ChosenBy, choice.ChosenAt, choice.Note));
-        Assert.Null(choices.Find("customers", "longer_limits")!.Note);
-
-        _clock.Advance(TimeSpan.FromHours(1));
-        choices.Record("orders", "run_in_process", "carol");                    // chosen again: the latest stands
-        Assert.Equal(("carol", Start.AddHours(1), (string?)null), (choices.Find("orders", "run_in_process")!.ChosenBy, choices.Find("orders", "run_in_process")!.ChosenAt, choices.Find("orders", "run_in_process")!.Note));
-
-        Assert.Equal([("*", "longer_limits"), ("orders", "run_in_process")], choices.List().Select(c => (c.Scope, c.Setting)));
-        Assert.Equal([("orders", "run_in_process")], choices.List("orders").Select(c => (c.Scope, c.Setting)));
-        Assert.True(choices.Revoke("orders", "run_in_process"));
-        Assert.False(choices.Revoke("orders", "run_in_process"));
-        Assert.False(choices.IsChosen("orders", "run_in_process"));
+        var database = Open(engine);
+        Assert.DoesNotContain("posture_choice", StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
+        Assert.DoesNotContain("posture_choice", database.Layout!.Namespace(RunnerModule.Name).ExistingTables.Keys);
+        using var connection = database.OpenConnection();
+        using var cmd = database.Command(RunnerModule.Name, connection, "SELECT COUNT(*) FROM {table:posture_choice};");
+        Assert.ThrowsAny<System.Data.Common.DbException>(() => cmd.ExecuteScalar());
     }
 
     private static TaskProjectionRow Row(string task, string version = "1.0.0", string? schedule = "{\"cron\":\"0 2 * * *\"}") =>
@@ -240,7 +223,6 @@ public sealed class RunnerModuleTests : IDisposable
         _clock.Advance(TimeSpan.FromDays(40));
         var live = instances.Register("dbdatakit-runner", "new-host", "1.0.0");
         instances.SetLabel(live, "gpu", InstanceLabel.Admin);
-        new PostureChoices(database).Record("*", "longer_limits", "alice");
         new TaskProjections(database).Replace("orders", "prod", [Row("sync")]);
 
         var result = new RetentionJob(database).Run();
@@ -251,7 +233,6 @@ public sealed class RunnerModuleTests : IDisposable
         Assert.Empty(instances.Capabilities(old));
         Assert.NotNull(instances.Get(live));
         Assert.Single(instances.Labels(live));
-        Assert.Single(new PostureChoices(database).List());                     // current state is never aged out
         Assert.Single(new TaskProjections(database).ListByChannel("prod"));
     }
 

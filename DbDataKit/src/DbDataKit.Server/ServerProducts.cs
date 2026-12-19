@@ -81,7 +81,6 @@ public static class ServerProducts
         new("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer),                                           // PB06: a file by hash, which the console reads from one group to send to another
         new("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer),             // PB06: one version whole (manifest, files, dependencies, signature), what a promotion publishes in another group
         new("GET", "api/v1/trust/integration", ServerRole.Viewer),                                       // the keys the runner trusts for packages: whether a deploy signs with the console's publisher key
-        new("GET", "api/v1/posture-choices", ServerRole.Viewer),                                                    // R19: the loosened defaults with their effect and the recorded choices
         new("GET", "api/v1/runs/{id}/units", ServerRole.Viewer),                                            // R25: the table of units of a run
         new("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer),                                            // R25: the steps of its attempt chain
         new("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer),                    // the results of a task's completed steps of one name: what a run started from a Workspace project's screens recorded
@@ -126,7 +125,6 @@ public static class ServerProducts
         new("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),                                    // the account's password, once; the runner makes the keytab and does not keep it
         new("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin),
         new("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin),
-        new("PUT", "api/v1/posture-choices", ServerRole.Admin),                                                    // R19: choose a loosened default (confirmed) or take it back; audited by the runner
         new("PUT", "api/v1/run-without-sandbox", ServerRole.Admin),                                               // a version allowed to run outside the sandbox in one channel; written into the channel's binding
         new("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin),                                      // UE11
         new("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin),                         // E18: archive or reset the runner's copy from the common point (audited by the runner)

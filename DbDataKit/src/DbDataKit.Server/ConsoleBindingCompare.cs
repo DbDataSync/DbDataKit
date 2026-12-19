@@ -6,6 +6,7 @@ using DbDataKit.Knowledge;
 using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Web.Auth;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Server;
 
@@ -35,24 +36,24 @@ public sealed record PostureView(IReadOnlyList<PostureEntry> Entries, IReadOnlyL
 /// </summary>
 public sealed record PostureServer(string Server, string Product, string Setting, string Effect);
 
-/// <summary>A table the combined list read: the console's or a registered runner's, and whether it answered.</summary>
+/// <summary>A bindings file the combined list read: the console's <c>bindings.yml</c> or the <c>bindings.yaml</c> of a registered server's part, and whether it read.</summary>
 public sealed record PostureSource(string Holder, bool Ok, int Choices, string? Problem);
 
 /// <summary>
 /// The console's compare, adopt and publish of its bindings and of the connections it keeps against a Runner's and a Gateway's (plan 27a IX25, owner decision of 2026-11-12, <c>docs/channel-bindings.md</c>), and the one combined,
-/// read-only list of the posture choices of the console's table (<c>bindings.posture_choice</c>) and the Runners' (<c>runner.posture_choice</c>). <b>It has no path of its own to a server.</b> Every read and every write of the other
+/// read-only list of the confirmations the bindings record, read from the console's <c>bindings.yml</c> and from the <c>bindings.yaml</c> of each server's part of the console's configuration repository. <b>It has no path of its own to a server.</b> Every read and every write of the other
 /// server is plan 30's shared route (<see cref="DefinitionsClient"/> over the link <see cref="ConsolePromotions"/> makes, as the signed-in person, so the server decides what the person may do and records them as the actor): a binding is
 /// published with <c>PUT /api/v1/bindings/{channel}/{kind}/{name}</c> (or emptied with <c>DELETE</c>); a Runner's connection goes by the connection copy the Bindings page
 /// already sends (<see cref="ConsoleRunnerBindings.SendAsync"/>), the same call. A Gateway is compared for its bindings only: it keeps database connections as <c>data-source</c> definitions and the console keeps connections of outside systems, so the two share no connection. Adopting writes the console's own file (<c>bindings.yml</c> through <see cref="ConsoleBindings.SetSlot"/>, a connection through
 /// <see cref="ConsoleConnections.Save"/>: the strict readers and the checkers decide) and records who did it in the audit (<c>bindings.adopt</c>, <c>connection.adopt</c>). Enforcement stays local: a bind that makes production's connection serve
-/// a non-production channel is still confirmed where it is made (the console's table or the Runner's), never here.
+/// a non-production channel is still confirmed where it is made (the console's Bindings page or the Runner's bind), never here.
 /// <para>
 /// Which slots correspond: a slot of another server's definition named <c>model:&lt;slot&gt;</c> or <c>delivery:&lt;channel&gt;</c> (the name the registry gives an agent's model slot, <c>AgentDefinitions.SlotName</c>) stands for the
 /// console's model slot or delivery channel of that name; every other slot (a package's own connection slot) is bound on the other server only and is not an item. The value of a model slot's binding is
 /// <see cref="BindingValueText"/>: <c>connection/model, connection/model</c>.
 /// </para>
 /// </summary>
-public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConnections connections, ConsolePromotions promotions, ConsoleInstances instances, ConsoleRunnerBindings runners, ConsoleRelay relay, AuditLog audit, DbDataKit.Hosting.DbDataHostOptions host)
+public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConnections connections, ConsolePromotions promotions, ConsoleInstances instances, ConsoleRunnerBindings runners, AuditLog audit, DbDataKit.Hosting.DbDataHostOptions host, ConsoleConfigDistribution parts)
 {
     public const string BindingFamily = "binding";
     public const string ConnectionFamily = "connection";
@@ -276,7 +277,14 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
 
     // ---- the combined posture list ----
 
-    /// <summary>The console's table and each registered runner's, read and merged: a choice once whichever table holds it. A runner that does not answer is named, and the rest is still listed.</summary>
+    /// <summary>The paths of a server's part that hold its bindings: a Runner's <c>bindings.yaml</c>, a Gateway's <c>gateway/bindings.yaml</c>.</summary>
+    public static IReadOnlyList<string> BindingsFiles { get; } = [DefinitionBindingsFile.DefaultFileName, "gateway/" + DefinitionBindingsFile.DefaultFileName];
+
+    /// <summary>
+    /// The confirmations of the console's <c>bindings.yml</c> and of the bindings file of each registered server's part in the console's repository, merged: a confirmation once
+    /// whichever file holds it. A file that does not read is named with its problem, and the rest is still listed. A change made on a server is listed once the console has taken
+    /// it into the repository (its next pass over that server).
+    /// </summary>
     public async Task<PostureView> PostureAsync(RelayPerson person, CancellationToken ct)
     {
         var holdings = new List<PostureHolding>();
@@ -292,22 +300,23 @@ public sealed class ConsoleBindingCompare(ConsoleBindings bindings, ConsoleConne
         {
             var status = await instances.StatusAsync(instance, ct);
             if (status.Reachable) servers.AddRange(Loosened(instance.Name, status.Product ?? "", status.Loosened ?? []));
-            if (!status.Reachable || status.Product != ServerProducts.Runner)
-            {
-                if (status.Product == ServerProducts.Runner || !status.Reachable) sources.Add(new PostureSource(instance.Name, false, 0, status.Problem ?? $"{instance.Name} is not answering."));
-                continue;
-            }
 
-            var (code, body) = await relay.CallAsAsync(instance, person.Id, person.Name, HttpMethod.Get, "/api/v1/posture-choices", null, ct);
-            if (code != 200 || body?["choices"] is not JsonArray choices)
+            var (_, files) = parts.PartOf(instance.InstanceId);
+            foreach (var path in BindingsFiles)
             {
-                sources.Add(new PostureSource(instance.Name, false, 0, body?["error"]?.GetValue<string>() ?? $"{instance.Name} answered {code}."));
-                continue;
-            }
+                if (!files.TryGetValue(path, out var text)) continue;
+                var source = $"{ConsoleConfigDistribution.FolderOf(instance.InstanceId)}{path}";
+                var (entries, problem) = DefinitionBindingsFile.Parse(text, source);
+                if (problem is not null)
+                {
+                    sources.Add(new PostureSource(instance.Name, false, 0, problem));
+                    continue;
+                }
 
-            var read = choices.OfType<JsonObject>().Select(c => new PostureChoice((string?)c["scope"] ?? "", (string?)c["setting"] ?? "", (string?)c["chosen_by"] ?? "", DateTimeOffset.TryParse((string?)c["chosen_at"], out var at) ? at : DateTimeOffset.MinValue, (string?)c["note"])).ToList();
-            holdings.AddRange(read.Select(c => new PostureHolding(instance.Name, c)));
-            sources.Add(new PostureSource(instance.Name, true, read.Count, null));
+                var read = PostureListing.FromBindings(entries).ToList();
+                holdings.AddRange(read.Select(c => new PostureHolding(instance.Name, c)));
+                sources.Add(new PostureSource(instance.Name, true, read.Count, null));
+            }
         }
 
         return new PostureView(PostureListing.Merge(holdings), sources, servers);

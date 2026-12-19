@@ -8,7 +8,6 @@ import { RunnerShell } from '../RunnerShell'
 import { when } from './format'
 import { ConfirmDialog, Modal } from './Dialogs'
 import { BindingsCard } from './BindingsCard'
-import { PostureCard } from './PostureCard'
 import { PublishingSettings } from './PublishingSettings'
 import { PublishFromFiles } from './PublishFromFiles'
 import { PruneDialog } from './PruneDialog'
@@ -185,7 +184,6 @@ export function PackagesPage() {
         <div className="page-head"><h1 className="page-title">{name ?? 'Packages'}</h1></div>
         <ErrorBanner error={list.error ?? detail.error} />
         {!name && <PublishingSettings canEdit={isAdmin} />}
-        {!name && <PostureCard canEdit={isAdmin} />}
         {!name && <OutboundList api={{ get: runnerApi.outbound, set: runnerApi.setOutbound, check: runnerApi.checkOutbound }} canEdit={isAdmin} server="the Runner" queryKey={['runner']} />}
         {!name && <KerberosAccounts api={runnerApi.kerberos} canEdit={isAdmin} queryKey="runner" />}
         {!name && <PublishFromFiles canPublish={isAdmin} />}

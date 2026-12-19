@@ -120,19 +120,8 @@ public sealed class RunnerOperationsTests
         Assert.True((bool)shown!["require_signatures"]!);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync("/api/v1/operations/setting/set", ServerRole.Admin, new { setting = "max_artifact_bytes", value = true })).Status);
 
-        // a loosened default is refused until it is confirmed, then listed with who chose it, then taken back
-        Assert.Equal(HttpStatusCode.Conflict, (await h.PostAsync("/api/v1/operations/posture/choose", ServerRole.Admin, new { setting = "longer_limits", scope = "*" })).Status);
-        var (chosen, choice) = await h.PostAsync("/api/v1/operations/posture/choose", ServerRole.Admin, new { setting = "longer_limits", scope = "*", confirm = true, note = "nightly load" });
-        Assert.True(chosen == HttpStatusCode.OK, choice?.ToJsonString());
-        var (_, posture) = await h.PostAsync("/api/v1/operations/posture/list", ServerRole.Viewer, new { });
-        var made = Assert.Single(posture!["choices"]!.AsArray())!;
-        Assert.Equal(("longer_limits", "*", "nightly load"), ((string)made["setting"]!, (string)made["scope"]!, (string)made["note"]!));
-        Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/api/v1/operations/posture/revoke", ServerRole.Admin, new { setting = "longer_limits", scope = "*" })).Status);
-        Assert.Empty((await h.PostAsync("/api/v1/operations/posture/list", ServerRole.Viewer, new { })).Body!["choices"]!.AsArray());
-
         var record = h.ManagementAudit();
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("setting.set", "require_signatures", "ok"));
-        Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("posture.choose", "longer_limits", "ok"));
     }
 
     [Fact]

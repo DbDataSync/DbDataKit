@@ -196,14 +196,6 @@ export interface RunUnits { run_id: string; task: string; chain: string; summary
 
 export interface RunStep { name: string; key: string; state: string; attempt: number; started: string; completed: string | null; note: string | null }
 
-/** A default the administrator may loosen (`GET /posture`): what it is today and what loosening it changes. */
-export interface PostureSettingInfo { name: string; default: string; effect: string }
-
-/** A recorded choice: who loosened which default, for one package or `*` (every package), and when. */
-export interface PostureChoiceRecord { setting: string; scope: string; chosen_by: string; chosen_at: string; note: string | null }
-
-export interface PostureState { all_packages: string; settings: PostureSettingInfo[]; choices: PostureChoiceRecord[] }
-
 const enc = encodeURIComponent
 
 export function runsQuery(filters: RunFilters, limit = 100): string {
@@ -266,16 +258,14 @@ export const runnerApi = {
   /** The table of units of a run's attempt chain; 404 when the chain is not known any more. */
   runUnits: (id: string) => request<RunUnits>(`/api/v1/runs/${enc(id)}/units`),
   runSteps: (id: string) => request<{ run_id: string; steps: RunStep[] }>(`/api/v1/runs/${enc(id)}/steps`).then((r) => r.steps),
-  posture: () => request<PostureState>('/api/v1/posture-choices'),
   /** The runner group's outbound list (`GET /api/v1/outbound`), the destinations this instance added itself and the connections the list leaves out. */
   outbound: () => request<OutboundState>('/api/v1/outbound'),
   /** Stores the group's list (an administrator's); `null` removes it; `confirm` accepts that it cuts off connections. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   /** The connections a list would cut off, nothing stored. */
   checkOutbound: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/v1/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
-  /** An administrator loosens a default (`confirm` says they accepted the effect) or takes the choice back (`revoke`). Audited. */
+  /** An administrator allows a version to run outside the sandbox in a channel (`confirm` says they accepted the effect) or takes it back (`revoke`). Audited. */
   allowUnsandboxed: (body: { package: string; channel: string; version: number; confirm?: boolean; revoke?: boolean; note?: string }) => request<unknown>('/api/v1/run-without-sandbox', { method: 'PUT', body: JSON.stringify(body) }),
-  choosePosture: (body: { setting: string; scope: string; confirm?: boolean; revoke?: boolean; note?: string }) => request<PostureChoiceRecord | { revoked: boolean }>('/api/v1/posture-choices', { method: 'PUT', body: JSON.stringify(body) }),
   pause: (task: TaskKey) => post<unknown>(`${taskPath(task)}/pause`),
   resume: (task: TaskKey) => post<unknown>(`${taskPath(task)}/resume`),
   definitions: () => request<{ definitions: DefinitionSummary[] }>('/api/v1/definitions/integration').then((r) => r.definitions),
