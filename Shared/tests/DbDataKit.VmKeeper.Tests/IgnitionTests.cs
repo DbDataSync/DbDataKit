@@ -46,6 +46,17 @@ public sealed class IgnitionTests
     }
 
     [Fact]
+    public void On_fedora_coreos_the_program_folder_is_mounted_where_the_opt_link_leads_and_the_units_wait_for_that_mount()
+    {
+        var config = Config(OsSystems.FedoraCoreOs);
+        Assert.Contains("Where=/var/opt/dbdatakit\n", UnitOf(config, "var-opt-dbdatakit.mount")["contents"]!.GetValue<string>());
+        Assert.DoesNotContain(config["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == "opt-dbdatakit.mount");
+        Assert.Contains("RequiresMountsFor=/var/lib/dbdatakit /var/opt/dbdatakit /etc/dbdatakit", UnitOf(config, "dbdatakit-seed.service")["contents"]!.GetValue<string>());
+        // the program is still started at its usual path, through the link
+        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit serve", UnitOf(config, "dbdatakit.service")["contents"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void The_host_runs_from_the_unit_the_install_writes_after_the_seed_and_the_channel_serves_one_command_per_connection_with_its_key()
     {
         var config = Config();

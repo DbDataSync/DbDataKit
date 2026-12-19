@@ -56,11 +56,12 @@ public static class Ignition
                 RequiredBy=local-fs.target
                 """),
         };
-        foreach (var (folder, mountedAt) in GuestLayout.Binds)
+        foreach (var (folder, path) in GuestLayout.Binds)
         {
+            var mountedAt = OsSystems.RealPath(os, path);
             units.Add(Unit(MountUnitName(mountedAt), $"""
                 [Unit]
-                Description=DbDataKit: {mountedAt} on the data disk
+                Description=DbDataKit: {path} on the data disk
                 Requires={MountUnitName(GuestLayout.DataMount)}
                 After={MountUnitName(GuestLayout.DataMount)}
                 Before=local-fs.target
@@ -88,7 +89,7 @@ public static class Ignition
             Description=DbDataKit: installs the host service's release from the keeper's seed disk
             Requires=docker.service
             After=docker.service local-fs.target
-            RequiresMountsFor={GuestLayout.DataMount} {GuestLayout.ProgramFolder} {HostSettingsFile.DefaultFolders}
+            RequiresMountsFor={GuestLayout.DataMount} {OsSystems.RealPath(os, GuestLayout.ProgramFolder)} {HostSettingsFile.DefaultFolders}
 
             [Service]
             Type=oneshot
@@ -104,7 +105,7 @@ public static class Ignition
             [Unit]
             Requires=dbdatakit-seed.service
             After=dbdatakit-seed.service
-            RequiresMountsFor={HostSettingsFile.DefaultFolders} {GuestLayout.ProgramFolder} /var/lib/docker
+            RequiresMountsFor={HostSettingsFile.DefaultFolders} {OsSystems.RealPath(os, GuestLayout.ProgramFolder)} /var/lib/docker
             ConditionPathExists={HostSettingsFile.DefaultPath}
             """));
         units.Add(host);

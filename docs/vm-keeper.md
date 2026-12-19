@@ -1,0 +1,210 @@
+# The VM keeper
+
+The VM keeper runs the suite's Linux host service in a virtual machine of its own. The VM boots a container operating system that its vendor
+publishes and patches, and the Linux host service (`dbdatakit`, [host-service.md](host-service.md)) runs inside it as it runs on any Linux machine.
+The keeper makes the VM's disks, starts and stops it, upgrades its operating system and rolls it back, and passes the host's commands into it.
+
+The keeper is `dbdatakit vm`, a command of the host's own program, and the library `DbDataKit.VmKeeper` (`Shared/src/DbDataKit.VmKeeper`). It runs
+on Linux with KVM and QEMU. Hyper-V on Windows is planned: it uses the same disks, the same Ignition configuration and the same channel, with a
+small class of its own for the virtualization ([The virtualization](#the-virtualization)).
+
+A machine can run the suite this way when its administrator wants the services' containers kept apart from the machine's own system, or when the
+machine's system cannot run the host service itself. On a Linux machine that runs Docker or Podman, the host service installed directly
+([host-service.md](host-service.md#install-it-on-linux)) needs no VM.
+
+## The operating system images
+
+The keeper boots one of two systems, each from the vendor's own image for QEMU:
+
+- `flatcar`: Flatcar Container Linux, from the stable channel (`flatcar_production_qemu_image.img`, about 590 MB).
+- `fedora-coreos`: Fedora CoreOS, from the stable stream (`fedora-coreos-<version>-qemu.x86_64.qcow2.xz`, about 890 MB to download and 2 GB
+  unpacked).
+
+Each image is pinned by its version and by the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built into the
+program. For a compressed download the file also pins the SHA-256 of the download. `dbdatakit vm create` and `dbdatakit vm upgrade` take the image
+as a file and refuse one whose hash differs from the pin, or a version that is not pinned:
+
+```
+fedora-coreos 45.1 is not a pinned image for qemu; the pinned ones are 45.20261118.3.1, 45.20261201.3.2.
+```
+
+`DbDataHost/tests/fetch_os_image.py` downloads a pinned image, checks it, unpacks it and prints the file's path:
+
+```
+$ python3 -I DbDataHost/tests/fetch_os_image.py flatcar 4757.2.5 ~/os-images
+/home/ana/os-images/flatcar-4757.2.5-qemu.img
+```
+
+The keeper copies the image into the VM's `images/` folder, read only, and never writes to it. Each system disk is a qcow2 overlay on it, so the
+image stays as the vendor published it.
+
+## The disks
+
+A VM has three disks, each named in the guest by its serial number under `/dev/disk/by-id/virtio-<serial>`:
+
+- The system disk (`dbdatakit-system`): `system-<version>.qcow2`, an overlay on the vendor's image. Everything the system writes outside the data
+  disk goes here and is dropped at the next upgrade.
+- The data disk (`dbdatakit-data`): `data.qcow2`, 40 GiB unless `--data-gib` says otherwise. It holds an ext4 file system labelled
+  `dbdatakit-data`, made at the first boot and kept through every upgrade and rollback. The guest mounts it at `/var/lib/dbdatakit`.
+- The seed disk (`dbdatakit-seed`): `seed.img`, read only, with the host's release and the images to load ([The seed disk](#the-seed-disk)).
+
+Three folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
+
+| Folder of the data disk | Mounted at | What it holds |
+| --- | --- | --- |
+| `docker` | `/var/lib/docker` | the images, the containers and the volumes, the state container's database among them |
+| `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service and the host's master key |
+| `opt` | `/opt/dbdatakit` | the host's program and its release files |
+
+The VM's folder holds the disks, the record `vm.json`, the channel's key, the Ignition configuration and the serial console's output,
+`console.log`. The keeper makes the folder readable by its owner only, and writes the key and the Ignition configuration with mode 0600.
+
+## What Ignition sets up
+
+The keeper writes an Ignition configuration (spec 3.3.0) and hands it to the guest through QEMU's firmware configuration, under the name each
+system reads: `opt/org.flatcar-linux/config` for Flatcar, `opt/com.coreos/config` for Fedora CoreOS. Ignition runs at the first boot of each new
+system disk, so after an upgrade it sets the new system up again in the same way.
+
+The configuration:
+
+- names the VM's host name;
+- makes the data disk's file system if it has none, and mounts it and its three folders;
+- writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
+- adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;
+- adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
+  service once `/etc/dbdatakit/host.yaml` exists;
+- adds the channel's socket ([The channel](#the-channel));
+- masks the system's own updates (Flatcar's `update-engine` and `locksmithd`, Fedora CoreOS's `zincati`), since the keeper upgrades the system by
+  giving it a new image.
+
+`--ignition <file>` merges an administrator's own Ignition configuration into the keeper's, for example an SSH key for the vendor's user `core`:
+
+```json
+{"ignition":{"version":"3.3.0"},"passwd":{"users":[{"name":"core","sshAuthorizedKeys":["ssh-ed25519 AAAA... ana@example.com"]}]}}
+```
+
+A configuration of another Ignition version than 3.x is refused when the VM is made.
+
+## The seed disk
+
+The seed disk is a tar archive written straight to the disk, padded to whole MiB, which the guest reads with `tar -f /dev/disk/by-id/virtio-dbdatakit-seed`.
+It holds, in this order:
+
+- `version`: the host's release version;
+- `program/`: the release zip's files, with `dbdatakit` executable;
+- `program/release/`: the files `--release-file` names, such as `images.json`, `SHA256SUMS` and `release.sigstore.json`;
+- `host.yaml`: the settings `--host-settings` names, when given;
+- `images/`: the image archives `--load-images` names, each made with `docker save`.
+
+At each boot `dbdatakit-seed.service` reads `version` first. When `/var/lib/dbdatakit/seed-version` holds the same version, the release is
+installed already and the service stops there. Otherwise it puts the program into `/opt/dbdatakit`, loads each image archive with `docker load`,
+writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has
+none and the file does not exist yet), and records the version. An upgrade of the system therefore installs nothing again: the program, the
+images and the settings are on the data disk.
+
+The images the services run are named in `host.yaml` by their ids or digests, as on any machine. An image loaded from the seed keeps the id it had
+where it was saved, so a `host.yaml` written with `docker image inspect --format '{{.Id}}' <image>` on the machine that saved it names the same
+image in the VM.
+
+## The channel
+
+The host's commands reach the guest over vsock, a socket between the machine and its VM that needs no network. In the guest, the socket unit
+`dbdatakit-channel.socket` listens on vsock port 7870 and starts `dbdatakit channel serve` for each connection, with the connection on its
+standard input and output. `dbdatakit vm run -- <words>` connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root,
+the way an administrator runs it with `sudo` on a Linux machine:
+
+```
+$ dbdatakit vm run --folder ~/vm -- instance list
+console  https://console:7800  dbdatakit-console 0.9.0  ready
+gateway  https://gateway:7820  dbdatakit-gateway 0.9.0  ready
+runner   https://runner:7840   dbdatakit-runner 0.9.0   ready
+```
+
+The command's standard output, standard error and exit code come back over the connection; what is piped into `dbdatakit vm run` reaches the
+command's standard input. `--wait <seconds>` tries the connection again until the guest answers, so a script can start the VM and then wait for
+its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
+
+Every request carries the channel's key, which the keeper made with the VM and keeps in its folder (mode 0600) and which Ignition put in the guest.
+Any local user of the machine can open a vsock connection to the VM, so the guest refuses a request whose key differs and runs nothing:
+
+```
+The host service in the VM refused the command: the request does not carry the channel's key.
+```
+
+The channel runs only the host's own program, and refuses `channel` as the command. The protocol has a version (1); a request of another version
+is refused, naming both: `the request speaks version 2 of the channel; this host speaks version 1.`
+
+## The virtualization
+
+`IVirtualMachines` is the one interface the keeper uses for the virtualization: make a data disk, make a system disk as an overlay on an image,
+start, stop, ask whether the VM runs, and open the channel. Each platform is one class:
+
+- `QemuVirtualMachines` (Linux): QEMU with KVM, qcow2 disks, the user network with forwarded ports, and `vhost-vsock-pci` for the channel. The
+  keeper's side of the channel is `VsockConnector`, a socket of the address family `AF_VSOCK` to the VM's context id.
+- Hyper-V (Windows) is planned, with the same disks converted to VHDX, the channel on a Hyper-V socket to the service id of port 7870
+  (`00001ebe-facb-11e6-bd58-64006a7986d3`), and the same guest side.
+
+### KVM and QEMU on Linux
+
+QEMU runs the VM as a q35 machine with the host's CPU. It runs in the background with its process id in `qemu.pid` and its monitor on the socket
+`qmp.sock` in the VM's folder. `dbdatakit vm stop` asks the guest to shut down through the monitor and turns the VM off when it has not stopped
+after two minutes. The serial console's output is appended to `console.log`, so the boots before an upgrade or a rollback stay readable after it.
+
+The user running the keeper needs to open `/dev/kvm` and `/dev/vhost-vsock` and to have QEMU's programs (`qemu-system-x86_64` and `qemu-img`)
+on the PATH. `dbdatakit vm start` says which device it cannot open:
+
+```
+/dev/vhost-vsock cannot be opened by this account: the keeper's VMs need KVM (/dev/vhost-vsock readable and writable; load the module vhost_vsock
+for /dev/vhost-vsock).
+```
+
+`--accel tcg` runs the VM without KVM, emulated. It is many times slower and is meant for trying the keeper on a machine without KVM.
+
+`--publish [<address>:]<port>[:<guest port>]` forwards a port of the machine to the guest, on `127.0.0.1` unless an address is given. The
+console's port is forwarded with `--publish 7800`, the Gateway's with `--publish 7820 --publish 7821`.
+
+Each VM's vsock context id is derived from its folder, so two VMs of one machine in two folders get two ids.
+
+## Its commands
+
+| Command | What it does |
+| --- | --- |
+| `dbdatakit vm create --folder <dir> --os <os> --os-version <version> --image <file> --release <zip> ...` | makes the VM: checks and keeps the image, writes the key, the Ignition configuration and the seed disk, and makes the system and data disks. It does not start the VM |
+| `dbdatakit vm start --folder <dir>` | starts the VM |
+| `dbdatakit vm stop --folder <dir>` | shuts the VM down |
+| `dbdatakit vm status --folder <dir>` | prints whether the VM runs, its system and version, the version it can roll back to, and the host's release |
+| `dbdatakit vm upgrade --folder <dir> --os-version <version> --image <file>` | upgrades the system to a pinned release |
+| `dbdatakit vm rollback --folder <dir>` | goes back to the system of before the last upgrade |
+| `dbdatakit vm run --folder <dir> [--wait <seconds>] -- <words>` | runs `dbdatakit <words>` in the VM |
+
+`--release` names the host's release zip, `dbdatakit-v<version>-linux-x64.zip`, which `DbDataHost/scripts/package.sh` makes. A zip of another name
+is refused, since the seed records its version from the name.
+
+An example, with the release and the images of a build:
+
+```
+dbdatakit vm create --folder ~/vm --os flatcar --os-version 4757.2.5 --image ~/os-images/flatcar-4757.2.5-qemu.img \
+  --release dbdatakit-v0.9.0-linux-x64.zip --host-settings host.yaml --load-images images.tar --publish 7800
+dbdatakit vm start --folder ~/vm
+dbdatakit vm run --folder ~/vm --wait 300 -- status
+```
+
+### Upgrading and rolling back the system
+
+`dbdatakit vm upgrade` checks the new image against its pin, shuts the VM down, makes a new system disk on the new image and starts the VM. The
+first boot on the new disk runs Ignition again and mounts the same data disk, so the services start with the same images, settings, keys and
+databases. The system disk of before is kept as the way back. An older one kept by an earlier upgrade is deleted.
+
+`dbdatakit vm rollback` shuts the VM down, starts it on the kept system disk and deletes the newer one. The kept disk is as it was when the VM shut
+down for the upgrade. The data disk is the same, so what the services wrote after the upgrade stays.
+
+Upgrading the host's own release inside the VM is the host's command, as on any machine ([host-service.md](host-service.md#upgrade-to-a-release)):
+`dbdatakit vm run --folder ~/vm -- upgrade --images images.json`, with the images reachable from the VM.
+
+### What the keeper refuses
+
+- `vm create` in a folder that holds a VM already, a name that is not 1 to 63 lower-case letters, digits and dashes, a system it does not know or
+  an image that is not pinned or whose hash differs.
+- `vm upgrade` to the release the VM runs already, or to an image of another system.
+- `vm rollback` with no kept system disk.
+- A folder whose `vm.json` is of another schema than `vm/1`, naming both.
