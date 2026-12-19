@@ -68,7 +68,7 @@ public sealed class IgnitionTests
         Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
         Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
         Assert.DoesNotContain(Config()["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == Ignition.LabelsUnit);
-        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScriptText);
+        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public sealed class IgnitionTests
         Assert.Equal(Convert.ToBase64String(Key), FileText(config, GuestLayout.ChannelKeyFile));
         var key = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>() == GuestLayout.ChannelKeyFile)!;
         Assert.Equal(0x180, key["mode"]!.GetValue<int>());
-        Assert.Equal(Ignition.SeedScriptText, FileText(config, GuestLayout.SeedScript));
+        Assert.Equal(Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice), FileText(config, GuestLayout.SeedScript));
         Assert.Equal("dbdatakit\n", FileText(config, "/etc/hostname"));
     }
 

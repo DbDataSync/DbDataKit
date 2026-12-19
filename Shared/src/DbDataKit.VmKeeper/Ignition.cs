@@ -24,6 +24,9 @@ public static class Ignition
     /// <summary>The unit that runs the guest side of the channel.</summary>
     public const string ChannelUnit = "dbdatakit-channel.service";
 
+    /// <summary>The unit that makes the data disk's file system where Ignition cannot see the disk (<see cref="GuestPlatform.IgnitionFormatsData"/>).</summary>
+    public const string FormatUnit = "dbdatakit-format.service";
+
     /// <summary>The unit that gives the data disk's folders their SELinux labels, on a system that enforces SELinux.</summary>
     public const string LabelsUnit = "dbdatakit-labels.service";
 
@@ -34,9 +37,10 @@ public static class Ignition
     /// The configuration for a VM named <paramref name="name"/> of <paramref name="os"/>, with the channel's key <paramref name="channelKey"/> and an
     /// administrator's own Ignition configuration <paramref name="extra"/> (its SSH keys, a proxy, certificates), which Ignition merges in.
     /// </summary>
-    public static string Write(string name, string os, byte[] channelKey, string? extra = null)
+    public static string Write(string name, string os, byte[] channelKey, string? extra = null, GuestPlatform? guest = null)
     {
         OsSystems.Check(os);
+        guest ??= GuestPlatform.Virtio;
         if (channelKey.Length < 32) throw new ArgumentException("The channel's key is at least 32 bytes.", nameof(channelKey));
         var ignition = new JsonObject { ["version"] = SpecVersion };
         if (extra is not null)
@@ -45,12 +49,32 @@ public static class Ignition
             ignition["config"] = new JsonObject { ["merge"] = new JsonArray(new JsonObject { ["source"] = DataUrl(Encoding.UTF8.GetBytes(extra)) }) };
         }
 
-        var units = new JsonArray
+        var units = new JsonArray();
+        var formatUnit = "";
+        if (!guest.IgnitionFormatsData)
         {
-            Unit(MountUnitName(GuestLayout.DataMount), $"""
+            // the platform names its disks by a udev rule of the system's own, which Ignition does not see yet: the file system is made here, once
+            formatUnit = FormatUnit;
+            units.Add(Unit(FormatUnit, $"""
+                [Unit]
+                Description=DbDataKit: the data disk's file system, made when the disk is new
+                DefaultDependencies=no
+                After=systemd-udev-trigger.service
+                Before={MountUnitName(GuestLayout.DataMount)}
+
+                [Service]
+                Type=oneshot
+                RemainAfterExit=yes
+                ExecStart=/bin/bash {GuestLayout.FormatScript}
+
+                [Install]
+                RequiredBy={MountUnitName(GuestLayout.DataMount)}
+                """));
+        }
+        units.Add(Unit(MountUnitName(GuestLayout.DataMount), $"""
                 [Unit]
                 Description=DbDataKit: the data disk
-                Before=local-fs.target
+                Before=local-fs.target{(formatUnit.Length > 0 ? $"\nRequires={formatUnit}\nAfter={formatUnit}" : "")}
 
                 [Mount]
                 What=/dev/disk/by-label/{GuestLayout.DataLabel}
@@ -59,7 +83,8 @@ public static class Ignition
 
                 [Install]
                 RequiredBy=local-fs.target
-                """),
+                """));
+        units.Add(
             // the data disk's folders are made here, not by Ignition: Ignition gives every file under a path it mounts or writes the label of that path,
             // which on a system that enforces SELinux would take the labels of Docker's files and of the program away at each upgrade
             Unit(FoldersUnit, $"""
@@ -77,8 +102,7 @@ public static class Ignition
 
                 [Install]
                 RequiredBy=local-fs.target
-                """),
-        };
+                """));
         foreach (var (folder, path) in GuestLayout.Binds)
         {
             var mountedAt = OsSystems.RealPath(os, path);
@@ -179,25 +203,29 @@ public static class Ignition
             """));
         foreach (var unit in OsSystems.SelfUpdateUnits(os)) units.Add(new JsonObject { ["name"] = unit, ["mask"] = true });
 
+        var files = new JsonArray(
+            File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
+            File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
+            // Flatcar mounts /etc noexec: the unit runs the script with bash
+            File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice)), ModeExecutable));
+        if (!guest.IgnitionFormatsData) files.Add(File(GuestLayout.FormatScript, Encoding.UTF8.GetBytes(FormatScript(guest.DataDevice)), ModeExecutable));
+        foreach (var file in guest.Files) files.Add(File(file.Path, Encoding.UTF8.GetBytes(file.Contents), file.Mode, overwrite: true));
+        var storage = new JsonObject { ["files"] = files };
+        if (guest.IgnitionFormatsData)
+        {
+            storage["filesystems"] = new JsonArray(new JsonObject
+            {
+                ["device"] = guest.DataDevice,
+                ["format"] = "ext4",
+                ["label"] = GuestLayout.DataLabel,
+                // a disk that already has the file system keeps it and every file on it: an upgrade boots a new system disk on the same data
+                ["wipeFilesystem"] = false,
+            });
+        }
         var config = new JsonObject
         {
             ["ignition"] = ignition,
-            ["storage"] = new JsonObject
-            {
-                ["filesystems"] = new JsonArray(new JsonObject
-                {
-                    ["device"] = GuestLayout.Device(GuestLayout.DataSerial),
-                    ["format"] = "ext4",
-                    ["label"] = GuestLayout.DataLabel,
-                    // a disk that already has the file system keeps it and every file on it: an upgrade boots a new system disk on the same data
-                    ["wipeFilesystem"] = false,
-                }),
-                ["files"] = new JsonArray(
-                    File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
-                    File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
-                    // Flatcar mounts /etc noexec: the unit runs the script with bash
-                    File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScriptText), ModeExecutable)),
-            },
+            ["storage"] = storage,
             ["systemd"] = new JsonObject { ["units"] = units },
         };
         return config.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
@@ -209,11 +237,11 @@ public static class Ignition
     /// the seed's settings, or from the release's <c>images.json</c> with <c>dbdatakit settings init</c>, when there is none; a settings file that is
     /// there is kept, as a second install keeps it.
     /// </summary>
-    public static readonly string SeedScriptText = $$"""
+    public static string SeedScript(string seedDevice) => $$"""
         #!/bin/bash
         # Installs the host service's release from the keeper's seed disk (a tar archive): the program, the release's files, the images and the first settings.
         set -euo pipefail
-        seed={{GuestLayout.Device(GuestLayout.SeedSerial)}}
+        seed={{seedDevice}}
         for _ in $(seq 1 30); do [[ -e $seed ]] && break; sleep 1; done
         [[ -e $seed ]] || { echo "no seed disk is attached; the installed release stays"; exit 0; }
         work={{GuestLayout.DataMount}}/seed-work
@@ -248,6 +276,23 @@ public static class Ignition
         echo "$version" > {{GuestLayout.SeedVersionFile}}
         rm -rf "$work"
         echo "installed release $version"
+
+        """;
+
+    /// <summary>
+    /// The script <see cref="FormatUnit"/> runs: waits for the data disk the platform's udev rule names, and makes its file system when it has none, so
+    /// an upgrade's new system disk keeps the data disk as it is.
+    /// </summary>
+    public static string FormatScript(string dataDevice) => $$"""
+        #!/bin/bash
+        # Makes the file system of the keeper's data disk when the disk is new.
+        set -euo pipefail
+        for _ in $(seq 1 90); do [[ -e {{dataDevice}} ]] && break; sleep 1; done
+        if [[ ! -e {{dataDevice}} ]]; then echo "no data disk at {{dataDevice}}" >&2; exit 1; fi
+        if blkid {{dataDevice}} > /dev/null; then echo "the data disk has its file system"; exit 0; fi
+        mkfs.ext4 -q -L {{GuestLayout.DataLabel}} {{dataDevice}}
+        udevadm settle
+        echo "made the data disk's file system"
 
         """;
 

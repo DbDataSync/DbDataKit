@@ -8,10 +8,10 @@ namespace DbDataKit.VmKeeper;
 /// <summary>A vendor's published operating system image, pinned by its version and the SHA-256 of the file a VM's disk is backed by.</summary>
 /// <param name="Os">The system: <see cref="OsSystems.Flatcar"/> or <see cref="OsSystems.FedoraCoreOs"/>.</param>
 /// <param name="Version">The vendor's release.</param>
-/// <param name="Platform">The vendor's platform the image is built for (<c>qemu</c>, later <c>hyperv</c>).</param>
+/// <param name="Platform">The vendor's platform the image is built for: <c>qemu</c> (a qcow2 image) or <c>hyperv</c> (a VHDX).</param>
 /// <param name="Url">Where the vendor publishes it.</param>
 /// <param name="Sha256">The SHA-256 of the image file the keeper uses, after decompression.</param>
-/// <param name="Compression">How the download is compressed (<c>xz</c>), or null when the download is the image itself.</param>
+/// <param name="Compression">How the download is compressed (<c>xz</c>, or <c>zip</c> holding the one image), or null when the download is the image itself.</param>
 /// <param name="DownloadSha256">The SHA-256 of the compressed download, or null.</param>
 public sealed record OsImage(
     [property: JsonPropertyName("os")] string Os,
@@ -23,7 +23,17 @@ public sealed record OsImage(
     [property: JsonPropertyName("download_sha256")] string? DownloadSha256)
 {
     /// <summary>The name the keeper gives the image file in its folder of images.</summary>
-    public string FileName => $"{Os}-{Version}-{Platform}.img";
+    public string FileName => $"{Os}-{Version}-{Platform}.{(Platform == OsImagePlatforms.HyperV ? "vhdx" : "img")}";
+}
+
+/// <summary>The vendors' platforms whose images the keeper boots, one per kind of virtualization.</summary>
+public static class OsImagePlatforms
+{
+    /// <summary>QEMU's image (qcow2), booted by <see cref="QemuVirtualMachines"/>.</summary>
+    public const string Qemu = "qemu";
+
+    /// <summary>Hyper-V's image (VHDX), booted by <see cref="HyperVVirtualMachines"/>.</summary>
+    public const string HyperV = "hyperv";
 }
 
 /// <summary>
@@ -38,10 +48,10 @@ public static class OsImages
     public static IReadOnlyList<OsImage> All => Pinned.Value;
 
     /// <summary>The pinned image of <paramref name="os"/> at <paramref name="version"/>, or a <see cref="VmKeeperException"/> naming the pinned versions.</summary>
-    public static OsImage Find(string os, string version, string platform = "qemu") => Find(All, os, version, platform);
+    public static OsImage Find(string os, string version, string platform = OsImagePlatforms.Qemu) => Find(All, os, version, platform);
 
     /// <summary>The image of <paramref name="os"/> at <paramref name="version"/> among <paramref name="pinned"/>.</summary>
-    public static OsImage Find(IReadOnlyList<OsImage> pinned, string os, string version, string platform = "qemu")
+    public static OsImage Find(IReadOnlyList<OsImage> pinned, string os, string version, string platform = OsImagePlatforms.Qemu)
     {
         OsSystems.Check(os);
         return pinned.FirstOrDefault(i => i.Os == os && i.Version == version && i.Platform == platform)

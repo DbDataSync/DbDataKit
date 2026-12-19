@@ -163,6 +163,13 @@ public sealed class VmKeeperTests : IDisposable
         public bool Running { get; private set; }
         public VirtualMachine? Started { get; private set; }
         public string Platform => "fake";
+        public string ImagePlatform => OsImagePlatforms.Qemu;
+        public string DiskExtension => "qcow2";
+        public string SeedDiskOf(string archive) => archive;
+        public void MakeSeedDisk(string archive) { }
+        public GuestPlatform Guest(VirtualMachine machine) => GuestPlatform.Virtio;
+        public string? Address(VirtualMachine machine) => null;
+        public string Console(VirtualMachine machine) => Path.Combine(machine.Folder, "console.log");
 
         public Task CreateDiskAsync(string path, int sizeGib, CancellationToken ct)
         {

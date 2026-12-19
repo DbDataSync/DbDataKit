@@ -7,7 +7,7 @@
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images built, the host's release packaged and the sample package published:
 #   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <os> <a folder for the OS images> <the sample package's folder> \
 #     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-# <os> is flatcar or fedora-coreos; the check boots the first release pinned for it and upgrades to the second
+# <os> is flatcar or fedora-coreos; the check boots the first release pinned for it on QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
 [[ $# -ge 6 ]] || { sed -n '2,12p' "$0" >&2; exit 2; }
@@ -45,7 +45,7 @@ for needed in console gateway runner runtime state; do
 done
 
 # the two pinned releases of the system: the first boots, the second is the upgrade
-mapfile -t versions < <(python3 -I -c 'import json,sys; print("\n".join(i["version"] for i in json.load(open(sys.argv[1]))["images"] if i["os"] == sys.argv[2]))' \
+mapfile -t versions < <(python3 -I -c 'import json,sys; print("\n".join(i["version"] for i in json.load(open(sys.argv[1]))["images"] if i["os"] == sys.argv[2] and i["platform"] == "qemu"))' \
   "$here/../../Shared/src/DbDataKit.VmKeeper/os-images.json" "$os")
 [[ ${#versions[@]} -ge 2 ]] || { echo "$os has fewer than two pinned releases" >&2; exit 2; }
 from=${versions[0]} to=${versions[1]}

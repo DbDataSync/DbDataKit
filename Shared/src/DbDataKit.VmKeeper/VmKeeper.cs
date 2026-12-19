@@ -66,8 +66,9 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     private string RecordFile => Path.Combine(Folder, "vm.json");
     private string KeyFile => Path.Combine(Folder, "channel.key");
     private string IgnitionFile => Path.Combine(Folder, "ignition.json");
-    private string DataDisk => Path.Combine(Folder, "data.qcow2");
-    private string SeedFile => Path.Combine(Folder, "seed.img");
+    private string DataDisk => Path.Combine(Folder, "data." + platform.DiskExtension);
+    private string SeedArchive => Path.Combine(Folder, "seed.img");
+    private string? SeedFile => platform.SeedDiskOf(SeedArchive) is var disk && File.Exists(disk) ? disk : null;
     private string ImagesFolder => Path.Combine(Folder, "images");
 
     /// <summary>
@@ -78,21 +79,12 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     {
         if (File.Exists(RecordFile)) throw new VmKeeperException($"{Folder} holds the VM {Read().Name} already.");
         CheckName(create.Name);
-        var image = OsImages.Find(images, create.Os, create.OsVersion);
+        var image = OsImages.Find(images, create.Os, create.OsVersion, platform.ImagePlatform);
         Directory.CreateDirectory(Folder);
         RestrictToOwner(Folder, folder: true);
         var baseImage = await KeepImageAsync(image, create.Image, ct);
 
-        var key = RandomNumberGenerator.GetBytes(32);
-        WriteOwnerOnly(KeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(key)));
-        var extra = create.ExtraIgnition is null ? null : await File.ReadAllTextAsync(create.ExtraIgnition, ct);
-        WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra)));
-        if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedFile, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives);
-
-        var system = new VmSystem(create.OsVersion, $"system-{create.OsVersion}.qcow2");
-        await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
-        await platform.CreateDiskAsync(DataDisk, create.DataGib, ct);
+        var system = new VmSystem(create.OsVersion, $"system-{create.OsVersion}.{platform.DiskExtension}");
         var record = new VmRecord
         {
             Name = create.Name,
@@ -105,6 +97,18 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
             Ports = create.Ports.Select(p => p.ToString()).ToList(),
             Release = create.Release.Version,
         };
+
+        var key = RandomNumberGenerator.GetBytes(32);
+        WriteOwnerOnly(KeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(key)));
+        var extra = create.ExtraIgnition is null ? null : await File.ReadAllTextAsync(create.ExtraIgnition, ct);
+        var guest = platform.Guest(Machine(record));
+        WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
+        if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
+        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives);
+        platform.MakeSeedDisk(SeedArchive);
+
+        await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
+        await platform.CreateDiskAsync(DataDisk, create.DataGib, ct);
         Write(record);
         return record;
     }
@@ -132,12 +136,12 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     {
         var record = Read();
         if (version == record.System.Version) throw new VmKeeperException($"The VM {record.Name} runs {record.Os} {version} already.");
-        var image = OsImages.Find(images, record.Os, version);
+        var image = OsImages.Find(images, record.Os, version, platform.ImagePlatform);
         var baseImage = await KeepImageAsync(image, imageFile, ct);
         var machine = Machine(record);
         await platform.StopAsync(machine, grace, ct);
 
-        var system = new VmSystem(version, $"system-{version}.qcow2");
+        var system = new VmSystem(version, $"system-{version}.{platform.DiskExtension}");
         var disk = Path.Combine(Folder, system.Disk);
         File.Delete(disk);
         await platform.CreateOverlayAsync(baseImage, disk, ct);
@@ -204,7 +208,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
 
     /// <summary>The machine the platform starts for <paramref name="record"/>.</summary>
     public VirtualMachine Machine(VmRecord record) => new(
-        record.Name, Folder, record.Cpus, record.MemoryMib, Path.Combine(Folder, record.System.Disk), DataDisk, File.Exists(SeedFile) ? SeedFile : null,
+        record.Name, Folder, record.Cpus, record.MemoryMib, Path.Combine(Folder, record.System.Disk), DataDisk, SeedFile,
         IgnitionFile, OsSystems.IgnitionFirmwareItem(record.Os), record.ContextId, record.Ports.Select(PortForward.Parse).ToList());
 
     // vsock context ids 0 to 2 are reserved; each folder gets its own, so two VMs on one machine never take the same
@@ -228,7 +232,8 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
             }
         }
         // the vendor's image is never written: every VM's system disk only reads it
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(kept, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        if (OperatingSystem.IsWindows()) File.SetAttributes(kept, File.GetAttributes(kept) | FileAttributes.ReadOnly);
+        else File.SetUnixFileMode(kept, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         return kept;
     }
 
@@ -259,7 +264,11 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
 
     private static void RestrictToOwner(string path, bool folder)
     {
-        if (OperatingSystem.IsWindows()) throw new VmKeeperException("The keeper keeps its VMs on Linux with KVM so far; on Windows its folder's access list is not set yet.");
+        if (OperatingSystem.IsWindows())
+        {
+            WindowsAccess.RestrictToAdministrators(path, folder);
+            return;
+        }
         File.SetUnixFileMode(path, folder ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute : UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 }

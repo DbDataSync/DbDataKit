@@ -36,6 +36,24 @@
       "sha256": "3250cf405f63c97d4ed50a74e4e8611baddb89b7636f85aed63e37bd1c3bf8d7",
       "compression": "xz",
       "download_sha256": "69e7760943dcdb6c2dc8054632475c533cf15149b4cc9cad5505cad69ee3fbb1"
+    },
+    {
+      "os": "flatcar",
+      "version": "4757.2.5",
+      "platform": "hyperv",
+      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.5/flatcar_production_hyperv_vhdx_image.vhdx.zip",
+      "sha256": "c7065f08077f9066c441b4ddee01c2436df7b9fbd24589cdb98782aebdbd4380",
+      "compression": "zip",
+      "download_sha256": "b70da957a68c43b213c20b1bfb25cd0984694cad837b726a5e90f5287d94f9dc"
+    },
+    {
+      "os": "flatcar",
+      "version": "4757.2.6",
+      "platform": "hyperv",
+      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.6/flatcar_production_hyperv_vhdx_image.vhdx.zip",
+      "sha256": "cbb856cf59c15b7bee3fa176b81a72794a559785dd5b45518dfa748457eaf458",
+      "compression": "zip",
+      "download_sha256": "e51b3129b96593ed92ec568b82bc50a40b880ea2b305b7a58fd56e5fa3f1d3f0"
     }
   ]
 }

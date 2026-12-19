@@ -18,7 +18,8 @@ public static partial class HostProgram
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromMinutes(2);
 
     /// <summary>
-    /// <c>dbdatakit vm ...</c>: keeps the suite's Linux host in a VM of its own (<see cref="VmKeeper"/>), on KVM and QEMU here, and passes commands to it.
+    /// <c>dbdatakit vm ...</c>: keeps the suite's Linux host in a VM of its own (<see cref="VmKeeper"/>), on KVM and QEMU on Linux and on Hyper-V on
+    /// Windows, and passes commands to it.
     /// Design: docs/vm-keeper.md#its-commands
     /// </summary>
     private static async Task<int> VmAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
@@ -28,9 +29,9 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: vm takes create, start, stop, status, upgrade, rollback or run.\n{VmUsage}");
             return 2;
         }
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
         {
-            await error.WriteLineAsync("dbdatakit: the keeper runs its VMs on Linux with KVM and QEMU so far.");
+            await error.WriteLineAsync("dbdatakit: the keeper runs its VMs on Linux with KVM and QEMU, and on Windows with Hyper-V.");
             return 2;
         }
         var action = args[1];
@@ -65,7 +66,15 @@ public static partial class HostProgram
             : fallback;
         try
         {
-            var keeper = new VmKeeper(folder, new QemuVirtualMachines(single.GetValueOrDefault("--accel", "kvm")));
+            IVirtualMachines platform;
+            if (OperatingSystem.IsWindows())
+            {
+                if (single.ContainsKey("--accel")) throw new VmKeeperException("--accel chooses QEMU's accelerator on Linux; on Windows the keeper's VMs run on Hyper-V.");
+                platform = new HyperVVirtualMachines();
+            }
+            else if (OperatingSystem.IsLinux()) platform = new QemuVirtualMachines(single.GetValueOrDefault("--accel", "kvm"));
+            else throw new VmKeeperException("The keeper runs its VMs on Linux and Windows only.");
+            var keeper = new VmKeeper(folder, platform);
             switch (action)
             {
                 case "create":
@@ -103,6 +112,8 @@ public static partial class HostProgram
                 {
                     var (record, running) = await keeper.StatusAsync(stop);
                     await output.WriteLineAsync($"{"vm",-10} {record.Name}, {(running ? "running" : "stopped")}");
+                    if (platform.Address(keeper.Machine(record)) is { } address) await output.WriteLineAsync($"{"address",-10} {address}, on the keeper's network of this machine");
+                    await output.WriteLineAsync($"{"console",-10} {platform.Console(keeper.Machine(record))}");
                     await output.WriteLineAsync($"{"system",-10} {record.Os} {record.System.Version}");
                     if (record.Previous is { } previous) await output.WriteLineAsync($"{"way back",-10} {record.Os} {previous.Version} (`dbdatakit vm rollback` boots it again)");
                     await output.WriteLineAsync($"{"release",-10} {record.Release} of the host service, from the seed disk");
