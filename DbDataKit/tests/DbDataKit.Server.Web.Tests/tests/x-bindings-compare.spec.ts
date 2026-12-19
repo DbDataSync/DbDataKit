@@ -83,7 +83,7 @@ test('the console compares its bindings with a Gateway, adopts one value and pub
   expect(decisions[1].body).toMatchObject({ server: 'gateway-1', channel: 'qa', expected: null })
   await expect(page.locator('[data-testid="compare-said"][data-item="binding/agent/helper/model:default/qa"]')).toContainText('Published to Gateway')
 
-  // the posture choices of both tables are one list; a choice both hold is on one line naming both
+  // the posture choices of every bindings file are one list; a choice two files hold is on one line naming both
   await expect(page.getByTestId('posture-entry')).toHaveCount(2)
   const once = page.locator('[data-testid="posture-entry"][data-scope="bindings/runner/orders/source/dev"]')
   await expect(once.getByTestId('posture-held')).toContainText("console and Runner one")

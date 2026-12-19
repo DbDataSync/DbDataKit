@@ -153,6 +153,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
             AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
+            GroupLimits = settings.GroupLimits,
         });
 
         // the runs a process that died left behind: only marked when no instance of the group is live (another one may be running them)

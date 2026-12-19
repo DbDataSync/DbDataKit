@@ -273,8 +273,8 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             File.WriteAllText(file, text);
             repository.Commit([file], "Set the outbound list");
         }
-        Write(beside.InstanceId, "schema: runner/1\noutbound:\n  - https://api.example.com\n");
-        Write("runner-elsewhere", "schema: runner/1\noutbound:\n  - https://far.example.com\n");
+        Write(beside.InstanceId, "schema: runner/2\noutbound:\n  - https://api.example.com\n");
+        Write("runner-elsewhere", "schema: runner/2\noutbound:\n  - https://far.example.com\n");
         var egress = new ConsoleHostEgress(_app.Services.GetRequiredService<ConsoleConfigDistribution>(), _app.Services.GetRequiredService<ConsoleInstances>(),
             _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint);
 
@@ -284,7 +284,7 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal(["https://api.example.com"], first["entries"]!.AsArray().Select(e => (string)e!));
 
         Assert.Empty(await egress.GiveAsync(CancellationToken.None));
-        Write(beside.InstanceId, "schema: runner/1\noutbound:\n  - https://api.example.com\n  - tcp://host.internal:1433\n");
+        Write(beside.InstanceId, "schema: runner/2\noutbound:\n  - https://api.example.com\n  - tcp://host.internal:1433\n");
         Assert.Single(await egress.GiveAsync(CancellationToken.None));
         Assert.Equal(2, given.Last()["entries"]!.AsArray().Count);
         Assert.DoesNotContain(given, g => g.ToJsonString().Contains("far.example.com", StringComparison.Ordinal));

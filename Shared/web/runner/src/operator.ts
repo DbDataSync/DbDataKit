@@ -1,4 +1,4 @@
-import type { DeadLetterRecord, InDoubtStep, PostureChoiceRecord, PostureSettingInfo, RunUnit, UnitsSummary } from './api'
+import type { DeadLetterRecord, InDoubtStep, RunUnit, UnitsSummary } from './api'
 
 /** How a unit's state reads on screen. */
 export const unitStateText = (state: string): string =>
@@ -46,21 +46,3 @@ export const deadLetterText = (d: DeadLetterRecord) => `${d.source}: ${d.reason}
 
 export const deadLetterReplayHint = (d: DeadLetterRecord) =>
   d.has_body ? "Replaying puts the record back in the task's inbox once and queues a run to take it." : 'This record kept no body, so there is nothing to send again: discard it.'
-
-/** The choice that stands for a setting and a scope, if any. */
-export const choiceFor = (choices: PostureChoiceRecord[], setting: string, scope: string) => choices.find((c) => c.setting === setting && c.scope === scope) ?? null
-
-/** Settings an administrator can choose here: the choice of a production binding in a non-production channel is made where the binding is made. */
-export const choosableSettings = (settings: PostureSettingInfo[]) => settings.filter((s) => s.name !== 'production_binding_on_non_production')
-
-export interface PostureForm { setting: string; scope: string; note: string; confirmed: boolean }
-export const emptyPostureForm = (settings: PostureSettingInfo[]): PostureForm => ({ setting: choosableSettings(settings)[0]?.name ?? '', scope: '', note: '', confirmed: false })
-
-/** Why the choice cannot be recorded yet, or null: a package (or `*`) is named and the effect is confirmed. */
-export function postureBlock(form: PostureForm): string | null {
-  if (form.setting === '') return 'Pick the default to loosen.'
-  if (form.scope.trim() === '') return 'Name the package, or * for every package.'
-  if (!/^(\*|[a-z0-9][a-z0-9._-]*)$/.test(form.scope.trim())) return 'A package name is lower case letters, digits, dots, dashes and underscores.'
-  if (!form.confirmed) return 'Confirm that you accept the effect shown.'
-  return null
-}

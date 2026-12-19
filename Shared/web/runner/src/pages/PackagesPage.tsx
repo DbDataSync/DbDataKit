@@ -8,14 +8,13 @@ import { RunnerShell } from '../RunnerShell'
 import { when } from './format'
 import { ConfirmDialog, Modal } from './Dialogs'
 import { BindingsCard } from './BindingsCard'
-import { PostureCard } from './PostureCard'
 import { PublishingSettings } from './PublishingSettings'
 import { PublishFromFiles } from './PublishFromFiles'
 import { PruneDialog } from './PruneDialog'
 import { PromoteDialog } from './PromoteDialog'
 import { hostedServer } from '../promote'
 import { noteText, workspaceOriginOf, workspaceRunsLink } from '../origin'
-import { allowBody, versionIsolationText, waitingText } from '../isolation'
+import { allowBody, takeBackBody, versionIsolationText, waitingText } from '../isolation'
 
 /**
  * The activation of a staged version. When the progress migration the runner ran as a dry run would lose something, the dialog lists the losses and the person confirms them: the runner takes the confirmation only with the same list echoed back. When
@@ -67,6 +66,7 @@ type Pending =
   | { kind: 'prune' }
   | { kind: 'promote'; channel?: string; version?: number }
   | { kind: 'allow'; version: number; channel: string }
+  | { kind: 'take-back'; version: number; channel: string }
 
 function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin: boolean }) {
   const client = useQueryClient()
@@ -141,6 +141,9 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
               {isAdmin && (v.isolation?.waiting_channels ?? []).map((channel) => (
                 <button key={channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'allow', version: v.version, channel })} data-testid="runner-version-allow" data-channel={channel}>Allow unsandboxed in {channel}</button>
               ))}
+              {isAdmin && (v.isolation?.allowed_in ?? []).map((a) => (
+                <button key={'back-' + a.channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'take-back', version: v.version, channel: a.channel })} data-testid="runner-version-take-back" data-channel={a.channel}>Take back in {a.channel}</button>
+              ))}
               {isAdmin && detail.channels.filter((h) => h.active !== v.version).map((head) => (
                 <button key={head.channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'switch', head, version: v.version })} data-testid="runner-switch">Serve on {head.channel}</button>
               ))}
@@ -167,6 +170,9 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
       {pending?.kind === 'allow' && <ConfirmDialog label="Allow unsandboxed"
         text={`Version ${pending.version} of ${detail.name} is not written for hosted connections. Allowed in ${pending.channel}, it runs there in a process of its own outside the sandbox: it opens its own connections with the bound logins in its process, and it can reach the network and every file the Runner's account can. Every run of it is labelled Unsandboxed (allowed) with your name and the time, and written to the audit. Another channel, and a later version, wait for their own allowance.`}
         go={() => runnerApi.allowUnsandboxed(allowBody(detail.name, pending.channel, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
+      {pending?.kind === 'take-back' && <ConfirmDialog label="Take back"
+        text={`Version ${pending.version} of ${detail.name} no longer runs outside the sandbox in ${pending.channel}: its next run there waits until an administrator allows it again.`}
+        go={() => runnerApi.allowUnsandboxed(takeBackBody(detail.name, pending.channel, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'switch' && <ConfirmDialog label="Serve" text={`Serve version ${pending.version} on ${pending.head.channel}.`} go={() => runnerApi.switchTo(detail.name, { ...expected(pending.head), version: pending.version })} onCancel={() => setPending(null)} onDone={done} />}
     </div>
   )
@@ -185,7 +191,6 @@ export function PackagesPage() {
         <div className="page-head"><h1 className="page-title">{name ?? 'Packages'}</h1></div>
         <ErrorBanner error={list.error ?? detail.error} />
         {!name && <PublishingSettings canEdit={isAdmin} />}
-        {!name && <PostureCard canEdit={isAdmin} />}
         {!name && <OutboundList api={{ get: runnerApi.outbound, set: runnerApi.setOutbound, check: runnerApi.checkOutbound }} canEdit={isAdmin} server="the Runner" queryKey={['runner']} />}
         {!name && <KerberosAccounts api={runnerApi.kerberos} canEdit={isAdmin} queryKey="runner" />}
         {!name && <PublishFromFiles canPublish={isAdmin} />}

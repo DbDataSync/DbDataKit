@@ -85,8 +85,10 @@ export function BindingComparePanel() {
 }
 
 /**
- * The posture choices of the console's table (`bindings.posture_choice`) and of the Runners' (`runner.posture_choice`) as one read-only list (plan 27a IX25). A choice is listed once whichever table holds it
- * and the holders are named; each table is still the one that enforces its own binding, so nothing is changed here.
+ * The defaults loosened in the bindings files, as one read-only list: the production connections confirmed for a delivery channel's other releases in the console's
+ * `bindings.yml`, and those confirmed and the versions allowed to run without the sandbox in each server's `bindings.yaml` of the console's repository. A choice is
+ * listed once whichever files hold it and the holders are named; each server enforces its own file, so nothing is changed here.
+ * Design: docs/channel-bindings.md#the-combined-list
  */
 export function PostureListPanel() {
   const posture = useQuery({ queryKey: ['bindings', 'posture'], queryFn: compareApi.posture, retry: false })

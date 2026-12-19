@@ -16,7 +16,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// Plan 27a IX25 (owner, 2026-11-12): the console compares its bindings and the connections it keeps with a Runner's and a Gateway's, marks what differs, and per item adopts the other side's value or publishes its own through plan 30's shared
-/// route; one combined, read-only list of the posture choices of the console's table and the Runners'. A real console host paired with a runner in this process (<see cref="PairedRunner"/>, the real engine and routes; the console embeds none since plan 35 I2), a Gateway and a second runner that are pairable fakes of the shared publish API (behind the
+/// route; one combined, read-only list of the confirmations the console's <c>bindings.yml</c> and the servers' <c>bindings.yaml</c> in the console's repository record. A real console host paired with a runner in this process (<see cref="PairedRunner"/>, the real engine and routes; the console embeds none since plan 35 I2), a Gateway and a second runner that are pairable fakes of the shared publish API (behind the
 /// token check and the roles of a real server, <see cref="FakeGroup"/>).
 /// </summary>
 public sealed class ConsoleBindingCompareTests : IAsyncLifetime
@@ -32,7 +32,6 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         public ConcurrentQueue<string> Calls { get; } = new();
         public ConcurrentDictionary<string, string> Agent { get; } = new();                       // "channel|slot" to bound_to, of the agent 'helper'
         public string? Refuse { get; set; }
-        public JsonArray Posture { get; } = [];
 
         public void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
         {
@@ -65,7 +64,6 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
             });
             server.MapDelete("/api/v1/bindings/{channel}/{kind}/{name}/{slot}", (HttpContext c, string channel, string kind, string name, string slot) => Needs(c, ServerRole.Admin, () =>
                 Agent.TryRemove($"{channel}|{slot}", out _) ? Results.Json(new { slot, unbound = true }) : Results.Json(new { error = "not bound" }, statusCode: 404)));
-            server.MapGet("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { choices = Posture })));
         }
     }
 
@@ -311,26 +309,36 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_posture_choices_of_both_tables_are_one_read_only_list_and_a_production_binding_in_a_non_production_channel_appears_once_whichever_table_holds_it()
+    public async Task The_confirmations_of_the_bindings_files_are_one_read_only_list_and_one_held_by_two_servers_appears_once()
     {
-        var consoleTable = new PostureChoices(State, BindingPostureModule.Name);
-        var runnerTable = new PostureChoices(_runner.State);                           // the paired runner's own
         const string Setting = "production_binding_on_non_production";
-        consoleTable.Record("bindings/delivery/alerts/test", Setting, "ada", "the live hook", new DateTimeOffset(2026, 11, 10, 9, 0, 0, TimeSpan.Zero));
-        runnerTable.Record("bindings/runner/orders/source/dev", Setting, "bo", "the live crm", new DateTimeOffset(2026, 11, 11, 9, 0, 0, TimeSpan.Zero));
-        // the same production binding recorded in both tables (it was moved, or chosen twice): one line, both holders named
-        consoleTable.Record("bindings/runner/orders/source/dev", Setting, "cy", "again", new DateTimeOffset(2026, 11, 12, 9, 0, 0, TimeSpan.Zero));
-        _otherRunner.Posture.Add(new JsonObject { ["setting"] = "run_in_process", ["scope"] = "*", ["chosen_by"] = "di", ["chosen_at"] = "2026-11-09T09:00:00+00:00", ["note"] = null });
+        File.WriteAllText(Path.Combine(_directory, "bindings.yml"), Bindings +
+            "delivery:\n  alerts:\n    prod: hook\n    test: { connection: hook, production_confirmed: { by: ada, at: \"2026-11-10T09:00:00Z\", note: the live hook } }\n");
+        var config = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        string Part(string server, string path, string text)
+        {
+            var file = Path.Combine(config.Directory, "servers", server, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+            return file;
+        }
+
+        static string Runner(string by, string at) =>
+            $"schema: definition-bindings/1\nintegration:\n  orders:\n    dev:\n      slots:\n        source: \"crm\"\n      production_confirmed:\n        source:\n          by: \"{by}\"\n          at: \"{at}\"\n          note: \"the live crm\"\n" +
+            "    test:\n      slots:\n        source: \"crm-test\"\n      run_without_sandbox:\n        \"4\":\n          by: \"di\"\n          at: \"2026-11-09T09:00:00Z\"\n";
+        // the same production binding confirmed on two Runners: one line, both holders named
+        config.Commit([Part("runner-1", "bindings.yaml", Runner("bo", "2026-11-11T09:00:00Z")), Part("runner-2", "bindings.yaml", Runner("cy", "2026-11-12T09:00:00Z"))], "the runners' bindings");
 
         var (status, view) = await Call(HttpMethod.Get, "/api/bindings/posture", _viewer);
         Assert.Equal(HttpStatusCode.OK, status);
         var entries = view!["entries"]!.AsArray();
-        Assert.Equal(3, entries.Count);
-        var once = Assert.Single(entries, e => (string)e!["scope"]! == "bindings/runner/orders/source/dev")!;
-        Assert.Equal(["Runner one", "console"], once["heldBy"]!.AsArray().Select(h => (string)h!).ToArray());
-        Assert.Equal("bo", (string)once["chosenBy"]!);                                  // the first record is the one shown
+        Assert.Equal(["bindings/delivery/alerts/test", "bindings/runner/orders/source/dev", "orders@4:test"], entries.Select(e => (string)e!["scope"]!).ToArray());
+        var once = entries[1]!;
+        Assert.Equal(["Other runner", "Runner one"], once["heldBy"]!.AsArray().Select(h => (string)h!).ToArray());
+        Assert.Equal(("bo", Setting), ((string)once["chosenBy"]!, (string)once["setting"]!));          // the first record is the one shown
         Assert.Contains("that production uses", (string)once["effect"]!);
-        Assert.Equal(["other runner"], entries.Where(e => (string)e!["setting"]! == "run_in_process").Select(e => ((string)e!["heldBy"]![0]!).ToLowerInvariant()).ToArray());
+        Assert.Equal(("unsandboxed", "di"), ((string)entries[2]!["setting"]!, (string)entries[2]!["chosenBy"]!));
+        Assert.Equal(["console"], entries[0]!["heldBy"]!.AsArray().Select(h => (string)h!).ToArray());
         Assert.Equal(["console", "Runner one", "Other runner"], view["sources"]!.AsArray().Select(s => (string)s!["holder"]!).ToArray());
         Assert.All(view["sources"]!.AsArray(), s => Assert.True((bool)s!["ok"]!));
         // the servers whose start skips the folder permissions check are marked: the console and the Gateway, not the runners
@@ -339,15 +347,16 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         Assert.All(marked, m => Assert.Equal("startup.skip_folder_permissions_check", (string)m!["setting"]!));
         Assert.Equal(ServerProducts.Gateway, (string)marked[1]!["product"]!);
         Assert.Contains("whatever the folder's owner and access list", (string)marked[0]!["effect"]!);
-
-        // read only: the list is a GET, enforcement stays with the table that holds the choice
-        Assert.Equal(1, consoleTable.List().Count(c => c.Scope == "bindings/runner/orders/source/dev"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/bindings/posture", null)).Status);
 
-        // a runner that does not answer is named and the rest is listed
-        await _runnerServer.DisposeAsync();
+        // a Gateway's bindings are read from its part too, and a file that does not read is named with its problem while the rest is listed
+        config.Commit([Part("gateway-1", "gateway/bindings.yaml", "schema: definition-bindings/1\nagent:\n  helper:\n    test:\n      slots:\n        erp: \"erp\"\n      production_confirmed:\n        erp:\n          by: \"ed\"\n          at: \"2026-11-13T09:00:00Z\"\n"),
+            Part("runner-2", "bindings.yaml", "schema: definition-bindings/9\n")], "a gateway's bindings, a runner's that does not read");
         var (_, partial) = await Call(HttpMethod.Get, "/api/bindings/posture", _viewer);
-        Assert.Equal(3 - 1, partial!["entries"]!.AsArray().Count);
-        Assert.Contains(partial["sources"]!.AsArray(), s => (string)s!["holder"]! == "Other runner" && !(bool)s["ok"]!);
+        Assert.Contains(partial!["entries"]!.AsArray(), e => (string)e!["scope"]! == "bindings/agent/helper/erp/test" && (string)e["heldBy"]![0]! == "Gateway");
+        Assert.Equal(["Runner one"], partial["entries"]!.AsArray().Single(e => (string)e!["scope"]! == "bindings/runner/orders/source/dev")!["heldBy"]!.AsArray().Select(h => (string)h!).ToArray());
+        var broken = Assert.Single(partial["sources"]!.AsArray(), s => (string)s!["holder"]! == "Other runner")!;
+        Assert.False((bool)broken["ok"]!);
+        Assert.Contains("servers/runner-2/bindings.yaml", (string)broken["problem"]!);
     }
 }

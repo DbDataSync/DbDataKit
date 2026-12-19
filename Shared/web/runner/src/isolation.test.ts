@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowBody, runIsolationText, versionIsolationText, waitingText } from './isolation'
+import { allowBody, takeBackBody, runIsolationText, versionIsolationText, waitingText } from './isolation'
 
 describe('how a run and a version run', () => {
   it('says the label of a run with who allowed it', () => {
@@ -25,5 +25,6 @@ describe('how a run and a version run', () => {
 
   it('allows exactly one version in one channel', () => {
     expect(allowBody('supplier-orders', 'test', 4)).toEqual({ package: 'supplier-orders', channel: 'test', version: 4, confirm: true })
+    expect(takeBackBody('supplier-orders', 'test', 4)).toEqual({ package: 'supplier-orders', channel: 'test', version: 4, revoke: true })
   })
 })

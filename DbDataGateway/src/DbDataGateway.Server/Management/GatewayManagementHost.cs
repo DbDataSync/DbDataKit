@@ -202,10 +202,6 @@ public static class GatewayManagementHost
         // The console calls a group at one instance's address: that instance keeps the part it is sent in the group's state, and every instance follows
         // it there, keeping its own listen addresses in server.yaml.
         var groupSettings = new GroupSettings(state);
-        // the host-name list and the signature settings are files of the copy; what an earlier release kept of them in the state is removed and logged
-        var settingsLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
-        Tls.HostNames.DropFromState(groupSettings, line => settingsLog.LogWarning("{Line}", line));
-        GatewaySignatures.DropFromState(groupSettings, line => settingsLog.LogWarning("{Line}", line));
         GatewayManagement? checks = null;
         var groupCopy = new GroupConfigCopy(copy, groupSettings.Get, groupSettings.Put, $"{Environment.MachineName} {configDirectory}",
             check: files => checks?.CheckPart(files), adjust: (path, text) => checks?.KeepOwnAddresses(path, text) ?? text, applied: provider.ReloadNow);

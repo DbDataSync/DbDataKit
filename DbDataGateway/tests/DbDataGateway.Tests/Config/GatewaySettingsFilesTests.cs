@@ -64,25 +64,4 @@ public sealed class GatewaySettingsFilesTests : IDisposable
         Assert.Equal(409, refused.Status);
         Assert.Contains(GatewaySignatures.FileName, refused.Message);
     }
-
-    [Fact]
-    public void What_an_earlier_release_kept_in_the_state_is_removed_and_logged()
-    {
-        using var database = TestStateDatabase.Create();
-        var state = database.Open([TrustModule.Module]);
-        var settings = new GroupSettings(state);
-        settings.Put(HostNames.StateSetting, """{"names":[{"name":"old.example.com"}]}""");
-        settings.Put("signatures/app", "optional");
-        settings.Put("group/mode", "test");
-        var log = new List<string>();
-
-        Assert.NotNull(HostNames.DropFromState(settings, log.Add));
-        Assert.NotNull(GatewaySignatures.DropFromState(settings, log.Add));
-        Assert.Null(settings.Get(HostNames.StateSetting));
-        Assert.Null(settings.Get("signatures/app"));
-        Assert.Null(settings.Get("group/mode"));
-        Assert.Contains(log, l => l.Contains("old.example.com", StringComparison.Ordinal) && l.Contains(HostNames.FileName, StringComparison.Ordinal));
-        Assert.Contains(log, l => l.Contains("signatures/app=optional", StringComparison.Ordinal) && l.Contains(GatewaySignatures.FileName, StringComparison.Ordinal));
-        Assert.Null(HostNames.DropFromState(settings, log.Add));
-    }
 }

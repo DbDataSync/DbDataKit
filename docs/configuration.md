@@ -27,6 +27,23 @@ console does not push it to a remote: copy the volume, or push the repository yo
 configuration under `servers/<instance id>/`, so a backup of the console's volume holds theirs. Each of those servers keeps a local copy of its part
 and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/README.md#the-servers-configuration)).
 
+## What a state database keeps
+
+A setting a person chooses is configuration. It is kept in the console's configuration repository, with its history, and reaches the part that uses
+it from there: a connection, an outbound list, a binding and its confirmation, a Runner group's limits. A state database keeps only:
+
+- what a server derives from the configuration or from published content, such as its copies of connections and what each channel serves;
+- what the environment says, such as the live instances and what each machine can enforce;
+- what is ephemeral, such as sessions, locks, the outbox and a task's checkpoint;
+- secrets and keys, encrypted;
+- content and history with no store of their own, such as saved queries, runs and the audit.
+
+Every table of every state module is listed in `scripts/state_tables.txt` with what it holds, and `scripts/check_state_tables.py` fails when a
+module creates a table that is not listed, or when a table is listed as configuration. Four tables still hold settings a person chooses: the
+alerts an administrator turned on (`delivery.alert_rule`), the lowest evaluation score an agent may have in a channel
+(`agents.evaluation_minimum`), the labels an administrator gives a Runner instance (`runner.instance_label`), and the setup checklist's skipped
+items (`setup.item`). The check lets those four through and no other.
+
 ## What each part keeps
 
 ### The console
@@ -34,13 +51,13 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models (`bindings.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
-| The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases, the confirmations of its own bindings | its schemas | the console | `state backup` |
+| The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases | its schemas | the console | `state backup` |
 
 ### The Gateway
 
@@ -58,13 +75,13 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, `group:` (its group, read before the state), the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the host writes `group:` from `host.yaml` before each start; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
 | `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
-| `runner.yaml`: the group's settings (its channels, its outbound list, `require_signatures`, `require_trial_run`) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
+| `runner.yaml`: the group's settings (its channels, its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
 | `bindings.yaml`: the bindings of the group's package slots in each channel, the confirmation of each slot that uses production's connection in another channel, and the versions allowed to run without the sandbox in each channel (`definition-bindings/1`) | volume, a local copy of `servers/<instance id>/bindings.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a bind or an allowance made on it, each change taken by the console | the console's repository |
 | The Runner's variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
 | The secret store (`secrets/`): the group's key, the password of its state login and of its certificate | volume | the Runner; the host for the state password | nothing |
 | `tls.pfx`, `tls.cer`, `cache/` (package versions), `scratch/` (one folder per run), `run/` (the socket its tasks use) | volume | the Runner | nothing; the cache is fetched again from the state |
-| The state database: packages and their versions, what each channel serves, the defaults an administrator loosened (`posture_choice`), the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, the trusted publisher keys, paired clients and joined consoles, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
+| The state database: packages and their versions, what each channel serves, the console's copies of connections (`connection_copy`), the logins sent to the group (encrypted with the group's key), the owner of each package, the trusted publisher keys, paired clients and joined consoles, runs, progress, audit | its schemas | the Runner, mostly through the console | `state backup` |
 
 ### The Workspace
 

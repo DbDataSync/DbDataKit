@@ -15,7 +15,7 @@ namespace DbDataKit.Runner.Api;
 /// from, <c>runner.yaml</c>, the group's settings (<see cref="RunnerGroupConfig"/>), and <c>bindings.yaml</c>, the bindings of its packages' slots in each
 /// channel with what an administrator allowed for them (<see cref="DefinitionBindingsFile"/>). The console reads the copy and puts its part in place through
 /// <c>GET</c> and <c>PUT /api/v1/config/copy</c> (<see cref="ConfigCopyApi"/>), both an administrator's; a part is taken only when every file in it loads
-/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/1</c>), and each part taken or refused is in the runner's audit with the commit. The
+/// (each connection as a connection, <c>runner.yaml</c> as <c>runner/2</c>), and each part taken or refused is in the runner's audit with the commit. The
 /// runner keeps running from the files while the console is down.
 /// Design: DbDataKit/README.md#the-servers-configuration
 /// </summary>
@@ -38,7 +38,7 @@ public static class RunnerConfigCopyApi
         return file;
     }
 
-    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/1</c>, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
+    /// <summary>Why the runner cannot run from these files, or null: <c>runner.yaml</c> must read as <c>runner/2</c>, <c>bindings.yaml</c> as <c>definition-bindings/1</c>, and each other file must load as a connection (<c>connection/N</c>), as a run reads it.</summary>
     public static string? Check(IReadOnlyDictionary<string, string> files)
     {
         var problems = new List<string>();
