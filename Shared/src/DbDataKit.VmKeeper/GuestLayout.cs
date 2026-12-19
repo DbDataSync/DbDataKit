@@ -25,8 +25,11 @@ public static class GuestLayout
     /// <summary>Where the install puts the host's program (as <c>install.sh --system</c> does).</summary>
     public const string ProgramFolder = "/opt/dbdatakit";
 
+    /// <summary>The host's program in its release zip and in <see cref="ProgramFolder"/>.</summary>
+    public const string ProgramFile = "dbdatakit"; // retired-name-ok: the host service's program, not the console's old one
+
     /// <summary>The host's program inside the VM.</summary>
-    public const string Program = ProgramFolder + "/dbdatakit";
+    public const string Program = ProgramFolder + "/" + ProgramFile;
 
     /// <summary>
     /// The folders of the data disk and where each is mounted: the container platform's images, containers and volumes, the host's settings, host

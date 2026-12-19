@@ -49,10 +49,10 @@ public static class SeedDisk
                             AddFolder(tar, "program/" + name.TrimEnd('/'));
                             continue;
                         }
-                        program |= name == "dbdatakit";
+                        program |= name == GuestLayout.ProgramFile;
                         // the zip keeps each file's Unix mode in the high half of its external attributes; a file without one is a plain file
                         var unixMode = (entry.ExternalAttributes >> 16) & 0x1FF;
-                        var mode = name == "dbdatakit" ? 0x1ED : unixMode != 0 ? unixMode : 0x1A4;
+                        var mode = name == GuestLayout.ProgramFile ? 0x1ED : unixMode != 0 ? unixMode : 0x1A4;
                         using var content = entry.Open();
                         AddFile(tar, "program/" + name, content, entry.Length, mode);
                     }
