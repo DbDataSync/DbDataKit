@@ -5,8 +5,8 @@ publishes and patches, and the Linux host service (`dbdatakit`, [host-service.md
 The keeper makes the VM's disks, starts and stops it, upgrades its operating system and rolls it back, and passes the host's commands into it.
 
 The keeper is `dbdatakit vm`, a command of the host's own program, and the library `DbDataKit.VmKeeper` (`Shared/src/DbDataKit.VmKeeper`). It runs
-on Linux with KVM and QEMU. Hyper-V on Windows is planned: it uses the same disks, the same Ignition configuration and the same channel, with a
-small class of its own for the virtualization ([The virtualization](#the-virtualization)).
+on Linux with KVM and QEMU, and on Windows with Hyper-V. Both use the same Ignition configuration, the same seed disk and the same channel, with a
+class of each platform's own for the virtualization ([The virtualization](#the-virtualization)).
 
 A machine can run the suite this way when its administrator wants the services' containers kept apart from the machine's own system, or when the
 machine's system cannot run the host service itself. On a Linux machine that runs Docker or Podman, the host service installed directly
@@ -27,33 +27,45 @@ The keeper also boots Fedora CoreOS, from the stable stream (`fedora-coreos`, `f
 download and 2 GB unpacked). It would offer SELinux enforcing in the guest, a second wall between the containers and the system, and a newer Docker
 (29 against Flatcar's 28). Its code stays, covered by the keeper's unit tests; CI boots only Flatcar.
 
-Each image is pinned by its version and by the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built into the
-program. For a compressed download the file also pins the SHA-256 of the download. `dbdatakit vm create` and `dbdatakit vm upgrade` take the image
+Each image is pinned by its version, its platform and the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built
+into the program. On Windows the keeper boots Flatcar's Hyper-V image, `flatcar_production_hyperv_vhdx_image.vhdx.zip` (about 580 MB to
+download, a VHDX of 1.2 GB unpacked); Fedora CoreOS is pinned for QEMU only. For a compressed download the file also pins the SHA-256 of the download. `dbdatakit vm create` and `dbdatakit vm upgrade` take the image
 as a file and refuse one whose hash differs from the pin, or a version that is not pinned:
 
 ```
 fedora-coreos 45.1 is not a pinned image for qemu; the pinned ones are 45.20261118.3.1, 45.20261201.3.2.
 ```
 
-`DbDataHost/tests/fetch_os_image.py` downloads a pinned image, checks it, unpacks it and prints the file's path:
+`DbDataHost/tests/fetch_os_image.py` downloads a pinned image, checks it, unpacks it and prints the file's path. The platform is `qemu` unless
+`hyperv` is given:
 
 ```
 $ python3 -I DbDataHost/tests/fetch_os_image.py flatcar 4757.2.5 ~/os-images
 /home/ana/os-images/flatcar-4757.2.5-qemu.img
+> python -I DbDataHost\tests\fetch_os_image.py flatcar 4757.2.5 C:\os-images hyperv
+C:\os-images\flatcar-4757.2.5-hyperv.vhdx
 ```
 
-The keeper copies the image into the VM's `images/` folder, read only, and never writes to it. Each system disk is a qcow2 overlay on it, so the
-image stays as the vendor published it.
+The keeper copies the image into the VM's `images/` folder, read only, and never writes to it. Each system disk is an overlay on it (a qcow2
+overlay under QEMU, a differencing VHDX under Hyper-V), so the image stays as the vendor published it.
 
 ## The disks
 
-A VM has three disks, each named in the guest by its serial number under `/dev/disk/by-id/virtio-<serial>`:
+A VM has three disks. The files are qcow2 under QEMU and VHDX under Hyper-V:
 
-- The system disk (`dbdatakit-system`): `system-<version>.qcow2`, an overlay on the vendor's image. Everything the system writes outside the data
-  disk goes here and is dropped at the next upgrade.
-- The data disk (`dbdatakit-data`): `data.qcow2`, 40 GiB unless `--data-gib` says otherwise. It holds an ext4 file system labelled
-  `dbdatakit-data`, made at the first boot and kept through every upgrade and rollback. The guest mounts it at `/var/lib/dbdatakit`.
-- The seed disk (`dbdatakit-seed`): `seed.img`, read only, with the host's release and the images to load ([The seed disk](#the-seed-disk)).
+- The system disk: `system-<version>.qcow2` or `.vhdx`, an overlay on the vendor's image. Everything the system writes outside the data disk goes
+  here and is dropped at the next upgrade.
+- The data disk: `data.qcow2` or `data.vhdx`, 40 GiB unless `--data-gib` says otherwise. It holds an ext4 file system labelled `dbdatakit-data`,
+  made at the first boot and kept through every upgrade and rollback. The guest mounts it at `/var/lib/dbdatakit`.
+- The seed disk: `seed.img` under QEMU, `seed.vhd` under Hyper-V, read only, with the host's release and the images to load
+  ([The seed disk](#the-seed-disk)).
+
+The guest finds its data and seed disks by a name each platform gives them:
+
+- Under QEMU, by their serial numbers: `/dev/disk/by-id/virtio-dbdatakit-data` and `/dev/disk/by-id/virtio-dbdatakit-seed`.
+- Under Hyper-V, whose disks carry no serial the keeper sets, by their SCSI locations: the keeper attaches the system disk at location 0, the data
+  disk at 1 and the seed disk at 2, and a udev rule of the Ignition configuration names them `/dev/disk/dbdatakit/data` and
+  `/dev/disk/dbdatakit/seed`.
 
 Four folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
 
@@ -64,19 +76,29 @@ Four folders of the data disk are mounted where the host and Docker keep their f
 | `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service and the host's master key |
 | `opt` | `/opt/dbdatakit` | the host's program and its release files (on Fedora CoreOS, where `/opt` is a link to `/var/opt`, the folder is mounted at `/var/opt/dbdatakit`) |
 
-The VM's folder holds the disks, the record `vm.json`, the channel's key, the Ignition configuration and the serial console's output,
-`console.log`. The keeper makes the folder readable by its owner only, and writes the key and the Ignition configuration with mode 0600.
+The VM's folder holds the disks, the record `vm.json`, the channel's key and the Ignition configuration; under QEMU also the serial console's
+output, `console.log`, and under Hyper-V the VM's own configuration files. The keeper makes the folder readable by its owner only (on Windows by
+the Administrators and SYSTEM), and writes the key and the Ignition configuration with mode 0600.
 
 ## What Ignition sets up
 
-The keeper writes an Ignition configuration (spec 3.3.0) and hands it to the guest through QEMU's firmware configuration, under the name each
-system reads: `opt/org.flatcar-linux/config` for Flatcar, `opt/com.coreos/config` for Fedora CoreOS. Ignition runs at the first boot of each new
-system disk, so after an upgrade it sets the new system up again in the same way.
+The keeper writes an Ignition configuration (spec 3.3.0) and hands it to the guest:
+
+- Under QEMU, through the firmware configuration, under the name each system reads: `opt/org.flatcar-linux/config` for Flatcar,
+  `opt/com.coreos/config` for Fedora CoreOS.
+- Under Hyper-V, in the VM's key-value pairs, where Ignition's Hyper-V platform reads it: the configuration, gzipped and wrapped in a small one
+  that replaces itself with it, cut into parts of 900 characters named `ignition.config.0`, `ignition.config.1` and so on.
+
+Ignition runs at the first boot of each new system disk, so after an upgrade it sets the new system up again in the same way.
 
 The configuration:
 
 - names the VM's host name;
-- makes the data disk's file system if it has none. A unit of its own mounts it, makes its four folders and mounts them. Ignition itself never
+- under Hyper-V, writes the udev rule that names the disks, the network's settings (the VM's address, the gateway and the machine's DNS servers)
+  and loads the kernel's module for Hyper-V sockets (`hv_sock`);
+- makes the data disk's file system if it has none: under QEMU Ignition makes it, and under Hyper-V `dbdatakit-format.service` does, before the
+  disk is mounted, since the disk's name comes from a udev rule Ignition writes into the new system. A unit of its own mounts it, makes its four
+  folders and mounts them. Ignition itself never
   mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which on Fedora CoreOS would take away
   the SELinux labels of the program and of Docker's files at each upgrade;
 - on Fedora CoreOS, which enforces SELinux, adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
@@ -99,7 +121,9 @@ A configuration of another Ignition version than 3.x is refused when the VM is m
 
 ## The seed disk
 
-The seed disk is a tar archive written straight to the disk, padded to whole MiB, which the guest reads with `tar -f /dev/disk/by-id/virtio-dbdatakit-seed`.
+The seed disk is a tar archive written straight to the disk, padded to whole MiB, which the guest reads with `tar -f` on the seed disk's name
+([The disks](#the-disks)). Under Hyper-V the keeper turns the archive into a fixed VHD by adding the format's footer of 512 bytes after it, so the
+guest reads the same bytes.
 It holds, in this order:
 
 - `version`: the host's release version;
@@ -165,12 +189,15 @@ is refused, naming both: `the request speaks version 2 of the channel; this host
 ## The virtualization
 
 `IVirtualMachines` is the one interface the keeper uses for the virtualization: make a data disk, make a system disk as an overlay on an image,
-start, stop, ask whether the VM runs, and open the channel. Each platform is one class:
+make the seed disk, say how the guest finds its disks and network, start, stop, ask whether the VM runs, and open the channel. Each platform is one
+class:
 
 - `QemuVirtualMachines` (Linux): QEMU with KVM, qcow2 disks, the user network with forwarded ports, and `vhost-vsock-pci` for the channel. The
   keeper's side of the channel is `VsockConnector`, a socket of the address family `AF_VSOCK` to the VM's context id.
-- Hyper-V (Windows) is planned, with the same disks converted to VHDX, the channel on a Hyper-V socket to the service id of port 7870
-  (`00001ebe-facb-11e6-bd58-64006a7986d3`), and the same guest side.
+- `HyperVVirtualMachines` (Windows): Hyper-V through its WMI API (`root\virtualization\v2`), VHDX disks, an internal switch behind Windows NAT,
+  and a Hyper-V socket for the channel. The keeper's side of the channel is `HyperVSocketConnector`, a socket of the address family `AF_HYPERV` to
+  the VM's id and the service id of port 7870 (`00001ebe-facb-11e6-bd58-64006a7986d3`). The guest's side is the same `dbdatakit channel listen`
+  on vsock port 7870, which Linux serves over Hyper-V sockets once `hv_sock` is loaded.
 
 ### KVM and QEMU on Linux
 
@@ -193,6 +220,84 @@ console's port is forwarded with `--publish 7800`, the Gateway's with `--publish
 
 Each VM's vsock context id is derived from its folder, so two VMs of one machine in two folders get two ids.
 
+### Hyper-V on Windows
+
+The keeper runs as an administrator of a Windows machine with the Hyper-V role (Windows Server 2019 or later, or Windows 10 and 11 Pro and
+Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id derived from the VM's folder, with:
+
+- Secure Boot off ([Secure Boot](#secure-boot));
+- a virtual TPM ([The master key](#the-master-key-on-hyper-v));
+- its memory fixed at `--memory-mib`, and `--cpus` processors;
+- one SCSI controller with the three disks, and the firmware set to boot the system disk first;
+- one network adapter on the keeper's switch, with a MAC address derived from the folder;
+- the serial console on the named pipe `\\.\pipe\dbdatakit-<name>-<id>-console`, which `dbdatakit vm status` prints.
+
+The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
+the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
+
+Hyper-V starts the VM again when Windows boots if it ran when Windows shut down, before anyone signs in, and shuts it down with Windows. No program
+of the keeper needs to run for that.
+
+#### Secure Boot
+
+The VM boots with Secure Boot off. With Secure Boot on, Hyper-V's firmware runs only a boot loader signed by a certificate its template trusts,
+and for Linux that is Microsoft's UEFI certificate authority. Flatcar's boot loader is not signed by it, so the firmware refuses it and nothing
+boots; the VM's display then says:
+
+```
+SCSI Disk (0,0)
+The image's hash and certificate are not allowed (DB).
+```
+
+Hyper-V offers no way to trust another vendor's key, so the keeper turns Secure Boot off.
+
+With Secure Boot off, the firmware runs whatever boot loader and kernel are on the system disk. Someone who can change the VM's system disk (an
+administrator of the Windows machine, or root in the VM) can make it boot a changed kernel or kernel command line, and nothing stops that boot.
+Flatcar still checks its read-only `/usr` with dm-verity, and the virtual TPM still measures the boot, but the host's sealed master key
+(`master_key: tpm` seals to PCR 7, the Secure Boot state) opens on a changed kernel as well. The VM's folder is readable only by the Administrators
+and SYSTEM, who could read the VM's memory anyway.
+
+Secure Boot is turned on when Flatcar publishes a boot loader signed by Microsoft's UEFI certificate authority: the keeper then defines the VM with
+Secure Boot on and the UEFI certificate authority's template, for the pinned images whose loader is signed.
+
+#### The network
+
+The keeper makes an internal switch named `dbdatakit` once per machine, gives the machine the address `10.78.70.1/24` on it and puts a Windows NAT
+of the same name behind it, so the VMs reach the outside through the machine. Each VM gets the address `10.78.70.<n>`, derived from its folder,
+and the machine's own DNS servers. Two VMs whose folders give the same address are refused at the start of the second one, naming the first.
+Windows keeps one NAT per machine, so a machine that has a NAT of another name already (one that Docker Desktop or another tool made) stops the
+start, naming that NAT.
+
+From the machine itself, the guest is reached at its address. `dbdatakit vm status` prints it:
+
+```
+> dbdatakit vm status --folder C:\vm
+vm         dbdatakit, running
+address    10.78.70.214, on the keeper's network of this machine
+console    \\.\pipe\dbdatakit-dbdatakit-5e1c08a2-console
+system     flatcar 4757.2.5
+release    0.9.0 of the host service, from the seed disk
+```
+
+The console then answers at `https://10.78.70.214:7800`. `--publish <address>:<port>[:<guest port>]` makes a NAT mapping from an address of the
+machine to the guest, for other machines to reach the guest's port. Windows NAT does not forward the loopback address, so a port published on
+`127.0.0.1` (what `--publish 7800` means) is refused, naming the VM's address to use instead.
+
+#### The master key on Hyper-V
+
+The VM has a virtual TPM. Hyper-V encrypts the TPM's state with a key protector of the machine's local guardian (`UntrustedGuardian`, made with
+Windows' Host Guardian client when the machine has none, the guardian Hyper-V Manager makes for a virtual TPM too). The guardian's keys are in the
+machine's certificate store, protected by DPAPI for the machine.
+
+With `master_key: tpm` in its settings ([host-service.md](host-service.md#the-master-key-sealed-to-the-tpm)), the Linux host seals its master
+key to that TPM, as on any Linux machine with a TPM. A copy of the VM's folder then opens the services' keys on no other machine: the sealed key on
+the data disk needs the TPM's state, and the TPM's state needs the guardian's keys of the machine that made the VM. Without the line, the host keeps
+the key in a file only root reads on the data disk, readable by whoever can read the disk. Write `master_key: tpm` into the settings the seed
+carries (`--host-settings`) for a VM on Hyper-V.
+
+Moving such a VM to another machine needs the master key exported first, as for any machine whose key is sealed
+([host-service.md](host-service.md#moving-the-master-key-to-another-machine)).
+
 ## Its commands
 
 | Command | What it does |
@@ -200,7 +305,7 @@ Each VM's vsock context id is derived from its folder, so two VMs of one machine
 | `dbdatakit vm create --folder <dir> --os <os> --os-version <version> --image <file> --release <zip> ...` | makes the VM: checks and keeps the image, writes the key, the Ignition configuration and the seed disk, and makes the system and data disks. It does not start the VM |
 | `dbdatakit vm start --folder <dir>` | starts the VM |
 | `dbdatakit vm stop --folder <dir>` | shuts the VM down |
-| `dbdatakit vm status --folder <dir>` | prints whether the VM runs, its system and version, the version it can roll back to, and the host's release |
+| `dbdatakit vm status --folder <dir>` | prints whether the VM runs, its address under Hyper-V, where its serial console is, its system and version, the version it can roll back to, and the host's release |
 | `dbdatakit vm upgrade --folder <dir> --os-version <version> --image <file>` | upgrades the system to a pinned release |
 | `dbdatakit vm rollback --folder <dir>` | goes back to the system of before the last upgrade |
 | `dbdatakit vm run --folder <dir> [--wait <seconds>] -- <words>` | runs `dbdatakit <words>` in the VM |

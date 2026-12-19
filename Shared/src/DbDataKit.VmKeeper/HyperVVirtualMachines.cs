@@ -134,7 +134,8 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         system["SwapFileDataRoot"] = machine.Folder;
         system["Notes"] = new[] { HyperVLayout.AddressNote + address };
         // Secure Boot is off: Flatcar's boot loader is not signed by Microsoft's UEFI certificate authority, the only one Hyper-V's templates
-        // trust for Linux, and the firmware refuses it ("The image's hash and certificate are not allowed (DB)")
+        // trust for Linux, and the firmware refuses it ("The image's hash and certificate are not allowed (DB)").
+        // Design: docs/vm-keeper.md#secure-boot
         system["SecureBootEnabled"] = false;
         system["AutomaticStartupAction"] = (ushort)3;    // started again at the machine's boot when it ran at its shutdown
         system["AutomaticShutdownAction"] = (ushort)4;   // shut down with the machine

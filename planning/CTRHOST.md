@@ -118,7 +118,27 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-None.
+### CTRHOST-P56: on Hyper-V, the master key is sealed to the VM's virtual TPM (awaiting the owner)
+
+The open design "A Linux VM on Hyper-V" says the Windows program keeps the master key under DPAPI and hands it to the Linux host at boot. Built
+instead: the VM has a virtual TPM, and the Linux host seals its master key to it with its own `master_key: tpm`, as on any Linux machine with a TPM
+(`docs/vm-keeper.md`, "The master key on Hyper-V").
+
+Scenario: an administrator runs the suite in a VM on a Windows server, with `master_key: tpm` in the settings the seed carries. Someone copies the
+VM's folder (its VHDX files) to a laptop. The data disk holds the master key sealed to the VM's TPM. The TPM's state is in the VM's definition on
+the server, encrypted by Hyper-V with the key protector of the server's local guardian, whose keys are in the server's certificate store under DPAPI
+for the machine. On the laptop the key does not open, and the services' key rings with it.
+
+- **A. The virtual TPM (built, recommended).** Nothing new in the host: `master_key: tpm` is the code every Linux machine with a TPM runs. No secret
+  crosses the channel, and no program of the keeper needs to run at boot: Hyper-V starts the VM with nobody signed in, and the host opens its key
+  from the TPM. The keeper keeps the VM's definition (the TPM's state lives there) and gets the key protector from Windows' Host Guardian client
+  (`New-HgsKeyProtector`, the same local guardian Hyper-V Manager uses). Cost: a VM moved to another machine needs its master key exported first,
+  as for any sealed key; and an administrator who leaves out `master_key: tpm` keeps the key in a file on the data disk.
+- **B. DPAPI on Windows, handed over the channel at boot.** The keeper keeps the key under DPAPI and sends it to the host after each boot; the host
+  keeps it in memory only. Cost: a new way for the host to get its key (a mode that waits for the keeper), a Windows service of the keeper that runs
+  at every boot to hand it over, and the key on the channel.
+
+Recommendation: A. It protects the key under the machine's DPAPI as B does, with code that exists and is tested, and with less to run at boot.
 
 ## Needs from other subjects
 
