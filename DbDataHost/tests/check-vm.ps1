@@ -72,21 +72,24 @@ function KeeperWithin([int]$seconds) {
 # The serial console is a named pipe Hyper-V serves while the VM runs; a job copies it to a file, connecting again after each restart of the VM
 $consoleLog = Join-Path $work 'console.log'
 $consoleJob = $null
-# The job stops when the check sets $consoleState.Stop and closes the pipe it copies, since a thread job's copy cannot be interrupted otherwise
-$consoleState = [hashtable]::Synchronized(@{ Stop = $false; Client = $null })
+# The job copies the pipe with an asynchronous read that the check cancels when it stops the job: a synchronous read of a pipe cannot be
+# interrupted, and kept the job, and the job's step, open after the check ended
+$consoleStop = [Threading.CancellationTokenSource]::new()
 function Start-Console([string]$pipe) {
-    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $consoleState -ScriptBlock {
-        param($pipe, $log, $state)
+    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $consoleStop.Token -ScriptBlock {
+        param($pipe, $log, $stop)
         $name = $pipe -replace '^\\\\\.\\pipe\\', ''
-        while (-not $state.Stop) {
+        while (-not $stop.IsCancellationRequested) {
             try {
-                $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::InOut)
-                $state.Client = $client
-                $client.Connect(2000)
-                $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
-                try { $client.CopyTo($file) } finally { $file.Dispose(); $client.Dispose() }
+                $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::In, [IO.Pipes.PipeOptions]::Asynchronous)
+                try {
+                    $client.ConnectAsync(2000, $stop).GetAwaiter().GetResult()
+                    $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+                    try { $client.CopyToAsync($file, 4096, $stop).GetAwaiter().GetResult() } finally { $file.Dispose() }
+                }
+                finally { $client.Dispose() }
             }
-            catch { Start-Sleep -Milliseconds 500 }
+            catch { if (-not $stop.IsCancellationRequested) { Start-Sleep -Milliseconds 500 } }
         }
     }
 }
@@ -241,7 +244,7 @@ try {
     Keeper start
     $started = $true
     $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
-    $consoleJob = Start-Console $consolePipe
+    if ($env:DBDATAKIT_TEST_VM_PROBE_CONSOLE -ne 'off') { $consoleJob = Start-Console $consolePipe }
     Booted
     $took.boot = (Clock) - $mark
     # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
@@ -330,8 +333,7 @@ finally {
         Write-Host "the VM stopped in $((Clock) - $mark) s"
     }
     if ($consoleJob) {
-        $consoleState.Stop = $true
-        if ($consoleState.Client) { $consoleState.Client.Dispose() }
+        $consoleStop.Cancel()
         if (-not (Wait-Job $consoleJob -Timeout 30)) { Write-Host 'the console job did not stop within 30 s' }
         Remove-Job $consoleJob -Force
     }
