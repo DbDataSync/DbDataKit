@@ -31,7 +31,7 @@ public sealed class EvaluationController(ConsoleAgents agents, ConsoleEvaluation
         var (cases, diagnostics) = evaluation.Cases(name);
         var version = evaluation.VersionOf(name)!;
         var runs = agents.Evaluations.Runs(name, ConsoleEvaluation.Channel, 30);
-        var minimum = agents.Evaluations.Minimum(name, ConsoleEvaluation.Channel);
+        var minimum = agents.EvaluationMinimum(name, ConsoleEvaluation.Channel);
         return Ok(new
         {
             agent = name,
@@ -42,7 +42,7 @@ public sealed class EvaluationController(ConsoleAgents agents, ConsoleEvaluation
             judgeBound = evaluation.JudgeBound,
             running = evaluation.Running(name),
             runs = runs.Select(Summary).ToList(),
-            minimum = minimum is null ? null : new { minimum.Minimum, minimum.SetBy, minimum.SetAt },
+            minimum,
             promotion = new { version, refusal = evaluation.PromotionRefusal(name, version) },
         });
     }
@@ -74,7 +74,8 @@ public sealed class EvaluationController(ConsoleAgents agents, ConsoleEvaluation
         if (agents.Read(name, withReports: false) is null) return NotFound(new { error = $"There is no agent named '{name}'." });
         if (body.Minimum is < 0 or > 1) return UnprocessableEntity(new { error = "A minimum score is from 0 to 1." });
         var person = User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown";
-        agents.Evaluations.SetMinimum(name, ConsoleEvaluation.Channel, body.Minimum, person);
+        try { agents.SetEvaluationMinimum(name, ConsoleEvaluation.Channel, body.Minimum, person); }
+        catch (InvalidOperationException ex) { return Conflict(new { error = ex.Message }); }
         var version = evaluation.VersionOf(name)!;
         return Ok(new { minimum = body.Minimum, promotion = new { version, refusal = evaluation.PromotionRefusal(name, version) } });
     }

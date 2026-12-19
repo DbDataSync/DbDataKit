@@ -33,7 +33,7 @@ public sealed class EvaluationStoreTests : IDisposable
         var tables = StateTableDefinitions.Read(AgentsModule.Module).Select(t => t.Name).ToList();
         Assert.Contains("evaluation_run", tables);
         Assert.Contains("evaluation_case", tables);
-        Assert.Contains("evaluation_minimum", tables);
+        Assert.DoesNotContain("evaluation_minimum", tables);   // the minimum before a promotion is the install policy's
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -74,25 +74,5 @@ public sealed class EvaluationStoreTests : IDisposable
         Assert.Equal("old", store.Latest("sales-helper", "2", "test")!.Id);
         Assert.Null(store.Latest("sales-helper", "4", "test"));
         Assert.Null(store.Latest("sales-helper", "2", "prod"));
-    }
-
-    [Theory, MemberData(nameof(Engines))]
-    public void The_minimum_is_a_recorded_choice_that_can_be_changed_and_removed(string engine)
-    {
-        var clock = new StateTestClock(Start);
-        var store = Open(engine, clock);
-        Assert.Null(store.Minimum("sales-helper", "prod"));
-
-        store.SetMinimum("sales-helper", "prod", 0.8m, "ada");
-        clock.Advance(TimeSpan.FromHours(1));
-        store.SetMinimum("sales-helper", "prod", 0.9m, "grace");
-
-        var minimum = store.Minimum("sales-helper", "prod")!;
-        Assert.Equal((0.9m, "grace", Start.AddHours(1)), (minimum.Minimum, minimum.SetBy, minimum.SetAt));
-        Assert.Null(store.Minimum("sales-helper", "test"));                      // a channel's own
-        Assert.Throws<ArgumentOutOfRangeException>(() => store.SetMinimum("sales-helper", "prod", 1.5m, "ada"));
-
-        store.SetMinimum("sales-helper", "prod", null, "grace");
-        Assert.Null(store.Minimum("sales-helper", "prod"));
     }
 }

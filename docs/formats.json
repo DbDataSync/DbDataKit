@@ -177,7 +177,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, fallback, memory; policy text is knowledge, not this format. data-rules is a list of rules, each a match (channel, agent, model-provider, model-location) and actions (reads-data: allow, ask or refuse), changed in place while the format is open, the number stays 1; the earlier mapping (channels, model-providers, mcp-clients, cloud-providers) and the match key mcp-client are refused naming the file",
+      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, fallback, memory; policy text is knowledge, not this format. data-rules is a list of rules, each a match (channel, agent, model-provider, model-location) and actions (reads-data: allow, ask or refuse), changed in place while the format is open, the number stays 1; the earlier mapping (channels, model-providers, mcp-clients, cloud-providers) and the match key mcp-client are refused naming the file; evaluation: { minimums: { <agent>: { <channel>: score } } } added in place: the minimum scores before a promotion, which the console kept in its state before",
       "version_source": { "file": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "sha256": null } ]
     },

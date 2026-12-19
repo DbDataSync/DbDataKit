@@ -45,7 +45,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         var rule = Assert.Single(AgentsModule.Module.Retention);
         Assert.Equal(("turn_text", "created_at", 30d), (rule.Table, rule.TimeColumn, rule.DefaultDays));
-        Assert.Equal(["approval", "audit_event", "conversation", "evaluation_case", "evaluation_minimum", "evaluation_run", "mcp_client", "mcp_client_token", "memory", "turn_record", "turn_text"], StateTableDefinitions.Read(AgentsModule.Module).Select(t => t.Name).Order());
+        Assert.Equal(["approval", "audit_event", "conversation", "evaluation_case", "evaluation_run", "mcp_client", "mcp_client_token", "memory", "turn_record", "turn_text"], StateTableDefinitions.Read(AgentsModule.Module).Select(t => t.Name).Order());
         Assert.All(StateTableDefinitions.Read(AgentsModule.Module), t => Assert.NotEmpty(t.PrimaryKey));
         Assert.Equal(StateScopeKind.Install, AgentsModule.Module.Scope);
         Assert.Equal(StateScopeKind.Group, AgentsModule.GroupModule.Scope);
@@ -56,8 +56,8 @@ public sealed class AgentStoreTests : IDisposable
     {
         var (_, database, _) = Open(engine);
         Assert.Equal("agents", database.Layout!.Namespace(AgentsModule.Name).Module.Name);
-        Assert.Equal(7, Assert.Single(database.RegisteredModules(), m => m.Module == "agents").Version);
-        foreach (var table in new[] { "conversation", "turn_text", "turn_record", "audit_event", "approval", "memory", "evaluation_run", "evaluation_case", "evaluation_minimum", "mcp_client", "mcp_client_token" }) Assert.Equal(0, Count(database, table));
+        Assert.Equal(8, Assert.Single(database.RegisteredModules(), m => m.Module == "agents").Version);
+        foreach (var table in new[] { "conversation", "turn_text", "turn_record", "audit_event", "approval", "memory", "evaluation_run", "evaluation_case", "mcp_client", "mcp_client_token" }) Assert.Equal(0, Count(database, table));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -210,8 +210,8 @@ public sealed class AgentStoreTests : IDisposable
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([AgentsModule.Module], StateScope.Install));
 
         Assert.Contains("'agents", ex.Message);
+        Assert.Contains("version 9", ex.Message);
         Assert.Contains("version 8", ex.Message);
-        Assert.Contains("version 7", ex.Message);
         Assert.Contains("newer-agents 3.0", ex.Message);
     }
 
@@ -313,7 +313,7 @@ public sealed class AgentStoreTests : IDisposable
     public void The_upgrade_drops_the_tokens_the_console_made_itself_and_keeps_the_clients(string engine)
     {
         var location = _engines.Create(engine);
-        var before = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations.Take(AgentsModule.Module.Migrations.Count - 1)], retention: AgentsModule.Module.Retention);
+        var before = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations.Take(AgentsModule.Module.Migrations.Count - 2)], retention: AgentsModule.Module.Retention);
         var older = location.Open([before], StateScope.Install, appliedBy: "older-agents");
         foreach (var sql in new[]
         {
