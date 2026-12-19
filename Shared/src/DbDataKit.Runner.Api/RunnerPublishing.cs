@@ -199,6 +199,23 @@ public sealed partial class RunnerPublishing
         Record(SettingVerb, actor, "setting", ChannelsSetting, AuditEvent.Ok, new { value = channels });
     }
 
+    /// <summary>The setting of the tasks' limits, the section <c>limits</c> of <c>runner.yaml</c>.</summary>
+    public const string LimitsSetting = RunnerGroupConfig.LimitsKey;
+
+    /// <summary>The group's limits of its tasks (<see cref="Execution.GroupLimits"/>): <see cref="Execution.GroupLimits.None"/> for a runner that keeps no copy.</summary>
+    public Execution.GroupLimits GroupLimits => Config is { } config ? RunnerGroupConfig.Limits(config) : Execution.GroupLimits.None;
+
+    /// <summary>Sets the group's limits in <c>runner.yaml</c>, recorded in the name of <paramref name="actor"/>; limits the file would refuse are refused with 400, naming the setting.</summary>
+    public void SetLimits(Execution.GroupLimits limits, RunnerActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        var leaves = RunnerGroupConfig.LeavesOf(limits);
+        try { RunnerGroupConfig.Limits(leaves, "the limits"); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new RunnerPublishException(400, ex.Message); }
+        ConfigToChange().SetMapping(LimitsSetting, leaves, "Change the tasks' limits", RunnerGroupConfig.AuthorOf(actor));
+        Record(SettingVerb, actor, "setting", LimitsSetting, AuditEvent.Ok, new { value = leaves });
+    }
+
     /// <summary>The channels' names that are production: the one the definitions call production.</summary>
     private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
 

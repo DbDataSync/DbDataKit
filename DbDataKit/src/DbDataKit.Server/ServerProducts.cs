@@ -114,6 +114,7 @@ public static class ServerProducts
         new("PUT", "api/v1/settings/require_signatures", ServerRole.Admin),                                // UE08
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
         new("PUT", "api/v1/settings/channels", ServerRole.Admin),
+        new("PUT", "api/v1/settings/limits", ServerRole.Admin),
         new("PUT", "api/v1/trust/integration/keys", ServerRole.Admin),                                      // the Publishing card's trust store: add a publisher key
         new("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin),                            // and revoke one ({name} is its key id)
         new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out

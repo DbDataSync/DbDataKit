@@ -106,7 +106,13 @@ export interface SlotTestAnswer { slot: string; bound_to: string | null; ok: boo
 export interface DefinitionBinding { channel: string; slot: string; bound_to: string; revision: number }
 
 /** `GET /api/v1/settings`: the publishing settings of the runner's group, kept in its `runner.yaml`. */
-export interface PublishSettings { require_signatures: boolean; require_trial_run: boolean; channels: string[]; max_artifact_bytes: number }
+/** A time, memory and CPU limit of the group's tasks, each one left out when it is not set: the time as a manifest writes it (`4h`), the memory in MiB, the CPU in cores. */
+export interface LimitValues { timeout?: string; memory_mb?: number; cpu?: number }
+
+/** The `limits` of the group's `runner.yaml`: the default a task gets when it asks for nothing, the ceiling no ask goes over, and a package's own ceiling. */
+export interface GroupLimits { default: LimitValues; ceiling: LimitValues; packages: Record<string, LimitValues> }
+
+export interface PublishSettings { require_signatures: boolean; require_trial_run: boolean; channels: string[]; max_artifact_bytes: number; limits: GroupLimits; limits_built_in: LimitValues }
 
 /** What `PUT /api/v1/bindings/{channel}/integration/{name}` takes: slot to the name of the connection (or secret reference) it is bound to, never a value. */
 export interface BindRequest { slots: Record<string, string>; expected_revision?: number }
@@ -292,6 +298,7 @@ export const runnerApi = {
   setRequireTrialRun: (value: boolean) => request<{ require_trial_run: boolean }>('/api/v1/settings/require_trial_run', { method: 'PUT', body: JSON.stringify({ value }) }),
   /** The channels the group serves; each runner reads them at its next start. */
   setChannels: (value: string[]) => request<{ channels: string[] }>('/api/v1/settings/channels', { method: 'PUT', body: JSON.stringify({ value }) }),
+  setLimits: (value: GroupLimits) => request<{ limits: GroupLimits }>('/api/v1/settings/limits', { method: 'PUT', body: JSON.stringify({ value }) }),
   bind: (name: string, channel: string, body: BindRequest) =>
     request<{ name: string; channel: string; bindings: DefinitionBinding[] }>(`/api/v1/bindings/${enc(channel)}/integration/${enc(name)}`, { method: 'PUT', body: JSON.stringify(body) }),
   /** Tries one slot's binding as a run would (UI08): how far it got and, when it did not get through, why. Never a value. */

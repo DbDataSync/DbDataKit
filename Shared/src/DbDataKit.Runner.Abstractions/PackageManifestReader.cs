@@ -99,6 +99,23 @@ public static class PackageManifestReader
     /// <summary>Reads <paramref name="yaml"/> or throws a <see cref="PackageManifestException"/> naming <paramref name="file"/>.</summary>
     public static PackageManifest Read(string yaml, string file = "package.yaml") => Load(yaml, file).ThrowIfInvalid();
 
+    private static readonly Regex DurationRule = new(@"^(?<n>\d+(\.\d+)?)(?<unit>ms|s|m|h|d)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>A length of time as a manifest writes it (a number and a unit: <c>500ms</c>, <c>30s</c>, <c>5m</c>, <c>2h</c>, <c>1d</c>), or null when <paramref name="text"/> is not one.</summary>
+    public static TimeSpan? ParseDuration(string text)
+    {
+        if (DurationRule.Match(text) is not { Success: true } m) return null;
+        var number = double.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);
+        return m.Groups["unit"].Value switch
+        {
+            "ms" => TimeSpan.FromMilliseconds(number),
+            "s" => TimeSpan.FromSeconds(number),
+            "m" => TimeSpan.FromMinutes(number),
+            "h" => TimeSpan.FromHours(number),
+            _ => TimeSpan.FromDays(number),
+        };
+    }
+
     /// <summary>The word of an after-run trigger's <c>on</c> that stands for every outcome a run ends with (a failed run, a stopped one, an interrupted one and a succeeded one alike).</summary>
     public const string AnyOutcome = "any";
 
@@ -115,7 +132,6 @@ public static class PackageManifestReader
 
     private sealed class Reader(string file, List<ConfigDiagnostic> diags, Dictionary<string, YamlNode> positions)
     {
-        private static readonly Regex DurationRule = new(@"^(?<n>\d+(\.\d+)?)(?<unit>ms|s|m|h|d)$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static string Join(string path, string key) => path.Length == 0 ? key : path + "." + key;
 
@@ -206,18 +222,7 @@ public static class PackageManifestReader
         private TimeSpan? Duration(YamlMapping map, string key, string path)
         {
             if (Child(map, key, path) is not { } node) return null;
-            if (node is YamlScalar s && DurationRule.Match(s.Value) is { Success: true } m)
-            {
-                var number = double.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);
-                return m.Groups["unit"].Value switch
-                {
-                    "ms" => TimeSpan.FromMilliseconds(number),
-                    "s" => TimeSpan.FromSeconds(number),
-                    "m" => TimeSpan.FromMinutes(number),
-                    "h" => TimeSpan.FromHours(number),
-                    _ => TimeSpan.FromDays(number),
-                };
-            }
+            if (node is YamlScalar s && ParseDuration(s.Value) is { } span) return span;
 
             Bad(Join(path, key), node, "has to be a length of time: a number and a unit, 500ms, 30s, 5m, 2h or 1d.");
             return null;

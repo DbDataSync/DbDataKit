@@ -147,7 +147,8 @@ public static partial class PackageManifestWriter
     }
 
     /// <summary>A length of time in the largest unit that holds it exactly.</summary>
-    private static string Duration(TimeSpan span)
+    /// <summary>A length of time as a manifest writes it, in the largest unit that holds it whole (<c>2h</c>, <c>90s</c>); <see cref="PackageManifestReader.ParseDuration"/> reads it back.</summary>
+    public static string Duration(TimeSpan span)
     {
         var ms = span.TotalMilliseconds;
         string Show(double value, string unit) => value.ToString("0.###############", CultureInfo.InvariantCulture) + unit;

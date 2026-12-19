@@ -18,8 +18,8 @@ proxy rule is needed per thing.
   storing certificates belong to CERTIFICATES.
 - **Nothing takes over the Gateway.** A binding, mount path or app name cannot hide a module or the Gateway's health checks.
 - **One group, one answer.** Host names, bindings and certificates are stored once for the group, so every Gateway in it answers the same way.
-  The host-name list and the bindings are system configuration: CONFIG-4 moves them into the console's central configuration repository, and each
-  Gateway serves from its local copy. Certificate values are secrets and stay in the group's secret store.
+  The host-name list and the bindings are system configuration, kept in the Gateway's part of the console's central configuration repository
+  (`gateway/host-names.yaml`, `gateway/bindings.yaml`), and each Gateway serves from its local copy. Certificate values are secrets and stay in the group's secret store.
 
 The subject also holds two tasks outside this design: app code in child processes (APPHOSTING-7) and sign-in proven on real hosts (APPHOSTING-8).
 

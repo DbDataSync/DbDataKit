@@ -471,8 +471,6 @@ paired under the name `Plant`.
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
 | `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), and the largest file | viewer |
 | `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
-| `posture_list_on_plant` | lists the defaults the Runner may loosen on purpose, what loosening each does, and the choices made | viewer |
-| `posture_choose_on_plant`, `posture_revoke_on_plant` | loosens a default for a package, every package (`*`) or one version (`hello@4`), or takes a choice back | admin |
 | `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
 | `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
 | `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
@@ -502,8 +500,8 @@ with the rule `match: { model-provider: outside-agents }`, `actions: { reads-dat
 
 `binding_set` takes the slots and the connections they are bound to, such as `{"package": "hello", "channel": "prod", "slots": {"warehouse":
 "sales-db"}}`. A bind that shares a production connection with another channel is refused, and the error names the scopes to confirm; the agent
-calls again with them in `confirm` and a `note`. `posture_choose` is refused until `confirm` is true, and the error states what loosening the default
-does. An agent's `setting_set` and `posture_choose` ask you every time, since each lets more run than before.
+calls again with them in `confirm` and a `note`. An agent's `setting_set` asks you every time, since turning a requirement off lets more run than
+before.
 
 `label_set` and `label_list` act on the instance the Runner itself is when the input names none (`instance`). The list replaces the labels an
 administrator set before, so a label left out is removed. A label the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`

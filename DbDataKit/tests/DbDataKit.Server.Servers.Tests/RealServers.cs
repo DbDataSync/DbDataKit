@@ -101,7 +101,7 @@ internal sealed class RealProcess : IAsyncDisposable
     public static void RunnerChannels(string directory, params string[] channels)
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "runner.yaml"), $"schema: runner/1\nchannels: [{string.Join(", ", channels)}]\n");
+        File.WriteAllText(Path.Combine(directory, "runner.yaml"), $"schema: runner/2\nchannels: [{string.Join(", ", channels)}]\n");
     }
 
     public static async Task<(RealProcess Process, Uri Url)> StartRunnerAsync(string dll, string directory, IEnumerable<string>? more = null, IReadOnlyDictionary<string, string>? environment = null, TimeSpan? timeout = null) =>

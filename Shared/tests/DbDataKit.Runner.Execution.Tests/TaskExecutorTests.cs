@@ -154,6 +154,34 @@ public sealed class TaskExecutorTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task An_ask_over_the_groups_ceiling_runs_with_the_ceiling_and_the_log_names_the_setting_that_raises_it(string engine)
+    {
+        var ceiling = new GroupLimits(LimitValues.None, new LimitValues(Timeout: TimeSpan.FromSeconds(3)), new Dictionary<string, LimitValues>());
+        using var h = new ExecutorHarness(engine, s => s.GroupLimits = () => ceiling);
+        var request = await h.SampleRequest("stubborn", s => s.Limits = new TaskLimits(Timeout: TimeSpan.FromHours(2)));
+
+        var result = await h.Executor.RunAsync(request);
+
+        Assert.Equal(TaskFailureKind.TimedOut, result.End.Failure!.Kind);
+        Assert.True(result.Duration < TimeSpan.FromMinutes(1), "the run was stopped at the group's ceiling, not at the two hours it asked for");
+        Assert.Contains(h.Log(request.RunId!.Value), l => l.Level == "Warning" && l.Message.Contains("time limit of 2h is over the group's ceiling of 3s", StringComparison.Ordinal)
+            && l.Message.Contains("limits.ceiling.timeout in runner.yaml", StringComparison.Ordinal));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_run_whose_group_limits_do_not_read_fails_before_a_process_starts_with_the_reason(string engine)
+    {
+        using var h = new ExecutorHarness(engine, s => s.GroupLimits = () => throw new InvalidOperationException("runner.yaml: `limits.ceiling.memory_mb` is 'lots'"));
+        var request = await h.SampleRequest("ok");
+
+        var result = await h.Executor.RunAsync(request);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Contains("limits.ceiling.memory_mb", result.End.Failure!.Message, StringComparison.Ordinal);
+        Assert.Null(result.ExitCode);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_process_that_exits_with_zero_and_no_end_message_is_a_protocol_violation(string engine)
     {
         using var h = new ExecutorHarness(engine);

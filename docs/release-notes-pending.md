@@ -1445,3 +1445,27 @@ into the files under it and it could crash. The new files take effect at the pro
   the home cannot accept now shows the sign-in page with the reason, where it gave an error page before (on Windows too).
 - **New: the Windows sign-in on Linux signs the Gateway's process in as its account**, so a data source that names another Kerberos account is
   refused, naming both. What to do: bind those data sources to the same account, or give them a password login.
+
+## Security choices live in the files they loosen, and the Runner's tasks get the group's limits
+
+- **Breaking: the console's confirmations of production's connection in another release channel are written into `bindings.yml`.** A delivery
+  release entry that uses the connection `prod` uses carries `production_confirmed` (`by`, `at`, `note`):
+  `test: { connection: pager-main, production_confirmed: { by: ana, at: "2026-12-19T09:00:00Z" } }`. The Bindings page writes it when you confirm.
+  The console no longer keeps them in its state (the table `bindings.posture_choice` is dropped). What to do: confirm those channels again on the
+  Bindings page.
+- **Breaking: a console whose folder holds `bindings-posture.json` does not start.** The message names the file and the confirmations it holds. What
+  to do: confirm the channels again on the Bindings page (or write `production_confirmed` into `bindings.yml`), then delete the file.
+- **Removed: the Runner's posture choices.** `GET` and `PUT /api/v1/posture-choices`, the Security posture card of the Runner's Packages page, the
+  agent tools `posture_list`, `posture_choose` and `posture_revoke`, and the table `runner.posture_choice` (dropped at the next start) are gone.
+  The settings `run_in_process`, `privileged_account`, `recompile_on_instance` and `per_package_account` have no replacement setting: a task runs in
+  a new container of the sandbox launcher under its fixed account, or in a process of its own only where an administrator allowed its version in
+  that channel; a task reaches a system with the login of the connection its slot is bound to, and a Kerberos account gives it a ticket only; the
+  Runner runs only the published files of a version. What to do: nothing.
+- **New: the group's `runner.yaml` sets the default and the ceiling of the tasks' time, memory and CPU, and a package's own ceiling** (`limits:`
+  with `default`, `ceiling` and `packages.<package>`). A task gets the lower of its manifest's ask and its ceiling; the run's log names the setting
+  to raise when an ask is lowered. With no `limits:` section, the ceiling is the default of one hour and 2048 MiB. This replaces the posture choice
+  `longer_limits`. What to do: if a package asks for more than one hour or 2048 MiB, raise `limits.ceiling` or add a `limits.packages.<package>`
+  entry, on the Publishing card of the Runner's Packages page or in the console's repository.
+- **Breaking: `runner.yaml` is `schema: runner/2`.** A file that says `runner/1` is refused, naming the file, when the Runner starts and when the
+  console sends it. What to do: change the first line to `schema: runner/2`.
+- **New: Take back in `<channel>` on a version of the Runner's Packages page** takes back the allowance to run it without the sandbox in that channel.

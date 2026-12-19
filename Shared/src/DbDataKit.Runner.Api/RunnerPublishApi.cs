@@ -16,7 +16,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>PUT /api/v1/definitions/integration/{name}</c>: publish. Body: <c>manifest</c> (package/1 YAML), <c>artifacts</c> (<c>path</c>, <c>sha256</c>, <c>size</c>, <c>media_type</c>), <c>depends_on</c>, <c>channel</c>, <c>mode</c> (<c>serve</c> or <c>stage</c>), <c>expected_version</c>, <c>note</c>, <c>signature</c>.</item>
 /// <item><c>POST /api/v1/definitions/integration/{name}/activate|switch|rollback|retire</c>: body <c>channel</c> and <c>expected_version</c> (switch also <c>version</c>).</item>
 /// <item><c>PUT /api/v1/bindings/{channel}/integration/{name}</c>: body <c>slots</c> (slot to what it is bound to), optional <c>expected_revision</c>.</item>
-/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels]</c>.</item>
+/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels|/limits]</c>.</item>
 /// </list>
 /// <b>Who.</b> A publisher (the role Publisher of a paired server client, with the owner rules of <see cref="OwnerScope"/>) uploads, publishes, stages and binds packages it created; it cannot change one another client or an administrator
 /// made. A viewer reads. An administrator does everything and activates, switches, rolls back and retires. A refused call is audited (<see cref="RunnerPublishing.AuditRefused"/>) and answers 403.
@@ -157,6 +157,18 @@ public static partial class RunnerPublishApi
             return Setting(() => publishing.SetChannels(channels, callerOf(context).Actor), new JsonObject { [RunnerPublishing.ChannelsSetting] = new JsonArray([.. channels.Select(c => (JsonNode)c)]) });
         });
 
+        // the tasks' limits, in its runner.yaml: the default, the ceiling and a package's own ceiling, read at the start of each run
+        app.MapPut($"{root}/settings/limits", async (HttpContext context) =>
+        {
+            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.LimitsSetting) is { } denied) return denied;
+            var body = await ReadBodyAsync(context);
+            if (body.Error is { } bad) return bad;
+            DbDataKit.Runner.Execution.GroupLimits limits;
+            try { limits = LimitsOf(body.Json!["value"]); }
+            catch (DbDataKit.Web.Trust.GroupConfigException ex) { return Error(400, ex.Message); }
+            return Setting(() => publishing.SetLimits(limits, callerOf(context).Actor), new JsonObject { [RunnerPublishing.LimitsSetting] = LimitsJson(limits) });
+        });
+
         // a version of a package that is not written for hosted connections runs outside the sandbox in one channel once an administrator allows it there:
         // PUT {"package", "channel", "version", "confirm": true, "note"} allows it; {"package", "channel", "version", "revoke": true} takes it back. Written into the channel's binding of the package.
         app.MapPut($"{root}/run-without-sandbox", async (HttpContext context) =>
@@ -206,6 +218,60 @@ public static partial class RunnerPublishApi
         catch (DbDataKit.Web.Trust.GroupConfigException ex) { return Error(409, ex.Message); }
     }
 
+    private const string LimitsShape = "The body is {\"value\": {\"default\": {\"timeout\": \"1h\", \"memory_mb\": 2048, \"cpu\": 1}, \"ceiling\": {...}, \"packages\": {\"nightly-load\": {\"memory_mb\": 8192}}}}; every part may be left out.";
+
+    /// <summary>The limits of a body's <c>value</c>, checked as the file checks them.</summary>
+    private static DbDataKit.Runner.Execution.GroupLimits LimitsOf(JsonNode? value)
+    {
+        if (value is not JsonObject section) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+        var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string prefix, JsonNode? node)
+        {
+            if (node is null) return;
+            if (node is not JsonObject values) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+            foreach (var (name, limit) in values)
+            {
+                if (limit is null) continue;
+                if (limit is not JsonValue v) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+                leaves[prefix + "." + name] = v.TryGetValue<string>(out var text) ? text.Trim() : v.ToJsonString();
+            }
+        }
+        foreach (var (key, node) in section)
+        {
+            switch (key)
+            {
+                case "default" or "ceiling": Add(key, node); break;
+                case "packages" when node is JsonObject packages:
+                    foreach (var (package, values) in packages) Add("packages." + package, values);
+                    break;
+                case "packages" when node is null: break;
+                default: throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+            }
+        }
+        return RunnerGroupConfig.Limits(leaves, "the limits");
+    }
+
+    /// <summary>The limits as the API shows them: the timeout as a manifest writes it, the memory in MiB, the CPU in cores; a limit not set is left out.</summary>
+    public static JsonObject LimitsJson(DbDataKit.Runner.Execution.GroupLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        return new JsonObject
+        {
+            ["default"] = ValuesJson(limits.Default),
+            ["ceiling"] = ValuesJson(limits.Ceiling),
+            ["packages"] = new JsonObject(limits.Packages.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)ValuesJson(p.Value)))),
+        };
+    }
+
+    private static JsonObject ValuesJson(DbDataKit.Runner.Execution.LimitValues values)
+    {
+        var json = new JsonObject();
+        if (values.Timeout is { } t) json["timeout"] = PackageManifestWriter.Duration(t);
+        if (values.MemoryMb is { } m) json["memory_mb"] = m;
+        if (values.Cpu is { } c) json["cpu"] = c;
+        return json;
+    }
+
     /// <summary>
     /// The read and life-cycle calls (list and describe the packages, <c>GET settings</c>, <c>GET trust</c>, activate, switch, rollback, retire and prune) under <paramref name="prefix"/>, for whoever <paramref name="caller"/> says is calling. The calls that
     /// upload, publish, bind and set are for publishing clients and are not here.
@@ -235,6 +301,7 @@ public static partial class RunnerPublishApi
                 {
                     [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun,
                     [RunnerPublishing.ChannelsSetting] = new JsonArray([.. publishing.GroupChannels.Select(c => (JsonNode)c)]), ["max_artifact_bytes"] = publishing.MaxArtifactBytes,
+                    [RunnerPublishing.LimitsSetting] = LimitsJson(publishing.GroupLimits), ["limits_built_in"] = ValuesJson(DbDataKit.Runner.Execution.GroupLimits.BuiltIn),
                 }));
     }
 

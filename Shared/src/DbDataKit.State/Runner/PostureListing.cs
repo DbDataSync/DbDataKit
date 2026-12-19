@@ -13,7 +13,7 @@ public sealed record PostureEntry(string Setting, string Scope, string ChosenBy,
 /// The combined, read-only list of the confirmations the bindings record: the console's <c>bindings.yml</c> and the <c>bindings.yaml</c> of each server's part of the
 /// configuration. Enforcement stays with the server that holds the binding: this only reads. A confirmation appears <b>once</b> for a setting and scope, whichever file
 /// holds it, and names the holders; when several hold it the earliest is the one shown (who and when are the first record), the others are only named.
-/// Design: docs/channel-bindings.md#compare-adopt-and-publish-and-the-combined-posture-list-ix25
+/// Design: docs/channel-bindings.md#the-combined-list
 /// </summary>
 public static class PostureListing
 {

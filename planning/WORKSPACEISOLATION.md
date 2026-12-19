@@ -206,8 +206,8 @@ restores (`package build`) reach package sources, which the goal allows.
   the console's `POST /api/deploys/{id}/contract`.
 - What the Workspace's keys published on a Gateway is owned by the key's client until an administrator hands it to the console
   (`POST /api/deploys/handover`); -3's test of a publish over a model published before does that first.
-- Not for the deploy: the child programs' NuGet restores leave from a child process, which the Workspace's outbound list (kept in the group's
-  state today and moved into the console's central configuration repository by CONFIG-4; `WorkspaceOutbound`, an `OutboundGate` in the Workspace's
+- Not for the deploy: the child programs' NuGet restores leave from a child process, which the Workspace's outbound list (`outbound:` of its
+  `workspace.yaml` in the console's central configuration repository; `WorkspaceOutbound`, an `OutboundGate` in the Workspace's
   process) does not see.
 
 ## Needs from other subjects

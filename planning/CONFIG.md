@@ -29,7 +29,28 @@ console, and the value lives only in the stores of the groups that use it.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CONFIG-4 | The rest of system configuration moves out of state into the central repository (the rule "System configuration and state"). Done: the Runner group's settings (`runner.yaml`, with their fields on the Runner's settings screen), the Workspace's copy and `workspace.yaml`, the Gateway's `gateway/host-names.yaml` and `gateway/signatures.yaml`, and the host's egress lists, which the console gives the host with the host API call `outbound` (`docs/host-service.md`, "What each service may reach"). The Runner's and the Gateway's bindings, as `bindings.yaml` of the server's part (`docs/channel-bindings.md`, "The file `bindings.yaml` of a server's part"): the confirmation of a production connection is a field of the channel's binding, a package's permission to run without the sandbox is a field of the binding per channel and version, and `definition_binding` is gone. Left: the console's delivery-channel confirmations, kept in `bindings.posture_choice` (with the code that moves `bindings-posture.json` into it, which goes), become a field of the channel's entry in the console's `bindings.yml`, and the combined list reads them there; the Runner's other posture settings in `runner.posture_choice` go (owner, 2026-12-19, each reviewed: `run_in_process` is replaced by the per-channel, per-version permission to run without the sandbox; `privileged_account` by the sandbox's fixed account and the connection's account chosen in the binding; `recompile_on_instance` by running only the checked build; `per_package_account` by a container per run and a Kerberos ticket per task), with the table, the Runner's posture card, `posture-choices` and the agent tools for them; `longer_limits` goes and the Runner group's default and ceiling limits (time, memory, CPU, with a `packages:` entry for one package's exception) move into `runner.yaml`, where an administrator raises them, under the sandbox launcher's own ceiling as the machine's hard limit; rewrites TRUSTZONES-17 part 1 and AGENTTOOLS-9's posture operations. Each server still enforces from its local copy. |  | L | test: no setting the rule calls configuration is read from a state table |
+
+## Proposed decisions
+
+### CONFIG-P6: with no ceiling set, a Runner group's default limits are also its ceiling (as built, awaiting the owner)
+
+**Scenario.** Ben publishes `nightly-load`, whose manifest asks for `memory_mb: 8192` and `timeout: 3h`. The group's `runner.yaml` has no
+`limits:` section. Before this change the task got what it asked for, up to the sandbox launcher's ceiling, because the posture setting
+`longer_limits` was never enforced. Now the run starts with 2048 MiB and one hour, and its log says: "The task's memory limit in MiB of 8192 is over
+the group's ceiling of 2048 (limits.ceiling.memory_mb in runner.yaml, or limits.packages.nightly-load.memory_mb for this package alone), so the task
+runs with 2048." Ana raises it on the Publishing card or adds `limits: { packages: { nightly-load: { memory_mb: 8192, timeout: 4h } } }`.
+
+**Options.**
+
+1. As built: a ceiling that is not set is the default (one hour and 2048 MiB unless `limits.default` says otherwise), so a package gets more only
+   when an administrator raised the ceiling, for the group or for that package. This is what `longer_limits` promised: "a task runs within the
+   runner's default time and memory limits".
+2. No group ceiling unless `limits.ceiling` is set: a task gets what it asks, and only the sandbox launcher's ceiling (and the machine's) holds it.
+   Packages that ask for more keep working after the upgrade, and a group that wants a ceiling sets one.
+3. A built-in ceiling above the default (for example four hours and 8192 MiB) when none is set.
+
+**Recommendation.** Option 1: an ask above the default is a choice an administrator makes once, in `runner.yaml`, where it is reviewed with the
+rest of the group's settings, and the run's log names the setting, so the first lowered run tells the reader what to change.
 
 ## Open designs
 

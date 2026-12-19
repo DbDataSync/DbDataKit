@@ -31,7 +31,7 @@ public sealed class DefinitionsApiTests : IDisposable
         var payloads = new PayloadStore(database);
         return new DefinitionsApi(new DefinitionPublisher(database, kinds, payloads, "serving"), new DefinitionStore(database), kinds, payloads, new GroupSettings(database), "serving",
             (verb, caller, kind, name, channel, outcome, _) => audited.Add($"{verb} {caller.Actor} {kind}/{name} {channel} {outcome}"), (k, n, c) => changes?.Add((k, n, c)),
-            verifier: signatures ? new TrustStoreVerifier(new DefinitionTrustStore(database)) : null, policy: signatures ? new SignaturePolicy(new GroupSettings(database)) : null, trust: new DefinitionTrustStore(database));
+            verifier: signatures ? new TrustStoreVerifier(new DefinitionTrustStore(database)) : null, policy: signatures ? new SignaturePolicy(new MemorySignatureSettings()) : null, trust: new DefinitionTrustStore(database));
     }
 
     private static string Put(object body) => System.Text.Json.JsonSerializer.Serialize(body);

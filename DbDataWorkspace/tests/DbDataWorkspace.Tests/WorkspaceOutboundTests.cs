@@ -105,8 +105,8 @@ public sealed class WorkspaceOutboundTests
         {
             (WorkspaceConfig.FileName, "schema: workspace/1\nrequire_signatures: true\n", "require_signatures"),
             (WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org/v3/index.json\n", "https://api.nuget.org/v3/index.json"),
-            (WorkspaceConfig.FileName, "schema: runner/1\n", "workspace/1"),
-            ("runner.yaml", "schema: runner/1\n", "runner.yaml"),
+            (WorkspaceConfig.FileName, "schema: runner/2\n", "workspace/1"),
+            ("runner.yaml", "schema: runner/2\n", "runner.yaml"),
         })
         {
             var (refused, body) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, await Part(file, text, new string('b', 40)));

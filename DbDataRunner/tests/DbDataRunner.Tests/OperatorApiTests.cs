@@ -11,7 +11,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 28a R25 and R19 over the management API of a real server: the operator answers an in-doubt step, replays and discards dead letters, reads the table of units of a run; an administrator reads and sets the posture choices with their effect shown.
+/// Plan 28a R25 and R19 over the management API of a real server: the operator answers an in-doubt step, replays and discards dead letters, reads the table of units of a run; the posture choices have no route of their own.
 /// Each act is audited and a role below the one needed is refused.
 /// </summary>
 public sealed class OperatorApiTests
