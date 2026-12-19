@@ -72,6 +72,23 @@ public sealed class PackageManifestTests
     private static string Problems(string yaml) => Describe(yaml);
 
     /// <summary>The full manifest with <paramref name="from"/> replaced by <paramref name="to"/>.</summary>
+    [Theory]
+    [InlineData("500ms")]
+    [InlineData("30s")]
+    [InlineData("1.5m")]
+    [InlineData("2h")]
+    [InlineData("1d")]
+    [InlineData("soon")]
+    [InlineData("5 m")]
+    [InlineData("10")]
+    public void The_writers_reading_of_a_length_of_time_gives_the_manifest_readers_answer(string text)
+    {
+        TimeSpan? read;
+        try { read = PackageManifestReader.Read(Edited("timeout: 30m", "timeout: " + text), File).Tasks[0].Limits.Timeout; }
+        catch (PackageManifestException) { read = null; }
+        Assert.Equal(read, PackageManifestWriter.ParseDuration(text));
+    }
+
     private static string Edited(string from, string to)
     {
         Assert.Contains(from, Full);

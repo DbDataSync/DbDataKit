@@ -426,14 +426,14 @@ DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
-DbDataKit/src/DbDataKit.Server/BindingsController.cs: 2
+DbDataKit/src/DbDataKit.Server/BindingsController.cs: 1
 DbDataKit/src/DbDataKit.Server/ConnectionCopy.cs: 2
 DbDataKit/src/DbDataKit.Server/ConnectionsController.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 18
 DbDataKit/src/DbDataKit.Server/ConsoleAuditTrail.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBacklog.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 3
-DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 5
+DbDataKit/src/DbDataKit.Server/ConsoleBindings.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBuildAgent.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 5
@@ -1280,7 +1280,7 @@ Shared/src/DbDataKit.Runner.Api/RunnerGroupSecrets.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerLineageApi.cs: 4
 Shared/src/DbDataKit.Runner.Api/RunnerOperatorApi.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerPackageInstaller.cs: 1
-Shared/src/DbDataKit.Runner.Api/RunnerPublishApi.cs: 7
+Shared/src/DbDataKit.Runner.Api/RunnerPublishApi.cs: 5
 Shared/src/DbDataKit.Runner.Api/RunnerPublishing.cs: 18
 Shared/src/DbDataKit.Runner.Api/RunnerQualityApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerSecretsApi.cs: 2
@@ -1585,13 +1585,10 @@ Shared/src/DbDataKit.State/Quality/QualityModule.cs: 9
 Shared/src/DbDataKit.State/Quality/QualityStore.cs: 7
 Shared/src/DbDataKit.State/README.md: 2
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
-Shared/src/DbDataKit.State/Runner/BindingPostureModule.cs: 2
 Shared/src/DbDataKit.State/Runner/ConnectionCopies.cs: 1
-Shared/src/DbDataKit.State/Runner/PostureGuard.cs: 3
-Shared/src/DbDataKit.State/Runner/PostureListing.cs: 1
 Shared/src/DbDataKit.State/Runner/RoutingCheck.cs: 4
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs: 17
-Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 7
+Shared/src/DbDataKit.State/Runner/RunnerStores.cs: 6
 Shared/src/DbDataKit.State/Runner/TaskLineageStore.cs: 1
 Shared/src/DbDataKit.State/Runs/RunStore.cs: 3
 Shared/src/DbDataKit.State/SessionSettings.cs: 2
@@ -2084,7 +2081,6 @@ Shared/tests/DbDataKit.State.Tests/ActivationTransactionTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/AgentStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/AuditLogTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/BacklogStoreTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/ConnectionCopyTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj: 1
 Shared/tests/DbDataKit.State.Tests/DefinitionFormatTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/DefinitionPruneTests.cs: 1
@@ -2103,8 +2099,6 @@ Shared/tests/DbDataKit.State.Tests/ModuleSessionSettingsTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/NotificationFeedStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/OneTimeValuesTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/PayloadStoreTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/PostureGuardTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/PostureListingTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ProgressMigrationTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/ProgressStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/QualityDocumentsTests.cs: 1
@@ -2252,7 +2246,7 @@ Shared/web/console/src/pages/AgentsPage.tsx: 23
 Shared/web/console/src/pages/ApprovalsPage.tsx: 2
 Shared/web/console/src/pages/AuditPage.tsx: 1
 Shared/web/console/src/pages/BacklogPage.tsx: 5
-Shared/web/console/src/pages/BindingCompare.tsx: 4
+Shared/web/console/src/pages/BindingCompare.tsx: 3
 Shared/web/console/src/pages/BindingsPage.tsx: 2
 Shared/web/console/src/pages/CatalogPanel.tsx: 2
 Shared/web/console/src/pages/ConnectionInventory.tsx: 2
@@ -2356,7 +2350,6 @@ Shared/web/runner/src/pages/DeadLettersCard.tsx: 1
 Shared/web/runner/src/pages/InDoubtCard.tsx: 1
 Shared/web/runner/src/pages/InstanceLabels.tsx: 1
 Shared/web/runner/src/pages/PackagesPage.tsx: 1
-Shared/web/runner/src/pages/PostureCard.tsx: 2
 Shared/web/runner/src/pages/PromoteDialog.tsx: 1
 Shared/web/runner/src/pages/PruneDialog.tsx: 1
 Shared/web/runner/src/pages/PublishFromFiles.tsx: 1
@@ -2585,7 +2578,7 @@ docs/apps.md: 43
 docs/authoring-parity.md: 111
 docs/bi-tools-on-semantic-models.md: 12
 docs/branch-cleanup.md: 2
-docs/channel-bindings.md: 12
+docs/channel-bindings.md: 11
 docs/code-comments.md: 1
 docs/engine-support.md: 6
 docs/examples/excel-hello/config.js: 1

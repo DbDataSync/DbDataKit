@@ -132,7 +132,7 @@ public static class RunnerGroupConfig
             if (!sections.TryGetValue(section, out var values)) return LimitValues.None;
             string Where(string name) => $"{source}: `{LimitsKey}.{section}.{name}`";
             TimeSpan? timeout = values.TryGetValue("timeout", out var t)
-                ? PackageManifestReader.ParseDuration(t) is { } span && span > TimeSpan.Zero ? span : throw new GroupConfigException($"{Where("timeout")} is '{t}': a length of time above zero, a number and a unit (30m, 4h, 1d).")
+                ? PackageManifestWriter.ParseDuration(t) is { } span && span > TimeSpan.Zero ? span : throw new GroupConfigException($"{Where("timeout")} is '{t}': a length of time above zero, a number and a unit (30m, 4h, 1d).")
                 : null;
             int? memory = values.TryGetValue("memory_mb", out var m)
                 ? int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var mb) && mb > 0 ? mb : throw new GroupConfigException($"{Where("memory_mb")} is '{m}': a whole number of MiB above zero (4096).")

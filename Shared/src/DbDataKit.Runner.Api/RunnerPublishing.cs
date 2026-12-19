@@ -211,7 +211,7 @@ public sealed partial class RunnerPublishing
         ArgumentNullException.ThrowIfNull(limits);
         var leaves = RunnerGroupConfig.LeavesOf(limits);
         try { RunnerGroupConfig.Limits(leaves, "the limits"); }
-        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new RunnerPublishException(400, ex.Message); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new RunnerPublishException(400, ex.Message, ex); }
         ConfigToChange().SetMapping(LimitsSetting, leaves, "Change the tasks' limits", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", LimitsSetting, AuditEvent.Ok, new { value = leaves });
     }

@@ -137,7 +137,7 @@ public sealed class RunnerModuleTests : IDisposable
     public void The_table_of_posture_choices_is_dropped_and_its_name_is_left_out_of_the_layout(string engine)
     {
         var database = Open(engine);
-        Assert.DoesNotContain("posture_choice", StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
+        Assert.DoesNotContain("posture_choice", DbDataKit.State.Snapshots.StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
         Assert.DoesNotContain("posture_choice", database.Layout!.Namespace(RunnerModule.Name).ExistingTables.Keys);
         using var connection = database.OpenConnection();
         using var cmd = database.Command(RunnerModule.Name, connection, "SELECT COUNT(*) FROM {table:posture_choice};");

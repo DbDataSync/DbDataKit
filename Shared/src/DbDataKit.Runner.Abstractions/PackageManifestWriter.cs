@@ -146,8 +146,7 @@ public static partial class PackageManifestWriter
         }
     }
 
-    /// <summary>A length of time in the largest unit that holds it exactly.</summary>
-    /// <summary>A length of time as a manifest writes it, in the largest unit that holds it whole (<c>2h</c>, <c>90s</c>); <see cref="PackageManifestReader.ParseDuration"/> reads it back.</summary>
+    /// <summary>A length of time as a manifest writes it, in the largest unit that holds it whole (<c>2h</c>, <c>90s</c>); <see cref="ParseDuration"/> reads it back.</summary>
     public static string Duration(TimeSpan span)
     {
         var ms = span.TotalMilliseconds;
@@ -157,6 +156,27 @@ public static partial class PackageManifestWriter
         if (ms != 0 && ms % 60_000 == 0) return Show(ms / 60_000, "m");
         if (ms % 1000 == 0) return Show(ms / 1000, "s");
         return Show(ms, "ms");
+    }
+
+    [GeneratedRegex(@"^(?<n>\d+(\.\d+)?)(?<unit>ms|s|m|h|d)$", RegexOptions.CultureInvariant)]
+    private static partial Regex DurationText();
+
+    /// <summary>
+    /// A length of time written the way a manifest writes it (a number and a unit: <c>500ms</c>, <c>30s</c>, <c>5m</c>, <c>2h</c>, <c>1d</c>), or null when <paramref name="text"/> is not one.
+    /// The manifest's reader keeps its own copy of this rule because its file is the frozen definition of <c>package/1</c>; a test holds the two to the same answers.
+    /// </summary>
+    public static TimeSpan? ParseDuration(string text)
+    {
+        if (DurationText().Match(text) is not { Success: true } m) return null;
+        var number = double.Parse(m.Groups["n"].Value, CultureInfo.InvariantCulture);
+        return m.Groups["unit"].Value switch
+        {
+            "ms" => TimeSpan.FromMilliseconds(number),
+            "s" => TimeSpan.FromSeconds(number),
+            "m" => TimeSpan.FromMinutes(number),
+            "h" => TimeSpan.FromHours(number),
+            _ => TimeSpan.FromDays(number),
+        };
     }
 
     /// <summary>A flow list <c>[a, b]</c> of text, or null when it is empty.</summary>
