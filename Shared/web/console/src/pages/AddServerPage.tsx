@@ -43,7 +43,7 @@ export function InviteFormView({ choices, form, tried, making, failure, onChange
     <div className="card" data-testid="add-server-form">
       <div className="card-head"><span className="card-title">Make the command</span></div>
       <div className="card-body">
-        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator; the server then joins at its next start, and the console pins its certificate. For a machine whose services the host service runs, choose its services: <span className="mono">dbdatakit join</span> joins each, and a service added to the machine later joins with no command.</span>
+        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator and give it the token when it asks; the server then joins at its next start, and the console pins its certificate. For a machine whose services the host service runs, choose its services: <span className="mono">dbdatakit join</span> joins each, and a service added to the machine later joins with no command.</span>
         {failure && <div className="banner error" role="alert" data-testid="add-server-error"><span className="mark">!</span><span>{failure}</span></div>}
         <Field label="Server">
           <span className="row" style={{ gap: 14, flexWrap: 'wrap' }} role="radiogroup" aria-label="Server">
@@ -115,10 +115,10 @@ export function MadeCommandView({ made, products, now, onCopy }: { made: JoinTok
   const noun = productNoun(products, made.product)
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-made">
-      <div className="card-head"><span className="card-title">{made.token ? 'Run this on the machine' : <>Run this on the {noun}&apos;s machine</>}</span></div>
+      <div className="card-head"><span className="card-title">{made.services ? 'Run this on the machine' : <>Run this on the {noun}&apos;s machine</>}</span></div>
       <div className="card-body">
         <span className="hint" data-testid="add-server-made-note">
-          As {made.token ? 'root' : 'an administrator'}, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
+          As {made.services ? 'root' : 'an administrator'}, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
         </span>
         <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
           <textarea className="input mono" readOnly rows={3} value={made.command} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1 }} data-testid="add-server-command" />

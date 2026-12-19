@@ -174,11 +174,14 @@ try {
   foreach ($p in $proxies) {
     $invite = Native "invite-$($p.X)" { & $ConsoleExe setup invite $p.Join --url $consoleUrl --repo $consoleData --format json }
     Assert ($invite.Code -eq 0) "the console made a join command for $($p.Join)"
-    $command = [string]((($invite.Text.Substring($invite.Text.IndexOf('{'))) | ConvertFrom-Json).data.command)
+    $made = ($invite.Text.Substring($invite.Text.IndexOf('{'))) | ConvertFrom-Json
+    $command = [string]$made.data.command
+    $token = [string]$made.data.token
     Assert ($command.StartsWith("$($p.Program) pair ")) "the command runs $($p.Program) pair"
+    Assert ($command.Contains(' --token - ') -and -not $command.Contains($token)) 'the command reads the token on standard input and does not name it'
     $words = @($command -split ' ' | Select-Object -Skip 1)
-    # the token is spent once; the log keeps the command's answer, never the token
-    $joined = Native "pair-$($p.X)" { & (ScoopExe $p) @words 2>&1 | ForEach-Object { ([string]$_) -replace '--token \S+', '--token ***' } }
+    # the token is spent once, typed in on standard input as a person pastes it when the command asks
+    $joined = Native "pair-$($p.X)" { $token | & (ScoopExe $p) @words 2>&1 }
     Assert ($joined.Code -eq 0) "$($p.Program) pair joined the console"
     AssertJoined $p 'after the join'
   }

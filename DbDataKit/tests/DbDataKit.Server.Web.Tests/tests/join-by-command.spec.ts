@@ -69,13 +69,14 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-make-button').click()
     const gatewayCommand = await page.getByTestId('add-server-command').inputValue()
     expect(gatewayCommand).toMatch(/^dbdatakit-gateway pair --host /)
+    const gatewayToken = await page.getByTestId('add-server-token').inputValue()
     await expect(waitingRows).toHaveCount(1)
     await waitingRows.first().getByTestId('waiting-token-cancel-button').click()
     await expect(waitingRows).toHaveCount(0)
     await expect(page.getByTestId('add-server-waiting-empty')).toBeVisible()
     const audit = await (await context.request.get('/api/audit?verb=join_token.cancel')).json()
     expect(audit.entries.length).toBeGreaterThanOrEqual(1)
-    expect(JSON.stringify(audit)).not.toContain(gatewayCommand.split(' ')[5])
+    expect(JSON.stringify(audit)).not.toContain(gatewayToken)
 
     // the Runner's command, with a ceiling of viewer, operator and admin
     await page.getByTestId('add-server-product-runner').check()
@@ -84,8 +85,10 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-make-button').click()
     await expect(page.getByTestId('add-server-made')).toContainText("Run this on the runner's machine")
     const command = await page.getByTestId('add-server-command').inputValue()
-    expect(command).toMatch(new RegExp(`^dbdatakit-runner pair --host ${baseURL} --token [a-z2-7]{26} --console-thumbprint sha256:[0-9a-f]{64}$`))
-    const token = command.split(' ')[5]
+    // the command reads the token on standard input; the screen shows the token apart, to type or paste when it asks
+    expect(command).toMatch(new RegExp(`^dbdatakit-runner pair --host ${baseURL} --token - --console-thumbprint sha256:[0-9a-f]{64}$`))
+    const token = await page.getByTestId('add-server-token').inputValue()
+    expect(token).toMatch(/^[a-z2-7]{26}$/)
     // localhost: the screen says only a server on this machine reaches it, which is where this Runner is
     await expect(page.getByTestId('add-server-loopback')).toBeVisible()
     await expect(waitingRows).toHaveCount(1)
@@ -94,10 +97,10 @@ test.describe.serial('adding a server by the command the console makes', () => {
     // the waiting list never shows a token
     await expect(page.getByTestId('add-server-waiting')).not.toContainText(token)
 
-    // run the command on the Runner's machine as printed: with no service registered it says to start the server, which then joins at its start
+    // run the command on the Runner's machine as printed, the token piped in: with no service registered it says to start the server, which then joins at its start
     const [program, ...args] = command.split(' ')
     expect(program).toBe(PRODUCT.runner)
-    const paired = execFileSync('dotnet', ['exec', runnerDll, ...args, '--repo', runnerDirectory], { encoding: 'utf8' })
+    const paired = execFileSync('dotnet', ['exec', runnerDll, ...args, '--repo', runnerDirectory], { encoding: 'utf8', input: `${token}\n` })
     expect(paired).toContain('Start the server to join')
     runner = spawn('dotnet', ['exec', runnerDll, 'server', 'run', '--repo', runnerDirectory, '--listen', runnerUrl], { stdio: ['ignore', 'pipe', 'pipe'] })
     runner.stdout!.on('data', (chunk) => { runnerOutput += chunk })

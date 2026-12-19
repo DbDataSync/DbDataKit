@@ -35,7 +35,7 @@ public sealed class ConsoleJoinsTests : IDisposable
         {
             var made = await Run("setup", "invite", product, "--url", "https://console.example.com:7800");
             Assert.True(made.Exit == 0, made.Err);
-            Assert.StartsWith($"{program} pair --host https://console.example.com:7800 --token ", (string)made.Data["command"]!);
+            Assert.StartsWith($"{program} pair --host https://console.example.com:7800 --token - ", (string)made.Data["command"]!);
         }
         Assert.Equal(["proxy-x32", "proxy-x64"], new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Select(r => r.Product).Order());
         var refused = await Run("setup", "invite", "proxy");
@@ -52,10 +52,11 @@ public sealed class ConsoleJoinsTests : IDisposable
         var made = await Run("setup", "invite", "runner", "--role", "operator", "--group", "night", "--minutes", "30", "--url", "https://console.example.com:7800");
         Assert.True(made.Exit == 0, made.Err);
         var command = (string)made.Data["command"]!;
-        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7800 --token ", command);
-        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
-        var token = command.Split(' ')[5];
+        Assert.Equal($"dbdatakit-runner pair --host https://console.example.com:7800 --token - --console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
+        // the command reads the token on standard input: it is printed on a line of its own
+        var token = (string)made.Data["token"]!;
         Assert.NotNull(JoinTokens.Normalize(token));
+        Assert.Contains($"It asks for the token; type or paste: {token}", made.Out);
         // the same join as the text of a join request, which the host service writes into the server's host folder
         var requestFile = Path.Combine(directory, "request-copy.yaml");
         File.WriteAllText(requestFile, (string)made.Data["request"]!);

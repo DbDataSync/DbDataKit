@@ -335,13 +335,16 @@ case "$1 $2" in
     echo "invite $3" >> "$FAKE_LOG"
     [ -f "$repo/tls.pfx" ] || { echo "The console in $repo has no certificate yet." >&2; exit 1; }
     echo "Run this on the $3's machine, as an administrator, before 2026-11-28 10:00:00Z. It works once:"
-    echo "    dbdatakit-$3 pair --host https://localhost:7800 --token token-for-$3 --console-thumbprint sha256:0123"
+    echo "    dbdatakit-$3 pair --host https://localhost:7800 --token - --console-thumbprint sha256:0123"
+    echo "It asks for the token; type or paste: token-for-$3"
     echo "The command names https://localhost:7800, which only a server on this machine reaches."
     ;;
   "pair --host")
     echo "pair $program $*" >> "$FAKE_LOG"
     mkdir -p "$repo"
-    printf 'schema: join-request/1\ntoken: %s\n' "$5" > "$repo/join-request.yaml"
+    [ "$5" = - ] || { echo "pair reads the token on standard input: give --token -" >&2; exit 2; }
+    read -r token
+    printf 'schema: join-request/1\ntoken: %s\n' "$token" > "$repo/join-request.yaml"
     echo "No $program service is registered on this machine. Start the server to join: $program server run --repo $repo"
     ;;
   *) echo "fake dotnet: $program $*" >&2; exit 64 ;;
@@ -398,6 +401,7 @@ class Lifecycle(Checkout):
         for line in pairs:
             with self.subTest(line):
                 self.assertTrue(line.endswith(" --no-restart"), "pair restarts no installed service of the same program")
+                self.assertIn(" --token - ", line, "the token is piped in, never an argument")
         for line in ran:
             if line.startswith("run "):
                 with self.subTest(line):

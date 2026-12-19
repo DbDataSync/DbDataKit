@@ -231,7 +231,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
             };
         }
         var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime);
-        return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
+        return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback)
+        {
+            Token = minted.Token,
+        };
     }
 
     private ServerDone CancelToken(string id)
