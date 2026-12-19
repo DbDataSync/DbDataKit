@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2, 3, 4, 5]
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -50,3 +50,11 @@ jobs:
           ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
             (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+      - name: What Hyper-V showed of the VM
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-hyperv-probe-${{ matrix.attempt }}
+          path: ${{ runner.temp }}/vm-check-diagnostics
+          retention-days: 2
+          if-no-files-found: ignore

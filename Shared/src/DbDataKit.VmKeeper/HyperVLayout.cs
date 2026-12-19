@@ -69,6 +69,9 @@ public static class HyperVLayout
                 method=link-local
 
                 """, Mode: 0x180),
+            // Fedora CoreOS's Hyper-V image writes nothing to the first serial port, which is the console the keeper gives Hyper-V's pipe; the
+            // journal is written there, so the pipe shows the guest's boot and shutdown
+            new GuestFile("/etc/systemd/journald.conf.d/dbdatakit-console.conf", "[Journal]\nForwardToConsole=yes\nTTYPath=/dev/ttyS0\nMaxLevelConsole=info\n"),
             new GuestFile("/etc/modules-load.d/dbdatakit.conf", "hv_sock\n"),
             // Linux takes one transport from the guest to its host: the first vsock socket would load VMware's by the address family's alias
             new GuestFile("/etc/modprobe.d/dbdatakit-vsock.conf", "blacklist vmw_vsock_vmci_transport\nblacklist vmw_vsock_virtio_transport\n"),

@@ -234,7 +234,8 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 - its memory fixed at `--memory-mib`, and `--cpus` processors;
 - one SCSI controller with the three disks, and the firmware set to boot the system disk first;
 - one network adapter on the keeper's switch, with a MAC address derived from the folder;
-- the serial console on the named pipe `\\.\pipe\dbdatakit-<name>-<id>-console`, which `dbdatakit vm status` prints.
+- the serial console on the named pipe `\\.\pipe\dbdatakit-<name>-<id>-console`, which `dbdatakit vm status` prints. The guest writes its
+  journal there, so a client of the pipe (PuTTY, or `Get-Content` on a copy) sees the guest boot and shut down.
 
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.

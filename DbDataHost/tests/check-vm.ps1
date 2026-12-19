@@ -57,11 +57,13 @@ $took = [ordered]@{}
 function Clock { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Keeper { & $Program vm @args --folder $vm }
 # A keeper command that changes the VM, stopped after its time limit so the check fails with the diagnostics instead of the job's limit
+# Hyper-V's view is also taken after 100 s, inside the keeper's grace for the guest's shutdown, while Hyper-V still answers
 function KeeperWithin([int]$seconds) {
     $words = @('vm') + $args + @('--folder', $vm)
     $process = Start-Process -FilePath $Program -ArgumentList $words -NoNewWindow -PassThru
     $null = $process.Handle
-    if (-not $process.WaitForExit($seconds * 1000)) {
+    if (-not $process.WaitForExit(100 * 1000)) { HyperVView "$($args[0])-at-100s" }
+    if (-not $process.WaitForExit(($seconds - 100) * 1000)) {
         HyperVView 'stuck'
         $process.Kill($true)
         throw "dbdatakit $($words -join ' ') did not finish within $seconds s"
