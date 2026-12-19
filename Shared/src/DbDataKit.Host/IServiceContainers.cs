@@ -228,9 +228,10 @@ public sealed record ServiceContainerSpec(
     {
         get
         {
+            // the binds with their options, so a container made with other mount options is replaced
             object[] parts = RelayFolder is null
-                ? [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host]
-                : [Service, Name, Image, User, HostFolder, Volume, Networks, Publish, Host, RelayFolder];
+                ? [Service, Name, Image, User, HostFolderBind(HostFolder), Volume, Networks, Publish, Host]
+                : [Service, Name, Image, User, HostFolderBind(HostFolder), Volume, Networks, Publish, Host, HostEndpoints.RelayBind(RelayFolder)];
             if (Entrypoint is not null) parts = [.. parts, Entrypoint];
             if (Dns is not null) parts = [.. parts, "dns", Dns];
             var text = JsonSerializer.Serialize(parts);
