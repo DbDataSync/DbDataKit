@@ -1,0 +1,265 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace DbDataKit.VmKeeper;
+
+/// <summary>What a new VM is made of.</summary>
+/// <param name="Name">The VM's name, also its host name.</param>
+/// <param name="Os">The operating system (<see cref="OsSystems"/>).</param>
+/// <param name="OsVersion">The pinned release of it to boot.</param>
+/// <param name="Image">The vendor's image file of that release, checked against the pin.</param>
+/// <param name="Release">The host's release: its version, its zip and its files (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>).</param>
+/// <param name="HostSettings">The first <c>host.yaml</c>, or null for one <c>dbdatakit settings init</c> writes from the release's images.</param>
+/// <param name="ImageArchives">Image archives (<c>docker save</c>) the guest loads before the host starts, for a machine that pulls nothing.</param>
+/// <param name="ExtraIgnition">An administrator's own Ignition configuration, merged into the keeper's, or null.</param>
+public sealed record VmCreate(
+    string Name, string Os, string OsVersion, string Image, HostRelease Release, string? HostSettings, IReadOnlyList<string> ImageArchives, string? ExtraIgnition)
+{
+    public int Cpus { get; init; } = 2;
+    public int MemoryMib { get; init; } = 4096;
+    public int DataGib { get; init; } = 40;
+    public IReadOnlyList<PortForward> Ports { get; init; } = [];
+}
+
+/// <summary>The host's release the seed disk carries.</summary>
+public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files);
+
+/// <summary>The keeper's record of a VM (<c>vm.json</c> in the VM's folder, schema <c>vm/1</c>).</summary>
+public sealed record VmRecord
+{
+    /// <summary>The schema the keeper reads; a record of another is refused naming both.</summary>
+    public const string CurrentSchema = "vm/1";
+
+    [JsonPropertyName("schema")] public string Schema { get; init; } = CurrentSchema;
+    [JsonPropertyName("name")] public required string Name { get; init; }
+    [JsonPropertyName("os")] public required string Os { get; init; }
+    [JsonPropertyName("system")] public required VmSystem System { get; init; }
+    [JsonPropertyName("previous")] public VmSystem? Previous { get; init; }
+    [JsonPropertyName("cpus")] public required int Cpus { get; init; }
+    [JsonPropertyName("memory_mib")] public required int MemoryMib { get; init; }
+    [JsonPropertyName("data_gib")] public required int DataGib { get; init; }
+    [JsonPropertyName("context_id")] public required uint ContextId { get; init; }
+    [JsonPropertyName("ports")] public required IReadOnlyList<string> Ports { get; init; }
+    [JsonPropertyName("release")] public required string Release { get; init; }
+}
+
+/// <summary>A release of the operating system and the system disk that boots it.</summary>
+public sealed record VmSystem([property: JsonPropertyName("version")] string Version, [property: JsonPropertyName("disk")] string Disk);
+
+/// <summary>
+/// Keeps one VM in a folder of its own: makes its disks and its Ignition configuration, starts and stops it, upgrades it to another pinned release of
+/// its operating system by booting a fresh system disk on that release's image while the data disk stays, goes back to the system disk of before, and
+/// passes <c>dbdatakit</c> commands to the Linux host inside through the channel. The platform under it is <see cref="IVirtualMachines"/>.
+/// Design: docs/vm-keeper.md
+/// </summary>
+public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnlyList<OsImage>? pinned = null)
+{
+    private readonly IReadOnlyList<OsImage> images = pinned ?? OsImages.All;
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    /// <summary>The VM's folder.</summary>
+    public string Folder { get; } = Path.GetFullPath(folder);
+
+    private string RecordFile => Path.Combine(Folder, "vm.json");
+    private string KeyFile => Path.Combine(Folder, "channel.key");
+    private string IgnitionFile => Path.Combine(Folder, "ignition.json");
+    private string DataDisk => Path.Combine(Folder, "data.qcow2");
+    private string SeedFile => Path.Combine(Folder, "seed.img");
+    private string ImagesFolder => Path.Combine(Folder, "images");
+
+    /// <summary>
+    /// Makes the VM: checks the image against its pin and keeps a read-only copy, makes the system disk on it, an empty data disk, the seed disk and the
+    /// Ignition configuration with a new channel key, and writes the record. A folder that holds a VM already is refused.
+    /// </summary>
+    public async Task<VmRecord> CreateAsync(VmCreate create, CancellationToken ct)
+    {
+        if (File.Exists(RecordFile)) throw new VmKeeperException($"{Folder} holds the VM {Read().Name} already.");
+        CheckName(create.Name);
+        var image = OsImages.Find(images, create.Os, create.OsVersion);
+        Directory.CreateDirectory(Folder);
+        RestrictToOwner(Folder, folder: true);
+        var baseImage = await KeepImageAsync(image, create.Image, ct);
+
+        var key = RandomNumberGenerator.GetBytes(32);
+        WriteOwnerOnly(KeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(key)));
+        var extra = create.ExtraIgnition is null ? null : await File.ReadAllTextAsync(create.ExtraIgnition, ct);
+        WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra)));
+        if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
+        SeedDisk.Write(SeedFile, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives);
+
+        var system = new VmSystem(create.OsVersion, $"system-{create.OsVersion}.qcow2");
+        await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
+        await platform.CreateDiskAsync(DataDisk, create.DataGib, ct);
+        var record = new VmRecord
+        {
+            Name = create.Name,
+            Os = create.Os,
+            System = system,
+            Cpus = create.Cpus,
+            MemoryMib = create.MemoryMib,
+            DataGib = create.DataGib,
+            ContextId = ContextIdOf(Folder),
+            Ports = create.Ports.Select(p => p.ToString()).ToList(),
+            Release = create.Release.Version,
+        };
+        Write(record);
+        return record;
+    }
+
+    /// <summary>Starts the VM.</summary>
+    public async Task StartAsync(CancellationToken ct) => await platform.StartAsync(Machine(Read()), ct);
+
+    /// <summary>Shuts the VM down, turning it off after <paramref name="grace"/>; false when it had to be turned off.</summary>
+    public Task<bool> StopAsync(TimeSpan grace, CancellationToken ct) => platform.StopAsync(Machine(Read()), grace, ct);
+
+    /// <summary>The record and whether the VM runs.</summary>
+    public async Task<(VmRecord Record, bool Running)> StatusAsync(CancellationToken ct)
+    {
+        var record = Read();
+        return (record, await platform.IsRunningAsync(Machine(record), ct));
+    }
+
+    /// <summary>
+    /// Upgrades the VM to the pinned release <paramref name="version"/> of its operating system: checks the image, shuts the VM down, makes a fresh system
+    /// disk on the new image, keeps the system disk of before as the way back (dropping an older one), and starts the VM, whose first boot on the new disk
+    /// applies the Ignition configuration again and mounts the same data disk. An image of another operating system, or the release the VM runs, is
+    /// refused.
+    /// </summary>
+    public async Task<VmRecord> UpgradeAsync(string version, string imageFile, TimeSpan grace, CancellationToken ct)
+    {
+        var record = Read();
+        if (version == record.System.Version) throw new VmKeeperException($"The VM {record.Name} runs {record.Os} {version} already.");
+        var image = OsImages.Find(images, record.Os, version);
+        var baseImage = await KeepImageAsync(image, imageFile, ct);
+        var machine = Machine(record);
+        await platform.StopAsync(machine, grace, ct);
+
+        var system = new VmSystem(version, $"system-{version}.qcow2");
+        var disk = Path.Combine(Folder, system.Disk);
+        File.Delete(disk);
+        await platform.CreateOverlayAsync(baseImage, disk, ct);
+        if (record.Previous is { } older && older.Disk != record.System.Disk) File.Delete(Path.Combine(Folder, older.Disk));
+        var upgraded = record with { System = system, Previous = record.System };
+        Write(upgraded);
+        await platform.StartAsync(Machine(upgraded), ct);
+        return upgraded;
+    }
+
+    /// <summary>
+    /// Goes back to the system disk the VM ran before its last upgrade, as it was when the VM was shut down for the upgrade, and drops the newer one. The
+    /// data disk is the same, so what the services wrote since the upgrade stays.
+    /// </summary>
+    public async Task<VmRecord> RollbackAsync(TimeSpan grace, CancellationToken ct)
+    {
+        var record = Read();
+        var previous = record.Previous ?? throw new VmKeeperException($"The VM {record.Name} has no system disk of before an upgrade to go back to.");
+        if (!File.Exists(Path.Combine(Folder, previous.Disk))) throw new VmKeeperException($"{Path.Combine(Folder, previous.Disk)}, the system disk of {record.Os} {previous.Version}, is not there.");
+        await platform.StopAsync(Machine(record), grace, ct);
+        var back = record with { System = previous, Previous = null };
+        Write(back);
+        File.Delete(Path.Combine(Folder, record.System.Disk));
+        await platform.StartAsync(Machine(back), ct);
+        return back;
+    }
+
+    /// <summary>
+    /// Runs <c>dbdatakit</c> with <paramref name="args"/> in the VM through the channel and returns its exit code. With a <paramref name="wait"/>, a channel
+    /// that does not answer yet is tried again until it does or the time is up.
+    /// </summary>
+    public async Task<int> RunAsync(IReadOnlyList<string> args, Stream? input, Stream output, Stream error, TimeSpan wait, CancellationToken ct)
+    {
+        var record = Read();
+        var key = GuestChannel.ReadKey(KeyFile);
+        var connector = platform.Channel(Machine(record), GuestLayout.ChannelPort);
+        var deadline = DateTime.UtcNow + wait;
+        while (true)
+        {
+            GuestConnection connection;
+            try
+            {
+                connection = await connector.ConnectAsync(ct);
+            }
+            catch (VmKeeperException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                continue;
+            }
+            await using (connection)
+                return await GuestChannel.RunAsync(connection.Stream, key, args, input, output, error, connection.EndSending, ct);
+        }
+    }
+
+    /// <summary>The record in the folder; a folder without one, or a record of another schema, is refused.</summary>
+    public VmRecord Read()
+    {
+        if (!File.Exists(RecordFile)) throw new VmKeeperException($"{Folder} holds no VM ({RecordFile} is not there): make one with `dbdatakit vm create`.");
+        var record = JsonSerializer.Deserialize<VmRecord>(File.ReadAllText(RecordFile))
+            ?? throw new VmKeeperException($"{RecordFile} is empty.");
+        if (record.Schema != VmRecord.CurrentSchema) throw new VmKeeperException($"{RecordFile} is of the schema {record.Schema}; this keeper reads {VmRecord.CurrentSchema}.");
+        return record;
+    }
+
+    /// <summary>The machine the platform starts for <paramref name="record"/>.</summary>
+    public VirtualMachine Machine(VmRecord record) => new(
+        record.Name, Folder, record.Cpus, record.MemoryMib, Path.Combine(Folder, record.System.Disk), DataDisk, File.Exists(SeedFile) ? SeedFile : null,
+        IgnitionFile, OsSystems.IgnitionFirmwareItem(record.Os), record.ContextId, record.Ports.Select(PortForward.Parse).ToList());
+
+    // vsock context ids 0 to 2 are reserved; each folder gets its own, so two VMs on one machine never take the same
+    internal static uint ContextIdOf(string folder) => 3 + (BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(folder)), 0) % 0x7FFF0000u);
+
+    private async Task<string> KeepImageAsync(OsImage image, string file, CancellationToken ct)
+    {
+        OsImages.Check(image, file);
+        Directory.CreateDirectory(ImagesFolder);
+        var kept = Path.Combine(ImagesFolder, image.FileName);
+        if (Path.GetFullPath(file) != kept)
+        {
+            if (File.Exists(kept)) OsImages.Check(image, kept);
+            else
+            {
+                var partial = kept + ".copying";
+                await using (var from = File.OpenRead(file))
+                await using (var to = File.Create(partial))
+                    await from.CopyToAsync(to, ct);
+                File.Move(partial, kept);
+            }
+        }
+        // the vendor's image is never written: every VM's system disk only reads it
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(kept, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        return kept;
+    }
+
+    private void Write(VmRecord record)
+    {
+        var partial = RecordFile + ".writing";
+        File.WriteAllText(partial, JsonSerializer.Serialize(record, Json));
+        File.Move(partial, RecordFile, overwrite: true);
+    }
+
+    private static void CheckName(string name)
+    {
+        if (name.Length is 0 or > 63 || !char.IsAsciiLetterLower(name[0]) || name.Any(c => !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')))
+            throw new VmKeeperException($"'{name}' is not a VM name: 1 to 63 lower-case letters, digits and dashes, starting with a letter (it is also the VM's host name).");
+    }
+
+    // the key and the Ignition configuration that carries it are readable by the keeper's account alone
+    private static void WriteOwnerOnly(string path, byte[] contents)
+    {
+        var partial = path + ".writing";
+        using (var stream = new FileStream(partial, FileMode.Create, FileAccess.Write))
+        {
+            RestrictToOwner(partial, folder: false);
+            stream.Write(contents);
+        }
+        File.Move(partial, path, overwrite: true);
+    }
+
+    private static void RestrictToOwner(string path, bool folder)
+    {
+        if (OperatingSystem.IsWindows()) throw new VmKeeperException("The keeper keeps its VMs on Linux with KVM so far; on Windows its folder's access list is not set yet.");
+        File.SetUnixFileMode(path, folder ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute : UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+}

@@ -1,0 +1,41 @@
+{
+  "about": "The operating system images the VM keeper boots, each a vendor's published image pinned by version and by the SHA-256 of the file the keeper uses as the read-only backing file of a VM's disk (for a compressed download, also the SHA-256 of the download). The keeper refuses a file whose hash differs. Design: docs/vm-keeper.md#the-operating-system-images",
+  "images": [
+    {
+      "os": "flatcar",
+      "version": "4757.2.5",
+      "platform": "qemu",
+      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.5/flatcar_production_qemu_image.img",
+      "sha256": "4cfd71084246a21f5d45fc1afd6f0fe5d4c4588466e02decbb192441a0097722",
+      "compression": null,
+      "download_sha256": null
+    },
+    {
+      "os": "flatcar",
+      "version": "4757.2.6",
+      "platform": "qemu",
+      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.6/flatcar_production_qemu_image.img",
+      "sha256": "fb4d14d0ed5b36b81763aff59d8769ea7a78eea9c40b216524a08d60c7de885b",
+      "compression": null,
+      "download_sha256": null
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261118.3.1",
+      "platform": "qemu",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261118.3.1/x86_64/fedora-coreos-45.20261118.3.1-qemu.x86_64.qcow2.xz",
+      "sha256": "970c4ca7e423ed601315187ede8a22de28047dd48298de22deee34908411985e",
+      "compression": "xz",
+      "download_sha256": "c2c0df9e719fca32bac9884e9d47a45a48bbea47ad8b72cac857e2ee5235e72f"
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261201.3.2",
+      "platform": "qemu",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261201.3.2/x86_64/fedora-coreos-45.20261201.3.2-qemu.x86_64.qcow2.xz",
+      "sha256": "3250cf405f63c97d4ed50a74e4e8611baddb89b7636f85aed63e37bd1c3bf8d7",
+      "compression": "xz",
+      "download_sha256": "69e7760943dcdb6c2dc8054632475c533cf15149b4cc9cad5505cad69ee3fbb1"
+    }
+  ]
+}

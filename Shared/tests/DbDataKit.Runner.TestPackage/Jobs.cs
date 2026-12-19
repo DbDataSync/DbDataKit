@@ -496,3 +496,31 @@ public sealed class SandboxProbe : RunnerJob<SandboxProbeInput, NoProgress, Sand
         }
     }
 }
+
+/// <summary>
+/// A task written for hosted connections that succeeds only inside the sandbox: it fails unless it runs as the account 65534 and a connection to an outside
+/// address fails, so a run that succeeded shows that the Runner ran it in a container of the sandbox. A check of a whole machine runs it, where the run's
+/// output is not at hand but its outcome is.
+/// </summary>
+[RunnerTask("sandboxed"), HostedConnections]
+public sealed class Sandboxed : RunnerJob<NoInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var uid = File.ReadLines("/proc/self/status").First(l => l.StartsWith("Uid:", StringComparison.Ordinal)).Split('\t', StringSplitOptions.RemoveEmptyEntries)[1];
+        Console.WriteLine($"uid: {uid}");
+        if (uid != "65534") throw new InvalidOperationException($"The task runs as the account {uid}, not as 65534: it is not in the sandbox.");
+        using var client = new System.Net.Sockets.TcpClient();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await client.ConnectAsync("1.1.1.1", 80, timeout.Token);
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException)
+        {
+            Console.WriteLine($"connect 1.1.1.1:80: failed {(e as System.Net.Sockets.SocketException)?.SocketErrorCode.ToString() ?? "timeout"}");
+            return;
+        }
+        throw new InvalidOperationException("The task reached 1.1.1.1:80: it has a network, so it is not in the sandbox.");
+    }
+}

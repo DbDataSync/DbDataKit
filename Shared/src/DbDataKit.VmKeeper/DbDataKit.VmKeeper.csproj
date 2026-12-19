@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.VmKeeper</RootNamespace>
+    <Description>The VM keeper: runs the suite's Linux host in a VM of its own on a vendor's read-only image of Flatcar Container Linux or Fedora CoreOS, with a data disk of its own, set up by Ignition, upgraded by swapping the image and rolled back to the image of before; the virtualization behind one interface (KVM and QEMU on Linux), and the channel the keeper passes dbdatakit commands to the Linux host through over vsock.</Description>
+    <IsPackable>true</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the Linux host's unit and settings paths, which the guest's Ignition configuration uses as the install does -->
+    <ProjectReference Include="..\DbDataKit.Host\DbDataKit.Host.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.VmKeeper.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the pinned operating system images the keeper boots -->
+    <EmbeddedResource Include="os-images.json" LogicalName="os-images.json" />
+  </ItemGroup>
+</Project>

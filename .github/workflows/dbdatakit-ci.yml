@@ -457,3 +457,80 @@ jobs:
           sudo tail -n 50 /tmp/apps-host/host.log || true
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh --stop \
             --host "$RUNNER_TEMP/host/dbdatakit"
+
+  # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md), on KVM and QEMU: the keeper boots the vendor's pinned image of the
+  # system under a qcow2 overlay, with a data disk, a seed disk that carries the host's release and the images built here, and the Ignition config
+  # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them; the Runner runs
+  # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
+  # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
+  # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
+  # keyed on their pins. One leg per system the keeper boots, Flatcar and Fedora CoreOS.
+  vm:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [flatcar, fedora-coreos]
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      # the base image's native parts come from the build context's .duckdb-archives, .native-archives and .bun-archives, filled by these caches
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/bun-cache
+        with:
+          rids: linux-x64
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-base
+          dockerfile: dist/images/Dockerfile.base
+      # QEMU and qemu-img run the VM on the runner
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: vm-qemu
+          packages: qemu-system-x86 qemu-utils
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - name: Open KVM and vhost-vsock to the job's user
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm-for-ci.rules
+          echo 'KERNEL=="vhost-vsock", MODE="0666", OPTIONS+="static_node=vhost-vsock"' | sudo tee /etc/udev/rules.d/99-vhost-vsock-for-ci.rules
+          sudo modprobe vhost_vsock
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm trigger --name-match=vhost-vsock
+          ls -l /dev/kvm /dev/vhost-vsock
+      - name: Restore the pinned images of the system
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/os-images/downloads
+          key: vm-os-images-${{ matrix.os }}-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
+        run: |
+          docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
+          for image in console gateway runner; do
+            docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
+          done
+          docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+          docker pull postgres:17
+      - name: The host's release, the keeper and the sample package
+        run: |
+          version="$(date -u +%Y.%-m.%-d.%H%M)"
+          DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
+          echo "HOST_RELEASE=$RUNNER_TEMP/host-release/dbdatakit-v$version-linux-x64.zip" >> "$GITHUB_ENV"
+          dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
+          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$RUNNER_TEMP/sample"
+      - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
+        run: |
+          DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" ${{ matrix.os }} "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/sample" \
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

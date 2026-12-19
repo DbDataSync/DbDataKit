@@ -19,6 +19,13 @@ public sealed class HostEndpoints : IAsyncDisposable
     /// <summary>Where the host's relay folder is mounted, read-only, in every service container.</summary>
     public const string RelayMount = "/host/relay";
 
+    /// <summary>
+    /// The bind of the relay folder into a container: read-only, and with <c>z</c>, which on a machine that enforces SELinux gives the folder the label
+    /// every container may read (shared by all of them); the platform ignores it where SELinux is off.
+    /// Design: docs/host-service.md#selinux
+    /// </summary>
+    public static string RelayBind(string relayFolder) => $"{relayFolder}:{RelayMount}:ro,z";
+
     /// <summary>The relay program in the relay folder.</summary>
     public const string RelayProgram = "dbdatakit-relay.dll";
 
