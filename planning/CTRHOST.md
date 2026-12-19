@@ -118,20 +118,7 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P55: the keeper's channel carries a key
-
-Awaiting the owner. On Linux any local user can open a vsock connection to a VM, and the guest's listener runs `dbdatakit <words>` as root, so
-the channel would otherwise give every user of the machine root in the VM, and with it the services' keys.
-
-For example: a user without `sudo` on the Linux machine connects to the VM's vsock port 7870 and asks for `key export`. The guest refuses: `The
-host service in the VM refused the command: the request does not carry the channel's key.`, and runs nothing.
-
-- **A key of 32 random bytes per VM (built, recommended).** The keeper makes it with the VM, keeps it in the VM's folder (mode 0600, the
-  folder readable by its owner only) and gives it to the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). Whoever can read
-  the VM's folder can run the host's commands in it, which is whoever can read its disks anyway. On Windows the same key protects the Hyper-V
-  socket, whatever Hyper-V's own access rules turn out to allow.
-- **No key, rely on the platform.** On Hyper-V only administrators may open a Hyper-V socket by default, but on Linux nothing limits vsock, so
-  the keeper would need its own rule per platform.
+None.
 
 ## Needs from other subjects
 

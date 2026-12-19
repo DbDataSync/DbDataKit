@@ -148,8 +148,12 @@ The command's standard output, standard error and exit code come back over the c
 command's standard input. `--wait <seconds>` tries the connection again until the guest answers, so a script can start the VM and then wait for
 its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
 
-Every request carries the channel's key, which the keeper made with the VM and keeps in its folder (mode 0600) and which Ignition put in the guest.
-Any local user of the machine can open a vsock connection to the VM, so the guest refuses a request whose key differs and runs nothing:
+Every request carries the channel's key: 32 random bytes the keeper makes with the VM, keeps in its folder (mode 0600, in a folder only its owner
+reads) and gives the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). On Linux any local user of the machine can open a vsock
+connection to the VM, and the guest runs the host's commands as root, so without the key every user of the machine would be root in the VM and
+could export the services' keys. With it, whoever can run the host's commands is whoever can read the VM's folder, who can read its disks anyway.
+On Windows the same key protects the Hyper-V socket, whatever Hyper-V's own access rules allow. The guest refuses a request whose key differs and
+runs nothing:
 
 ```
 The host service in the VM refused the command: the request does not carry the channel's key.

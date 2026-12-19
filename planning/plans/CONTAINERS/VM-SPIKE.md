@@ -87,7 +87,7 @@ keeper's code for each is small, and the second one can stay supported at the co
 
 The keeper's commands reach the host in the VM over vsock port 7870 with a key of 32 random bytes that the keeper writes into the VM's folder
 (mode 0600) and into the guest through Ignition. The key is needed because any local user of a Linux machine can open a vsock connection to a
-VM (proposal CTRHOST-P55). The guest side is the same on Hyper-V: a Hyper-V socket to the service id of port 7870
+VM (`docs/vm-keeper.md`, "The channel"). The guest side is the same on Hyper-V: a Hyper-V socket to the service id of port 7870
 (`00001ebe-facb-11e6-bd58-64006a7986d3`) arrives in a Linux guest as vsock on that port.
 
 ## What CTRHOST-28 must check on Windows
