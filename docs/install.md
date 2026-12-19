@@ -649,7 +649,7 @@ Runner and Gateway groups never pair with each other directly. Linking a Gateway
 **Networks where a server cannot reach the console.** A join needs the server to reach the console once. When it cannot, pair the server by a code
 instead: the console calls the server, and the server never calls the console. Run `<program> server pair [--max-role <roles>]` in the server's
 container (`sudo docker exec dbdatakit-runner dbdatakit-runner server pair`), which prints a single-use code, then give the server's address and the code to the console: the pairing form of the Servers page, or
-`sudo dbdatakit instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console
+`sudo dbdatakit instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console <!-- retired-name-ok -->
 can reach but that cannot reach the console's 7800; the administrator runs `server pair` in its container, types its address and the code on
 the Servers page, and the Runner is listed ready. The console hands a Runner paired this way its group's key. A further instance of the
 group is paired on the Servers page with **Join an instance to a runner group**, by its address and a code made on it.

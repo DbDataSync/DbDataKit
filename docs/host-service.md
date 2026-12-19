@@ -1537,7 +1537,7 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state` and `upgrade`. Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade` and `join`. Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 

@@ -77,6 +77,8 @@ EXEMPT_PREFIXES = ("planning/", "docs/release-notes/", "scripts/rename_", "scrip
 EXEMPT_NAMES = {"CHANGELOG.md"}
 # the host service's program is `dbdatakit`, the console's old name: its own folder names it as a program
 HOST_FOLDER = "DbDataHost/"
+# `dbdatakit setup invite host`, a machine's token: the host passes it to the console, whose old program had `setup invite` for one server only
+HOST_INVITE = re.compile(r"(?<![\w@.$-])dbdatakit[ \t]+setup[ \t]+invite[ \t]+host(?![\w-])")
 
 FILE = r"\.(?:exe|dll|pdb|deps\.json|runtimeconfig\.json)\b"
 BEFORE = r"(?<![\w@.$-])"
@@ -124,6 +126,9 @@ def words_of(root, old):
         words.discard("service")
         words.discard("state")
         words.discard("release")
+        # `dbdatakit host list` and `dbdatakit host forget`: the console's noun `host` came with the host service, which passes it to the
+        # console, so the console's old program never had it
+        words.discard("host")
     return words
 
 
@@ -211,6 +216,7 @@ def hits(root):
         for number, line in enumerate(lines, 1):
             if OK_MARK in line or (number > 1 and OK_MARK in lines[number - 2]):
                 continue
+            line = HOST_INVITE.sub("", line)
             for pattern, old, names in compiled:
                 if names and os.path.basename(rel) not in names:
                     continue

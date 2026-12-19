@@ -15,6 +15,7 @@ dbdatakit-console instance add <https address> --code <code> [--name <label>] [-
 dbdatakit-console instance list [--offline] [--repo <console directory>]
 dbdatakit-console instance remove <id or name> [--repo <console directory>]
 dbdatakit-console instance rotate-key [--repo <console directory>]
+dbdatakit-console host list|forget <id or machine> [--repo <console directory>]   # the machines whose host service joined with a machine's token (dbdatakit join); a forgotten machine gets no more tokens
 dbdatakit-console group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]   # the console's copy of a Runner or Gateway group's key, taken from an instance that holds it
 dbdatakit-console state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <console directory>]
 dbdatakit-console state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>]   # a database of the console's own, one per group, or one for the install; prints (or with --apply creates) the schemas and the console's rights

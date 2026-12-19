@@ -26,6 +26,7 @@ export function isMachine(form: InviteForm, choices: JoinChoices): boolean {
 
 /** Every product the form offers, the machine's services first, for the names a token is shown by. */
 export function allProducts(choices: JoinChoices): JoinProduct[] {
+  // the machine's command is the host service's program, `dbdatakit join` (retired-name-ok)
   return [{ id: choices.machine.id, label: choices.machine.label, noun: choices.machine.noun, program: 'dbdatakit' }, ...choices.products]
 }
 
