@@ -41,13 +41,17 @@ namespace DbDataHost;
 /// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
 /// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
+/// <item><c>join --console &lt;address&gt; --token - --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
+/// machine to a console on another machine with the single-use token the console made for it (asked without echo, or the first line of standard
+/// input; never an argument), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
+/// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
 /// The commands are for the machine's administrator: they read the host's settings and reach the container platform's socket, which root holds.
 /// Design: docs/host-service.md
 /// </summary>
-public static class HostProgram
+public static partial class HostProgram
 {
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
@@ -62,6 +66,7 @@ public static class HostProgram
         "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
+        "       dbdatakit join --console <address> --token - --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (the token is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -79,6 +84,7 @@ public static class HostProgram
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
+        if (command == "join") return await JoinAsync(args, output, error, input, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -201,6 +207,8 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
+        // the key a console on another machine knows this machine by, opened once when a service first needs a join token
+        var machineKey = new Lazy<DbDataKit.Web.Trust.ConsoleSigningKey>(master.MachineKey);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>())
         {
             State = settings.State,
@@ -245,7 +253,11 @@ public static class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
-                var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+                var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
+                {
+                    Endpoints = endpoints,
+                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, () => machineKey.Value) : null,
+                };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
                 api.Outbound = host.OutboundAsync;

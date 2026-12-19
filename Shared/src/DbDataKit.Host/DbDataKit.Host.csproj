@@ -15,6 +15,8 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="BouncyCastle.Cryptography" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <!-- a machine's join to a console on another machine: the token, the host's signed requests, the join request it writes for each service -->
+    <ProjectReference Include="..\DbDataKit.Join\DbDataKit.Join.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Startup\DbDataKit.Hosting.Startup.csproj" />
     <!-- each service's outbound list under the gateway network, in the form of the services' own lists -->
     <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />
