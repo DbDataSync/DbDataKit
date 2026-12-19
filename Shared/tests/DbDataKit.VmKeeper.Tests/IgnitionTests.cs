@@ -33,15 +33,19 @@ public sealed class IgnitionTests
         var disk = config["storage"]!["filesystems"]!.AsArray().Single()!;
         Assert.Equal("/dev/disk/by-id/virtio-dbdatakit-data", disk["device"]!.GetValue<string>());
         Assert.False(disk["wipeFilesystem"]!.GetValue<bool>());
-        Assert.Equal(GuestLayout.DataMount, disk["path"]!.GetValue<string>());
+        // Ignition makes the file system and leaves it alone: a path it mounted would get its label on every file of the disk at each upgrade
+        Assert.Null(disk["path"]);
+        Assert.Null(config["storage"]!["directories"]);
         Assert.Contains("Where=/var/lib/dbdatakit", UnitOf(config, "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>());
+        Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/etc /var/lib/dbdatakit/opt\n",
+            UnitOf(config, Ignition.FoldersUnit)["contents"]!.GetValue<string>());
         foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/opt/dbdatakit", "opt-dbdatakit.mount") })
         {
             var contents = UnitOf(config, unit)["contents"]!.GetValue<string>();
             Assert.Contains($"What=/var/lib/dbdatakit/{folder}\n", contents);
             Assert.Contains($"Where={at}\n", contents);
             Assert.Contains("Options=bind", contents);
-            Assert.Contains(config["storage"]!["directories"]!.AsArray(), d => d!["path"]!.GetValue<string>() == $"/var/lib/dbdatakit/{folder}");
+            Assert.Contains($"After={Ignition.FoldersUnit}\n", contents);
         }
     }
 

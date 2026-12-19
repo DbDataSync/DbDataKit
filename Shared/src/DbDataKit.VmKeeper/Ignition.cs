@@ -18,6 +18,9 @@ public static class Ignition
     /// <summary>The Ignition specification the configuration is written in, which Flatcar's and Fedora CoreOS's Ignition both read.</summary>
     public const string SpecVersion = "3.3.0";
 
+    /// <summary>The unit that makes the data disk's folders before they are mounted.</summary>
+    public const string FoldersUnit = "dbdatakit-folders.service";
+
     /// <summary>The unit that runs the guest side of the channel.</summary>
     public const string ChannelUnit = "dbdatakit-channel.service";
 
@@ -42,10 +45,6 @@ public static class Ignition
             ignition["config"] = new JsonObject { ["merge"] = new JsonArray(new JsonObject { ["source"] = DataUrl(Encoding.UTF8.GetBytes(extra)) }) };
         }
 
-        var directories = new JsonArray();
-        foreach (var (folder, _) in GuestLayout.Binds)
-            directories.Add(new JsonObject { ["path"] = $"{GuestLayout.DataMount}/{folder}", ["mode"] = ModeExecutable });
-
         var units = new JsonArray
         {
             Unit(MountUnitName(GuestLayout.DataMount), $"""
@@ -61,6 +60,24 @@ public static class Ignition
                 [Install]
                 RequiredBy=local-fs.target
                 """),
+            // the data disk's folders are made here, not by Ignition: Ignition gives every file under a path it mounts or writes the label of that path,
+            // which on a system that enforces SELinux would take the labels of Docker's files and of the program away at each upgrade
+            Unit(FoldersUnit, $"""
+                [Unit]
+                Description=DbDataKit: the folders of the data disk
+                DefaultDependencies=no
+                Requires={MountUnitName(GuestLayout.DataMount)}
+                After={MountUnitName(GuestLayout.DataMount)}
+                Before=local-fs.target
+
+                [Service]
+                Type=oneshot
+                RemainAfterExit=yes
+                ExecStart=/usr/bin/mkdir -p -m 0755 {string.Join(' ', GuestLayout.Binds.Select(b => $"{GuestLayout.DataMount}/{b.Folder}"))}
+
+                [Install]
+                RequiredBy=local-fs.target
+                """),
         };
         foreach (var (folder, path) in GuestLayout.Binds)
         {
@@ -68,8 +85,8 @@ public static class Ignition
             units.Add(Unit(MountUnitName(mountedAt), $"""
                 [Unit]
                 Description=DbDataKit: {path} on the data disk
-                Requires={MountUnitName(GuestLayout.DataMount)}
-                After={MountUnitName(GuestLayout.DataMount)}
+                Requires={FoldersUnit}
+                After={FoldersUnit}
                 Before=local-fs.target
 
                 [Mount]
@@ -164,11 +181,9 @@ public static class Ignition
                     ["device"] = GuestLayout.Device(GuestLayout.DataSerial),
                     ["format"] = "ext4",
                     ["label"] = GuestLayout.DataLabel,
-                    ["path"] = GuestLayout.DataMount,
                     // a disk that already has the file system keeps it and every file on it: an upgrade boots a new system disk on the same data
                     ["wipeFilesystem"] = false,
                 }),
-                ["directories"] = directories,
                 ["files"] = new JsonArray(
                     File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
                     File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),

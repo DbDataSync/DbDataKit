@@ -111,7 +111,8 @@ sandboxed_run() {
   echo "$runs"; echo "the Runner does not list $expected succeeded runs of the sandboxed task within three minutes"; return 1
 }
 
-system_version() { guest sh -c '. /etc/os-release && echo "$VERSION_ID"'; }
+# the release the guest booted: Flatcar's VERSION_ID is its release, Fedora CoreOS's is its major version and IMAGE_VERSION the release
+system_version() { guest sh -c '. /etc/os-release && echo "${IMAGE_VERSION:-$VERSION_ID}"'; }
 
 mark=$(clock)
 "$program" vm start --folder "$vm"

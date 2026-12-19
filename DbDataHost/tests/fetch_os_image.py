@@ -2,9 +2,10 @@
 
     python3 -I DbDataHost/tests/fetch_os_image.py <os> <version> <folder>
 
-It prints the path of the image the keeper reads: <folder>/<os>-<version>-qemu.img. A file already there with the pinned SHA-256 is kept, so a
-folder restored from a cache is not downloaded again. A compressed download is checked against its own pinned SHA-256 before it is unpacked, and
-the unpacked file against the image's. A hash that differs fails naming both. A failed download is tried twice more.
+It prints the path of the image the keeper reads. The download is kept as the vendor published it in <folder>/downloads/, which is the folder a
+CI cache keeps; a file there with the pinned SHA-256 is not downloaded again. An uncompressed download is the image itself. A compressed one is
+checked against its own pinned SHA-256 and unpacked to <folder>/<os>-<version>-qemu.img, which is checked against the image's. A hash that
+differs fails naming both. A failed download is tried twice more.
 Design: docs/vm-keeper.md#the-operating-system-images
 """
 import hashlib
@@ -49,30 +50,36 @@ def fetch(os_name, version, folder):
         known = ", ".join(f"{p['os']} {p['version']}" for p in pins)
         raise SystemExit(f"{os_name} {version} is not a pinned image; the pinned ones are {known}")
     pin = found[0]
-    os.makedirs(folder, exist_ok=True)
+    downloads = os.path.join(folder, "downloads")
+    os.makedirs(downloads, exist_ok=True)
+    compressed = pin["compression"] is not None
+    expected = pin["download_sha256"] if compressed else pin["sha256"]
+    # Flatcar names each release's image the same, so the download's name starts with the system and the version
+    download_file = os.path.join(downloads, f"{os_name}-{version}-" + pin["url"].rsplit("/", 1)[1])
+    if not (os.path.exists(download_file) and sha256_of(download_file) == expected):
+        part = download_file + ".part"
+        download(pin["url"], part)
+        got = sha256_of(part)
+        if got != expected:
+            os.remove(part)
+            raise SystemExit(f"the download of {pin['url']} has the SHA-256 {got}, not the pinned {expected}")
+        os.replace(part, download_file)
+    if not compressed:
+        return download_file
+    if pin["compression"] != "xz":
+        raise SystemExit(f"the image {os_name} {version} is compressed with {pin['compression']}, which this script does not unpack")
     image = os.path.join(folder, f"{os_name}-{version}-qemu.img")
     if os.path.exists(image) and sha256_of(image) == pin["sha256"]:
         return image
-    part = image + ".download"
-    download(pin["url"], part)
-    if pin["compression"] is not None:
-        got = sha256_of(part)
-        if got != pin["download_sha256"]:
-            os.remove(part)
-            raise SystemExit(f"the download of {pin['url']} has the SHA-256 {got}, not the pinned {pin['download_sha256']}")
-        if pin["compression"] != "xz":
-            raise SystemExit(f"the image {os_name} {version} is compressed with {pin['compression']}, which this script does not unpack")
-        unpacked = image + ".unpacked"
-        with lzma.open(part, "rb") as source, open(unpacked, "wb") as out:
-            while block := source.read(CHUNK):
-                out.write(block)
-        os.remove(part)
-        part = unpacked
-    got = sha256_of(part)
+    unpacked = image + ".part"
+    with lzma.open(download_file, "rb") as source, open(unpacked, "wb") as out:
+        while block := source.read(CHUNK):
+            out.write(block)
+    got = sha256_of(unpacked)
     if got != pin["sha256"]:
-        os.remove(part)
-        raise SystemExit(f"the image {os_name} {version} has the SHA-256 {got}, not the pinned {pin['sha256']}")
-    os.replace(part, image)
+        os.remove(unpacked)
+        raise SystemExit(f"the image {os_name} {version} unpacked has the SHA-256 {got}, not the pinned {pin['sha256']}")
+    os.replace(unpacked, image)
     return image
 
 

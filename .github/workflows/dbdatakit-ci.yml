@@ -463,7 +463,8 @@ jobs:
   # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them; the Runner runs
   # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
   # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
-  # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache, keyed on their pins.
+  # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
+  # keyed on their pins. One leg per system the keeper boots, Flatcar and Fedora CoreOS.
   vm:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -472,7 +473,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [flatcar]
+        os: [flatcar, fedora-coreos]
     defaults:
       run:
         working-directory: .
@@ -512,7 +513,7 @@ jobs:
       - name: Restore the pinned images of the system
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/os-images
+          path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-${{ matrix.os }}-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
       - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
         run: |
