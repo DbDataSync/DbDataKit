@@ -38,11 +38,14 @@ public static class OsImages
     public static IReadOnlyList<OsImage> All => Pinned.Value;
 
     /// <summary>The pinned image of <paramref name="os"/> at <paramref name="version"/>, or a <see cref="VmKeeperException"/> naming the pinned versions.</summary>
-    public static OsImage Find(string os, string version, string platform = "qemu")
+    public static OsImage Find(string os, string version, string platform = "qemu") => Find(All, os, version, platform);
+
+    /// <summary>The image of <paramref name="os"/> at <paramref name="version"/> among <paramref name="pinned"/>.</summary>
+    public static OsImage Find(IReadOnlyList<OsImage> pinned, string os, string version, string platform = "qemu")
     {
         OsSystems.Check(os);
-        return All.FirstOrDefault(i => i.Os == os && i.Version == version && i.Platform == platform)
-            ?? throw new VmKeeperException($"{os} {version} is not a pinned image for {platform}; the pinned ones are {string.Join(", ", All.Where(i => i.Os == os && i.Platform == platform).Select(i => i.Version))}.");
+        return pinned.FirstOrDefault(i => i.Os == os && i.Version == version && i.Platform == platform)
+            ?? throw new VmKeeperException($"{os} {version} is not a pinned image for {platform}; the pinned ones are {string.Join(", ", pinned.Where(i => i.Os == os && i.Platform == platform).Select(i => i.Version))}.");
     }
 
     /// <summary>

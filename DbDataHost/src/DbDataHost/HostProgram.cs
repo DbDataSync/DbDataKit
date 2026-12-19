@@ -45,6 +45,9 @@ namespace DbDataHost;
 /// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
 /// or the first line of standard input), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
+/// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
+/// Flatcar or Fedora CoreOS (KVM and QEMU here), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
+/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>). <c>channel serve</c> is the channel's guest side, which systemd runs in the VM.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
@@ -67,6 +70,7 @@ public static partial class HostProgram
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
+        "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -85,6 +89,8 @@ public static partial class HostProgram
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
+        if (command == "vm") return await VmAsync(args, output, error, stop);
+        if (command == "channel") return await ChannelAsync(args, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;

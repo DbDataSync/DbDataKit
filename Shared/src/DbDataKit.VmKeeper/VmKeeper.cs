@@ -54,8 +54,10 @@ public sealed record VmSystem([property: JsonPropertyName("version")] string Ver
 /// passes <c>dbdatakit</c> commands to the Linux host inside through the channel. The platform under it is <see cref="IVirtualMachines"/>.
 /// Design: docs/vm-keeper.md
 /// </summary>
-public sealed class VmKeeper(string folder, IVirtualMachines platform)
+public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnlyList<OsImage>? pinned = null)
 {
+    private readonly IReadOnlyList<OsImage> images = pinned ?? OsImages.All;
+
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
     /// <summary>The VM's folder.</summary>
@@ -76,7 +78,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform)
     {
         if (File.Exists(RecordFile)) throw new VmKeeperException($"{Folder} holds the VM {Read().Name} already.");
         CheckName(create.Name);
-        var image = OsImages.Find(create.Os, create.OsVersion);
+        var image = OsImages.Find(images, create.Os, create.OsVersion);
         Directory.CreateDirectory(Folder);
         RestrictToOwner(Folder, folder: true);
         var baseImage = await KeepImageAsync(image, create.Image, ct);
@@ -130,7 +132,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform)
     {
         var record = Read();
         if (version == record.System.Version) throw new VmKeeperException($"The VM {record.Name} runs {record.Os} {version} already.");
-        var image = OsImages.Find(record.Os, version);
+        var image = OsImages.Find(images, record.Os, version);
         var baseImage = await KeepImageAsync(image, imageFile, ct);
         var machine = Machine(record);
         await platform.StopAsync(machine, grace, ct);
