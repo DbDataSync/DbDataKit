@@ -106,7 +106,7 @@ public sealed class RunnerOperationsTests
     }
 
     [Fact]
-    public async Task An_administrator_sets_the_publishing_settings_and_loosens_a_default_through_the_operations_and_a_viewer_reads_them()
+    public async Task An_administrator_sets_the_publishing_settings_and_the_tasks_limits_through_the_operations_and_a_viewer_reads_them()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
@@ -120,8 +120,26 @@ public sealed class RunnerOperationsTests
         Assert.True((bool)shown!["require_signatures"]!);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync("/api/v1/operations/setting/set", ServerRole.Admin, new { setting = "max_artifact_bytes", value = true })).Status);
 
+        // the tasks' limits: the whole section is replaced, written into runner.yaml, and shown back as the file reads them
+        var limits = new { setting = "limits", limits = new { @default = new { timeout = "1h" }, ceiling = new { memory_mb = 4096 }, packages = new[] { new { package = "nightly-load", memory_mb = 8192 } } } };
+        var (limited, after) = await h.PostAsync("/api/v1/operations/setting/set", ServerRole.Admin, limits);
+        Assert.True(limited == HttpStatusCode.OK, after?.ToJsonString());
+        Assert.Equal("1h", (string)after!["limits"]!["default"]!["timeout"]!);
+        Assert.Equal(4096, (int)after["limits"]!["ceiling"]!["memory_mb"]!);
+        Assert.Equal(("nightly-load", 8192), ((string)after["limits"]!["packages"]![0]!["package"]!, (int)after["limits"]!["packages"]![0]!["memory_mb"]!));
+        Assert.Contains("nightly-load", File.ReadAllText(Path.Combine(h.Settings.Volume, RunnerGroupConfig.FileName)), StringComparison.Ordinal);
+        var (_, limitsShown) = await h.PostAsync("/api/v1/operations/setting/show", ServerRole.Viewer, new { });
+        Assert.Equal(4096, (int)limitsShown!["limits"]!["ceiling"]!["memory_mb"]!);
+
+        // a default over its ceiling is refused as the file refuses it, and nothing changes
+        var (over, why) = await h.PostAsync("/api/v1/operations/setting/set", ServerRole.Admin, new { setting = "limits", limits = new { @default = new { memory_mb = 8192 }, ceiling = new { memory_mb = 4096 } } });
+        Assert.NotEqual(HttpStatusCode.OK, over);
+        Assert.Contains("ceiling", System.Text.RegularExpressions.Regex.Unescape(why!.ToJsonString()), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await h.PostAsync("/api/v1/operations/setting/set", ServerRole.Admin, new { setting = "require_signatures" })).Status);
+
         var record = h.ManagementAudit();
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("setting.set", "require_signatures", "ok"));
+        Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("setting.set", "limits", "ok"));
     }
 
     [Fact]

@@ -1469,6 +1469,11 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Breaking: `runner.yaml` is `schema: runner/2`.** A file that says `runner/1` is refused, naming the file, when the Runner starts and when the
   console sends it. What to do: change the first line to `schema: runner/2`.
 - **New: Take back in `<channel>` on a version of the Runner's Packages page** takes back the allowance to run it without the sandbox in that channel.
+- **Changed: settings an earlier release kept in a state database are no longer removed at the start.** The Runner (`outbound-list`,
+  `require_signatures`, `require_trial_run`, `require_sandbox_run`), the Gateway (the host-name list, the signature settings) and the Workspace
+  (`outbound-list`) do not read them and leave them where they are, without a log line. What to do: set each of them in its file, as before.
+- **New: the agent tool `setting_set` sets the tasks' limits** (`setting: limits`, with `default`, `ceiling` and a list of `packages`), and
+  `setting_show` shows them.
 
 ## A machine's services join a console on another machine with `dbdatakit join`
 

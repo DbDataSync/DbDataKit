@@ -79,28 +79,6 @@ public sealed class GatewaySignatures(LocalConfigCopy copy) : ISignatureSettings
     public void SetTestGroup(bool test, DefinitionsCaller? caller) =>
         Write(() => _file.SetFlag(TestGroupKey, test, test ? "Mark the group a test group" : "Mark the group a production group", AuthorOf(caller)));
 
-    // the names an earlier release kept these settings under in the group's state: signatures/<kind> and group/mode
-    private const string StateKindPrefix = "signatures/";
-    private const string StateModeSetting = "group/mode";
-
-    /// <summary>
-    /// Removes the signature settings an earlier release kept in the group's state, and says their values and where they are kept now: the values are not
-    /// carried over, so a person sets them again. Returns the line said, or null when the state held none.
-    /// </summary>
-    public static string? DropFromState(GroupSettings settings, Action<string> log)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        var names = settings.Names(StateKindPrefix).Append(StateModeSetting).ToList();
-        var found = new List<string>();
-        foreach (var name in names)
-            if (settings.Get(name) is { } value && settings.Remove(name)) found.Add($"{name}={value}");
-        if (found.Count == 0) return null;
-        var line = $"The group's state held signature settings ({string.Join(", ", found)}), which this release no longer reads: they are {FileName} of the Gateway's configuration. " +
-            "They were removed from the state; set them again on the Gateway's Trust screen in the console, with `PUT /api/v1/settings/signatures/<kind>`, or in the console's configuration repository.";
-        log(line);
-        return line;
-    }
-
     private IReadOnlyDictionary<string, object?> Values()
     {
         try

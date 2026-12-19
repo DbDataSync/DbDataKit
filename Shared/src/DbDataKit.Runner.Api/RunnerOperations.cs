@@ -203,12 +203,33 @@ public sealed record RunnerBindings(string Package, string Channel, IReadOnlyLis
 /// <param name="RequireSignatures">Whether a version must be signed by a trusted key to be published.</param>
 /// <param name="RequireTrialRun">Whether a version must have run in a non-production channel before it is served in production.</param>
 /// <param name="MaxArtifactBytes">The largest file a version may hold.</param>
-public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
+/// <param name="Limits">The tasks' limits of the group's <c>runner.yaml</c>.</param>
+public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes, RunnerLimits Limits);
+
+/// <summary>A time, memory and CPU limit; one left out is not set.</summary>
+public sealed record RunnerLimitValues(
+    [property: Description("A length of time as a manifest writes it: 30m, 4h, 1d.")] string? Timeout = null,
+    [property: Description("Memory in MiB.")] int? MemoryMb = null,
+    [property: Description("CPU in cores, such as 1.5.")] decimal? Cpu = null);
+
+/// <summary>One package's own ceiling.</summary>
+public sealed record RunnerPackageLimits(
+    [property: Description("The package's name.")] string Package,
+    [property: Description("A length of time as a manifest writes it: 30m, 4h, 1d.")] string? Timeout = null,
+    [property: Description("Memory in MiB.")] int? MemoryMb = null,
+    [property: Description("CPU in cores, such as 1.5.")] decimal? Cpu = null);
+
+/// <summary>The tasks' limits of a Runner group: the default, the ceiling, and a ceiling for one package.</summary>
+public sealed record RunnerLimits(
+    [property: Description("What a task gets when its manifest asks for nothing.")] RunnerLimitValues? Default = null,
+    [property: Description("What no ask goes over; a limit left out is the default's.")] RunnerLimitValues? Ceiling = null,
+    [property: Description("A ceiling of its own for one package, in place of the group's.")] IReadOnlyList<RunnerPackageLimits>? Packages = null);
 
 /// <summary>The input of <c>setting set</c>.</summary>
 public sealed record RunnerSettingSetInput(
-    [property: Description("require_signatures or require_trial_run.")] string Setting,
-    [property: Description("true to require it, false not to.")] bool Value);
+    [property: Description("require_signatures, require_trial_run or limits.")] string Setting,
+    [property: Description("For require_signatures and require_trial_run: true to require it, false not to.")] bool? Value = null,
+    [property: Description("For limits: the whole limits section, which replaces the one set before.")] RunnerLimits? Limits = null);
 
 
 /// <summary>The input of <c>label list</c>.</summary>
@@ -490,26 +511,71 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = b => b.Removed ? $"{b.Slot} of {b.Package} in {b.Channel} is unbound." : $"{b.Slot} of {b.Package} in {b.Channel} was not bound.",
     };
 
-    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
+    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, the tasks' limits", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(Settings()))
+    { Text = SettingsText };
 
-    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
+    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures, require_trial_run or the tasks' limits on this Runner", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
+            bool Flag() => input.Value ?? throw new OperationFailedException($"{input.Setting} takes value: true or false.");
             switch (input.Setting)
             {
-                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(input.Value, callers.Actor(caller)); break;
-                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(input.Value, callers.Actor(caller)); break;
-                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting} or {RunnerPublishing.RequireTrialRunSetting}.");
+                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(Flag(), callers.Actor(caller)); break;
+                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(Flag(), callers.Actor(caller)); break;
+                case RunnerPublishing.LimitsSetting:
+                    var limits = LimitsOf(input.Limits ?? throw new OperationFailedException($"{RunnerPublishing.LimitsSetting} takes limits: the default, the ceiling and the packages' entries."));
+                    try { publishing.SetLimits(limits, callers.Actor(caller)); }
+                    catch (RunnerPublishException ex) { throw new OperationFailedException(ex.Message, ex); }
+                    break;
+                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting}, {RunnerPublishing.RequireTrialRunSetting} or {RunnerPublishing.LimitsSetting}.");
             }
-            return Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
+            return Task.FromResult(Settings());
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
         TargetInput = ["setting"],
         AsksEveryTime = true,
-        Text = s => $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}",
+        Text = SettingsText,
     };
+
+    private RunnerPublishSettings Settings() => new(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes, LimitsOf(publishing.GroupLimits));
+
+    private static string SettingsText(RunnerPublishSettings s)
+    {
+        static string Values(RunnerLimitValues? v) => v is null ? "-" : string.Join(", ", new[] { v.Timeout, v.MemoryMb is { } m ? $"{m} MiB" : null, v.Cpu is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} CPU" : null }.OfType<string>().DefaultIfEmpty("-"));
+        var packages = s.Limits.Packages is { Count: > 0 } list ? "; " + string.Join("; ", list.Select(p => $"{p.Package}: {Values(new RunnerLimitValues(p.Timeout, p.MemoryMb, p.Cpu))}")) : "";
+        return $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}; limits default: {Values(s.Limits.Default)}; ceiling: {Values(s.Limits.Ceiling)}{packages}";
+    }
+
+    /// <summary>The group's limits as the operations show them.</summary>
+    private static RunnerLimits LimitsOf(Execution.GroupLimits limits)
+    {
+        static RunnerLimitValues? Values(Execution.LimitValues v) => v.IsEmpty ? null : new(v.Timeout is { } t ? PackageManifestWriter.Duration(t) : null, v.MemoryMb, v.Cpu);
+        return new(Values(limits.Default), Values(limits.Ceiling),
+            limits.Packages.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new RunnerPackageLimits(p.Key, p.Value.Timeout is { } t ? PackageManifestWriter.Duration(t) : null, p.Value.MemoryMb, p.Value.Cpu)).ToList());
+    }
+
+    /// <summary>The limits an operation was given, checked as <c>runner.yaml</c> checks them.</summary>
+    private static Execution.GroupLimits LimitsOf(RunnerLimits input)
+    {
+        var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string prefix, string? timeout, int? memory, decimal? cpu)
+        {
+            if (timeout is not null) leaves[prefix + ".timeout"] = timeout.Trim();
+            if (memory is { } m) leaves[prefix + ".memory_mb"] = m.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (cpu is { } c) leaves[prefix + ".cpu"] = c.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (input.Default is { } d) Add("default", d.Timeout, d.MemoryMb, d.Cpu);
+        if (input.Ceiling is { } c) Add("ceiling", c.Timeout, c.MemoryMb, c.Cpu);
+        foreach (var p in input.Packages ?? [])
+        {
+            if (leaves.Keys.Any(k => k.StartsWith("packages." + p.Package + ".", StringComparison.Ordinal))) throw new OperationFailedException($"The package '{p.Package}' is listed twice in the limits.");
+            Add("packages." + p.Package, p.Timeout, p.MemoryMb, p.Cpu);
+        }
+        try { return RunnerGroupConfig.Limits(leaves, "the limits"); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new OperationFailedException(ex.Message, ex); }
+    }
 
     public Operation<RunnerLabelListInput, RunnerInstanceLabels> LabelList => new("label", "list", "Lists the labels of an instance of this Runner's group, each with who set it", EffectClass.OfflineOnly,
         (_, input, _) =>

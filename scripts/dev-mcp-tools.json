@@ -15253,7 +15253,7 @@
       "operation": "setting_show",
       "tool": {
         "name": "setting_show_on_runner",
-        "description": "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, on the development runner [Offline only]",
+        "description": "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, the tasks' limits, on the development runner [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -15269,12 +15269,134 @@
             },
             "max_artifact_bytes": {
               "type": "integer"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
             "require_signatures",
             "require_trial_run",
-            "max_artifact_bytes"
+            "max_artifact_bytes",
+            "limits"
           ],
           "additionalProperties": false
         },
@@ -15292,22 +15414,151 @@
       "operation": "setting_set",
       "tool": {
         "name": "setting_set_on_runner",
-        "description": "Sets require_signatures or require_trial_run on this Runner, on the development runner [Repo files only (no target connection)]",
+        "description": "Sets require_signatures, require_trial_run or the tasks' limits on this Runner, on the development runner [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "setting": {
               "type": "string",
-              "description": "require_signatures or require_trial_run."
+              "description": "require_signatures, require_trial_run or limits."
             },
             "value": {
-              "type": "boolean",
-              "description": "true to require it, false not to."
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null,
+              "description": "For require_signatures and require_trial_run: true to require it, false not to."
+            },
+            "limits": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false,
+              "default": null,
+              "description": "For limits: the whole limits section, which replaces the one set before."
             }
           },
           "required": [
-            "setting",
-            "value"
+            "setting"
           ],
           "additionalProperties": false
         },
@@ -15322,12 +15573,134 @@
             },
             "max_artifact_bytes": {
               "type": "integer"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
             "require_signatures",
             "require_trial_run",
-            "max_artifact_bytes"
+            "max_artifact_bytes",
+            "limits"
           ],
           "additionalProperties": false
         },

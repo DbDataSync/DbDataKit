@@ -61,24 +61,6 @@ public sealed class RunnerGroupConfigTests
         Assert.Equal(["prod", "test", "dev"], RunnerSettings.ChannelsOf(h.Settings.Volume));
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task A_setting_an_earlier_release_kept_in_the_state_is_removed_at_start_and_logged_with_its_value_and_not_applied(string engine)
-    {
-        await using var h = new RunnerHarness(engine);
-        var settings = new GroupSettings(h.State);
-        settings.Put(RunnerPublishing.RequireSignaturesSetting, "true");
-        settings.Put(GroupOutboundList.Setting, """{"entries":["https://api.nuget.org"]}""");
-
-        await h.StartAsync();
-
-        Assert.Null(settings.Get(RunnerPublishing.RequireSignaturesSetting));
-        Assert.Null(settings.Get(GroupOutboundList.Setting));
-        Assert.Contains(h.Log, l => l.Contains("'require_signatures' (true)", StringComparison.Ordinal) && l.Contains("runner.yaml", StringComparison.Ordinal));
-        Assert.Contains(h.Log, l => l.Contains("'outbound-list'", StringComparison.Ordinal));
-        Assert.False((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_signatures"]!);
-    }
-
     [Fact]
     public void A_runner_yaml_the_runner_cannot_read_is_refused_naming_the_file_and_the_line()
     {

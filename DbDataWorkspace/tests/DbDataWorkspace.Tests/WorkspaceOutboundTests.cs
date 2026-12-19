@@ -120,27 +120,6 @@ public sealed class WorkspaceOutboundTests
         Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb && e.Outcome == "ok");
     }
 
-    /// <summary>A list an earlier release kept in the server's state is removed from it at the start and logged with its value; the server reads only its copy.</summary>
-    [Fact]
-    public void A_list_left_in_the_state_is_removed_and_logged()
-    {
-        using var state = TestStateDatabase.Create();
-        var directory = Directory.CreateTempSubdirectory("ddw-outbound-").FullName;
-        try
-        {
-            var settings = new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(directory, state.ResolvedSettings));
-            settings.Put(DbDataKit.Web.Trust.GroupOutboundList.Setting, """{"entries":["https://api.nuget.org"]}""");
-            var log = new List<string>();
-            using var app = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { State = state.ResolvedSettings }, WorkspaceServer.Certificate(directory), log.Add);
-            Assert.Null(settings.Get(DbDataKit.Web.Trust.GroupOutboundList.Setting));
-            Assert.Contains(log, l => l.Contains("https://api.nuget.org", StringComparison.Ordinal) && l.Contains(WorkspaceConfig.FileName, StringComparison.Ordinal));
-        }
-        finally
-        {
-            try { Directory.Delete(directory, true); } catch (IOException) { }
-        }
-    }
-
     [Fact]
     public async Task A_server_without_a_list_connects_anywhere_and_a_line_left_in_server_yaml_stops_the_start()
     {

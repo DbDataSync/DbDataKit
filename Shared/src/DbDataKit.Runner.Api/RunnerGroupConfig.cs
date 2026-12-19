@@ -175,28 +175,6 @@ public static class RunnerGroupConfig
         return leaves;
     }
 
-    /// <summary>The names an earlier release kept these settings under in the group's state, which this release does not read.</summary>
-    public static IReadOnlyList<string> SettingsInState { get; } = [GroupOutboundList.Setting, RunnerPublishing.RequireSignaturesSetting, RunnerPublishing.RequireTrialRunSetting, "require_sandbox_run"];
-
-    /// <summary>
-    /// Takes out of the group's state each of these settings an earlier release kept there, and says, for each, its value and that it is now set in
-    /// <c>runner.yaml</c>: the value is not carried over, so a person sets it again where it is kept now. Returns the lines said.
-    /// </summary>
-    public static IReadOnlyList<string> DropSettingsInState(GroupSettings settings, Action<string> log)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        var said = new List<string>();
-        foreach (var name in SettingsInState)
-        {
-            if (settings.Get(name) is not { } value || !settings.Remove(name)) continue;
-            var line = $"The group's state held the setting '{name}' ({value}), which this release no longer reads: the group's settings are in {FileName} of the runner's copy of the console's configuration. " +
-                "The setting was removed from the state; set it again on the runner's settings in the console, or in the console's configuration repository.";
-            log(line);
-            said.Add(line);
-        }
-        return said;
-    }
-
     /// <summary>The name and address a change made by <paramref name="actor"/> is recorded under in the copy, for the console's repository.</summary>
     public static GitAuthor AuthorOf(RunnerActor actor)
     {

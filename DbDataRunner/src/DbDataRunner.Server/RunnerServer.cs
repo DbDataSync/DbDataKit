@@ -127,12 +127,11 @@ public static class RunnerServer
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
         // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
-        // group's settings a person chooses (its channels, outbound list and publishing requirements); an earlier release's settings in the state are named and dropped
+        // group's settings a person chooses (its channels, outbound list, publishing requirements and the tasks' limits)
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         // the slots' bindings are bindings.yaml of the same copy, which every part of this server reads
         RunnerConfigCopyApi.UseBindings(state, configCopy);
         var groupConfig = RunnerGroupConfig.Open(configCopy);
-        RunnerGroupConfig.DropSettingsInState(new GroupSettings(state), log);
         // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
         // The console it joins, the console it announces itself to and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);

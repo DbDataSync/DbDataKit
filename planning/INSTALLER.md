@@ -104,7 +104,7 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
  ; `service check` has a line `startup.folder-permissions` naming the service and the switch; each server lists the skipped check in
   `loosened` of its `/version` answer, and the console's Bindings page names each server that skips it under "Posture choices". `dbdatakit setup single-server` passes the flag on to the services it registers.
   Whether this choice stays a setting of the machine or becomes a setting in the console's central configuration repository is settled by CONFIG's
-  rule "System configuration and state" and its open design "Posture choices that belong to one machine".
+  rule "What a state database may hold" and its open design "Bootstrap and per-machine values" (the switch is in `server.yaml`, a per-machine file).
 - `service check` checks a service's registration, account and folder permissions in every program and prints its startup-failure file; the verb's
   earlier name is gone from every command, type, test, doc and plan, and `scripts/check_docs_commands.py` (`FORBIDDEN_WORDS`) fails when a tracked file
   uses it again.

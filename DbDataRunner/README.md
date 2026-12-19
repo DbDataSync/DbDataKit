@@ -310,7 +310,8 @@ A task in the sandbox is then held to the launcher's own ceilings (`limits:` of 
 which are the machine's hard limits; the log says so in the same way when one of them lowers a limit again. The Runner reads the section at the
 start of each run, so a change applies to the next run. A default over its ceiling is refused, naming both settings, so a task that asks for
 nothing never gets more than one that asks. An administrator changes the section on the Publishing card of the Runner's Packages page (**Limits of
-the tasks**) or with `PUT /api/v1/settings/limits`:
+the tasks**), with `PUT /api/v1/settings/limits`, or with the agent tool `setting_set` (`setting: limits`, the packages as a list of entries
+that each name their `package`). Each replaces the whole section:
 
 ```json
 {"value": {"default": {"timeout": "1h"}, "ceiling": {"memory_mb": 4096}, "packages": {"nightly-load": {"memory_mb": 8192}}}}
@@ -382,9 +383,8 @@ A file that does not read stops the Runner at start and fails each read of a set
 still says `schema: runner/1` is refused, naming the file: change its first line to `schema: runner/2`. The console's copy
 of a file like that is refused by the Runner when it is sent, with the same message, and the Runner keeps the file it had.
 
-The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. A setting an
-earlier release kept in the group's state (`outbound-list`, `require_signatures`, `require_trial_run`, `require_sandbox_run`) is removed from the
-state when the Runner starts. The log says its value and that it is set in `runner.yaml` now; set it again there.
+The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. The Runner
+reads none of these settings from its state database; a value an earlier release kept there is not used, so set it again in `runner.yaml`.
 
 The group's name is not one of these settings: it says which state database rows are the instance's, so the Runner reads it before its copy
 exists ([The group](#the-group)).

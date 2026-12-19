@@ -108,10 +108,9 @@ public static class WorkspaceServer
         // The console it joins and its telemetry endpoint are added by the host code.
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
-        // the server's settings are workspace.yaml of its copy of the console's configuration; a list an earlier release kept in the state is dropped and logged
+        // the server's settings are workspace.yaml of its copy of the console's configuration
         var configCopy = WorkspaceConfig.Copy(settings.Volume);
         var config = WorkspaceConfig.Open(configCopy);
-        WorkspaceConfig.DropListInState(new GroupSettings(state), log);
         var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
         var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));

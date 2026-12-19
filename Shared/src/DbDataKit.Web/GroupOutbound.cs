@@ -17,9 +17,6 @@ public sealed class GroupOutboundList(GroupConfigFile file)
 {
     private readonly GroupConfigFile file = file ?? throw new ArgumentNullException(nameof(file));
 
-    /// <summary>The name an earlier release kept the list under in the group's settings in its state, which a service removes at its start.</summary>
-    public const string Setting = "outbound-list";
-
     /// <summary>What a refusal of an entry names as its source.</summary>
     public const string Source = "the group's outbound list";
 

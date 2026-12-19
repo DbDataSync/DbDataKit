@@ -490,8 +490,8 @@ paired under the name `Plant`.
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
-| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), and the largest file | viewer |
-| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
+| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |
+| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off (`value`), or replaces the tasks' `limits` (`default`, `ceiling`, and a list of `packages`, each with `timeout`, `memory_mb` and `cpu`) | admin |
 | `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
 | `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
 | `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
