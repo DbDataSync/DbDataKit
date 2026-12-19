@@ -68,9 +68,9 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         Assert.Equal("no-store", made.Headers.CacheControl?.ToString());
         var command = (string)answer["command"]!;
         var certificate = ConsoleHost.Certificate(directory);
-        Assert.Equal($"dbdatakit-runner pair --host https://console.example.com:7800 --token - --console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
-        // the command reads the token on standard input, so the answer carries it apart
-        var token = (string)answer["token"]!;
+        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7800 --token ", command);
+        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
+        var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));
         Assert.Equal(("runner", "night", false), ((string)answer["product"]!, (string?)answer["group"], (bool)answer["loopback"]!));
         Assert.Equal(["operator", "viewer"], answer["roles"]!.AsArray().Select(r => (string)r!).Order());
@@ -124,7 +124,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     {
         var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var plain = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"gateway"}"""), HttpStatusCode.OK);
-        Assert.StartsWith("dbdatakit-gateway pair --host https://console.example.com:7800 --token - ", (string)plain["command"]!);
+        Assert.StartsWith("dbdatakit-gateway pair --host https://console.example.com:7800 --token ", (string)plain["command"]!);
         Assert.Equal(["admin"], plain["roles"]!.AsArray().Select(r => (string)r!));
         Assert.False((bool)plain["loopback"]!);
 

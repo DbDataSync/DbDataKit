@@ -157,7 +157,7 @@ describe('a machine\'s token', () => {
 
   it('shows the command and, apart from it, the token the command asks for', () => {
     const made: JoinTokenMade = {
-      command: 'sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c',
+      command: 'sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
       tokenId: 'jt-host', product: 'host', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: false,
       token: 'k7d2mq4x5vbn6r3ta2wq4zj7pa', services: ['runner:eu'],
     }
@@ -165,29 +165,21 @@ describe('a machine\'s token', () => {
     expect(html).toContain('Run this on the machine')
     expect(html).toContain('As root')
     expect(html).toContain(made.command)
-    expect(html).toContain('data-testid="add-server-token"')
-    expect(html).toContain(made.token!)
-    const onCopy = vi.fn()
-    ;(find(MadeCommandView({ made, products: allProducts(choices), now: NOW, onCopy }), 'add-server-copy-token-button')!.props.onClick as () => void)()
-    expect(onCopy).toHaveBeenCalledWith(made.token)
+    expect(html).not.toContain('add-server-token')
   })
 })
 
 describe('the command just made', () => {
   const made: JoinTokenMade = {
-    command: 'dbdatakit-runner pair --host https://localhost:7800 --token - --console-thumbprint sha256:3f0c',
+    command: 'dbdatakit-runner pair --host https://localhost:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
     tokenId: 'jt-0123456789abcdef', product: 'runner', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: true,
-    token: 'k7d2mq4x5vbn6r3ta2wq4zj7pa',
   }
 
-  it('shows the command and the token it asks for once, when it ends, and a note when it names a loopback address', () => {
+  it('shows the command to copy once, when it ends, and a note when it names a loopback address', () => {
     const html = renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={made} now={NOW} onCopy={() => {}} /></MemoryRouter>)
     expect(html).toContain("Run this on the runner&#x27;s machine")
-    expect(html).toContain('As an administrator')
     expect(html).toContain(made.command)
-    expect(made.command).not.toContain(made.token!)
-    expect(html).toContain('data-testid="add-server-token"')
-    expect(html).toContain(made.token!)
+    expect(html).not.toContain('add-server-token')
     expect(html).toContain('in 15 min')
     expect(html).toContain('data-testid="add-server-loopback"')
     expect(renderToStaticMarkup(<MemoryRouter><MadeCommandView products={choices.products} made={{ ...made, loopback: false }} now={NOW} onCopy={() => {}} /></MemoryRouter>)).not.toContain('add-server-loopback')

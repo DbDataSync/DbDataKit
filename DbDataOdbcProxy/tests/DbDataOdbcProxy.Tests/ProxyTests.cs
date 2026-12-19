@@ -73,8 +73,8 @@ public sealed class ProxyTests : IAsyncLifetime
         _tokens.Add(minted.Record);
         var (output, error) = (new StringWriter(), new StringWriter());
         var exit = await ProxyCli.Router(service).RunAsync(
-            ["pair", "--host", _consoleUrl.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleFingerprint), "--repo", _folder.FullName],
-            new CliContext(output, error, new StringReader(minted.Token + "\n"), Ct));
+            ["pair", "--host", _consoleUrl.ToString(), "--token", minted.Token, "--console-thumbprint", Thumbprints.Format(_consoleFingerprint), "--repo", _folder.FullName],
+            new CliContext(output, error, TextReader.Null, Ct));
         Assert.True(exit == 0, error.ToString());
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
 

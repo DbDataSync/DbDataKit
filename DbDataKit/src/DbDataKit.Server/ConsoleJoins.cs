@@ -76,7 +76,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     {
         var fingerprint = certificateFingerprint?.Invoke() ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
         var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
-        return (minted, Command(scope.Product, address, fingerprint));
+        return (minted, Command(scope.Product, address, minted.Token, fingerprint));
     }
 
     /// <summary>The tokens still waiting to be used, oldest first: what the Add a server screen lists (never a token's value or verifier).</summary>
@@ -96,12 +96,9 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// <summary>The fingerprint of the certificate the console presents now; null when the joins were opened without it.</summary>
     public string? CertificateFingerprint => certificateFingerprint?.Invoke();
 
-    /// <summary>
-    /// The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7800 --token - --console-thumbprint sha256:...</c>.
-    /// It names no token: the command reads it on standard input, so no process list or shell history keeps it.
-    /// </summary>
-    public static string Command(string product, Uri console, string certificateFingerprint) =>
-        $"{Products[product]} {JoinPairCommand.Name} --host {console.GetLeftPart(UriPartial.Authority)} --token - --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
+    /// <summary>The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
+    public static string Command(string product, Uri console, string token, string certificateFingerprint) =>
+        $"{Products[product]} {JoinPairCommand.Name} --host {console.GetLeftPart(UriPartial.Authority)} --token {token} --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
 
     /// <summary>The console's half of the join for one request: made with the key the console signs with now.</summary>
     public async Task<JoinService> ServiceAsync(Func<string> certificateFingerprint, CancellationToken ct)

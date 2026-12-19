@@ -441,17 +441,14 @@ public sealed class HostProgramTests : IDisposable
     private const string ConsoleThumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
 
     [Fact]
-    public async Task Join_takes_its_token_from_standard_input_only_and_refuses_what_it_cannot_use_before_anything_is_sent()
+    public async Task Join_takes_its_token_after_the_option_or_from_standard_input_and_refuses_what_it_cannot_use_before_anything_is_sent()
     {
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
         string[] Join(params string[] more) => ["join", "--console", "https://console.example.com:7800", "--console-thumbprint", ConsoleThumbprint, "--settings", path, .. more];
 
-        var (code, _, error) = await RunWith("", Join("--token", "k7d2mq4x5vbn6r3ta2wq4zj7pa"));
+        var (code, _, error) = await RunWith("", ["join", "--console", "https://console.example.com:7800", "--token", "-"]);
         Assert.Equal(2, code);
-        Assert.Contains("the join token is never an argument", error);
-        (code, _, error) = await RunWith("", ["join", "--console", "https://console.example.com:7800", "--token", "-"]);
-        Assert.Equal(2, code);
-        Assert.Contains("join needs --console, --token - and --console-thumbprint", error);
+        Assert.Contains("join needs --console, --token and --console-thumbprint", error);
         (code, _, error) = await RunWith("", ["join", "--console", "http://console:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint]);
         Assert.Equal(2, code);
         Assert.Contains("--console is 'http://console:7800'", error);
@@ -460,6 +457,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("--console-thumbprint is 'sha1:00', which is not sha256: and 64 hex digits", error);
         if (!OperatingSystem.IsLinux()) return;
         (code, _, error) = await RunWith("not a token\n", Join("--token", "-", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("that is not a join token", error);
+        (code, _, error) = await RunWith("", Join("--token", "not-a-token", "--machine", "m1.example.com"));
         Assert.Equal(2, code);
         Assert.Contains("that is not a join token", error);
         (code, _, error) = await RunWith("\n", Join("--token", "-", "--machine", "m1.example.com"));
@@ -472,6 +472,12 @@ public sealed class HostProgramTests : IDisposable
             ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"]);
         Assert.Equal(1, code);
         Assert.Contains("this machine did not join the console. https://127.0.0.1:1 could not be reached", error);
+        Assert.Equal(before, File.ReadAllText(path));
+        // the command as the console prints it, the token after --token, reaches the console the same way
+        (code, _, error) = await RunWith("",
+            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", DbDataKit.Web.Trust.JoinTokenText.New(), "--machine", "m1.example.com"]);
+        Assert.Equal(1, code);
+        Assert.Contains("https://127.0.0.1:1 could not be reached", error);
         Assert.Equal(before, File.ReadAllText(path));
     }
 

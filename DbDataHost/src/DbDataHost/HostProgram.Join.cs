@@ -11,7 +11,8 @@ public static partial class HostProgram
     /// <summary>
     /// <c>join</c>: spends the machine's single-use token on the console at <c>--console</c>, pinned to <c>--console-thumbprint</c>, for every service
     /// the settings name; keeps the console in the settings' <c>console:</c> section; and starts the host service again when systemd runs it. The token
-    /// is never an argument: <c>--token -</c> asks it without echo at a terminal, or reads the first line of standard input.
+    /// is the value of <c>--token</c>, as the console prints the command, or, with <c>--token -</c>, asked for without echo at a terminal or read
+    /// from the first line of standard input.
     /// Design: docs/host-service.md#joining-a-console-on-another-machine
     /// </summary>
     private static async Task<int> JoinAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
@@ -37,12 +38,7 @@ public static partial class HostProgram
         }
         if (console is null || thumbprintText is null || token is null)
         {
-            await error.WriteLineAsync($"dbdatakit: join needs --console, --token - and --console-thumbprint, as the console printed the command. {Usage}");
-            return 2;
-        }
-        if (token != "-")
-        {
-            await error.WriteLineAsync("dbdatakit: the join token is never an argument, where the process list and the shell's history would keep it: write `--token -` and type the token when asked, or pipe it in.");
+            await error.WriteLineAsync($"dbdatakit: join needs --console, --token and --console-thumbprint, as the console printed the command. {Usage}");
             return 2;
         }
         if (JoinAddresses.Problem(console) is { } wrongAddress)
@@ -92,7 +88,9 @@ public static partial class HostProgram
         }
 
         string? line;
-        if (input is null && !Console.IsInputRedirected)
+        if (token != "-")
+            line = token;
+        else if (input is null && !Console.IsInputRedirected)
             line = new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret("Join token: ");
         else
             line = await (input ?? Console.In).ReadLineAsync(stop);

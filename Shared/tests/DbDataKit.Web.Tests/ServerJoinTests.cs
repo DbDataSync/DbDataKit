@@ -135,13 +135,12 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         return minted.Token;
     }
 
-    /// <summary>Runs the printed command with <paramref name="input"/> as its standard input, as a person who pastes the token does.</summary>
-    private async Task<(int Exit, string Out, string Error)> Pair(string input, params string[] args)
+    private async Task<(int Exit, string Out, string Error)> Pair(params string[] args)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
         var options = new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)));
         var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
-        var exit = await router.RunAsync(["pair", .. args], new CliContext(output, error, new StringReader(input + "\n"), Ct));
+        var exit = await router.RunAsync(["pair", .. args], new CliContext(output, error, new StringReader(""), Ct));
         return (exit, output.ToString(), error.ToString());
     }
 
@@ -153,7 +152,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     public async Task The_printed_command_writes_the_request_and_the_step_joins_keeps_the_console_and_deletes_the_request()
     {
         var token = Mint();
-        var (exit, output, error) = await Pair(token, "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        var (exit, output, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
         Assert.True(exit == 0, error);
         Assert.Contains("Start the server to join: dbdatakit-runner server run", output);
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
@@ -185,7 +184,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     public async Task The_join_goes_through_the_gate_and_the_joined_console_is_on_the_list()
     {
         var token = Mint();
-        await Pair(token, "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
         var audit = new OutboundAudit();
         var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
         var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
@@ -245,9 +244,9 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var token = Mint();
         var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
-        await Pair(token, "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
         await Step(clients);
-        await Pair(token, "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
 
         var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step(clients));
 
@@ -264,7 +263,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var token = Mint();
         var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
-        await Pair(token, "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
 
         var failed = await Assert.ThrowsAsync<ServerJoinException>(() => ServerJoin.RunAsync(_folder.FullName,
             () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
@@ -281,7 +280,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     public async Task A_console_that_cannot_be_reached_fails_the_step_without_an_answer()
     {
         var token = Mint();
-        await Pair(token, "--host", "https://127.0.0.1:1", "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        await Pair("--host", "https://127.0.0.1:1", "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
         var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step(new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"))));
         Assert.Null(refused.Answer);
         var failure = DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(refused.Console, refused.Answer, refused.Message, refused);
@@ -289,7 +288,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_command_reads_the_token_from_standard_input_and_refuses_what_is_not_a_command_the_console_printed_or_not_a_token()
+    public async Task The_command_reads_the_token_from_standard_input_and_refuses_what_is_not_a_command_the_console_printed()
     {
         var token = Mint();
         var (output, error) = (new StringWriter(), new StringWriter());
@@ -299,24 +298,11 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.True(exit == 0, error.ToString());
         Assert.Equal(token, JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Token);
 
-        Assert.Equal(CliExit.Usage, (await Pair("not-a-token", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint))).Exit);
-        Assert.Equal(CliExit.Usage, (await Pair(token, "--host", "http://console:7800", "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint))).Exit);
-        var (usage, _, said) = await Pair(token, "--token", "-");
+        Assert.Equal(CliExit.Usage, (await Pair("--host", _consoleHost.Url.ToString(), "--token", "not-a-token", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint))).Exit);
+        Assert.Equal(CliExit.Usage, (await Pair("--host", "http://console:7800", "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint))).Exit);
+        var (usage, _, said) = await Pair("--token", token);
         Assert.Equal(CliExit.Usage, usage);
         Assert.Contains("Usage: dbdatakit-runner pair --host", said);
-    }
-
-    [Fact]
-    public async Task A_token_given_after_the_option_is_refused_naming_token_dash_and_writes_nothing()
-    {
-        var token = Mint();
-
-        var (exit, _, said) = await Pair("", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
-
-        Assert.Equal(CliExit.Usage, exit);
-        Assert.Contains("reads the join token on standard input: give `--token -`", said);
-        Assert.DoesNotContain(token, said);
-        Assert.Null(JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName)));
     }
 
     [Fact]
@@ -329,7 +315,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
             Variable = name => name == DbDataKit.Secrets.Store.HostApiProtocol.VariableName ? "unix:/tmp/dbdatakit-host/host.sock" : null,
         };
         var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
-        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
             new CliContext(new StringWriter(), error, new StringReader(""), Ct));
         Assert.Equal(CliExit.Usage, exit);
         Assert.Contains("does not run in a container the host service started", error.ToString());
@@ -345,8 +331,8 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         {
             var error = new StringWriter();
             var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(restart)) { JoinWait = TimeSpan.FromSeconds(1) })]);
-            var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
-                new CliContext(new StringWriter(), error, new StringReader(token + "\n"), Ct));
+            var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+                new CliContext(new StringWriter(), error, new StringReader(""), Ct));
             return (exit, error.ToString());
         }
 
@@ -364,14 +350,14 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         var token = Mint();
         var restarts = 0;
         var (output, error) = (new StringWriter(), new StringWriter());
-        var context = new CliContext(output, error, new StringReader(token + "\n"), Ct);
+        var context = new CliContext(output, error, new StringReader(""), Ct);
         var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ =>
         {
             restarts++;
             return Task.FromResult(new ServiceRestartResult(true));
         }) { JoinWait = TimeSpan.FromSeconds(1) })]);
 
-        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint),
+        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint),
             "--repo", _folder.FullName, "--no-restart"], context);
 
         Assert.True(exit == 0, error.ToString());
@@ -381,8 +367,8 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Contains($"Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo {_folder.FullName}", output.ToString());
 
         // the same command without the flag restarts the registered service
-        await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
-            new CliContext(new StringWriter(), new StringWriter(), new StringReader(token + "\n"), Ct));
+        await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+            new CliContext(new StringWriter(), new StringWriter(), new StringReader(""), Ct));
         Assert.Equal(1, restarts);
     }
 

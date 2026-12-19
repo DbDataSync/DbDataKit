@@ -20,11 +20,10 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 }
 
 /// <summary>
-/// <c>&lt;program&gt; pair --host &lt;console&gt; --token - --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
+/// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
 /// the command the console prints for a server to join it. It writes <c>join-request.yaml</c> into the server's data folder and restarts the server's
 /// service, which joins at its start as its own account (<see cref="ServerJoin"/>). With no service registered it says how to start the server.
-/// The token comes on standard input (<c>--token -</c>): asked for without echo at a terminal, the first line when piped in. A token given as the
-/// option's value is refused, so no process list or shell history keeps it. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
+/// <c>--token -</c> asks for the token without echo at a terminal, or reads the first line piped in. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
 /// a server run from a checkout or a second data folder joins at its own start, and an installed service on the same machine keeps running untouched.
 /// Design: docs/install.md#pairing
 /// </summary>
@@ -32,7 +31,7 @@ public static class JoinPairCommand
 {
     public const string Name = "pair";
 
-    public const string Usage = "--host <console address> --token - --console-thumbprint sha256:<hex> [--address <https address>] [--repo <data folder>] [--no-restart]";
+    public const string Usage = "--host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <data folder>] [--no-restart]";
 
     public static Noun Create(PairCommandOptions options) => Noun.Command("pair", new Verb("pair",
         "Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start",
@@ -61,15 +60,10 @@ public static class JoinPairCommand
                 "a service on a machine that joined already joins at its next start with no command.");
             return CliExit.Usage;
         }
-        if (token != "-")
-        {
-            await context.Error.WriteLineAsync($"`{options.Program} {Name}` reads the join token on standard input: give `--token -`, then type or paste the token " +
-                "when it asks, or pipe it in. A token given after --token is not taken, so no process list or shell history keeps it; nothing was written.");
-            return CliExit.Usage;
-        }
-        token = (ReferenceEquals(context.In, Console.In) && !Console.IsInputRedirected
-            ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret("Join token: ")
-            : await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";
+        if (token == "-")
+            token = (ReferenceEquals(context.In, Console.In) && !Console.IsInputRedirected
+                ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret("Join token: ")
+                : await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";
 
         JoinRequestFile request;
         try { request = JoinRequestFile.From(host, thumbprint, token, parsed.Get("address")); }

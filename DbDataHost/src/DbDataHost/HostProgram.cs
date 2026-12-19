@@ -41,9 +41,9 @@ namespace DbDataHost;
 /// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
 /// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
-/// <item><c>join --console &lt;address&gt; --token - --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
-/// machine to a console on another machine with the single-use token the console made for it (asked without echo, or the first line of standard
-/// input; never an argument), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
+/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
+/// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
+/// or the first line of standard input), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
@@ -66,7 +66,7 @@ public static partial class HostProgram
         "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
-        "       dbdatakit join --console <address> --token - --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (the token is asked without echo, or the first line of piped standard input)\n" +
+        "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>

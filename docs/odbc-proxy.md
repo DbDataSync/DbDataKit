@@ -178,12 +178,11 @@ of your choice, which is how the tests run it.
 The proxy is managed by a console on another machine. A person who administers the console joins the proxy to it:
 
 1. In the console, open the Add server page and choose **ODBC proxy (64-bit)**, or run `dbdatakit-console setup invite proxy-x64` on the console's
-   machine. The console prints a command that works once, and the token on a line of its own.
-2. Run that command on the proxy's machine, in an elevated prompt, and type or paste the token when it asks:
+   machine. The console prints a command that works once.
+2. Run that command on the proxy's machine, in an elevated prompt:
 
    ```
-   > dbdatakit-proxy-x64 pair --host https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c...
-   Join token:
+   dbdatakit-proxy-x64 pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
    ```
 
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls

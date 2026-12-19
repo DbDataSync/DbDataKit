@@ -100,24 +100,21 @@ names the Runner as not ready, and a second run after the port is freed finishes
 For a server on another machine, the console generates, on its command line or on the Add a server screen, a command for the administrator to run there:
 
 ```
-dbdatakit-runner pair --host https://console:7800 --token - --console-thumbprint sha256:<hex>
+dbdatakit-runner pair --host https://console:7800 --token <single-use> --console-thumbprint sha256:<hex>
 ```
-
-The command asks for the token, which the console prints on a line of its own; type or paste it, or pipe it in as the first line of standard
-input. The token is never an argument, so no process list or shell history keeps it. A token given after `--token` is refused, and the command
-names `--token -`.
 
 The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and scoped to one product, a role ceiling and the group it joins; the thumbprint makes the
 first connection trusted. `pair` only records the join settings and (re)starts the service; the service joins at start as its own account, sends its
 address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other call is
-the console calling the server. Users never copy codes between services except by running the generated command and giving it the token. All automation is a subcommand of our programs, never an OS-specific script.
+the console calling the server. Users never copy codes between services except by running the generated command. `--token -` asks for the token
+without echo at a terminal, or reads the first line piped in. All automation is a subcommand of our programs, never an OS-specific script.
 
 `--no-restart` writes the join request and leaves the program's installed service (a systemd unit or a Windows service) as it is. Use it for a server
 you start yourself on a machine that also has the suite installed, such as a build run from a checkout with its own data folder: that server joins at
 its next `server run`, and the installed service keeps running. `scripts/dev-instance.sh start` pairs its development services this way.
 
 ```
-$ echo "$token" | dbdatakit-runner pair --host https://localhost:7800 --token - --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
+$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
 Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
 Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```
@@ -128,8 +125,7 @@ machine; the console's Add a server screen makes the same call.
 ```
 $ dbdatakit-console setup invite runner --role operator --url https://console.example.com:7800
 Run this on the runner's machine, as an administrator, before 2026-11-21 09:27:03Z. It works once:
-    dbdatakit-runner pair --host https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c9a5e...
-It asks for the token; type or paste: k7d2mq4x5vbn6r3ta2wq4zj7pa
+    dbdatakit-runner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...
 ```
 
 `--url` is the address the server's machine reaches the console at; without it the command names the console's `listen:` address, and a

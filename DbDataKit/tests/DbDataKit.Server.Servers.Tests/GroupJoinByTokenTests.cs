@@ -27,8 +27,15 @@ public sealed class GroupJoinByTokenTests
     private const string GatewayKey = "dbdatakit:gateway:state:session-key";
     private const string RunnerKey = "dbdatakit:runner:state:group-key";
 
-    private static Task<Invitation> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product, string group) =>
-        JoinByTokenTests.InviteAsync(console, directory, consoleUrl, product, group);
+    /// <summary>What <c>setup invite</c> printed for a server of a group: the arguments of the <c>pair</c> command after the program's name.</summary>
+    private static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product, string group)
+    {
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var exit = await console.RunAsync(["setup", "invite", product, "--group", group, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--repo", directory], new CliContext(output, error, TextReader.Null));
+        Assert.True(exit == 0, $"setup invite {product} exited {exit}:\n{output}\n{error}");
+        var line = output.ToString().Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith(ConsoleJoins.Products[product] + " pair ", StringComparison.Ordinal));
+        return line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
+    }
 
     /// <summary>The group's key as an instance keeps it in its own store (with no DPAPI on Linux).</summary>
     private static async Task<string?> KeyOnInstanceAsync(string directory, string secret)
@@ -130,7 +137,7 @@ public sealed class GroupJoinByTokenTests
             // the first Gateway of group sales: its join reports its pinned ports, and the console makes the group's key and hands it over
             // (a start that lost one of its ports to another program fails at the ports step, before the join, so the folder is written again with new ones)
             var dirA = GatewayFolder(root, "gateway-a", "127.0.0.1", ThreePorts(), engine, server);
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales")).RunAsync(Programs.Gateway, null, "--repo", dirA);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales"), "--repo", dirA]);
             var (a, portsA) = await RealProcess.StartOnFreePortsAsync(
                 () =>
                 {
@@ -153,7 +160,7 @@ public sealed class GroupJoinByTokenTests
             // the second, on its own address with ports of its own in its settings: the join hands it the group's key and the first one's ports before its
             // listeners start, and it starts on them serving the group's certificate; the console keeps calling the group at the first one's address
             var dirB = GatewayFolder(root, "gateway-b", "127.0.0.2", ThreePorts(), engine, server);
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales")).RunAsync(Programs.Gateway, null, "--repo", dirB);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales"), "--repo", dirB]);
             var b = RealProcess.Start(Programs.Gateway, GatewayRun(dirB, engine, gatewayState));
             started.Add(b);
             await b.WaitUntilAsync(new Uri($"https://127.0.0.2:{portsA.Item3}/health"), TimeSpan.FromSeconds(180));
@@ -195,7 +202,7 @@ public sealed class GroupJoinByTokenTests
             var dirC = GatewayFolder(root, "gateway-c", "127.0.0.3", ThreePorts(), engine, server);
             held = new TcpListener(IPAddress.Parse("127.0.0.3"), portsA.Item2);
             held.Start();
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales")).RunAsync(Programs.Gateway, null, "--repo", dirC);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway", "sales"), "--repo", dirC]);
             var c = RealProcess.Start(Programs.Gateway, GatewayRun(dirC, engine, gatewayState));
             started.Add(c);
             var exited = await c.WaitForExitAsync(TimeSpan.FromSeconds(180));
@@ -222,7 +229,7 @@ public sealed class GroupJoinByTokenTests
                 Directory.CreateDirectory(directory);
                 // the group line the host service writes from the Runner's entry in host.yaml
                 File.WriteAllText(Path.Combine(directory, "server.yaml"), DbDataKit.Hosting.Startup.ServerGroup.WithGroup("", "night"));
-                await (await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night")).RunAsync(Programs.Runner, runnerEnvironment, "--repo", directory);
+                await RealProcess.RunWithEnvironmentAsync(Programs.Runner, null, runnerEnvironment, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night"), "--repo", directory]);
                 var (runner, url) = await RealProcess.StartRunnerAsync(Programs.Runner, directory, environment: runnerEnvironment, timeout: TimeSpan.FromSeconds(120));
                 started.Add(runner);
                 for (var wait = 0; wait < 240 && File.Exists(Path.Combine(directory, JoinRequestFile.FileName)); wait++) await Task.Delay(250);
@@ -265,7 +272,7 @@ public sealed class GroupJoinByTokenTests
 
             // a token for night used by a Gateway, and by a Runner of another state database, is refused at the join step
             var gatewayD = GatewayFolder(root, "gateway-d", "127.0.0.4", ThreePorts(), engine, server);
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night")).RunAsync(Programs.Gateway, null, "--repo", gatewayD);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night"), "--repo", gatewayD]);
             var (d, dExit) = await RealProcess.StartUntilItEndsAsync(() =>
             {
                 GatewayFolder(root, "gateway-d", "127.0.0.4", ThreePorts(), engine, server);
@@ -276,7 +283,7 @@ public sealed class GroupJoinByTokenTests
             Assert.Contains("made for a runner", d.Output);
             var otherRunner = Path.Combine(root, "runner-other");
             Directory.CreateDirectory(otherRunner);
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night")).RunAsync(Programs.Runner, null, "--repo", otherRunner);
+            await RealProcess.RunAsync(Programs.Runner, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "runner", "night"), "--repo", otherRunner]);
             var (other, otherExit) = await RealProcess.StartUntilItEndsAsync(
                 () => RealProcess.Start(Programs.Runner, ["server", "run", "--repo", otherRunner, "--listen", $"https://127.0.0.1:{Programs.FreePort()}"]), TimeSpan.FromSeconds(120));
             started.Add(other);

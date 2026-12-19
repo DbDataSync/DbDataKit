@@ -28,20 +28,14 @@ public sealed class JoinByTokenTests
         }
     }
 
-    /// <summary>What <c>setup invite</c> printed: the arguments of the <c>pair</c> command after the program's name, and the token it reads on standard input.</summary>
-    internal static async Task<Invitation> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product, string? group = null)
+    /// <summary>What <c>setup invite</c> printed: the arguments of the <c>pair</c> command after the program's name.</summary>
+    internal static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        string[] words = group is null ? ["setup", "invite", product] : ["setup", "invite", product, "--group", group];
-        var exit = await console.RunAsync([.. words, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--repo", directory], new CliContext(output, error, TextReader.Null));
+        var exit = await console.RunAsync(["setup", "invite", product, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--repo", directory], new CliContext(output, error, TextReader.Null));
         Assert.True(exit == 0, $"setup invite {product} exited {exit}:\n{output}\n{error}");
-        var lines = output.ToString().Split('\n').Select(l => l.Trim()).ToList();
-        var line = lines.Single(l => l.StartsWith(ConsoleJoins.Products[product] + " pair ", StringComparison.Ordinal));
-        Assert.Contains("--token - ", line, StringComparison.Ordinal);
-        const string asks = "It asks for the token; type or paste: ";
-        var token = lines.Single(l => l.StartsWith(asks, StringComparison.Ordinal))[asks.Length..];
-        Assert.DoesNotContain(token, line, StringComparison.Ordinal);
-        return new Invitation(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..], token + "\n");
+        var line = output.ToString().Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith(ConsoleJoins.Products[product] + " pair ", StringComparison.Ordinal));
+        return line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
     }
 
     internal static async Task<RegisteredInstance> ListedAsync(InstanceRegistry registry, Func<RegisteredInstance, bool> which, RealProcess process)
@@ -121,7 +115,7 @@ public sealed class JoinByTokenTests
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
             var runnerPair = await InviteAsync(cli, consoleDirectory, consoleUrl, "runner");
-            var said = await runnerPair.RunAsync(Programs.Runner, null, "--repo", runnerDirectory);
+            var said = await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", runnerDirectory]);
             Assert.Contains("Start the server to join: dbdatakit-runner server run --repo", said);
             var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
             started.Add(runner);
@@ -133,7 +127,7 @@ public sealed class JoinByTokenTests
             // the Workspace
             var workspaceDirectory = Path.Combine(root, "workspace");
             Directory.CreateDirectory(workspaceDirectory);
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "workspace")).RunAsync(Workspace, null, "--repo", workspaceDirectory);
+            await RealProcess.RunAsync(Workspace, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "workspace"), "--repo", workspaceDirectory]);
             var (workspace, workspaceUrl) = await RealProcess.StartOnFreePortsAsync(
                 () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
                 url => RealProcess.Start(Workspace, ["server", "run", "--repo", workspaceDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')]),
@@ -147,7 +141,7 @@ public sealed class JoinByTokenTests
             Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config", "gateway"));
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
-            await (await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway")).RunAsync(Programs.Gateway, null, "--repo", gatewayDirectory);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway"), "--repo", gatewayDirectory]);
             // the Gateway joins before its listeners start, on a listener that answers only the console's call back: it serves once that one has stopped
             var (gateway, management) = await RealProcess.StartGatewayAsync(gatewayDirectory, health: "/health");
             started.Add(gateway);
@@ -176,7 +170,7 @@ public sealed class JoinByTokenTests
             // the Runner's command again, on another machine's folder: the token was used, so that start fails at the join step and says why
             var secondDirectory = Path.Combine(root, "runner-2");
             Directory.CreateDirectory(secondDirectory);
-            await runnerPair.RunAsync(Programs.Runner, null, "--repo", secondDirectory);
+            await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", secondDirectory]);
             var (second, exited) = await RealProcess.StartUntilItEndsAsync(
                 () => RealProcess.Start(Programs.Runner, ["server", "run", "--repo", secondDirectory, "--listen", $"https://127.0.0.1:{Programs.FreePort()}"]), TimeSpan.FromSeconds(90));
             started.Add(second);
@@ -189,7 +183,7 @@ public sealed class JoinByTokenTests
             Assert.Equal(3, registry.All().Count);
 
             // the joins and the refusal are audited with the token's id, never its value
-            var token = runnerPair.Input.Trim();
+            var token = runnerPair[Array.IndexOf(runnerPair, "--token") + 1];
             var audit = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(VerbPrefix: "server."));
             Assert.Equal(3, audit.Count(e => e.Entry.Verb == JoinService.AuditCommand && e.Entry.Outcome == AuditEvent.Ok));
             Assert.Contains(audit, e => e.Entry.Verb == JoinService.AuditCommand && e.Entry.Outcome == AuditEvent.Refused);
@@ -205,12 +199,4 @@ public sealed class JoinByTokenTests
             TestFolders.Delete(root);
         }
     }
-}
-
-/// <summary>The printed <c>pair</c> command after the program's name, and what a person types when it asks for the token.</summary>
-internal sealed record Invitation(string[] Arguments, string Input)
-{
-    /// <summary>Runs the printed command with <paramref name="more"/> after it, typing the token when it asks.</summary>
-    public Task<string> RunAsync(string dll, IReadOnlyDictionary<string, string>? environment, params string[] more) =>
-        RealProcess.RunWithEnvironmentAsync(dll, Input, environment, [.. Arguments, .. more]);
 }

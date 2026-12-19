@@ -12,7 +12,7 @@
 #   start     prepares the services, then starts each one that is not running, console first, as a process of its own from its build output
 #             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): SQLite state, and the port the
 #             service took from its block of the suite's ports and pinned in its settings. A service that has not joined this console joins it the way
-#             an install does: `dbdatakit-console setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request (the token piped to it),
+#             an install does: `dbdatakit-console setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
 #             and the service joins at its start; the console is started for that when it is not running. start waits until each service answers its
 #             `health check`; a service that stops on the way is reported with its startup-failure file. A start with nothing to do prints nothing; a
 #             running service whose build is newer than its process is named, with the restart that serves the new build.
@@ -277,17 +277,15 @@ wait_ready() { # service pid: waits until the service answers its health check a
 }
 
 pair() { # service: a single-use token from the console and the service's own pair command, as a server is joined to the console on its machine
-  local s=$1 out command token
+  local s=$1 out command
   if ! out="$(run_program console setup invite "$(word_of "$s")" --repo "$(folder_of console)" 2>&1)"; then
     echo "dev-instance: the console made no join token for $s:" >&2
     echo "$out" >&2
     return 1
   fi
-  # The command setup invite prints: `<program> pair --host <console> --token - --console-thumbprint sha256:<hex>`, run with the build's program,
-  # and the token it reads on standard input, on a line of its own.
+  # The command setup invite prints: `<program> pair --host <console> --token <token> --console-thumbprint sha256:<hex>`, run with the build's program.
   command="$(printf '%s\n' "$out" | sed -n "s/^[[:space:]]*$(program_of "$s") \(pair --host .*\)\$/\1/p" | head -n 1)"
-  token="$(printf '%s\n' "$out" | sed -n 's/^It asks for the token; type or paste: \([^ ]*\)$/\1/p' | head -n 1)"
-  if [ -z "$command" ] || [ -z "$token" ]; then
+  if [ -z "$command" ]; then
     echo "dev-instance: setup invite printed no pair command for $s:" >&2
     echo "$out" >&2
     return 1
@@ -295,7 +293,7 @@ pair() { # service: a single-use token from the console and the service's own pa
   mkdir -p -m 700 "$(folder_of "$s")"
   # shellcheck disable=SC2086  # the command's words hold no spaces
   # --no-restart: an installed service of the same program on this machine is left running; this one joins at the start below
-  if ! out="$(printf '%s\n' "$token" | run_program "$s" $command --repo "$(folder_of "$s")" --no-restart 2>&1)"; then
+  if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" --no-restart 2>&1)"; then
     echo "dev-instance: the pair command of $s failed:" >&2
     echo "$out" >&2
     return 1

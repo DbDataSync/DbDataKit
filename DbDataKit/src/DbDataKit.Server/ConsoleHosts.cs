@@ -127,9 +127,9 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         return minted;
     }
 
-    /// <summary>The command a person runs on the machine: <c>sudo dbdatakit join --console https://console:7800 --token - --console-thumbprint sha256:...</c>; the token is typed when it asks.</summary>
-    public static string Command(Uri console, string certificateFingerprint) =>
-        $"sudo dbdatakit join --console {console.GetLeftPart(UriPartial.Authority)} --token - --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
+    /// <summary>The command a person runs on the machine: <c>sudo dbdatakit join --console https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
+    public static string Command(Uri console, string token, string certificateFingerprint) =>
+        $"sudo dbdatakit join --console {console.GetLeftPart(UriPartial.Authority)} --token {token} --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
 
     /// <summary>The grants a machine's token names; null for a token that is not a machine's.</summary>
     public IReadOnlyList<HostGrant>? GrantsOf(string tokenId) => state.Retry(() =>

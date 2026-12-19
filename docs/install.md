@@ -558,13 +558,12 @@ run on the other machine:
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
-It asks for the token; type or paste: k7d2mq4x5vbn6r3ta2wq4zj7pa
+    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
 ```
 
 The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
-scoped to the services it names, each with its group, and a role ceiling; the thumbprint makes the first connection trusted. `dbdatakit join` reads
-the token on standard input, so no process list, shell history or settings file keeps it. It spends the token once for the machine, records the
+scoped to the services it names, each with its group, and a role ceiling; the thumbprint makes the first connection trusted. `dbdatakit join` takes
+the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
 console's address and thumbprint in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
 that service alone, signed with the machine's own key, and writes the join request. The service joins at its start as its own account, sends its
 address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other
@@ -572,7 +571,7 @@ call is the console calling the server. All automation is a subcommand of our pr
 
 ```
 console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
- invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token - --console-thumbprint ...
+ invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --console-thumbprint ...
    keeps a verifier made from the token     POST /api/v1/join/host, TLS pinned to the thumbprint
                                             {token proof, services, machine name, machine's public key}
    checks the token (services, groups,  ◄──
@@ -707,14 +706,13 @@ break-glass administrators still sign in, and people of the home cannot until it
 ([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
 
 `dbdatakit setup invite host <service>[:<group>]... [--role <ceiling>] [--minutes <n>] [--url <address>]` makes a machine's token and prints the
-command for that machine, and the token on a line of its own. The console's own container runs it as `dbdatakit-console setup invite host`; the
+command for that machine, with the token in it. The console's own container runs it as `dbdatakit-console setup invite host`; the
 console's Add a server screen makes the same call.
 
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --role operator --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
-It asks for the token; type or paste: k7d2mq4x5vbn6r3ta2wq4zj7pa
+    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
 ```
 
 `--url` is the address the other machine reaches the console at; without it the command names the console's `listen:` address, and a loopback
@@ -739,8 +737,7 @@ The screen and `setup invite <server>` also make a command for one server instal
 proxy ([odbc-proxy.md](odbc-proxy.md#joining-it-to-a-console), [suite-single-server-install.md](suite-single-server-install.md)).
 
 Example: Ana opens Add a server, chooses "A machine's services", ticks Runner with the group `eu`, Gateway and Workspace, keeps admin and presses Make the
-command. On the other machine she runs `sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint
-sha256:3f0c…` as root and pastes the token when it asks. The host service restarts, the Runner and the Gateway join at their start, the token
+command. On the other machine she runs the command as root, with the token in it. The host service restarts, the Runner and the Gateway join at their start, the token
 leaves the list, and All servers shows both as Ready. A month later she adds `workspace` to that machine's `services:`, and the Workspace joins at
 the host's next start with no command.
 

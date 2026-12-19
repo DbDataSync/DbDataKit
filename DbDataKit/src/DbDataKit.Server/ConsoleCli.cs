@@ -739,11 +739,12 @@ public static class ConsoleCli
         var minted = host
             ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
             : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
-        var command = host ? ConsoleHosts.Command(address, fingerprint) : ConsoleJoins.Command(product, address, fingerprint);
+        var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
         if (host)
         {
             await context.Out.WriteLineAsync($"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
             await context.Out.WriteLineAsync($"    {command}");
+            context.Data["token"] = minted.Token;
             context.Data["services"] = grants.Select(g => g.Group is { } gr ? $"{g.Service}:{gr}" : g.Service).ToList();
         }
         else
@@ -751,8 +752,6 @@ public static class ConsoleCli
             await context.Out.WriteLineAsync($"Run this on the {product}'s machine, as an administrator, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once:");
             await context.Out.WriteLineAsync($"    {command}");
         }
-        await context.Out.WriteLineAsync($"It asks for the token; type or paste: {minted.Token}");
-        context.Data["token"] = minted.Token;
         if (address.IsLoopback)
             await context.Out.WriteLineAsync($"The command names {address.GetLeftPart(UriPartial.Authority)}, which only a server on this machine reaches. For another machine, make it with --url and the address that machine reaches the console at.");
         context.Data["command"] = command;

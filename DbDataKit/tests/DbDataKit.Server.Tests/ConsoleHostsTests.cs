@@ -68,9 +68,8 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     public async Task A_machine_joins_once_with_its_token_and_then_gets_a_token_for_each_service_the_token_names_and_no_other()
     {
         var made = await MakeAsync("""["runner:eu","gateway"]""");
-        // the command carries no token: the host asks for it, so it is in no process list or shell history
-        Assert.Equal($"sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint {Thumbprints.Format(fingerprint)}", (string)made["command"]!);
         var token = (string)made["token"]!;
+        Assert.Equal($"sudo dbdatakit join --console https://console.example.com:7800 --token {token} --console-thumbprint {Thumbprints.Format(fingerprint)}", (string)made["command"]!);
         Assert.NotNull(JoinTokenText.Normalize(token));
         Assert.Equal(["runner:eu", "gateway"], made["services"]!.AsArray().Select(s => (string)s!));
         Assert.Equal("host", (string)made["product"]!);

@@ -77,11 +77,10 @@ choose. You can make it on the console's **Add a server** page or with `dbdataki
 ```
 $ dbdatakit-console setup invite runner --group nightly --minutes 15
 Run this on the runner's machine, as an administrator, before 2026-11-21 14:15:00Z. It works once:
-    dbdatakit-runner pair --host https://console.example.com:7800 --token - --console-thumbprint sha256:4f1c...
-It asks for the token; type or paste: <token>
+    dbdatakit-runner pair --host https://console.example.com:7800 --token <token> --console-thumbprint sha256:4f1c...
 ```
 
-On the server's machine, the command asks for the token and writes a small join request into the service's folder and restarts the service. At its next start the service
+On the server's machine, the command writes a small join request into the service's folder and restarts the service. At its next start the service
 joins the console and deletes the request.
 
 A machine whose services run in containers under the host service joins once with `sudo dbdatakit join` and a token made for the machine
@@ -89,8 +88,6 @@ A machine whose services run in containers under the host service joins once wit
 ([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 What protects the join:
-
-- The token is never on the command line: the command reads it on standard input, so no process list or shell history keeps it.
 
 - The token works once and expires after 15 minutes unless you choose a longer time, up to 24 hours. Five refused tries cancel it.
 - The token never crosses the network. The server sends a proof made from it, and the console keeps only what it needs to check that proof, so a copy
@@ -104,8 +101,8 @@ What you do:
 
 - Choose the smallest role limit the server needs. The command cannot give the server more than that.
 - Choose a short time. Make the command when you are ready to run it.
-- Treat the command like a password until it is used. Do not paste it into a ticket or a chat. To keep it out of the shell history, give
-  `--token -` and paste the token when the command asks for it.
+- Treat the command like a password until it is used. Do not paste it into a ticket or a chat. Once it has run, the token is spent. To keep it
+  out of the shell history anyway, give `--token -` and paste the token when the command asks for it.
 - Cancel a command you will not use. The **Add a server** page lists the commands still waiting, without their tokens, each with a Cancel button.
 
 When a join is refused, the service does not start, and its failure file says why: the token was already used, it expired, it was made for another

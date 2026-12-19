@@ -43,7 +43,7 @@ export function InviteFormView({ choices, form, tried, making, failure, onChange
     <div className="card" data-testid="add-server-form">
       <div className="card-head"><span className="card-title">Make the command</span></div>
       <div className="card-body">
-        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator and give it the token when it asks; the server then joins at its next start, and the console pins its certificate. For a machine whose services the host service runs, choose its services: <span className="mono">dbdatakit join</span> joins each, and a service added to the machine later joins with no command.</span>
+        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator; the server then joins at its next start, and the console pins its certificate. For a machine whose services the host service runs, choose its services: <span className="mono">dbdatakit join</span> joins each, and a service added to the machine later joins with no command.</span>
         {failure && <div className="banner error" role="alert" data-testid="add-server-error"><span className="mark">!</span><span>{failure}</span></div>}
         <Field label="Server">
           <span className="row" style={{ gap: 14, flexWrap: 'wrap' }} role="radiogroup" aria-label="Server">
@@ -124,15 +124,6 @@ export function MadeCommandView({ made, products, now, onCopy }: { made: JoinTok
           <textarea className="input mono" readOnly rows={3} value={made.command} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1 }} data-testid="add-server-command" />
           <button type="button" className="btn" onClick={() => onCopy(made.command)} data-testid="add-server-copy-button">Copy</button>
         </div>
-        {made.token && (
-          <>
-            <span className="hint" data-testid="add-server-token-note">The command asks for the token, so it is never on the command line; type or paste this when it asks:</span>
-            <div className="row" style={{ gap: 8 }}>
-              <input className="input mono" readOnly value={made.token} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1 }} data-testid="add-server-token" />
-              <button type="button" className="btn" onClick={() => onCopy(made.token!)} data-testid="add-server-copy-token-button">Copy</button>
-            </div>
-          </>
-        )}
         {made.loopback && <div className="hint" data-testid="add-server-loopback">The command names a loopback address, which only a server on the console&apos;s own machine reaches. For another machine, make it again with the address that machine reaches the console at.</div>}
         <span className="hint">When the server has joined, it is listed under <Link to="/instances">All servers</Link> and its token leaves the list below.</span>
       </div>

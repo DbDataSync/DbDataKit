@@ -224,17 +224,14 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
             var fingerprint = joins.CertificateFingerprint ?? throw new OperationFailedException("The console has no certificate to name in the command yet.");
             // the operation records its own entry, so the token is not audited twice
             var hostToken = services.GetRequiredService<ConsoleHosts>().Mint(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false);
-            return new JoinTokenMade(ConsoleHosts.Command(address, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
+            return new JoinTokenMade(ConsoleHosts.Command(address, hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
             {
                 Token = hostToken.Token,
                 Services = [.. grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service)],
             };
         }
         var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime);
-        return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback)
-        {
-            Token = minted.Token,
-        };
+        return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
     }
 
     private ServerDone CancelToken(string id)

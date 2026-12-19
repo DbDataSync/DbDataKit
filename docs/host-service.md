@@ -851,18 +851,17 @@ After that the host joins each service at its start, and a service added to `ser
    ```
    $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
    Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-       sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
-   It asks for the token; type or paste: k7d2mq4x5vbn6r3ta2wq4zj7pa
+       sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
    ```
 
    The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
    the token works (15 by default).
-2. On the other machine, with `services` naming what it runs, root runs the command. It asks for the token without echo; piped in, the token is the
-   first line of standard input. The token is never an argument, so no process list or shell history keeps it:
+2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
+   history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
+   echo, or reads the first line piped in:
 
    ```
-   $ sudo dbdatakit join --console https://console.example.com:7800 --token - --console-thumbprint sha256:3f0c…
-   Join token:
+   $ sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
    This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
    The host service started again (`systemctl restart dbdatakit`); each service joins the console at its start.
    ```
