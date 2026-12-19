@@ -45,23 +45,38 @@ public class BuildSemanticNounTests : IDisposable
     }
 
     [Fact]
-    public void A_connection_without_a_token_is_refused_naming_the_variable_and_a_gateway_by_pairing_name_answers_that_the_server_is_gone()
+    public void Without_a_token_piped_or_typed_the_verb_is_refused_and_a_gateway_by_pairing_name_answers_that_the_server_is_gone()
     {
-        Environment.SetEnvironmentVariable(BuildSemantic.TokenVariable, null);
         var noToken = Run("semantic", "describe", "shop", "--address", "https://gateway.example.com:8815");
         Assert.NotEqual(0, noToken.Exit);
-        Assert.Contains(BuildSemantic.TokenVariable, noToken.Err + noToken.Out);
+        Assert.Contains("standard input", noToken.Err + noToken.Out);
 
-        Environment.SetEnvironmentVariable(BuildSemantic.TokenVariable, "t0ken");
-        try
+        var (o, e) = (new StringWriter(), new StringWriter());
+        var paired = CliApp.Run(["semantic", "describe", "shop", "--gateway", "nobody"], o, e, new StringReader("t0ken\n"), environment: _ => null);
+        Assert.NotEqual(0, paired);
+        Assert.Contains("plan 33 SC23", e.ToString() + o.ToString());
+        Assert.Contains("--address", e.ToString() + o.ToString());
+        Assert.DoesNotContain("t0ken", e.ToString() + o.ToString());
+    }
+
+    [Fact]
+    public void The_token_is_read_from_standard_input_and_a_variable_that_once_held_it_is_refused_naming_it()
+    {
+        string? given = null;
+        BuildSemantic.Connect = (_, context) => { given = SemanticCredential.Token(context); return Task.FromResult<ISemanticSession>(new FakeSession()); };
+        var (o, e) = (new StringWriter(), new StringWriter());
+        Assert.Equal(0, CliApp.Run(["semantic", "describe", "shop", "--address", "https://gateway.example.com:8815"], o, e, new StringReader("t0ken\n"), environment: _ => null));
+        Assert.Equal("t0ken", given);
+
+        foreach (var variable in SemanticCredential.RemovedVariables)
         {
-            var paired = Run("semantic", "describe", "shop", "--gateway", "nobody");
-            Assert.NotEqual(0, paired.Exit);
-            Assert.Contains("plan 33 SC23", paired.Err + paired.Out);
-            Assert.Contains("--address", paired.Err + paired.Out);
-            Assert.DoesNotContain("t0ken", paired.Err + paired.Out);
+            given = null;
+            var (ro, re) = (new StringWriter(), new StringWriter());
+            var exit = CliApp.Run(["semantic", "describe", "shop", "--address", "https://gateway.example.com:8815"], ro, re, new StringReader("t0ken\n"), environment: name => name == variable ? "old" : null);
+            Assert.NotEqual(0, exit);
+            Assert.Contains(variable, re.ToString() + ro.ToString());
+            Assert.Null(given);
         }
-        finally { Environment.SetEnvironmentVariable(BuildSemantic.TokenVariable, null); }
     }
 
     [Fact]

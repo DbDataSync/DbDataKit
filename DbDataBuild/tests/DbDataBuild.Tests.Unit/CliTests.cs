@@ -26,15 +26,14 @@ public class CliTests
     }
 
     [Fact]
-    public void Ui_mcp_is_an_unknown_command_as_any_other()
+    public void Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
     {
-        static (int Exit, string Error) Run(params string[] args) { var o = new StringWriter(); var e = new StringWriter(); return (CliApp.Run(args, o, e), e.ToString()); }
-        var removed = Run("ui", "mcp");
-        var invented = Run("ui", "nonsense");
+        var (o, e) = (new StringWriter(), new StringWriter());
+        var exit = CliApp.Run(["ui", "mcp", "--allow-apply"], o, e);
 
-        Assert.NotEqual(0, removed.Exit);
-        Assert.Equal(invented.Exit, removed.Exit);
-        Assert.Equal(invented.Error.Replace("nonsense", "mcp"), removed.Error);
+        Assert.Equal(CliApp.ExitUsage, exit);
+        Assert.Equal($"dbdatabuild: {DbDataKit.Cli.RemovedCommands.UiMcp}", e.ToString().TrimEnd());
+        Assert.Equal("", o.ToString());
     }
 
     [Fact]

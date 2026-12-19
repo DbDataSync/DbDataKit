@@ -23,7 +23,7 @@ public sealed class SemanticNounTests
     private static (Noun Noun, Fake Session) Make()
     {
         var session = new Fake();
-        return (SemanticNoun.Create((_, _) => Task.FromResult<ISemanticSession>(session), ["address", "user"], ["insecure"], "[--address URL] [--user U] [--insecure]"), session);
+        return (SemanticNoun.Create((_, _) => Task.FromResult<ISemanticSession>(session), ["address", "user"], ["insecure"], "[--address URL] [--user U] [--insecure]", _ => null), session);
     }
 
     private static async Task<(int Code, CliContext Context, string Out, string Error)> RunAsync(Noun noun, string verb, params string[] args)

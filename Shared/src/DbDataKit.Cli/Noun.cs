@@ -152,6 +152,12 @@ public sealed class NounRouter
             return args.Length == 0 ? CliExit.Usage : CliExit.Ok;
         }
 
+        if (RemovedCommands.RefusalOf(args) is { } removed)
+        {
+            await context.Error.WriteLineAsync($"{_program}: {removed}");
+            return CliExit.Usage;
+        }
+
         var noun = _nouns.FirstOrDefault(n => n.Name == args[0]);
         if (noun is null)
         {
