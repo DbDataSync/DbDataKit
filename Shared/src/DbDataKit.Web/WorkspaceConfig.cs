@@ -60,18 +60,4 @@ public static class WorkspaceConfig
             .OfType<string>().ToList();
         return problems.Count == 0 ? null : "The Workspace server cannot run from these files: " + string.Join("; ", problems);
     }
-
-    /// <summary>
-    /// Takes the outbound list an earlier release kept in the server's state out of it, and says its value and that it is set in <c>workspace.yaml</c> now:
-    /// the value is not carried over, so a person sets it again where it is kept. Returns the line said, or null when the state held none.
-    /// </summary>
-    public static string? DropListInState(GroupSettings settings, Action<string> log)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Get(GroupOutboundList.Setting) is not { } value || !settings.Remove(GroupOutboundList.Setting)) return null;
-        var line = $"The server's state held the outbound list ({value}), which this release no longer reads: the list is `outbound:` of {FileName} in the server's copy of the console's configuration. " +
-            "It was removed from the state; set it again on the Workspace's page in the console, with `dbdatakit-workspace outbound set`, or in the console's configuration repository.";
-        log(line);
-        return line;
-    }
 }

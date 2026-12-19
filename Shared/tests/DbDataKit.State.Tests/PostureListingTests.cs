@@ -2,7 +2,7 @@ using DbDataKit.State;
 
 namespace DbDataKit.State.Tests;
 
-/// <summary>Plan 27a IX25: the combined, read-only list of the posture choices of the console's table and the Runners' (<see cref="PostureListing"/>).</summary>
+/// <summary>The combined, read-only list of the confirmations of the console's <c>bindings.yml</c> and the servers' <c>bindings.yaml</c> (<see cref="PostureListing"/>).</summary>
 public sealed class PostureListingTests
 {
     private const string Setting = "production_binding_on_non_production";
@@ -31,9 +31,9 @@ public sealed class PostureListingTests
     {
         var list = PostureListing.Merge(
         [
-            new("console", Choice("*", "ada", 10, "run_in_process")),
-            new("runner-a", Choice("*", "bo", 11, "longer_limits")),
-            new("runner-a", Choice("*", "bo", 11, "from_a_newer_runner", "note")),
+            new("console", Choice("orders@4:test", "ada", 10, "unsandboxed")),
+            new("runner-a", Choice("orders@4:test", "bo", 11)),
+            new("runner-a", Choice("orders@4:test", "bo", 11, "from_a_newer_runner", "note")),
         ]);
         Assert.Equal(3, list.Count);
         Assert.Null(list.Single(e => e.Setting == "from_a_newer_runner").Effect);

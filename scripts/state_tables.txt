@@ -1,0 +1,146 @@
+# What each state table holds (docs/configuration.md, "What a state database keeps"):
+# a state database keeps what is derived from the configuration or from content, what the environment says, what is ephemeral, encrypted
+# secrets, and content and history, which keep their own stores. A setting a person chooses is configuration: it belongs in the console's
+# configuration repository. scripts/check_state_tables.py reads this file: every table a state module creates (and does not drop) has one line,
+#   <source file> <table> <kind> <what it holds>
+# kinds: derived, environment, ephemeral, secret, content, history, people, configuration. A `configuration` line fails the check unless the
+# table is in KNOWN_CONFIGURATION there, a list that only shrinks.
+DbDataSync/src/DbDataSync.State/SyncStateModule.cs run_detail history the details of a replication run
+DbDataSync/src/DbDataSync.State/SyncStateModule.cs change_check history what a run found changed
+DbDataSync/src/DbDataSync.State/SyncStateModule.cs verification_result history the result of a verification
+DbDataSync/src/DbDataSync.State/SyncStateModule.cs bulk_load_batch history the batches of a bulk load
+DbDataKit/src/DbDataKit.Server/SetupItems.cs item configuration the items of the setup checklist an administrator chose to skip
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs client_session ephemeral a client's open session
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs serving_instance environment an instance of the group and its lease
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query content a query a person saved
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_version content the versions of a saved query
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query_share content who a saved query is shared with
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs store_change_request content a change of a model's rows waiting for review
+DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs app_session ephemeral an app's open session
+DbDataGateway/src/DbDataGateway.Server/State/ServingCacheEpochModule.cs cache_epoch derived which datasets changed and when
+DbDataGateway/src/DbDataGateway.Server/State/ServingCacheEpochModule.cs rules_table_change derived when an access rules table was served and refreshed
+DbDataGateway/src/DbDataGateway.Server/State/SemanticRunsModule.cs run history a run of a semantic model's query
+DbDataGateway/src/DbDataGateway.Server/State/TableReadsModule.cs table_read history which tables a query read
+Shared/src/DbDataKit.Build.State/BuildRunsModule.cs plan_run history a run of a Build plan
+Shared/src/DbDataKit.Tracking.Build/BuildTrackingModule.cs tracked_row derived the rows a Build target tracks
+Shared/src/DbDataKit.State/Deploys/Deploys.cs deploy history a deploy of a project
+Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_row derived the rows a tracked table holds
+Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_divergence derived where a tracked table differs
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance environment a live runner and its lease
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label configuration the labels an administrator gives a running instance (the ones a runner reports are environment)
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs capability environment what a runner reports about its machine
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each channel serves
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger last fired and its cursor
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_owner derived who schedules a task while a product moves onto the Runner
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_decision history what a task would have queued beside what its old owner did
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs connection_copy derived the Runner's copies of the console's connections, secret references only
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_lineage history what a task reported it read and wrote
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs project content a project of the Workspace
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs workspace content a git workspace of a project
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs workspace_event history what was done in a workspace
+Shared/src/DbDataKit.State/Workspace/WorkspaceModule.cs build history a build of a project
+Shared/src/DbDataKit.State/Releases/Releases.cs release content a release and its approvals
+Shared/src/DbDataKit.State/Releases/Releases.cs release_item content an item of a release
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs account people a person's account
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs credential secret a person's passkey or password hash
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs session ephemeral a signed-in session
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs invite ephemeral an invitation until it is used
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs one_time_value ephemeral a value that works once
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs user_group people a group of people
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs group_member people who is in a group
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs role_assignment people a role given to a person or a group
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs group_mapping people the roles an outside group gives its members
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs external_membership people the outside groups a person is in, as the directory said
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs oidc_client people an app registered at the identity home
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs oidc_client_logout people where an app is told of a sign-out
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs authorization_code ephemeral a sign-in code until it is used
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs signing_key secret the identity home's signing keys
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs refresh_token secret a refresh token, hashed
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs access_token secret an access token, hashed
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs service_account people an account a program signs in with
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs oidc_client_app people the app an OIDC client belongs to
+Shared/src/DbDataKit.State/Identity/IdentityModule.cs attribute_mapping people the attribute an outside group gives its members
+Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view content a view a person saved
+Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view_version content the versions of a saved view
+Shared/src/DbDataKit.State/UserViews/UserViewsModule.cs user_view_share content who a saved view is shared with
+Shared/src/DbDataKit.State/Notifications/NotificationFeedStore.cs notification history a notification in the feed
+Shared/src/DbDataKit.State/Notifications/NotificationFeedStore.cs reader_position ephemeral how far a person has read the feed
+Shared/src/DbDataKit.State/Quality/QualityModule.cs check_result history the result of a check
+Shared/src/DbDataKit.State/Quality/QualityModule.cs check_status derived the current status of each check
+Shared/src/DbDataKit.State/Quality/QualityModule.cs check_alert history an alert a check raised
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs project content a backlog project
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs board content a board of a backlog
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs item content a backlog item
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs sprint content a sprint
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs comment content a comment on an item
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs link content a link between items
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs attachment content a file attached to an item
+Shared/src/DbDataKit.State/Backlog/BacklogModule.cs history history what changed on an item
+Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs item content a knowledge item
+Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs item_subject content what a knowledge item is about
+Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs chunk derived a piece of a knowledge item, for search
+Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs verified_query content a query a person verified
+Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs suggestion content a suggested change to the knowledge
+Shared/src/DbDataKit.State/Knowledge/KnowledgeVectorsModule.cs vector_index derived the vectors of the knowledge's pieces
+Shared/src/DbDataKit.State/Knowledge/KnowledgeVectorsModule.cs vector_failure history a piece that could not be embedded
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_version content a published version of a definition
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_serving derived what each channel serves and stages
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_event history what was done to a definition
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_artifact content the files of a published version
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_instance_status environment how far each instance is with a staged version
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_activation_hold ephemeral new runs held while a version is activated
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_publisher_key secret the publisher keys a group trusts
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs definition_staged_hold ephemeral a staged version held from activating by itself
+Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs entry content an app's stored values, a person's or an instance's
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs message ephemeral a message in the outbox until it is sent
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs attempt history a try to send a message
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription content a person's subscription to a report or a view
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription_run history a run of a subscription
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_rule configuration which alerts an administrator turned on, where they go, and their cool-down
+Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_state ephemeral what was last sent for each source
+Shared/src/DbDataKit.State/Runs/RunStore.cs run history a run of a task
+Shared/src/DbDataKit.State/Runs/RunStore.cs run_log history the log of a run
+Shared/src/DbDataKit.State/Audit/AuditLog.cs entry history an audit record
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_head ephemeral a task's checkpoint
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_part ephemeral a part of a checkpoint
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs checkpoint_history history the earlier values of a checkpoint
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs state_value ephemeral a value a task keeps between runs
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs file_ledger history the files a task has processed
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs idempotency_key ephemeral a key that keeps a step from running twice
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs dead_letter history an item a task could not process
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs inbox_item ephemeral an item waiting for a task
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs step_result history the result of a step
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs unit_result history the result of a unit of a run
+Shared/src/DbDataKit.State/Progress/ProgressModule.cs state_history history the earlier values of a state value
+Shared/src/DbDataKit.State/Payloads/PayloadStore.cs payload content a stored file
+Shared/src/DbDataKit.State/Payloads/PayloadStore.cs chunk content a part of a stored file
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs conversation content a conversation with an agent
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs turn_text content the text of a turn
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs turn_record history what a turn did
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs audit_event history an agent's audit record
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs approval ephemeral a call waiting for a person's approval
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs memory content what an agent remembers
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_run history a run of an agent's evaluation
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_case history a case of an evaluation run
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_minimum configuration the lowest evaluation score an administrator accepts for an agent in a channel
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs mcp_client people an MCP client a person registered
+Shared/src/DbDataKit.State/Agents/AgentsModule.cs mcp_client_token secret an MCP client's token, hashed
+Shared/src/DbDataKit.Identity/FederatedUsers.cs federated_person people what the identity home said about a person
+Shared/src/DbDataKit.Identity/FederatedUsers.cs home_session ephemeral a session that came from the identity home
+Shared/src/DbDataKit.Identity/FederatedUsers.cs identity_home derived the identity home the console's join with a Gateway set up
+Shared/src/DbDataKit.Web/GroupTrustStores.cs setting environment values a server writes for itself: its instance id, the pins of servers it joined, package owners, sign-in failure counts
+Shared/src/DbDataKit.Web/GroupTrustStores.cs paired_client secret a paired client and its key
+Shared/src/DbDataKit.Web/GroupTrustStores.cs pairing_code ephemeral a pairing code until it is used
+Shared/src/DbDataKit.Web/GroupTrustStores.cs group_key secret the group's key, protected
+Shared/src/DbDataKit.Web/GroupTrustStores.cs group_secret secret a secret of the group, encrypted with its key
+Shared/src/DbDataKit.Web/GroupTrustStores.cs join_token ephemeral a join token until it is used
+Shared/src/DbDataKit.Lineage/LineageStore.cs node derived a node of the lineage
+Shared/src/DbDataKit.Lineage/LineageStore.cs edge derived an edge of the lineage
+Shared/src/DbDataKit.Lineage/LineageStore.cs design_version derived a version of a design the lineage names
+Shared/src/DbDataKit.Lineage/LineageStore.cs run history a run along an edge of the lineage
+Shared/src/DbDataKit.Scheduling/SchedulingModule.cs work_item ephemeral a piece of work queued for a worker
+Shared/src/DbDataKit.Scheduling/SchedulingModule.cs run_lock ephemeral a lock that keeps two runs from overlapping
+Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_state ephemeral up to when a job's scheduled times are dealt with
+Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_pause ephemeral a job an operator paused, until it is resumed
+DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs host_token ephemeral a machine's single-use join token until it is used
+DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs joined_host environment a machine that joined through its host service, with its public key

@@ -2,11 +2,10 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@dbdatakit/shell'
-import type { DeadLetterRecord, InDoubtStep, PostureState, RunUnits, TaskStatus } from '../api'
-import { emptyPostureForm, emptyStepForm } from '../operator'
+import type { DeadLetterRecord, InDoubtStep, RunUnits, TaskStatus } from '../api'
+import { emptyStepForm } from '../operator'
 import { DeadLettersView, type DeadLettersViewProps } from './DeadLettersCard'
 import { InDoubtView, type InDoubtViewProps } from './InDoubtCard'
-import { PostureView, type PostureViewProps } from './PostureCard'
 import { RunUnitsView } from './RunUnits'
 
 const task: TaskStatus = { package: 'sales', channel: 'prod', task: 'orders', version: 3, next_due: null, last_run: null, running: 0, queued: 0, next_attempt_at: null, paused: false, paused_by: null, problem: null, required_labels: [], waiting_reason: null, owner: 'runner' }
@@ -89,46 +88,6 @@ describe('the dead letters', () => {
     const viewer = DeadLettersView(letters({ canAct: false }))
     expect(findAll(viewer, 'runner-dead-letter-replay')[0].props.disabled).toBe(true)
     expect(renderToStaticMarkup(viewer)).toContain('needs the operator role')
-  })
-})
-
-const posture: PostureState = {
-  all_packages: '*',
-  settings: [{ name: 'longer_limits', default: 'default limits', effect: 'One task can hold the machine for hours.' }, { name: 'production_binding_on_non_production', default: 'a sandbox', effect: 'x' }],
-  choices: [{ setting: 'longer_limits', scope: 'sales', chosen_by: 'grace', chosen_at: '2026-11-12T10:00:00Z', note: 'nightly load' }],
-}
-const postureProps = (over: Partial<PostureViewProps> = {}): PostureViewProps => ({ posture, loading: false, error: null, canEdit: true, form: emptyPostureForm(posture.settings), busy: false, done: null, failure: null, onForm: () => {}, onChoose: () => {}, onRevoke: () => {}, ...over })
-
-describe('the posture card', () => {
-  it('shows the choices with who made them and the effect of the default being chosen', () => {
-    const text = renderToStaticMarkup(PostureView(postureProps()))
-    expect(text).toContain('chosen by grace')
-    expect(text).toContain('nightly load')
-    expect(text).toContain('One task can hold the machine for hours.')
-    expect(text).not.toContain('value="production_binding_on_non_production"')
-  })
-  it('records nothing until a package is named and the effect is confirmed', () => {
-    const view = PostureView(postureProps())
-    expect(findAll(view, 'runner-posture-choose')[0].props.disabled).toBe(true)
-    expect(renderToStaticMarkup(view)).toContain('Name the package')
-    const ready = PostureView(postureProps({ form: { setting: 'longer_limits', scope: 'billing', note: '', confirmed: true } }))
-    expect(findAll(ready, 'runner-posture-choose')[0].props.disabled).toBe(false)
-  })
-  it('sends the choice it was written with and takes a choice back', () => {
-    const calls: unknown[] = []
-    const form = { setting: 'longer_limits', scope: 'billing', note: 'n', confirmed: true }
-    const view = PostureView(postureProps({ form, onChoose: (f) => calls.push(['choose', f]), onRevoke: (s, sc) => calls.push(['revoke', s, sc]) }))
-    press(view, 'runner-posture-choose')
-    press(view, 'runner-posture-revoke')
-    expect(calls).toEqual([['choose', form], ['revoke', 'longer_limits', 'sales']])
-  })
-  it('shows a non-administrator the choices and no form', () => {
-    const text = renderToStaticMarkup(PostureView(postureProps({ canEdit: false })))
-    expect(text).toContain('needs the admin role')
-    expect(text).not.toContain('runner-posture-form')
-  })
-  it('says when nothing is loosened', () => {
-    expect(renderToStaticMarkup(PostureView(postureProps({ posture: { ...posture, choices: [] } })))).toContain('runner-posture-none')
   })
 })
 

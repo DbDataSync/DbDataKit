@@ -70,9 +70,6 @@ public static class HostNames
     /// <summary>The format the file names (<c>schema: host-names/1</c>).</summary>
     public const string Format = "host-names/1";
 
-    /// <summary>The name an earlier release kept the list under in the group's state, which the Gateway removes at its start.</summary>
-    public const string StateSetting = "host-names";
-
     /// <summary>Where a person edits the list, for the messages that send them there.</summary>
     public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's part of the console's configuration)";
 
@@ -232,20 +229,6 @@ public static class HostNames
         if (list.DefaultAppHost is not null) text.Append("defaultAppHost: ").Append(Quote(list.DefaultAppHost)).Append('\n');
         if (list.PublicPort is { } port) text.Append("publicPort: ").Append(Port(port)).Append('\n');
         return text.ToString();
-    }
-
-    /// <summary>
-    /// Removes the list an earlier release kept in the group's state, and says its value and where the list is kept now: the value is not carried over,
-    /// so a person sets it again. Returns the line said, or null when the state held none.
-    /// </summary>
-    public static string? DropFromState(GroupSettings settings, Action<string> log)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Get(StateSetting) is not { } value || !settings.Remove(StateSetting)) return null;
-        var line = $"The group's state held a host-name list ({value}), which this release no longer reads: the list is {FileName} of the Gateway's configuration. " +
-            $"It was removed from the state; set it again in {WhereEdited}.";
-        log(line);
-        return line;
     }
 
     /// <summary>Whether <paramref name="certificate"/> is valid for <paramref name="name"/>: one of its DNS names is the name, or a wildcard covers it (a wildcard entry is covered by the same wildcard).</summary>

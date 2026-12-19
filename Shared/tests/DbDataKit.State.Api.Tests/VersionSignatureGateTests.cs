@@ -19,7 +19,7 @@ public sealed class VersionSignatureGateTests : IDisposable
         publisher = new DefinitionPublisher(database, new DefinitionKinds().Register(new DefinitionKind("page", ["serving"], PublishMode.Serve)), new PayloadStore(database), "serving");
         trust = new DefinitionTrustStore(database);
         settings = new GroupSettings(database);
-        policy = new SignaturePolicy(settings);
+        policy = new SignaturePolicy(new MemorySignatureSettings());
     }
 
     public void Dispose()

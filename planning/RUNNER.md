@@ -8,8 +8,8 @@ shows and resolves divergence, keeps run lineage under retention, and its groups
 ## What exists today
 
 - The Runner (`DbDataRunner/README.md`, `Shared/src/DbDataKit.Runner/README.md`): packages, limits per package, the memory watchdog over the process tree,
-  retries, triggers, groups, staging and activation, posture choices, the operator screens.
-- Not built: a concurrency limit per connection; the cgroup v2 path never ran in CI; a per-package account (`PerPackageAccount` exists, nothing switches).
+  retries, triggers, groups, staging and activation, the group's default and ceiling limits in `runner.yaml`, the operator screens.
+- Not built: a concurrency limit per connection; the cgroup v2 path never ran in CI.
 - Sync on the Runner: the drain, bulk loads, verification and `provision` run as tasks; Sync's state on the target (`tracking:`) has writers for SQL
   Server and PostgreSQL; the follower of a Runner-owned Sync to the state database, the persisted divergence and its resolve are not built on the Runner.
 - Build tracking onto the follower is built in part; the console shows divergence and the tracking mode; switch-primary is a refusal, not an action.

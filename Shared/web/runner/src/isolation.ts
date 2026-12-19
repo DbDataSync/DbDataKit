@@ -26,3 +26,8 @@ export function waitingText(summary: Pick<DefinitionSummary, 'waiting_versions'>
 export function allowBody(name: string, channel: string, version: number, note?: string): { package: string; channel: string; version: number; confirm: true; note?: string } {
   return { package: name, channel, version, confirm: true, ...(note ? { note } : {}) }
 }
+
+/** The body that takes back the allowance of a version in a channel: its next run there waits for an administrator again. */
+export function takeBackBody(name: string, channel: string, version: number): { package: string; channel: string; version: number; revoke: true } {
+  return { package: name, channel, version, revoke: true }
+}

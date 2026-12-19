@@ -23,7 +23,7 @@ public sealed record RunnerStep(int Status, string? Error, IReadOnlyList<Unconfi
 /// <summary>
 /// How the console hands a runner what a binding needs (plan 27a IX23, <c>docs/channel-bindings.md</c>): the Runner is a separate server and does not read the console's <c>connections/</c> folder. When an administrator binds a runner slot to a console connection,
 /// or sends it again, the console puts the connection's <b>definition with its secret references, never a value</b> on the runner, which keeps its own copy and resolves the references in its own store; then it binds the slot, and the runner decides whether a
-/// non-production channel that uses production's connection needs the administrator's confirmation (409, recorded in the runner's own <c>posture_choice</c>). A runner is called through the relay as the signed-in person.
+/// non-production channel that uses production's connection needs the administrator's confirmation (409, recorded as <c>production_confirmed</c> in the runner's <c>bindings.yaml</c>). A runner is called through the relay as the signed-in person.
 /// </summary>
 public sealed class ConsoleRunnerBindings(ConsoleConnections connections, ConsoleInstances instances, ConsoleRelay relay)
 {

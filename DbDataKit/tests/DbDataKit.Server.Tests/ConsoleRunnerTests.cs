@@ -194,7 +194,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
-        ("GET", "api/v1/posture-choices", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/dead-letters", ServerRole.Operator, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/history", ServerRole.Operator, ServerRole.None),
@@ -205,12 +205,12 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/definitions/integration/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),
-        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/limits", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/trust/integration/keys", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/kerberos/accounts", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None),
         ("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin, ServerRole.None),
-        ("PUT", "api/v1/posture-choices", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/run-without-sandbox", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/run-without-sandbox", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/quality/release", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/state/maintenance", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/state/move", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/upgrade", ServerRole.Admin, ServerRole.None),
     ];
@@ -420,8 +420,6 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { id })));
-        server.MapGet("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { settings = Array.Empty<object>(), choices = Array.Empty<object>() })));
-        server.MapPut("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { chosen = true })));
         server.MapPut("/api/v1/run-without-sandbox", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapGet("/api/v1/runs/{id}/units", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, units = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}/steps", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, steps = Array.Empty<object>() })));
@@ -505,6 +503,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPut("/api/v1/settings/require_signatures", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/require_trial_run", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/channels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/settings/limits", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         // what a product reports and the serving layer calls: a console never reaches these, whoever is signed in
         server.MapPut("/api/v1/settings/max_artifact_bytes", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));

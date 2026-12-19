@@ -247,7 +247,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a IX23 (docs/channel-bindings.md): ONE file for every name the console binds to a connection per release channel: the model slots (`models:`: per slot and release channel an ordered list of connection and model, the primary first and the fallback after it; the earlier model-slots/1 file models/_slots.yml, never released, is gone and refused naming the file) and the delivery channels (`delivery:`: per delivery channel name and release channel one connection; a name alone binds prod only; the earlier `delivery.channels` of settings.yaml, never released, is refused naming the file and the new place). One rule: a release channel's own entry, else the `*` entry written on purpose, else unbound; never another release channel's. The runner's package slots stay in package/1 and its binding store (frozen) and are only shown in the same shape",
+      "note": "new with plan 27a IX23 (docs/channel-bindings.md): ONE file for every name the console binds to a connection per release channel: the model slots (`models:`: per slot and release channel an ordered list of connection and model, the primary first and the fallback after it; the earlier model-slots/1 file models/_slots.yml, never released, is gone and refused naming the file) and the delivery channels (`delivery:`: per delivery channel name and release channel one connection; a name alone binds prod only; the earlier `delivery.channels` of settings.yaml, never released, is refused naming the file and the new place). One rule: a release channel's own entry, else the `*` entry written on purpose, else unbound; never another release channel's. The runner's package slots stay in package/1 and its binding store (frozen) and are only shown in the same shape. A delivery release entry may be a mapping `{ connection, production_confirmed: { by, at, note } }`: the administrator's confirmation that a non-production release channel uses the connection prod uses (refused on prod; the console's earlier bindings-posture.json stops its start, naming the file)",
       "version_source": { "file": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/BindingsLoader.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Connections.Abstractions/Bindings/BindingsLoader.cs", "sha256": null } ]
     },
@@ -464,10 +464,10 @@
     {
       "id": "runner-group",
       "title": "A Runner group's settings (runner.yaml in the Runner's part of the console's configuration, schema: runner/N)",
-      "current": 1,
+      "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
+      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run, and since runner/2 the section limits (default, ceiling and packages.<package>, each with timeout, memory_mb and cpu); a runner/1 file is refused naming the file and the section it lacks; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
       "version_source": {
         "file": "Shared/src/DbDataKit.Runner.Api/RunnerGroupConfig.cs",
         "pattern": "public const string Format = \"runner/(\\d+)\";"

@@ -4,6 +4,7 @@ import { ErrorBanner, TrustStore } from '@dbdatakit/shell'
 import { runnerApi } from '../api'
 import { signaturesText } from '../bindings'
 import { ConfirmDialog } from './Dialogs'
+import { TaskLimits } from './TaskLimits'
 
 /** What the trial-run requirement does, in the words the card and its confirmation use. */
 export function trialRunText(on: boolean): string {
@@ -130,6 +131,7 @@ export function PublishingSettings({ canEdit }: { canEdit: boolean }) {
           onDone={() => { setAsking(null); void client.invalidateQueries({ queryKey: ['runner'] }) }}
         />
       )}
+      <div className="card" style={{ marginTop: 12 }}><div className="card-body"><TaskLimits canEdit={canEdit} /></div></div>
       <div style={{ marginTop: 12 }}><TrustStore kind="integration" api={runnerApi.trust} canEdit={canEdit} /></div>
     </>
   )

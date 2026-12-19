@@ -32,7 +32,7 @@ describe('IX25: compare, adopt and publish', () => {
     expect(summary([])).toBe('Nothing to compare.')
   })
 
-  it('says where a posture choice is held, once however many tables hold it', () => {
+  it('says where a posture choice is held, once however many files hold it', () => {
     const e = (heldBy: string[]): PostureEntry => ({ setting: 's', scope: 'x', chosenBy: 'a', chosenAt: '2026-11-12T09:00:00Z', note: null, heldBy, default: null, effect: null })
     expect(heldWords(e(['console']))).toBe('held by console')
     expect(heldWords(e(['console', 'the console\'s runner']))).toBe('held by console and the console\'s runner')

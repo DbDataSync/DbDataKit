@@ -68,6 +68,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>What staging says of the contracts a package was built against (null: <see cref="RunnerContracts.Check(PackageManifest)"/>).</summary>
     public Func<PackageManifest, string?>? StagingContracts { get; init; }
 
+    /// <summary>The group's limits, read at the start of each run (<see cref="Execution.TaskExecutorOptions.GroupLimits"/>); null: a task gets what its manifest asks. A Runner reads them from its <c>runner.yaml</c>.</summary>
+    public Func<Execution.GroupLimits>? GroupLimits { get; init; }
+
     /// <summary>What staging checks of a version before it prepares it (plan 30 PB03: the signature against the group's trust store); null: nothing. A host with a trust store sets it (<c>RunnerVersionGate</c>).</summary>
     public Func<DbDataKit.State.DefinitionVersion, string?>? VersionGate { get; init; }
 

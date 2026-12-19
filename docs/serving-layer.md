@@ -117,7 +117,7 @@ defaultAppHost: data.example.com
 publicPort: 443
 ```
 
-The file is read strictly. An unknown field, a name that is not a DNS name, a mark that names a name not on the list, or another `schema` is refused with the file and the line: a part the console sends with such a file is refused whole, and a file edited by hand that does not read leaves the last list in use, which the **Host names** card shows. A wildcard is quoted, since a YAML value that starts with `*` is not text. A list kept in the group's state by an earlier release is removed at the start, and the Gateway logs it.
+The file is read strictly. An unknown field, a name that is not a DNS name, a mark that names a name not on the list, or another `schema` is refused with the file and the line: a part the console sends with such a file is refused whole, and a file edited by hand that does not read leaves the last list in use, which the **Host names** card shows. A wildcard is quoted, since a YAML value that starts with `*` is not text. The Gateway does not read a list from its state.
 
 An entry of the list is one of:
 - A DNS name, such as `data.example.com`.

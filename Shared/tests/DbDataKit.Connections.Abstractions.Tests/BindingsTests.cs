@@ -117,11 +117,36 @@ public sealed class BindingsTests
     [InlineData("bindings: 1\ndelivery:\n  alerts: {}\n")]                                                                          // bound nowhere
     [InlineData("bindings: 1\nmodels:\n  default: []\n")]                                                                           // an empty list
     [InlineData("bindings: 1\nsurprise: 1\n")]                                                                                      // unknown top-level key
+    [InlineData("bindings: 1\ndelivery:\n  alerts: { prod: { connection: a, production_confirmed: { by: ana, at: \"2026-12-19T10:00:00Z\" } } }\n")]   // prod confirms nothing
+    [InlineData("bindings: 1\ndelivery:\n  alerts: { test: { connection: a, production_confirmed: { by: ana, at: soon } } }\n")]                    // the time does not read
+    [InlineData("bindings: 1\ndelivery:\n  alerts: { test: { connection: a, production_confirmed: { by: ana, at: \"2026-12-19T10:00:00Z\", why: x } } }\n")] // unknown key
     public void A_value_that_does_not_fit_is_refused_with_the_file_and_a_line(string yaml)
     {
         var r = BindingsLoader.Load(yaml, "bindings.yml");
         Assert.False(r.Ok);
         Assert.All(r.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error), d => { Assert.Equal("bindings.yml", d.Path); Assert.True(d.Line > 0, d.ToString()); });
+    }
+
+    [Fact]
+    public void A_confirmation_of_productions_connection_is_read_from_its_release_entry_and_written_back_the_same()
+    {
+        var set = Read("""
+            bindings: 1
+            delivery:
+              pager:
+                prod: pager-main
+                test: { connection: pager-main, production_confirmed: { by: ana, at: "2026-12-19T10:00:00Z", note: "the vendor has no test account" } }
+            """);
+        var pager = set.Slots.Single(s => s.Name == "pager");
+        var confirmation = pager.ConfirmationOf("test")!;
+        Assert.Equal("ana", confirmation.By);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-19T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture), confirmation.At);
+        Assert.Equal("the vendor has no test account", confirmation.Note);
+        Assert.Null(pager.ConfirmationOf("prod"));
+
+        var written = BindingsWriter.Write(set);
+        Assert.Contains("production_confirmed", written, StringComparison.Ordinal);
+        Assert.Equal(confirmation, Read(written).Slots.Single(s => s.Name == "pager").ConfirmationOf("test"));
     }
 
     [Fact]

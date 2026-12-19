@@ -302,7 +302,7 @@ A change is used at once when it is saved on the screen or arrives from the cons
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
 
-The list is not read from the server's state either. A list found there (the value `outbound-list` of the state's `trust` module) is removed at the start, and the server logs its value and says to set it again in `workspace.yaml`.
+The list is not read from the server's state either: a list an earlier release kept there is not used, so set it again in `workspace.yaml`.
 
 When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 

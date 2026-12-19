@@ -32,10 +32,17 @@ public sealed class TaskExecutorOptions
     public IRedactor? Redactor { get; init; }
 
     /// <summary>The time limit of a task whose manifest names none. Default one hour; null: no limit.</summary>
-    public TimeSpan? DefaultTimeout { get; init; } = TimeSpan.FromHours(1);
+    public TimeSpan? DefaultTimeout { get; init; } = Execution.GroupLimits.BuiltIn.Timeout;
 
     /// <summary>The memory limit, in MiB, of a task whose manifest names none. Default 2048; null: no limit.</summary>
-    public int? DefaultMemoryMb { get; init; } = 2048;
+    public int? DefaultMemoryMb { get; init; } = Execution.GroupLimits.BuiltIn.MemoryMb;
+
+    /// <summary>
+    /// The limits of the runner's group (<c>limits:</c> of its <c>runner.yaml</c>), read at the start of each run: a task gets the lower of its ask and its ceiling, and its
+    /// defaults replace <see cref="DefaultTimeout"/> and <see cref="DefaultMemoryMb"/>. A function that throws fails the run with its message. Null: no group, and a task gets what its
+    /// manifest asks (the launcher's ceiling still applies).
+    /// </summary>
+    public Func<GroupLimits>? GroupLimits { get; init; }
 
     /// <summary>How big a scratch directory may be. Default 1 GiB (plan 28a QR1). Watched while the task runs (<see cref="ScratchSampleInterval"/>: a task over it is killed and the run ends as a limit exceeded) and checked after the run (a bigger one is a warning in the log and in the result).</summary>
     public long MaxScratchBytes { get; init; } = 1024L * 1024 * 1024;

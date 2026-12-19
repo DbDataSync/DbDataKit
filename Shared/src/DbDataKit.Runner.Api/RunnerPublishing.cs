@@ -109,7 +109,6 @@ public sealed partial class RunnerPublishing
         _projections = new TaskProjections(state);
         _audit = new AuditLog(state, serviceId);
         _settings = new DbDataKit.Web.Trust.GroupSettings(state);
-        Posture = new PostureGuard(state, serviceId);
     }
 
     public DefinitionPublisher Publisher { get; }
@@ -198,6 +197,23 @@ public sealed partial class RunnerPublishing
             throw new RunnerPublishException(400, $"'{twice.Key}' is named twice.");
         ConfigToChange().SetList(ChannelsSetting, channels, $"Serve the channels {string.Join(", ", channels)}", RunnerGroupConfig.AuthorOf(actor));
         Record(SettingVerb, actor, "setting", ChannelsSetting, AuditEvent.Ok, new { value = channels });
+    }
+
+    /// <summary>The setting of the tasks' limits, the section <c>limits</c> of <c>runner.yaml</c>.</summary>
+    public const string LimitsSetting = RunnerGroupConfig.LimitsKey;
+
+    /// <summary>The group's limits of its tasks (<see cref="Execution.GroupLimits"/>): <see cref="Execution.GroupLimits.None"/> for a runner that keeps no copy.</summary>
+    public Execution.GroupLimits GroupLimits => Config is { } config ? RunnerGroupConfig.Limits(config) : Execution.GroupLimits.None;
+
+    /// <summary>Sets the group's limits in <c>runner.yaml</c>, recorded in the name of <paramref name="actor"/>; limits the file would refuse are refused with 400, naming the setting.</summary>
+    public void SetLimits(Execution.GroupLimits limits, RunnerActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        var leaves = RunnerGroupConfig.LeavesOf(limits);
+        try { RunnerGroupConfig.Limits(leaves, "the limits"); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new RunnerPublishException(400, ex.Message, ex); }
+        ConfigToChange().SetMapping(LimitsSetting, leaves, "Change the tasks' limits", RunnerGroupConfig.AuthorOf(actor));
+        Record(SettingVerb, actor, "setting", LimitsSetting, AuditEvent.Ok, new { value = leaves });
     }
 
     /// <summary>The channels' names that are production: the one the definitions call production.</summary>
@@ -601,9 +617,6 @@ public sealed partial class RunnerPublishing
                 if (_store.Get(Kind, name, version) is { } stored && PackageManifestReader.Load(stored.Content, $"{name}@{version}") is { Ok: true, Manifest: { } manifest } && manifest.Tasks.Any(t => t.Connections.Any(c => c.Name == slot)))
                     throw new RunnerPublishException(409, $"The slot '{slot}' is declared by version {version} of '{name}', which channel '{channel}' serves or has staged: bind it to another connection instead of emptying it, or retire that version first.");
     }
-
-    /// <summary>The choices of the loosened defaults that are not a binding's (the Runner's <c>posture_choice</c>).</summary>
-    public PostureGuard Posture { get; }
 
     /// <summary>The scope a refused bind names for one slot of a package in a channel, which the caller passes back in <c>confirm</c>.</summary>
     public static string PostureScope(string package, string slot, string channel) => DbDataKit.Runner.Connections.RunnerSlotResolver.ProductionBindingScope(package, slot, channel);

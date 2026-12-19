@@ -72,9 +72,6 @@ public interface ISignatureSettings
 /// </summary>
 public sealed class SignaturePolicy(ISignatureSettings settings)
 {
-    /// <summary>A policy kept in the group's settings in its state (<c>signatures/&lt;kind&gt;</c> is <c>required</c> or <c>optional</c>; <c>group/mode</c> is <c>test</c> for a test group).</summary>
-    public SignaturePolicy(IGroupSettings settings) : this(new StateSignatureSettings(settings)) { }
-
     public bool Required(string kind) => settings.Of(kind) switch { "required" => true, "optional" => false, _ => !IsTestGroup };
 
     /// <summary>True only when an administrator set the kind to <c>required</c> (not the default for a kind nobody set): what an instance holds a stored unsigned version to, because the per-kind routes that predate the shared API publish unsigned versions in a group that never asked for signatures.</summary>
@@ -85,31 +82,6 @@ public sealed class SignaturePolicy(ISignatureSettings settings)
     public void Set(string kind, bool required, DefinitionsCaller? caller = null) => settings.Set(kind, required, caller);
 
     public void MarkTestGroup(bool test, DefinitionsCaller? caller = null) => settings.SetTestGroup(test, caller);
-}
-
-/// <summary>The signature settings kept in a group's settings in its state.</summary>
-public sealed class StateSignatureSettings(IGroupSettings settings) : ISignatureSettings
-{
-    /// <summary>The prefix of a kind's setting (<c>signatures/semantic-model</c>).</summary>
-    public const string KindPrefix = "signatures/";
-
-    /// <summary>The setting that marks a test group (<c>test</c>) or a production group (<c>production</c>).</summary>
-    public const string ModeSetting = "group/mode";
-
-    public string? Of(string kind) => settings.Get(KindPrefix + kind);
-
-    public bool TestGroup => settings.Get(ModeSetting) == "test";
-
-    public void Set(string kind, bool required, DefinitionsCaller? caller) => Put(KindPrefix + kind, required ? "required" : "optional");
-
-    public void SetTestGroup(bool test, DefinitionsCaller? caller) => Put(ModeSetting, test ? "test" : "production");
-
-    private void Put(string name, string value)
-    {
-        var current = settings.Get(name);
-        if (current is null) settings.Put(name, value);
-        else if (current != value) settings.Put(name, value, current);
-    }
 }
 
 /// <summary>Unpadded URL-safe base64, as the keys and signatures are written.</summary>

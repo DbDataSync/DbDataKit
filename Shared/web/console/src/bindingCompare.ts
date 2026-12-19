@@ -4,7 +4,7 @@ import type { Diagnostic } from './agents'
 /*
  * Compare, adopt and publish (plan 27a IX25, docs/channel-bindings.md): the console's bindings and the connections it keeps beside a Runner's or a Gateway's, what differs marked, and per item either
  * ADOPT (the other side's value becomes the console's) or PUBLISH (the console's value goes to the other server, by plan 30's shared route). Plus the one combined, read-only list of the posture
- * choices of the console's table and the Runners'. The server does the comparing; this file is the shapes, the calls and the words.
+ * choices of the console's bindings.yml and the servers' bindings.yaml. The server does the comparing; this file is the shapes, the calls and the words.
  */
 
 export type CompareState = 'same' | 'differs' | 'only-here' | 'only-there'
@@ -71,7 +71,7 @@ export function summary(items: CompareItem[]): string {
   return parts.join(', ')
 }
 
-/** A posture choice's holders in words: where the choice is recorded (the console's table, a runner's), once for a choice however many hold it. */
+/** A posture choice's holders in words: where the choice is recorded (the console's bindings file, a server's), once for a choice however many hold it. */
 export const heldWords = (e: PostureEntry): string => (e.heldBy.length === 1 ? `held by ${e.heldBy[0]}` : `held by ${e.heldBy.join(' and ')}`)
 
 /** The servers that skip a check of their start, grouped by setting: one line per setting naming every server, in the order they were listed. */
