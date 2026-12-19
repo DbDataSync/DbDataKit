@@ -477,7 +477,7 @@
       "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run, and since runner/2 the section limits (default, ceiling and packages.<package>, each with timeout, memory_mb and cpu); a runner/1 file is refused naming the file and the section it lacks; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
+      "note": "read and written by RunnerGroupConfig over GroupConfigFile (DbDataKit.Web): channels, outbound, require_signatures, require_trial_run, and since runner/2 the section limits (default, ceiling and packages.<package>, each with timeout, memory_mb and cpu) and, added in place while the format is open, the section labels (machine name -> a list of the administrator's labels of the runners on it, which the state's runner.instance_label held before); a runner/1 file is refused naming the file and the section it lacks; strict (an unknown key, a flag that is not true or false, a list that is not a list fail naming the file and the line). Kept in servers/<instance id>/runner.yaml of the console's repository and in the Runner's local copy. Design: DbDataRunner/README.md#the-groups-settings",
       "version_source": {
         "file": "Shared/src/DbDataKit.Runner.Api/RunnerGroupConfig.cs",
         "pattern": "public const string Format = \"runner/(\\d+)\";"

@@ -585,10 +585,10 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         })
     { TargetInput = ["instance"] };
 
-    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
+    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives the machine of a running instance, as a whole list, kept in runner.yaml; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
-            var (status, body) = RunnerGroupApi.SetLabels(state, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
+            var (status, body) = RunnerGroupApi.SetLabels(state, publishing.Config, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
             return Task.FromResult(Labels(Answered(status, body)));
         })
     {

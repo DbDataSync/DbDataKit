@@ -15801,7 +15801,7 @@
       "operation": "label_set",
       "tool": {
         "name": "label_set_on_runner",
-        "description": "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is, on the development runner [Repo files only (no target connection)]",
+        "description": "Sets the labels an administrator gives the machine of a running instance, as a whole list, kept in runner.yaml; the tasks that ask for a label run where it is, on the development runner [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {

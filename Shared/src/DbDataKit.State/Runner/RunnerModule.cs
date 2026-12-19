@@ -5,7 +5,7 @@ namespace DbDataKit.State;
 /// bindings and per-instance preparation status are plan 30's and live in <c>definitions</c>; a task's progress is <c>runner_progress</c>'s; a run is <c>runs</c>'.
 /// <list type="bullet">
 /// <item><c>instance</c>: one process of a runner, with the heartbeat that is its lease. A runner that stops heartbeating is gone to the others after the lease timeout.</item>
-/// <item><c>instance_label</c>: labels an administrator set (<c>admin</c>) or the runner reported about itself (<c>reported</c>); packages are routed by them.</item>
+/// <item><c>instance_label</c>: the labels of each instance, packages are routed by them: <c>admin</c>, the labels the group's <c>runner.yaml</c> gives the instance's machine, copied by the runner at its start and each heartbeat; <c>reported</c>, what the runner says about itself.</item>
 /// <item><c>capability</c>: what a runner reports about its environment (<c>network: outside</c>, <c>memory_limit: enforced|watched</c>); it reports, the suite does not enforce (plan 28 section 5).</item>
 /// <item><c>task_projection</c>: one row per package, channel and task, rebuilt from the active manifest at activation; the scheduler loop reads only this.</item>
 /// <item><c>trigger_state</c>: when a trigger last fired and its cursor.</item>

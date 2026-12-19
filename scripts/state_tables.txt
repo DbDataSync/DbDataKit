@@ -27,7 +27,7 @@ Shared/src/DbDataKit.State/Deploys/Deploys.cs deploy history a deploy of a proje
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_row derived the rows a tracked table holds
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_divergence derived where a tracked table differs
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance environment a live runner and its lease
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label configuration the labels an administrator gives a running instance (the ones a runner reports are environment)
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label derived the labels of each live instance: the administrator's are a copy of the labels runner.yaml gives its machine, made again at each heartbeat; the reported ones are what the runner says about itself
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs capability environment what a runner reports about its machine
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each channel serves
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger last fired and its cursor

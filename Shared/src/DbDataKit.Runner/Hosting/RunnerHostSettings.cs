@@ -71,6 +71,12 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The group's limits, read at the start of each run (<see cref="Execution.TaskExecutorOptions.GroupLimits"/>); null: a task gets what its manifest asks. A Runner reads them from its <c>runner.yaml</c>.</summary>
     public Func<Execution.GroupLimits>? GroupLimits { get; init; }
 
+    /// <summary>
+    /// The labels an administrator gives the runners of a machine, by machine name, read at the start and at each heartbeat and copied onto this instance; null: the instance's administrator labels are left as
+    /// they are. A Runner reads them from the <c>labels</c> section of its <c>runner.yaml</c>.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>>? AdminLabels { get; init; }
+
     /// <summary>What staging checks of a version before it prepares it (plan 30 PB03: the signature against the group's trust store); null: nothing. A host with a trust store sets it (<c>RunnerVersionGate</c>).</summary>
     public Func<DbDataKit.State.DefinitionVersion, string?>? VersionGate { get; init; }
 

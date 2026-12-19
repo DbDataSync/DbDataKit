@@ -8,8 +8,8 @@ state module creates (a `CREATE TABLE {table:<name>}` in a .cs file under the pr
   - a module creates a table the list does not name (add its line, saying what it holds);
   - the list names a table no module creates any more (remove its line);
   - a line's kind is not one of KINDS;
-  - a table is listed as `configuration` and is not one of KNOWN_CONFIGURATION, which only shrinks: move the setting into the configuration
-    repository instead.
+  - a table is listed as `configuration` (KNOWN_CONFIGURATION, the tables once let through, is empty and stays so): move the setting into the
+    configuration repository instead.
 
 Run from anywhere: python3 -I scripts/check_state_tables.py [root]
 """
@@ -19,10 +19,8 @@ import sys
 
 KINDS = {"derived", "environment", "ephemeral", "secret", "content", "history", "people", "configuration"}
 
-# the tables that still hold settings a person chooses; a table leaves this list when its settings move into the configuration repository
-KNOWN_CONFIGURATION = {
-    ("Shared/src/DbDataKit.State/Runner/RunnerModule.cs", "instance_label"),
-}
+# the tables that still hold settings a person chooses; empty: every setting is in the configuration repository, and a new `configuration` line fails
+KNOWN_CONFIGURATION = set()
 
 LIST = os.path.join("scripts", "state_tables.txt")
 SKIP_DIRS = {"bin", "obj", "node_modules", ".git", ".claude", "tests", "testenv"}
@@ -97,7 +95,7 @@ def main(argv):
     if problems:
         print(f"check_state_tables: {len(problems)} problem(s).")
         return 1
-    print(f"check_state_tables: {len(created_tables(root))} state tables, none of them configuration beyond the {len(KNOWN_CONFIGURATION)} known ones.")
+    print(f"check_state_tables: {len(created_tables(root))} state tables, none of them configuration.")
     return 0
 
 

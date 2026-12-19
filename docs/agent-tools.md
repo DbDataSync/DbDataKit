@@ -493,7 +493,7 @@ paired under the name `Plant`.
 | `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |
 | `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off (`value`), or replaces the tasks' `limits` (`default`, `ceiling`, and a list of `packages`, each with `timeout`, `memory_mb` and `cpu`) | admin |
 | `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
-| `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
+| `label_set_on_plant` | sets the labels an administrator gives the machine of a running instance, as a whole list, such as `["gpu", "site:oslo"]`, in the group's `runner.yaml` | admin |
 | `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
@@ -525,8 +525,9 @@ calls again with them in `confirm` and a `note`. An agent's `setting_set` asks y
 before.
 
 `label_set` and `label_list` act on the instance the Runner itself is when the input names none (`instance`). The list replaces the labels an
-administrator set before, so a label left out is removed. A label the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
-removes `site:oslo` from the instance that had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
+administrator gave the instance's machine before, so a label left out is removed; the list is kept in the `labels` section of the group's
+`runner.yaml`, so every runner on that machine has it. A label of a kind the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
+removes `site:oslo` from the machine whose runners had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
 for the Runner's screen.
 
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only

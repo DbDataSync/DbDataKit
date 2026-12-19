@@ -13,9 +13,11 @@ namespace DbDataKit.Runner.Api;
 /// The runner group as the API shows it (plan 28a R11, R12): the live instances of the group (inside their lease, not marked gone) with host, version, labels (each with who set it), capabilities and how many items each is running.
 /// <c>GET /api/v1/instances</c> returns them; <c>GET /api/v1/status</c> carries the same list as <c>instances</c>. A viewer may read.
 /// <para>
-/// <b>Labels (plan 33, UE11).</b> <c>GET /api/v1/instances/{id}/labels</c> (a viewer) lists an instance's labels with who set each; <c>PUT /api/v1/instances/{id}/labels</c> with <c>{"labels": ["gpu", "site:oslo"]}</c> sets the administrator's labels of a
-/// running instance to exactly that list (an administrator; <c>dbdatakit-runner label add|remove</c> over the same store calls). A label that is not written as a label, one the machine reports about itself, more than <see cref="MaxAdminLabels"/> labels, or
-/// an instance that is not running is refused with the reason and nothing changes. Each label added or removed is audited (<c>runner.label.add</c>, <c>runner.label.remove</c>) and so is a refusal by role.
+/// <b>Labels.</b> <c>GET /api/v1/instances/{id}/labels</c> (a viewer) lists an instance's labels with who set each; <c>PUT /api/v1/instances/{id}/labels</c> with <c>{"labels": ["gpu", "site:oslo"]}</c> sets the administrator's labels of the
+/// running instance's machine to exactly that list (an administrator; <c>dbdatakit-runner label add|remove</c> make the same change). The labels are kept in the <c>labels</c> section of the group's <c>runner.yaml</c>, by machine name, so a runner that
+/// restarts on the machine has them again; the instance named has the change at once, and every instance copies the file's labels at each heartbeat, so the machine's other runners have it within seconds. A label that is not written as a label, one of a kind the runner reports
+/// about itself, more than <see cref="MaxAdminLabels"/> labels, an instance that is not running, or a runner that keeps no copy of the console's configuration is refused with the reason and nothing changes. Each label added or removed is audited
+/// (<c>runner.label.add</c>, <c>runner.label.remove</c>) and so is a refusal by role.
 /// </para>
 /// </summary>
 public static class RunnerGroupApi
@@ -23,7 +25,7 @@ public static class RunnerGroupApi
     public const string LabelAddVerb = "runner.label.add";
     public const string LabelRemoveVerb = "runner.label.remove";
 
-    /// <summary>The most labels an administrator puts on one instance.</summary>
+    /// <summary>The most labels an administrator gives one machine.</summary>
     public const int MaxAdminLabels = 32;
 
     private static readonly System.Text.RegularExpressions.Regex LabelRule = new(@"^[A-Za-z0-9][A-Za-z0-9_.:=-]{0,63}$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -31,10 +33,10 @@ public static class RunnerGroupApi
     /// <summary>Whether <paramref name="normalized"/> (see <see cref="RunnerLabels.Normalize"/>) is a label: letters, digits and . _ : = - with no spaces, at most 64, starting with a letter or digit.</summary>
     public static bool IsLabel(string normalized) => LabelRule.IsMatch(normalized);
 
-    public static void Map(IEndpointRouteBuilder app, StateDatabase state, Func<RunnerHost> engine, string prefix, RunnerCallerResolver caller, string auditService = RunnerNames.ServiceId)
+    public static void Map(IEndpointRouteBuilder app, StateDatabase state, Func<RunnerHost> engine, string prefix, RunnerCallerResolver caller, GroupConfigFile? config, string auditService = RunnerNames.ServiceId)
     {
         MapConnections(app, state, engine, prefix, caller);
-        MapLabels(app, state, prefix, caller, auditService);
+        MapLabels(app, state, config, prefix, caller, auditService);
         app.MapGet($"{prefix.TrimEnd('/')}/instances", (HttpContext context) =>
         {
             var decision = caller(context).Authorize(ServerRole.Viewer);
@@ -68,7 +70,7 @@ public static class RunnerGroupApi
         ["labels"] = new JsonArray(instances.Labels(instance.Id).Select(l => (JsonNode)new JsonObject { ["label"] = l.Label, ["source"] = l.Source }).ToArray()),
     };
 
-    private static void MapLabels(IEndpointRouteBuilder app, StateDatabase state, string prefix, RunnerCallerResolver caller, string auditService)
+    private static void MapLabels(IEndpointRouteBuilder app, StateDatabase state, GroupConfigFile? config, string prefix, RunnerCallerResolver caller, string auditService)
     {
         var root = prefix.TrimEnd('/');
         var audit = new AuditLog(state, auditService);
@@ -96,7 +98,7 @@ public static class RunnerGroupApi
             catch (Exception ex) when (ex is JsonException or BadHttpRequestException) { body = null; }
             if (body is not JsonObject { } json || json["labels"] is not JsonArray list || list.Any(x => x is not JsonValue v || !v.TryGetValue<string>(out _)))
                 return Error(400, "The body is {\"labels\": [\"gpu\", \"site:oslo\"]}: the administrator's labels this instance should have, as texts.");
-            var (status, answer) = SetLabels(state, auditService, id, [.. list.Select(x => (string)x!)], who.Actor);
+            var (status, answer) = SetLabels(state, config, auditService, id, [.. list.Select(x => (string)x!)], who.Actor);
             return Results.Json(answer, statusCode: status);
         });
     }
@@ -111,10 +113,11 @@ public static class RunnerGroupApi
     }
 
     /// <summary>
-    /// Sets the administrator's labels of a running instance to exactly <paramref name="labels"/>, auditing each label added or removed as <paramref name="actor"/>'s: the answer is the instance's labels
-    /// with <c>added</c> and <c>removed</c>, or 400 or 404 with <c>{error}</c> and nothing changed. The route and the operation <c>label set</c> both call it; the caller has checked the role.
+    /// Sets the administrator's labels of the machine of a running instance to exactly <paramref name="labels"/> in <c>runner.yaml</c> (<see cref="RunnerGroupConfig.SetAdminLabels"/>), copies them onto that
+    /// instance at once (the others copy the file at their next heartbeat) and audits each label added or removed as <paramref name="actor"/>'s: the answer is the instance's labels with <c>added</c> and <c>removed</c>, or 400, 404 or 409 with <c>{error}</c> and nothing
+    /// changed. The route, the operation <c>label set</c> and the command line all call it; the caller has checked the role.
     /// </summary>
-    public static (int Status, JsonObject Body) SetLabels(StateDatabase state, string auditService, string id, IReadOnlyList<string> labels, RunnerActor actor)
+    public static (int Status, JsonObject Body) SetLabels(StateDatabase state, GroupConfigFile? config, string auditService, string id, IReadOnlyList<string> labels, RunnerActor actor)
     {
         ArgumentNullException.ThrowIfNull(labels);
         ArgumentNullException.ThrowIfNull(actor);
@@ -122,6 +125,7 @@ public static class RunnerGroupApi
         var instances = new RunnerInstances(state);
         if (!Guid.TryParse(id, out var guid) || instances.Get(guid) is not { State: RunnerInstance.Running } instance)
             return Refuse(404, $"There is no running instance '{id}' in this group.");
+        if (config is null) return Refuse(409, $"This runner keeps no copy of the console's configuration, where the labels of its machines are kept ({RunnerGroupConfig.FileName}).");
 
         var wanted = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var raw in labels)
@@ -131,19 +135,25 @@ public static class RunnerGroupApi
             wanted.Add(label);
         }
 
-        if (wanted.Count > MaxAdminLabels) return Refuse(400, $"An instance takes at most {MaxAdminLabels} labels set by an administrator; the list has {wanted.Count}.");
+        if (wanted.Count > MaxAdminLabels) return Refuse(400, $"A machine takes at most {MaxAdminLabels} labels set by an administrator; the list has {wanted.Count}.");
         var current = instances.Labels(instance.Id);
-        if (wanted.FirstOrDefault(w => current.Any(c => c.Source == InstanceLabel.Reported && c.Label == w)) is { } reported)
+        if (wanted.FirstOrDefault(w => RunnerLabels.IsReportedKind(w) || current.Any(c => c.Source == InstanceLabel.Reported && c.Label == w)) is { } reported)
             return Refuse(400, $"'{reported}' is reported by the runner itself (its capabilities) and cannot be set by hand; leave it out.");
 
-        var have = current.Where(c => c.Source == InstanceLabel.Admin).Select(c => c.Label).ToHashSet(StringComparer.Ordinal);
-        var added = wanted.Where(w => !have.Contains(w)).ToList();
+        IReadOnlyList<string> have;
+        try
+        {
+            have = RunnerGroupConfig.AdminLabels(config).GetValueOrDefault(instance.Host) ?? [];
+            RunnerGroupConfig.SetAdminLabels(config, instance.Host, [.. wanted], actor);
+        }
+        catch (GroupConfigException ex) { return Refuse(409, ex.Message); }
+
+        instances.ReplaceAdminLabels(instance.Id, wanted);
+        var added = wanted.Where(w => !have.Contains(w, StringComparer.Ordinal)).ToList();
         var removed = have.Where(h => !wanted.Contains(h)).Order(StringComparer.Ordinal).ToList();
-        foreach (var label in added) instances.SetLabel(instance.Id, label, InstanceLabel.Admin);
-        foreach (var label in removed) instances.RemoveLabel(instance.Id, label);
         var audit = new AuditLog(state, auditService);
         foreach (var (label, verb) in added.Select(l => (l, LabelAddVerb)).Concat(removed.Select(l => (l, LabelRemoveVerb))))
-            audit.Record(new AuditEvent("person", actor.Id, verb, AuditEvent.Ok, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instance.Id.ToString(), Detail: JsonSerializer.Serialize(new { label })));
+            audit.Record(new AuditEvent("person", actor.Id, verb, AuditEvent.Ok, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instance.Id.ToString(), Detail: JsonSerializer.Serialize(new { label, host = instance.Host })));
 
         var answer = LabelsOf(instances, instance);
         answer["added"] = new JsonArray(added.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
