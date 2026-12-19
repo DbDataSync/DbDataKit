@@ -1,12 +1,15 @@
 name: VM on Hyper-V probe (task branch)
 
 on:
+  push:
+    branches: [backup/ctrhost-28]
+    paths: [.github/workflows/vm-hyperv-probe.yml]
   workflow_dispatch:
     inputs:
       inputs_run:
         description: "A run whose vm-inputs artifact to take."
         type: string
-        required: true
+        default: '50545224112'
 
 permissions:
   contents: read
@@ -30,7 +33,7 @@ jobs:
         with:
           name: vm-inputs
           path: ${{ runner.temp }}/vm-inputs
-          run-id: ${{ inputs.inputs_run }}
+          run-id: ${{ inputs.inputs_run || '50545224112' }}
           github-token: ${{ github.token }}
       - name: Restore the pinned images of the system
         uses: actions/cache@v4
