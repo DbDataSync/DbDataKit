@@ -531,8 +531,11 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
 
         var set = await Call(HttpMethod.Put, "/api/delivery/alerts/failed-run", admin, new { enabled = true, channel = "hook", cooldownMinutes = 30, version = 0 });
         Assert.Equal(HttpStatusCode.OK, set.Status);
-        Assert.Equal(1, (long)set.Body!["rule"]!["version"]!);
+        Assert.NotEqual(0, (long)set.Body!["rule"]!["version"]!);
         Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Put, "/api/delivery/alerts/failed-run", admin, new { enabled = false, channel = "hook", version = 0 })).Status);
+        // the rule is the console's alerts.yml, not a row of its state
+        var file = File.ReadAllText(app.Services.GetRequiredService<ConsoleDelivery>().AlertRules.File);
+        Assert.Contains("failed-run: { enabled: true, channel: hook, cooldown_minutes: 30 }", file);
 
         // a failed run in the run history is told once through the channel, not every pass
         var state = app.Services.GetRequiredService<StateDatabase>();
