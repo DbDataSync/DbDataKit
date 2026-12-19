@@ -19,8 +19,12 @@ vm=$work/vm
 cleanup() {
   status=$?
   if [[ $status != 0 && -d $vm ]]; then
-    echo "--- the guest's journal of the host service and the seed"
-    guest sudo journalctl --no-pager -n 120 -u dbdatakit.service -u dbdatakit-seed.service 2>&1 || true
+    echo "--- the guest's journal of the seed"
+    guest sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service 2>&1 || true
+    echo "--- the guest's images"
+    guest sudo docker images --no-trunc 2>&1 || true
+    echo "--- the guest's journal of the host service"
+    guest sudo journalctl --no-pager -n 100 -u dbdatakit.service 2>&1 || true
     echo "--- the guest's containers"
     guest sudo docker ps -a 2>&1 || true
     for name in dbdatakit-console dbdatakit-runner dbdatakit-gateway; do
@@ -39,7 +43,6 @@ for given in "$@"; do images[${given%%=*}]=${given#*=}; done
 for needed in console gateway runner runtime state; do
   [[ -n ${images[$needed]:-} ]] || { echo "name the image $needed=<image>" >&2; exit 2; }
 done
-id_of() { docker image inspect --format '{{.Id}}' "${images[$1]}"; }
 
 # the two pinned releases of the system: the first boots, the second is the upgrade
 mapfile -t versions < <(python3 -I -c 'import json,sys; print("\n".join(i["version"] for i in json.load(open(sys.argv[1]))["images"] if i["os"] == sys.argv[2]))' \
@@ -53,6 +56,26 @@ mark=$(clock)
 from_image=$(python3 -I "$here/fetch_os_image.py" "$os" "$from" "$os_images")
 to_image=$(python3 -I "$here/fetch_os_image.py" "$os" "$to" "$os_images")
 took[fetch]=$(( $(clock) - mark ))
+
+mark=$(clock)
+docker save -o "$work/images.tar" "${images[console]}" "${images[gateway]}" "${images[runner]}" "${images[runtime]}" "${images[state]}"
+took[save]=$(( $(clock) - mark ))
+
+# An image's id is the one the guest's Docker gives it when it loads the archive, and the two image stores give different ids: Docker's own store
+# (Flatcar's Docker 28) names an image by the digest of its config, containerd's store (Fedora CoreOS's Docker 29) by the digest of its manifest or
+# index, as this machine's Docker does when it keeps its images in containerd too. The config's digest is read from the archive's manifest.json.
+tar -xOf "$work/images.tar" manifest.json > "$work/manifest.json"
+id_of() {
+  case $os in
+    flatcar)
+      python3 -I -c 'import json,sys
+name = sys.argv[2] if ":" in sys.argv[2].rsplit("/", 1)[-1] else sys.argv[2] + ":latest"
+found = [e["Config"].rsplit("/", 1)[-1] for e in json.load(open(sys.argv[1])) if name in (e.get("RepoTags") or [])]
+if len(found) != 1: sys.exit(f"the archive names {name} {len(found)} times, not once")
+print("sha256:" + found[0].removesuffix(".json"))' "$work/manifest.json" "${images[$1]}" ;;
+    *) docker image inspect --format '{{.Id}}' "${images[$1]}" ;;
+  esac
+}
 
 # the host's settings inside: the three services and the state container from the images on the seed disk, by their ids, with the runtime image of
 # the sandboxed runs; the console publishes 7800 inside, and the keeper forwards it to the machine's loopback
@@ -68,9 +91,6 @@ took[fetch]=$(( $(clock) - mark ))
   echo "  engine: postgres"
   echo "  image: $(id_of state)"
 } > "$work/host.yaml"
-mark=$(clock)
-docker save -o "$work/images.tar" "${images[console]}" "${images[gateway]}" "${images[runner]}" "${images[runtime]}" "${images[state]}"
-took[save]=$(( $(clock) - mark ))
 
 # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
 ssh-keygen -q -t ed25519 -N '' -f "$work/id"
