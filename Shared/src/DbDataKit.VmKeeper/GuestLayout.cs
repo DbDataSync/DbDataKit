@@ -32,12 +32,13 @@ public static class GuestLayout
     public const string Program = ProgramFolder + "/" + ProgramFile;
 
     /// <summary>
-    /// The folders of the data disk and where each is mounted: the container platform's images, containers and volumes, the host's settings, host
-    /// folders and master key, and its program.
+    /// The folders of the data disk and where each is mounted: the container platform's containers and volumes, its images (in containerd's store
+    /// when Docker uses it, as Docker 29 on Fedora CoreOS does), the host's settings, host folders and master key, and its program.
     /// </summary>
     public static readonly IReadOnlyList<(string Folder, string MountedAt)> Binds =
     [
         ("docker", "/var/lib/docker"),
+        ("containerd", "/var/lib/containerd"),
         ("etc", HostSettingsFile.DefaultFolders),
         ("opt", ProgramFolder),
     ];

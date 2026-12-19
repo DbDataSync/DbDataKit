@@ -48,11 +48,12 @@ A VM has three disks, each named in the guest by its serial number under `/dev/d
   `dbdatakit-data`, made at the first boot and kept through every upgrade and rollback. The guest mounts it at `/var/lib/dbdatakit`.
 - The seed disk (`dbdatakit-seed`): `seed.img`, read only, with the host's release and the images to load ([The seed disk](#the-seed-disk)).
 
-Three folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
+Four folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
 
 | Folder of the data disk | Mounted at | What it holds |
 | --- | --- | --- |
-| `docker` | `/var/lib/docker` | the images, the containers and the volumes, the state container's database among them |
+| `docker` | `/var/lib/docker` | the containers and the volumes, the state container's database among them, and the images when Docker keeps them itself |
+| `containerd` | `/var/lib/containerd` | the images when Docker keeps them in containerd's store, as Docker 29 on Fedora CoreOS does |
 | `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service and the host's master key |
 | `opt` | `/opt/dbdatakit` | the host's program and its release files (on Fedora CoreOS, where `/opt` is a link to `/var/opt`, the folder is mounted at `/var/opt/dbdatakit`) |
 
@@ -68,10 +69,10 @@ system disk, so after an upgrade it sets the new system up again in the same way
 The configuration:
 
 - names the VM's host name;
-- makes the data disk's file system if it has none. A unit of its own mounts it, makes its three folders and mounts them. Ignition itself never
+- makes the data disk's file system if it has none. A unit of its own mounts it, makes its four folders and mounts them. Ignition itself never
   mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which on Fedora CoreOS would take away
   the SELinux labels of the program and of Docker's files at each upgrade;
-- on Fedora CoreOS, which enforces SELinux, adds `dbdatakit-labels.service`, which gives the three folders the labels the system's policy
+- on Fedora CoreOS, which enforces SELinux, adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
   gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
 - writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
 - adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;

@@ -104,7 +104,15 @@ public static class Ignition
             ["name"] = "docker.service",
             ["dropins"] = new JsonArray(Dropin("""
                 [Unit]
-                RequiresMountsFor=/var/lib/docker
+                RequiresMountsFor=/var/lib/docker /var/lib/containerd
+                """)),
+        });
+        units.Add(new JsonObject
+        {
+            ["name"] = "containerd.service",
+            ["dropins"] = new JsonArray(Dropin("""
+                [Unit]
+                RequiresMountsFor=/var/lib/containerd
                 """)),
         });
         if (OsSystems.EnforcesSelinux(os))

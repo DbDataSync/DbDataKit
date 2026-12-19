@@ -37,9 +37,9 @@ public sealed class IgnitionTests
         Assert.Null(disk["path"]);
         Assert.Null(config["storage"]!["directories"]);
         Assert.Contains("Where=/var/lib/dbdatakit", UnitOf(config, "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>());
-        Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/etc /var/lib/dbdatakit/opt\n",
+        Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/containerd /var/lib/dbdatakit/etc /var/lib/dbdatakit/opt\n",
             UnitOf(config, Ignition.FoldersUnit)["contents"]!.GetValue<string>());
-        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/opt/dbdatakit", "opt-dbdatakit.mount") })
+        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("containerd", "/var/lib/containerd", "var-lib-containerd.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/opt/dbdatakit", "opt-dbdatakit.mount") })
         {
             var contents = UnitOf(config, unit)["contents"]!.GetValue<string>();
             Assert.Contains($"What=/var/lib/dbdatakit/{folder}\n", contents);
@@ -64,7 +64,7 @@ public sealed class IgnitionTests
     public void On_fedora_coreos_the_data_disks_folders_get_their_selinux_labels_once_before_docker_and_the_seed()
     {
         var labels = UnitOf(Config(OsSystems.FedoraCoreOs), Ignition.LabelsUnit)["contents"]!.GetValue<string>();
-        Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
+        Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /var/lib/containerd/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
         Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
         Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
         Assert.DoesNotContain(Config()["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == Ignition.LabelsUnit);
