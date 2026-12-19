@@ -93,7 +93,7 @@ public sealed class HyperVLayoutTests : IDisposable
     }
 
     [Fact]
-    public void The_guest_names_its_disks_by_scsi_location_sets_its_address_and_formats_the_data_disk_in_a_unit_of_its_own()
+    public void The_guest_names_its_disks_by_scsi_location_sets_its_address_for_both_systems_and_formats_the_data_disk_in_a_unit_of_its_own()
     {
         var machine = Machine();
         var guest = HyperVLayout.GuestOf(machine, ["10.0.0.53", "10.0.0.54"]);
@@ -111,6 +111,12 @@ public sealed class HyperVLayoutTests : IDisposable
         Assert.Contains($"Address={HyperVLayout.AddressOf(machine)}/24\n", network);
         Assert.Contains("Gateway=10.78.70.1\n", network);
         Assert.Contains("DNS=10.0.0.53\nDNS=10.0.0.54\n", network);
+        var connection = FileText("/etc/NetworkManager/system-connections/dbdatakit.nmconnection");
+        Assert.Contains($"mac-address={HyperVLayout.Mac(machine, ":")}\n", connection);
+        Assert.Contains($"address1={HyperVLayout.AddressOf(machine)}/24,10.78.70.1\n", connection);
+        Assert.Contains("dns=10.0.0.53;10.0.0.54;\n", connection);
+        var connectionFile = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>().EndsWith(".nmconnection", StringComparison.Ordinal))!;
+        Assert.Equal(0x180, connectionFile["mode"]!.GetValue<int>());
         Assert.Equal("hv_sock\n", FileText("/etc/modules-load.d/dbdatakit.conf"));
         Assert.Contains("blacklist vmw_vsock_vmci_transport\n", FileText("/etc/modprobe.d/dbdatakit-vsock.conf"));
         Assert.Contains("mkfs.ext4 -q -L dbdatakit-data /dev/disk/dbdatakit/data", FileText(GuestLayout.FormatScript));

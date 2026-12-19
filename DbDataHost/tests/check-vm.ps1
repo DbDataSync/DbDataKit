@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 The suite in a VM the keeper runs on Hyper-V (`dbdatakit vm`, docs/vm-keeper.md, "Hyper-V on Windows"): the Windows build of the keeper boots the
-vendor's Hyper-V image of Flatcar under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
+vendor's Hyper-V image of Flatcar or Fedora CoreOS under a differencing disk, with the data disk, the seed disk and the Ignition configuration in the VM's key-value
 pairs; the Linux host service inside starts the console, the Gateway and the Runner from the images on the seed disk and joins them to the console. The
 check runs a sandboxed task of the sample package on the Runner, upgrades the system to the next pinned release, checks that the services kept their
 data and still run a sandboxed task, rolls back to the first release and checks it again. It is check-vm.sh's check, on Windows: the commands reach the
@@ -10,24 +10,24 @@ adds it to the job's summary.
 
 Run as an administrator of a machine with the Hyper-V role, with the images saved in one archive, the host's Linux release packaged, the keeper's
 Windows program published and the sample package published:
-  pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit.exe program> <the release's zip> <a folder for the OS images> <the sample package's folder> `
+  pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit.exe program> <the release's zip> <flatcar|fedora-coreos> <a folder for the OS images> <the sample package's folder> `
     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images. The check boots the first release of Flatcar pinned for Hyper-V and upgrades to the second
+The archive is `docker save` of the five images. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
 (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 #>
 param(
     [Parameter(Mandatory, Position = 0)][string]$Program,
     [Parameter(Mandatory, Position = 1)][string]$Release,
-    [Parameter(Mandatory, Position = 2)][string]$OsImages,
-    [Parameter(Mandatory, Position = 3)][string]$Package,
-    [Parameter(Mandatory, Position = 4)][string]$Archive,
+    [Parameter(Mandatory, Position = 2)][ValidateSet('flatcar', 'fedora-coreos')][string]$Os,
+    [Parameter(Mandatory, Position = 3)][string]$OsImages,
+    [Parameter(Mandatory, Position = 4)][string]$Package,
+    [Parameter(Mandatory, Position = 5)][string]$Archive,
     [Parameter(ValueFromRemainingArguments)][string[]]$Named
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 
-$os = 'flatcar'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $Program = (Resolve-Path $Program).Path
 $Release = (Resolve-Path $Release).Path
@@ -45,7 +45,7 @@ $work = Join-Path $base ("dbdatakit-vm-check-" + [Guid]::NewGuid().ToString('N')
 $vm = Join-Path $work 'vm'
 New-Item -ItemType Directory -Path $work | Out-Null
 
-# the two pinned releases of Flatcar for Hyper-V: the first boots, the second is the upgrade
+# the two pinned releases of the system for Hyper-V: the first boots, the second is the upgrade
 $pins = Get-Content (Join-Path $repo 'Shared/src/DbDataKit.VmKeeper/os-images.json') -Raw | ConvertFrom-Json
 $versions = @($pins.images | Where-Object { $_.os -eq $os -and $_.platform -eq 'hyperv' } | ForEach-Object version)
 if ($versions.Count -lt 2) { throw "$os has fewer than two releases pinned for Hyper-V" }
@@ -135,18 +135,26 @@ try {
     $toImage = (& python -I (Join-Path $repo 'DbDataHost/tests/fetch_os_image.py') $os $to $OsImages hyperv | Select-Object -Last 1)
     $took.fetch = (Clock) - $mark
 
-    # An image's id is the one Flatcar's Docker gives it when it loads the archive: Docker's own image store names an image by the digest of its
-    # config, which the archive's manifest.json names
+    # An image's id is the one the guest's Docker gives it when it loads the archive, and the two image stores give different ids: Docker's own store
+    # (Flatcar's Docker 28) names an image by the digest of its config, which the archive's manifest.json names; containerd's store (Fedora CoreOS's
+    # Docker 29) by the digest of the manifest or index the archive's OCI index.json names for its tag
     $manifestFolder = Join-Path $work 'manifest'
     New-Item -ItemType Directory -Path $manifestFolder | Out-Null
-    & tar -x -f $Archive -C $manifestFolder manifest.json
+    & tar -x -f $Archive -C $manifestFolder manifest.json index.json
     $manifest = Get-Content (Join-Path $manifestFolder 'manifest.json') -Raw | ConvertFrom-Json
+    $index = Get-Content (Join-Path $manifestFolder 'index.json') -Raw | ConvertFrom-Json
     function IdOf([string]$service) {
         $name = $images[$service]
         if (-not ($name.Split('/')[-1].Contains(':'))) { $name += ':latest' }
-        $found = @($manifest | Where-Object { $_.RepoTags -contains $name })
-        if ($found.Count -ne 1) { throw "the archive names $name $($found.Count) times, not once" }
-        'sha256:' + ($found[0].Config.Split('/')[-1] -replace '\.json$', '')
+        if ($os -eq 'flatcar') {
+            $found = @($manifest | Where-Object { $_.RepoTags -contains $name })
+            if ($found.Count -ne 1) { throw "the archive's manifest.json names $name $($found.Count) times, not once" }
+            return 'sha256:' + ($found[0].Config.Split('/')[-1] -replace '\.json$', '')
+        }
+        $full = if ($name.Split('/')[0].Contains('.')) { $name } elseif ($name.Contains('/')) { "docker.io/$name" } else { "docker.io/library/$name" }
+        $found = @($index.manifests | Where-Object { $_.annotations -and $_.annotations.'io.containerd.image.name' -eq $full })
+        if ($found.Count -ne 1) { throw "the archive's index.json names $full $($found.Count) times, not once" }
+        $found[0].digest
     }
 
     # the host's settings inside: the three services and the state container from the images on the seed disk, by their ids, with the runtime image
@@ -202,7 +210,8 @@ try {
         throw "the Runner does not list $expected succeeded runs of the sandboxed task within three minutes"
     }
 
-    function SystemVersion { (Guest '. /etc/os-release && echo "$VERSION_ID"').Trim() }
+    # Flatcar's VERSION_ID is its release, Fedora CoreOS's is its major version and IMAGE_VERSION the release
+    function SystemVersion { (Guest '. /etc/os-release && echo "${IMAGE_VERSION:-$VERSION_ID}"').Trim() }
     function Booted { & $Program vm run --folder $vm --wait 300 -- --help | Out-Null }
 
     $mark = Clock

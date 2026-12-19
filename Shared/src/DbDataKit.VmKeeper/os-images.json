@@ -54,6 +54,24 @@
       "sha256": "cbb856cf59c15b7bee3fa176b81a72794a559785dd5b45518dfa748457eaf458",
       "compression": "zip",
       "download_sha256": "e51b3129b96593ed92ec568b82bc50a40b880ea2b305b7a58fd56e5fa3f1d3f0"
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261118.3.1",
+      "platform": "hyperv",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261118.3.1/x86_64/fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx.zip",
+      "sha256": "26a818a91f30d92947110dc5f699cb04e6f60ed2c653846560ba568e53b98c25",
+      "compression": "zip",
+      "download_sha256": "5d179d5d3f8f6d769dfdfa4b375ee5d5fb1e825848856588e8a32c3f75ed7e57"
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261201.3.2",
+      "platform": "hyperv",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261201.3.2/x86_64/fedora-coreos-45.20261201.3.2-hyperv.x86_64.vhdx.zip",
+      "sha256": "5de5fe9f93b4edc356e96a8a86b298ee8b616585659ff10b4a3b04e03cfda99a",
+      "compression": "zip",
+      "download_sha256": "c54f580fbc4e08422b083e0fdbc8baeb8bbaebfb41901f574dc275eb60ec83ae"
     }
   ]
 }

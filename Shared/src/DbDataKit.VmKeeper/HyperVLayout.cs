@@ -31,7 +31,10 @@ public static class HyperVLayout
     /// <summary>The longest value of one key-value pair the keeper writes; Hyper-V takes values of up to 2048 bytes.</summary>
     public const int IgnitionChunk = 900;
 
-    /// <summary>The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers, and the Hyper-V socket's module.</summary>
+    /// <summary>
+    /// The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers (for systemd-networkd, which Flatcar runs, and
+    /// NetworkManager, which Fedora CoreOS runs), and the Hyper-V socket's module.
+    /// </summary>
     public static GuestPlatform GuestOf(VirtualMachine machine, IReadOnlyList<string> dnsServers) => new(
         DataDevice: "/dev/disk/dbdatakit/data",
         SeedDevice: "/dev/disk/dbdatakit/seed",
@@ -56,6 +59,24 @@ public static class HyperVLayout
                 {string.Join("\n", dnsServers.Select(d => "DNS=" + d))}
 
                 """),
+            // the same settings for NetworkManager, which Fedora CoreOS runs in place of systemd-networkd; each system reads only its own file
+            new GuestFile("/etc/NetworkManager/system-connections/dbdatakit.nmconnection", $"""
+                [connection]
+                id=dbdatakit
+                type=ethernet
+
+                [ethernet]
+                mac-address={Mac(machine, separator: ":")}
+
+                [ipv4]
+                method=manual
+                address1={AddressOf(machine)}/24,{HostAddress}
+                dns={string.Concat(dnsServers.Select(d => d + ";"))}
+
+                [ipv6]
+                method=link-local
+
+                """, Mode: 0x180),
             new GuestFile("/etc/modules-load.d/dbdatakit.conf", "hv_sock\n"),
             // Linux takes one transport from the guest to its host: the first vsock socket would load VMware's by the address family's alias
             new GuestFile("/etc/modprobe.d/dbdatakit-vsock.conf", "blacklist vmw_vsock_vmci_transport\nblacklist vmw_vsock_virtio_transport\n"),
