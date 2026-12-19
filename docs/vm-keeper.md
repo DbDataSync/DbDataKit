@@ -14,11 +14,18 @@ machine's system cannot run the host service itself. On a Linux machine that run
 
 ## The operating system images
 
-The keeper boots one of two systems, each from the vendor's own image for QEMU:
+The keeper's system is Flatcar Container Linux, from the stable channel (`flatcar` in its commands, `flatcar_production_qemu_image.img`, about
+590 MB). It is the system because:
 
-- `flatcar`: Flatcar Container Linux, from the stable channel (`flatcar_production_qemu_image.img`, about 590 MB).
-- `fedora-coreos`: Fedora CoreOS, from the stable stream (`fedora-coreos-<version>-qemu.x86_64.qcow2.xz`, about 890 MB to download and 2 GB
-  unpacked).
+- its image is a third of Fedora CoreOS's on disk (590 MB against 2 GB), which an installer that ships or downloads it feels;
+- it needs two small changes to run the host (the seed script run through `bash`, since `/etc` is `noexec`, and image ids from Docker's own store),
+  where Fedora CoreOS needs five, and its SELinux is not enforcing, so nothing has to be relabelled;
+- Microsoft is its main maintainer, it publishes images for Hyper-V, and it has an LTS channel beside stable;
+- its upgrade and rollback are faster: about 120 and 110 seconds on a GitHub runner with KVM, against about 155 and 145.
+
+The keeper also boots Fedora CoreOS, from the stable stream (`fedora-coreos`, `fedora-coreos-<version>-qemu.x86_64.qcow2.xz`, about 890 MB to
+download and 2 GB unpacked). It would offer SELinux enforcing in the guest, a second wall between the containers and the system, and a newer Docker
+(29 against Flatcar's 28). Its code stays, covered by the keeper's unit tests; CI boots only Flatcar.
 
 Each image is pinned by its version and by the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built into the
 program. For a compressed download the file also pins the SHA-256 of the download. `dbdatakit vm create` and `dbdatakit vm upgrade` take the image

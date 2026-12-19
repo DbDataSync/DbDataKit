@@ -118,23 +118,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P54: Flatcar Container Linux for the VM, Fedora CoreOS kept as the second system
-
-Awaiting the owner. The keeper boots either system today, and CI's job `vm` runs one leg for each on every pull request that touches the host
-(about 16 minutes of a runner each). An administrator on Windows will install the suite with one system inside, which the installer ships or
-downloads, and every fix that the system needs is made for it.
-
-For example: an administrator runs the Windows installer; it puts a 590 MB Flatcar image on the machine (Fedora CoreOS: 890 MB to download, 2 GB on
-disk), boots it in about a minute and a half (Fedora CoreOS: under a minute), and upgrades it in two minutes (Fedora CoreOS: two and a half).
-
-- **Flatcar (recommended).** A third of the size; it needed two small changes (the seed run through `bash`, image ids from Docker's own store)
-  where Fedora CoreOS needed five (the `/opt` link, an SELinux labels unit, the data disk mounted outside Ignition, a listener of the host's own,
-  containerd's store on the data disk); Microsoft is its main maintainer, it publishes Hyper-V images and has an LTS channel. CI then runs only the
-  Flatcar leg, and the Fedora CoreOS code stays, checked by its unit tests, until the owner drops it.
-- **Fedora CoreOS.** SELinux enforcing in the guest, a second wall between the containers and the system, and a newer Docker (29). CI runs only
-  its leg.
-- **Both, in CI on each pull request.** No choice to make yet, at the cost of a second leg on every host change.
-
 ### CTRHOST-P55: the keeper's channel carries a key
 
 Awaiting the owner. On Linux any local user can open a vsock connection to a VM, and the guest's listener runs `dbdatakit <words>` as root, so

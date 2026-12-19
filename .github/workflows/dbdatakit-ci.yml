@@ -464,7 +464,7 @@ jobs:
   # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
   # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
   # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
-  # keyed on their pins. One leg per system the keeper boots, Flatcar and Fedora CoreOS.
+  # keyed on their pins. The leg boots Flatcar, the keeper's system; Fedora CoreOS is covered by the keeper's unit tests (docs/vm-keeper.md).
   vm:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -473,7 +473,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [flatcar, fedora-coreos]
+        os: [flatcar]
     defaults:
       run:
         working-directory: .

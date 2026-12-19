@@ -72,7 +72,7 @@ Fedora CoreOS needed more:
 
 ## Which system
 
-Flatcar is recommended (proposal CTRHOST-P54 in [CTRHOST](../../CTRHOST.md)):
+Flatcar is the system (the owner agreed; `docs/vm-keeper.md`, "The operating system images"), and CI boots only Flatcar:
 
 - its image is a third of Fedora CoreOS's on disk (590 MB against 2 GB), which matters for a Windows installer that ships or downloads it;
 - it needed two small changes where Fedora CoreOS needed five, and its SELinux is not enforcing, so the labels unit and the relabelling at upgrade
