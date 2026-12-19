@@ -1551,6 +1551,16 @@ check was added are in `scripts/test_waits_baseline.txt` with their counts, and 
 | `vm (fedora-coreos)` stops at `joined` after its wait; the console's log in the job says `The start failed at the folder step: Access to the path '/data/.settings.yaml....tmp' is denied`, and the host's journal shows each service restarted every ten seconds | Fedora CoreOS enforces SELinux, and a container may write only files labelled for containers: the host folders under `/etc/dbdatakit` carry `etc_t` | the host mounts each host folder with `Z` and the relay folder with `z` (`docs/host-service.md`, "SELinux"), on every Linux machine; the platform ignores them where SELinux is off |
 | `vm (flatcar)` stops at `joined`; the host's journal repeats `The host does not pull sha256:...` for every image, and the guest's `docker images` lists them with other ids | the runner's Docker keeps its images in containerd's store, where an image's id is the digest of its index; Flatcar's Docker 28 keeps them in its own store, where the id is the digest of the image's config, so the ids `host.yaml` named from `docker image inspect` on the runner were not in the guest | `check-vm.sh` names each image by the id the guest's store gives: the config's digest from the saved archive's `manifest.json` for Flatcar, the runner's id for Fedora CoreOS, whose Docker 29 uses containerd's store too |
 
+### The host service in a VM on Hyper-V (the job `vm-hyperv`)
+
+GitHub's `windows-2025` runner has the Hyper-V role on (its WMI API, `vmms` and the Host Compute Service run), so the job needs no feature
+install and no restart. When the check fails, the job uploads `vm-hyperv-diagnostics`: a picture of the VM's display and its serial console.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `vm start` fails with `InvalidOperationException: Sequence contains no elements` in `EnableTpm` | the VM's `Msvm_SecuritySettingData` is tied to its settings by an association of its own, not by `Msvm_VirtualSystemSettingDataComponent` as the memory, processors and disks are | look it up with `GetRelated("Msvm_SecuritySettingData")` and no association class; a definition that fails halfway is removed, so the next start does not find a VM without its TPM |
+| `dbdatakit vm run` says the channel `does not answer (InvalidArgument)` for its whole wait, while the VM runs | .NET's `Socket.ConnectAsync` binds a stream socket of a family it does not know to the IPv6 wildcard address before ConnectEx, and a Hyper-V socket (`AF_HYPERV`) refuses that bind with `EINVAL` | connect a Hyper-V socket with the blocking `Socket.Connect` (WSAConnect, no bind) on a pool thread, and close the socket to cancel it |
+
 ### Infrastructure (not your change; re-run once, then look closer)
 
 | Signature | What it is |
