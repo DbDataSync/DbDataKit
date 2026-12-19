@@ -67,15 +67,13 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
     public Task StartAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
     {
         var name = HyperVLayout.ElementName(machine);
-        if (Find(name) is { } existing)
-        {
-            if (State(existing) != Off) throw new VmKeeperException($"The VM {machine.Name} runs already (Hyper-V's VM {name}).");
-            Invoke(Service("Msvm_VirtualSystemManagementService"), "DestroySystem", p => p["AffectedSystem"] = existing.Path.Path, $"removing the definition of {name} before defining it again");
-        }
         var address = HyperVLayout.AddressOf(machine);
         CheckAddressFree(name, address);
         EnsureNetwork();
-        var vm = Define(machine, name, address);
+        var vm = Find(name);
+        if (vm is not null && State(vm) != Off) throw new VmKeeperException($"The VM {machine.Name} runs already (Hyper-V's VM {name}).");
+        vm ??= Define(machine, name, address);
+        Configure(vm, machine, name);
         SetIgnition(vm, File.ReadAllText(machine.IgnitionFile));
         RegisterChannel(GuestLayout.ChannelPort);
         Publish(machine, address);
@@ -119,9 +117,13 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         Find(HyperVLayout.ElementName(machine)) is { } vm ? Guid.Parse((string)vm["Name"]) : throw new VmKeeperException($"Hyper-V has no VM {HyperVLayout.ElementName(machine)}: start it with `dbdatakit vm start`."),
         HyperVLayout.ServiceId(port), port);
 
+    private const string ScsiController = "Microsoft:Hyper-V:Synthetic SCSI Controller";
+    private const string DiskDrive = "Microsoft:Hyper-V:Synthetic Disk Drive";
+    private const string VirtualHardDisk = "Microsoft:Hyper-V:Virtual Hard Disk";
     private const ushort Running = 2;
     private const ushort Off = 3;
 
+    // The VM is defined once and kept: its virtual TPM's state, which holds what the guest sealed to it, lives with the definition.
     private ManagementObject Define(VirtualMachine machine, string name, string address)
     {
         var scope = virtualization.Value;
@@ -141,32 +143,8 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         var vm = Get(scope, (string)defined["ResultingSystem"]);
         var settings = SettingsOf(vm);
 
-        var memory = Related(settings, "Msvm_MemorySettingData").Single();
-        memory["DynamicMemoryEnabled"] = false;
-        memory["VirtualQuantity"] = (ulong)machine.MemoryMib;
-        memory["Reservation"] = (ulong)machine.MemoryMib;
-        memory["Limit"] = (ulong)machine.MemoryMib;
-        var processor = Related(settings, "Msvm_ProcessorSettingData").Single();
-        processor["VirtualQuantity"] = (ulong)machine.Cpus;
-        var serial = Related(settings, "Msvm_SerialPortSettingData").First(s => (string)s["ElementName"] == "COM 1");
-        serial["Connection"] = new[] { HyperVLayout.ConsolePipe(machine) };
-        Invoke(management, "ModifyResourceSettings", p => p["ResourceSettings"] = new[] { Text(memory), Text(processor), Text(serial) }, $"setting the memory, processors and console of {name}");
-
-        var controller = Add(management, settings, Default("Microsoft:Hyper-V:Synthetic SCSI Controller"), $"adding the SCSI controller of {name}");
-        var disks = new List<(string Path, int Location)> { (machine.SystemDisk, 0), (machine.DataDisk, 1) };
-        if (machine.SeedDisk is not null) disks.Add((machine.SeedDisk, 2));
-        foreach (var (path, location) in disks)
-        {
-            var drive = Default("Microsoft:Hyper-V:Synthetic Disk Drive");
-            drive["Parent"] = controller;
-            drive["AddressOnParent"] = location.ToString(CultureInfo.InvariantCulture);
-            var drivePath = Add(management, settings, drive, $"adding the drive at SCSI location {location} of {name}");
-            var disk = Default("Microsoft:Hyper-V:Virtual Hard Disk");
-            disk["Parent"] = drivePath;
-            disk["HostResource"] = new[] { path };
-            Add(management, settings, disk, $"attaching {path} to {name}");
-        }
-
+        EnableTpm(settings, name);
+        Add(management, settings, Default(ScsiController), $"adding the SCSI controller of {name}");
         var adapter = Default("Microsoft:Hyper-V:Synthetic Ethernet Port");
         adapter["ElementName"] = "dbdatakit";
         adapter["StaticMacAddress"] = true;
@@ -180,21 +158,155 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         return vm;
     }
 
+    // A virtual TPM, whose state Hyper-V encrypts with a key protector of this machine's local guardian (its certificates are in the machine's
+    // certificate store, under DPAPI for the machine): the Linux host seals its master key to it with `master_key: tpm`, so a copy of the VM's
+    // disks opens on no other machine.
+    private void EnableTpm(ManagementObject settings, string name)
+    {
+        var service = Service("Msvm_SecurityService");
+        var security = Related(settings, "Msvm_SecuritySettingData").Single();
+        var protector = LocalKeyProtector();
+        Invoke(service, "SetKeyProtector", p =>
+        {
+            p["SecuritySettingData"] = Text(security);
+            p["KeyProtector"] = protector;
+        }, $"giving {name} the key protector of this machine's local guardian");
+        security = Related(settings, "Msvm_SecuritySettingData").Single();
+        security["TpmEnabled"] = true;
+        Invoke(service, "ModifySecuritySettings", p => p["SecuritySettingData"] = Text(security), $"turning on the virtual TPM of {name}");
+    }
+
+    // Each start sets what may differ from the definition: the size, the console's pipe, and the disks at their SCSI locations (the system disk
+    // changes at each upgrade and rollback).
+    private void Configure(ManagementObject vm, VirtualMachine machine, string name)
+    {
+        var scope = virtualization.Value;
+        var management = Service("Msvm_VirtualSystemManagementService");
+        var settings = SettingsOf(vm);
+        var memory = Related(settings, "Msvm_MemorySettingData").Single();
+        memory["DynamicMemoryEnabled"] = false;
+        memory["VirtualQuantity"] = (ulong)machine.MemoryMib;
+        memory["Reservation"] = (ulong)machine.MemoryMib;
+        memory["Limit"] = (ulong)machine.MemoryMib;
+        var processor = Related(settings, "Msvm_ProcessorSettingData").Single();
+        processor["VirtualQuantity"] = (ulong)machine.Cpus;
+        var serial = Related(settings, "Msvm_SerialPortSettingData").First(s => (string)s["ElementName"] == "COM 1");
+        serial["Connection"] = new[] { HyperVLayout.ConsolePipe(machine) };
+        Invoke(management, "ModifyResourceSettings", p => p["ResourceSettings"] = new[] { Text(memory), Text(processor), Text(serial) }, $"setting the memory, processors and console of {name}");
+
+        var wanted = new Dictionary<int, string> { [0] = machine.SystemDisk, [1] = machine.DataDisk };
+        if (machine.SeedDisk is not null) wanted[2] = machine.SeedDisk;
+        var resources = Related(settings, "Msvm_ResourceAllocationSettingData").ToList();
+        var controller = resources.Single(r => (string)r["ResourceSubType"] == ScsiController);
+        var drives = resources.Where(r => (string)r["ResourceSubType"] == DiskDrive)
+            .ToDictionary(d => (string)d["InstanceID"], d => (Location: int.Parse((string)d["AddressOnParent"], CultureInfo.InvariantCulture), Path: d.Path.Path));
+        var attached = new Dictionary<int, ManagementObject>();
+        foreach (var disk in Related(settings, "Msvm_StorageAllocationSettingData").Where(d => (string)d["ResourceSubType"] == VirtualHardDisk))
+        {
+            var drive = drives[(string)Get(scope, (string)disk["Parent"])["InstanceID"]];
+            if (!wanted.TryGetValue(drive.Location, out var path))
+            {
+                Invoke(management, "RemoveResourceSettings", p => p["ResourceSettings"] = new[] { disk.Path.Path }, $"taking the disk at SCSI location {drive.Location} out of {name}");
+                continue;
+            }
+            attached[drive.Location] = disk;
+            if (!string.Equals(((string[])disk["HostResource"]).Single(), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+            {
+                disk["HostResource"] = new[] { Path.GetFullPath(path) };
+                Invoke(management, "ModifyResourceSettings", p => p["ResourceSettings"] = new[] { Text(disk) }, $"attaching {path} to {name}");
+            }
+        }
+        foreach (var (location, path) in wanted.Where(w => !attached.ContainsKey(w.Key)).OrderBy(w => w.Key))
+        {
+            var drivePath = drives.Values.Where(d => d.Location == location).Select(d => d.Path).FirstOrDefault();
+            if (drivePath is null)
+            {
+                var drive = Default(DiskDrive);
+                drive["Parent"] = controller.Path.Path;
+                drive["AddressOnParent"] = location.ToString(CultureInfo.InvariantCulture);
+                drivePath = Add(management, settings, drive, $"adding the drive at SCSI location {location} of {name}");
+            }
+            var disk = Default(VirtualHardDisk);
+            disk["Parent"] = drivePath;
+            disk["HostResource"] = new[] { Path.GetFullPath(path) };
+            Add(management, settings, disk, $"attaching {path} to {name}");
+        }
+        BootFromSystemDisk(vm, name);
+    }
+
+    // The firmware boots the system disk first: a device Hyper-V adds goes to the end of the boot order, after the network adapter, whose network
+    // boot would only time out on the keeper's switch.
+    private void BootFromSystemDisk(ManagementObject vm, string name)
+    {
+        var system = SettingsOf(vm);
+        var order = (string[]?)system["BootSourceOrder"] ?? [];
+        var sources = order.Select(path => (Path: path, Source: Get(virtualization.Value, path))).ToList();
+        var first = sources.Where(s => Convert.ToUInt16(s.Source["BootSourceType"], CultureInfo.InvariantCulture) == 1
+                && ((string?)s.Source["FirmwareDevicePath"] ?? "").EndsWith("Scsi(0,0)", StringComparison.OrdinalIgnoreCase))
+            .Select(s => s.Path).ToList();
+        if (first.Count != 1)
+            throw new VmKeeperException($"The firmware of {name} lists {first.Count} boot entries for the system disk at SCSI location 0, not one: " +
+                string.Join("; ", sources.Select(s => $"{s.Source["BootSourceDescription"]} ({s.Source["FirmwareDevicePath"]})")));
+        if (order.Length > 0 && order[0] == first[0]) return;
+        system["BootSourceOrder"] = first.Concat(order.Where(p => p != first[0])).ToArray();
+        Invoke(Service("Msvm_VirtualSystemManagementService"), "ModifySystemSettings", p => p["SystemSettings"] = Text(system), $"booting {name} from its system disk first");
+    }
+
+    // The guest's local guardian key protector, made by Windows' own Host Guardian client: the guardian UntrustedGuardian is the one Hyper-V
+    // Manager makes for a virtual TPM on a machine outside a guarded fabric, and is made here when the machine has none yet.
+    private static byte[] LocalKeyProtector()
+    {
+        const string script =
+            "$ErrorActionPreference = 'Stop'; " +
+            "$g = Get-HgsGuardian -Name UntrustedGuardian -ErrorAction SilentlyContinue; " +
+            "if (-not $g) { $g = New-HgsGuardian -Name UntrustedGuardian -GenerateCertificates }; " +
+            "[Convert]::ToBase64String((New-HgsKeyProtector -Owner $g -AllowUntrustedRoot).RawData)";
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var word in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) start.ArgumentList.Add(word);
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new VmKeeperException("Windows PowerShell did not start, so the VM's virtual TPM has no key protector.");
+        var errors = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd().Trim();
+        process.WaitForExit();
+        if (process.ExitCode != 0 || output.Length == 0)
+            throw new VmKeeperException($"Windows' Host Guardian client made no key protector for the VM's virtual TPM (New-HgsKeyProtector, exit code {process.ExitCode}): {errors.Result.Trim()}");
+        return Convert.FromBase64String(output.Split('\n')[^1].Trim());
+    }
+
+    // The pairs of an earlier start are removed first: Hyper-V refuses to add a pair whose key is there already, and a shorter configuration
+    // leaves fewer parts.
     private void SetIgnition(ManagementObject vm, string ignition)
     {
-        var items = HyperVLayout.IgnitionPairs(ignition).Select(pair =>
+        var management = Service("Msvm_VirtualSystemManagementService");
+        var name = (string)vm["ElementName"];
+        string Item(string key, string data)
         {
             var item = NewInstance(virtualization.Value, "Msvm_KvpExchangeDataItem");
-            item["Name"] = pair.Key;
-            item["Data"] = pair.Value;
+            item["Name"] = key;
+            item["Data"] = data;
             item["Source"] = (ushort)0;
             return Text(item);
-        }).ToArray();
-        Invoke(Service("Msvm_VirtualSystemManagementService"), "AddKvpItems", p =>
+        }
+        var earlier = Related(SettingsOf(vm), "Msvm_KvpExchangeComponentSettingData").SelectMany(k => (string[]?)k["HostExchangeItems"] ?? [])
+            .Select(text => System.Xml.Linq.XElement.Parse(text).Elements("PROPERTY").FirstOrDefault(e => (string?)e.Attribute("NAME") == "Name")?.Element("VALUE")?.Value)
+            .Where(key => key is not null && key.StartsWith(HyperVLayout.IgnitionKey + ".", StringComparison.Ordinal))
+            .Select(key => Item(key!, "")).ToArray();
+        if (earlier.Length > 0)
+            Invoke(management, "RemoveKvpItems", p =>
+            {
+                p["TargetSystem"] = vm.Path.Path;
+                p["DataItems"] = earlier;
+            }, $"removing the Ignition configuration of {name}'s earlier start");
+        var items = HyperVLayout.IgnitionPairs(ignition).Select(pair => Item(pair.Key, pair.Value)).ToArray();
+        Invoke(management, "AddKvpItems", p =>
         {
             p["TargetSystem"] = vm.Path.Path;
             p["DataItems"] = items;
-        }, $"giving {vm["ElementName"]} its Ignition configuration");
+        }, $"giving {name} its Ignition configuration");
     }
 
     // Windows lets a host connect to a guest's Hyper-V socket service only when the service id is registered

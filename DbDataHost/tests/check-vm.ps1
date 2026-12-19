@@ -119,6 +119,8 @@ try {
     $settings = @('schema: host/1', "runtime: $(IdOf runtime)", 'services:')
     foreach ($service in 'console', 'gateway', 'runner') { $settings += "  ${service}:", "    image: $(IdOf $service)" }
     $settings += 'state:', '  engine: postgres', "  image: $(IdOf state)"
+    # the host seals its master key to the VM's virtual TPM, and stops at its start when it finds none
+    $settings += 'master_key: tpm'
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $settings -Encoding utf8NoBOM
 
     # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
@@ -173,6 +175,11 @@ try {
     $consoleJob = Start-Console $consolePipe
     Booted
     $took.boot = (Clock) - $mark
+    # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
+    $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
+    $defined = Get-VM -Name $hyperVName
+    if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
+    if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
     Joined
     $took.services = (Clock) - $mark - $took.boot
     $version = (& curl.exe -skf "https://${address}:7800/version") -join ''
