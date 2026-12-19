@@ -6,7 +6,7 @@ namespace DbDataKit.VmKeeper;
 
 /// <summary>
 /// The host side of the channel on Windows: a Hyper-V socket (<c>AF_HYPERV</c>) to the VM's id and the service id of the channel's port, which a Linux
-/// guest receives as a vsock connection on that port. The VM's id is looked up at each connection, since the keeper defines the VM afresh at each start.
+/// guest receives as a vsock connection on that port. The VM's id is looked up at each connection, so a VM defined again is found by its name.
 /// Design: docs/vm-keeper.md#the-channel
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -23,12 +23,20 @@ public sealed class HyperVSocketConnector(Func<Guid> vmId, Guid serviceId, uint 
         var socket = new Socket(HyperV, SocketType.Stream, Raw);
         try
         {
-            await socket.ConnectAsync(new HyperVEndPoint(id, serviceId), ct);
+            // The blocking connect, on a pool thread: .NET's asynchronous connect binds the socket to an IP wildcard address first, which a Hyper-V
+            // socket refuses with EINVAL. Closing the socket ends a connect that is cancelled.
+            using (ct.Register(socket.Dispose)) await Task.Run(() => socket.Connect(new HyperVEndPoint(id, serviceId)), CancellationToken.None);
+            ct.ThrowIfCancellationRequested();
         }
         catch (SocketException e)
         {
             socket.Dispose();
+            ct.ThrowIfCancellationRequested();
             throw new VmKeeperException($"The VM's channel (Hyper-V VM {id}, vsock port {port}) does not answer ({e.SocketErrorCode}): the VM is not running, or its host service's channel is not up yet.", e);
+        }
+        catch (ObjectDisposedException) when (ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ct);
         }
         var stream = new NetworkStream(socket, ownsSocket: true);
         return new GuestConnection(stream, () => socket.Shutdown(SocketShutdown.Send));

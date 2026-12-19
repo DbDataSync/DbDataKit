@@ -90,3 +90,11 @@ jobs:
           ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit.exe') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
             (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+      - name: What Hyper-V showed of the VM when the check failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-hyperv-diagnostics
+          path: ${{ runner.temp }}/vm-check-diagnostics
+          retention-days: 7
+          if-no-files-found: ignore

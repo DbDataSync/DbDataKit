@@ -64,7 +64,7 @@ function Start-Console([string]$pipe) {
         $name = $pipe -replace '^\\\\\.\\pipe\\', ''
         while ($true) {
             try {
-                $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::In)
+                $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::InOut)
                 $client.Connect(2000)
                 $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
                 try { $client.CopyTo($file) } finally { $file.Dispose(); $client.Dispose() }
@@ -82,9 +82,36 @@ $sshOptions = @('-i', $sshKey, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnow
 function Guest([string]$command) { & ssh -n @sshOptions "core@$address" $command }
 function InRunner([string]$command) { Guest "sudo docker exec -i dbdatakit-runner $command" }
 
+# What Hyper-V knows of the VM, for a check that failed: its state, its heartbeat, the addresses the guest reports, and a picture of its display
+$diagnostics = Join-Path $base 'vm-check-diagnostics'
+function HyperVView([string]$label) {
+    if (-not $hyperVName) { return }
+    New-Item -ItemType Directory -Force -Path $diagnostics | Out-Null
+    try {
+        $vm = Get-VM -Name $hyperVName
+        Write-Host "--- Hyper-V ($label): $($vm.State), uptime $($vm.Uptime), heartbeat $((Get-VMIntegrationService -VM $vm -Name Heartbeat).PrimaryStatusDescription)"
+        Write-Host "    addresses the guest reports: $((Get-VMNetworkAdapter -VM $vm).IPAddresses -join ', ')"
+        Write-Host "    firmware boot order: $((Get-VMFirmware -VM $vm).BootOrder | ForEach-Object { "$($_.BootType) $($_.Device.Name)" })"
+        $system = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$hyperVName'"
+        $settings = Get-CimAssociatedInstance -InputObject $system -ResultClassName Msvm_VirtualSystemSettingData -Association Msvm_SettingsDefineState
+        $service = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService
+        $image = Invoke-CimMethod -InputObject $service -MethodName GetVirtualSystemThumbnailImage -Arguments @{ TargetSystem = $settings; WidthPixels = [uint16]1024; HeightPixels = [uint16]768 }
+        Add-Type -AssemblyName System.Drawing
+        $bitmap = [Drawing.Bitmap]::new(1024, 768, [Drawing.Imaging.PixelFormat]::Format16bppRgb565)
+        $bits = $bitmap.LockBits([Drawing.Rectangle]::new(0, 0, 1024, 768), [Drawing.Imaging.ImageLockMode]::WriteOnly, $bitmap.PixelFormat)
+        [Runtime.InteropServices.Marshal]::Copy([byte[]]$image.ImageData, 0, $bits.Scan0, $image.ImageData.Length)
+        $bitmap.UnlockBits($bits)
+        $bitmap.Save((Join-Path $diagnostics "display-$label.png"), [Drawing.Imaging.ImageFormat]::Png)
+        $bitmap.Dispose()
+    }
+    catch { Write-Host "    Hyper-V's view could not be read: $($_.Exception.Message)" }
+}
+
 $started = $false
+$hyperVName = $null
 function Dump {
     if (-not $started) { return }
+    HyperVView 'failed'
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
@@ -174,11 +201,11 @@ try {
     $mark = Clock
     Keeper start
     $started = $true
+    $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
     $consoleJob = Start-Console $consolePipe
     Booted
     $took.boot = (Clock) - $mark
     # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
-    $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
     $defined = Get-VM -Name $hyperVName
     if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
     if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
@@ -252,6 +279,9 @@ finally {
     $PSNativeCommandUseErrorActionPreference = $false
     if (Test-Path (Join-Path $vm 'vm.json')) { & $Program vm stop --folder $vm *> $null }
     if ($consoleJob) { Stop-Job $consoleJob; Remove-Job $consoleJob -Force }
-    if (Test-Path $consoleLog) { Write-Host '--- the end of the serial console'; Get-Content $consoleLog -Tail 80 | Write-Host }
+    if (Test-Path $consoleLog) {
+        Write-Host '--- the end of the serial console'; Get-Content $consoleLog -Tail 80 | Write-Host
+        if (Test-Path $diagnostics) { Copy-Item $consoleLog $diagnostics }
+    }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
