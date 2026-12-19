@@ -62,6 +62,7 @@ function KeeperWithin([int]$seconds) {
     $process = Start-Process -FilePath $Program -ArgumentList $words -NoNewWindow -PassThru
     $null = $process.Handle
     if (-not $process.WaitForExit($seconds * 1000)) {
+        HyperVView 'stuck'
         $process.Kill($true)
         throw "dbdatakit $($words -join ' ') did not finish within $seconds s"
     }
@@ -100,14 +101,17 @@ function InRunner([string]$command) { Guest "sudo docker exec -i dbdatakit-runne
 
 # What Hyper-V knows of the VM, for a check that failed: its state, its heartbeat, the addresses the guest reports, and a picture of its display
 $diagnostics = Join-Path $base 'vm-check-diagnostics'
-function HyperVView([string]$label) {
-    if (-not $hyperVName) { return }
+$hyperVViewScript = {
+    param([string]$hyperVName, [string]$diagnostics, [string]$label)
     New-Item -ItemType Directory -Force -Path $diagnostics | Out-Null
     try {
         $vm = Get-VM -Name $hyperVName
         Write-Host "--- Hyper-V ($label): $($vm.State), uptime $($vm.Uptime), heartbeat $((Get-VMIntegrationService -VM $vm -Name Heartbeat).PrimaryStatusDescription)"
         Write-Host "    addresses the guest reports: $((Get-VMNetworkAdapter -VM $vm).IPAddresses -join ', ')"
         Write-Host "    firmware boot order: $((Get-VMFirmware -VM $vm).BootOrder | ForEach-Object { "$($_.BootType) $($_.Device.Name)" })"
+        foreach ($job in @(Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ConcreteJob | Where-Object JobState -ne 7)) {
+            Write-Host "    Hyper-V's job not done: $($job.Caption) ($($job.Description)), state $($job.JobState), $($job.PercentComplete)%, since $($job.StartTime)"
+        }
         $system = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$hyperVName'"
         $settings = Get-CimAssociatedInstance -InputObject $system -ResultClassName Msvm_VirtualSystemSettingData -Association Msvm_SettingsDefineState
         $service = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService
@@ -126,6 +130,14 @@ function HyperVView([string]$label) {
         Write-Host "    the display ($($pixels.Length) bytes) is in display-$label.bmp of the job's artifact vm-hyperv-diagnostics"
     }
     catch { Write-Host "    Hyper-V's view could not be read: $($_.Exception.Message)" }
+}
+# What Hyper-V knows of the VM, read in a thread of its own: a Hyper-V that is stuck on the VM blocks its own cmdlets, and the check reports that
+# instead of waiting for the job's limit
+function HyperVView([string]$label) {
+    if (-not $hyperVName) { return }
+    $job = Start-ThreadJob -ScriptBlock $hyperVViewScript -ArgumentList $hyperVName, $diagnostics, $label
+    if (Wait-Job $job -Timeout 60) { Receive-Job $job; Remove-Job $job }
+    else { Write-Host "--- Hyper-V ($label) did not answer about the VM within 60 s" }
 }
 
 $started = $false
