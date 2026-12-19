@@ -310,7 +310,7 @@ public sealed class HostRuns : IDisposable
         await EnsureImageAsync(cancel);
         var labels = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = prefix, [RunLabel] = id, [CallerLabel] = service };
         await docker.EnsureVolumeAsync(volume, labels, cancel);
-        var binds = new List<string> { $"{volume}:{Work}:rw", $"{relayFolder}:{HostEndpoints.RelayMount}:ro" };
+        var binds = new List<string> { $"{volume}:{Work}:rw", HostEndpoints.RelayBind(relayFolder) };
         foreach (var path in request.ReadOnly ?? []) binds.Add($"{ShareVolume(service, path)}:/input/{path}:ro");
         // the relay listens in the container's own /tmp; a run that names no socket gets a relay that carries nothing
         var socket = SandboxRelay.InsidePath(request.Relay ?? "relay.sock");
