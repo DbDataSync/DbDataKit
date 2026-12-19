@@ -87,11 +87,12 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         {
             try
             {
+                // the shutdown's job ends only when the guest is off, so the keeper does not wait on it: the grace below bounds the wait
                 Invoke(shutdown, "InitiateShutdown", p =>
                 {
                     p["Force"] = false;
                     p["Reason"] = "The VM keeper stops the VM.";
-                }, $"asking {name} to shut down");
+                }, $"asking {name} to shut down", waitForJob: false);
             }
             catch (VmKeeperException)
             {
@@ -487,7 +488,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
 
     private ManagementObject Service(string type) => Query(virtualization.Value, $"SELECT * FROM {type}").Single();
 
-    private ManagementBaseObject Invoke(ManagementObject target, string method, Action<ManagementBaseObject> fill, string what)
+    private ManagementBaseObject Invoke(ManagementObject target, string method, Action<ManagementBaseObject> fill, string what, bool waitForJob = true)
     {
         ManagementBaseObject result;
         try
@@ -501,7 +502,10 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
             throw new VmKeeperException($"Hyper-V refused {what} ({method}): {e.Message}", e);
         }
         var code = Convert.ToUInt32(result["ReturnValue"], CultureInfo.InvariantCulture);
-        if (code == 4096) WaitForJob((string)result["Job"], method, what);
+        if (code == 4096)
+        {
+            if (waitForJob) WaitForJob((string)result["Job"], method, what);
+        }
         else if (code != 0) throw new VmKeeperException($"Hyper-V refused {what} ({method} returned {code}).");
         return result;
     }

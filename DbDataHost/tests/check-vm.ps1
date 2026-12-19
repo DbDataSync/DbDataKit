@@ -92,7 +92,7 @@ function Start-Console([string]$pipe) {
 
 $sshKey = Join-Path $work 'id'
 $address = $null
-$sshOptions = @('-i', $sshKey, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=NUL', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', '-o', 'BatchMode=yes')
+$sshOptions = @('-i', $sshKey, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=NUL', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3', '-o', 'BatchMode=yes')
 # a command in the guest, given as one line of the guest's shell
 # (-n: the guest's command reads nothing of the check's input; a command that needs input names a file of the guest)
 function Guest([string]$command) { & ssh -n @sshOptions "core@$address" $command }
@@ -135,6 +135,7 @@ function Dump {
     HyperVView 'failed'
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
+    if (Test-Path $consoleLog) { Write-Host '--- the serial console so far'; Get-Content $consoleLog -Tail 120 | Write-Host }
     Write-Host '--- the guest''s TPM and vsock'; Guest 'ls -l /dev/tpm* 2>&1; sudo dmesg | grep -i -E "tpm|vsock|hv_sock|hv_vmbus"; lsmod | grep -E "vsock|hv_sock"; sudo ss -a --vsock 2>&1; modinfo -n hv_sock 2>&1; ls -d /sys/module/hv* 2>&1; grep -i -E "vsock|hv_" /lib/modules/$(uname -r)/modules.builtin 2>&1; zcat /proc/config.gz 2>/dev/null | grep -i -E "VSOCK|HYPERV"; uname -r; sudo journalctl -b --no-pager -u systemd-modules-load 2>&1 | tail -n 5' 2>&1 | Write-Host
     Write-Host '--- the guest''s channel'; Guest 'sudo systemctl status --no-pager -n 20 dbdatakit-channel.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
