@@ -56,6 +56,17 @@ $from, $to = $versions[0], $versions[1]
 $took = [ordered]@{}
 function Clock { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Keeper { & $Program vm @args --folder $vm }
+# A keeper command that changes the VM, stopped after its time limit so the check fails with the diagnostics instead of the job's limit
+function KeeperWithin([int]$seconds) {
+    $words = @('vm') + $args + @('--folder', $vm)
+    $process = Start-Process -FilePath $Program -ArgumentList $words -NoNewWindow -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit($seconds * 1000)) {
+        $process.Kill($true)
+        throw "dbdatakit $($words -join ' ') did not finish within $seconds s"
+    }
+    if ($process.ExitCode -ne 0) { throw "dbdatakit $($words -join ' ') failed with exit code $($process.ExitCode)" }
+}
 
 # The serial console is a named pipe Hyper-V serves while the VM runs; a job copies it to a file, connecting again after each restart of the VM
 $consoleLog = Join-Path $work 'console.log'
@@ -269,14 +280,14 @@ tasks:
     }
 
     $mark = Clock
-    Keeper upgrade --os-version $to --image $toImage
+    KeeperWithin 300 upgrade --os-version $to --image $toImage
     Booted
     $took.upgrade = (Clock) - $mark
     if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
     Kept "after the upgrade to $to" 2
 
     $mark = Clock
-    Keeper rollback
+    KeeperWithin 300 rollback
     Booted
     $took.rollback = (Clock) - $mark
     if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }

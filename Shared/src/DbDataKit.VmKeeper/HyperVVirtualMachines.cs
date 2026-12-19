@@ -506,9 +506,14 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         return result;
     }
 
+    // Hyper-V's jobs for a VM's state, disks and settings end within seconds; one still running after this limit is stuck, and the command fails
+    // naming it instead of waiting with no end
+    private static readonly TimeSpan JobLimit = TimeSpan.FromMinutes(3);
+
     private void WaitForJob(string path, string method, string what)
     {
         var job = Get(virtualization.Value, path);
+        var deadline = DateTime.UtcNow + JobLimit;
         while (true)
         {
             job.Get();
@@ -516,6 +521,8 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
             if (state == 7) return;  // completed
             if (state is 2 or 3 or 4)
             {
+                if (DateTime.UtcNow > deadline)
+                    throw new VmKeeperException($"Hyper-V did not finish {what} ({method}) within {JobLimit.TotalMinutes} minutes; its job is {path} at {job["PercentComplete"]}%.");
                 Thread.Sleep(200);
                 continue;
             }

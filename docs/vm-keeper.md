@@ -238,6 +238,7 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
+A change Hyper-V has not finished after 3 minutes stops the command with a message that names the change and Hyper-V's job.
 
 Hyper-V starts the VM again when Windows boots if it ran when Windows shut down, before anyone signs in, and shuts it down with Windows. No program
 of the keeper needs to run for that.
