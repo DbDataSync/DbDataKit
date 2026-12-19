@@ -14,23 +14,27 @@ machine's system cannot run the host service itself. On a Linux machine that run
 
 ## The operating system images
 
-The keeper's system is Flatcar Container Linux, from the stable channel (`flatcar` in its commands, `flatcar_production_qemu_image.img`, about
-590 MB). It is the system because:
+The keeper's system is Fedora CoreOS, from the stable stream (`fedora-coreos` in its commands). The same system runs under QEMU and under Hyper-V,
+so one system is tested and shipped. It is the system because:
 
-- its image is a third of Fedora CoreOS's on disk (590 MB against 2 GB), which an installer that ships or downloads it feels;
-- it needs two small changes to run the host (the seed script run through `bash`, since `/etc` is `noexec`, and image ids from Docker's own store),
-  where Fedora CoreOS needs five, and its SELinux is not enforcing, so nothing has to be relabelled;
-- Microsoft is its main maintainer, it publishes images for Hyper-V, and it has an LTS channel beside stable;
-- its upgrade and rollback are faster: about 120 and 110 seconds on a GitHub runner with KVM, against about 155 and 145.
+- its kernel has Hyper-V sockets (`hv_sock`), so the keeper's channel reaches the host in the VM on Hyper-V as it does over vsock under QEMU;
+- Microsoft's UEFI certificate authority signs its boot loader (Fedora's shim), so the VM boots with Secure Boot on under Hyper-V
+  ([Secure Boot](#secure-boot));
+- it enforces SELinux in the guest, a second wall between the containers and the system.
 
-The keeper also boots Fedora CoreOS, from the stable stream (`fedora-coreos`, `fedora-coreos-<version>-qemu.x86_64.qcow2.xz`, about 890 MB to
-download and 2 GB unpacked). It would offer SELinux enforcing in the guest, a second wall between the containers and the system, and a newer Docker
-(29 against Flatcar's 28). Its code stays, covered by the keeper's unit tests; CI boots only Flatcar.
+Flatcar Container Linux is not used, because its kernel is built without Hyper-V sockets (`CONFIG_HYPERV_VSOCKETS` is not set on its stable, beta
+or alpha channel): the guest cannot answer a Hyper-V socket, and the keeper's commands time out on Hyper-V.
 
 Each image is pinned by its version, its platform and the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built
-into the program. On Windows the keeper boots Flatcar's Hyper-V image, `flatcar_production_hyperv_vhdx_image.vhdx.zip` (about 580 MB to
-download, a VHDX of 1.2 GB unpacked); Fedora CoreOS is pinned for QEMU only. For a compressed download the file also pins the SHA-256 of the download. `dbdatakit vm create` and `dbdatakit vm upgrade` take the image
-as a file and refuse one whose hash differs from the pin, or a version that is not pinned:
+into the program. For a compressed download the file also pins the SHA-256 of the download.
+
+| Platform | The vendor's image | Size |
+| --- | --- | --- |
+| QEMU (`qemu`) | `fedora-coreos-<version>-qemu.x86_64.qcow2.xz` | about 890 MB to download, 2 GB unpacked |
+| Hyper-V (`hyperv`) | `fedora-coreos-<version>-hyperv.x86_64.vhdx.zip` | about 1.1 GB to download, a VHDX of 2.2 GB unpacked |
+
+`dbdatakit vm create` and `dbdatakit vm upgrade` take the image as a file and refuse one whose hash differs from the pin, or a version that is not
+pinned:
 
 ```
 fedora-coreos 45.1 is not a pinned image for qemu; the pinned ones are 45.20261118.3.1, 45.20261201.3.2.
@@ -40,10 +44,10 @@ fedora-coreos 45.1 is not a pinned image for qemu; the pinned ones are 45.202611
 `hyperv` is given:
 
 ```
-$ python3 -I DbDataHost/tests/fetch_os_image.py flatcar 4757.2.5 ~/os-images
-/home/ana/os-images/flatcar-4757.2.5-qemu.img
-> python -I DbDataHost\tests\fetch_os_image.py flatcar 4757.2.5 C:\os-images hyperv
-C:\os-images\flatcar-4757.2.5-hyperv.vhdx
+$ python3 -I DbDataHost/tests/fetch_os_image.py fedora-coreos 45.20261118.3.1 ~/os-images
+/home/ana/os-images/fedora-coreos-45.20261118.3.1-qemu.img
+> python -I DbDataHost\tests\fetch_os_image.py fedora-coreos 45.20261118.3.1 C:\os-images hyperv
+C:\os-images\fedora-coreos-45.20261118.3.1-hyperv.vhdx
 ```
 
 The keeper copies the image into the VM's `images/` folder, read only, and never writes to it. Each system disk is an overlay on it (a qcow2
@@ -84,8 +88,7 @@ the Administrators and SYSTEM), and writes the key and the Ignition configuratio
 
 The keeper writes an Ignition configuration (spec 3.3.0) and hands it to the guest:
 
-- Under QEMU, through the firmware configuration, under the name each system reads: `opt/org.flatcar-linux/config` for Flatcar,
-  `opt/com.coreos/config` for Fedora CoreOS.
+- Under QEMU, through the firmware configuration, under the name Fedora CoreOS's Ignition reads: `opt/com.coreos/config`.
 - Under Hyper-V, in the VM's key-value pairs, where Ignition's Hyper-V platform reads it: the configuration, gzipped and wrapped in a small one
   that replaces itself with it, cut into parts of 900 characters named `ignition.config.0`, `ignition.config.1` and so on.
 
@@ -94,21 +97,22 @@ Ignition runs at the first boot of each new system disk, so after an upgrade it 
 The configuration:
 
 - names the VM's host name;
-- under Hyper-V, writes the udev rule that names the disks, the network's settings (the VM's address, the gateway and the machine's DNS servers)
-  and loads the kernel's module for Hyper-V sockets (`hv_sock`);
+- under Hyper-V, writes the udev rule that names the disks, a NetworkManager connection with the network's settings (the VM's address, the
+  gateway and the machine's DNS servers), and loads the kernel's module for Hyper-V sockets (`hv_sock`) with the modules of the other vsock
+  transports blocked, since the guest uses the first transport that loads;
 - makes the data disk's file system if it has none: under QEMU Ignition makes it, and under Hyper-V `dbdatakit-format.service` does, before the
   disk is mounted, since the disk's name comes from a udev rule Ignition writes into the new system. A unit of its own mounts it, makes its four
   folders and mounts them. Ignition itself never
-  mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which on Fedora CoreOS would take away
-  the SELinux labels of the program and of Docker's files at each upgrade;
-- on Fedora CoreOS, which enforces SELinux, adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
+  mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which would take away the SELinux
+  labels of the program and of Docker's files at each upgrade;
+- adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
   gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
 - writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
 - adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;
 - adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
   service once `/etc/dbdatakit/host.yaml` exists;
 - adds `dbdatakit-channel.service`, the channel's listener ([The channel](#the-channel));
-- masks the system's own updates (Flatcar's `update-engine` and `locksmithd`, Fedora CoreOS's `zincati`), since the keeper upgrades the system by
+- masks the system's own updates (`zincati`), since the keeper upgrades the system by
   giving it a new image.
 
 `--ignition <file>` merges an administrator's own Ignition configuration into the keeper's, for example an SSH key for the vendor's user `core`:
@@ -140,17 +144,17 @@ none and the file does not exist yet), and records the version. An upgrade of th
 images and the settings are on the data disk.
 
 The images the services run are named in `host.yaml` by their digests or ids, as on any machine. A digest (`<image>@sha256:<digest>`) names the
-same image everywhere. An id depends on where Docker keeps its images: Flatcar's Docker keeps them in its own store, which names an image by the
-digest of its config, and Fedora CoreOS's Docker keeps them in containerd's store, which names it by the digest of its manifest or index. An id
-copied from `docker image inspect --format '{{.Id}}' <image>` on the machine that saved the archive is the id in the VM only when both keep their
-images the same way. For Flatcar, take the config's digest from the archive's `manifest.json` instead:
+same image everywhere. An id depends on where Docker keeps its images: Fedora CoreOS's Docker keeps them in containerd's store, which names an
+image by the digest of its manifest or index. An id copied from `docker image inspect --format '{{.Id}}' <image>` on a machine whose Docker uses
+its own store is the digest of the image's config, which the VM does not know. Take the digest the archive's `index.json` names for the image's
+tag instead:
 
 ```
-$ tar -xOf images.tar manifest.json | jq -r '.[] | select(.RepoTags | index("dbdatakit-console:dev")) | .Config'
-blobs/sha256/13088ef3cb2f58cd627fa30200aa4925a5a4daaf1101180aec6f95927c939d20
+$ tar -xOf images.tar index.json | jq -r '.manifests[] | select(.annotations."io.containerd.image.name" == "docker.io/library/dbdatakit-console:dev") | .digest'
+sha256:5b0e1c7d9a3f...
 ```
 
-The image's id in the VM is then `sha256:13088ef3...`. A `host.yaml` that names an id the VM does not hold stops that service, and the host's
+That digest is the image's id in the VM. A `host.yaml` that names an id the VM does not hold stops that service, and the host's
 journal says `The host does not pull sha256:...`.
 
 ## The channel
@@ -240,25 +244,22 @@ of the keeper needs to run for that.
 
 #### Secure Boot
 
-The VM boots with Secure Boot off. With Secure Boot on, Hyper-V's firmware runs only a boot loader signed by a certificate its template trusts,
-and for Linux that is Microsoft's UEFI certificate authority. Flatcar's boot loader is not signed by it, so the firmware refuses it and nothing
-boots; the VM's display then says:
+The VM boots with Secure Boot on. Hyper-V's firmware then runs only a boot loader signed by a certificate its Secure Boot template trusts. The
+keeper defines the VM with the template "Microsoft UEFI Certificate Authority", which trusts the certificate authority that signs Linux boot
+loaders. Fedora CoreOS boots through Fedora's shim, which that authority signs, and the shim checks the kernel against Fedora's own key.
+Hyper-V's default template trusts only Windows' boot loaders, and with it nothing would boot.
+
+Secure Boot stops a changed boot loader or kernel on the system disk from booting, by an administrator of the Windows machine or by root in the
+VM. The host's master key sealed to the virtual TPM (`master_key: tpm` seals to PCR 7, which holds the Secure Boot state and the keys it trusts)
+opens only when the VM boots with the same Secure Boot state.
+
+`Get-VMFirmware` shows it on the Windows machine:
 
 ```
-SCSI Disk (0,0)
-The image's hash and certificate are not allowed (DB).
+> Get-VMFirmware -VMName dbdatakit-suite-0a1b2c3d | Format-List SecureBoot, SecureBootTemplate
+SecureBoot         : On
+SecureBootTemplate : MicrosoftUEFICertificateAuthority
 ```
-
-Hyper-V offers no way to trust another vendor's key, so the keeper turns Secure Boot off.
-
-With Secure Boot off, the firmware runs whatever boot loader and kernel are on the system disk. Someone who can change the VM's system disk (an
-administrator of the Windows machine, or root in the VM) can make it boot a changed kernel or kernel command line, and nothing stops that boot.
-Flatcar still checks its read-only `/usr` with dm-verity, and the virtual TPM still measures the boot, but the host's sealed master key
-(`master_key: tpm` seals to PCR 7, the Secure Boot state) opens on a changed kernel as well. The VM's folder is readable only by the Administrators
-and SYSTEM, who could read the VM's memory anyway.
-
-Secure Boot is turned on when Flatcar publishes a boot loader signed by Microsoft's UEFI certificate authority: the keeper then defines the VM with
-Secure Boot on and the UEFI certificate authority's template, for the pinned images whose loader is signed.
 
 #### The network
 
@@ -275,7 +276,7 @@ From the machine itself, the guest is reached at its address. `dbdatakit vm stat
 vm         dbdatakit, running
 address    10.78.70.214, on the keeper's network of this machine
 console    \\.\pipe\dbdatakit-dbdatakit-5e1c08a2-console
-system     flatcar 4757.2.5
+system     fedora-coreos 45.20261118.3.1
 release    0.9.0 of the host service, from the seed disk
 ```
 
@@ -319,7 +320,7 @@ is refused, since the seed records its version from the name.
 An example, with the release and the images of a build:
 
 ```
-dbdatakit vm create --folder ~/vm --os flatcar --os-version 4757.2.5 --image ~/os-images/flatcar-4757.2.5-qemu.img \
+dbdatakit vm create --folder ~/vm --os fedora-coreos --os-version 45.20261118.3.1 --image ~/os-images/fedora-coreos-45.20261118.3.1-qemu.img \
   --release dbdatakit-v0.9.0-linux-x64.zip --host-settings host.yaml --load-images images.tar --publish 7800
 dbdatakit vm start --folder ~/vm
 dbdatakit vm run --folder ~/vm --wait 300 -- status

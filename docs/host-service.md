@@ -40,8 +40,8 @@ $ cat images.json
 ## Install it on Linux
 
 `install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
-to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system such
-as Flatcar Container Linux, which has none.
+to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system
+that has none.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
