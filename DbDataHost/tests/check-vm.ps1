@@ -96,13 +96,18 @@ function HyperVView([string]$label) {
         $settings = Get-CimAssociatedInstance -InputObject $system -ResultClassName Msvm_VirtualSystemSettingData -Association Msvm_SettingsDefineState
         $service = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_VirtualSystemManagementService
         $image = Invoke-CimMethod -InputObject $service -MethodName GetVirtualSystemThumbnailImage -Arguments @{ TargetSystem = $settings; WidthPixels = [uint16]1024; HeightPixels = [uint16]768 }
-        Add-Type -AssemblyName System.Drawing
-        $bitmap = [Drawing.Bitmap]::new(1024, 768, [Drawing.Imaging.PixelFormat]::Format16bppRgb565)
-        $bits = $bitmap.LockBits([Drawing.Rectangle]::new(0, 0, 1024, 768), [Drawing.Imaging.ImageLockMode]::WriteOnly, $bitmap.PixelFormat)
-        [Runtime.InteropServices.Marshal]::Copy([byte[]]$image.ImageData, 0, $bits.Scan0, $image.ImageData.Length)
-        $bitmap.UnlockBits($bits)
-        $bitmap.Save((Join-Path $diagnostics "display-$label.png"), [Drawing.Imaging.ImageFormat]::Png)
-        $bitmap.Dispose()
+        # the display as Hyper-V gives it, 16-bit RGB565 rows from the top, written as a BMP with those bit masks
+        $pixels = [byte[]]$image.ImageData
+        $height = [int]($pixels.Length / 2048)
+        $file = [IO.File]::Create((Join-Path $diagnostics "display-$label.bmp"))
+        $writer = [IO.BinaryWriter]::new($file)
+        $writer.Write([byte[]](0x42, 0x4D)); $writer.Write([uint32](66 + $pixels.Length)); $writer.Write([uint32]0); $writer.Write([uint32]66)
+        $writer.Write([uint32]40); $writer.Write([int32]1024); $writer.Write([int32](-$height)); $writer.Write([uint16]1); $writer.Write([uint16]16)
+        $writer.Write([uint32]3); $writer.Write([uint32]$pixels.Length); $writer.Write([int32]2835); $writer.Write([int32]2835); $writer.Write([uint32]0); $writer.Write([uint32]0)
+        $writer.Write([uint32]0xF800); $writer.Write([uint32]0x07E0); $writer.Write([uint32]0x001F)
+        $writer.Write($pixels)
+        $writer.Dispose()
+        Write-Host "    the display ($($pixels.Length) bytes) is in display-$label.bmp of the job's artifact vm-hyperv-diagnostics"
     }
     catch { Write-Host "    Hyper-V's view could not be read: $($_.Exception.Message)" }
 }
