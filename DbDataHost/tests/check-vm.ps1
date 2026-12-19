@@ -56,22 +56,6 @@ $from, $to = $versions[0], $versions[1]
 $took = [ordered]@{}
 function Clock { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Keeper { & $Program vm @args --folder $vm }
-# The guest's journal while the keeper shuts it down, read over SSH until the guest's network goes: what the guest waited on in its shutdown
-$journalLog = Join-Path $work 'shutdown-journal.log'
-function Watch-Shutdown {
-    Start-ThreadJob -ArgumentList $address, $sshOptions, $journalLog -ScriptBlock {
-        param($address, $options, $log)
-        & ssh -n @options "core@$address" 'sudo journalctl -f -n 0 -o short-precise' *>> $log
-    }
-}
-function Show-Shutdown([string]$label, $job) {
-    if ($job) { $null = Wait-Job $job -Timeout 5; Remove-Job $job -Force }
-    if (Test-Path $journalLog) {
-        Write-Host "--- the guest's journal in its shutdown for the $label"
-        Get-Content $journalLog -Tail 80 | Write-Host
-        Remove-Item $journalLog
-    }
-}
 # A keeper command that changes the VM, stopped after its time limit so the check fails with the diagnostics instead of the job's limit
 function KeeperWithin([int]$seconds) {
     $words = @('vm') + $args + @('--folder', $vm)
@@ -318,20 +302,21 @@ tasks:
     }
 
     $mark = Clock
-    $watch = Watch-Shutdown
-    try { KeeperWithin 300 upgrade --os-version $to --image $toImage } finally { Show-Shutdown 'upgrade' $watch }
+    KeeperWithin 300 upgrade --os-version $to --image $toImage
     Booted
     $took.upgrade = (Clock) - $mark
     if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
     Kept "after the upgrade to $to" 2
 
     $mark = Clock
-    $watch = Watch-Shutdown
-    try { KeeperWithin 300 rollback } finally { Show-Shutdown 'rollback' $watch }
+    KeeperWithin 300 rollback
     Booted
     $took.rollback = (Clock) - $mark
     if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
     Kept "after the rollback to $from" 3
+    # the rollback boots the system disk the upgrade shut down, so its journal's previous boot ends with the upgrade's shutdown
+    Write-Host '--- the end of the guest''s boot before the upgrade, with its shutdown'
+    Guest 'sudo journalctl -b -1 --no-pager -o short-monotonic | tail -n 150' | Write-Host
     Keeper status
 
     $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.boot) s | $($took.services) s | $($took.task) s | $($took.upgrade) s | $($took.rollback) s |"
