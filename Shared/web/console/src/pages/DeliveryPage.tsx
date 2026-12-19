@@ -93,8 +93,9 @@ function AlertsTab() {
   const data = overview.data
   return (
     <div data-testid="delivery-alerts">
-      <div className="hint">Alerts are on only where an administrator turns them on. A source that keeps failing is told once, again after the cool-down, and once more when it recovers; with no channel an alert is shown in the notification feed only.</div>
+      <div className="hint">Alerts are on only where an administrator turns them on. A source that keeps failing is told once, again after the cool-down, and once more when it recovers; with no channel an alert is shown in the notification feed only. The rules are kept in alerts.yml of the console's configuration repository; each save is a commit.</div>
       <ErrorBanner error={overview.error} />
+      {data?.problem && <div className="error" role="alert" data-testid="alerts-problem">No alert is sent until alerts.yml reads again: {data.problem}</div>}
       {data && (
         <table className="table" data-testid="alerts-table">
           <thead><tr><th>Alert</th><th>Rule</th><th /></tr></thead>

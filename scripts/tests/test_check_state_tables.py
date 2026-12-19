@@ -33,11 +33,12 @@ class StateTablesTests(unittest.TestCase):
         created = check.created_tables(ROOT)
         tables = {table for _, table in created}
         # the posture choices and the bindings the console and the Runner kept in their state are dropped: they are fields of the bindings files
-        for gone in ("posture_choice", "definition_binding", "outbound_list"):
+        for gone in ("posture_choice", "definition_binding", "outbound_list", "alert_rule", "evaluation_minimum"):
             self.assertNotIn(gone, tables)
         listed, _ = check.listed_tables(ROOT)
         configuration = {key for key, (kind, _) in listed.items() if kind == "configuration"}
-        self.assertEqual(check.KNOWN_CONFIGURATION, configuration)
+        self.assertEqual(set(), configuration)
+        self.assertEqual(set(), check.KNOWN_CONFIGURATION)
 
     def test_a_table_the_list_does_not_name_fails_naming_the_file_and_the_table(self):
         root = tree({"src/Demo.cs": MODULE}, "src/Demo.cs run history a run\n")

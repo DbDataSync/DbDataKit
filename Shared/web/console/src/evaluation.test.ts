@@ -43,10 +43,10 @@ describe('the minimum before a promotion', () => {
   })
   it('gives the refusal the server would give, naming the score', () => {
     const refusal = 'helper abc123 cannot be promoted to main: its last evaluation scored 0.42 (1 of 2 cases passed), below the minimum of 0.80 set for main.'
-    expect(promotionLine(state({ minimum: { minimum: 0.8, setBy: 'ada', setAt: '2026-11-12T00:00:00Z' }, promotion: { version: 'abc123', refusal } }))).toBe(refusal)
+    expect(promotionLine(state({ minimum: 0.8, promotion: { version: 'abc123', refusal } }))).toBe(refusal)
   })
   it('says a promotion may go on when the version reached the minimum', () => {
-    expect(promotionLine(state({ minimum: { minimum: 0.4, setBy: 'ada', setAt: '2026-11-12T00:00:00Z' } }))).toBe('Version abc123 reached the minimum of 40%: a promotion to main may go on.')
+    expect(promotionLine(state({ minimum: 0.4 }))).toBe('Version abc123 reached the minimum of 40%: a promotion to main may go on.')
   })
   it('reads a minimum typed as a percentage, blank for none, and refuses what is not one', () => {
     expect(parseMinimum('80')).toEqual({ value: 0.8 })

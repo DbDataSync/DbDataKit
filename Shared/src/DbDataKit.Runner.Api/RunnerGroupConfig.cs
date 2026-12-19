@@ -2,14 +2,15 @@ using System.Globalization;
 using DbDataKit.Config.Git;
 using DbDataKit.Runner.Execution;
 using DbDataKit.Outbound;
+using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// The Runner group's settings that a person chooses, in <c>runner.yaml</c> of the runner's copy of its part of the console's configuration (format
-/// <c>runner/2</c>): the channels it serves, its outbound list, whether it requires signed versions and a trial run before production, and the limits
-/// of its tasks. The console's
+/// <c>runner/2</c>): the channels it serves, its outbound list, whether it requires signed versions and a trial run before production, the limits
+/// of its tasks, and the labels an administrator gives the runners of each machine. The console's
 /// repository keeps the file in <c>servers/&lt;instance id&gt;/runner.yaml</c> and sends it to every instance of the group; each instance reads it from its
 /// copy, so it applies them while the console is down.
 /// <code>
@@ -25,6 +26,8 @@ namespace DbDataKit.Runner.Api;
 ///   ceiling: { timeout: 4h, memory_mb: 4096, cpu: 2 }
 ///   packages:
 ///     nightly-load: { memory_mb: 8192 }
+/// labels:                                   # machine name -> the labels of every runner on it
+///   build-01: [gpu, site:oslo]
 /// </code>
 /// Design: DbDataRunner/README.md#the-groups-settings
 /// </summary>
@@ -41,6 +44,9 @@ public static class RunnerGroupConfig
     /// <summary>The section of the tasks' limits (<see cref="GroupLimits"/>).</summary>
     public const string LimitsKey = "limits";
 
+    /// <summary>The section of the administrator's labels, by machine name (<see cref="AdminLabels(GroupConfigFile)"/>).</summary>
+    public const string LabelsKey = "labels";
+
     /// <summary>The limits a section sets, each one as a manifest's <c>limits</c> names it.</summary>
     public static IReadOnlyList<string> LimitNames { get; } = ["timeout", "memory_mb", "cpu"];
 
@@ -52,6 +58,7 @@ public static class RunnerGroupConfig
         [RunnerPublishing.RequireSignaturesSetting] = GroupConfigKind.Flag,
         [RunnerPublishing.RequireTrialRunSetting] = GroupConfigKind.Flag,
         [LimitsKey] = GroupConfigKind.Mapping,
+        [LabelsKey] = GroupConfigKind.Mapping,
     };
 
     /// <summary>The channels a runner serves when the file names none.</summary>
@@ -75,7 +82,11 @@ public static class RunnerGroupConfig
             return $"{source} is a file of {PreviousFormatName}, which this release does not read: change its first line to `schema: {Format}`. " +
                 $"The format adds the section `{LimitsKey}` (the tasks' default and ceiling of time, memory and CPU), which replaces the Runner's posture setting `longer_limits`.";
         if (problem is not null) return problem;
-        try { Limits(values.GetValueOrDefault(LimitsKey) as IReadOnlyDictionary<string, string>, source); }
+        try
+        {
+            Limits(values.GetValueOrDefault(LimitsKey) as IReadOnlyDictionary<string, string>, source);
+            AdminLabels(values.GetValueOrDefault(LabelsKey) as IReadOnlyDictionary<string, string>, source);
+        }
         catch (GroupConfigException ex) { return ex.Message; }
         if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
             return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.";
@@ -174,6 +185,63 @@ public static class RunnerGroupConfig
         foreach (var (package, values) in limits.Packages.OrderBy(p => p.Key, StringComparer.Ordinal)) Add("packages." + package, values);
         return leaves;
     }
+
+    /// <summary>The administrator's labels the file gives the runners of each machine, by machine name: none when it gives none. Throws <see cref="GroupConfigException"/> when the file does not read.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> AdminLabels(GroupConfigFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return AdminLabels(file.Mapping(LabelsKey), file.FilePath);
+    }
+
+    /// <summary>
+    /// The labels of the section's leaves, by machine name (<c>build-01: [gpu, site:oslo]</c>). A machine is named as the runner names its host (letters, digits, <c>-</c> and
+    /// <c>_</c>, at most 63; the lookup ignores case, as Windows does); each label is <see cref="RunnerGroupApi.IsLabel"/>'s, not of a kind the runner reports about itself
+    /// (<see cref="RunnerLabels.IsReportedKind"/>), and a machine has at most <see cref="RunnerGroupApi.MaxAdminLabels"/>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> AdminLabels(IReadOnlyDictionary<string, string>? leaves, string source)
+    {
+        var labels = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (host, leaf) in leaves ?? new Dictionary<string, string>())
+        {
+            var at = $"{source}: `{LabelsKey}.{host}`";
+            if (!HostRule.IsMatch(host)) throw new GroupConfigException($"{at} does not name a machine: a machine's name is letters, digits, '-' or '_', at most 63, as the runner reports its host.");
+            if (labels.ContainsKey(host)) throw new GroupConfigException($"{at} names a machine twice (names are compared ignoring case).");
+            if (GroupConfigFile.ListOf(leaf) is not { } entries) throw new GroupConfigException($"{at} is a list of labels, like `[gpu, site:oslo]`.");
+            var wanted = new List<string>();
+            foreach (var raw in entries)
+            {
+                var label = RunnerLabels.Normalize(raw);
+                if (!RunnerGroupApi.IsLabel(label)) throw new GroupConfigException($"{at}: '{raw}' is not a label: letters, digits and . _ : = - with no spaces, at most 64, such as gpu or site:oslo.");
+                if (RunnerLabels.IsReportedKind(label)) throw new GroupConfigException($"{at}: '{raw}' is a label the runner reports about itself (network:, os:, memory_limit:, cpu_limit:, odbc:); leave it out.");
+                if (!wanted.Contains(label, StringComparer.Ordinal)) wanted.Add(label);
+            }
+            if (wanted.Count > RunnerGroupApi.MaxAdminLabels) throw new GroupConfigException($"{at} has {wanted.Count} labels; a machine takes at most {RunnerGroupApi.MaxAdminLabels}.");
+            labels[host] = wanted;
+        }
+        return labels;
+    }
+
+    /// <summary>A function that reads the labels of one machine from the file each time it is called, for <see cref="RunnerHostSettings.AdminLabels"/>.</summary>
+    public static Func<string, IReadOnlyList<string>> AdminLabelsOf(GroupConfigFile file) => host => AdminLabels(file).GetValueOrDefault(host) ?? [];
+
+    /// <summary>
+    /// Sets the labels of the runners of machine <paramref name="host"/> to exactly <paramref name="labels"/> (none removes the machine's line), in <paramref name="actor"/>'s name. The labels are checked as the
+    /// file is; throws <see cref="GroupConfigException"/> naming what is wrong, and nothing is written.
+    /// </summary>
+    public static IReadOnlyList<string> SetAdminLabels(GroupConfigFile file, string host, IReadOnlyList<string> labels, RunnerActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(labels);
+        var leaves = new Dictionary<string, string>(file.Mapping(LabelsKey) ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        foreach (var same in leaves.Keys.Where(k => string.Equals(k, host, StringComparison.OrdinalIgnoreCase)).ToList()) leaves.Remove(same);
+        var wanted = labels.Select(RunnerLabels.Normalize).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (wanted.Count > 0) leaves[host] = GroupConfigFile.ListLeaf(wanted);
+        var result = AdminLabels(leaves, file.FilePath);
+        file.SetMapping(LabelsKey, leaves, wanted.Count > 0 ? $"Set the labels of the runners on {host}" : $"Remove the labels of the runners on {host}", AuthorOf(actor));
+        return result.GetValueOrDefault(host) ?? [];
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex HostRule = new("^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>The name and address a change made by <paramref name="actor"/> is recorded under in the copy, for the console's repository.</summary>
     public static GitAuthor AuthorOf(RunnerActor actor)

@@ -14,7 +14,7 @@ public sealed record ConfigActor(string Id, string Name)
 
 /// <summary>
 /// The console's directory kept as a git repository: its configuration files (connections, the install agent policy, the bindings, the agents'
-/// definitions and skills) are committed at each change the console makes, naming who made it, so an administrator can see every change and undo
+/// definitions and skills, the alert rules) are committed at each change the console makes, naming who made it, so an administrator can see every change and undo
 /// one. The file <c>.gitignore</c> the console writes lets in only those files: the state database, the certificate, the secret store and the
 /// knowledge projects (git repositories of their own) never enter it. Its <c>.gitattributes</c> marks every file as not text, so git stores and writes
 /// back each file byte for byte, whatever the machine's git settings (no line endings changed on Windows). A file changed on the machine by hand stays uncommitted until an administrator
@@ -24,7 +24,7 @@ public sealed record ConfigActor(string Id, string Name)
 public sealed class ConsoleConfigRepository
 {
     /// <summary>The paths kept in git, relative to the console's directory; a folder ends in <c>/</c>.</summary>
-    public static readonly string[] Kept = ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", ServersFolder];
+    public static readonly string[] Kept = ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", ServersFolder];
 
     /// <summary>The folder of the servers' parts: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
     public const string ServersFolder = "servers/";

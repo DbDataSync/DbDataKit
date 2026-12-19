@@ -140,6 +140,54 @@ public sealed class RunnerGroupConfigTests
     }
 
     [Fact]
+    public void The_labels_of_each_machine_in_runner_yaml_are_checked_naming_the_machine_and_the_label()
+    {
+        string? Check(string labels) => RunnerGroupConfig.Check("schema: runner/2\nlabels:\n" + labels, "runner.yaml");
+
+        Assert.Null(Check("  build-01: [gpu, \"site : oslo\"]\n  BUILD_02:\n    - eu\n"));
+        var read = RunnerGroupConfig.AdminLabels(new Dictionary<string, string> { ["build-01"] = "[\"gpu\", \"site : oslo\"]" }, "runner.yaml");
+        Assert.Equal(["gpu", "site:oslo"], read["BUILD-01"]);                                                  // a machine's name is compared ignoring case
+
+        Assert.Contains("`labels.build-01` is a list of labels", Check("  build-01: gpu\n"));
+        Assert.Contains("'has space' is not a label", Check("  build-01: [has space]\n"));
+        Assert.Contains("'os:linux' is a label the runner reports about itself", Check("  build-01: [os:linux]\n"));
+        Assert.Contains("'odbc:sqlserver18' is a label the runner reports about itself", Check("  build-01: [odbc:sqlserver18]\n"));
+        Assert.Contains("does not name a machine", Check("  build-01:\n    eu: [gpu]\n"));                       // a dotted path: not a machine's name
+        Assert.Contains("names a machine twice", Check("  build-01: [gpu]\n  BUILD-01: [eu]\n"));
+        Assert.Contains($"a machine takes at most {RunnerGroupApi.MaxAdminLabels}", Check("  build-01: [" + string.Join(", ", Enumerable.Range(0, RunnerGroupApi.MaxAdminLabels + 1).Select(i => "l" + i)) + "]\n"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Engines))]
+    public async Task The_labels_of_this_machine_are_set_in_runner_yaml_and_a_hand_edit_reaches_the_runner_at_its_next_heartbeat(string engine)
+    {
+        await using var h = new RunnerHarness(engine);
+        Directory.CreateDirectory(h.Settings.Volume);
+        File.WriteAllText(RunnerYaml(h), "schema: runner/2\n# the console's file\nlabels:\n  other-machine: [eu]\n");
+        await h.StartAsync();
+        var id = h.Engine.InstanceId!.Value;
+        var path = $"/api/v1/instances/{id}/labels";
+
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, path, ServerRole.Admin, new { labels = new[] { "gpu" } })).Status);
+        var file = RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(h.Settings.Volume));
+        Assert.Equal(["gpu"], RunnerGroupConfig.AdminLabels(file)[Environment.MachineName]);
+        Assert.Equal(["eu"], RunnerGroupConfig.AdminLabels(file)["other-machine"]);
+        Assert.Contains("# the console's file", File.ReadAllText(RunnerYaml(h)));
+        Assert.Equal($"Set the labels of the runners on {Environment.MachineName}", RunnerConfigCopyApi.Open(h.Settings.Volume).Recorded().Last().Message);
+
+        // a change of the file (the console sending it, or a hand edit) is copied at the next heartbeat; a list leaf is replaced whole
+        RunnerGroupConfig.SetAdminLabels(file, Environment.MachineName, ["gpu", "night"], DbDataKit.Runner.RunnerActor.Local());
+        var instances = new DbDataKit.State.RunnerInstances(h.State);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!instances.Labels(id).Any(l => l.Label == "night") && DateTime.UtcNow < deadline) await Task.Delay(100);
+        Assert.Equal(["gpu", "night"], instances.Labels(id).Where(l => l.Source == DbDataKit.State.InstanceLabel.Admin).Select(l => l.Label));
+
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, path, ServerRole.Admin, new { labels = Array.Empty<string>() })).Status);
+        Assert.DoesNotContain("\n  " + Environment.MachineName + ":", File.ReadAllText(RunnerYaml(h)));
+        Assert.DoesNotContain(instances.Labels(id), l => l.Source == DbDataKit.State.InstanceLabel.Admin);
+    }
+
+    [Fact]
     public void The_channels_are_the_list_in_runner_yaml_else_prod_and_dev_and_the_old_flag_stops_the_start()
     {
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;

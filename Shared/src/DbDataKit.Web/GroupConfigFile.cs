@@ -14,8 +14,8 @@ public enum GroupConfigKind
     List,
 
     /// <summary>
-    /// A mapping of settings, nested mappings allowed, whose leaves are text: read as the leaves by their dotted path under the key (<c>ceiling.memory_mb</c>),
-    /// null when the line is absent. What the leaves may be is the file's own check.
+    /// A mapping of settings, nested mappings allowed, whose leaves are text or a list of text: read as the leaves by their dotted path under the key (<c>ceiling.memory_mb</c>),
+    /// null when the line is absent. A list leaf reads as its entries in a flow list of JSON strings (<see cref="GroupConfigFile.ListLeaf"/>). What the leaves may be is the file's own check.
     /// </summary>
     Mapping,
 }
@@ -128,11 +128,27 @@ public sealed class GroupConfigFile
                 foreach (var gone in (held?.Keys ?? []).Where(l => !wanted.ContainsKey(l)))
                     text = Edited(YamlEditor.Remove(text, key + "." + gone, FilePath), key + "." + gone);
                 foreach (var (leaf, value) in wanted.Where(l => held?.GetValueOrDefault(l.Key) != l.Value))
+                {
+                    // a list is replaced whole: the editor sets single values only
+                    if (held?.GetValueOrDefault(leaf) is { } was && ListOf(was) is not null)
+                        text = Edited(YamlEditor.Remove(text, key + "." + leaf, FilePath), key + "." + leaf);
                     text = Edited(YamlEditor.Set(text, key + "." + leaf, YamlValue.Raw(value), FilePath), key + "." + leaf);
+                }
                 text = WithoutEmptyMappings(text, key);
             }
             Write(text, message, author);
         }
+    }
+
+    /// <summary>The text of a list leaf of a mapping, as the file is read and written: <c>["gpu", "site:oslo"]</c>.</summary>
+    public static string ListLeaf(IEnumerable<string> entries) => "[" + string.Join(", ", entries.Select(e => JsonSerializer.Serialize(e))) + "]";
+
+    /// <summary>The entries of a list leaf (<see cref="ListLeaf"/>), or null when the leaf is a single value.</summary>
+    public static IReadOnlyList<string>? ListOf(string leaf)
+    {
+        if (!leaf.StartsWith('[')) return null;
+        try { return JsonSerializer.Deserialize<string[]>(leaf); }
+        catch (JsonException) { return null; }
     }
 
     private string Edited(EditResult edit, string path) =>
@@ -236,7 +252,7 @@ public sealed class GroupConfigFile
                 case GroupConfigKind.Mapping when entry.Value is YamlMapping section:
                     var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
                     if (Leaves(section, "", leaves) is { } wrong)
-                        return (values, $"{source}: '{entry.Key.Value}.{wrong.Path}' (line {wrong.Line}) is a value or a mapping of values, not a list or nothing.");
+                        return (values, $"{source}: '{entry.Key.Value}.{wrong.Path}' (line {wrong.Line}) is a value, a list of values or a mapping of them, not nothing.");
                     values[entry.Key.Value] = leaves;
                     break;
                 case GroupConfigKind.Mapping:
@@ -259,6 +275,9 @@ public sealed class GroupConfigFile
                     break;
                 case YamlScalar { Value.Length: > 0 } scalar:
                     leaves[path] = scalar.Value;
+                    break;
+                case YamlSequence list when list.Items.All(i => i is YamlScalar { Value.Length: > 0 }):
+                    leaves[path] = ListLeaf(list.Items.Select(i => ((YamlScalar)i).Value));
                     break;
                 default:
                     return (path, entry.Key.Line);

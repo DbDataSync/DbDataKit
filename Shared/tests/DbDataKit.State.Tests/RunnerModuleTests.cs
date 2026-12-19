@@ -89,23 +89,22 @@ public sealed class RunnerModuleTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
-    public void Labels_are_set_replaced_and_removed_with_their_source(string engine)
+    public void Labels_are_replaced_by_their_source_and_one_label_has_one_source(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
         var id = instances.Register("dbdatakit-runner", "host-a", "1.0.0");
         var other = instances.Register("dbdatakit-runner", "host-b", "1.0.0");
 
-        instances.SetLabel(id, "gpu", InstanceLabel.Admin);
-        instances.SetLabel(id, "windows", InstanceLabel.Reported);
-        instances.SetLabel(id, "windows", InstanceLabel.Admin);       // an administrator takes it over
-        instances.SetLabel(other, "gpu", InstanceLabel.Reported);
+        instances.ReplaceAdminLabels(id, ["gpu", "windows"]);
+        instances.ReplaceReportedLabels(id, ["windows", "os:linux"]);      // the administrator's label of the same name stays the administrator's
+        instances.ReplaceReportedLabels(other, ["gpu"]);
 
-        Assert.Equal([new InstanceLabel("gpu", "admin"), new InstanceLabel("windows", "admin")], instances.Labels(id));
-        Assert.True(instances.RemoveLabel(id, "gpu"));
-        Assert.False(instances.RemoveLabel(id, "gpu"));
-        Assert.Equal([new InstanceLabel("windows", "admin")], instances.Labels(id));
+        Assert.Equal([new InstanceLabel("gpu", "admin"), new InstanceLabel("os:linux", "reported"), new InstanceLabel("windows", "admin")], instances.Labels(id));
+        instances.ReplaceAdminLabels(id, ["windows"]);                       // the copy of runner.yaml's labels, made again
+        Assert.Equal([new InstanceLabel("os:linux", "reported"), new InstanceLabel("windows", "admin")], instances.Labels(id));
+        instances.ReplaceAdminLabels(id, []);
+        Assert.Equal([new InstanceLabel("os:linux", "reported")], instances.Labels(id));
         Assert.Equal([new InstanceLabel("gpu", "reported")], instances.Labels(other));
-        Assert.Throws<ArgumentException>(() => instances.SetLabel(id, "x", "somebody"));
     }
 
     [Theory]
@@ -218,11 +217,11 @@ public sealed class RunnerModuleTests : IDisposable
         var database = Open(engine);
         var instances = new RunnerInstances(database);
         var old = instances.Register("dbdatakit-runner", "old-host", "1.0.0");
-        instances.SetLabel(old, "gpu", InstanceLabel.Admin);
+        instances.ReplaceAdminLabels(old, ["gpu"]);
         instances.ReplaceCapabilities(old, new Dictionary<string, string> { ["network"] = "outside" });
         _clock.Advance(TimeSpan.FromDays(40));
         var live = instances.Register("dbdatakit-runner", "new-host", "1.0.0");
-        instances.SetLabel(live, "gpu", InstanceLabel.Admin);
+        instances.ReplaceAdminLabels(live, ["gpu"]);
         new TaskProjections(database).Replace("orders", "prod", [Row("sync")]);
 
         var result = new RetentionJob(database).Run();

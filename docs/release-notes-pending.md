@@ -1474,6 +1474,22 @@ into the files under it and it could crash. The new files take effect at the pro
   (`outbound-list`) do not read them and leave them where they are, without a log line. What to do: set each of them in its file, as before.
 - **New: the agent tool `setting_set` sets the tasks' limits** (`setting: limits`, with `default`, `ceiling` and a list of `packages`), and
   `setting_show` shows them.
+- **Breaking: the console's alert rules are `alerts.yml` in its configuration repository** (`alerts: 1`, then under `rules:` each kind with
+  `enabled`, `channel`, `recipients`, `cooldown_minutes` and `release_channel`; a kind with no entry is off). The Alerts tab of the Delivery page
+  writes the kind's entry, keeps the file's comments and commits the change in your name. A file that does not read stops every alert pass with its
+  problem, shown on the Alerts tab. The table `delivery.alert_rule` is dropped at the next start with the rules it held. What to do: turn your alerts
+  on again on the Delivery page.
+- **Breaking: the minimum evaluation score of an agent before a promotion is `evaluation.minimums` of `agent-policy.yml`**
+  (`evaluation: { minimums: { reporter: { prod: 0.8 } } }`). The agent's evaluation panel writes it and commits it in your name; lowering or removing
+  one is recorded as a loosening of the policy. The table `agents.evaluation_minimum` is dropped at the next start. What to do: set the minimums again
+  on each agent's evaluation panel.
+- **Changed: the console commits the agent definitions and the agent policy it saves**, in the name of the person who saved them; before, they stayed
+  uncommitted until an administrator committed them by hand. What to do: nothing.
+- **Breaking: the labels an administrator gives a Runner are kept in the group's `runner.yaml`, by machine** (`labels: { build-01: [gpu, site:oslo] }`).
+  Every runner on the machine has them; the Tasks page, `PUT /api/v1/instances/<id>/labels` and the agent tool `label_set` write the section for the
+  instance's machine, and `label add|remove` take `--host <machine>` beside `--instance`. A label of a kind the runner reports about itself
+  (`network:`, `os:`, `memory_limit:`, `cpu_limit:`, `odbc:`) is refused. The labels set before stay on the instances that are running and are gone
+  at their next heartbeat. What to do: give your machines their labels again.
 
 ## A machine's services join a console on another machine with `dbdatakit join`
 

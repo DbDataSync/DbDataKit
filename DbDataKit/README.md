@@ -141,7 +141,7 @@ For the people signed in to the console: `GET /api/v1/state` (a viewer: the engi
 
 The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
 commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
-(`bindings.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
+(`bindings.yml`), the alert rules (`alerts.yml`), the agents' definitions and skills (`agents/`, `skills/`) and each server's part (`servers/`, [The servers' configuration](#the-servers-configuration)). The console writes a `.gitignore` that lets in only these, so the
 state database, the certificate, the secret store and the knowledge projects never enter the repository. It also writes a
 `.gitattributes` with `* -text`: git stores each file as its bytes and an undo writes the same bytes back, so a file saved with `\n` line endings
 keeps them on a Windows machine whose git sets `core.autocrlf`.

@@ -13,7 +13,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// Plan 27a AG23 and AG24 on a real console with a scripted model and a scripted judge: the cases are files of the agent, a run puts each to the agent as a conversation, checks it (the suite decides what it can, the judge reads only the rubric)
-/// and keeps the agent version, the model, the score per case and the cost; a rubric with no judge bound is not judged; the minimum score before a promotion is a recorded choice and a promotion below it is refused naming the score.
+/// and keeps the agent version, the model, the score per case and the cost; a rubric with no judge bound is not judged; the minimum score before a promotion is a setting of the install policy (agent-policy.yml) and a promotion below it is refused naming the score.
 /// </summary>
 public sealed class ConsoleEvaluationTests : IAsyncLifetime
 {
@@ -251,7 +251,7 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_minimum_is_a_recorded_choice_and_a_promotion_below_it_is_refused_naming_the_score()
+    public async Task The_minimum_is_written_into_the_install_policy_and_a_promotion_below_it_is_refused_naming_the_score()
     {
         // no minimum: nothing is refused
         var before = (await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!;
@@ -260,8 +260,13 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", viewer, new MinimumBody(0.8m))).Status);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(1.5m))).Status);
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\n# kept by the console\nmemory:\n  person: off\n");
         var (_, set) = await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(0.8m));
         Assert.Contains("has not been evaluated there", (string)set!["promotion"]!["refusal"]!, StringComparison.Ordinal);
+        // the minimum is a setting of the install policy: written into its file, the rest of the file and its comments kept
+        var policy = File.ReadAllText(Path.Combine(directory, "agent-policy.yml"));
+        Assert.Contains("# kept by the console", policy, StringComparison.Ordinal);
+        Assert.Equal(0.8m, DbDataKit.Agents.AgentPolicyLoader.Load(policy, "agent-policy.yml").Policy!.EvaluationMinimum("helper", "main"));
 
         // evaluated, and below the minimum: refused, naming the score and how many cases passed
         models.Judge = new ScriptedChatClient(ScriptStep.Say("""{"score": 0.5, "reasoning": "partly"}"""));
@@ -271,12 +276,13 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         Assert.Contains("helper", refusal, StringComparison.Ordinal);
         Assert.Contains("below the minimum of 0.80 set for main", refusal, StringComparison.Ordinal);
         Assert.Contains("(1 of 2 cases passed)", refusal, StringComparison.Ordinal);
-        Assert.Equal(0.8m, (decimal)state["minimum"]!["minimum"]!);
+        Assert.Equal(0.8m, (decimal)state["minimum"]!);
 
         // the choice is changed to one the score reaches, and the promotion goes on; removing it asks nothing
         await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(0.4m));
         Assert.Null((await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!["promotion"]!["refusal"]);
         await Call(HttpMethod.Put, "/api/agents/helper/evaluation/minimum", admin, new MinimumBody(null));
         Assert.Null((await Call(HttpMethod.Get, "/api/agents/helper/evaluation", viewer)).Body!["minimum"]);
+        Assert.Null(DbDataKit.Agents.AgentPolicyLoader.Load(File.ReadAllText(Path.Combine(directory, "agent-policy.yml")), "agent-policy.yml").Policy!.EvaluationMinimum("helper", "main"));
     }
 }

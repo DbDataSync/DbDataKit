@@ -6,7 +6,7 @@ Commands:
   pair       Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
   runs       The run history of the tasks
   tasks      The scheduled tasks of the installed packages
-  label      Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
+  label      Labels on the runners of the group: an administrator's labels of a machine route tasks that require them; reported capabilities are labels too, read-only
   outbound   The group's outbound list: the destinations the service's own process may connect to
   group-key  The key the group protects what it keeps in its shared state with
   lineage    What feeds what: the lineage graph, the impact of a change, the provenance of a result
@@ -57,13 +57,13 @@ Verbs:
       Let a paused task be queued at its scheduled times again [Target writes (data only)]
 
 $ dbdatakit-runner label help
-dbdatakit-runner label: Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
+dbdatakit-runner label: Labels on the runners of the group: an administrator's labels of a machine route tasks that require them; reported capabilities are labels too, read-only
 
 Verbs:
-  label add <label> --instance <id|this> [--repo <server directory>]
-      Give a runner a label (name or name:value); tasks that require it can now run there, within a few seconds [Target writes (data only)]
-  label remove <label> --instance <id|this> [--repo <server directory>]
-      Take an administrator's label off a runner (a label the runner reports about itself cannot be removed) [Target writes (data only)]
+  label add <label> --instance <id|this> | --host <machine> [--repo <server directory>]
+      Give the runners of a machine a label (name or name:value), kept in runner.yaml; tasks that require it can now run there, within a few seconds [Repo files only (no target connection)]
+  label remove <label> --instance <id|this> | --host <machine> [--repo <server directory>]
+      Take an administrator's label off the runners of a machine (a label a runner reports about itself cannot be removed) [Repo files only (no target connection)]
   label list [--instance <id|this>] [--repo <server directory>]
       The labels of the live runners of the group, or of one runner, each with who set it (admin or reported) [Offline only]
 

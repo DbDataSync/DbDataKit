@@ -127,7 +127,7 @@ public static class RunnerServer
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
         // the connections/ folder and runner.yaml of the volume are the runner's local copy of its part of the console's configuration: runner.yaml holds the
-        // group's settings a person chooses (its channels, outbound list, publishing requirements and the tasks' limits)
+        // group's settings a person chooses (its channels, outbound list, publishing requirements, the tasks' limits and the labels of its machines)
         var configCopy = RunnerConfigCopyApi.Open(settings.Volume);
         // the slots' bindings are bindings.yaml of the same copy, which every part of this server reads
         RunnerConfigCopyApi.UseBindings(state, configCopy);
@@ -315,7 +315,7 @@ public static class RunnerServer
             Connections = list => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list),
             Changed = connectionChecks.Run,
         });
-        RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);
+        RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, groupConfig);
         GatewayPairingApi.Map(app, "/api/v1", dataChanges.Pairings, () => Task.FromResult(RunnerDataChanges.Identity(secretStore)), () => dataChanges.Notifier, "DbDataRunner server");
         var lineageCatalog = CatalogOf(settings, state);
         RunnerLineageApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, lineageCatalog.Find);   // plan 18 G18: a package's tables named by the bound connection

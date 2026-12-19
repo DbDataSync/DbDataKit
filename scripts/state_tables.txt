@@ -9,7 +9,7 @@ DbDataSync/src/DbDataSync.State/SyncStateModule.cs run_detail history the detail
 DbDataSync/src/DbDataSync.State/SyncStateModule.cs change_check history what a run found changed
 DbDataSync/src/DbDataSync.State/SyncStateModule.cs verification_result history the result of a verification
 DbDataSync/src/DbDataSync.State/SyncStateModule.cs bulk_load_batch history the batches of a bulk load
-DbDataKit/src/DbDataKit.Server/SetupItems.cs item configuration the items of the setup checklist an administrator chose to skip
+DbDataKit/src/DbDataKit.Server/SetupItems.cs item ephemeral the setup checklist's items an administrator hid from the Home banner: a screen's reading state, like how far a person read the feed; nothing the install does depends on it, and losing it only shows the items again
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs client_session ephemeral a client's open session
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs serving_instance environment an instance of the group and its lease
 DbDataGateway/src/DbDataGateway.Server/State/ServingModule.cs saved_query content a query a person saved
@@ -27,7 +27,7 @@ Shared/src/DbDataKit.State/Deploys/Deploys.cs deploy history a deploy of a proje
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_row derived the rows a tracked table holds
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs tracking_divergence derived where a tracked table differs
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance environment a live runner and its lease
-Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label configuration the labels an administrator gives a running instance (the ones a runner reports are environment)
+Shared/src/DbDataKit.State/Runner/RunnerModule.cs instance_label derived the labels of each live instance: the administrator's are a copy of the labels runner.yaml gives its machine, made again at each heartbeat; the reported ones are what the runner says about itself
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs capability environment what a runner reports about its machine
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs task_projection derived the tasks of the versions each channel serves
 Shared/src/DbDataKit.State/Runner/RunnerModule.cs trigger_state ephemeral when a trigger last fired and its cursor
@@ -96,7 +96,6 @@ Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs message ephemeral a messag
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs attempt history a try to send a message
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription content a person's subscription to a report or a view
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs subscription_run history a run of a subscription
-Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_rule configuration which alerts an administrator turned on, where they go, and their cool-down
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs alert_state ephemeral what was last sent for each source
 Shared/src/DbDataKit.State/Runs/RunStore.cs run history a run of a task
 Shared/src/DbDataKit.State/Runs/RunStore.cs run_log history the log of a run
@@ -122,7 +121,6 @@ Shared/src/DbDataKit.State/Agents/AgentsModule.cs approval ephemeral a call wait
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs memory content what an agent remembers
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_run history a run of an agent's evaluation
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_case history a case of an evaluation run
-Shared/src/DbDataKit.State/Agents/AgentsModule.cs evaluation_minimum configuration the lowest evaluation score an administrator accepts for an agent in a channel
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs mcp_client people an MCP client a person registered
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs mcp_client_token secret an MCP client's token, hashed
 Shared/src/DbDataKit.Identity/FederatedUsers.cs federated_person people what the identity home said about a person

@@ -34,7 +34,7 @@ export function InstanceLabelsView(p: InstanceLabelsViewProps) {
   return (
     <div style={{ gridColumn: '1 / -1' }} className="card" data-testid="runner-labels-editor" data-instance={p.instance.id}>
       <div className="card-body">
-        <div className="hint">Labels route work: a task that requires a label is claimed only by a runner that has it. The machine reports some labels about itself (marked reported); those cannot be changed. The others are an administrator&apos;s.</div>
+        <div className="hint">Labels route work: a task that requires a label is claimed only by a runner that has it. The machine reports some labels about itself (marked reported); those cannot be changed. The others are an administrator&apos;s, given to every runner on this machine and kept in the group&apos;s runner.yaml.</div>
         <ErrorBanner error={p.failure} />
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', margin: '8px 0' }} data-testid="runner-labels-draft">
           {reported.map((l) => <span key={`r-${l}`} className="chip" data-source="reported" data-testid="runner-label-reported" title="reported by the machine">{l}</span>)}

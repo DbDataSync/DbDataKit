@@ -121,8 +121,9 @@ public sealed class ConsoleDelivery
         CanRender = renderer is not null;
         Runner = new SubscriptionService(Subscriptions, Service, renderer ?? new ConsoleNoRenderer(), new ConsoleSubscriberDirectory(users), Time, null, notifications);
         Users = users;
+        AlertRules = new ConsoleAlertRules(settings.Volume) { Config = bindings.Config };
         Alerts = new AlertStore(state);
-        AlertRunner = new AlertService(Alerts, Service, [new RunHistoryAlertSource(new RunStore(state, "console"), Time), new ApprovalAlertSource(new AgentStore(state), Time)], notifications, Time);
+        AlertRunner = new AlertService(AlertRules, Alerts, Service, [new RunHistoryAlertSource(new RunStore(state, "console"), Time), new ApprovalAlertSource(new AgentStore(state), Time)], notifications, Time);
     }
 
     public ChannelKinds Kinds { get; }
@@ -200,7 +201,10 @@ public sealed class ConsoleDelivery
 
     public SubscriptionService Runner { get; }
 
-    /// <summary>The alert rules and what was last sent (plan 22a GP16).</summary>
+    /// <summary>The alert rules: <c>alerts.yml</c> of the configuration repository.</summary>
+    public ConsoleAlertRules AlertRules { get; }
+
+    /// <summary>What the alerts last sent for each source.</summary>
     public AlertStore Alerts { get; }
 
     /// <summary>Turns the install's failed runs into messages by the rules; <see cref="ConsoleAlertSender"/> runs it every minute.</summary>

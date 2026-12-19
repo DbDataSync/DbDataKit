@@ -39,10 +39,11 @@ it from there: a connection, an outbound list, a binding and its confirmation, a
 - content and history with no store of their own, such as saved queries, runs and the audit.
 
 Every table of every state module is listed in `scripts/state_tables.txt` with what it holds, and `scripts/check_state_tables.py` fails when a
-module creates a table that is not listed, or when a table is listed as configuration. Four tables still hold settings a person chooses: the
-alerts an administrator turned on (`delivery.alert_rule`), the lowest evaluation score an agent may have in a channel
-(`agents.evaluation_minimum`), the labels an administrator gives a Runner instance (`runner.instance_label`), and the setup checklist's skipped
-items (`setup.item`). The check lets those four through and no other.
+module creates a table that is not listed, or when a table is listed as configuration. No table holds configuration: the alert rules are the
+console's `alerts.yml`, the lowest evaluation score an agent may have in a channel is `evaluation.minimums` of `agent-policy.yml`, and the labels an
+administrator gives the Runners of a machine are the `labels` section of the group's `runner.yaml`, which each Runner copies onto its live instance
+(`runner.instance_label`, a derived copy). The setup checklist's skipped items (`setup.item`) are a screen's reading state, like how far a person has
+read the notification feed: losing them only shows the skipped items on the Home banner again.
 
 ## What each part keeps
 
@@ -51,7 +52,7 @@ items (`setup.item`). The check lets those four through and no other.
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
 | `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
-| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
+| The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
@@ -75,7 +76,7 @@ items (`setup.item`). The check lets those four through and no other.
 | --- | --- | --- | --- |
 | `server.yaml`: `listen:`, `group:` (its group, read before the state), the `state:` section, `sandbox:`, `connections:` (limits of hosted connections), `outbound_refresh_seconds` | data folder | an administrator; the host writes `group:` from `host.yaml` before each start; the Runner writes `listen:` and, under the host, `state:` at its first start | nothing |
 | `connections/`: connection files of the Runner's own, which win over a copy the console sent; `.config-copy.json`, the console's commit the files are | volume, a local copy of `servers/<instance id>/connections/` of the console's repository | the console, which sends the part after each change; an administrator by hand, each change taken by the console | the console's repository |
-| `runner.yaml`: the group's settings (its channels, its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
+| `runner.yaml`: the group's settings (its channels, its outbound list, `require_signatures`, `require_trial_run`, the tasks' `limits`, the `labels` of its machines) | volume, a local copy of `servers/<instance id>/runner.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a change made on it, each change taken by the console | the console's repository |
 | `bindings.yaml`: the bindings of the group's package slots in each channel, the confirmation of each slot that uses production's connection in another channel, and the versions allowed to run without the sandbox in each channel (`definition-bindings/1`) | volume, a local copy of `servers/<instance id>/bindings.yaml` of the console's repository | the console, which sends the part after each change; the Runner, for a bind or an allowance made on it, each change taken by the console | the console's repository |
 | The Runner's variables | the service's environment (the image's, under the host) | the administrator who installs it | nothing |
 | `gateways.json`: the Gateways it tells when a task wrote data | volume | `dbdatakit-runner gateway add`, the console's Link | nothing |
