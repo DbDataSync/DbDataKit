@@ -579,11 +579,12 @@ public static class ConsoleCli
         new Verb("link", "Make a new setup link for the first administrator, on this machine, while the console has no user (the link works once and ends after setup.link_lifetime_hours, 24 by default)", EffectClass.RepoFilesOnly, "[--url <address>] [--repo <console directory>]",
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
-        new Verb("invite", "Make a single-use join token for a Gateway, a Runner or a Workspace and print the command to run on that server's machine", EffectClass.RepoFilesOnly,
-            "<gateway|runner|workspace> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
+        new Verb("invite", "Make a single-use join token for the services of a machine's host service (host), or for one server, and print the command to run on that machine", EffectClass.RepoFilesOnly,
+            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
-            DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String)],
-                "command", "request", "product", "token_id", "expires", "role")),
+            DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
+                ("console", DataSchemas.String), ("console_thumbprint", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
+                "command", "product", "token_id", "expires", "role", "console", "console_thumbprint")),
         new Verb("single-server", "Register, start and join every suite service installed beside this program; --stop stops them all. Needs elevation", EffectClass.TargetWrites,
             "[--stop] [--skip-folder-permissions-check]",
             (args, context) => SetupSingleServerAsync(args, context, environment), DataSchemas.None),
@@ -631,9 +632,15 @@ public static class ConsoleCli
     {
         const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]";
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(usage); return CliExit.Usage; }
+        var host = parsed.Words.Count > 0 && parsed.Words[0].Equals(ConsoleHosts.Product, StringComparison.OrdinalIgnoreCase);
+        if (parsed.Unknown.Count > 0 || (host ? parsed.Words.Count < 2 || parsed.Get("group") is not null : parsed.Words.Count != 1))
+        {
+            await context.Error.WriteLineAsync(usage);
+            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
+            return CliExit.Usage;
+        }
         var product = parsed.Words[0].ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) { await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a server that joins the console: {ConsoleJoins.ProductList}."); return CliExit.Usage; }
+        if (!host && !ConsoleJoins.Products.ContainsKey(product)) { await context.Error.WriteLineAsync($"'{parsed.Words[0]}' is not a server that joins the console: {ConsoleJoins.ProductList}, or host for the services of a machine's host service."); return CliExit.Usage; }
         var ceiling = JoinTokens.DefaultCeiling;
         if (parsed.Get("role") is { } roles && (!ServerRoles.TryParse(roles.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), out ceiling) || ceiling == ServerRole.None))
         {
@@ -652,6 +659,14 @@ public static class ConsoleCli
         }
         var scope = new JoinScope(product, ceiling, parsed.Get("group"));
         if (scope.Problem() is { } problem) { await context.Error.WriteLineAsync($"The join token cannot be made: {problem}."); return CliExit.Usage; }
+        IReadOnlyList<HostGrant> grants = [];
+        if (host)
+        {
+            // runner:eu names the Runner's group; every service gets the ceiling --role gives
+            grants = [.. parsed.Words.Skip(1).Select(w => w.Split(':', 2)).Select(p => new HostGrant(p[0].ToLowerInvariant(), p.Length > 1 ? p[1] : null, [.. ServerRoles.Names(ceiling)]))];
+            try { ConsoleHosts.Check(grants); }
+            catch (ArgumentException ex) { await context.Error.WriteLineAsync($"The machine's join token cannot be made: {ex.Message}"); return CliExit.Usage; }
+        }
 
         var directory = DirectoryOf(parsed, environment);
         // the console makes its certificate at its first start, as its own account; this command only reads it
@@ -676,15 +691,31 @@ public static class ConsoleCli
         }
         address = ServerJoin.AddressFor(address);
         var database = OpenState(parsed, environment);
-        var minted = new ConsoleJoins(database).Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
-        var command = ConsoleJoins.Command(product, address, minted.Token, fingerprint);
-        await context.Out.WriteLineAsync($"Run this on the {product}'s machine, as an administrator, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once:");
-        await context.Out.WriteLineAsync($"    {command}");
+        var joins = new ConsoleJoins(database);
+        var minted = host
+            ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
+            : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
+        var command = host ? ConsoleHosts.Command(address, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
+        if (host)
+        {
+            await context.Out.WriteLineAsync($"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
+            await context.Out.WriteLineAsync($"    {command}");
+            await context.Out.WriteLineAsync($"It asks for the token; type or paste: {minted.Token}");
+            context.Data["token"] = minted.Token;
+            context.Data["services"] = grants.Select(g => g.Group is { } gr ? $"{g.Service}:{gr}" : g.Service).ToList();
+        }
+        else
+        {
+            await context.Out.WriteLineAsync($"Run this on the {product}'s machine, as an administrator, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once:");
+            await context.Out.WriteLineAsync($"    {command}");
+        }
         if (address.IsLoopback)
             await context.Out.WriteLineAsync($"The command names {address.GetLeftPart(UriPartial.Authority)}, which only a server on this machine reaches. For another machine, make it with --url and the address that machine reaches the console at.");
         context.Data["command"] = command;
         // the same join as the text of join-request.yaml, for a caller that writes the file itself: the host service, into the server's host folder
-        context.Data["request"] = JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Text();
+        if (!host) context.Data["request"] = JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Text();
+        context.Data["console"] = address.GetLeftPart(UriPartial.Authority);
+        context.Data["console_thumbprint"] = Thumbprints.Format(fingerprint);
         context.Data["product"] = product;
         context.Data["token_id"] = minted.Record.Id;
         context.Data["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O");

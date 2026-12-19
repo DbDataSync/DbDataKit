@@ -153,6 +153,7 @@
     <Project Path="Shared/src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="Shared/src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
     <Project Path="Shared/src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
+    <Project Path="Shared/src/DbDataKit.Join/DbDataKit.Join.csproj" />
     <Project Path="Shared/src/DbDataKit.Identity/DbDataKit.Identity.csproj" />
     <Project Path="Shared/src/DbDataKit.State/DbDataKit.State.csproj" />
     <Project Path="Shared/src/DbDataKit.State.Engines/DbDataKit.State.Engines.csproj" />

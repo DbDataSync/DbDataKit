@@ -230,11 +230,7 @@ public sealed partial class JoinService(
         : null;
 
     /// <summary>Null when <paramref name="address"/> is an https address with a host and no user, path, query or fragment; otherwise why not.</summary>
-    internal static string? AddressProblem(string? address) =>
-        address is null || address.Length > 300 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) ? "the address is missing or not an absolute address"
-        : uri.Scheme != Uri.UriSchemeHttps ? "the address must start with https://"
-        : uri.UserInfo.Length > 0 || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.Fragment.Length > 0 ? "the address is a scheme, a host and a port only"
-        : null;
+    internal static string? AddressProblem(string? address) => JoinAddresses.Problem(address);
 
     [GeneratedRegex("^[A-Za-z0-9_-]{16,64}$")]
     private static partial Regex JoinIdPattern();
