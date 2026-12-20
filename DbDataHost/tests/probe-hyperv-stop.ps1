@@ -101,7 +101,21 @@ function Machine {
         "$($meta.vmSize) in $($meta.location)"
     }
     catch { 'unknown' }
+    # the Azure machine under the runner, which Hyper-V's data exchange with Azure's host writes into the registry
+    $parameters = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters' -ErrorAction SilentlyContinue
+    $physical = if ($parameters -and $parameters.PSObject.Properties['PhysicalHostNameFullyQualified']) { $parameters.PhysicalHostNameFullyQualified }
+        elseif ($parameters -and $parameters.PSObject.Properties['PhysicalHostName']) { $parameters.PhysicalHostName } else { 'unknown' }
+    # CPUID leaf 0x40000002, the hypervisor's build, as the hypervisor directly under this Windows reports it: with the Hyper-V role on, that is
+    # the runner's own hypervisor, so the leaf tells Azure's only when it is passed through
+    $hypervisor = try {
+        $id = [System.Runtime.Intrinsics.X86.X86Base]::CpuId(0x40000002, 0)
+        "build $($id.Item1), version $(($id.Item2 -shr 16) -band 0xFFFF).$($id.Item2 -band 0xFFFF), service pack $($id.Item3), branch $(($id.Item4 -shr 24) -band 0xFF), number $($id.Item4 -band 0xFFFFFF)"
+    }
+    catch { 'unknown' }
     [ordered]@{
+        image     = if ($env:ImageVersion) { "$env:ImageOS $env:ImageVersion" } else { 'unknown' }
+        host      = $physical
+        hypervisor = $hypervisor
         cpu       = "$($cpu.Manufacturer) $($cpu.Name.Trim())"
         cores     = "$($cpu.NumberOfCores) cores, $($cpu.NumberOfLogicalProcessors) logical"
         windows   = "$($system.Caption) $($system.BuildNumber).$ubr"

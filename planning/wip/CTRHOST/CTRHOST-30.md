@@ -1,7 +1,7 @@
 # CTRHOST-30 (work in progress)
 
 Built so far:
-- `DbDataHost/tests/probe-hyperv-stop.ps1`: makes the keeper's VM as check-vm.ps1 does, stops it N times, the first with the keeper's settings,
+- `DbDataHost/tests/probe-hyperv-stop.ps1` (records the runner image, Windows build with UBR, the Azure host, CPUID 0x40000002, CPU, VBS, HVCI): makes the keeper's VM as check-vm.ps1 does, stops it N times, the first with the keeper's settings,
   then with one setting changed; records per stop clean / hang / turned off / other, with the machine's CPU, Windows build, VBS and HVCI.
 - `.github/workflows/vm-hyperv-stop-probe.yml`: a matrix of 13 variants on windows-2025, and one table in the run's summary.
 
