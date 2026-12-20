@@ -214,6 +214,18 @@ srv1 state: wslc 3.1.0, the spike service DbDataKitSpike set to Disabled (set it
 - SDK `LoadImage`, linear stop: 2 / 3 stuck; connections at the stop: none. So the load hang is not about open connections; the traffic hang comes with 25 open ones.
 - control, linear stop: 0 / 3; connections: none.
 
+## 3.0.5 counts so far (linear stop; recipes.py s5): control 0 / 5 stuck, SDK LoadImage 5 / 5 stuck, 50 concurrent downloads 5 / 5 stuck.
+Running (3.0.5): `recipes.py s6 5 load/A many@50/A none/A` (today's stop), then `cycles.py` plain 30 cycles for C and A.
+
+## Where to resume (current, lab batch part 1)
+Done: part 0 (dev merged, #684's 60 s bound replaced by the linear stop, docs/sandbox.md "When a session does not end" and docs/host-service.md "What the lab measured" and
+"If a session will not start" written, PlatformCalls/SessionStop deleted), clean-shutdown cells (none helps), per-run connection counts at Terminate (3.1.0: 25 established
++ 25 time-wait in the traffic runs, none in the load runs). Left: the 3.0.5 column of the docs table (from s5, s6 and the cycles), the 30-cycle plain counts on both
+versions with connections per cycle (cycles.py; 3.1.0 had 50 / 50 per variant before the owner stopped it), the graceful restart of the host process (each cycle of the
+harness restarts the service gracefully, so the plain cycles are that scenario), long-call times (a CLI terminate did not return in 900 s once; the SDK's linear stop has no
+limit and logs nothing while it has not returned), then release srv1: set `DbDataKitSpike` to Automatic or remove it (`spike.ps1 remove`); Defender is as found; say it is on
+wslc 3.0.5 and needs a restart if a stuck session is left.
+
 ## srv1 state log (part 1 / lab batch)
 - Restored from the `clean` snapshot to wslc 3.0.5 for the 3.0.5 counts; spike package reinstalled with `ansible-playbook` directly (lab.sh refuses the newer lab.conf
   feature `ssas_client`), my build deployed over its program folder, the spike service Automatic. Running `recipes.py s5 5 none/C load/C many@50/C` (3.0.5).
