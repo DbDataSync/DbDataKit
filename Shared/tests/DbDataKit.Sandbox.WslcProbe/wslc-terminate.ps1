@@ -68,7 +68,8 @@ function DisksReleased([string]$storage) {
 
 for ($n = 1; $n -le $Cycles; $n++) {
     $began = [Diagnostics.Stopwatch]::StartNew()
-    $run = Run $Probe @('terminate', $root, $Variant, "$n") 420
+    # a cycle takes a minute or two, the long variant's ten; the limit leaves the pull and the bounded Terminate their time on top
+    $run = Run $Probe @('terminate', $root, $Variant, "$n") $(if ($Variant -eq 'long') { 900 } else { 420 })
     $file = Join-Path $root "out\terminate-$n.json"
     $cycle = [ordered]@{ number = $n; probeEnded = $run.ended; probeCode = $run.code; seconds = [int]$began.Elapsed.TotalSeconds }
     $seen = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json } else { $null }
