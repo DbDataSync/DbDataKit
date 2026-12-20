@@ -663,7 +663,7 @@ public static partial class HostProgram
             await output.WriteLineAsync(HostFrontPlan.Of(settings, master.ServiceKey, master.OtherServiceKey).ToJson());
             return 0;
         }
-        catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;

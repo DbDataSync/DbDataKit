@@ -82,46 +82,14 @@ function KeeperWithin([int]$seconds) {
     if ($process.ExitCode -ne 0) { throw "dbdatakit $($words -join ' ') failed with exit code $($process.ExitCode)" }
 }
 
-# Hyper-V on the CI runners, which are themselves VMs, often does not finish turning a VM off once its guest has shut down: the VM stays in a
-# state between running and off for many minutes, refuses to be turned off (32775, a state that does not allow it), and Get-VM stops answering.
-# Ending the VM's worker process does not turn it off either. The check knows that hang by all of its signs, and only by them: the guest's
-# journal on the serial console reached the end of its shutdown since the stop began, and Hyper-V then refused the turn-off with 32775 or does
-# not say the VM is off. It then warns, leaves out the steps that need the VM off again, and passes: everything up to the stop was checked.
-# docs/ci-lessons.md has the details.
+# Hyper-V on the CI runners often does not turn a VM off once its guest has shut down (HyperVHang.psm1). The check then warns, leaves out the
+# steps that need the VM off again, and passes: everything up to the stop was checked.
+Import-Module (Join-Path $PSScriptRoot 'HyperVHang.psm1')
 $vmId = $null
 $hyperVHang = $null
-# whether Hyper-V says the VM is off; a query Hyper-V does not answer within 20 s counts as not off
-function VmOff {
-    $query = Start-ThreadJob -ArgumentList $vmId -ScriptBlock {
-        param($id)
-        (Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "Name = '$id'").EnabledState
-    }
-    if (-not (Wait-Job $query -Timeout 20)) { Remove-Job $query -Force; return $false }
-    $state = Receive-Job $query
-    Remove-Job $query -Force
-    return ($state -eq 3)
-}
-function ConsoleLength { if (Test-Path $consoleLog) { (Get-Item $consoleLog).Length } else { 0 } }
-# the guest reached the end of its shutdown since the console had $from bytes: every service stopped and systemd took down the base targets, or
-# its last line before the kernel powers off. The console carries the journal, and the journal stops a little before the end, so its last line
-# that arrives is one of these and not always the very last.
-$shutdownEnd = @('Stopped target sysinit.target', 'Reached target shutdown.target', 'Reached target final.target', 'Shutting down.')
-function GuestShutDownSince([long]$from) {
-    if (-not (Test-Path $consoleLog)) { return $false }
-    $stream = [IO.File]::Open($consoleLog, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    try {
-        $null = $stream.Seek($from, [IO.SeekOrigin]::Begin)
-        $text = [IO.StreamReader]::new($stream).ReadToEnd()
-    }
-    finally { $stream.Dispose() }
-    foreach ($line in $shutdownEnd) { if ($text.Contains($line)) { return $true } }
-    return $false
-}
-function IsHyperVHang([long]$from, [string]$said) {
-    if (-not $vmId) { return $false }
-    if (-not (GuestShutDownSince $from)) { return $false }
-    return ($said -match 'RequestStateChange returned 32775') -or (-not (VmOff))
-}
+function VmOff { Test-VmOff $vmId }
+function ConsoleLength { Get-ConsoleLength $consoleLog }
+function IsHyperVHang([long]$from, [string]$said) { Test-HyperVHang $vmId $consoleLog $from $said }
 function ReportHyperVHang([string]$when) {
     $script:hyperVHang = $when
     Dump
@@ -140,30 +108,11 @@ function KeeperChange([int]$seconds) {
     }
 }
 
-# The serial console is a named pipe Hyper-V serves while the VM runs; a job copies it to a file, connecting again after each restart of the VM
+# The serial console, copied to a file while the VM runs (Start-ConsoleCopy)
 $consoleLog = Join-Path $work 'console.log'
 $consoleJob = $null
-# The job copies the pipe with an asynchronous read that the check cancels when it stops the job: a synchronous read of a pipe cannot be
-# interrupted, and kept the job, and the job's step, open after the check ended
 $consoleStop = [Threading.CancellationTokenSource]::new()
-function Start-Console([string]$pipe) {
-    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $consoleStop.Token -ScriptBlock {
-        param($pipe, $log, $stop)
-        $name = $pipe -replace '^\\\\\.\\pipe\\', ''
-        while (-not $stop.IsCancellationRequested) {
-            try {
-                $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::In, [IO.Pipes.PipeOptions]::Asynchronous)
-                try {
-                    $client.ConnectAsync(2000, $stop).GetAwaiter().GetResult()
-                    $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
-                    try { $client.CopyToAsync($file, 4096, $stop).GetAwaiter().GetResult() } finally { $file.Dispose() }
-                }
-                finally { $client.Dispose() }
-            }
-            catch { if (-not $stop.IsCancellationRequested) { Start-Sleep -Milliseconds 500 } }
-        }
-    }
-}
+function Start-Console([string]$pipe) { Start-ConsoleCopy $pipe $consoleLog $consoleStop.Token }
 
 $sshKey = Join-Path $work 'id'
 $address = $null
@@ -222,12 +171,7 @@ function Dump {
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
     if (Test-Path $consoleLog) { Write-Host '--- the serial console so far'; Get-Content $consoleLog -Tail 120 | Write-Host }
-    # Hyper-V's own logs of the VM's worker and of the management service, which answer while the service is stuck on the VM
-    foreach ($log in 'Microsoft-Windows-Hyper-V-Worker-Admin', 'Microsoft-Windows-Hyper-V-VMMS-Admin', 'Microsoft-Windows-Hyper-V-Compute-Admin') {
-        Write-Host "--- $log"
-        Get-WinEvent -LogName $log -MaxEvents 40 -ErrorAction SilentlyContinue | Sort-Object TimeCreated |
-            ForEach-Object { Write-Host "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.LevelDisplayName): $($_.Message -replace '\s+', ' ')" }
-    }
+    Write-HyperVEvents
     Write-Host '--- the guest''s TPM and vsock'; Guest 'ls -l /dev/tpm* 2>&1; sudo dmesg | grep -i -E "tpm|vsock|hv_sock|hv_vmbus"; lsmod | grep -E "vsock|hv_sock"; sudo ss -a --vsock 2>&1; modinfo -n hv_sock 2>&1; ls -d /sys/module/hv* 2>&1; grep -i -E "vsock|hv_" /lib/modules/$(uname -r)/modules.builtin 2>&1; zcat /proc/config.gz 2>/dev/null | grep -i -E "VSOCK|HYPERV"; uname -r; sudo journalctl -b --no-pager -u systemd-modules-load 2>&1 | tail -n 5' 2>&1 | Write-Host
     Write-Host '--- the guest''s channel'; Guest 'sudo systemctl status --no-pager -n 20 dbdatakit-channel.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
@@ -251,15 +195,7 @@ try {
     New-Item -ItemType Directory -Path $indexFolder | Out-Null
     & tar -x -f $Archive -C $indexFolder index.json
     $index = Get-Content (Join-Path $indexFolder 'index.json') -Raw | ConvertFrom-Json
-    function IdOf([string]$service) {
-        $name = $images[$service]
-        if (-not ($name.Split('/')[-1].Contains(':'))) { $name += ':latest' }
-        $first = $name.Split('/')[0]
-        $full = if ($name.Contains('/') -and ($first.Contains('.') -or $first.Contains(':'))) { $name } elseif ($name.Contains('/')) { "docker.io/$name" } else { "docker.io/library/$name" }
-        $found = @($index.manifests | Where-Object { $_.PSObject.Properties['annotations'] -and $_.annotations.'io.containerd.image.name' -eq $full })
-        if ($found.Count -ne 1) { throw "the archive's index.json names $full $($found.Count) times, not once" }
-        $found[0].digest
-    }
+    function IdOf([string]$service) { Get-ArchiveImageId $index $images[$service] }
 
     # the host's settings inside: the three services and the state container from the images on the seed disk, by their ids, with the runtime image
     # of the sandboxed runs

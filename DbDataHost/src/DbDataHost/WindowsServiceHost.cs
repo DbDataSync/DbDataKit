@@ -28,6 +28,8 @@ internal static class WindowsServiceHost
         builder.Services.AddSingleton<IHostLifetime, Lifetime>();
         builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = StopTime);
         builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = HostProgram.WindowsServiceName);
+        // the event log is the service's one record of what it did, so it takes what the host reports, not only its warnings and errors
+        builder.Logging.AddFilter<EventLogLoggerProvider>(null, LogLevel.Information);
         builder.Services.AddHostedService(services => new Command(args, services.GetRequiredService<ILoggerFactory>(), services.GetRequiredService<IHostApplicationLifetime>()));
         using var host = builder.Build();
         await host.RunAsync();
