@@ -217,42 +217,6 @@ host in the VM still runs 2026.12.20.0900, and keeps answering the services thro
 Recommendation: A, since the primary target is a Windows VM that may not reach the releases address, and it is the keeper's upgrade the task
 named. It is not built: the way back changes what the seed does at every boot, which the owner decides first.
 
-### CTRHOST-P63: under Hyper-V the keeper's channel runs over TCP on the keeper's network (awaiting the owner)
-
-Each Hyper-V socket the keeper opened to its guest made Hyper-V nested in a VM more likely to leave the VM between running and off after the
-guest shut down: on the CI runners, no connection gave 32 clean stops of 32, one connection 19 of 20, five 3 of 11, thirty none of 8. The Windows
-service asks the host in the VM for the front's keys once a minute, so a real machine would open hundreds of connections between two stops, and
-every upgrade, rollback and service stop would hang. Over TCP, the same thirty connections gave clean stops.
-
-Example: on `build-1`, `dbdatakit vm run --folder C:\ProgramData\DbDataKit\vm -- status` connects to `10.78.70.214:7870` from `10.78.70.1`. A
-container in the VM that connects to `10.78.70.214:7870` comes from `172.17.0.4`, and the guest closes it before reading anything.
-
-- **A. TCP on the keeper's internal switch (built).** The guest's `dbdatakit channel listen --tcp-from 10.78.70.1` listens on port 7870 and
-  takes connections from the machine's address alone; the key guards every command as before. Any local user of the Windows machine can open the
-  connection, as any local user of a Linux machine can open the vsock one; neither runs a command without the key, which only the VM folder's
-  readers have. The guest loads no Hyper-V socket module.
-- **B. A second serial port** (a named pipe on COM2, `/dev/ttyS1` in the guest). No network at all, but one stream: concurrent commands need a
-  multiplexer on both ends, and the pipe's speed bounds a large `vm run` input.
-- **C. Keep Hyper-V sockets with one long-lived connection** held by the Windows service, other commands passed through it. Any other connection
-  (a `vm run` by hand) brings the risk back.
-
-Recommendation: A.
-
-### CTRHOST-P64: the keeper turns a VM off only once its guest is down (awaiting the owner)
-
-`dbdatakit vm stop` used to turn the VM off two minutes after asking its guest to shut down, whether or not the guest had. Turning off a guest
-that still runs is a power cut: its file systems recover from their journals, and a database may lose its last writes.
-
-Example: an administrator stops the VM while PostgreSQL in it is checkpointing slowly. After two minutes the guest still runs. The keeper leaves
-it running and says so, naming `--force`; `vm upgrade`, `vm rollback` and the Windows service never force it, and Hyper-V shuts the VM down with
-Windows.
-
-- **A. Turn off only on a sign the guest is down (built).** QEMU's status `shutdown` or `guest-panicked`, or Hyper-V's lost heartbeat; otherwise
-  refuse, and `vm stop --force` turns it off on purpose.
-- **B. Keep the turn-off after two minutes**, and say in `docs/vm-keeper.md` that it is a power cut.
-
-Recommendation: A.
-
 ## Needs from other subjects
 
 ## Shared areas touched
