@@ -9,7 +9,7 @@ on:
       inputs_run:
         description: "A run whose vm-inputs artifact to take."
         type: string
-        default: '50545224112'
+        default: '50560848250'
 
 permissions:
   contents: read
@@ -22,7 +22,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2, 3]
+        include:
+          - attempt: 1
+            probe: "cat /proc/cmdline; sudo dmesg -n 8; lsmod | grep -i -e vsock -e hv_"
+          - attempt: 2
+            probe: "sudo dmesg -n 8; sudo systemctl stop dbdatakit-channel sshd-vsock.socket; sudo modprobe -r hv_sock; lsmod | grep -i -e vsock -e hv_; echo removed"
+          - attempt: 3
+            probe: "sudo dmesg -n 8; sudo systemctl stop dbdatakit docker docker.socket containerd; echo stopped"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -32,7 +38,7 @@ jobs:
         with:
           name: vm-inputs
           path: ${{ runner.temp }}/vm-inputs
-          run-id: ${{ inputs.inputs_run || '50545224112' }}
+          run-id: ${{ inputs.inputs_run || '50560848250' }}
           github-token: ${{ github.token }}
       - name: Restore the pinned images of the system
         uses: actions/cache@v4
@@ -44,6 +50,8 @@ jobs:
         run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
       - name: The check
         shell: pwsh
+        env:
+          DBDATAKIT_TEST_VM_PROBE: ${{ matrix.probe }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName

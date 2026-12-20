@@ -303,6 +303,7 @@ tasks:
         Write-Host "$when the services kept their data: they are joined with no new request, and the Runner lists its earlier runs and ran the task again"
     }
 
+    if ($env:DBDATAKIT_TEST_VM_PROBE) { Write-Host '--- probe'; Guest $env:DBDATAKIT_TEST_VM_PROBE }
     $mark = Clock
     KeeperWithin 300 upgrade --os-version $to --image $toImage
     Booted
