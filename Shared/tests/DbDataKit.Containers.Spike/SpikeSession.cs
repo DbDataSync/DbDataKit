@@ -719,6 +719,7 @@ public sealed class SpikeSession : BackgroundService
             if (File.Exists(Path.Combine(settings.Data, "drain-front.on")))
             {
                 Front.Drain?.Invoke();
+                // on purpose: the lab gives the proxy time to close the connections it dropped before the session ends
                 await Task.Delay(TimeSpan.FromSeconds(3), cancel);
                 log.LogInformation("The front's connections to the published ports were closed before the session's end.");
             }

@@ -152,6 +152,7 @@ internal static class Client
         if (hold > 0)
         {
             Console.WriteLine($"holding {hold} s");
+            // on purpose: the lab holds the connections open while the session ends, for as long as it asks
             await Task.Delay(TimeSpan.FromSeconds(hold));
         }
         return 0;

@@ -483,6 +483,7 @@ public sealed class RelayChannelTests : IDisposable
             closed = true;
             // the connection ends now, while the owner is closing the stream, and the channel would write its Close frame
             whenClosing();
+            // on purpose: the channel's reader must have time to see the connection end and try its Close frame while this stream is closed
             Thread.Sleep(300);
             base.Dispose(disposing);
         }
