@@ -168,6 +168,11 @@ Each service's program only runs and configures its service. Everything else is 
   images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The host on Windows with wslc is planned; the
   per-service installers go away once the container install works on Windows too.
 - **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
+- **In progress.** The host service can run in a VM of its own that the VM keeper (`dbdatakit vm`, the library `DbDataKit.VmKeeper`) runs, on Linux
+  with KVM and QEMU and on Windows with Hyper-V. The VM boots Fedora CoreOS from the vendor's published image, pinned by version and sha256 and used
+  read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
+  as the release builds it, and the keeper reaches it over vsock (Hyper-V sockets on Windows). An upgrade or a rollback swaps the system disk and keeps
+  the data disk. On Windows it is an alternative to wslc, which stays.
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
