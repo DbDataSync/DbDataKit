@@ -191,3 +191,14 @@ Tried on 3.1.0 with the compatibility COM interface (`dbdatakit-spike session-fl
 Design notes for the host (unchanged by the result): create when `OpenExisting` finds no session (the error then is the "not found" one, to be recorded), otherwise
 reopen; compare each running container's labels and configuration fingerprint with what the host wants and recreate only a mismatch; containers keep running while
 the host is upgraded; storage under `C:\ProgramData\DbDataKit\WslcData`. 
+
+## Clean shutdown attempts (CLI-only recipe, 3.1.0, srv1 restarted before each attempt; hung = `wslc system session terminate` not back in 180 s)
+
+- Baseline `wslc load --input python.tar` then terminate: 2 / 3 hung (the load took 0.5 to 0.9 s, the image was already there). Control (no load): 0 / 3 hung.
+  (Earlier on the same build: 5 / 5 hung, and one terminate did not return in 900 s.)
+- A guest `sync` after the load (`wslc run --rm python:3-alpine sync`, waited for): 5 / 5 hung.
+- `wslc images` after the load: 5 / 5 hung.
+- A settle delay after the load before terminating: 2 s 5 / 5 hung, 30 s 3 / 3 hung, 120 s 3 / 3 hung.
+So neither a guest sync, nor a listing, nor waiting two minutes lets Terminate return; the flush hypothesis is not supported (the image was already present, so
+nothing new was written, and the hang is as likely with 120 s of idle).
+Lab settings: Defender real-time monitoring was ON with no exclusions at the start (`Get-MpPreference`: DisableRealtimeMonitoring False, no exclusion paths or processes).
