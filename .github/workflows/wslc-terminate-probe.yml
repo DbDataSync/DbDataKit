@@ -15,7 +15,7 @@ on:
       cycles:
         description: "How many sessions each job starts and ends."
         type: string
-        default: '5'
+        default: '4'
       attempts:
         description: "The jobs of each variant, as a JSON list of numbers."
         type: string
@@ -23,7 +23,7 @@ on:
       variants:
         description: "The variants (TerminateProbe.cs), as a JSON list."
         type: string
-        default: '["shares","shares-bridged"]'
+        default: '["long"]'
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       max-parallel: 5
       matrix:
         attempt: ${{ fromJSON(inputs.attempts || '[1,2,3]') }}
-        variant: ${{ fromJSON(inputs.variants || '["shares","shares-bridged"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["long"]') }}
     defaults:
       run:
         shell: pwsh
@@ -54,7 +54,7 @@ jobs:
         timeout-minutes: 50
         run: |
           ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-terminate.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Variant '${{ matrix.variant }}' `
-            -Cycles ([int]'${{ inputs.cycles || '5' }}') -Results (Join-Path $env:RUNNER_TEMP 'wslc-results/${{ matrix.variant }}-${{ matrix.attempt }}.json')
+            -Cycles ([int]'${{ inputs.cycles || '4' }}') -Results (Join-Path $env:RUNNER_TEMP 'wslc-results/${{ matrix.variant }}-${{ matrix.attempt }}.json')
       - name: The sessions' results
         if: always()
         uses: actions/upload-artifact@v7

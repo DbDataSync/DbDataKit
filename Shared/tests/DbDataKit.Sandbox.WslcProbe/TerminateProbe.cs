@@ -15,7 +15,8 @@ using Microsoft.WSL.Containers;
 ///   keeps WSL's device host (wsldevicehost.dll, in a dllhost.exe) from loading for the wslc command;
 ///   shares: twenty containers as the sandbox launcher runs them, each with a folder of the host writable at /work and one read-only at
 ///   /shared, writing and reading a file of 8 MB in them, with no network;
-///   shares-bridged: the same, on wslc's bridged network, each container also fetching a page.
+///   shares-bridged: the same, on wslc's bridged network, each container also fetching a page;
+///   long: the shares workload for eight minutes, a container every few seconds, as a launcher's session lives through many runs.
 /// Each cycle records whether a dllhost.exe holds wsldevicehost.dll while the session runs.
 /// </summary>
 static class TerminateProbe
@@ -51,13 +52,15 @@ static class TerminateProbe
                     break;
                 case "shares":
                 case "shares-bridged":
+                case "long":
                     var work = Path.Combine(root, $"work-{number}");
                     var shared = Path.Combine(root, $"shared-{number}");
                     Directory.CreateDirectory(work);
                     Directory.CreateDirectory(shared);
                     File.WriteAllBytes(Path.Combine(shared, "in.bin"), new byte[8 << 20]);
                     var fetch = variant == "shares-bridged" ? "; wget -T 5 -q -O /dev/null http://mcr.microsoft.com/ ; echo fetched $?" : "";
-                    for (var i = 0; i < 20; i++)
+                    var until = DateTime.UtcNow + TimeSpan.FromMinutes(8);
+                    for (var i = 0; variant == "long" ? DateTime.UtcNow < until : i < 20; i++)
                     {
                         var settings = new ContainerSettings(Image)
                         {
@@ -93,7 +96,7 @@ static class TerminateProbe
                     result["afterPoweroff"] = ComputeSystemsText();
                     break;
                 default:
-                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first, guest-poweroff, plan9-nat, shares or shares-bridged");
+                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first, guest-poweroff, plan9-nat, shares, shares-bridged or long");
             }
             result["deviceHost"] = DeviceHosts();
             var watch = Stopwatch.StartNew();
