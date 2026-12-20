@@ -69,6 +69,31 @@ public sealed class GuestChannelTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_that_runs_on_ends_when_the_keeper_goes_away()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the guest end runs in a Linux VM");
+        var marker = Path.Combine(root, "still-running");
+        var (keeper, served) = await ServeAsync();
+        await using (var stream = new NetworkStream(keeper, ownsSocket: true))
+        {
+            // the command writes a line each tenth of a second until it is ended; the keeper reads its first line, then closes the connection
+            var request = Encoding.UTF8.GetBytes($$"""{"channel":1,"key":"{{Convert.ToBase64String(Key)}}","args":["-c","while true; do echo tick; touch {{marker}}; sleep 0.1; done"]}""");
+            var length = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(length, request.Length);
+            await stream.WriteAsync(length, Cancel);
+            await stream.WriteAsync(request, Cancel);
+            keeper.Shutdown(SocketShutdown.Send);
+            var first = new byte[16];
+            Assert.True(await stream.ReadAsync(first, Cancel) > 0);
+        }
+        await Assert.ThrowsAnyAsync<Exception>(() => served);
+        File.Delete(marker);
+        // on purpose: a command that still ran would touch the marker again within a tenth of a second; five of those pass without it
+        await Task.Delay(500, Cancel);
+        Assert.False(File.Exists(marker), "the command ran on after the keeper closed the connection");
+    }
+
+    [Fact]
     public async Task A_request_without_the_key_is_refused_and_runs_nothing()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the guest end runs in a Linux VM");

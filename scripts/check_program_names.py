@@ -121,11 +121,13 @@ def words_of(root, old):
             check_docs_commands.PRODUCTS.clear()
             check_docs_commands.PRODUCTS.update(saved)
     # the host service's program `dbdatakit` has commands of its own named `service` (`dbdatakit service unit`) and `state`
-    # (`dbdatakit state grants`, `dbdatakit state password`) and `release` (`dbdatakit release check`)
+    # (`dbdatakit state grants`, `dbdatakit state password`) and `release` (`dbdatakit release check`) and `config`
+    # (`dbdatakit config show`, the host's report of the machine)
     if old == "dbdatakit":
         words.discard("service")
         words.discard("state")
         words.discard("release")
+        words.discard("config")
         # `dbdatakit host list` and `dbdatakit host forget`: the console's noun `host` came with the host service, which passes it to the
         # console, so the console's old program never had it
         words.discard("host")
