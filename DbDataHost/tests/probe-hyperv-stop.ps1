@@ -52,8 +52,8 @@ $variants = [ordered]@{
     # afterwards works
     'guest-poweroff'      = @{ What = 'the guest powers itself off, then Stop-VM -TurnOff if Hyper-V has not turned it off'; PowerOff = $true }
     # no Hyper-V socket open at the teardown: the guest's channel listener stopped before the stop, and the module unloaded as well
-    'guest-channel-stopped' = @{ What = 'the guest''s channel listener stopped before the stop (no Hyper-V socket listens)'; Before = 'sudo systemctl stop dbdatakit-channel.service sshd-vsock.socket sshd-vsock.service 2>&1; true' }
-    'guest-hv-sock-unloaded' = @{ What = 'the channel listener stopped and hv_sock unloaded before the stop'; Before = 'sudo systemctl stop dbdatakit-channel.service sshd-vsock.socket sshd-vsock.service 2>&1; sudo modprobe -r hv_sock vsock_loopback vsock 2>&1; lsmod | grep -E "vsock|hv_sock"; true' }
+    'guest-channel-stopped' = @{ What = 'the guest''s channel listener stopped before the stop (no Hyper-V socket listens)'; Before = 'for u in dbdatakit-channel.service sshd-vsock.socket; do sudo systemctl stop $u 2>&1; done; sudo ss -a --vsock 2>&1; true' }
+    'guest-hv-sock-unloaded' = @{ What = 'the channel listener stopped and hv_sock unloaded before the stop'; Before = 'for u in dbdatakit-channel.service sshd-vsock.socket; do sudo systemctl stop $u 2>&1; done; sudo modprobe -r vsock_diag hv_sock vsock_loopback vsock 2>&1; lsmod | grep -E "vsock|hv_sock"; true' }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
 }
 foreach ($key in $integration.Keys) { $variants["$key-flipped"] = @{ What = "the integration service $($integration[$key]) turned the other way" } }
@@ -252,7 +252,7 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $vsock = try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { "unread: $($_.Exception.Message)" }
     Write-Host "the guest's vsock sockets before stop $number`: $vsock"
     if ($variants[$Variant].ContainsKey('Before')) {
-        $how = "$($variants[$Variant].Before -replace ' 2>&1; true$', '') in the guest, then vm stop"
+        $how = "$($variants[$Variant].What) in the guest, then vm stop"
         $said = try { (Guest $variants[$Variant].Before) -join ' / ' } catch { $_.Exception.Message }
         Write-Host "before the stop the guest said: $said"
         $vsock = "$vsock; after: $(try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { 'unread' })"

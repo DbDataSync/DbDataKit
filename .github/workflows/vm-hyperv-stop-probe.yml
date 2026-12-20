@@ -22,7 +22,7 @@ on:
       variants:
         description: "The variants (DbDataHost/tests/probe-hyperv-stop.ps1), as a JSON list."
         type: string
-        default: '["baseline","shutdown-service-flipped","guest-poweroff","guest-poweroff-no-shutdown-service","guest-channel-stopped","guest-hv-sock-unloaded"]'
+        default: '["guest-channel-stopped","guest-hv-sock-unloaded"]'
 
 permissions:
   contents: read
@@ -82,7 +82,7 @@ jobs:
       max-parallel: 8
       matrix:
         attempt: ${{ fromJSON(inputs.attempts || '[1,2,3,4]') }}
-        variant: ${{ fromJSON(inputs.variants || '["baseline","shutdown-service-flipped","guest-poweroff","guest-poweroff-no-shutdown-service","guest-channel-stopped","guest-hv-sock-unloaded"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["guest-channel-stopped","guest-hv-sock-unloaded"]') }}
     defaults:
       run:
         shell: pwsh
