@@ -63,7 +63,9 @@ function Start-ConsoleCopy([string]$Pipe, [string]$Log, [Threading.CancellationT
                 $client = [IO.Pipes.NamedPipeClientStream]::new('.', $name, [IO.Pipes.PipeDirection]::In, [IO.Pipes.PipeOptions]::Asynchronous)
                 try {
                     $client.ConnectAsync(2000, $stop).GetAwaiter().GetResult()
-                    $file = [IO.File]::Open($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+                    # unbuffered: a VM that Hyper-V leaves between running and off keeps its pipe open, and the guest's last lines, the signs of
+                    # its shutdown, would wait in the file's buffer
+                    $file = [IO.FileStream]::new($log, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite, 1)
                     try { $client.CopyToAsync($file, 4096, $stop).GetAwaiter().GetResult() } finally { $file.Dispose() }
                 }
                 finally { $client.Dispose() }
