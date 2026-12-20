@@ -202,3 +202,9 @@ the host is upgraded; storage under `C:\ProgramData\DbDataKit\WslcData`.
 So neither a guest sync, nor a listing, nor waiting two minutes lets Terminate return; the flush hypothesis is not supported (the image was already present, so
 nothing new was written, and the hang is as likely with 120 s of idle).
 Lab settings: Defender real-time monitoring was ON with no exclusions at the start (`Get-MpPreference`: DisableRealtimeMonitoring False, no exclusion paths or processes).
+- Defender exclusions (the CLI session's folder `%LOCALAPPDATA%\wslc`, `C:\ProgramData\DbDataKitSpike\WslcData`, `C:\ProgramData\DbDataKit\WslcData` and the extension `vhdx`): load then terminate hung 4 / 5.
+- Defender real-time monitoring off (`Set-MpPreference -DisableRealtimeMonitoring $true`), the exclusions still in place: hung 4 / 5.
+Defender settings on srv1 were restored afterwards (real-time monitoring on, no exclusions, no extension; confirmed with `Get-MpPreference`).
+So nothing tried makes terminate return: not a guest sync, a listing, a settle delay up to 120 s, Defender exclusions, nor real-time protection off. (3.1.0 only.)
+srv1 state: wslc 3.1.0, the spike service DbDataKitSpike set to Disabled (set it to Automatic before the SDK runs), wslc's default session holds the python image,
+`C:\lab` holds python.tar and the lab scripts; a non-functional persistent session `pers` is gone after a restart.

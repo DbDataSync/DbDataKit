@@ -26,6 +26,9 @@ Counts (hung = no return within 180 s; one attempt with a 900 s limit did not re
 - a container with a published port and no request, `stop`, `remove`, `terminate` (no load in the attempt): returns, 3 of 3. One request: returns, 3 of 3.
 - 50 concurrent `curl.exe` downloads of 16 MiB from `python -m http.server` in the container, then `stop`, `remove`, `terminate` (no load in the attempt): hung
   3 of 7 on 3.1.0, although all 50 downloads finished in 2 seconds. At the stop 53 connections were in TimeWait on the published port and none were established.
+Things that do not help (3.1.0, the same recipe): a guest `sync` in an ephemeral container after the load 0 of 5 returned, a `wslc images` after the load 0 of 5,
+a wait before terminating of 2 s 0 of 5, 30 s 0 of 3, 120 s 0 of 3; Windows Defender exclusions for the session storage and `.vhdx` 1 of 5 returned, with
+real-time protection off as well 1 of 5 returned (the baseline returned 1 of 3 and 0 of 5 earlier). The load itself took under a second each time.
 After the hang `wslc system session list` still lists the session (`wslc-cli-admin-Administrator`), `wslc images` is answered, and only a restart of
 Windows ends it. The same service of ours, through the SDK, ends its session without a hang after S02 to S11 and a single request, and hangs after 50
 concurrent downloads (7 of 7 with a Windows front on the path, 2 of 3 straight from the published port).

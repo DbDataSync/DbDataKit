@@ -711,6 +711,7 @@ public sealed class SpikeSession : BackgroundService
     public override async Task StopAsync(CancellationToken cancel)
     {
         await base.StopAsync(cancel);
+        LogConnections();
         // linear-stop.on: the owner's straight-line stop (WslcLinearStop), no thread and no abandoned call; with drain-front.on too, the front's
         // connections to the published ports are closed first. The time of each step is logged.
         if (File.Exists(Path.Combine(settings.Data, "linear-stop.on")) && running is { IsLeft: false } linear)
@@ -755,6 +756,22 @@ public sealed class SpikeSession : BackgroundService
                 EndWithin(current, "Dispose", "the service stopping");
             }
             running = null;
+        }
+    }
+
+    // how many TCP connections into the session's published ports this machine has open as the stop begins (the proxy's upstream pool, a client's)
+    private void LogConnections()
+    {
+        try
+        {
+            var ports = new HashSet<int> { settings.Ports.ServiceAHttp, settings.Ports.ServiceAH2c, settings.Ports.ServiceANegotiate, settings.Ports.ServiceBHttp };
+            var connections = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
+                .Where(c => ports.Contains(c.RemoteEndPoint.Port)).GroupBy(c => c.State).Select(g => $"{g.Key}={g.Count()}");
+            log.LogInformation("Connections into the session's published ports as the stop begins: {Connections}", string.Join(", ", connections).Length == 0 ? "none" : string.Join(", ", connections));
+        }
+        catch (Exception e) when (e is System.Net.NetworkInformation.NetworkInformationException or InvalidOperationException)
+        {
+            log.LogWarning(e, "The connections into the published ports could not be counted.");
         }
     }
 
