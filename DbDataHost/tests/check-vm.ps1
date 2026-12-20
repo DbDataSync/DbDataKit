@@ -57,25 +57,39 @@ $took = [ordered]@{}
 function Clock { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 function Keeper { & $Program vm @args --folder $vm }
 # A keeper command that changes the VM, stopped after its time limit so the check fails with the diagnostics instead of the job's limit
-# Hyper-V's view is also taken after 100 s, inside the keeper's grace for the guest's shutdown, while Hyper-V still answers
+# Hyper-V's view is also taken after 100 s, inside the keeper's grace for the guest's shutdown, while Hyper-V still answers. The command's output
+# is kept in $keeperSaid as well as printed, so the check can read what the keeper reported.
+$keeperSaid = ''
 function KeeperWithin([int]$seconds) {
     $words = @('vm') + $args + @('--folder', $vm)
-    $process = Start-Process -FilePath $Program -ArgumentList $words -NoNewWindow -PassThru
+    $out = Join-Path $work 'keeper.out'
+    $err = Join-Path $work 'keeper.err'
+    $process = Start-Process -FilePath $Program -ArgumentList $words -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     $null = $process.Handle
-    if (-not $process.WaitForExit(100 * 1000)) { HyperVView "$($args[0])-at-100s" }
-    if (-not $process.WaitForExit(($seconds - 100) * 1000)) {
-        HyperVView 'stuck'
-        $process.Kill($true)
-        throw "dbdatakit $($words -join ' ') did not finish within $seconds s"
+    try {
+        if (-not $process.WaitForExit(100 * 1000)) { HyperVView "$($args[0])-at-100s" }
+        if (-not $process.WaitForExit(($seconds - 100) * 1000)) {
+            HyperVView 'stuck'
+            $process.Kill($true)
+            throw "dbdatakit $($words -join ' ') did not finish within $seconds s"
+        }
+    }
+    finally {
+        $process.WaitForExit(10 * 1000) | Out-Null
+        $script:keeperSaid = ((Get-Content $out -Raw -ErrorAction SilentlyContinue) + (Get-Content $err -Raw -ErrorAction SilentlyContinue))
+        if ($keeperSaid) { Write-Host $keeperSaid.TrimEnd() }
     }
     if ($process.ExitCode -ne 0) { throw "dbdatakit $($words -join ' ') failed with exit code $($process.ExitCode)" }
 }
 
 # Hyper-V on the CI runners, which are themselves VMs, often does not finish turning a VM off once its guest has shut down: the VM stays in a
 # state between running and off for many minutes, refuses to be turned off (32775, a state that does not allow it), and Get-VM stops answering.
-# Ending the VM's worker process does not turn it off either. The check fails such a stop with its own message, so the failure is not taken for
-# one of the keeper's; docs/ci-lessons.md has the details.
+# Ending the VM's worker process does not turn it off either. The check knows that hang by all of its signs, and only by them: the guest's
+# journal on the serial console reached the end of its shutdown since the stop began, and Hyper-V then refused the turn-off with 32775 or does
+# not say the VM is off. It then warns, leaves out the steps that need the VM off again, and passes: everything up to the stop was checked.
+# docs/ci-lessons.md has the details.
 $vmId = $null
+$hyperVHang = $null
 # whether Hyper-V says the VM is off; a query Hyper-V does not answer within 20 s counts as not off
 function VmOff {
     $query = Start-ThreadJob -ArgumentList $vmId -ScriptBlock {
@@ -87,16 +101,38 @@ function VmOff {
     Remove-Job $query -Force
     return ($state -eq 3)
 }
-function StuckOff([string]$when) {
-    "Hyper-V did not turn the VM off $when, after the guest had shut down: the runner's nested Hyper-V left it between running and off " +
-        '(docs/ci-lessons.md, the row on RequestStateChange returned 32775)'
+function ConsoleLength { if (Test-Path $consoleLog) { (Get-Item $consoleLog).Length } else { 0 } }
+# the guest finished its shutdown since the console had $from bytes: systemd's last line before the kernel powers off
+function GuestShutDownSince([long]$from) {
+    if (-not (Test-Path $consoleLog)) { return $false }
+    $stream = [IO.File]::Open($consoleLog, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        $null = $stream.Seek($from, [IO.SeekOrigin]::Begin)
+        $text = [IO.StreamReader]::new($stream).ReadToEnd()
+    }
+    finally { $stream.Dispose() }
+    return $text.Contains('Shutting down.')
 }
-# A keeper command that stops the VM: a failure with the VM still not off is named as Hyper-V's
+function IsHyperVHang([long]$from, [string]$said) {
+    if (-not $vmId) { return $false }
+    if (-not (GuestShutDownSince $from)) { return $false }
+    return ($said -match 'RequestStateChange returned 32775') -or (-not (VmOff))
+}
+function ReportHyperVHang([string]$when) {
+    $script:hyperVHang = $when
+    Dump
+    Write-Host ("::warning::Hyper-V did not turn the VM off $when after the guest had shut down (the runner's nested Hyper-V hang, CTRHOST-29); " +
+        "$(if ($when -like '*rollback*') { 'the rollback was' } else { 'the upgrade and the rollback were' }) not checked on Hyper-V in this run. " +
+        'Everything before the stop passed.')
+}
+# A keeper command that stops the VM. Only the hang above is let through, with $hyperVHang set; any other failure fails the check.
 function KeeperChange([int]$seconds) {
+    $from = ConsoleLength
     try { KeeperWithin $seconds @args }
     catch {
-        if ((-not $vmId) -or (VmOff)) { throw }
-        throw "$(StuckOff "during vm $($args[0])"); the keeper said: $($_.Exception.Message)"
+        if (-not (IsHyperVHang $from $keeperSaid)) { throw }
+        Write-Host "dbdatakit vm $($args[0]) failed: $($_.Exception.Message)"
+        ReportHyperVHang "during vm $($args[0])"
     }
 }
 
@@ -336,30 +372,35 @@ tasks:
 
     $mark = Clock
     KeeperChange 300 upgrade --os-version $to --image $toImage
-    Booted
-    $took.upgrade = (Clock) - $mark
-    if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
-    Kept "after the upgrade to $to" 2
+    if (-not $hyperVHang) {
+        Booted
+        $took.upgrade = (Clock) - $mark
+        if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
+        Kept "after the upgrade to $to" 2
 
-    $mark = Clock
-    KeeperChange 300 rollback
-    Booted
-    $took.rollback = (Clock) - $mark
-    if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
-    Kept "after the rollback to $from" 3
-    # the rollback boots the system disk the upgrade shut down, so its journal's previous boot ends with the upgrade's shutdown
-    Write-Host '--- the end of the guest''s boot before the upgrade, with its shutdown'
-    Guest 'sudo journalctl -b -1 --no-pager -o short-monotonic | tail -n 150' | Write-Host
-    Keeper status
+        $mark = Clock
+        KeeperChange 300 rollback
+        if (-not $hyperVHang) {
+            Booted
+            $took.rollback = (Clock) - $mark
+            if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
+            Kept "after the rollback to $from" 3
+            # the rollback boots the system disk the upgrade shut down, so its journal's previous boot ends with the upgrade's shutdown
+            Write-Host '--- the end of the guest''s boot before the upgrade, with its shutdown'
+            Guest 'sudo journalctl -b -1 --no-pager -o short-monotonic | tail -n 150' | Write-Host
+            Keeper status
+        }
+    }
 
-    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.boot) s | $($took.services) s | $($took.task) s | $($took.upgrade) s | $($took.rollback) s |"
+    function Took([string]$part) { if ($took.Contains($part)) { "$($took[$part]) s" } else { 'not checked' } }
+    $summary = "| $os on Hyper-V | $(Took fetch) | $(Took boot) | $(Took services) | $(Took task) | $(Took upgrade) | $(Took rollback) |"
     Write-Host "fetch, boot, services, task, upgrade, rollback: $summary"
     if ($env:GITHUB_STEP_SUMMARY) {
         @(
             "### The suite in a VM on Hyper-V ($os $from, upgraded to $to and rolled back)", '',
             '| System | Fetch the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |',
             '| --- | --- | --- | --- | --- | --- | --- |', $summary
-        ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+        ) + @(if ($hyperVHang) { '', "Hyper-V did not turn the VM off $hyperVHang after the guest had shut down (CTRHOST-29); the steps after it were not checked." }) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }
 catch {
@@ -369,11 +410,23 @@ catch {
 }
 finally {
     $PSNativeCommandUseErrorActionPreference = $false
-    if (Test-Path (Join-Path $vm 'vm.json')) {
+    if ($hyperVHang) {
+        # the VM Hyper-V did not turn off stays as it is: a stop would wait for the same hang, and the runner is discarded
+        Write-Host "the VM is left as Hyper-V has it, since Hyper-V did not turn it off $hyperVHang"
+    }
+    elseif (Test-Path (Join-Path $vm 'vm.json')) {
         $mark = Clock
-        & $Program vm stop --folder $vm 2>&1 | Write-Host
+        $from = ConsoleLength
+        $said = (& $Program vm stop --folder $vm 2>&1 | Out-String)
+        Write-Host $said.TrimEnd()
         Write-Host "vm stop ended after $((Clock) - $mark) s"
-        if ($vmId -and -not (VmOff)) { Write-Host "::error::$(StuckOff 'at vm stop at the end of the check')"; $stopFailed = $true }
+        if ($vmId -and -not (VmOff)) {
+            if (IsHyperVHang $from $said) {
+                Write-Host ('::warning::Hyper-V did not turn the VM off at vm stop at the end of the check after the guest had shut down ' +
+                    "(the runner's nested Hyper-V hang, CTRHOST-29); every step before it was checked.")
+            }
+            else { Write-Host '::error::vm stop at the end of the check left the VM running'; $stopFailed = $true }
+        }
     }
     if ($consoleJob) {
         $consoleStop.Cancel()
