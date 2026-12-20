@@ -283,22 +283,35 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Removes the runs' containers and ends the session.</summary>
+    /// <summary>How long the launcher waits for its session to end when it stops.</summary>
+    public static readonly TimeSpan TerminateLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Removes the runs' containers and ends the session, waiting up to <see cref="TerminateLimit"/>: a session whose end does not return is left as
+    /// wslc has it, since waiting longer would hold the service's stop and only a restart of Windows has been seen to end it.
+    /// Design: docs/sandbox.md#when-a-session-does-not-end
+    /// </summary>
     public void Dispose()
     {
         foreach (var id in runs.Keys)
             if (runs.TryRemove(id, out var run)) run.Delete(log);
-        if (session is null) return;
-        try
-        {
-            session.Terminate();
-        }
-        catch (Exception e) when (IsWslc(e))
-        {
-            log.LogWarning(e, "The wslc session '{Name}' did not end cleanly.", settings.Name);
-        }
-        session.Dispose();
+        if (session is not { } ending) return;
         session = null;
+        var terminate = Task.Run(() =>
+        {
+            try
+            {
+                ending.Terminate();
+            }
+            catch (Exception e) when (IsWslc(e))
+            {
+                log.LogWarning(e, "The wslc session '{Name}' did not end cleanly.", settings.Name);
+            }
+            ending.Dispose();
+        });
+        if (!terminate.Wait(TerminateLimit))
+            log.LogError("The wslc session '{Name}' did not end within {Limit}; the launcher stops and leaves it, with its storage folder in use until " +
+                "Windows restarts.", settings.Name, TerminateLimit);
     }
 
     // wslc reports a failure as a COM error (an HResult) through the WinRT projection
