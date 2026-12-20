@@ -73,10 +73,10 @@ function KeeperWithin([int]$seconds) {
 
 # Hyper-V on the CI runners, which are themselves VMs, often does not finish turning a VM off once its guest has shut down: the VM stays in a
 # state between running and off for many minutes, refuses to be turned off (32775, a state that does not allow it), and Get-VM stops answering.
-# The check then ends the VM's worker process, which turns it off at once, says so as a warning, and runs the keeper's command again; the
-# guest had finished its shutdown, so nothing is lost. Any other failure, and a second one, fails the check.
+# Ending the VM's worker process does not turn it off either. The check fails such a stop with its own message, so the failure is not taken for
+# one of the keeper's; docs/ci-lessons.md has the details.
 $vmId = $null
-$forced = [Collections.Generic.List[string]]::new()
+# whether Hyper-V says the VM is off; a query Hyper-V does not answer within 20 s counts as not off
 function VmOff {
     $query = Start-ThreadJob -ArgumentList $vmId -ScriptBlock {
         param($id)
@@ -87,24 +87,16 @@ function VmOff {
     Remove-Job $query -Force
     return ($state -eq 3)
 }
-function ForceOff([string]$when) {
-    $workers = @(Get-CimInstance Win32_Process -Filter "Name = 'vmwp.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape($vmId) })
-    if ($workers.Count -eq 0) { throw "the VM is not off $when, and Hyper-V has no worker process for it" }
-    $workers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-    $forced.Add($when)
-    Write-Host "::warning::Hyper-V did not turn the VM off $when; the check ended the VM's worker process ($($workers.ProcessId -join ', ')) to turn it off"
-    $deadline = (Clock) + 120
-    while ((Clock) -lt $deadline) { if (VmOff) { return }; Start-Sleep -Seconds 5 }
-    throw "the VM was not off 120 s after the check ended its worker process ($when)"
+function StuckOff([string]$when) {
+    "Hyper-V did not turn the VM off $when, after the guest had shut down: the runner's nested Hyper-V left it between running and off " +
+        '(docs/ci-lessons.md, the row on RequestStateChange returned 32775)'
 }
-# A keeper command that stops the VM: when it fails with the VM still not off, the VM is forced off as above and the command runs once more
+# A keeper command that stops the VM: a failure with the VM still not off is named as Hyper-V's
 function KeeperChange([int]$seconds) {
     try { KeeperWithin $seconds @args }
     catch {
         if ((-not $vmId) -or (VmOff)) { throw }
-        Write-Host "dbdatakit vm $($args[0]) failed with the VM not off: $($_.Exception.Message)"
-        ForceOff "during vm $($args[0])"
-        KeeperWithin $seconds @args
+        throw "$(StuckOff "during vm $($args[0])"); the keeper said: $($_.Exception.Message)"
     }
 }
 
@@ -362,13 +354,11 @@ tasks:
 
     $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.boot) s | $($took.services) s | $($took.task) s | $($took.upgrade) s | $($took.rollback) s |"
     Write-Host "fetch, boot, services, task, upgrade, rollback: $summary"
-    $forcedNote = if ($forced.Count) { "Hyper-V did not turn the VM off $($forced -join ', '); the check forced it off (the times include that wait)." } else { 'Hyper-V turned the VM off at each shutdown.' }
-    Write-Host $forcedNote
     if ($env:GITHUB_STEP_SUMMARY) {
         @(
             "### The suite in a VM on Hyper-V ($os $from, upgraded to $to and rolled back)", '',
             '| System | Fetch the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |',
-            '| --- | --- | --- | --- | --- | --- | --- |', $summary, '', $forcedNote
+            '| --- | --- | --- | --- | --- | --- | --- |', $summary
         ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }
@@ -383,9 +373,7 @@ finally {
         $mark = Clock
         & $Program vm stop --folder $vm 2>&1 | Write-Host
         Write-Host "vm stop ended after $((Clock) - $mark) s"
-        if ($vmId -and -not (VmOff)) {
-            try { ForceOff 'at vm stop at the end of the check' } catch { Write-Host "::error::$($_.Exception.Message)"; $stopFailed = $true }
-        }
+        if ($vmId -and -not (VmOff)) { Write-Host "::error::$(StuckOff 'at vm stop at the end of the check')"; $stopFailed = $true }
     }
     if ($consoleJob) {
         $consoleStop.Cancel()
