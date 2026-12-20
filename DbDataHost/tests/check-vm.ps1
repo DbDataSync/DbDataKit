@@ -102,7 +102,10 @@ function VmOff {
     return ($state -eq 3)
 }
 function ConsoleLength { if (Test-Path $consoleLog) { (Get-Item $consoleLog).Length } else { 0 } }
-# the guest finished its shutdown since the console had $from bytes: systemd's last line before the kernel powers off
+# the guest reached the end of its shutdown since the console had $from bytes: every service stopped and systemd took down the base targets, or
+# its last line before the kernel powers off. The console carries the journal, and the journal stops a little before the end, so its last line
+# that arrives is one of these and not always the very last.
+$shutdownEnd = @('Stopped target sysinit.target', 'Reached target shutdown.target', 'Reached target final.target', 'Shutting down.')
 function GuestShutDownSince([long]$from) {
     if (-not (Test-Path $consoleLog)) { return $false }
     $stream = [IO.File]::Open($consoleLog, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
@@ -111,7 +114,8 @@ function GuestShutDownSince([long]$from) {
         $text = [IO.StreamReader]::new($stream).ReadToEnd()
     }
     finally { $stream.Dispose() }
-    return $text.Contains('Shutting down.')
+    foreach ($line in $shutdownEnd) { if ($text.Contains($line)) { return $true } }
+    return $false
 }
 function IsHyperVHang([long]$from, [string]$said) {
     if (-not $vmId) { return $false }
