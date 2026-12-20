@@ -161,7 +161,8 @@ journal says `The host does not pull sha256:...`.
 
 The host's commands reach the guest over vsock, a socket between the machine and its VM that needs no network. In the guest,
 `dbdatakit-channel.service` runs `dbdatakit channel listen`, which listens on vsock port 7870 and serves each connection on its own. The host's
-program listens itself because Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket. `dbdatakit vm run -- <words>`
+program listens itself because Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket. It stops within a quarter of a second of SIGTERM, so a
+shutdown of the guest does not wait for it. `dbdatakit vm run -- <words>`
 connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root, the way an administrator runs it with `sudo` on a Linux
 machine:
 
