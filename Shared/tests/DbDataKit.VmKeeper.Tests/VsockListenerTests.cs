@@ -13,6 +13,7 @@ public sealed class VsockListenerTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the channel's guest end runs in a Linux VM");
         var listener = new VsockListener(17870);
         var accepting = listener.AcceptAsync(TestContext.Current.CancellationToken);
+        // on purpose: the wait has not ended on its own within this short time; no event says it never will
         await Task.Delay(300, TestContext.Current.CancellationToken);
         Assert.False(accepting.IsCompleted);
 
