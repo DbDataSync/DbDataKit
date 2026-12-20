@@ -130,6 +130,8 @@ try {
     $index = Get-Content (Join-Path $indexFolder 'index.json') -Raw | ConvertFrom-Json
     $inner = @('schema: host/1', "runtime: $(Get-ArchiveImageId $index $images.runtime)", 'services:')
     foreach ($of in 'console', 'gateway', 'runner') { $inner += "  ${of}:", "    image: $(Get-ArchiveImageId $index $images[$of])" }
+    # the Runner's management listener, which a console on another machine calls, published so the front passes it through
+    $inner += '    publish: [7840]'
     $inner += 'state:', '  engine: postgres', "  image: $(Get-ArchiveImageId $index $images.state)", 'master_key: tpm'
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $inner -Encoding utf8NoBOM
 
