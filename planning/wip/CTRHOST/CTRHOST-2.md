@@ -208,3 +208,8 @@ Defender settings on srv1 were restored afterwards (real-time monitoring on, no 
 So nothing tried makes terminate return: not a guest sync, a listing, a settle delay up to 120 s, Defender exclusions, nor real-time protection off. (3.1.0 only.)
 srv1 state: wslc 3.1.0, the spike service DbDataKitSpike set to Disabled (set it to Automatic before the SDK runs), wslc's default session holds the python image,
 `C:\lab` holds python.tar and the lab scripts; a non-functional persistent session `pers` is gone after a restart.
+
+## Part 1 counts with the connections at Terminate (3.1.0, the service logs "Connections into the session's published ports as the stop begins")
+- 50 concurrent downloads, linear stop: 3 / 3 stuck; connections at the stop: 25 Established and 25 TimeWait (the front's upstream pool and the clients').
+- SDK `LoadImage`, linear stop: 2 / 3 stuck; connections at the stop: none. So the load hang is not about open connections; the traffic hang comes with 25 open ones.
+- control, linear stop: 0 / 3; connections: none.
