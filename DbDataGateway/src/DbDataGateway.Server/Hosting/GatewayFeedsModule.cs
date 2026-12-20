@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.Hosting;
 /// certificate (looked up at each handshake, so a rotated one is served without a restart). A web application of its own inside the process: its pipeline never touches the Flight, management or other module listeners. The routes
 /// and their rules are <see cref="GatewayFeeds"/>'s; the module is on when <c>modules:</c> lists <c>feeds</c>, and its address, port and row limits are the <c>rest:</c> section of <c>server.yaml</c>.
 /// </summary>
-public sealed class GatewayFeedsModule(IOptionsMonitor<GatewayOptions> options, GatewayFeeds feeds, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IAsyncDisposable
+public sealed class GatewayFeedsModule(IOptionsMonitor<GatewayOptions> options, GatewayFeeds feeds, GatewayOwnCertificate certificate, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -24,8 +24,7 @@ public sealed class GatewayFeedsModule(IOptionsMonitor<GatewayOptions> options, 
     {
         var current = options.CurrentValue;
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: this module may be first
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();

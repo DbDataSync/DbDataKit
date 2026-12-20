@@ -12,7 +12,7 @@ namespace DbDataGateway.Server.Configuration;
 /// (<c>DataSources.erp.Provider</c>, <c>Auth.Jwt.Mappings[0].Claim</c>); the loader prints them as <c>Gateway:DataSources:erp:Provider</c>.
 /// Warnings are reported but do not stop startup.
 /// </summary>
-public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithoutClassifier = null) : IConfigValidator<GatewayOptions>
+public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
 {
     /// <summary>Provider names the server registers (a test compares this with the registered <c>IDbProvider</c>s).</summary>
     public static readonly IReadOnlyList<string> KnownProviders = [EngineNames.Odbc, EngineNames.SqlServer, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
@@ -51,11 +51,6 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
                 cx.Error("DataDirectory", "`DataDirectory` is not a valid path.", "Use an absolute directory path.");
             }
         }
-        // Only worth a warning when the new default would change something: sources that rely on the default Classifier.
-        if (o.SchemaVersion < GatewayConfig.LatestSchemaVersion && sourcesWithoutClassifier is { Count: > 0 })
-            cx.Warning("SchemaVersion", $"Schema version {o.SchemaVersion}: the statement `Classifier` of {string.Join(", ", sourcesWithoutClassifier)} defaults to warn. " +
-                $"Schema version {GatewayConfig.LatestSchemaVersion} defaults it to strict.",
-                $"Set `Classifier` on each data source, then set `SchemaVersion` to {GatewayConfig.LatestSchemaVersion}.");
     }
 
     private static void ValidateState(GatewayOptions o, IConfigValidationContext cx)
@@ -268,12 +263,8 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         ParseListen(cx, "Apps.Listen", o.Apps.Listen);
         if (string.IsNullOrWhiteSpace(o.Apps.Home.ClientId))
             cx.Error("Apps.Home.ClientId", "The apps host signs people in through an identity home and needs the id of the client registered there for it.", "Register one (`identity client-add` with the redirect URI <public url>/apps/-/callback) and set `Home.ClientId`.");
-        if (string.IsNullOrWhiteSpace(o.Apps.Home.Authority))
-        {
-            if (!GatewayModules.Has(o, GatewayModules.Identity))
-                cx.Error("Apps.Home.Authority", "The apps host has no identity home to sign people in through: this instance serves none.", "Set `Home.Authority` to the home's address, or list `identity` in `Modules`.");
-        }
-        else if (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps)
+        // with no authority the apps host signs people in through this instance's own home, which is on wherever the apps host can be (https)
+        if (!string.IsNullOrWhiteSpace(o.Apps.Home.Authority) && (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps))
             cx.Error("Apps.Home.Authority", $"`Authority` is `{o.Apps.Home.Authority}`, which is not an https address.", "Use the home's address, such as https://identity.example.com.");
         if (o.Tls.Mode == TlsMode.None)
             cx.Error("Modules", "The apps host is https only (a sandboxed app and its sign-in need a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave `apps` out of `Modules`.");
@@ -281,10 +272,10 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
 
     private static void ValidateIdentity(GatewayOptions o, IConfigValidationContext cx)
     {
+        if (o.Identity.Enabled is not null)
+            cx.Error("Identity.Enabled", "`identity.enabled` is not a setting any more: the identity home is on in every Gateway that serves https.", "Remove the line.");
         if (!GatewayModules.Has(o, GatewayModules.Identity)) return;
         ParseListen(cx, "Identity.Listen", o.Identity.Listen);
-        if (o.Tls.Mode == TlsMode.None)
-            cx.Error("Identity.Enabled", "The identity home is https only (a passkey needs a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave the identity home off.");
         var entra = o.Identity.Entra;
         if (!string.IsNullOrWhiteSpace(entra.Authority))
         {
@@ -417,6 +408,14 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
     {
         if (o.Auth.Windows && !OperatingSystem.IsWindows())
             cx.Error("Auth.Windows", "Windows password sign-in (a UPN checked by the operating system) runs only on Windows.", "Run this server on Windows, or set `Auth.Windows` to false (Entra, JWT and Kerberos through `Identity.Windows` work elsewhere).");
+        var windows = o.Identity.Windows;
+        if (windows.Enabled && !OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(windows.KerberosAccount))
+            cx.Error("Identity.Windows.KerberosAccount", "On Linux the identity home takes people's Windows sign-in with the keytab of one of the Gateway's Kerberos accounts, and none is named.",
+                "Make the account on the Gateway's Kerberos accounts card with the SPN HTTP/<the home's host> among its service names, and name it in `identity.windows.kerberosAccount`.");
+        if (OperatingSystem.IsWindows() && (!string.IsNullOrWhiteSpace(windows.KerberosAccount) || windows.Ldap.Count > 0))
+            cx.Error(string.IsNullOrWhiteSpace(windows.KerberosAccount) ? "Identity.Windows.Ldap" : "Identity.Windows.KerberosAccount",
+                "On Windows the identity home takes people's Windows sign-in with the account the Gateway runs as, and reads their groups from Windows; a Kerberos account and LDAP servers apply on Linux only.",
+                "Remove `identity.windows.kerberosAccount` and `identity.windows.ldap`.");
     }
 
     private static void ValidateJwt(GatewayOptions o, IConfigValidationContext cx)

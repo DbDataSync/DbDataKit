@@ -204,7 +204,16 @@ public sealed partial class JoinService(
         : r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
         : ListenersProblem(r.Listeners) is { } l ? l
         : r.GroupKey is { } k && !IsKey(k) ? "the group key is not base64 of 32 bytes"
+        : r.GroupCheck is { } c && !IsCheck(c) ? "the group's check value is not base64 of a value a group key wrote"
         : null;
+
+    // a check value is the version byte, the nonce, the tag and a short known text: well under 256 bytes
+    private static bool IsCheck(string text)
+    {
+        if (text.Length > 400) return false;
+        try { return Convert.FromBase64String(text).Length is > 29 and < 300; }
+        catch (FormatException) { return false; }
+    }
 
     private static bool IsKey(string text)
     {
@@ -221,11 +230,7 @@ public sealed partial class JoinService(
         : null;
 
     /// <summary>Null when <paramref name="address"/> is an https address with a host and no user, path, query or fragment; otherwise why not.</summary>
-    internal static string? AddressProblem(string? address) =>
-        address is null || address.Length > 300 || !Uri.TryCreate(address, UriKind.Absolute, out var uri) ? "the address is missing or not an absolute address"
-        : uri.Scheme != Uri.UriSchemeHttps ? "the address must start with https://"
-        : uri.UserInfo.Length > 0 || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.Fragment.Length > 0 ? "the address is a scheme, a host and a port only"
-        : null;
+    internal static string? AddressProblem(string? address) => JoinAddresses.Problem(address);
 
     [GeneratedRegex("^[A-Za-z0-9_-]{16,64}$")]
     private static partial Regex JoinIdPattern();

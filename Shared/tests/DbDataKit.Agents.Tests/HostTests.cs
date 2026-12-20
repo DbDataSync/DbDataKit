@@ -163,6 +163,28 @@ public sealed class HostTests
         Assert.Contains(PolicyEditing.Describe(strict, none), c => c.Loosens && c.Text.StartsWith("Lowers the minimum for writes-data from ask to none"));
     }
 
+    [Fact]
+    public void An_evaluation_minimum_is_read_back_and_a_lower_or_removed_one_loosens()
+    {
+        Dictionary<string, IReadOnlyDictionary<string, decimal>> Minimums(decimal score) => new(StringComparer.Ordinal) { ["sales-helper"] = new Dictionary<string, decimal>(StringComparer.Ordinal) { ["main"] = score } };
+        var strict = AgentPolicy.None with { EvaluationMinimums = Minimums(0.8m) };
+
+        var text = PolicyEditing.Write(strict);
+        Assert.Contains("evaluation:\n  minimums:\n    sales-helper: { main: 0.8 }\n", text, StringComparison.Ordinal);
+        var back = AgentPolicyLoader.Load(text, "agent-policy.yml");
+        Assert.True(back.Ok, string.Join('\n', back.Diagnostics));
+        Assert.Equal(0.8m, back.Policy!.EvaluationMinimum("sales-helper", "main"));
+        Assert.Null(back.Policy.EvaluationMinimum("sales-helper", "test"));
+
+        Assert.Contains(PolicyEditing.Describe(strict, AgentPolicy.None with { EvaluationMinimums = Minimums(0.5m) }), c => c.Loosens && c.Text.StartsWith("Lowers the minimum score of sales-helper", StringComparison.Ordinal));
+        Assert.Contains(PolicyEditing.Describe(strict, AgentPolicy.None), c => c.Loosens && c.Text.StartsWith("Removes the minimum score of sales-helper", StringComparison.Ordinal));
+        Assert.DoesNotContain(PolicyEditing.Describe(AgentPolicy.None, strict), c => c.Loosens);
+
+        var wrong = AgentPolicyLoader.Load("agent-policy: 1\nevaluation:\n  minimums:\n    sales-helper: { main: 1.5 }\n", "agent-policy.yml");
+        Assert.False(wrong.Ok);
+        Assert.Contains(wrong.Diagnostics, d => d.Message.Contains("a score is from 0 to 1", StringComparison.Ordinal));
+    }
+
     // ---- AG15: the approval desk ----
 
     private sealed class Ledger : IApprovalLedger

@@ -20,7 +20,7 @@ function placeOf(text: string): Place {
 }
 
 /**
- * The identity home's administration (plan 13a U21), on whatever hosts the home (a Gateway's identity module, or `dbdatakit-console identity run`), through the console's relay: people, groups, role assignments, external group mappings,
+ * The identity home's administration, on the Gateway whose identity module is the home, through the console's relay: people, groups, role assignments, external group mappings,
  * app clients, service accounts and tokens. Every call needs the admin role on that server; the server refuses anyone else.
  */
 export function IdentityAdminPage({ Frame }: { Frame: Frame }) {
@@ -38,7 +38,7 @@ export function IdentityAdminPage({ Frame }: { Frame: Frame }) {
   const change = useMutation({ mutationFn: (action: () => Promise<unknown>) => action(), onSuccess: refresh })
   const run = (action: () => Promise<unknown>) => change.mutate(action)
 
-  const [invite, setInvite] = useState({ email: '', role: 'viewer' as 'admin' | 'viewer', link: '' })
+  const [invite, setInvite] = useState({ email: '', link: '' })
   const [assignment, setAssignment] = useState({ who: '', place: '', roles: '' })
   const [mapping, setMapping] = useState({ source: 'entra', group: '', place: '', roles: '' })
   const [groupName, setGroupName] = useState('')
@@ -68,9 +68,8 @@ export function IdentityAdminPage({ Frame }: { Frame: Frame }) {
                 : <button type="button" className="btn" onClick={() => run(() => identityApi.people.enable(p.id))} data-testid="identity-person-enable">Enable</button>}
             </div>
           ))}
-          <form {...row('3fr 1fr 1fr')} onSubmit={(e) => { e.preventDefault(); change.mutate(async () => { const made = await identityApi.people.invite(invite.email, invite.role); setInvite({ ...invite, email: '', link: made.url }) }) }}>
+          <form {...row('3fr 1fr')} onSubmit={(e) => { e.preventDefault(); change.mutate(async () => { const made = await identityApi.people.invite(invite.email); setInvite({ ...invite, email: '', link: made.url }) }) }}>
             <input className="input" placeholder="address to invite" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} data-testid="identity-invite-email" />
-            <select className="input" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value as 'admin' | 'viewer' })}><option value="viewer">viewer</option><option value="admin">admin</option></select>
             <button type="submit" className="btn" data-testid="identity-invite-make">Invite</button>
           </form>
           {invite.link && <div className="empty mono" data-testid="identity-invite-link">{invite.link}</div>}

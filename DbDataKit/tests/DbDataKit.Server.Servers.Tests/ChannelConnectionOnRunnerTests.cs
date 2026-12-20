@@ -53,19 +53,20 @@ public sealed class ChannelConnectionOnRunnerTests
             Directory.CreateDirectory(runnerDirectory);
             // a version that declares a write slot is installed only where the slot is bound: test binds target to a connection the runner has no copy of yet
             var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(runnerDirectory));   // the runner's bindings.yaml, which the command line reads
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["target"] = "not-set-up" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, ["--channels", "prod,dev,test"]);
+            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev", "test");
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
 
             var consoleDirectory = Path.Combine(root, "console");
             console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             var runnerId = (await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, code, "runners-eu", default)).InstanceId;
-            var accounts = console.Services.GetRequiredService<IUserAccounts>();
-            var ada = new RelayPerson(accounts.CreateUser("Ada Admin", null, UserRole.Admin).Id, "Ada Admin", UserRole.Admin);
-            var vic = new RelayPerson(accounts.CreateUser("Vic Viewer", null, UserRole.Viewer).Id, "Vic Viewer", UserRole.Viewer);
+            var ada = new RelayPerson(TestPeople.Create(console.Services, "Ada Admin", ConsoleRole.Admin).Id, "Ada Admin");
+            var vic = new RelayPerson(TestPeople.Create(console.Services, "Vic Viewer", ConsoleRole.Viewer).Id, "Vic Viewer");
             var channels = console.Services.GetRequiredService<ConsoleChannelConnections>();
 
             var definition = $"schema: connection/1\nname: {Copy}\nengine: postgres\nconnection_string: 'Host=dw.example;Database=dw_test'\nauth: {{ mode: sql, user: ana_test, password_secret: 'secret:{Secret}' }}\n";
@@ -88,13 +89,13 @@ public sealed class ChannelConnectionOnRunnerTests
             // the runner's Bindings: the package's description binds target in test to the copy
             var relay = console.Services.GetRequiredService<ConsoleRelay>();
             var instance = console.Services.GetRequiredService<ConsoleInstances>().Registry.Find(runnerId)!;
-            var (described, body) = await relay.CallAsAsync(instance, ada.Id, ada.Name, ada.Role, HttpMethod.Get, $"/api/v1/definitions/integration/{Package}", null, default);
+            var (described, body) = await relay.CallAsAsync(instance, ada.Id, ada.Name, HttpMethod.Get, $"/api/v1/definitions/integration/{Package}", null, default);
             Assert.True(described == 200, $"{described} {body}");
             var binding = Assert.Single(body!["bindings"]!.AsArray().OfType<JsonObject>(), b => (string?)b["channel"] == Channel);
             Assert.Equal(("target", Copy), ((string?)binding["slot"], (string?)binding["bound_to"]));
 
             // its copy: the user as written, the password a reference that resolves on the runner, used by test's slot
-            var (_, copies) = await relay.CallAsAsync(instance, ada.Id, ada.Name, ada.Role, HttpMethod.Get, "/api/v1/connection-copies", null, default);
+            var (_, copies) = await relay.CallAsAsync(instance, ada.Id, ada.Name, HttpMethod.Get, "/api/v1/connection-copies", null, default);
             var copy = Assert.Single(copies!["copies"]!.AsArray().OfType<JsonObject>());
             Assert.Equal(Copy, (string?)copy["name"]);
             Assert.Contains("user: ana_test", (string?)copy["definition"]);
@@ -107,7 +108,7 @@ public sealed class ChannelConnectionOnRunnerTests
             Assert.Null(none);
             var early = await calls!.BindAsync("orders-to-dw", Channel, "target", Copy);
             Assert.True(early.Bound, early.Error);
-            var (_, again) = await relay.CallAsAsync(instance, ada.Id, ada.Name, ada.Role, HttpMethod.Get, "/api/v1/connection-copies", null, default);
+            var (_, again) = await relay.CallAsAsync(instance, ada.Id, ada.Name, HttpMethod.Get, "/api/v1/connection-copies", null, default);
             Assert.Contains(again!["copies"]![0]!["used_by"]!.AsArray().OfType<JsonObject>(), u => (string?)u["package"] == "orders-to-dw" && (string?)u["channel"] == Channel);
 
             // the runner holds the password, and the copy names the person who sent it

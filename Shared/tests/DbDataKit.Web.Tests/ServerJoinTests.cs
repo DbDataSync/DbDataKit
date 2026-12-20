@@ -218,21 +218,25 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Empty(audit.Entries);
     }
 
-    /// <summary>The group's list in its settings: absent is every destination, an empty list is none, a wrong entry is refused and nothing is stored.</summary>
+    /// <summary>The group's list in its settings file: absent is every destination, an empty list is none, a wrong entry is refused and nothing is stored.</summary>
     [Fact]
-    public void The_groups_list_is_kept_in_its_settings()
+    public void The_groups_list_is_kept_in_its_settings_file()
     {
-        var store = new GroupOutboundList(_settings);
+        var file = new GroupConfigFile(new DbDataKit.Config.Git.LocalConfigCopy(_folder.FullName, ["group.yaml"]), "group.yaml", "group/1",
+            new Dictionary<string, GroupConfigKind> { [DbDataKit.Outbound.OutboundSettings.Key] = GroupConfigKind.List });
+        var store = new GroupOutboundList(file);
+        var ada = new DbDataKit.Config.Git.GitAuthor("Ada", "ada@example.com");
         Assert.False(store.Load().Restricted);
-        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Save(["https://api.nuget.org", " ssh://github.com "]).Entries);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Save(["https://api.nuget.org", " ssh://github.com "], ada).Entries);
         Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Load().Entries);
-        Assert.Empty(store.Save([]).Entries);
+        Assert.Empty(store.Save([], ada).Entries);
         Assert.True(store.Load().Restricted);
         var before = store.Text();
-        Assert.Throws<DbDataKit.Outbound.OutboundSettingsException>(() => store.Save(["https://api.nuget.org/v3/index.json"]));
+        Assert.Throws<DbDataKit.Outbound.OutboundSettingsException>(() => store.Save(["https://api.nuget.org/v3/index.json"], ada));
         Assert.Equal(before, store.Text());
-        store.Save(null);
+        store.Save(null, ada);
         Assert.False(store.Load().Restricted);
+        Assert.Throws<ArgumentNullException>(() => store.Save([]));
     }
 
     [Fact]
@@ -299,6 +303,24 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         var (usage, _, said) = await Pair("--token", token);
         Assert.Equal(CliExit.Usage, usage);
         Assert.Contains("Usage: dbdatakit-runner pair --host", said);
+    }
+
+    [Fact]
+    public async Task In_a_container_the_host_service_started_pair_is_refused_naming_dbdatakit_join_and_writes_nothing()
+    {
+        var token = Mint();
+        var error = new StringWriter();
+        var options = new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)))
+        {
+            Variable = name => name == DbDataKit.Secrets.Store.HostApiProtocol.VariableName ? "unix:/tmp/dbdatakit-host/host.sock" : null,
+        };
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
+        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+            new CliContext(new StringWriter(), error, new StringReader(""), Ct));
+        Assert.Equal(CliExit.Usage, exit);
+        Assert.Contains("does not run in a container the host service started", error.ToString());
+        Assert.Contains("dbdatakit join", error.ToString());
+        Assert.Null(JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName)));
     }
 
     [Fact]

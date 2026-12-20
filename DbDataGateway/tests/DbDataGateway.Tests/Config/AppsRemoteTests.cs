@@ -141,7 +141,7 @@ public sealed class AppsRemoteTests : IAsyncLifetime
         Assert.Contains("notes  serves version 1  (versions: 1, 2)", listed.Out);
 
         // the Gateway's audit names the client, for each change
-        var audit = new StateAuditLog(State).Read(50);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId).Read(50);
         Assert.Contains(audit, a => a.Command == "app publish" && a.Target == "notes" && a.UserName == "ada-laptop");
     }
 
@@ -202,8 +202,8 @@ public sealed class AppsRemoteTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
         var server = GatewayStoreModule.ServerIdOf(options, State);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), server, ServerRole.Approver);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), server, ServerRole.Viewer | ServerRole.Author);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), server, ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), server, ServerRole.Viewer | ServerRole.Author);
 
         var publisher = Path.Combine(root, "publisher");
         var reviewer = Path.Combine(root, "reviewer");

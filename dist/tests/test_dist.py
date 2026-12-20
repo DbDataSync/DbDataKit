@@ -90,9 +90,10 @@ class FakeGitHub:
         self.server.server_close()
 
     def add_release(self, product, version, *, prerelease=False, draft=False, exe_payload=b"v", corrupt=False, crlf=False, rids=("win-x64", "linux-x64"), platforms=None,
-                    extra=None, corrupt_extra=False):
+                    extra=None, corrupt_extra=False, attest=None):
         tag = f"{product}/v{version}"
         assets, sums = [], []
+        files = {}   # what the release's attestation names (the host service's release)
         for rid in rids:
             exe = (platforms or META["platforms"])[rid]["exe"]
             data = make_zip({exe: exe_payload, "settings.json": b'{"shipped": true}', "lib/a.txt": b"a"})
@@ -101,10 +102,15 @@ class FakeGitHub:
             if corrupt:
                 sums[-1] = f"{'0' * 64}  {name}"
             self._asset(assets, tag, name, data)
+            files[name] = data
         for name, data in (extra or {}).items():   # further assets the release lists in SHA256SUMS (the host service's images.json)
             sums.append(f"{'0' * 64 if corrupt_extra else hashlib.sha256(data).hexdigest()}  {name}")
             self._asset(assets, tag, name, data)
-        self._asset(assets, tag, "SHA256SUMS", (("\r\n" if crlf else "\n").join(sums) + ("\r\n" if crlf else "\n")).encode())
+            files[name] = data
+        files["SHA256SUMS"] = (("\r\n" if crlf else "\n").join(sums) + ("\r\n" if crlf else "\n")).encode()
+        self._asset(assets, tag, "SHA256SUMS", files["SHA256SUMS"])
+        if attest:   # the host service's attestation: a function of the release's files that gives the bundle
+            self._asset(assets, tag, "release.sigstore.json", attest(files))
         self._asset(assets, tag, "install.sh", b"#!/bin/sh\n")   # unrelated asset
         self.clock += 1
         self.releases.insert(0, {"tag_name": tag, "name": tag, "draft": draft, "prerelease": prerelease,
@@ -117,10 +123,12 @@ class FakeGitHub:
         assets.append({"name": name, "browser_download_url": self.base + path})
 
 
-def bind(out, meta=META, version=None, sums=None):
+def bind(out, meta=META, version=None, sums=None, trust=None):
     meta_path = out / "dist.json"
     meta_path.write_text(json.dumps(meta))
     cmd = [sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--out", str(out), "--repo", REPO]
+    if trust:
+        cmd += ["--trust", str(trust)]
     if version:
         sums_path = out / "SHA256SUMS"
         sums_path.write_text(sums)
@@ -176,7 +184,7 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         self.assertIn('Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.Create), "DbDataKit", name)', engines)
         self.assertIn('/var/lib/dbdatakit/{name}', engines)
         listed = engines.split("Services { get; }")[1].split("]")[0]
-        for service in list(self.SERVICES.values()) + ["gateway", "build", "identity", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
+        for service in list(self.SERVICES.values()) + ["gateway", "build", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
             self.assertIn(f'"{service}"', listed)
 
     def test_each_service_registers_the_folder_the_shared_reader_gives_it(self):
@@ -434,18 +442,51 @@ class HostServiceInstallTests(DistTestCase):
     the zip; a system install on Linux then writes host.yaml and the unit (dist/tests/host-install-e2e.sh runs that part on a machine with systemd)."""
 
     HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
-    IMAGES = json.dumps({"schema": "release-images/3", "images": {}}).encode()
+    COMMIT = "26d16513386ffaa790b1c32f927544f1322e4194"   # sign_release.py's commit
+    IMAGES = json.dumps({"schema": "release-images/3", "commit": COMMIT, "images": {}}).encode()
+    BRANCH = "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x"
+
+    @classmethod
+    def signed(cls, signer=None, skip=None, commit=None):
+        """An attestation of the release's files, made by dist/tests/sign_release.py with the test's trust (all but `skip`)."""
+        def attest(files):
+            folder = pathlib.Path(tempfile.mkdtemp(prefix="attest-", dir=cls.tmp))
+            args = [sys.executable, "-I", str(DIST / "tests" / "sign_release.py"), "sign", str(cls.keys), str(folder / "bundle.json")]
+            for name, data in files.items():
+                if name != skip:
+                    (folder / name).write_bytes(data)
+                    args += ["--file", str(folder / name)]
+            if signer:
+                args += ["--signer", signer]
+            if commit:
+                args += ["--commit", commit]
+            subprocess.run(args, check=True, capture_output=True)
+            return (folder / "bundle.json").read_bytes()
+        return attest
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.keys = cls.tmp / "sigstore"
+        subprocess.run([sys.executable, "-I", str(DIST / "tests" / "sign_release.py"), "trust", str(cls.keys)], check=True, capture_output=True)
         platforms = cls.HOST["platforms"]
-        cls.gh.add_release("hoster", "2026.6.6.0600", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES})
+        cls.gh.add_release("hoster", "2026.6.6.0600", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, attest=cls.signed())
         cls.gh.add_release("hoster", "2026.7.7.0700", rids=("linux-x64",), platforms=platforms)
-        cls.gh.add_release("hoster", "2026.8.8.0800", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, corrupt_extra=True)
+        cls.gh.add_release("hoster", "2026.8.8.0800", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, corrupt_extra=True,
+                           attest=cls.signed())
+        cls.gh.add_release("hoster", "2026.9.9.0900", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES})
+        cls.gh.add_release("hoster", "2026.10.10.1000", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES},
+                           attest=cls.signed(signer="https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main"))
+        cls.gh.add_release("hoster", "2026.11.11.1100", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES},
+                           attest=cls.signed(skip="hoster-v2026.11.11.1100-linux-x64.zip"))
+        # a snapshot of a feature branch, a release run from a version tag, and a release whose images.json records another commit than it was signed at
+        cls.gh.add_release("hoster", "2026.12.1.0100", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, attest=cls.signed(signer=cls.BRANCH))
+        cls.gh.add_release("hoster", "2026.12.2.0200", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES},
+                           attest=cls.signed(signer="https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/tags/dbdatakit/v2026.6.6.0600"))
+        cls.gh.add_release("hoster", "2026.12.3.0300", rids=("linux-x64",), platforms=platforms, extra={"images.json": cls.IMAGES}, attest=cls.signed(commit="f" * 40))
         cls.out = cls.tmp / "hoster-bound"
         cls.out.mkdir()
-        bind(cls.out, meta={k: v for k, v in cls.HOST.items() if k != "service"})
+        bind(cls.out, meta={k: v for k, v in cls.HOST.items() if k != "service"}, trust=cls.keys / "trust.json")
 
     def run_host(self, *args):
         home = self.fresh()
@@ -491,13 +532,76 @@ class HostServiceInstallTests(DistTestCase):
         self.assertIn("Checksum mismatch for images.json", r.stderr)
         self.assertFalse((home / "data" / "hoster").exists())
 
+    def test_a_release_with_no_attestation_or_one_of_another_workflow_or_of_other_files_installs_nothing(self):
+        home, r = self.run_host("--version", "2026.9.9.0900")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("has no attestation (release.sigstore.json), so nothing shows that "
+                      "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made it", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.10.10.1000")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("it was signed by https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.11.11.1100")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("it does not name hoster-v2026.11.11.1100-linux-x64.zip, whose SHA-256 is", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+
+    def test_a_release_from_a_version_tag_installs(self):
+        home, r = self.run_host("--version", "2026.12.2.0200")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((home / "data" / "hoster" / "hoster").exists())
+
+    def test_a_snapshot_of_a_branch_installs_only_with_its_commit_listed(self):
+        home, r = self.run_host("--version", "2026.12.1.0100")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(f"it was signed by {self.BRANCH} at the commit {self.COMMIT}, and the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*", r.stderr)
+        self.assertIn(f"installed with --trust-release-commit {self.COMMIT}", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+        # another commit listed does not help
+        home, r = self.run_host("--version", "2026.12.1.0100", "--trust-release-commit", "e" * 40)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse((home / "data" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.12.1.0100", "--trust-release-commit", self.COMMIT.upper())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"at the commit {self.COMMIT} (https://github.com/DbDataSync/DbDataKit/commit/{self.COMMIT}), which --trust-release-commit lists.", r.stdout)
+        self.assertTrue((home / "data" / "hoster" / "hoster").exists())
+        home, r = self.run_host("--version", "2026.12.1.0100", "--trust-release-commit", "abc")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--trust-release-commit is a full commit id (40 hex digits), not 'abc'.", r.stderr)
+
+    def test_a_release_whose_images_json_records_another_commit_than_it_was_signed_at_installs_nothing(self):
+        home, r = self.run_host("--version", "2026.12.3.0300")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(f"images.json records the commit {self.COMMIT}, and the attestation was signed at the commit {'f' * 40}", r.stderr)
+        self.assertFalse((home / "data" / "hoster").exists())
+
+    def test_the_suite_s_trust_is_bound_from_its_file(self):
+        out = self.fresh()
+        subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(REPO_ROOT / "DbDataHost/dist.json"), "--out", str(out), "--repo", REPO],
+                       check=True, capture_output=True)
+        sh = (out / "install.sh").read_text()
+        self.assertIn("TRUST_WORKFLOW='https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml'", sh)
+        self.assertIn("TRUST_REFS='refs/heads/main\nrefs/tags/dbdatakit/v*'", sh)
+        self.assertIn("TRUST_ISSUER='https://token.actions.githubusercontent.com'", sh)
+        # the Fulcio extensions, by the OIDs the trust file names
+        self.assertIn("TRUST_OID_COMMIT='1.3.6.1.4.1.57264.1.13'", sh)
+        self.assertIn("TRUST_OID_REF='1.3.6.1.4.1.57264.1.14'", sh)
+        self.assertIn("-----BEGIN CERTIFICATE-----", sh)
+        # the transparency log of Sigstore's public instance, by its key's id
+        self.assertIn("c0d23d6ad406973f9559f3ba2d1ca01f84147d8ffc5b8445c224f98b9591801d ecdsa ", sh)
+        self.assertNotIn("TRUST_WORKFLOW='", (self.tmp / "install.sh").read_text())
+
     def test_without_a_system_install_only_the_program_is_put_in_place(self):
         home, r = self.run_host("--version", "2026.6.6.0600")
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("The release's attestation names hoster-v2026.6.6.0600-linux-x64.zip, images.json and SHA256SUMS, signed by "
+                      "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* at the commit "
+                      f"{self.COMMIT} (https://github.com/DbDataSync/DbDataKit/commit/{self.COMMIT}).", r.stdout)
         self.assertTrue((home / "data" / "hoster" / "hoster").exists())
         self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
         template = (DIST / "install.sh").read_text()
-        for word in ('settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" --settings "$HOST_SETTINGS"',
+        for word in ('settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS"',
                      'service unit --settings "$HOST_SETTINGS"', 'systemctl start "$EXE"', "systemctl enable --now --no-block $EXE"):
             self.assertIn(word, template)
 
@@ -636,17 +740,18 @@ class BashInstallerTests(DistTestCase):
 
 class GatewayContainerManagementTests(unittest.TestCase):
     """The Gateway's management API is the administration API: its container image listens on it on the container's addresses, where the console
-    reaches it over the network the host gives the two, and exposes only Flight SQL, so the machine's addresses publish 7822 only when the host's
-    settings name it (docs/host-service.md, "The settings file")."""
+    reaches it over the network the host gives the two, and exposes only the public listener (where people sign in at the identity home) and Flight
+    SQL, so the machine's addresses publish 7822 only when the host's settings name it (docs/host-service.md, "The settings file")."""
 
-    def test_the_image_listens_on_management_on_the_container_s_addresses_and_exposes_only_flight(self):
+    def test_the_image_listens_on_management_on_the_container_s_addresses_and_exposes_only_public_and_flight(self):
         text = (REPO_ROOT / "dist/images/Dockerfile.gateway").read_text(encoding="utf-8")
         lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
         code = "\n".join(lines)
         self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://0.0.0.0:7822", code)
+        self.assertIn("DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820", code)
         self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
         self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
-        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
+        self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7820 7821"])
 
     def test_the_host_gives_no_container_a_variable_that_moves_a_listener(self):
         # the image opens the port itself; the host passes no variable of its own but the endpoint's (DockerServiceContainers.Body)

@@ -16,7 +16,7 @@ namespace DbDataKit.Runner.Api;
 /// <item><c>PUT /api/v1/definitions/integration/{name}</c>: publish. Body: <c>manifest</c> (package/1 YAML), <c>artifacts</c> (<c>path</c>, <c>sha256</c>, <c>size</c>, <c>media_type</c>), <c>depends_on</c>, <c>channel</c>, <c>mode</c> (<c>serve</c> or <c>stage</c>), <c>expected_version</c>, <c>note</c>, <c>signature</c>.</item>
 /// <item><c>POST /api/v1/definitions/integration/{name}/activate|switch|rollback|retire</c>: body <c>channel</c> and <c>expected_version</c> (switch also <c>version</c>).</item>
 /// <item><c>PUT /api/v1/bindings/{channel}/integration/{name}</c>: body <c>slots</c> (slot to what it is bound to), optional <c>expected_revision</c>.</item>
-/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures]</c>; <c>GET /api/v1/posture-choices</c> (the loosened defaults with their effect and the recorded choices) and <c>PUT /api/v1/posture-choices</c> (an administrator chooses with <c>confirm</c> or revokes, plan 28a R19).</item>
+/// <item><c>GET /api/v1/definitions/integration[/{name}]</c>; <c>GET</c> and <c>PUT /api/v1/settings[/require_signatures|/require_trial_run|/channels|/limits]</c>.</item>
 /// </list>
 /// <b>Who.</b> A publisher (the role Publisher of a paired server client, with the owner rules of <see cref="OwnerScope"/>) uploads, publishes, stages and binds packages it created; it cannot change one another client or an administrator
 /// made. A viewer reads. An administrator does everything and activates, switches, rolls back and retires. A refused call is audited (<see cref="RunnerPublishing.AuditRefused"/>) and answers 403.
@@ -142,21 +142,58 @@ public static partial class RunnerPublishApi
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             if (body.Json!["value"] is not JsonValue v || !v.TryGetValue<bool>(out var value)) return Error(400, "The body is {\"value\": true} or {\"value\": false}.");
-            publishing.SetRequireTrialRun(value, callerOf(context).Actor);
-            return Results.Json(new JsonObject { [RunnerPublishing.RequireTrialRunSetting] = value });
+            return Setting(() => publishing.SetRequireTrialRun(value, callerOf(context).Actor), new JsonObject { [RunnerPublishing.RequireTrialRunSetting] = value });
         });
 
-        // the posture (plan 28a R19): a default loosened on purpose is a recorded choice with the effect shown. PUT {"setting", "scope" (a package or "*"), "confirm": true, "note"} chooses; {"setting", "scope", "revoke": true} takes it back. Administrator, audited by the guard (runner.posture.choose / .revoke).
-        app.MapPut($"{root}/posture-choices", async (HttpContext context) =>
+        // the channels the group serves, in its runner.yaml: each instance reads them at its start
+        app.MapPut($"{root}/settings/channels", async (HttpContext context) =>
+        {
+            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.ChannelsSetting) is { } denied) return denied;
+            var body = await ReadBodyAsync(context);
+            if (body.Error is { } bad) return bad;
+            if (body.Json!["value"] is not JsonArray items || items.Any(i => i is not JsonValue v || !v.TryGetValue<string>(out _)))
+                return Error(400, "The body is {\"value\": [\"prod\", \"dev\"]}: the channels' names.");
+            var channels = items.Select(i => i!.GetValue<string>().Trim()).ToList();
+            return Setting(() => publishing.SetChannels(channels, callerOf(context).Actor), new JsonObject { [RunnerPublishing.ChannelsSetting] = new JsonArray([.. channels.Select(c => (JsonNode)c)]) });
+        });
+
+        // the tasks' limits, in its runner.yaml: the default, the ceiling and a package's own ceiling, read at the start of each run
+        app.MapPut($"{root}/settings/limits", async (HttpContext context) =>
+        {
+            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.LimitsSetting) is { } denied) return denied;
+            var body = await ReadBodyAsync(context);
+            if (body.Error is { } bad) return bad;
+            DbDataKit.Runner.Execution.GroupLimits limits;
+            try { limits = LimitsOf(body.Json!["value"]); }
+            catch (DbDataKit.Web.Trust.GroupConfigException ex) { return Error(400, ex.Message); }
+            return Setting(() => publishing.SetLimits(limits, callerOf(context).Actor), new JsonObject { [RunnerPublishing.LimitsSetting] = LimitsJson(limits) });
+        });
+
+        // a version of a package that is not written for hosted connections runs outside the sandbox in one channel once an administrator allows it there:
+        // PUT {"package", "channel", "version", "confirm": true, "note"} allows it; {"package", "channel", "version", "revoke": true} takes it back. Written into the channel's binding of the package.
+        app.MapPut($"{root}/run-without-sandbox", async (HttpContext context) =>
         {
             var caller = callerOf(context);
-            if (Deny(caller, ServerRole.Admin, publishing, PostureGuard.ChooseVerb, PostureGuard.SettingKind, "-") is { } denied) return denied;
+            if (Deny(caller, ServerRole.Admin, publishing, RunnerPublishing.AllowUnsandboxedVerb, "package", "-") is { } denied) return denied;
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             var json = body.Json!;
-            var (status, answer) = ChoosePosture(publishing, Text(json, "setting"), Text(json, "scope"), json["revoke"] is JsonValue r && r.TryGetValue<bool>(out var wanted) && wanted,
-                json["confirm"] is JsonValue c && c.TryGetValue<bool>(out var yes) && yes, Text(json, "note"), caller.Actor.Id);
-            return Results.Json(answer, statusCode: status);
+            if (Text(json, "package") is not { } package || Text(json, "channel") is not { } channel || json["version"] is not JsonValue v || !v.TryGetValue<int>(out var version))
+                return Error(400, "The body is {\"package\": \"orders\", \"channel\": \"test\", \"version\": 4, \"confirm\": true, \"note\": \"...\"}, or with \"revoke\": true in place of confirm.");
+            try
+            {
+                if (json["revoke"] is JsonValue r && r.TryGetValue<bool>(out var revoke) && revoke)
+                    return publishing.RevokeUnsandboxed(package, channel, version, caller.Actor)
+                        ? Results.Json(new JsonObject { ["package"] = package, ["channel"] = channel, ["version"] = version, ["revoked"] = true })
+                        : Error(404, $"Version {version} of '{package}' is not allowed to run without the sandbox in '{channel}'.");
+                var grant = publishing.AllowUnsandboxed(package, channel, version, Text(json, "note"), json["confirm"] is JsonValue c && c.TryGetValue<bool>(out var yes) && yes, caller.Actor);
+                return Results.Json(new JsonObject
+                {
+                    ["package"] = package, ["channel"] = channel, ["version"] = version, ["allowed_by"] = grant.By, ["allowed_at"] = grant.At.UtcDateTime.ToString("O"), ["note"] = grant.Note,
+                });
+            }
+            catch (RunnerPublishException ex) { return Error(ex.Status, ex.Message); }
+            catch (InvalidDataException ex) { return Error(409, ex.Message); }
         });
 
         app.MapPut($"{root}/settings/require_signatures", async (HttpContext context) =>
@@ -165,9 +202,74 @@ public static partial class RunnerPublishApi
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             if (body.Json!["value"] is not JsonValue v || !v.TryGetValue<bool>(out var value)) return Error(400, "The body is {\"value\": true} or {\"value\": false}.");
-            publishing.SetRequireSignatures(value, callerOf(context).Actor);
-            return Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = value });
+            return Setting(() => publishing.SetRequireSignatures(value, callerOf(context).Actor), new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = value });
         });
+    }
+
+    // a change of the group's settings file: a runner that keeps no copy (409), a value refused (400), or a file that does not read (409, naming it and the line)
+    private static IResult Setting(Action change, JsonObject answer)
+    {
+        try
+        {
+            change();
+            return Results.Json(answer);
+        }
+        catch (RunnerPublishException ex) { return Error(ex.Status, ex.Message); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { return Error(409, ex.Message); }
+    }
+
+    private const string LimitsShape = "The body is {\"value\": {\"default\": {\"timeout\": \"1h\", \"memory_mb\": 2048, \"cpu\": 1}, \"ceiling\": {...}, \"packages\": {\"nightly-load\": {\"memory_mb\": 8192}}}}; every part may be left out.";
+
+    /// <summary>The limits of a body's <c>value</c>, checked as the file checks them.</summary>
+    private static DbDataKit.Runner.Execution.GroupLimits LimitsOf(JsonNode? value)
+    {
+        if (value is not JsonObject section) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+        var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string prefix, JsonNode? node)
+        {
+            if (node is null) return;
+            if (node is not JsonObject values) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+            foreach (var (name, limit) in values)
+            {
+                if (limit is null) continue;
+                if (limit is not JsonValue v) throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+                leaves[prefix + "." + name] = v.TryGetValue<string>(out var text) ? text.Trim() : v.ToJsonString();
+            }
+        }
+        foreach (var (key, node) in section)
+        {
+            switch (key)
+            {
+                case "default" or "ceiling": Add(key, node); break;
+                case "packages" when node is JsonObject packages:
+                    foreach (var (package, values) in packages) Add("packages." + package, values);
+                    break;
+                case "packages" when node is null: break;
+                default: throw new DbDataKit.Web.Trust.GroupConfigException(LimitsShape);
+            }
+        }
+        return RunnerGroupConfig.Limits(leaves, "the limits");
+    }
+
+    /// <summary>The limits as the API shows them: the timeout as a manifest writes it, the memory in MiB, the CPU in cores; a limit not set is left out.</summary>
+    public static JsonObject LimitsJson(DbDataKit.Runner.Execution.GroupLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+        return new JsonObject
+        {
+            ["default"] = ValuesJson(limits.Default),
+            ["ceiling"] = ValuesJson(limits.Ceiling),
+            ["packages"] = new JsonObject(limits.Packages.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, (JsonNode?)ValuesJson(p.Value)))),
+        };
+    }
+
+    private static JsonObject ValuesJson(DbDataKit.Runner.Execution.LimitValues values)
+    {
+        var json = new JsonObject();
+        if (values.Timeout is { } t) json["timeout"] = PackageManifestWriter.Duration(t);
+        if (values.MemoryMb is { } m) json["memory_mb"] = m;
+        if (values.Cpu is { } c) json["cpu"] = c;
+        return json;
     }
 
     /// <summary>
@@ -193,68 +295,20 @@ public static partial class RunnerPublishApi
         app.MapPost($"{root}/definitions/{Integration}/{{name}}/{{act}}", (string name, string act, HttpContext context) =>
             Forward(publishing, context, caller(context), "POST", $"definitions/{Integration}/{Esc(name)}/{Esc(act)}", optionalBody: true));
 
-        app.MapGet($"{root}/posture-choices", (HttpContext context) =>
-        {
-            if (Deny(caller(context), ServerRole.Viewer) is { } denied) return denied;
-            return Results.Json(PostureChoices(publishing));
-        });
-
         app.MapGet($"{root}/settings", (HttpContext context) =>
             Deny(caller(context), ServerRole.Viewer) is { } denied ? denied
-                : Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun, ["max_artifact_bytes"] = publishing.MaxArtifactBytes }));
+                : Results.Json(new JsonObject
+                {
+                    [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun,
+                    [RunnerPublishing.ChannelsSetting] = new JsonArray([.. publishing.GroupChannels.Select(c => (JsonNode)c)]), ["max_artifact_bytes"] = publishing.MaxArtifactBytes,
+                    [RunnerPublishing.LimitsSetting] = LimitsJson(publishing.GroupLimits), ["limits_built_in"] = ValuesJson(DbDataKit.Runner.Execution.GroupLimits.BuiltIn),
+                }));
     }
 
-    /// <summary>
-    /// Chooses (or with <paramref name="revoke"/> takes back) a posture setting loosened on purpose for a scope: a package, every package (<c>*</c>), or for running outside the sandbox one version
-    /// written <c>package@version</c>. The answer is the status and the body the route gives; the caller has been allowed already.
-    /// </summary>
-    public static (int Status, JsonObject Body) ChoosePosture(RunnerPublishing publishing, string? settingName, string? scope, bool revoke, bool confirm, string? note, string actorId)
-    {
-        ArgumentNullException.ThrowIfNull(publishing);
-        static (int, JsonObject) Bad(int status, string message) => (status, new JsonObject { ["error"] = message });
-        if (settingName is null || PostureSetting.Find(settingName) is not { } setting)
-            return Bad(400, $"setting is one of: {string.Join(", ", PostureSetting.All.Select(x => x.Name))}.");
-        if (setting == PostureSetting.Unsandboxed)
-        {
-            // one version at a time: a new version of the package starts refused until an administrator allows it too
-            var at = scope?.LastIndexOf('@') ?? -1;
-            if (scope is null || at <= 0 || !PackageManifestValidator.NameRule.IsMatch(scope[..at]) || !VersionText().IsMatch(scope[(at + 1)..]))
-                return Bad(400, $"The scope of '{setting.Name}' is one version of one package, written <package>@<version> (supplier-orders@4); a package as a whole or '{RunnerModule.AllPackages}' cannot be allowed.");
-        }
-        else if (scope is null || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
-            return Bad(400, $"scope is a package name or '{RunnerModule.AllPackages}' for every package.");
-        if (setting == PostureSetting.ProductionBindingOnNonProduction)
-            return Bad(400, $"'{setting.Name}' is confirmed where the binding is made (a bind that shares a production connection names it), not here.");
-        try
-        {
-            if (revoke)
-                return publishing.Posture.Revoke(setting, scope, actorId, note)
-                    ? (200, new JsonObject { ["setting"] = setting.Name, ["scope"] = scope, ["revoked"] = true })
-                    : Bad(404, $"There is no choice of '{setting.Name}' for '{scope}'.");
-            return (200, (JsonObject)Choice(publishing.Posture.Choose(setting, scope, actorId, note, confirm)));
-        }
-        catch (PostureRefusedException ex) { return Bad(409, ex.Message); }
-    }
-
-    /// <summary>The posture settings with their defaults and effects, and the choices made.</summary>
-    public static JsonObject PostureChoices(RunnerPublishing publishing)
-    {
-        ArgumentNullException.ThrowIfNull(publishing);
-        return new JsonObject
-        {
-            ["all_packages"] = RunnerModule.AllPackages,
-            ["settings"] = new JsonArray([.. PostureSetting.All.Select(x => (JsonNode)new JsonObject { ["name"] = x.Name, ["default"] = x.Default, ["effect"] = x.Effect })]),
-            ["choices"] = new JsonArray([.. publishing.Posture.Choices.List().Select(Choice)]),
-        };
-    }
-
-    /// <summary>A version as the scope of an allowance writes it: the version a run records (<c>4</c>, <c>2.3.0</c>).</summary>
-    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")]
-    private static partial System.Text.RegularExpressions.Regex VersionText();
+    /// <summary>The route that allows a version to run outside the sandbox in a channel.</summary>
+    public const string RunWithoutSandboxPath = "/api/v1/run-without-sandbox";
 
     // ---- bodies
-
-    private static JsonNode Choice(PostureChoice c) => new JsonObject { ["setting"] = c.Setting, ["scope"] = c.Scope, ["chosen_by"] = c.ChosenBy, ["chosen_at"] = c.ChosenAt.UtcDateTime.ToString("O"), ["note"] = c.Note };
 
     private static IResult Error(int status, string message) => Results.Json(new { error = message }, statusCode: status);
 

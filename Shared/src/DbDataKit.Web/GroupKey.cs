@@ -27,6 +27,27 @@ public static class GroupCipher
         return bytes;
     }
 
+    /// <summary>
+    /// Whether <paramref name="keyText"/> is the key that wrote <paramref name="checkValue"/>, a group's check value as base64: the value's tag matches
+    /// only under the key that protected it, so a console can test its copy of a group's key without knowing what the check value says.
+    /// </summary>
+    public static bool Opens(string keyText, string checkValue)
+    {
+        try
+        {
+            _ = Unprotect(Parse(keyText), Convert.FromBase64String(checkValue));
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { return false; }
+    }
+
+    /// <summary>Whether two texts are the same key, compared in constant time; false when either is not a key.</summary>
+    public static bool Same(string a, string b)
+    {
+        try { return CryptographicOperations.FixedTimeEquals(Parse(a), Parse(b)); }
+        catch (FormatException) { return false; }
+    }
+
     public static byte[] Protect(byte[] key, byte[] plain)
     {
         var output = new byte[1 + NonceSize + TagSize + plain.Length];
@@ -122,19 +143,41 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
         }
     }
 
+    /// <summary>
+    /// The group's key as base64 when this instance holds it (checked against the group's check value), else null. A joining server sends it, so a
+    /// console that lost its copy, or never had one, takes the key the group already protects its values with.
+    /// </summary>
+    public string? HeldText()
+    {
+        try { return Convert.ToBase64String(Load()); }
+        catch (GroupKeyException) { return null; }
+    }
+
     /// <summary>Whether the group has a key yet: some instance loaded or was given one.</summary>
     public bool GroupHasKey => ReadCheck() is not null;
 
     /// <summary>
+    /// The group's check value (base64), or null when the group has no key yet. It is the known text encrypted with the group's key, so it gives
+    /// nothing away; a joining instance sends it, so the console can refuse the join when its copy of the key does not open it.
+    /// </summary>
+    public string? CheckValue => ReadCheck();
+
+    /// <summary>
     /// Gives this instance the group's key (the console does, when it joins the instance to the group): checked against the group's check value (written from this key when the group has none yet), then kept in the instance's
-    /// store. Returns true when the instance already held that key. A text that is not a key or a key that is not the group's is refused with <see cref="GroupKeyException"/> and nothing is kept.
+    /// store. Returns true when the instance already held that key. A text that is not a key or a key that is not the group's is refused with <see cref="GroupKeyException"/> and nothing is kept:
+    /// the words say that the console's copy does not open the group's state, so the console's copy is the one to repair.
     /// </summary>
     public bool Join(string keyText)
     {
         byte[] key;
         try { key = GroupCipher.Parse(keyText); }
         catch (FormatException ex) { throw new GroupKeyException(spec.Secret, spec.NotAKeyText(ex.Message), GroupKeyProblem.NotAKey, inner: ex); }
-        Check(key, made: false, opened: null);
+        try { Check(key, made: false, opened: null); }
+        catch (GroupKeyException ex) when (ex.Problem == GroupKeyProblem.WrongKey)
+        {
+            throw new GroupKeyException(spec.Secret, $"The console's copy of the group's key does not open the group's state: it is not the key the group's values are protected with. Nothing was kept, and {spec.Secret} on this instance is unchanged. " +
+                "On the console, take the key from an instance of the group that holds it: dbdatakit-console group-key take <group> --from <instance address>.", GroupKeyProblem.WrongKey, ex);
+        }
         lock (_gate)
         {
             var opened = store();
@@ -152,6 +195,48 @@ public sealed class GroupKey(StateDatabase state, Func<ISecretStore> store, Grou
             opened.SetAsync(SecretName.Parse(spec.Secret), value).GetAwaiter().GetResult();
             _key = key;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The group's key as base64, for the console that manages the group to take in place of a copy that is lost or wrong; refused with <see cref="GroupKeyException"/>
+    /// when this instance does not hold the group's key (it is missing here, or it does not open the group's check value), so only a key that opens the group's state leaves.
+    /// </summary>
+    public string Send() => Convert.ToBase64String(Load());
+
+    /// <summary>
+    /// Sets the group free of a key that is lost on every instance and in the console: in one transaction, every value the group keeps encrypted in
+    /// the <c>trust</c> module's <c>group_secret</c> table, what <paramref name="discard"/> removes of the product's own (what else the key protected),
+    /// and the group's check value go, and this instance's copy of a key that is not the group's is removed. The next key the group is given or makes
+    /// becomes its key. Refused with <see cref="InvalidOperationException"/> when this instance holds the group's key: then nothing is lost, and the
+    /// other instances take the key from the console or from a join. Returns how many values of <c>group_secret</c> went.
+    /// Design: docs/configuration.md#the-group-keys
+    /// </summary>
+    public int Reset(Action<StateDatabase, System.Data.Common.DbConnection, System.Data.Common.DbTransaction>? discard = null)
+    {
+        lock (_gate)
+        {
+            if (Held)
+                throw new InvalidOperationException($"This instance holds the group's key {spec.Secret}, so nothing is lost: join the other instances from the console, which hands them the key. Nothing was removed.");
+            var removed = state.Retry(() =>
+            {
+                using var connection = state.OpenConnection();
+                using var transaction = connection.BeginTransaction();
+                int count;
+                using (var values = state.Command(TrustModule.Name, connection, transaction, "DELETE FROM {table:group_secret};"))
+                    count = values.ExecuteNonQuery();
+                discard?.Invoke(state, connection, transaction);
+                using (var check = state.Command(TrustModule.Name, connection, transaction, "DELETE FROM {table:group_key} WHERE name = $name;"))
+                {
+                    check.Bind(state, "name", spec.CheckName);
+                    check.ExecuteNonQuery();
+                }
+                transaction.Commit();
+                return count;
+            });
+            store().DeleteAsync(SecretName.Parse(spec.Secret)).GetAwaiter().GetResult();
+            _key = null;
+            return removed;
         }
     }
 

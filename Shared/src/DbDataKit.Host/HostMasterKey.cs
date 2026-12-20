@@ -14,10 +14,12 @@ namespace DbDataKit.Host;
 /// names. Each service's key is HKDF-SHA256 of the active master key with the service's name, so a service's key is the same at every start and on
 /// every host that holds the same master key, and no service's key tells anything of another's. The export and import are the secret store's key
 /// backup (<see cref="SecretKeyBackup"/>, <c>secret-key/1</c>): the master key, unsealed, then sealed under a passphrase, which a host that is
-/// restored imports before its services start.
+/// restored imports before its services start. A rotation (<see cref="BeginRotation"/>) adds a new master key beside the one in use and keeps a
+/// record of it in <see cref="RotationFile"/>, so it can stop anywhere and go on: each service is given the key of the master key its key ring is
+/// wrapped with now and, as the other key, the key of the other one, until every service's ring is written again under the new one.
 /// Design: docs/host-service.md#the-key-of-each-service
 /// </summary>
-public sealed class HostMasterKey
+public sealed partial class HostMasterKey
 {
     /// <summary>The DPAPI entropy of the master key on Windows.</summary>
     public static readonly byte[] DpapiEntropy = Encoding.UTF8.GetBytes("DbDataKitHost");
@@ -31,7 +33,7 @@ public sealed class HostMasterKey
     private readonly IKeyProtector? previous;
     private readonly string source;
     private readonly object gate = new();
-    private (string Id, byte[] Key)? opened;
+    private readonly Dictionary<string, byte[]> opened = new(StringComparer.Ordinal);
 
     /// <param name="folder">The folder of the master key (<see cref="HostSettings.KeyFolder"/>).</param>
     public HostMasterKey(string folder) : this(folder, HostKeyProtection.File, HostSettingsFile.DefaultPath)
@@ -91,10 +93,31 @@ public sealed class HostMasterKey
         ring.VerifyAll();
     }
 
-    /// <summary>The key of <paramref name="service"/> (<c>runner</c>), 32 bytes; the caller clears it after use.</summary>
+    /// <summary>
+    /// The key of <paramref name="service"/> (<c>runner</c>), 32 bytes, that its key ring is wrapped with: derived from the active master key, or,
+    /// while a rotation runs, from the new one once the service's ring was written again under it and from the old one until then. The caller clears
+    /// it after use.
+    /// </summary>
     public byte[] ServiceKey(string service)
     {
-        var master = Master();
+        var id = ReadRotation().Running is { } running ? (running.Rewrapped.Contains(service) ? running.To : running.From) : ring.ActiveKeyId;
+        return Derive(id, service);
+    }
+
+    /// <summary>
+    /// While a rotation runs, the key of <paramref name="service"/> derived from the master key that <see cref="ServiceKey"/> does not use, which
+    /// opens what is still, or already, wrapped with that one; null when no rotation runs or that master key is gone.
+    /// </summary>
+    public byte[]? OtherServiceKey(string service)
+    {
+        if (ReadRotation().Running is not { } running) return null;
+        var id = running.Rewrapped.Contains(service) ? running.From : running.To;
+        return ring.KeyIds().Contains(id, StringComparer.Ordinal) ? Derive(id, service) : null;
+    }
+
+    private byte[] Derive(string id, string service)
+    {
+        var master = Master(id);
         try
         {
             return HKDF.DeriveKey(HashAlgorithmName.SHA256, master, KeyRing.KeyLength, salt: [], info: Encoding.UTF8.GetBytes("dbdatakit host service key:" + service));
@@ -114,31 +137,32 @@ public sealed class HostMasterKey
     /// </summary>
     public async Task<SecretKeyRestoreResult> ImportAsync(string path, SecretValue passphrase, CancellationToken cancel)
     {
+        if (ReadRotation().Running is { } running)
+            throw new HostSettingsException($"A rotation of the master key from {running.From} to {running.To} has not finished ({Path.Combine(Folder, RotationFile)}); finish it with `dbdatakit key rotate`, then import.");
         var result = await SecretKeyBackup.RestoreAsync(ring, path, passphrase, activate: true, cancel);
         lock (gate) Forget();
         return result;
     }
 
-    // a copy of the active master key. A sealed key is opened once and kept in this process's memory, so a container's request for its key does
+    // a copy of the master key `id`. A sealed key is opened once and kept in this process's memory, so a container's request for its key does
     // not wait for the TPM
-    private byte[] Master()
+    private byte[] Master(string id)
     {
-        if (sealer is null) return ring.GetKey(ring.ActiveKeyId);
+        if (sealer is null) return ring.GetKey(id);
         lock (gate)
         {
-            var id = ring.ActiveKeyId;
-            if (opened is not { } held || held.Id != id)
+            if (!opened.TryGetValue(id, out var held))
             {
-                Forget();
-                opened = (id, ring.GetKey(id));
+                held = ring.GetKey(id);
+                opened[id] = held;
             }
-            return (byte[])opened.Value.Key.Clone();
+            return (byte[])held.Clone();
         }
     }
 
     private void Forget()
     {
-        if (opened is { } held) CryptographicOperations.ZeroMemory(held.Key);
-        opened = null;
+        foreach (var held in opened.Values) CryptographicOperations.ZeroMemory(held);
+        opened.Clear();
     }
 }

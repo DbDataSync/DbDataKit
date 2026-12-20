@@ -22,6 +22,13 @@ public sealed class GatewayKerberosAccounts(KerberosAccounts accounts, IAuditLog
     public static GatewayKerberosAccounts Over<TStore>(TStore store, IAuditLog audit) where TStore : ISecretStore, ISecretProvider =>
         new(new KerberosAccounts(Service, store, store), audit);
 
+    /// <summary>
+    /// Where this Gateway's process signs in from when a data source names one of its accounts (<see cref="KerberosProcessAccount"/>): each read of a
+    /// keytab is a line of the management audit, by the Gateway itself.
+    /// </summary>
+    public KerberosProcessAccount.Source ProcessSource() => new(accounts, KerberosActor.System(Service),
+        e => audit.Append(new AuditEntry(_clock.GetUtcNow(), "local", "the gateway", "system:" + Service, Service, false, e.Verb, e.Account, e.Outcome, "", e.Detail)));
+
     public static bool Handles(string route) =>
         route == GatewayManagement.Prefix + "/" + KerberosAccountsApi.Path || route.StartsWith(GatewayManagement.Prefix + "/" + KerberosAccountsApi.Path + "/", StringComparison.Ordinal);
 

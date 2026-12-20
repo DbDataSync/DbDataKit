@@ -7,6 +7,7 @@ using DbDataKit.Runner;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using DbDataKit.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -39,7 +40,8 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Directory.CreateDirectory(runnerDirectory);
         var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
         var startingGateway = RealProcess.StartGatewayAsync(gatewayDirectory);
-        var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory, ["--channels", "prod,dev"]);
+        RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
+        var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
         try { await Task.WhenAll(startingGateway, startingRunner); }
         finally
         {
@@ -58,13 +60,13 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         // the agent is kept from reading data: starting, pausing and cancelling runs hand it no row, so the rule leaves them to the person's approval
         File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"),
             "agent-policy: 1\ndata-rules:\n  - { match: { model-provider: outside-agents }, actions: { reads-data: refuse } }\n");
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, gatewayCode, "Edge gateway");
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, runnerCode, "Plant");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
-        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
         var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
@@ -150,7 +152,7 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         {
             var bytes = await File.ReadAllBytesAsync(file);
             var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-            using var uploaded = await relay.SendAsAsync(plant, ana.Id, ana.DisplayName, ana.Role, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(bytes), default);
+            using var uploaded = await relay.SendAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(bytes), default);
             Assert.True(uploaded.IsSuccessStatusCode, $"{file}: {uploaded.StatusCode} {await uploaded.Content.ReadAsStringAsync()}");
             files.Add(new JsonObject { ["path"] = Path.GetFileName(file), ["sha256"] = sha, ["size"] = bytes.LongLength });
         }
@@ -164,8 +166,8 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Assert.Contains(shown["structuredContent"]!["channels"]!.AsArray(), c => (string)c!["channel"]! == "dev" && (int?)c["active"] == 1);
 
         // the version runs outside the sandbox only once an administrator allows it: Ana does, on the Runner, as the Packages screen does
-        var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, ana.Role, HttpMethod.Put, "/api/v1/posture-choices",
-            new JsonObject { ["setting"] = "unsandboxed", ["scope"] = "sample@1", ["confirm"] = true }, default);
+        var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, HttpMethod.Put, "/api/v1/run-without-sandbox",
+            new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["version"] = 1, ["confirm"] = true }, default);
         Assert.True(allowed == 200, $"{allowed} {why}");
 
         // the run waits for Ana too; approved, the Runner starts it as her, and the agent reads how it ended and its log at once

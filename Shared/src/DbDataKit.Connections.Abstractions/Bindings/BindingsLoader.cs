@@ -17,7 +17,12 @@ namespace DbDataKit.Connections.Bindings;
 /// delivery:                                 # delivery channel name -> release channel -> one connection
 ///   mail: smtp-main                         # a name alone binds prod only
 ///   alerts: { prod: slack-ops, test: slack-sandbox }
+///   pager:
+///     prod: pager-main
+///     test: { connection: pager-main, production_confirmed: { by: ana, at: "2026-12-19T10:00:00Z", note: "the test pager is down" } }
 /// </code>
+/// A delivery channel's entry for a release channel other than <c>prod</c> may use the connection production uses only with <c>production_confirmed</c> (who, when, a note):
+/// the console's checks refuse it otherwise. The reader keeps what the file says; deciding whether a confirmation is needed is the console's.
 /// One rule for every slot: a release channel's own entry, else the <c>*</c> entry if one is written, else unbound; never another release channel's entry. Codes: <c>DBD-BIND-001</c> a value, <c>-002</c> the format number,
 /// <c>-003</c> a key of an earlier form, <c>-004</c> a connection or model that does not exist or does not fit the slot (<see cref="Check"/>).
 /// </summary>
@@ -27,6 +32,9 @@ public static class BindingsLoader
     public const string FormatNumber = "DBD-BIND-002";
     public const string EarlierForm = "DBD-BIND-003";
     public const string UnknownChoice = "DBD-BIND-004";
+
+    /// <summary>The key of a delivery channel's entry that records the confirmation of production's connection.</summary>
+    public const string ConfirmationKey = "production_confirmed";
     public const int Version = 1;
     public const string Kind = "bindings";
     public const string FileName = "bindings.yml";
@@ -146,6 +154,7 @@ public static class BindingsLoader
         {
             var name = key.Value;
             var perChannel = new Dictionary<string, IReadOnlyList<BindingEntry>>(StringComparer.Ordinal);
+            var confirmed = new Dictionary<string, ProductionConfirmation>(StringComparer.Ordinal);
             if (value is YamlMapping channels)
             {
                 if (channels.Entries.Count == 0) { Bad(value, $"The slot `{name}` is bound in no release channel; remove it, or write `<release channel>: <connection>`."); return null; }
@@ -161,10 +170,27 @@ public static class BindingsLoader
 
                     if (release != BindingSet.AnyReleaseChannel && !NameOk(release)) { Bad(channel.Key, $"`{release}` is not a release channel's name: letters, digits, '-' and '_' (or `*` for every release channel)."); continue; }
                     if (ReadEntries(kind, name, release, channel.Value) is { } entries) perChannel[release] = entries;
+                    if (kind == SlotKind.Delivery && channel.Value is YamlMapping entry && entry.GetEntry(ConfirmationKey) is { } confirmation
+                        && ReadConfirmation(name, release, confirmation) is { } read) confirmed[release] = read;
                 }
             }
             else if (ReadEntries(kind, name, BindingSet.Production, value) is { } bare) perChannel[BindingSet.Production] = bare;   // a value alone binds prod only
-            return perChannel.Count == 0 ? null : new SlotBinding(kind, name, perChannel, key.Line);
+            return perChannel.Count == 0 ? null : new SlotBinding(kind, name, perChannel, key.Line, confirmed.Count == 0 ? null : confirmed);
+        }
+
+        private ProductionConfirmation? ReadConfirmation(string slot, string release, YamlEntry entry)
+        {
+            var what = $"`{ConfirmationKey}` of the delivery channel `{slot}` ({release})";
+            if (release == BindingSet.Production) { Bad(entry.Key, $"The {what} confirms nothing: `prod` uses production's connection by being production.", $"Remove `{ConfirmationKey}` from the `prod` entry."); return null; }
+            if (entry.Value is not YamlMapping c) { Bad(entry.Value, $"The {what} is `{{ by: <who>, at: <time>, note: <why> }}`."); return null; }
+            CheckKeys(c, ["by", "at", "note"], what);
+            var by = Scalar(c, "by", required: true, c);
+            var at = Scalar(c, "at", required: true, c);
+            var note = Scalar(c, "note", required: false, c);
+            if (by is null || at is null) return null;
+            if (!DateTimeOffset.TryParse(at.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var when))
+            { Bad(at, $"`{at.Value}` in the {what} is not a time: write it like `2026-12-19T10:00:00Z`."); return null; }
+            return new ProductionConfirmation(by.Value, when, note?.Value is { Length: > 0 } n ? n : null);
         }
 
         private List<BindingEntry>? ReadEntries(SlotKind kind, string slot, string release, YamlNode node)
@@ -199,7 +225,7 @@ public static class BindingsLoader
                 return null;
             }
 
-            CheckKeys(c, wantsModel ? ["connection", "model"] : ["connection"], "a choice");
+            CheckKeys(c, wantsModel ? ["connection", "model"] : ["connection", ConfirmationKey], "a choice");
             var connection = Scalar(c, "connection", required: true, c);
             var model = wantsModel ? Scalar(c, "model", required: true, c) : null;
             if (connection is null || (wantsModel && model is null)) return null;
@@ -221,6 +247,7 @@ public static class BindingsWriter
     {
         static string Q(string v) => "\"" + v.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
         static string Entry(BindingEntry e) => e.Model is null ? Q(e.Connection) : $"{{ connection: {Q(e.Connection)}, model: {Q(e.Model)} }}";
+        static string Confirmed(BindingEntry e, ProductionConfirmation c) => $"{{ connection: {Q(e.Connection)}, {BindingsLoader.ConfirmationKey}: {Confirmation(c)} }}";
         var text = new StringBuilder($"bindings: {BindingsLoader.Version}\n");
         foreach (var (section, kinds) in new[] { ("models", new[] { SlotKind.ModelChat, SlotKind.ModelEmbeddings }), ("delivery", new[] { SlotKind.Delivery }) })
         {
@@ -240,11 +267,20 @@ public static class BindingsWriter
                 {
                     var entries = slot.PerChannel[channel];
                     text.Append("    ").Append(Q(channel)).Append(": ");
-                    text.Append(slot.Kind == SlotKind.Delivery || slot.Kind == SlotKind.ModelEmbeddings ? Entry(entries[0]) : "[ " + string.Join(", ", entries.Select(Entry)) + " ]").Append('\n');
+                    text.Append(slot.Kind == SlotKind.Delivery && slot.ConfirmationOf(channel) is { } confirmation ? Confirmed(entries[0], confirmation)
+                        : slot.Kind == SlotKind.Delivery || slot.Kind == SlotKind.ModelEmbeddings ? Entry(entries[0]) : "[ " + string.Join(", ", entries.Select(Entry)) + " ]").Append('\n');
                 }
             }
         }
 
         return text.ToString();
+    }
+
+    /// <summary>A confirmation as the file writes it: <c>{ by: "ana", at: "2026-12-19T10:00:00.0000000Z", note: "..." }</c>, every text quoted.</summary>
+    public static string Confirmation(ProductionConfirmation c)
+    {
+        static string Q(string v) => "\"" + v.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        var at = c.At.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+        return c.Note is null ? $"{{ by: {Q(c.By)}, at: {Q(at)} }}" : $"{{ by: {Q(c.By)}, at: {Q(at)}, note: {Q(c.Note)} }}";
     }
 }

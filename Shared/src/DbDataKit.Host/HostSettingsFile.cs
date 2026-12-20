@@ -5,6 +5,7 @@ using DbDataKit.Dialect;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Outbound;
 using DbDataKit.Sandbox;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Host;
 
@@ -22,6 +23,7 @@ namespace DbDataKit.Host;
 ///     publish: [7800]                     # ports of the container published on the machine's addresses
 ///   runner:
 ///     image: ghcr.io/&lt;owner&gt;/dbdatakit-runner@sha256:&lt;digest&gt;
+///     group: eu                           # the Runner's group, written into its server.yaml before it starts; default main
 /// state:                                  # the state database of every service: no login and no password in it
 ///   engine: postgres                      # or sqlserver
 ///   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"
@@ -30,8 +32,15 @@ namespace DbDataKit.Host;
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
 /// network: gateway                        # or relay (the default): the services' only way out is the egress sidecar
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
-///   # and under a service, what it may reach through the sidecar:
-///   #   outbound: [tcp://db.example.com:1433, https://*.example.com, tcp://host.internal:7870]
+/// prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
+/// console:                                # a console on another machine, written by `dbdatakit join`; never beside services.console
+///   address: https://console.example.com:7800
+///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
+///   machine: runner-1.example.com         # where the console calls this machine's services
+/// # on Windows, with the services in the VM keeper's VM: `platform: vm`, `folders`, `front` and `watch_seconds` only; the VM's host names the rest
+/// front:                                  # Windows: the names the front answers on, each with its certificate of the machine's store
+///   - name: suite.example.com
+///     certificate: CN=suite.example.com   # or the certificate's thumbprint (40 hex digits)
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -46,19 +55,36 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "services", "state"];
-    private static readonly string[] ServiceKeys = ["image", "publish", "outbound"];
+    /// <summary>Where the host on Windows reads its settings unless told otherwise.</summary>
+    public const string WindowsDefaultPath = @"C:\ProgramData\DbDataKit\host.yaml";
+
+    /// <summary>The host's folder on Windows, which holds the VM keeper's VM (<c>vm</c>), unless the file names another.</summary>
+    public const string WindowsDefaultFolders = @"C:\ProgramData\DbDataKit";
+
+    /// <summary>Where the host of this machine reads its settings unless told otherwise: <see cref="WindowsDefaultPath"/> on Windows, <see cref="DefaultPath"/> elsewhere.</summary>
+    public static string MachineDefaultPath => OperatingSystem.IsWindows() ? WindowsDefaultPath : DefaultPath;
+
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey];
+    private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
+
+    /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
+    public const string ConsoleKey = "console";
+
+    /// <summary>The section that names the Windows front's names and certificates (<see cref="HostFrontName"/>).</summary>
+    public const string FrontKey = "front";
+    private static readonly string[] FrontNameKeys = ["name", "certificate"];
+    private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
     private static readonly string[] LoginKeys = ["user id", "userid", "uid", "user", "username", "user name"];
     private static readonly string[] PasswordKeys = ["password", "pwd"];
 
-    /// <summary>The ports each service publishes when its entry names none: the console's web address and the Gateway's Flight SQL port.</summary>
+    /// <summary>The ports each service publishes when its entry names none: the console's web address, and the Gateway's public listener (its identity home, where people sign in) and Flight SQL port.</summary>
     public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
     {
         "console" => [7800],
-        "gateway" => [7821],
+        "gateway" => [7820, 7821],
         _ => [],
     };
 
@@ -84,10 +110,17 @@ public static partial class HostSettingsFile
             throw new HostSettingsException(schema is null
                 ? $"{source}: `schema` is missing; the file starts with `schema: {Schema}`."
                 : $"{source}: the file is `{schema}`, and this host reads `{Schema}`.");
+        var platform = Optional(root, "platform", source) ?? DockerApi.DockerSocket;
+        if (platform == HostSettings.VmPlatform)
+        {
+            // a Windows folder: the file is read on Windows, and its tests read it on any machine
+            var windowsFolders = Optional(root, "folders", source) ?? WindowsDefaultFolders;
+            if (!WindowsFolder().IsMatch(windowsFolders)) throw new HostSettingsException($"{source}: `folders` must be an absolute Windows folder, like {WindowsDefaultFolders}.");
+            return OnVm(root, source, windowsFolders);
+        }
         var folders = Optional(root, "folders", source) ?? DefaultFolders;
         if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
-        var platform = Optional(root, "platform", source) ?? DockerApi.DockerSocket;
-        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}.");
+        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}, or {HostSettings.VmPlatform}.");
 
         if (root.Get("services") is not YamlMapping servicesNode || servicesNode.Entries.Count == 0)
             throw new HostSettingsException($"{source}: `services` lists the services this machine runs, each with its image, like `runner: {{ image: <image>@sha256:<digest> }}`.");
@@ -106,7 +139,10 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            services.Add(new HostedService(service, image, Publish(settings, service, source, name)) { Outbound = Outbound(settings, source, name) });
+            if (settings.GetEntry("outbound") is { } outbound)
+                throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {outbound.Key.Line}) is no longer read: what a service reaches through the egress sidecar is the service's own outbound list " +
+                    "(the Runner's runner.yaml, the Workspace's workspace.yaml), which the console gives the host. Remove the line, and set the list on the service's page in the console.");
+            services.Add(new HostedService(service, image, Publish(settings, service, source, name, root.Get(ConsoleKey) is not null)) { Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
         string? runtime = null;
@@ -146,15 +182,121 @@ public static partial class HostSettingsFile
             masterKey = HostKeyProtections.Find(word)
                 ?? throw new HostSettingsException($"{source}: `master_key` (line {masterKeyNode.Line}) is '{word}'; it is {HostKeyProtections.File} or {HostKeyProtections.Tpm}.");
         }
+        var prefix = HostSettings.DefaultPrefix;
+        if (root.Get("prefix") is { } prefixNode)
+        {
+            prefix = Text(prefixNode, source, "prefix");
+            if (!PrefixPattern().IsMatch(prefix))
+                throw new HostSettingsException($"{source}: `prefix` (line {prefixNode.Line}) is '{prefix}'; it is 1 to 24 lower-case letters and digits that start with a letter, like {HostSettings.DefaultPrefix}.");
+        }
+        var console = Console(root, source);
+        if (console is not null)
+        {
+            if (servicesNode.GetEntry("console") is { } local)
+                throw new HostSettingsException($"{source}: `{ConsoleKey}` names the console at {console.Address.GetLeftPart(UriPartial.Authority)} and `services.console` (line {local.Key.Line}) runs a console on this machine; " +
+                    "the services join one console. Remove `services.console`, or remove the `console:` section to join the console of this machine.");
+            // the console calls each service back at its management listener, so a list of ports that leaves it out is refused
+            foreach (var service in services.Where(s => !s.Publish.Contains(HostedService.ManagementPort(s.Service))))
+                throw new HostSettingsException($"{source}: `services.{service.Name}.publish` names {string.Join(", ", service.Publish)}, and the console at {console.Address.GetLeftPart(UriPartial.Authority)} " +
+                    $"calls the {service.Name} at port {HostedService.ManagementPort(service.Service)}; add {HostedService.ManagementPort(service.Service)} to the list, or remove the line.");
+        }
         if (network == HostNetwork.Gateway && egress is null)
             throw new HostSettingsException($"{source}: `network` is {HostNetworks.Gateway}, which needs `egress`, the image of the egress sidecar, pinned by its digest like `<image>@sha256:<digest>`.");
-        if (network == HostNetwork.Relay && servicesNode.Entries.FirstOrDefault(e => e.Value is YamlMapping m && m.Get("outbound") is not null) is { } listed)
-            throw new HostSettingsException($"{source}: `services.{listed.Key.Value}.outbound` (line {((YamlMapping)listed.Value).Get("outbound")!.Line}) is read with `network: {HostNetworks.Gateway}` " +
-                $"only; with `network: {HostNetworks.Relay}` a service reaches every address. Add `network: {HostNetworks.Gateway}`, or remove the list.");
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
+            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source),
         };
+    }
+
+    /// <summary>
+    /// Writes the section <c>console:</c> naming <paramref name="console"/> at the end of the settings file <paramref name="path"/>, keeping every other
+    /// line and the file's mode, through a file beside it so the settings are never half written. A file that names the same console already is left
+    /// as it is; one that names another console, or runs a console itself, is refused naming the lines, since the services join one console.
+    /// </summary>
+    public static void WriteConsole(string path, HostConsole console)
+    {
+        var settings = Load(path);
+        var address = console.Address.GetLeftPart(UriPartial.Authority);
+        if (settings.Services.Any(s => s.Service == SuiteServices.Console))
+            throw new HostSettingsException($"{path}: `services.console` runs a console on this machine, and its services join it with no command. Remove `services.console` to join the console at {address} instead.");
+        if (settings.Console is { } named)
+        {
+            if (named.Address.GetLeftPart(UriPartial.Authority) == address && named.Thumbprint == console.Thumbprint && named.Machine == console.Machine) return;
+            throw new HostSettingsException($"{path}: the `{ConsoleKey}:` section names the console at {named.Address.GetLeftPart(UriPartial.Authority)} ({Thumbprints.Format(named.Thumbprint)}, this machine as {named.Machine}), " +
+                $"not {address} ({Thumbprints.Format(console.Thumbprint)}, this machine as {console.Machine}). The services join one console: to join another, forget this machine on the first console " +
+                $"(`dbdatakit-console host forget {named.Machine}`), remove the `{ConsoleKey}:` section, and run the command again.");
+        }
+        var text = File.ReadAllText(path);
+        var section = $"{(text.Length == 0 || text.EndsWith('\n') ? "" : "\n")}{ConsoleKey}:                                # written by `dbdatakit join`\n" +
+            $"  address: {address}\n  thumbprint: {Thumbprints.Format(console.Thumbprint)}\n  machine: {console.Machine}\n";
+        var temporary = path + ".new";
+        File.WriteAllText(temporary, text + section);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    // the console: section, a console on another machine that `dbdatakit join` names
+    private static HostConsole? Console(YamlMapping root, string source)
+    {
+        if (root.Get(ConsoleKey) is not { } node) return null;
+        if (node is not YamlMapping section)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}` (line {node.Line}) must be a mapping of address, thumbprint and machine, as `dbdatakit join` writes it.");
+        Known(section, ConsoleKeys, source, ConsoleKey + ".");
+        string Required(string key) => section.Get(key) is { } value ? Text(value, source, $"{ConsoleKey}.{key}")
+            : throw new HostSettingsException($"{source}: `{ConsoleKey}.{key}` is missing; run `dbdatakit join` again with the command the console printed, or remove the `{ConsoleKey}:` section.");
+        var address = Required("address");
+        if (JoinAddresses.Problem(address) is { } wrong)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}.address` (line {section.Get("address")!.Line}) is '{address}': {wrong}.");
+        var thumbprint = Thumbprints.Parse(Required("thumbprint"))
+            ?? throw new HostSettingsException($"{source}: `{ConsoleKey}.thumbprint` (line {section.Get("thumbprint")!.Line}) is not sha256: and 64 hex digits, as the console's command prints it.");
+        var machine = Required("machine");
+        if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}.machine` (line {section.Get("machine")!.Line}) is '{machine}', which is not a host name or an address.");
+        return new HostConsole(new Uri(new Uri(address).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
+    }
+
+    // the keys a Windows host whose services run in the VM keeper's VM takes: the host inside reads the services, the state and the rest from its own file
+    private static readonly string[] VmKeys = ["schema", "platform", "folders", "watch_seconds", FrontKey];
+
+    [GeneratedRegex(@"^[A-Za-z]:\\[^:*?""<>|]*$")]
+    private static partial Regex WindowsFolder();
+
+    private static HostSettings OnVm(YamlMapping root, string source, string folders)
+    {
+        foreach (var entry in root.Entries.Where(e => !VmKeys.Contains(e.Key.Value, StringComparer.Ordinal)))
+            throw new HostSettingsException($"{source}: `{entry.Key.Value}` (line {entry.Key.Line}) is a setting of the host in the VM, and `platform` is {HostSettings.VmPlatform}: " +
+                $"the host in the VM reads it from its own host.yaml (the file given to `dbdatakit vm create --host-settings`). Here the host takes {string.Join(", ", VmKeys)}.");
+        var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
+        return new HostSettings(HostSettings.VmPlatform, folders, []) { WatchSeconds = watch, Front = Front(root, source) };
+    }
+
+    // the front: section, a list of names with the certificate each is served with
+    private static List<HostFrontName> Front(YamlMapping root, string source)
+    {
+        if (root.Get(FrontKey) is not { } node) return [];
+        if (node is not YamlSequence { Items.Count: > 0 } list)
+            throw new HostSettingsException($"{source}: `{FrontKey}` (line {node.Line}) must be a list of the names the front answers on, like `- {{ name: suite.example.com, certificate: CN=suite.example.com }}`.");
+        var names = new List<HostFrontName>();
+        foreach (var item in list.Items)
+        {
+            if (item is not YamlMapping entry)
+                throw new HostSettingsException($"{source}: `{FrontKey}` (line {item.Line}) lists mappings of name and certificate, like `- {{ name: suite.example.com, certificate: CN=suite.example.com }}`.");
+            Known(entry, FrontNameKeys, source, FrontKey + ".");
+            string Required(string key) => entry.Get(key) is { } value ? Text(value, source, $"{FrontKey}.{key}")
+                : throw new HostSettingsException($"{source}: `{FrontKey}.{key}` is missing in the entry at line {item.Line}; each name the front answers on has its certificate.");
+            var name = Required("name");
+            if (Uri.CheckHostName(name) != UriHostNameType.Dns)
+                throw new HostSettingsException($"{source}: `{FrontKey}.name` (line {entry.Get("name")!.Line}) is '{name}', which is not a DNS name; clients reach the front by name, and the certificate is chosen by it.");
+            var certificate = Required("certificate");
+            if (!CertificateName().IsMatch(certificate))
+                throw new HostSettingsException($"{source}: `{FrontKey}.certificate` (line {entry.Get("certificate")!.Line}) is '{certificate}'; name the certificate of the machine's store by its thumbprint " +
+                    "(40 hex digits) or its subject (CN=...).");
+            if (names.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) is not null)
+                throw new HostSettingsException($"{source}: `{FrontKey}` names {name} twice (line {entry.Get("name")!.Line}).");
+            names.Add(new HostFrontName(name.ToLowerInvariant(), certificate));
+        }
+        return names;
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service
@@ -209,9 +351,32 @@ public static partial class HostSettingsFile
         return new HostStateDatabase(engine, connection);
     }
 
-    private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name)
+    // the commits whose releases the machine trusts from any ref: a list of full commit ids
+    private static List<string> TrustedCommits(YamlMapping root, string source)
     {
-        if (settings.Get("publish") is not { } node) return [.. DefaultPublish(service)];
+        if (root.Get("trusted_release_commits") is not { } node) return [];
+        var items = node is YamlSequence sequence ? sequence.Items : [node];
+        var commits = new List<string>();
+        foreach (var item in items)
+        {
+            var commit = Text(item, source, "trusted_release_commits");
+            if (!ReleaseAttestation.IsCommit(commit))
+                throw new HostSettingsException($"{source}: `trusted_release_commits` (line {item.Line}) names '{commit}', which is not a full commit id (40 hex digits).");
+            commits.Add(commit.ToLowerInvariant());
+        }
+        return [.. commits.Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// The ports a service publishes when its entry names none and its console is on another machine (<paramref name="remoteConsole"/>): the ports
+    /// of <see cref="DefaultPublish(SuiteService)"/> and the listener the console calls it at.
+    /// </summary>
+    public static IReadOnlyList<int> DefaultPublish(SuiteService service, bool remoteConsole) =>
+        remoteConsole && !DefaultPublish(service).Contains(HostedService.ManagementPort(service)) ? [.. DefaultPublish(service), HostedService.ManagementPort(service)] : DefaultPublish(service);
+
+    private static List<int> Publish(YamlMapping settings, SuiteService service, string source, string name, bool remoteConsole)
+    {
+        if (settings.Get("publish") is not { } node) return [.. DefaultPublish(service, remoteConsole)];
         var items = node is YamlSequence sequence ? sequence.Items : [node];
         var ports = new List<int>();
         var block = service.Ports;
@@ -227,26 +392,17 @@ public static partial class HostSettingsFile
         return ports;
     }
 
-    // what a service may reach through the egress sidecar, in the form of the services' own outbound lists; the sidecar carries IPv4 only
-    private static OutboundList Outbound(YamlMapping settings, string source, string name)
+    // the group of a service of a group, which the host writes into its server.yaml; only a Runner takes one, and a Runner without the key is in main
+    private static string? Group(YamlMapping settings, SuiteService service, string source, string name)
     {
-        if (settings.Get("outbound") is not { } node) return OutboundList.Nothing;
-        // in the services' own settings an absent list allows everything; here it allows nothing, so an empty value says so in the host's terms
-        if (node is YamlScalar { Value.Length: 0, Quoted: false })
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has no value. Write a list of destinations, or remove the line: a service " +
-                "without a list reaches nothing through the egress sidecar.");
-        OutboundList list;
-        try
-        {
-            list = OutboundSettings.Read(node, $"{source}: `services.{name}.outbound` (line {node.Line})");
-        }
-        catch (OutboundSettingsException e)
-        {
-            throw new HostSettingsException(e.Message, e);
-        }
-        if (list.Items.FirstOrDefault(e => System.Net.IPAddress.TryParse(e.Host, out var address) && address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) is { } six)
-            throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {node.Line}) has `{six.Text}`, an IPv6 address; the gateway network carries IPv4 only.");
-        return list;
+        var node = settings.Get(ServerGroup.SettingsKey);
+        if (service != SuiteServices.Runner)
+            return node is null ? null : throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): the host gives a group to the runner only; remove the line.");
+        if (node is null) return ServerGroup.Default;
+        var group = Text(node, source, $"services.{name}.{ServerGroup.SettingsKey}");
+        if (ServerGroup.Problem(group) is { } problem)
+            throw new HostSettingsException($"{source}: `services.{name}.{ServerGroup.SettingsKey}` (line {node.Line}): {problem}.");
+        return group;
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)
@@ -273,6 +429,13 @@ public static partial class HostSettingsFile
             ? value
             : throw new HostSettingsException($"{source}: `{key}` (line {node.Line}) must be a whole number from {min} to {max}, not '{text}'.");
     }
+
+    // a certificate of the machine's store: its thumbprint, or its subject
+    [GeneratedRegex("^([0-9A-Fa-f]{40}|CN=.+)$")]
+    private static partial Regex CertificateName();
+
+    [GeneratedRegex("^[a-z][a-z0-9]{0,23}$")]
+    private static partial Regex PrefixPattern();
 
     // <name>@sha256:<64 hex>, or sha256:<64 hex> (the id of an image on this machine)
     [GeneratedRegex("^([a-z0-9][a-z0-9._/:-]*@)?sha256:[0-9a-f]{64}$")]

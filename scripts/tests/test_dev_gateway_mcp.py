@@ -172,7 +172,7 @@ class FakeServers(unittest.TestCase):
     def setUp(self):
         self.root = checkout()
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.console = self.serve("console", "console", "ddka_console")
+        self.console = self.serve("console", "console", "ddk_console")
         self.gateway = self.serve("gateway", "gateway", "ddk_end_user")
         dev = self.root / ".dev"
         console_port, gateway_port = self.console.server_address[1], self.gateway.server_address[1]
@@ -185,11 +185,11 @@ class FakeServers(unittest.TestCase):
             encoding="utf-8")
         (dev / "server" / "instances.yaml").write_text(
             "instances:\n"
-            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', fingerprint: {self.fingerprint('gateway')}, apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n",
+            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', certificates: [{{fingerprint: {self.fingerprint('gateway')}, added: '2026-12-02T10:00:00Z'}}], apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n",
             encoding="utf-8")
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")
-        (dev / "console-token").write_text("ddka_console\n", encoding="utf-8")
+        (dev / "console-token").write_text("ddk_console\n", encoding="utf-8")
         (dev / "token").write_text("ddk_development_administrator", encoding="utf-8")
         (dev / "gateway-end-user-token").write_text("ddk_end_user\n", encoding="utf-8")
 

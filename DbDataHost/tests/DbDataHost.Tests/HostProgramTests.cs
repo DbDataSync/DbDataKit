@@ -1,3 +1,5 @@
+using DbDataKit.Host;
+using DbDataKit.Host.Tests;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataHost.Tests;
 
@@ -85,7 +87,7 @@ public sealed class HostProgramTests : IDisposable
         var none = new StringWriter();
         code = await HostProgram.RunAsync(["state", "password", "runner", "--settings", path], new StringWriter(), none, Cancel, input: new StringReader(""));
         Assert.Equal(2, code);
-        Assert.Contains("the password is the first line of standard input, and none came", none.ToString());
+        Assert.Contains("the password is typed at the terminal or is the first line of standard input, and none came", none.ToString());
 
         // a state container the host starts needs neither command
         var container = Settings($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nstate:\n  engine: postgres\n  image: postgres@{Digest}\n");
@@ -116,7 +118,7 @@ public sealed class HostProgramTests : IDisposable
 
         var (code, _, error) = await Run("state", "logins", "--settings", path);
         Assert.Equal(2, code);
-        Assert.Contains("name it with --admin <login>, its password on standard input", error);
+        Assert.Contains("name it with --admin <login>, whose password the host asks for or reads when piped", error);
         (code, _, error) = await Run("state", "logins", "--admin", "dbadmin", "secret-in-an-argument", "--settings", path);
         Assert.Equal(1, code);
         Assert.Contains("does not run a service named 'secret-in-an-argument'", error);
@@ -193,28 +195,65 @@ public sealed class HostProgramTests : IDisposable
         // no container of this machine's host is named dbdatakit-workspace here, or one is: either way status reads it and changes nothing
         (code, output, error) = await Run("status", "--settings", path);
         Assert.True(code == 0, error);
-        Assert.StartsWith("workspace ", output);
+        // the release the services run comes first: this machine holds none that names the image
+        Assert.StartsWith("release    none of the releases the host holds names every image the services run\nworkspace ", output.ReplaceLineEndings("\n"));
     }
 
     [Fact]
-    public async Task An_upgrade_to_a_release_whose_image_list_does_not_match_its_SHA256SUMS_is_refused_and_changes_nothing()
+    public async Task An_upgrade_to_a_release_that_is_not_attested_or_whose_image_list_does_not_match_is_refused_and_changes_nothing()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
         var before = File.ReadAllText(path);
         var images = Images(runner: "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64));
+        var sums = Path.Combine(root, "SHA256SUMS");
+        using var sigstore = new TestSigstore();
+        Task<(int Code, string Output, string Error)> Upgrade() => Run(sigstore.Trust, "upgrade", "--images", images, "--settings", path);
+        void Sign() => sigstore.SignInto(root, TestSigstore.Files([.. new[] { images, sums }.Where(File.Exists)]));
 
-        // no SHA256SUMS beside the release's image list
-        var (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // a release with no attestation: nothing shows the release workflow made it
+        var (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("the release's attestation release.sigstore.json is not beside it, so the host cannot tell that " +
+            "https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made the release", error);
+
+        // an attestation of another workflow: the suite's own trust refuses it
+        var fork = TestSigstore.Suite with { Repository = "someone/fork" };
+        File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile), sigstore.Sign(TestSigstore.Files(images), by: fork));
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.Contains("it was signed by https://github.com/someone/fork/.github/workflows/suite-release.yml@refs/heads/main, another repository or workflow", error);
+
+        // attested, with no SHA256SUMS beside the release's image list
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains("the release's SHA256SUMS is not beside it, so the host cannot check the file", error);
 
-        // a SHA256SUMS that lists another hash: images.json is not the release's
-        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{new string('c', 64)}  images.json\n");
-        (code, _, error) = await Run("upgrade", "--images", images, "--settings", path);
+        // an attested SHA256SUMS that lists another hash: images.json is not the release's
+        File.WriteAllText(sums, $"{new string('c', 64)}  images.json\n");
+        Sign();
+        (code, _, error) = await Upgrade();
         Assert.Equal(1, code);
         Assert.Contains($"and the release's SHA256SUMS lists {new string('c', 64)}: the file is not the release's. The host upgrades nothing.", error);
+
+        // a byte of images.json changed after it was signed, and its SHA256SUMS written again to match: the attestation does not name it
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        Sign();
+        File.WriteAllText(images, File.ReadAllText(images).Replace("bbbb", "bbbc", StringComparison.Ordinal));
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        (code, _, error) = await Upgrade();
+        Assert.Equal(1, code);
+        Assert.StartsWith($"{images} has the SHA-256 ", error);
+        Assert.Contains("which the release's attestation", error);
         Assert.Equal(before, File.ReadAllText(path));
+
+        // release check says the same of each file
+        (code, var output, error) = await Run(sigstore.Trust, "release", "check", root);
+        Assert.Equal(1, code);
+        Assert.Contains("images.json", output);
+        Assert.Contains("NOT ATTESTED", output);
+        Assert.Contains("are not the ones https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main made", error);
 
         // upgrade is the host's own command, never asked of the console
         Assert.Contains("upgrade", DbDataKit.Host.ConsoleCommands.HostCommands);
@@ -227,6 +266,39 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await RunWith("", "upgrade", "rollback", "--admin", "sa", "--settings", path);
         Assert.Equal(2, code);
         Assert.Equal("dbdatakit: the password of sa is typed at the terminal or is the first line of standard input, and none came.", error.Trim());
+    }
+
+    [Fact]
+    public async Task A_snapshot_of_a_branch_checks_only_on_a_machine_whose_settings_list_its_commit()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var images = Images();
+        File.WriteAllText(Path.Combine(root, "SHA256SUMS"), $"{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(images)))}  images.json\n");
+        using var sigstore = new TestSigstore();
+        File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile),
+            sigstore.Sign([.. TestSigstore.Files(images, Path.Combine(root, "SHA256SUMS")), .. TestSigstore.Images([.. DbDataKit.Host.HostInstall.ReadImages(images).Images.Values,
+                $"ghcr.io/example/dbdatakit-runtime@{Digest}", $"ghcr.io/example/dbdatakit-egress@{Digest}", $"docker.io/library/postgres@{Digest}"])], gitRef: "refs/heads/feature-x"));
+        var plain = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+
+        var (code, _, error) = await Run(sigstore.Trust, "release", "check", root, "--settings", plain);
+        Assert.Equal(1, code);
+        Assert.Contains($"lists {TestSigstore.Commit} in trusted_release_commits of host.yaml", error);
+
+        var listing = Path.Combine(root, "listing.yaml");
+        File.WriteAllText(listing, File.ReadAllText(plain) + $"trusted_release_commits:\n  - {TestSigstore.Commit}\n");
+        (code, var output, error) = await Run(sigstore.Trust, "release", "check", root, "--settings", listing);
+        Assert.True(code == 0, error);
+        Assert.Contains($"attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x at the commit {TestSigstore.Commit} " +
+            $"(https://github.com/DbDataSync/DbDataKit/commit/{TestSigstore.Commit}), a commit trusted_release_commits lists.", output);
+
+        // settings init writes the list, and refuses a commit that is not a full id
+        var path = Path.Combine(root, "etc", "host.yaml");
+        (code, _, error) = await Run("settings", "init", "--images", images, "--trusted-release-commit", TestSigstore.Commit.ToUpperInvariant(), "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal([TestSigstore.Commit], DbDataKit.Host.HostSettingsFile.Load(path).TrustedReleaseCommits);
+        (code, _, error) = await Run("settings", "init", "--images", images, "--trusted-release-commit", "abc", "--settings", Path.Combine(root, "other.yaml"));
+        Assert.Equal(2, code);
+        Assert.Contains("--trusted-release-commit is a full commit id (40 hex digits), not 'abc'", error);
     }
 
     [Fact]
@@ -279,7 +351,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await RunWith("", "key", "backup", file);
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: key takes export or import and a file.", error);
+        Assert.StartsWith("dbdatakit: key takes rotate, or export or import and a file.", error);
     }
 
     [Fact]
@@ -358,6 +430,74 @@ public sealed class HostProgramTests : IDisposable
         return (process.ExitCode, text + problems);
     }
 
+    private async Task<(int Code, string Output, string Error)> Run(ReleaseTrust trust, params string[] args)
+    {
+        var output = new StringWriter();
+        var error = new StringWriter();
+        var code = await HostProgram.RunAsync(args, output, error, Cancel, trust: trust);
+        return (code, output.ToString(), error.ToString());
+    }
+
+    private const string ConsoleThumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
+
+    [Fact]
+    public async Task Join_takes_its_token_after_the_option_or_from_standard_input_and_refuses_what_it_cannot_use_before_anything_is_sent()
+    {
+        var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
+        string[] Join(params string[] more) => ["join", "--console", "https://console.example.com:7800", "--console-thumbprint", ConsoleThumbprint, "--settings", path, .. more];
+
+        var (code, _, error) = await RunWith("", ["join", "--console", "https://console.example.com:7800", "--token", "-"]);
+        Assert.Equal(2, code);
+        Assert.Contains("join needs --console, --token and --console-thumbprint", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "http://console:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint]);
+        Assert.Equal(2, code);
+        Assert.Contains("--console is 'http://console:7800'", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "https://console:7800", "--token", "-", "--console-thumbprint", "sha1:00"]);
+        Assert.Equal(2, code);
+        Assert.Contains("--console-thumbprint is 'sha1:00', which is not sha256: and 64 hex digits", error);
+        if (!OperatingSystem.IsLinux()) return;
+        (code, _, error) = await RunWith("not a token\n", Join("--token", "-", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("that is not a join token", error);
+        (code, _, error) = await RunWith("", Join("--token", "not-a-token", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("that is not a join token", error);
+        (code, _, error) = await RunWith("\n", Join("--token", "-", "--machine", "m1.example.com"));
+        Assert.Equal(2, code);
+        Assert.Contains("no join token came", error);
+
+        // a console that does not answer: nothing is written into the settings
+        var before = File.ReadAllText(path);
+        (code, _, error) = await RunWith(DbDataKit.Web.Trust.JoinTokenText.New() + "\n",
+            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"]);
+        Assert.Equal(1, code);
+        Assert.Contains("this machine did not join the console. https://127.0.0.1:1 could not be reached", error);
+        Assert.Equal(before, File.ReadAllText(path));
+        // the command as the console prints it, the token after --token, reaches the console the same way
+        (code, _, error) = await RunWith("",
+            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", DbDataKit.Web.Trust.JoinTokenText.New(), "--machine", "m1.example.com"]);
+        Assert.Equal(1, code);
+        Assert.Contains("https://127.0.0.1:1 could not be reached", error);
+        Assert.Equal(before, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task Join_refuses_a_machine_that_runs_its_own_console_or_has_joined_another_naming_the_lines()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var token = DbDataKit.Web.Trust.JoinTokenText.New() + "\n";
+        var local = Settings($"schema: host/1\nfolders: {root}\nservices:\n  console:\n    image: {Digest}\n");
+        var (code, _, error) = await RunWith(token, ["join", "--console", "https://console.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--settings", local]);
+        Assert.Equal(1, code);
+        Assert.Contains("`services.console` runs a console on this machine", error);
+
+        var joined = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://first.example.com:7800\n  thumbprint: {ConsoleThumbprint}\n  machine: m1.example.com\n");
+        (code, _, error) = await RunWith(token, ["join", "--console", "https://second.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--machine", "m1.example.com", "--settings", joined]);
+        Assert.Equal(1, code);
+        Assert.Contains("names the console at https://first.example.com:7800", error);
+        Assert.Contains("host forget m1.example.com", error);
+    }
+
     private async Task<(int Code, string Output, string Error)> RunWith(string input, params string[] args)
     {
         var output = new StringWriter();
@@ -373,7 +513,7 @@ public sealed class HostProgramTests : IDisposable
             {
               "schema": "{{schema}}",
               "version": "2026.12.14.1200",
-              "commit": "0123456789abcdef0123456789abcdef01234567",
+              "commit": "{{TestSigstore.Commit}}",
               "images": {
                 "console": "ghcr.io/example/dbdatakit-console@{{Digest}}",
                 "gateway": "ghcr.io/example/dbdatakit-gateway@{{Digest}}",
@@ -488,7 +628,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory, "dbdatakit")} serve --settings {path}\n", unit);
         foreach (var line in new[] { "Type=notify", "User=root", $"ReadWritePaths={root}/services", "TimeoutStartSec=900", "ProtectSystem=strict",
-                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket" })
+                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket",
+                     // the private /dev keeps the TPM, which `master_key: tpm` seals with
+                     "PrivateDevices=yes", "BindPaths=-/dev/tpmrm0", "DeviceAllow=/dev/tpmrm0 rw" })
             Assert.Contains(line + "\n", unit);
 
         // before the install wrote the settings, the unit names the default folder
@@ -496,4 +638,77 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(0, code);
         Assert.Contains("ReadWritePaths=/etc/dbdatakit\n", unit);
     }
+
+    [Fact]
+    public void On_Windows_the_host_asks_the_secrets_of_the_VM_s_host_s_commands_itself_and_asks_nothing_for_the_others()
+    {
+        Assert.Equal(("Passphrase for the exported master key: ", true), HostProgram.SecretPrompt(["key", "export", "--out", "key.txt"]));
+        Assert.Equal(("Passphrase of the exported master key: ", false), HostProgram.SecretPrompt(["key", "import", "key.txt"]));
+        Assert.Equal(("Password of the gateway's state login: ", true), HostProgram.SecretPrompt(["state", "password", "gateway"]));
+        Assert.Equal(("Password of sa: ", false), HostProgram.SecretPrompt(["state", "logins", "--admin", "sa"]));
+        Assert.Equal(("Join token: ", false), HostProgram.SecretPrompt(["join", "--token", "-"]));
+        Assert.Equal(("Secret value: ", true), HostProgram.SecretPrompt(["secret", "set", "dbdatakit:console:smtp:password"]));
+
+        // a single-use join token on the command line, and commands that take no secret, are passed as they are
+        Assert.Null(HostProgram.SecretPrompt(["join", "--token", "abc"]));
+        Assert.Null(HostProgram.SecretPrompt(["status"]));
+        Assert.Null(HostProgram.SecretPrompt(["logs", "console"]));
+        Assert.Null(HostProgram.SecretPrompt(["secret", "list"]));
+    }
+
+    [Fact]
+    public async Task Front_show_gives_the_host_on_Windows_the_services_ports_and_header_keys_and_logs_names_the_service_to_print()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var folders = Directory.CreateDirectory(Path.Combine(root, "machine")).FullName;
+        var path = Settings($"schema: host/1\nfolders: {folders}\nservices:\n  gateway:\n    image: {Digest}\n    publish: [7820]\n");
+
+        var (code, output, error) = await Run("front", "show", "--settings", path);
+        Assert.True(code == 0, error);
+        var plan = HostFrontPlan.Parse(output);
+        var key = new HostMasterKey(Path.Combine(folders, "host-keys")).ServiceKey("gateway");
+        Assert.Equal([DbDataKit.Secrets.Store.HostFrontHeader.KeyFrom(key)], plan.KeysOf("gateway"));
+        Assert.Equal([7820], plan.Services.Single().Publish);
+        Assert.DoesNotContain(Convert.ToBase64String(key), output);
+
+        (code, _, error) = await Run("front", "list");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: front takes show", error);
+
+        (code, _, error) = await Run("logs", "--lines", "5");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: logs takes the service whose output to print: console, gateway, runner, workspace or state.", error);
+        (code, _, error) = await Run("logs", "console", "--lines", "0");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: --lines is a whole number from 1 to", error);
+    }
+
+    [Fact]
+    public async Task Config_show_prints_the_report_the_console_reads_from_the_settings_on_the_machine()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var folders = Directory.CreateDirectory(Path.Combine(root, "machine")).FullName;
+        var path = Settings($"schema: host/1\nfolders: {folders}\nservices:\n  gateway:\n    image: {Digest}\n    publish: [7820]\n  runner:\n    image: {Digest}\n");
+        var expected = HostConfigReport.For(HostSettingsFile.Load(path), path);
+
+        var (code, output, error) = await Run("config", "show", "--json", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal(expected.ToJsonString(), output.Trim());
+
+        (code, output, error) = await Run("config", "show", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal(HostConfigReport.Text(expected), output);
+
+        (code, output, _) = await Run("config", "show", "runner", "--json", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Equal(HostConfigReport.For(HostSettingsFile.Load(path), path, ["runner"]).ToJsonString(), output.Trim());
+
+        (code, _, error) = await Run("config", "show", "console", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Equal($"dbdatakit: {path} names no service 'console': it names gateway, runner.", error.Trim());
+        (code, _, error) = await Run("config", "list");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: config takes show.", error);
+    }
 }
+

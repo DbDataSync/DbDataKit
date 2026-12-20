@@ -43,10 +43,10 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             configure: s => s.AddSingleton(new ConsoleHostServices(endpoint, TimeSpan.FromSeconds(5))));
         await _app.StartAsync();
         _http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(_app.Urls.First()) };
-        var user = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Viewer person", null, UserRole.Viewer);
-        var admin = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null, UserRole.Admin);
+        var user = TestPeople.Create(_app.Services, "Viewer person", ConsoleRole.Viewer);
+        var admin = _app.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null);
         _admin = _app.Services.GetRequiredService<ISessionStore>().Create(admin.Id).Id;
-        return _app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        return TestPeople.Session(_app.Services, user);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> GetAsync(string? session)
@@ -138,7 +138,11 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             Fetch = (_, version, _) =>
             {
                 asked.Add(version);
-                return Task.FromResult(new ReleaseImages(version, new Dictionary<string, string> { ["runner"] = newer }, "", "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64)));
+                // the release's attestation names each of its images: the host's check of an attestation is the host's tests'
+                return Task.FromResult(new ReleaseImages(version, new string('c', 40), new Dictionary<string, string> { ["runner"] = newer }, "runtime@sha256:" + new string('7', 64), "postgres@sha256:" + new string('8', 64), "egress@sha256:" + new string('9', 64))
+                {
+                    Attested = new HashSet<string>(["sha256:" + new string('2', 64), "sha256:" + new string('7', 64), "sha256:" + new string('8', 64), "sha256:" + new string('9', 64)], StringComparer.Ordinal),
+                });
             },
         };
         var api = FakeHost();
@@ -167,6 +171,12 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Null(after!["upgrade"]!["running"]);
         Assert.Contains("is not on this machine after the pull", (string?)after["upgrade"]!["last"]!["problem"]);
         Assert.Equal("release", (string?)after["upgrade"]!["last"]!["action"]);
+        // the release's commit, with its page on GitHub, and whom the host trusts
+        Assert.Equal(new string('c', 40), (string?)after["upgrade"]!["last"]!["commit"]);
+        Assert.Equal($"https://github.com/DbDataSync/DbDataKit/commit/{new string('c', 40)}", (string?)after["upgrade"]!["last"]!["commitUrl"]);
+        Assert.Equal("https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v*",
+            (string?)after["upgrade"]!["trust"]!["signer"]);
+        Assert.Empty(after["upgrade"]!["trust"]!["commits"]!.AsArray());
 
         var (refused, why) = await PostAsync("/api/host/rollback", _admin);
         Assert.Equal(HttpStatusCode.Conflict, refused);
@@ -189,7 +199,9 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
     public void The_way_back_lists_each_image_the_upgrade_changed_and_the_last_upgrade_says_why_the_state_container_stayed()
     {
         var view = ConsoleHostServices.Upgrade(JsonNode.Parse("""
-            {"allowed":true,"why":null,"wayBack":{"release":"2026.12.20.900","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
+            {"allowed":true,"why":null,"release":{"version":"2026.12.20.900","commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd","byListedCommit":true},
+             "trust":{"signer":"w on refs/heads/main","commits":[{"commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd"}]},
+             "wayBack":{"release":"2026.12.20.900","commit":"abcd","commitUrl":"https://github.com/o/r/commit/abcd","taken":"2026-12-20T09:12:00.0000000+00:00","state":"dbdatakit_before_upgrade",
              "before":{"console":"c@sha256:1","runner":"r@sha256:1","state":"p@sha256:1"},"after":{"console":"c@sha256:1","runner":"r@sha256:2","state":"p@sha256:2"}},
              "running":null,"last":{"action":"release","version":"2026.12.20.900","finished":"2026-12-20T09:13:00Z","problem":null,"note":"The state container stays on p@sha256:1"}}
             """)!.AsObject());
@@ -200,6 +212,9 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         Assert.Equal(new DateTimeOffset(2026, 12, 20, 9, 12, 0, TimeSpan.Zero), view.WayBack.Taken);
         Assert.Null(view.Last!.Problem);
         Assert.Equal("The state container stays on p@sha256:1", view.Last.Note);
+        Assert.Equal(new HostReleaseView("2026.12.20.900", "abcd", "https://github.com/o/r/commit/abcd", true), view.Release);
+        Assert.Equal("abcd", view.WayBack.Commit);
+        Assert.Equal("https://github.com/o/r/commit/abcd", Assert.Single(view.Trust!.Commits).CommitUrl);
     }
 
     // a container platform that holds no image and has no container
@@ -226,6 +241,53 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
             ConsoleHostServices.Row(new HostServiceHealth("state", "postgres@sha256:ab", "running", "starting", null)));
         Assert.Equal(new HostServiceRow("runner", "runner:latest", null, "not started", null, null, null),
             ConsoleHostServices.Row(new HostServiceHealth("runner", "runner:latest", null, null, null)));
+        // a running image no release the host holds attests
+        Assert.Equal("unreleased Runner build", ConsoleHostServices.Row(new HostServiceHealth("runner", "sha256:9", "running", null, null, "unreleased Runner build")).Build);
+    }
+
+    /// <summary>
+    /// The console gives its host the outbound list of the Runner beside it, from runner.yaml of the Runner's part in the central repository: at once,
+    /// not again while the list is the same, and again after it changes. A server the console calls at another machine's name is not beside it.
+    /// </summary>
+    [Fact]
+    public async Task The_console_gives_its_host_the_list_of_the_Runner_beside_it_after_each_change()
+    {
+        if (OperatingSystem.IsWindows()) return;   // the host's endpoint is a Unix socket in a Linux container
+        var given = new System.Collections.Concurrent.ConcurrentQueue<JsonObject>();
+        var api = FakeHost();
+        api.Outbound = (request, _) =>
+        {
+            given.Enqueue(request);
+            return Task.FromResult(new JsonObject { ["outbound"] = new JsonObject { ["service"] = (string?)request["service"], ["changed"] = true, ["applied"] = true, ["note"] = null } });
+        };
+        var endpoint = Serve(api, "console");
+        await StartConsoleAsync(endpoint);
+        var registry = _app!.Services.GetRequiredService<ConsoleInstances>().Registry;
+        var beside = registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://runner:7840"), "runner-beside", "AA", 1, "runner", DbDataKit.Web.Trust.ServerRole.Admin));
+        registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://other.example.com:7840"), "runner-elsewhere", "BB", 1, "far runner", DbDataKit.Web.Trust.ServerRole.Admin));
+        var repository = _app.Services.GetRequiredService<ConsoleConfigRepository>();
+        void Write(string instance, string text)
+        {
+            var file = Path.Combine(repository.Directory, "servers", instance, "runner.yaml");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+            repository.Commit([file], "Set the outbound list");
+        }
+        Write(beside.InstanceId, "schema: runner/2\noutbound:\n  - https://api.example.com\n");
+        Write("runner-elsewhere", "schema: runner/2\noutbound:\n  - https://far.example.com\n");
+        var egress = new ConsoleHostEgress(_app.Services.GetRequiredService<ConsoleConfigDistribution>(), _app.Services.GetRequiredService<ConsoleInstances>(),
+            _app.Services.GetRequiredService<Microsoft.Extensions.Logging.ILogger<ConsoleHostEgress>>(), endpoint);
+
+        Assert.Single(await egress.GiveAsync(CancellationToken.None));
+        var first = Assert.Single(given);
+        Assert.Equal("runner", (string?)first["service"]);
+        Assert.Equal(["https://api.example.com"], first["entries"]!.AsArray().Select(e => (string)e!));
+
+        Assert.Empty(await egress.GiveAsync(CancellationToken.None));
+        Write(beside.InstanceId, "schema: runner/2\noutbound:\n  - https://api.example.com\n  - tcp://host.internal:1433\n");
+        Assert.Single(await egress.GiveAsync(CancellationToken.None));
+        Assert.Equal(2, given.Last()["entries"]!.AsArray().Count);
+        Assert.DoesNotContain(given, g => g.ToJsonString().Contains("far.example.com", StringComparison.Ordinal));
     }
 
     // serves the host API on a socket of the test's own as the relay of the container of service does, and returns its endpoint

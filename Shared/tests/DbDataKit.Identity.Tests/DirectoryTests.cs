@@ -10,7 +10,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void A_user_holds_their_own_roles_and_their_groups_added_together()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         var ops = _home.Directory.CreateGroup("operators");
         _home.Directory.AddMember(ops.Id, ada.Id);
         _home.Directory.Assign(AssignmentSubject.User(ada.Id), "build-1", ServerRole.Author);
@@ -27,7 +27,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void Roles_belong_to_the_server_they_were_given_on()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         _home.Directory.Assign(AssignmentSubject.User(ada.Id), "build-1", ServerRole.Admin);
 
         Assert.Equal(ServerRole.None, _home.Directory.RolesOn(ada.Id, "build-2").Roles);
@@ -37,7 +37,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void A_project_role_is_the_projects_and_not_the_servers()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         _home.Directory.Assign(AssignmentSubject.User(ada.Id), "build-1", ServerRole.Viewer);
         _home.Directory.Assign(AssignmentSubject.User(ada.Id), "build-1", ServerRole.Approver, project: "retail");
 
@@ -51,7 +51,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void Assigning_again_replaces_and_none_removes()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         var subject = AssignmentSubject.User(ada.Id);
         _home.Directory.Assign(subject, "build-1", ServerRole.Admin);
         _home.Directory.Assign(subject, "build-1", ServerRole.Viewer);
@@ -64,7 +64,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void A_member_removed_from_a_group_loses_what_the_group_gave()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         var ops = _home.Directory.CreateGroup("operators");
         _home.Directory.AddMember(ops.Id, ada.Id);
         _home.Directory.Assign(AssignmentSubject.Group(ops.Id), "build-1", ServerRole.Operator);
@@ -77,7 +77,7 @@ public sealed class DirectoryTests : IDisposable
     [Fact]
     public void An_app_role_is_held_in_that_app_only()
     {
-        var ada = _home.Users.CreateUser("Ada", null, DbDataKit.State.UserRole.Viewer);
+        var ada = _home.Users.CreateUser("Ada", null);
         _home.Directory.AssignApp(AssignmentSubject.User(ada.Id), "budget", ServerRole.Operator);
 
         Assert.True(_home.Directory.RolesIn(ada.Id, "budget").HasFlag(ServerRole.Operator));

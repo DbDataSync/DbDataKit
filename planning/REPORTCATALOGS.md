@@ -24,7 +24,8 @@ links out to the report on its server.
 
 ## Needs from other subjects
 
-- KERBEROS-3: the Windows sign-in of a `report-catalog` connection from a Runner in a Linux container is HTTP Negotiate with a Kerberos account;
+- The Windows sign-in of a `report-catalog` connection from a Runner in a Linux container is HTTP Negotiate with a Kerberos account
+  (`sign_in: { method: integrated, kerberos_account: <name> }`, `docs/kerberos.md`, "Connections that sign in with an account");
   NTLM from a container is added only if a report server needs it (KERBEROS, "Later"). REPORTCATALOGS-4's check by hand can run in the spike's
   test domain, the lab in `testenv/windows-domain/`.
 

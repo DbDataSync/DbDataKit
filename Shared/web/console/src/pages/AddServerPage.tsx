@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, Field, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, joinChoicesKey, joinTokensKey, type JoinChoices, type JoinProduct, type JoinTokenMade, type WaitingJoinToken } from '../api'
 import { ConsoleShell } from '../ConsoleShell'
-import { emptyInviteForm, endsIn, inviteProblems, inviteRequest, productLabel, productNoun, toggleRole, type InviteForm } from '../joinTokens'
+import { allProducts, emptyInviteForm, endsIn, inviteProblems, inviteRequest, isMachine, productLabel, productNoun, toggleRole, toggleService, type InviteForm } from '../joinTokens'
 
 /** How often the waiting tokens are asked for again, so a token a server has just spent leaves the list without anyone pressing anything. */
 export const WAITING_REFRESH_MS = 5_000
@@ -37,16 +37,17 @@ export interface InviteFormViewProps {
 export function InviteFormView({ choices, form, tried, making, failure, onChange, onMake }: InviteFormViewProps) {
   const problems = inviteProblems(form, choices)
   const shown = tried ? problems : {}
+  const machine = isMachine(form, choices)
   const problem = (field: keyof InviteForm) => shown[field] ? <div className="hint error" data-testid={`add-server-problem-${field}`}>{shown[field]}</div> : null
   return (
     <div className="card" data-testid="add-server-form">
       <div className="card-head"><span className="card-title">Make the command</span></div>
       <div className="card-body">
-        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator; the server then joins at its next start, and the console pins its certificate.</span>
+        <span className="hint">The console makes a single-use token and the command that joins the server with it. Run the command on the server&apos;s machine as an administrator; the server then joins at its next start, and the console pins its certificate. For a machine whose services the host service runs, choose its services: <span className="mono">dbdatakit join</span> joins each, and a service added to the machine later joins with no command.</span>
         {failure && <div className="banner error" role="alert" data-testid="add-server-error"><span className="mark">!</span><span>{failure}</span></div>}
         <Field label="Server">
-          <span className="row" style={{ gap: 14 }} role="radiogroup" aria-label="Server">
-            {choices.products.map((p) => (
+          <span className="row" style={{ gap: 14, flexWrap: 'wrap' }} role="radiogroup" aria-label="Server">
+            {allProducts(choices).map((p) => (
               <label key={p.id} className="row" style={{ gap: 6 }}>
                 <input type="radio" name="add-server-product" value={p.id} checked={form.product === p.id} onChange={() => onChange({ ...form, product: p.id })} data-testid={`add-server-product-${p.id}`} />
                 {p.label}
@@ -67,10 +68,31 @@ export function InviteFormView({ choices, form, tried, making, failure, onChange
           </span>
           {problem('roles')}
         </Field>
-        <Field label="Group (optional)">
-          <input className="input" placeholder="sales" value={form.group} onChange={(e) => onChange({ ...form, group: e.target.value })} data-testid="add-server-group-input" />
-          {problem('group')}
-        </Field>
+        {machine
+          ? (
+            <Field label="Services on the machine">
+              <span className="hint">The services the machine&apos;s host service runs; the token joins only these. A Gateway&apos;s or a Runner&apos;s group is optional.</span>
+              {choices.machine.services.map((service) => (
+                <span key={service} className="row" style={{ gap: 10 }}>
+                  <label className="row" style={{ gap: 6, minWidth: 120 }}>
+                    <input type="checkbox" checked={form.services.includes(service)} onChange={(e) => onChange({ ...form, services: toggleService(form.services, service, e.target.checked) })} data-testid={`add-server-service-${service}`} />
+                    {service}
+                  </label>
+                  {choices.machine.groupServices.includes(service) && form.services.includes(service) && (
+                    <input className="input" placeholder="group (main)" value={form.serviceGroups[service] ?? ''} onChange={(e) => onChange({ ...form, serviceGroups: { ...form.serviceGroups, [service]: e.target.value } })} data-testid={`add-server-service-group-${service}`} />
+                  )}
+                </span>
+              ))}
+              {problem('services')}
+              {problem('serviceGroups')}
+            </Field>
+          )
+          : (
+            <Field label="Group (optional)">
+              <input className="input" placeholder="sales" value={form.group} onChange={(e) => onChange({ ...form, group: e.target.value })} data-testid="add-server-group-input" />
+              {problem('group')}
+            </Field>
+          )}
         <Field label="Works for (minutes)">
           <input className="input" inputMode="numeric" value={form.minutes} onChange={(e) => onChange({ ...form, minutes: e.target.value })} data-testid="add-server-minutes-input" />
           <span className="hint">From 1 to {choices.maxMinutes}. The command works once, within this time.</span>
@@ -93,10 +115,10 @@ export function MadeCommandView({ made, products, now, onCopy }: { made: JoinTok
   const noun = productNoun(products, made.product)
   return (
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-made">
-      <div className="card-head"><span className="card-title">Run this on the {noun}&apos;s machine</span></div>
+      <div className="card-head"><span className="card-title">{made.services ? 'Run this on the machine' : <>Run this on the {noun}&apos;s machine</>}</span></div>
       <div className="card-body">
         <span className="hint" data-testid="add-server-made-note">
-          As an administrator, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
+          As {made.services ? 'root' : 'an administrator'}, before {new Date(made.expires).toLocaleString()} ({endsIn(made.expires, now)}). It works once. This page shows the command only now: copy it before you leave.
         </span>
         <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
           <textarea className="input mono" readOnly rows={3} value={made.command} onFocus={(e) => e.currentTarget.select()} style={{ flex: 1 }} data-testid="add-server-command" />
@@ -180,7 +202,7 @@ export function AddServerPage() {
       <div className="pane" data-testid="add-server-page">
         <div className="page-head">
           <h1 className="page-title">Add a server</h1>
-          <span className="page-note">A Gateway, a Runner, a Workspace or an ODBC proxy joins this console by a command made here. Nothing is typed into the console afterwards.</span>
+          <span className="page-note">A machine&apos;s services, or a single Gateway, Runner, Workspace or ODBC proxy, join this console by a command made here. Nothing is typed into the console afterwards.</span>
         </div>
         {choices.data
           ? <AddServerBody choices={choices.data} />
@@ -221,8 +243,8 @@ function AddServerBody({ choices }: { choices: JoinChoices }) {
   return (
     <>
       <InviteFormView choices={choices} form={form} tried={tried} making={make.isPending} failure={tokenFailure(make.error)} onChange={setForm} onMake={onMake} />
-      {make.data && <MadeCommandView made={make.data} products={choices.products} now={Date.now()} onCopy={(command) => void navigator.clipboard?.writeText(command)} />}
-      <WaitingTokensView tokens={waiting.data} products={choices.products} loading={waiting.isLoading} listError={tokenFailure(waiting.error)} busy={cancel.isPending ? cancel.variables ?? null : null}
+      {make.data && <MadeCommandView made={make.data} products={allProducts(choices)} now={Date.now()} onCopy={(command) => void navigator.clipboard?.writeText(command)} />}
+      <WaitingTokensView tokens={waiting.data} products={allProducts(choices)} loading={waiting.isLoading} listError={tokenFailure(waiting.error)} busy={cancel.isPending ? cancel.variables ?? null : null}
         failure={tokenFailure(cancel.error)} now={Date.now()} onCancel={(id) => cancel.mutate(id)} />
     </>
   )

@@ -245,7 +245,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()), Timeout = TimeSpan.FromMinutes(8) };
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;
+        personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
 
         // the runner: the connections it knows are the repository's files, and the logins reach it as environment secrets (plan 28c E02)
         var connections = Path.Combine(RunnerDirectory, "connections");

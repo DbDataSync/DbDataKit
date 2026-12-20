@@ -48,8 +48,8 @@ class CheckDocsCommands(unittest.TestCase):
         self.assertEqual(1, len(check.check(tree({"DbDataSync/docs/install.md": "dbdatasync serve\n"}))))
 
     def test_the_four_pre_monorepo_reviews_are_not_read(self):
-        # docs/needs-review.md: they predate the monorepo, wait for review and cleanup, and are skipped by the scripts
-        for rel in ["DbDataSync/architecture/review.md", "DbDataGateway/docs/review.md"]:
+        # docs/needs-review.md: a review predates the monorepo, waits for review and cleanup, and is skipped by the scripts
+        for rel in ["DbDataSync/architecture/review.md", "DbDataKit/docs/review.md"]:
             with self.subTest(rel=rel):
                 self.assertEqual([], check.check(tree({rel: "Run dbdatasync serve --repo x and dbdatakit-gateway install\n"})))
 

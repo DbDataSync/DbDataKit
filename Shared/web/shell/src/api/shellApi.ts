@@ -8,7 +8,6 @@ export const shellApi = {
     status: () => request<AuthStatus>('/api/auth/status'),
     /** Negotiates a Windows identity and mints a session. Windows deployments only — the endpoint
      * says so where it is not one. */
-    signInWithWindows: () => request<AuthStatus>('/api/auth/windows', { method: 'POST' }),
     /** Ends the session. A console that signs people in through an identity home answers with where to send the browser so the home ends its session too (`redirectTo`); otherwise there is no body. */
     signOut: () => request<{ redirectTo?: string } | undefined>('/api/auth/sign-out', { method: 'POST' }),
     beginPasskey: () => request<unknown>('/api/auth/passkey/begin', { method: 'POST' }),
@@ -17,8 +16,8 @@ export const shellApi = {
   },
   invites: {
     /** A new user needs the person's `email` (the key their other ways of signing in are matched on); an invitation `forUserId` has none. */
-    create: (role: string, forUserId?: string, email?: string) =>
-      request<CreatedInvite>('/api/invites', { method: 'POST', body: JSON.stringify({ role, forUserId: forUserId ?? null, email: email ?? null }) }),
+    create: (forUserId?: string, email?: string) =>
+      request<CreatedInvite>('/api/invites', { method: 'POST', body: JSON.stringify({ forUserId: forUserId ?? null, email: email ?? null }) }),
     check: (code: string) => request<{ valid: boolean; emailAsked: boolean }>(`/api/invites/check?code=${encodeURIComponent(code)}`),
     beginRegistration: (code: string, displayName: string, email: string | null) =>
       request<unknown>('/api/invites/begin-registration', { method: 'POST', body: JSON.stringify({ code, displayName, email }) }),
@@ -31,7 +30,7 @@ export const shellApi = {
   },
   users: {
     list: () => request<UserSummary[]>('/api/users'),
-    update: (id: string, changes: { role?: string; enabled?: boolean; email?: string }) =>
+    update: (id: string, changes: { enabled?: boolean; email?: string }) =>
       put<UserSummary>(`/api/users/${encodeURIComponent(id)}`, changes),
     removeCredential: (id: string, credentialId: string) =>
       request<void>(`/api/users/${encodeURIComponent(id)}/credentials/${encodeURIComponent(credentialId)}`, { method: 'DELETE' }),

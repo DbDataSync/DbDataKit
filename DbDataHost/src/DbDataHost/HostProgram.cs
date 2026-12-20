@@ -12,20 +12,24 @@ namespace DbDataHost;
 /// watches them and starts again one that stops, until it is stopped. Stopping it leaves the containers running. It also runs the upgrades, rollbacks
 /// and finishes the console asks for through its endpoint (<see cref="HostUpgrades"/>).</item>
 /// <item><c>check [--settings &lt;file&gt;]</c>: reads the settings and asks the container platform whether it answers, then exits: 0 when both are right.</item>
-/// <item><c>status [--settings &lt;file&gt;]</c>: prints each service's container, whether it runs and its health.</item>
+/// <item><c>status [--settings &lt;file&gt;]</c>: prints the release the services run and the commit it was built from, the further commits the machine
+/// trusts, and each service's container, whether it runs, its health, and whether it runs an unreleased build.</item>
 /// <item><c>key export &lt;file&gt; [--settings &lt;file&gt;]</c> and <c>key import &lt;file&gt; [--settings &lt;file&gt;]</c>: write the host's master key,
 /// sealed under a passphrase, or read one another host wrote and derive the services' keys from it. At a terminal the passphrase is asked without
 /// echo (twice for an export); otherwise it is the first line of standard input.</item>
+/// <item><c>key rotate [--settings &lt;file&gt;]</c>: makes a new master key and writes each service's key ring again under the key derived from it, one
+/// service at a time in a container of its image, then deletes the old master key; a run that stopped is gone on with by the next
+/// (<see cref="HostKeyRotation"/>).</item>
 /// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
-/// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--settings &lt;file&gt;]</c>: writes a settings file that names the
+/// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--trusted-release-commit &lt;commit&gt;]... [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
 /// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
 /// <item><c>state logins [&lt;service&gt;] --admin &lt;login&gt; [--settings &lt;file&gt;]</c>: on the external state server the settings name, makes each
-/// service's login (or the one named) through an administrator's login, whose password is read from standard input and kept nowhere, and stores
+/// service's login (or the one named) through an administrator's login, whose password is asked without echo, or read from piped standard input, and kept nowhere, and stores
 /// each login's new password in its service's own store; a login whose password the running service holds already is kept.</item>
 /// <item><c>state grants [&lt;service&gt;] [--settings &lt;file&gt;]</c>: prints the statements that make each service's login on the external state server the
 /// settings name, for an administrator who makes them without the host.</item>
-/// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login, the first line of standard input, in the
+/// <item><c>state password &lt;service&gt; [--settings &lt;file&gt;]</c>: stores the password of the service's login (asked twice without echo, or the first line of piped standard input) in the
 /// service's own store, through its <c>secret set</c> in its running container, or in a short-lived container of its image when it does not run.</item>
 /// <item><c>state reset &lt;service&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: gives the service's login a new password and stores it in the
 /// service's own store in one step, then starts the service again; for when the two no longer match. On an external server it needs an
@@ -33,54 +37,121 @@ namespace DbDataHost;
 /// <item><c>upgrade --images &lt;images.json&gt; [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>: with the host service stopped, checks the release, pulls its
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
-/// named with <c>--admin</c>, its password the first line of standard input.</item>
+/// named with <c>--admin</c>, its password asked without echo or the first line of piped standard input.</item>
+/// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
+/// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
+/// signed it at which commit and each file and image the attestation names.</item>
+/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
+/// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
+/// or the first line of standard input), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
+/// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
+/// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
+/// Fedora CoreOS (KVM and QEMU on Linux, Hyper-V on Windows), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
+/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>). <c>channel listen</c> is the channel's guest side, which a unit runs in the VM.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
 /// The commands are for the machine's administrator: they read the host's settings and reach the container platform's socket, which root holds.
 /// Design: docs/host-service.md
 /// </summary>
-public static class HostProgram
+public static partial class HostProgram
 {
     private static readonly string Usage =
-        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
+        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.MachineDefaultPath})\n" +
+        "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, or the state container's: state)\n" +
+        "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
+        "       dbdatakit key rotate [--settings <file>]\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
-        "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]\n" +
+        "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
-        "       dbdatakit state password <service> [--settings <file>]   (the password is the first line of standard input)\n" +
+        "       dbdatakit state password <service> [--settings <file>]   (the password is asked twice without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
+        "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
+        "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
+        "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null)
+    /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging = null, TextReader? input = null,
+        ReleaseTrust? trust = null)
     {
+        var releaseTrust = trust ?? ReleaseTrust.Suite;
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
             await output.WriteLineAsync(Usage);
             return args.Length == 0 ? 2 : 0;
         }
         var command = args[0];
+        // on Windows the host runs its services in the VM keeper's VM: it runs serve, status, check and service itself and passes the rest to the
+        // host in the VM; the keeper's own commands are the same on both systems
+        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging);
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
-        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging);
+        if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
+        if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
+        if (command == "join") return await JoinAsync(args, output, error, input, stop);
+        if (command == "vm") return await VmAsync(args, output, error, stop);
+        if (command == "channel") return await ChannelAsync(args, error, stop);
+        if (command == "config") return await ConfigAsync(args, output, error);
+        if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
-        if (command == "key")
+        string? logsOf = null;
+        var logLines = HostApi.DefaultLogLines;
+        if (command == "logs")
         {
-            if (args.Length < 3 || args[1] is not ("export" or "import"))
+            if (args.Length < 2 || args[1].StartsWith('-'))
             {
-                await error.WriteLineAsync($"dbdatakit: key takes export or import and a file. {Usage}");
+                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))} or {HostStateServer.Service}. {Usage}");
                 return 2;
             }
-            command = "key " + args[1];
-            keyFile = args[2];
-            first = 3;
+            logsOf = args[1];
+            first = 2;
+            if (args.Length > 3 && args[2] == "--lines")
+            {
+                if (!int.TryParse(args[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out logLines) || logLines is < 1 or > HostApi.MaxLogLines)
+                {
+                    await error.WriteLineAsync($"dbdatakit: --lines is a whole number from 1 to {HostApi.MaxLogLines}, not '{args[3]}'.");
+                    return 2;
+                }
+                first = 4;
+            }
         }
-        var path = HostSettingsFile.DefaultPath;
+        else if (command == "front")
+        {
+            if (args.Length < 2 || args[1] != "show")
+            {
+                await error.WriteLineAsync("dbdatakit: front takes show, which the host on Windows asks the host in its VM for.");
+                return 2;
+            }
+            command = "front show";
+            first = 2;
+        }
+        else if (command == "key")
+        {
+            if (args.Length > 1 && args[1] == "rotate")
+            {
+                command = "key rotate";
+                first = 2;
+            }
+            else if (args.Length < 3 || args[1] is not ("export" or "import"))
+            {
+                await error.WriteLineAsync($"dbdatakit: key takes rotate, or export or import and a file. {Usage}");
+                return 2;
+            }
+            else
+            {
+                command = "key " + args[1];
+                keyFile = args[2];
+                first = 3;
+            }
+        }
+        var path = HostSettingsFile.MachineDefaultPath;
         for (var i = first; i < args.Length; i++)
         {
             if (args[i] != "--settings" || i + 1 == args.Length)
@@ -107,6 +178,7 @@ public static class HostProgram
             return 1;
         }
         if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
+        if (command == "front show") return await FrontShowAsync(settings, path, output, error);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -135,14 +207,30 @@ public static class HostProgram
             return 0;
         }
 
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        if (command == "key rotate") return await RotateAsync(settings, path, output, error, stop, logging);
+
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var loggers = logging ?? ownLogging!;
+        if (logsOf is not null)
+        {
+            var text = await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).LogsAsync(logsOf, logLines, stop);
+            if (text is null)
+            {
+                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]))}.");
+                return 1;
+            }
+            await output.WriteAsync(text);
+            return 0;
+        }
         if (command == "status")
         {
             var platform = new DockerServiceContainers(docker);
-            await WriteAsync(output, await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop));
+            var releases = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+            await WriteReleaseAsync(output, releases.Running(settings), releaseTrust.For(settings));
+            await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
+            await output.WriteLineAsync(MasterKeyLine(settings, path));
             if (WayBack(settings, path, platform) is { } pending)
-                await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
+                await output.WriteLineAsync($"{"upgrade",-10} to release {pending.Release} (commit {pending.Commit}) on {pending.Taken:yyyy-MM-dd HH:mm} UTC, with its way back: `dbdatakit upgrade rollback` goes back, `dbdatakit upgrade finish` keeps it");
             return 0;
         }
 
@@ -175,7 +263,16 @@ public static class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        // the key a console on another machine knows this machine by, opened once when a service first needs a join token
+        var machineKey = new Lazy<DbDataKit.Web.Trust.ConsoleSigningKey>(master.MachineKey);
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>())
+        {
+            State = settings.State,
+            Stopping = stop,
+            OtherKey = master.OtherServiceKey,
+            MasterKeyRotated = () => master.ReadRotation().LastRotated,
+            Config = only => ConfigReport(path, only, master.ReadRotation().LastRotated),
+        };
         var processes = new DockerContainerProcesses(settings.Platform);
         await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
@@ -184,8 +281,10 @@ public static class HostProgram
             return 1;
         }
         // the upgrades the console asks for: the host runs each with its watch stopped, then reads its settings again and starts the services from them
-        var containers = new DockerServiceContainers(docker);
-        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop };
+        // an image the host pulls must be one a release it holds attests (docs/host-service.md, "Signed releases")
+        var attested = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+        var containers = new DockerServiceContainers(docker) { BeforePull = attested.CheckAsync };
+        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop, Trust = releaseTrust, Releases = attested };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
         try
@@ -194,7 +293,10 @@ public static class HostProgram
             {
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
-                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>());
+                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
+                {
+                    BeforePull = attested.CheckAsync,
+                };
                 if (settings.Runtime is null)
                     loggers.CreateLogger<HostRuns>().LogWarning("The settings in {Path} name no runtime image (`runtime`), so the host runs no sandboxed runs; the Runner and the Workspace then do what their sandbox.missing says.", path);
                 try
@@ -207,9 +309,14 @@ public static class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
-                var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
-                api.Statuses = host.StatusAsync;
+                var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
+                {
+                    Endpoints = endpoints,
+                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, () => machineKey.Value) : null,
+                };
+                api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
+                api.Outbound = host.OutboundAsync;
 
                 IReadOnlyList<ServiceStatus> started;
                 try
@@ -220,7 +327,7 @@ public static class HostProgram
                 {
                     return 0;
                 }
-                await WriteAsync(output, started);
+                await WriteAsync(output, attested.Mark(started));
                 if (firstStart && SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
                 await host.WatchAsync(upgrades.WatchToken(stop));
                 if (stop.IsCancellationRequested) break;
@@ -257,12 +364,22 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
             return 2;
         }
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? images = null;
         var stateDatabase = HostInstall.StateContainerEngine;
+        var commits = new List<string>();
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--trusted-release-commit" && i + 1 < args.Length && command == "settings init")
+            {
+                if (!ReleaseAttestation.IsCommit(args[i + 1]))
+                {
+                    await error.WriteLineAsync($"dbdatakit: --trusted-release-commit is a full commit id (40 hex digits), not '{args[i + 1]}'.");
+                    return 2;
+                }
+                commits.Add(args[++i].ToLowerInvariant());
+            }
             else if (args[i] == "--images" && i + 1 < args.Length && command == "settings init") images = args[++i];
             else if (args[i] == "--state-database" && i + 1 < args.Length && command == "settings init") stateDatabase = args[++i];
             else
@@ -292,7 +409,7 @@ public static class HostProgram
             }
             HostInstall.CheckStateDatabase(stateDatabase);
             var release = HostInstall.ReadImages(images);
-            if (HostInstall.WriteSettings(path, release, stateDatabase))
+            if (HostInstall.WriteSettings(path, release, stateDatabase, commits))
             {
                 await output.WriteLineAsync($"Wrote {path}: the console, the Gateway, the Runner and the Workspace, each from its image of release {release.Version}, " + (stateDatabase == HostInstall.StateContainerEngine
                     ? $"and their state database in a PostgreSQL container the host starts ({release.State})."
@@ -329,7 +446,7 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: state takes logins, grants, password or reset. {Usage}");
             return 2;
         }
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? named = null, admin = null;
         for (var i = 2; i < args.Length; i++)
         {
@@ -386,7 +503,7 @@ public static class HostProgram
         {
             await output.WriteLineAsync($"-- run as an administrator of the server in {path}; the database {HostStateServer.DatabaseOf(state.Connection)} must be there");
             foreach (var each in services)
-                foreach (var line in HostStateServer.Grants(state, each.Name))
+                foreach (var line in HostStateServer.Grants(state, each.Name, each.Group))
                     await output.WriteLineAsync(line);
             return 0;
         }
@@ -395,8 +512,8 @@ public static class HostProgram
             if (admin is null)
             {
                 await error.WriteLineAsync(verb == "reset"
-                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, its password on standard input, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
-                    : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, its password on standard input. {Usage}");
+                    ? $"dbdatakit: {path} names an external state server: name an administrator's login there with --admin <login>, whose password the host asks for or reads when piped, and the host sets the {named}'s new password itself. Or set it on the server yourself and give it to the {named}'s store with `dbdatakit state password {named}`."
+                    : $"dbdatakit: state logins makes the logins through an administrator's login of the state server: name it with --admin <login>, whose password the host asks for or reads when piped. {Usage}");
                 return 2;
             }
             if (await ReadAdminAsync(admin, input, error, stop) is not { } login) return 2;
@@ -405,10 +522,21 @@ public static class HostProgram
             return await LoginsAsync(settings, path, services, server, output, error, stop, logging);
         }
 
-        var password = await (input ?? Console.In).ReadLineAsync(stop);
+        // a person at a terminal types the password without echo, twice, since a mistyped one would keep the service from signing in
+        string? password;
+        if (input is null && DbDataKit.Cli.HiddenInput.HasTerminal)
+        {
+            password = DbDataKit.Cli.HiddenInput.Read($"Password of the {named}'s state login: ");
+            if (!string.IsNullOrEmpty(password) && DbDataKit.Cli.HiddenInput.Read("Confirm password: ") != password)
+            {
+                await error.WriteLineAsync("dbdatakit: the passwords do not match; nothing done.");
+                return 2;
+            }
+        }
+        else password = await (input ?? Console.In).ReadLineAsync(stop);
         if (string.IsNullOrEmpty(password))
         {
-            await error.WriteLineAsync("dbdatakit: the password is the first line of standard input, and none came.");
+            await error.WriteLineAsync("dbdatakit: the password is typed at the terminal or is the first line of standard input, and none came.");
             return 2;
         }
         var service = services[0];
@@ -418,7 +546,7 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state password was not stored: {stored}");
             return 1;
         }
-        await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service.Name)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
+        await output.WriteLineAsync($"Stored the password of the {service.Name}'s login {HostStateServer.LoginOf(service)} in the {service.Name}'s own store, as {HostStateServer.PasswordSecret}.");
         return 0;
     }
 
@@ -430,7 +558,7 @@ public static class HostProgram
         {
             foreach (var service in services)
             {
-                var login = HostStateServer.LoginOf(service.Name);
+                var login = HostStateServer.LoginOf(service);
                 var (step, why) = await host.MakeStateLoginAsync(service, server, stop);
                 if (step == StateLoginStep.Failed)
                 {
@@ -461,7 +589,7 @@ public static class HostProgram
     private static async Task<HostAdminLogin?> ReadAdminAsync(string admin, TextReader? input, TextWriter error, CancellationToken stop)
     {
         var password = input is null && !Console.IsInputRedirected
-            ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret($"Password of {admin}: ")
+            ? DbDataKit.Cli.HiddenInput.Read($"Password of {admin}: ")
             : await (input ?? Console.In).ReadLineAsync(stop);
         if (!string.IsNullOrEmpty(password)) return new HostAdminLogin(admin, password);
         await error.WriteLineAsync($"dbdatakit: the password of {admin} is typed at the terminal or is the first line of standard input, and none came.");
@@ -477,8 +605,24 @@ public static class HostProgram
             await error.WriteLineAsync($"dbdatakit: the {service.Name}'s state login was not reset: {problem}");
             return 1;
         }
-        await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service.Name)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
+        await output.WriteLineAsync($"The {service.Name}'s login {HostStateServer.LoginOf(service)} has a new password, stored in the {service.Name}'s own store as {HostStateServer.PasswordSecret}, and the {service.Name} starts again with it.");
         return 0;
+    }
+
+    /// <summary>
+    /// The host's report of the machine and of the services <paramref name="only"/> names, from the settings file as it is now, so a change an upgrade
+    /// wrote is in it. A file that cannot be read is answered as the reason.
+    /// </summary>
+    private static System.Text.Json.Nodes.JsonObject ConfigReport(string path, IReadOnlyCollection<string>? only, DateTimeOffset? masterKeyRotated)
+    {
+        try
+        {
+            return HostConfigReport.For(HostSettingsFile.Load(path), path, only, masterKeyRotated);
+        }
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
+        {
+            return new System.Text.Json.Nodes.JsonObject { ["unavailable"] = $"The host could not read its settings file {path}: {e.Message}" };
+        }
     }
 
     /// <summary>
@@ -491,10 +635,10 @@ public static class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
             return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
-        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop };
+        var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = master.OtherServiceKey };
         await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay) return noRelay;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
@@ -509,13 +653,36 @@ public static class HostProgram
     }
 
     /// <summary>
+    /// <c>front show</c>: what the host's front on Windows needs of this host, as one line of JSON (<see cref="HostFrontPlan"/>): each service, the
+    /// ports it publishes, and the key the front signs its header for it with, and the second key while a rotation of the master key is unfinished.
+    /// The host on Windows asks for it through the VM keeper's channel, which only the machine's administrators reach.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    private static async Task<int> FrontShowAsync(HostSettings settings, string path, TextWriter output, TextWriter error)
+    {
+        var master = HostMasterKey.For(settings, path);
+        try
+        {
+            master.Ensure();
+            await output.WriteLineAsync(HostFrontPlan.Of(settings, master.ServiceKey, master.OtherServiceKey).ToJson());
+            return 0;
+        }
+        catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
     /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
-    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input (nothing when standard input is a
-    /// terminal); the answer's text is printed, cleaned, and its exit code returned.
+    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input. At a terminal, a <c>secret</c> command that asks for a value
+    /// is asked here, without echo, and the answer is piped in, since the console's container has no terminal; any other command gets nothing on its
+    /// standard input. The answer's text is printed, cleaned, and its exit code returned.
     /// </summary>
     private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         var words = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
@@ -556,6 +723,13 @@ public static class HostProgram
                 return 2;
             }
         }
+        else if (words[0] == "secret" && DbDataKit.Secrets.Cli.SecretCli.PromptFor(words.Skip(1).ToList()) is { } prompt && DbDataKit.Cli.HiddenInput.HasTerminal)
+        {
+            // the console's container has no terminal to ask on, so the host asks the person here, without echo, and pipes the answer in
+            var typed = DbDataKit.Secrets.Cli.SecretCli.Ask(new DbDataKit.Secrets.Cli.SystemConsole(), prompt);
+            if (typed is null) return 1;
+            piped = System.Text.Encoding.UTF8.GetBytes(typed + "\n");
+        }
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -580,10 +754,77 @@ public static class HostProgram
     /// The upgrade commands: <c>upgrade --images</c> upgrades the services to a release's images with a way back, <c>upgrade rollback</c> goes back,
     /// <c>upgrade finish</c> drops the way back. Each runs with the host service stopped and leaves the services stopped for its next start.
     /// </summary>
-    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    // a release's files checked as the install and an upgrade check them: the attestation, then each file the release's SHA256SUMS lists
+    private static async Task<int> ReleaseAsync(string[] args, TextWriter output, TextWriter error, ReleaseTrust trust)
+    {
+        string? given = null, settingsPath = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) settingsPath = args[++i];
+            else if (given is null && !args[i].StartsWith("--", StringComparison.Ordinal)) given = args[i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of release check. {Usage}");
+                return 2;
+            }
+        }
+        if (args.Length < 2 || args[1] != "check")
+        {
+            await error.WriteLineAsync($"dbdatakit: release takes check and, if not the installed release, its folder. {Usage}");
+            return 2;
+        }
+        var folder = Path.GetFullPath(given ?? ReleaseFolder);
+        try
+        {
+            // the machine's further trusted commits, from the settings file named or the default one when it is there
+            var settingsFile = settingsPath ?? HostSettingsFile.MachineDefaultPath;
+            if (settingsPath is not null || File.Exists(settingsFile)) trust = trust.For(HostSettingsFile.Load(settingsFile));
+            var bundle = Path.Combine(folder, ReleaseTrust.BundleFile);
+            var attested = ReleaseAttestation.Verify(bundle, trust);
+            await output.WriteLineAsync($"{bundle}: attested by {attested.Identity} at the commit {attested.Commit} ({trust.Signer.CommitUrl(attested.Commit)})" +
+                (attested.ByListedCommit ? ", a commit trusted_release_commits lists." : "."));
+            var sums = Path.Combine(folder, HostRelease.SumsFile);
+            var listed = File.Exists(sums)
+                ? File.ReadAllLines(sums).Select(l => l.Split(' ', 2, StringSplitOptions.TrimEntries)).Where(p => p.Length == 2).Select(p => p[1].TrimStart('*')).ToList()
+                : [];
+            var problems = 0;
+            foreach (var file in listed.Prepend(HostRelease.SumsFile).Where(f => File.Exists(Path.Combine(folder, f))))
+            {
+                await using var stream = File.OpenRead(Path.Combine(folder, file));
+                var hash = Convert.ToHexStringLower(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
+                var named = attested.Names(hash);
+                if (!named) problems++;
+                await output.WriteLineAsync($"{file,-40} {(named ? "attested" : $"NOT ATTESTED: its SHA-256 {hash} is not one the attestation names")}");
+            }
+            // the images, once the files are the release's: images.json is read as an upgrade reads it
+            if (problems == 0 && File.Exists(Path.Combine(folder, "images.json")))
+            {
+                var release = HostRelease.Read(Path.Combine(folder, "images.json"), trust);
+                foreach (var (name, image) in release.Images.Append(KeyValuePair.Create("runtime", release.Runtime)).Append(KeyValuePair.Create("state", release.State)).Append(KeyValuePair.Create("egress", release.Egress)))
+                {
+                    var why = HostRelease.Unattested(image, release.Attested);
+                    if (why is not null) problems++;
+                    await output.WriteLineAsync($"{name,-40} {image} {(why is null ? "attested" : "NOT ATTESTED")}");
+                }
+            }
+            if (problems > 0)
+            {
+                await error.WriteLineAsync($"dbdatakit: {problems} of the release's files or images in {folder} are not the ones {attested.Identity} made.");
+                return 1;
+            }
+            return 0;
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync($"dbdatakit: {e.Message}");
+            return 1;
+        }
+    }
+
+    private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? images = null, admin = null;
         for (var i = verb.Length == 0 ? 1 : 2; i < args.Length; i++)
         {
@@ -612,7 +853,7 @@ public static class HostProgram
         {
             settings = HostSettingsFile.Load(path);
             // the release is checked before anything else: a file whose hash the release does not list changes nothing
-            if (images is not null) release = HostRelease.Read(images);
+            if (images is not null) release = HostRelease.Read(images, trust.For(settings));
         }
         catch (HostSettingsException e)
         {
@@ -627,7 +868,7 @@ public static class HostProgram
             await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
             return 1;
         }
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
         try
         {
@@ -651,7 +892,7 @@ public static class HostProgram
                 return 0;
             }
             foreach (var (service, from, to) in result.Changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
-            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version}, with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
+            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
                 "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
             return 0;
         }
@@ -679,20 +920,22 @@ public static class HostProgram
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
 
+    /// <summary>The installed release's files beside the program: <c>images.json</c>, <c>SHA256SUMS</c> and the attestation, which <c>install.sh</c> puts there.</summary>
+    public static string ReleaseFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "release");
+
     private static async Task<int> KeyAsync(string command, string file, HostSettings settings, string path, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
         string? line;
         if (input is null && !Console.IsInputRedirected)
         {
             // a person at a terminal types the passphrase without echo, as `secret key-backup` asks it; a passphrase being chosen is asked twice
-            var terminal = new DbDataKit.Secrets.Cli.SystemConsole();
-            line = terminal.ReadSecret("Passphrase: ");
+            line = DbDataKit.Cli.HiddenInput.Read("Passphrase: ");
             if (string.IsNullOrEmpty(line))
             {
                 await error.WriteLineAsync("dbdatakit: no passphrase was typed; nothing done.");
                 return 2;
             }
-            if (command == "key export" && terminal.ReadSecret("Confirm passphrase: ") != line)
+            if (command == "key export" && DbDataKit.Cli.HiddenInput.Read("Confirm passphrase: ") != line)
             {
                 await error.WriteLineAsync("dbdatakit: the passphrases do not match; nothing done.");
                 return 2;
@@ -732,13 +975,110 @@ public static class HostProgram
         }
     }
 
+    /// <summary>
+    /// <c>key rotate</c>: a new master key, each service's key ring written again under it in a container of the service's image, whose endpoint this
+    /// command serves with the new key and the old one as the other; then the old master key is deleted. A service that could not be rewrapped keeps
+    /// the old one's key and runs on; the command says which, and running it again goes on.
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static async Task<int> RotateAsync(HostSettings settings, string path, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? logging)
+    {
+        var master = HostMasterKey.For(settings, path);
+        using var docker = new DockerApi(settings.Platform);
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
+        var loggers = logging ?? ownLogging!;
+        // one rotation at a time: beside the key's folder, as the key ring keeps its own lock
+        FileStream gate;
+        try
+        {
+            master.Ensure();
+            gate = new FileStream(master.Folder.TrimEnd('/') + ".rotate.lock", new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                Options = FileOptions.DeleteOnClose,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            });
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        catch (Exception e) when (e is DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the master key in {settings.KeyFolder} cannot be rotated now: {e.Message}");
+            return 1;
+        }
+        await using var _ = gate;
+        // the containers this command starts get the new master key's key and the old one's as the other
+        var api = new HostApi(s => master.RewrapKeys(s).Key, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = s => master.RewrapKeys(s).Other };
+        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        if (endpoints.Check() is { } noRelay)
+        {
+            await error.WriteLineAsync(noRelay);
+            return 1;
+        }
+        var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
+        HostKeyRotationResult result;
+        try
+        {
+            result = await new HostKeyRotation(master, settings.Services, host.HasContainerAsync, host.RewrapKeysAsync).RunAsync(stop);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or InvalidDataException or IOException or DbDataKit.Secrets.Store.KeyPermissionException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the rotation stopped, and every service still opens its key ring; run `dbdatakit key rotate` again to go on: {e.Message}");
+            return 1;
+        }
+        await output.WriteLineAsync(result.Resumed
+            ? $"Went on with the rotation of the master key from {result.From} to {result.To}."
+            : $"Made the master key {result.To} to take the place of {result.From}.");
+        foreach (var step in result.Steps)
+            await output.WriteLineAsync($"{step.Service,-10} {(step.Rewrapped ? "key ring under the new key" : "not rewrapped: " + step.Note)}{(step.Rewrapped && step.Note is not null ? $" ({step.Note})" : "")}");
+        if (result.Finished is null)
+        {
+            await error.WriteLineAsync($"dbdatakit: the rotation has not finished. The services not rewrapped keep the old master key's key and run on; fix what is named above and run `dbdatakit key rotate` again.");
+            return 1;
+        }
+        await output.WriteLineAsync($"The rotation finished, and the master key {result.From} is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.");
+        return 0;
+    }
+
+    // the line `status` prints about the master key: when it was last rotated, or the rotation that has not finished
+    private static string MasterKeyLine(HostSettings settings, string path)
+    {
+        try
+        {
+            var state = HostMasterKey.For(settings, path).ReadRotation();
+            if (state.Running is { } running)
+                return $"{"master key",-10} a rotation to {running.To} started on {running.Started:yyyy-MM-dd HH:mm} UTC has not finished: run `dbdatakit key rotate` to go on";
+            return state.LastRotated is { } rotated ? $"{"master key",-10} last rotated on {rotated:yyyy-MM-dd HH:mm} UTC" : $"{"master key",-10} never rotated";
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or HostSettingsException)
+        {
+            return $"{"master key",-10} its record of rotations cannot be read: {e.Message}";
+        }
+    }
+
+    // the release the services run, with its commit, and the further commits the machine trusts
+    private static async Task WriteReleaseAsync(TextWriter output, ReleaseImages? release, ReleaseTrust trust)
+    {
+        await output.WriteLineAsync(release is null
+            ? $"{"release",-10} none of the releases the host holds names every image the services run"
+            : $"{"release",-10} {release.Version}, built from the commit {release.Commit} ({trust.Signer.CommitUrl(release.Commit)})" +
+              (release.ByListedCommit ? ", trusted because trusted_release_commits lists it" : ""));
+        if (trust.Commits.Count > 0)
+            await output.WriteLineAsync($"{"trust",-10} {trust.Signer.Describe()}, and on any ref at {string.Join(", ", trust.Commits)} (trusted_release_commits in the settings)");
+    }
+
     private static async Task WriteAsync(TextWriter output, IReadOnlyList<ServiceStatus> statuses)
     {
         foreach (var s in statuses)
         {
             var state = s.Problem is not null ? $"not started: {s.Problem}"
                 : s.State is null ? "no container"
-                : s.State.Value.ToString().ToLowerInvariant() + (s.Health is null ? "" : $", {s.Health}");
+                : s.State.Value.ToString().ToLowerInvariant() + (s.Health is null ? "" : $", {s.Health}") + (s.Build is null ? "" : $", {s.Build}");
             await output.WriteLineAsync($"{s.Service,-10} {state}");
         }
     }

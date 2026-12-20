@@ -7,22 +7,34 @@ namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
 /// "dbdatakit-gateway query": a small built-in client for smoke-testing a running gateway (connectivity, credentials, data
-/// sources, compression) without any other tooling.
+/// sources, compression) without any other tooling. The password or token of <c>--user</c> is asked for without echo at a terminal, or is the first
+/// line of standard input when it is piped in; it is never an argument.
 /// </summary>
 public static class QueryCommand
 {
-    public static Task<int> RunAsync(string[] args) => RunAsync(args, Console.Out, Console.Error);
+    public const string Usage = "--user U --sql \"SELECT ...\" [--address URL] [--datasource NAME] [--compression none|gzip|zstd|lz4] [--max-rows N] [--insecure]";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
+    public static Task<int> RunAsync(string[] args) => RunAsync(args, Console.Out, Console.Error, Console.In);
+
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TextReader input)
     {
+        if (args.FirstOrDefault(a => a == "--password" || a.StartsWith("--password=", StringComparison.Ordinal)) is not null)
+        {
+            error.WriteLine("query run does not take --password: the password or token is asked for without echo at a terminal, or read from the first line of standard input when it is piped in.");
+            return 2;
+        }
         string? address = Option(args, "--address") ?? "https://localhost:7821";
         string? user = Option(args, "--user");
-        string? password = Option(args, "--password") ?? Environment.GetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD");
         string? sql = Option(args, "--sql");
-        if (user is null || password is null || sql is null)
+        if (user is null || sql is null)
         {
-            error.WriteLine("Usage: dbdatakit-gateway query run --user U --password P --sql \"SELECT ...\" [--address URL] " +
-                                    "[--datasource NAME] [--compression none|gzip|zstd|lz4] [--max-rows N] [--insecure]");
+            error.WriteLine($"Usage: dbdatakit-gateway query run {Usage}");
+            return 2;
+        }
+        var password = (ReferenceEquals(input, Console.In) ? DbDataKit.Cli.HiddenInput.Read($"Password or token of {user}: ") : null) ?? input.ReadLine();
+        if (string.IsNullOrEmpty(password))
+        {
+            error.WriteLine($"query run needs the password or token of {user}: type it when asked, or pipe it in.");
             return 2;
         }
 

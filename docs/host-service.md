@@ -8,6 +8,9 @@ read another one.
 The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
 ([sandbox.md](sandbox.md)) is a separate program and still runs author code for the Runner and the Workspace.
 
+The same program can also keep the host service in a VM of its own, on a container operating system its vendor publishes: `dbdatakit vm`
+([vm-keeper.md](vm-keeper.md)). Inside the VM the host service runs exactly as on any Linux machine.
+
 ## The release
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
@@ -17,6 +20,8 @@ Each suite release releases the host service as `dbdatakit/v<version>` on GitHub
 - `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)), and the
   PostgreSQL image the host starts as the state database.
 - `SHA256SUMS`, which lists both.
+- `release.sigstore.json`: the release's attestation, which shows that the suite's release workflow made the zip, `images.json`, `SHA256SUMS`
+  and every image `images.json` names ([Signed releases](#signed-releases)).
 
 The services in `images.json` have the names the settings file uses, so each image is copied from it into `/etc/dbdatakit/host.yaml` as it is:
 
@@ -34,8 +39,9 @@ $ cat images.json
 
 ## Install it on Linux
 
-`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and no .NET
-runtime.
+`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
+to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system
+that has none.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -52,6 +58,7 @@ With the default, the install ends with the suite running:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
+The release's attestation names dbdatakit-v2026.12.14.1200-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
 Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
 Installed DbDataKit 2026.12.14.1200.
 Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (ghcr.io/example/dbdatakit-state@sha256:2a3f...).
@@ -67,10 +74,12 @@ The host service runs and joins the Gateway, the Runner and the Workspace to the
 
 The install does these things:
 
-1. It downloads the release's zip and `images.json`, and checks both against the release's `SHA256SUMS`. A file whose hash differs stops the install
-   before anything is copied.
-2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json` and `SHA256SUMS` in
-   `/opt/dbdatakit/release`.
+1. It downloads the release's zip, `images.json`, `SHA256SUMS` and `release.sigstore.json`. It checks the attestation and that it names the
+   zip, `images.json` and `SHA256SUMS` ([Signed releases](#signed-releases)), and checks the zip and `images.json` against `SHA256SUMS`. A
+   release without an attestation, an attestation the suite's release workflow did not sign, or a file whose hash differs stops the install before
+   anything is copied.
+2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json`, `SHA256SUMS` and
+   `release.sigstore.json` in `/opt/dbdatakit/release`.
 3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`.
    The file names the four services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as
    `runtime`. With `postgres` it also has the `state:` section of the state container, from the release's `state` image:
@@ -87,8 +96,9 @@ The install does these things:
    and the services and the console answers its health check. The host then joins the Gateway, the Runner and the Workspace to the console.
 
 The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
-are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
-waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. It sees a
+private `/dev` with the basic nodes (`/dev/null` and the like) and one device of the machine, the TPM's resource manager `/dev/tpmrm0`, which `master_key: tpm` seals the master key with
+([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). systemd waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
 The install does not start the unit in these cases, and prints the command that starts it instead:
 
@@ -108,7 +118,7 @@ $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit
 ...
 Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
 Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
-Then make each service's login through an administrator's login of that server, its password on standard input: dbdatakit state logins --admin <login>
+Then make each service's login through an administrator's login of that server (it asks for the login's password): dbdatakit state logins --admin <login>
 ```
 
 Before the first start:
@@ -131,10 +141,11 @@ $ sudo systemctl enable --now --no-block dbdatakit
 ```
 
 Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
-Its password is the first line of standard input, or is typed without echo at a terminal, and the host keeps it nowhere:
+The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it nowhere:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 console    dbdatakit_console: made on the server, with a new password stored in the console's own store as dbdatakit:server:state:host.
 gateway    dbdatakit_gateway_main: made on the server, with a new password stored in the gateway's own store as dbdatakit:server:state:host.
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
@@ -165,16 +176,153 @@ Running the install again puts the program of the release in place and keeps the
 
 An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
 
+## Signed releases
+
+Every release of the host service carries an attestation, `release.sigstore.json`. It is a Sigstore bundle that the suite's release workflow
+signs while it builds the release, with the identity GitHub gives that workflow at the ref it runs on:
+
+```
+https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main
+https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/tags/dbdatakit/v2026.12.14.1200
+```
+
+The host trusts that workflow on two kinds of ref:
+
+- `refs/heads/main`: a release, a beta or a snapshot of `main`.
+- `refs/tags/dbdatakit/v*`: the host's version tags, which every release creates. Running the workflow from the tag of an older release releases
+  that release's commit again, for example to rebuild it with newer base images:
+  `gh workflow run suite-release.yml --ref dbdatakit/v2026.12.14.1200`.
+
+The workflow releases the commit it runs at and no other.
+
+The attestation names the SHA-256 of the release's zip, `images.json` and `SHA256SUMS`, and the digest of every image `images.json` names. Its
+certificate also names the commit the workflow ran at. A person who changes one of these files, or an image in the registry, cannot change the
+attestation to match, so the install and the host refuse the change.
+
+The host service checks it before it uses a release:
+
+- `install.sh` checks the attestation, and that it names the zip, `images.json` and `SHA256SUMS`, before it copies anything.
+- `dbdatakit upgrade` and an upgrade from the console check the attestation beside `images.json`, and that it names every image of the release,
+  before they pull an image.
+- `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are the
+  installed release's, in `/opt/dbdatakit/release`, and each release an upgrade from the console fetched, in `/etc/dbdatakit/releases/`.
+
+The check has five parts:
+
+1. The attestation's certificate was issued by Sigstore's certificate authority (Fulcio) to the release workflow, for a token of GitHub Actions
+   (`https://token.actions.githubusercontent.com`).
+2. The certificate's ref (Fulcio's extension Source Repository Ref) is the ref in the workflow's identity, and it is `main` or a version tag of the
+   host, or the certificate's commit is one the machine lists (below).
+3. Sigstore's transparency log (Rekor) or a timestamp authority recorded the signature while the certificate was valid. The certificate is valid for
+   ten minutes, so the record shows the workflow signed during its run.
+4. The signature covers the list of file hashes and image digests.
+5. The commit `images.json` records is the certificate's commit (Fulcio's extension Source Repository Digest), so the release is the one that run
+   built.
+
+The workflow, its refs, the OIDs of Fulcio's extensions and Sigstore's public keys are in the program, and `install.sh` carries the same. They come
+from `dist/release-trust.json` in the repository, so a program of one release checks the releases after it with the keys it was built with.
+
+`install.sh` checks parts 1, 2, 4 and 5 and the chain of the certificate with `openssl`, which the install of the host service requires. For part 3
+it checks the transparency log's signed entry timestamp (a log of Rekor version 1, where GitHub's attestations are logged) or the timestamp
+authority's token (a log of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry. The program the install puts in
+place checks that proof at each upgrade and with `dbdatakit release check`. A machine without `openssl` stops the install before it copies anything:
+
+```
+error: openssl is required to check the release's attestation.
+```
+
+A refused release names the file and what the host trusts:
+
+```
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
+dbdatakit: /opt/dbdatakit/release/images.json has the SHA-256 4f1c..., which the release's attestation /opt/dbdatakit/release/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made. The host upgrades nothing.
+```
+
+`dbdatakit release check` prints who signed a release folder's attestation, at which commit, and what it names:
+
+```
+$ dbdatakit release check
+/opt/dbdatakit/release/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main at the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194).
+SHA256SUMS                               attested
+dbdatakit-v2026.12.14.1200-linux-x64.zip attested
+images.json                              attested
+console                                  ghcr.io/example/dbdatakit-console@sha256:5b1f... attested
+...
+```
+
+Some releases have no attestation the host trusts, and the host refuses them:
+
+- A dry run of the release workflow publishes nothing and signs nothing.
+- A snapshot of a branch other than `main` is signed with that branch's identity. A machine that lists its commit accepts it (below).
+- A release built in a fork is signed with the fork's identity.
+
+### Trusting a branch's release on a test machine
+
+A team that tests a snapshot of a feature branch on a test machine lists the snapshot's commit on that machine. With the list, the machine also
+trusts the release workflow on any ref of the repository, but only at a listed commit. A machine with no list trusts `main` and the version tags
+alone.
+
+The list is `trusted_release_commits` in `host.yaml`, full commit ids:
+
+```yaml
+trusted_release_commits:
+  - 0123456789abcdef0123456789abcdef01234567
+```
+
+`install.sh --trust-release-commit <commit>` accepts the snapshot at install, and a new `host.yaml` lists the commit, so the host also pulls the
+snapshot's images. Repeat the option for several commits. When `host.yaml` is there already and does not list the commit, the install says so and
+prints the line to add.
+
+```
+$ sudo ./install.sh --system --version 2026.12.16.1400-snapshot.g0123456 --trust-release-commit 0123456789abcdef0123456789abcdef01234567
+The release's attestation names dbdatakit-v2026.12.16.1400-snapshot.g0123456-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml at the commit 0123456789abcdef0123456789abcdef01234567 (https://github.com/DbDataSync/DbDataKit/commit/0123456789abcdef0123456789abcdef01234567), which --trust-release-commit lists.
+```
+
+Without the option the install stops and names the commit to list:
+
+```
+error: the release's attestation does not check: it was signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/feature-x at the commit 0123456789abcdef0123456789abcdef01234567, and the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*. A machine meant to run this release is installed with --trust-release-commit 0123456789abcdef0123456789abcdef01234567. ...
+```
+
+`dbdatakit status` and the console's posture page show the listed commits, so the extra trust is visible on the machine and in the console.
+
+### The release a machine runs
+
+`dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the release
+the host holds, in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/`, whose `images.json` names every service's image in `host.yaml`. The
+console's posture page shows the same, and the commit of each upgrade, its way back and the last upgrade's outcome.
+
+```
+$ sudo dbdatakit status
+release    2026.12.14.1200, built from the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194)
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+workspace  running, healthy
+state      running
+```
+
+### Images you build yourself
+
+To run an image no release attests, such as an image you built, put it on the machine yourself (`docker pull <image>`, or build it there) and name
+it in `host.yaml`. The host checks only what it pulls, and starts an image the machine holds as it is. Whoever can put an image on the machine
+already holds the container platform's socket, which is root there, so a check of held images would stop no one. The host still stops a registry or
+a mirror from handing it an image no release names.
+
+`dbdatakit status` and the console's posture page mark each running service whose image no release the host holds attests, such as
+`unreleased console build` or `unreleased Runner build`, so a person sees which services run a build of their own.
+
 ## Run it
 
 ```
 dbdatakit serve  [--settings <file>]     # starts the services, then watches them until it is stopped
 dbdatakit check  [--settings <file>]     # checks the settings and that the platform answers, then exits
-dbdatakit status [--settings <file>]     # prints each service's container, whether it runs and its health
+dbdatakit status [--settings <file>]     # prints the release the services run, then each service's container, whether it runs and its health
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
+dbdatakit key rotate [--settings <file>]          # makes a new master key and writes every service's key ring again under it
 dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
-dbdatakit settings init --images <images.json> [--state-database postgres|none] [--settings <file>]   # writes the settings file for a release's images, when there is none
+dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
 dbdatakit state password <service> [--settings <file>]     # stores a login's password, read from standard input, in its service's store
@@ -182,6 +330,9 @@ dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives 
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
+dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
+dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
+dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -197,6 +348,7 @@ workspace  running, starting
 $ dbdatakit status
 runner     running, healthy
 workspace  running, healthy
+master key last rotated on 2026-12-01 09:12 UTC
 ```
 
 Under systemd, `serve` tells systemd it is ready once the containers are started, and what it prints goes to the journal. Stopping the host
@@ -216,6 +368,8 @@ releases: https://github.com/DbDataSync/DbDataKit/releases/download   # where th
 network: relay                          # or gateway: each service reaches only what its outbound list names
 egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>     # the image of the egress sidecar, which network: gateway starts
 master_key: file                        # or tpm: the master key sealed to the machine's TPM
+trusted_release_commits: []             # further commits whose releases this machine trusts from any branch
+prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
@@ -224,11 +378,16 @@ services:
     image: ghcr.io/example/dbdatakit-gateway@sha256:<digest>
   runner:
     image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
+    group: main                         # the Runner's group ("A Runner's group" below)
   workspace:
     image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
 state:                                  # the state database of every service ("The state database" below)
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
+console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
+  address: https://console.example.com:7800
+  thumbprint: sha256:<64 hex digits>    # the console's certificate, pinned by every call to it
+  machine: runner-1.example.com         # where the console calls this machine's services
 ```
 
 - `schema` is required and must be `host/1`.
@@ -237,26 +396,42 @@ state:                                  # the state database of every service ("
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
-  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7821 (Flight SQL), and the Runner
-  and the Workspace publish nothing.
+  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
+  people sign in at the identity home) and 7821 (Flight SQL), and the Runner
+  and the Workspace publish nothing. On a machine whose settings name a `console:` section, each service also publishes the port the console calls
+  it at: the Gateway 7822, the Runner 7840 and the Workspace 7860. A `publish` line that leaves that port out stops the host, naming the line.
+- `group`, under `runner`, names the Runner's group ([A Runner's group](#a-runners-group)): 1 to 64 lowercase letters, digits, `-` or `_`,
+  starting with a letter or digit. Without it the Runner is in `main`. A name of another form, or `group` under another service, stops the host,
+  naming the line.
 - `runtime` names the image the host starts sandboxed runs from ("Sandboxed runs"), pinned like the services' images. It is the image `runtime` of
   the release. Without it, the host answers every request for a run as unavailable, and the Runner and the Workspace do what their setting
   `sandbox.missing` says ([sandbox.md](sandbox.md#when-no-sandbox-answers)). The host writes a warning at its start when the line is missing.
 - `releases` is where the host fetches a release when the console asks for an upgrade to it ([Upgrade from the
   console](#upgrade-from-the-console)): an https address, or a `file://` folder on the machine, holding each release's files at
-  `dbdatakit/v<version>/images.json` and `dbdatakit/v<version>/SHA256SUMS`. A mirror of the suite's GitHub releases, or a folder an offline
+  `dbdatakit/v<version>/images.json`, `dbdatakit/v<version>/SHA256SUMS` and `dbdatakit/v<version>/release.sigstore.json`. A mirror of the suite's GitHub releases, or a folder an offline
   machine is given, has that layout. Any other address stops the host, naming the line.
 - `network` says how the service containers reach other machines ([The gateway network](#the-gateway-network)). `relay`, the default, lets each
   service reach any address. `gateway` puts the services on networks whose only way out is the egress sidecar, which lets each service reach only
   the names, addresses and ports of its `outbound` list. Any other value stops the host, naming the line.
 - `egress` names the egress sidecar's image, pinned like the services' images. It is the image `egress` of the release, and the install writes it.
   `network: gateway` needs it; with `network: relay` the host starts no sidecar.
-- `outbound`, under a service, lists what that service may reach with `network: gateway`. A service without the line reaches nothing outside the
-  machine's own containers. With `network: relay` the line stops the host, since the relay would not enforce it.
+- A service's entry takes no `outbound` line: what a service reaches is its own outbound list, which the console gives the host ([What each
+  service may reach](#what-each-service-may-reach)). A line left there stops the host, naming the line and where the list is set.
 - `master_key` says how the host keeps its master key ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). `file`, the
   default, keeps it in a file only root can read. `tpm` seals that file to the machine's TPM 2.0 with `systemd-creds`. Any other value stops the
   host, naming the line.
-- `platform`, `folders`, `watch_seconds`, `releases`, `network` and `master_key` are optional and have the defaults shown.
+- `trusted_release_commits` lists full commit ids whose releases this machine trusts from any branch, such as a snapshot on a test machine
+  ([Trusting a branch's release on a test machine](#trusting-a-branchs-release-on-a-test-machine)). Without it, the host trusts releases of `main`
+  and of its version tags alone. A value that is not 40 hex digits stops the host, naming the line.
+- `prefix` starts the name of every container, volume and network the host makes, and is the value of the label `dbdatakit.host` on each of them:
+  with `prefix: ddk2` the Runner's container is `ddk2-runner`. It is 1 to 24 lower-case letters and digits, starting with a letter; the default is
+  `dbdatakit`. Two host services on one container platform, each with its own settings file, `folders` and prefix, leave each other's containers
+  alone. A test machine uses this to stand for two machines, and a person who wants two hosts on one machine uses the same key.
+- `console` names a console on another machine that this machine's services join ([Joining a console on another
+  machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the console's
+  https address; `thumbprint`, `sha256:` and the 64 hex digits of the console's certificate; and `machine`, the name or address the console calls
+  this machine's services at. The section and `services.console` together stop the host, naming both lines, since the services join one console.
+- `platform`, `folders`, `watch_seconds`, `releases`, `network`, `master_key` and `prefix` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
   service's own settings file names its database.
   - `engine` is `postgres` or `sqlserver`. An alias a connection takes, such as `mssql`, is refused with the name to write:
@@ -274,6 +449,41 @@ A key the host does not take, a tag in place of a digest, or another schema stop
 ```
 
 The file is edited by the machine's administrator. The host reads it when it starts, so restart the host service after a change.
+
+### A Runner's group
+
+Runners that share a state database and a group name are one group: they share the group's work, its instance id on the console and its key
+([install.md](install.md#pairing), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
+console, so the line is a value of the machine, never one the console sends.
+
+Before the host starts the Runner's container, it writes the line from the Runner's entry in `host.yaml` into
+`/etc/dbdatakit/runner/server.yaml`, owned by the Runner's account. The rest of the file is kept as it is. With `group: eu`:
+
+```yaml
+# The group this server belongs to, read before it opens its state. It never changes: a server of another group is a new server.
+group: eu
+```
+
+The group also names what the host makes for the Runner:
+
+- its state login, `dbdatakit_runner_eu` ([The state database](#the-state-database));
+- its join token: the host asks the console for a token for the group (`setup invite runner --group eu`), so the console hands the Runner the key
+  it keeps for `eu` ([Joining the services](#joining-the-services)).
+
+A Runner never changes its group: its state rows, its instance id and its key belong to the group it started in. So the host does not start the
+Runner when its `server.yaml` says another group than `host.yaml`, or when the file names a state database and no group, which means the Runner
+already keeps its state as `main`. The Runner's status shows why:
+
+```
+runner     refused: its /etc/dbdatakit/runner/server.yaml says `group: eu` and `services.runner.group` of the host's settings says west; a Runner never
+           changes its group. Set `services.runner.group` of the host's settings back to eu, or, to start a new Runner in the group west, forget this
+           one on the console and remove its host folder /etc/dbdatakit/runner.
+```
+
+The host reads `server.yaml` without following a link, so a link the Runner's account put there stops the start and is not read.
+
+A Runner started without the host service has the line written by its administrator. The flag `--group` and the variable `DBDATAKIT_RUNNER_GROUP`
+are not read: either stops the Runner's start and names the line.
 
 ## The service containers
 
@@ -340,40 +550,40 @@ and a run's calls to its service still go through the host's relay ([Sandboxed r
 
 ### What each service may reach
 
-Each service's `outbound` list in `host.yaml` names what it may reach, in the form of the services' own outbound lists
-([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)):
+What a service reaches through the sidecar is the service's own outbound list, the one the service checks itself
+([DbDataKit.Outbound](../Shared/src/DbDataKit.Outbound/README.md)): the Runner's `outbound:` of its `runner.yaml`
+([DbDataRunner/README.md](../DbDataRunner/README.md#where-the-runner-connects)), the Workspace's `outbound:` of its `workspace.yaml`
+([DbDataWorkspace/README.md](../DbDataWorkspace/README.md#where-the-workspace-connects)). An administrator sets it on the service's page in the
+console, and the console's repository keeps it in the service's part.
 
-```yaml
-schema: host/1
-network: gateway
-egress: ghcr.io/example/dbdatakit-egress@sha256:<digest>
-services:
-  console:
-    image: ghcr.io/example/dbdatakit-console@sha256:<digest>
-  runner:
-    image: ghcr.io/example/dbdatakit-runner@sha256:<digest>
-    outbound:
-      - https://api.example.com            # the name api.example.com, port 443
-      - tcp://*.db.example.com:5432         # every name under db.example.com, port 5432
-      - tcp://10.20.0.15:1433               # that address, port 1433
-      - tcp://host.internal:1433            # SQL Server on this machine
-  workspace:
-    image: ghcr.io/example/dbdatakit-workspace@sha256:<digest>
-    outbound:
-      - https://api.nuget.org
-      - ssh://github.com
+The console gives the host each list with the host API's call `outbound`, which only the console's container may make. A service cannot widen what
+it reaches by changing its own copy: the sidecar applies only what the console gives. The console gives every list once after it starts, and a
+list again after each change it takes into its repository, at its next pass over the servers' configuration (a minute at most, at once after a
+commit). The host gives the running sidecar its settings again at once, with no restart. A service beside the console is a server the console calls
+at the service's own name, such as `https://runner:7840`.
+
 ```
+{"api":2,"call":"outbound","service":"runner","entries":["https://api.example.com","tcp://*.db.example.com:5432","tcp://10.20.0.15:1433","tcp://host.internal:1433"]}
+  -> {"outbound":{"service":"runner","changed":true,"applied":true,"note":null}}
+```
+
+The host keeps the last list of each service in `/etc/dbdatakit/egress-lists.json`, which only root reads, so the sidecar starts with it before the
+console is up. The console's Bootstrap screen shows each service's list as the host holds it (the call `config`).
 
 - An entry is `scheme://host[:port]`. The scheme gives the port when the entry names none: `http` 80, `https` 443, `ssh` 22, `git` 9418; `tcp`
   needs a port. The sidecar allows TCP and UDP on the port; the scheme does not limit the protocol.
 - A name stands for itself alone. `api.example.com` lets the Runner resolve and reach `api.example.com`, and `x.api.example.com` stays unknown to it.
 - `*.db.example.com` stands for every name under `db.example.com`, and not for `db.example.com` itself.
-- An IPv4 address is reached without a name. An IPv6 address stops the host, naming the line: the gateway network carries IPv4 only.
+- An IPv4 address is reached without a name. An IPv6 address is refused, naming the entry: the gateway network carries IPv4 only.
 - `host.internal` is this machine ([The machine's own ports](#the-machines-own-ports)).
-- A service without `outbound` reaches nothing outside the machine's containers. The console, the Gateway and the Runner still reach each other
-  over their own networks, which need no entry.
+- A service the console gave no list reaches nothing outside the machine's containers. So does a service whose own list allows every destination
+  (no `outbound:` line): the sidecar forwards only what a list names, and the host's log and the call's answer say so. The console, the Gateway and
+  the Runner still reach each other over their own networks, which need no entry.
 - Each service has its own DNS server in the sidecar, so a service cannot resolve a name that only another service's list names. Its firewall
   rules are its own too: the Runner cannot reach the Workspace's `api.nuget.org` by its address either.
+
+On a machine whose services joined a console on another machine, no console runs beside the host to give it the lists: the sidecar keeps the lists
+of `/etc/dbdatakit/egress-lists.json`, and each service with none reaches nothing outside the machine's containers.
 
 A name that is not on the list does not resolve:
 
@@ -383,8 +593,6 @@ $ docker exec dbdatakit-runner getent hosts www.example.org; echo $?
 ```
 
 An address that is not on the list does not answer: the connection times out, since the sidecar drops it without a reply.
-
-The host reads the lists when it starts. After you change one, restart the host service: the host starts a new sidecar with the new lists.
 
 ### How a service's connections reach the sidecar
 
@@ -550,6 +758,190 @@ runtime-deps Alpine image:
 Check 4 decides whether the gateway network can be built on wslc as it is on Docker. Checks 3 and 5 decide what the host has to set up inside the
 sidecar and the services that Docker sets up on Linux.
 
+## The Windows front
+
+On Windows, other machines reach the services through the host's front. The front is a web server in the host service that answers on the
+machine's addresses through HTTP.sys, the web server built into Windows. It forwards each request to the service's listener on the container
+platform, and it signs people in with their Windows account when a service asks for it.
+
+The front answers on each port the settings file publishes (`services.<name>.publish`), at the same number. Each port is one listener of a
+service:
+
+| Service | Port | Listener | How the front serves it |
+| --- | --- | --- | --- |
+| console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
+| gateway | 7822 | the management API | passed through |
+| runner | 7840 | the management API | passed through |
+| workspace | 7860 | the management API | passed through |
+
+The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
+service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
+
+A published port that is not in this table stops the host's start with a message naming the port.
+
+### Names and certificates
+
+The section `front:` of the settings file lists the names clients use to reach the machine, each with the certificate the front serves for it.
+The certificates come from the machine's certificate store (`LocalMachine\My`):
+
+```yaml
+front:
+  - name: suite.example.com
+    certificate: CN=suite.example.com          # the newest valid certificate of this subject
+  - name: build-1.example.com
+    certificate: 0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC   # or one certificate, by its thumbprint
+```
+
+- A certificate named by its subject is the newest certificate of that subject that is valid now and has its private key. A certificate the
+  machine renews, such as one from Active Directory Certificate Services autoenrollment, is served without a change to the file.
+- A certificate named by its thumbprint is that certificate until you change the file.
+- A client that names one of the names gets that name's certificate. A client that connects by IP address, or names no name, gets the first
+  name's certificate.
+
+The front binds each certificate to each port it serves through HTTP.sys (`netsh http show sslcert` lists them under the application id
+`{6d1f2c3a-7b9e-4c41-9a55-0d6b0a7f7800}`).
+
+### Signing in with Windows
+
+A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
+negotiates with the front: Kerberos in a domain, and NTLM where the browser falls back to it. The front then tells the identity home who the person
+is, with their user principal name and the SIDs of their groups, and the home gives them a session as it does after any Windows sign-in.
+
+HTTP.sys checks the person's Kerberos ticket with the machine's own account. Each name the front answers on, other than the machine's own name,
+needs its `HTTP/<name>` service principal name on the machine's computer account:
+
+```
+setspn -S HTTP/suite.example.com BUILD-1$
+```
+
+The machine's own name (`build-1.example.com` on `BUILD-1`) is covered by the computer account's `HOST` name and needs nothing. The Gateway's
+Kerberos accounts, whose keytabs the containers use for connections, take no part in this sign-in.
+
+### What a service sees
+
+The front adds a header, `X-DbDataKit-Front`, to each request it forwards. The header names the client's address and port, the name the client
+asked for and, after a Windows sign-in, the person. It is signed with a key the host derives from the service's own key
+([The key of each service](#the-key-of-each-service)), and it is good for two minutes.
+
+Each service checks the header before anything else on its listeners:
+
+- The signature checks: the service takes the client's address from the header, so its records name the person's machine. The identity home's
+  log line of each sign-in ends with that address: `... signed in at the identity home through windows from 10.20.1.15.`
+  The Gateway's Flight SQL records each caller with that address, and counts failed sign-ins by it, so one person's wrong passwords do not lock
+  out everyone behind the front.
+- The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
+  it. A program on the machine that reaches a service's port directly cannot sign anyone in.
+
+The service asks the front for a Windows sign-in with the header `X-DbDataKit-Front-Challenge: windows` on a `401` answer. The front answers the
+browser with its own Negotiate challenge in its place, and the browser never sees that header.
+
+### The firewall
+
+The host makes one inbound rule in the Windows firewall for each of the front's ports when it starts the front, named `DbDataKit front <port>`
+(`DbDataKit front 7820`), and `dbdatakit service uninstall` deletes them.
+
+## On Windows, in the VM keeper's VM
+
+On a Windows machine, such as a Windows VM on VMware ESXi, the host service runs the suite in a Linux VM on the machine's Hyper-V, which the VM
+keeper makes and runs ([The VM keeper](vm-keeper.md)). The host in the VM is the Linux host this page describes: it starts the containers, keeps
+the master key (sealed to the VM's virtual TPM with `master_key: tpm`), and joins the services to the console. The host on Windows is the Windows
+service `DbDataKit`. It starts the VM when Windows starts, serves [the front](#the-windows-front) on the machine's addresses, passes your
+commands to the host in the VM, and shuts the VM down when the service stops.
+
+Windows needs the Hyper-V role, and a Windows VM needs nested virtualization from its hypervisor (on ESXi, "Expose hardware assisted
+virtualization to the guest OS"). Run every command below as an administrator.
+
+### The two settings files
+
+The host on Windows reads `C:\ProgramData\DbDataKit\host.yaml` unless `--settings` names another file. With `platform: vm` it takes only these
+settings:
+
+```yaml
+schema: host/1
+platform: vm                            # the services run in the VM keeper's VM
+folders: C:\ProgramData\DbDataKit       # the host's folder; the VM is in its subfolder vm (the default)
+front:                                  # the names the front answers on, each with its certificate of the machine's store
+  - name: suite.example.com
+    certificate: CN=suite.example.com
+```
+
+Everything else is a setting of the host in the VM: its services and their images, its state database, `master_key`, `releases`, the console
+it joins. You write those into a second `host.yaml`, which goes into the VM when it is made. A line of them in the Windows file stops the host,
+naming the line: ``C:\ProgramData\DbDataKit\host.yaml: `services` (line 3) is a setting of the host in the VM, and `platform` is vm``.
+
+### Install
+
+`dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
+Windows service and starts it:
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
+Made the VM dbdatakit in C:\ProgramData\DbDataKit\vm: fedora-coreos 45.20261118.3.1, 4 CPUs, 8192 MiB, a data disk of 100 GiB, the host's release 2026.12.20.0900.
+Registered and started the service DbDataKit, writing to the Application event log as DbDataKit. `dbdatakit status` shows the services once they run.
+```
+
+The install:
+
+- gives the host's folder to SYSTEM and the Administrators group alone, since it holds the VM's disks and the key of the keeper's channel;
+- makes the VM, unless the folder has one already: an install again keeps the VM and its data, and refuses the options of a new one;
+- registers the service to start with Windows, as LocalSystem, which drives Hyper-V, binds the certificates in HTTP.sys and keeps the firewall
+  rules, and registers the event-log source `DbDataKit`.
+
+`dbdatakit service uninstall` stops and removes the service, the front's firewall rules and its certificate bindings. It keeps the VM and its data
+in the host's folder.
+
+### What the service does
+
+When the service starts, it:
+
+1. starts the VM, unless it runs already;
+2. asks the host in the VM, through the keeper's channel, which services it runs, which ports they publish, and the keys of the front's header
+   (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
+   VM starts, for up to five minutes;
+3. starts the front on each published port, forwarding to the same port at the VM's address on the keeper's network, and makes the ports'
+   firewall rules and certificate bindings.
+
+While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front, and it binds a
+renewed certificate within an hour.
+
+When the service stops, it stops the front, asks the guest to shut down and gives it two minutes. A VM still not off then is turned off once
+its guest has shut down; a guest that still runs is left running, since turning it off would be a power cut of its disks, and Hyper-V shuts it
+down with Windows ([Stopping the VM](vm-keeper.md#stopping-the-vm)). If Hyper-V has not turned the VM off after three minutes, the service
+stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what Hyper-V reports of the VM, and points at Hyper-V's own
+logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of Windows ends that state.
+
+The service writes what it does to the Application event log under the source `DbDataKit`:
+
+```
+PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit' } -MaxEvents 5 | Format-Table TimeCreated, Message -Wrap
+```
+
+### Commands
+
+On Windows, `dbdatakit` runs `service`, `serve`, `check` and `status` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
+every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
+`secret` and the console's commands.
+
+```
+PS> dbdatakit status
+vm         dbdatakit, running, fedora-coreos 45.20261118.3.1, in C:\ProgramData\DbDataKit\vm
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+PS> dbdatakit logs gateway --lines 20
+```
+
+A command that asks for a passphrase or a password asks it here, without echo, and passes it to the host in the VM on its standard input:
+`key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
+token may be given on the command line.
+
+The services in the VM are upgraded, rolled back and their upgrade kept from the console ([Upgrade from the console](#upgrade-from-the-console)):
+the host in the VM fetches the release from its `releases` address. `dbdatakit upgrade` is refused on Windows, since the host in the VM upgrades
+on the command line only with its own service stopped. So keep the state database in a container the host in the VM starts.
+
 ## The host folders
 
 Each service has a folder on the machine, `/etc/dbdatakit/<service>/`, mounted at `/data` in its container. It holds the service's settings file,
@@ -571,6 +963,18 @@ other accounts write in it; it holds the runner's settings and must be closed to
 ```
 
 `dbdatakit status` then shows `runner     not started: ...` with the same reason. Fix the folder and restart the host service.
+
+### SELinux
+
+On a machine that enforces SELinux (Fedora, Fedora CoreOS, Red Hat Enterprise Linux), a container may write only files labelled for containers. The
+host asks the platform to set these labels when it starts a container:
+
+- each service's host folder is mounted with `Z`: the platform labels it for that one container, so the service can write its settings and logs
+  and no other container can read them;
+- the relay folder is mounted read-only with `z`: the label every container may read, since each service container and each sandboxed run uses it.
+
+Where SELinux is off, the platform ignores both. Without them, a service on such a machine stops at its start with `Access to the path
+'/data/...' is denied`.
 
 ## What the host does at its start
 
@@ -601,7 +1005,8 @@ The host joins every service it starts to the console that runs on the same mach
    in its container. A server listed at an address that names the service, such as `https://runner:7840`, under another id is another machine's
    Runner and does not count. A service that has not started yet has no id, so the console does not list it.
 3. When the console does not list the service, the host runs `dbdatakit-console setup invite runner --url https://console:7800 --minutes 15` in the
-   console's container. The console makes a single-use join token and answers with the join request that spends it.
+   console's container, with `--group <group>` for a Runner whose group is not `main`. The console makes a single-use join token and answers with
+   the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
    service's account and readable by it alone, and starts the service.
 5. At its start the service joins the console at `https://console:7800`, which is the console's container on their shared network, and deletes the
@@ -626,13 +1031,87 @@ What the host does before each start of a service, including a start after a cra
   again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
-- The console does not run on this machine: the host does not join the service. Join it with the `pair` command the console prints
-  ([install.md](install.md#pairing)).
+- The console runs on another machine and `dbdatakit join` wrote it into the settings: the host asks that console for the service's token
+  ([Joining a console on another machine](#joining-a-console-on-another-machine)).
+- No console runs on this machine and the settings name none: the host does not join the service. Join the machine with `dbdatakit join`.
 - The console has not passed its health check within the 3 minutes, or its command fails: the host starts the service without a request and logs
   why. Every `watch_seconds` it tries again; once the console makes the request, the host starts the service again so it joins.
 
 A join that the console refuses stops the service at its join step, and the service's startup-failure file in its host folder says what the console
 answered. The host starts the service again with its usual wait, and replaces the request once its token has ended.
+
+A service in a container the host started does not run `pair`: the command refuses there and names `dbdatakit join`, because the host joins its
+services.
+
+## Joining a console on another machine
+
+A machine whose host service runs a Gateway, a Runner or a Workspace, and no console, joins a console on another machine once, with one command.
+After that the host joins each service at its start, and a service added to `services` later joins at the host's next start with no command.
+
+1. On the console's machine, an administrator makes one single-use token for the machine's services, on the Servers page (Add a server, "A
+   machine's services") or on the command line. The token names each service the machine may join, a Gateway's or a Runner's group after a colon,
+   and the role ceiling the console gets on each:
+
+   ```
+   $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
+   Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+       sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+   ```
+
+   The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
+   the token works (15 by default).
+2. On the other machine, with `services` naming what it runs, root runs the command. Once the command has run, the token is spent, so a shell
+   history that keeps it keeps nothing of use. To keep it out of the history anyway, give `--token -`: the command asks for the token without
+   echo, or reads the first line piped in:
+
+   ```
+   $ sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+   This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
+   The host service started again (`systemctl restart dbdatakit`); each service joins the console at its start.
+   ```
+
+   The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
+   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
+   systemd does not run the host service, start it with `dbdatakit serve`.
+3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
+   into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
+   at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
+
+The machine's key is an Ed25519 key the host makes at the first join, in `host-keys/machine` beside the master key and kept the same way (a file
+only root reads, or sealed to the TPM with `master_key: tpm`). The console records the machine by the public half. A rotation of the master key
+leaves the machine's key as it is. The key is why the machine needs only one command: the join token stays single-use, `host.yaml` holds nothing
+secret, and a service added to `services:` later asks the console for a 15-minute token of its own, signed with the key, but only for a service
+the machine's token named.
+
+What the console refuses, with what `dbdatakit join` prints:
+
+- A token used already: `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
+- A token past its time: `The join token expired at 2026-12-19 10:15:00Z.`, with the same advice.
+- A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
+- A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
+  services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
+- A certificate other than the thumbprint: the command sends nothing and names both thumbprints.
+
+The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
+`console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
+
+A machine's token for a service is also refused when the service is not one the machine's token named, when the machine was forgotten, and when
+the machine's clock is more than 5 minutes from the console's. The host then logs the console's answer and asks again every `watch_seconds`.
+
+The console lists the machines that joined and forgets one on its command line only; the Servers page lists each service once it has joined. A forgotten machine gets no more tokens; the services that joined
+stay listed until `instance remove`:
+
+```
+$ sudo dbdatakit host list
+h-4f2a9c01b7e3  runner-1.example.com  runner:eu, gateway  joined 2026-12-19 10:02:11Z with a token of Ada
+$ sudo dbdatakit host forget runner-1.example.com
+Forgot the machine runner-1.example.com (h-4f2a9c01b7e3): its host gets no more join tokens. Its services stay listed until 'instance remove'.
+```
+
+The console's audit records each machine's join as `host.join`, each refused request for a service's token as `host.token`, and each machine
+forgotten as `host.forget`; the token's value is never in it.
+
+With `network: gateway`, the console's address and port are on the list of every service that joins it, beside the service's own outbound list.
 
 ## The state database
 
@@ -645,7 +1124,8 @@ to it with a login of its own and keeps its tables in schemas of its own ([state
   given for one command, or the administrator makes the logins and gives each password once to the host. Choose it to keep the state on a server
   that has its own backups and monitoring.
 
-Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`.
+Each login is named after its service: `dbdatakit_console`, `dbdatakit_gateway_main`, `dbdatakit_runner_main` and `dbdatakit_workspace_main`. A
+Runner's login names its group instead of `main` when its entry names one ([A Runner's group](#a-runners-group)), such as `dbdatakit_runner_eu`.
 
 What a service does at its first start in a container the host started:
 
@@ -685,7 +1165,7 @@ not read. The host starts it again with its usual wait.
 The password belongs to the service, so the secrets screens and the secrets API leave it out, as they leave out the password of the service's own
 certificate ([install.md](install.md#the-servers-own-certificate)). A service's secrets overview does not list a name under
 `dbdatakit:server:state:`, and the Runner's `PUT` and `DELETE /api/v1/secrets/<name>` refuse one with 409 and record the refusal in its audit. The
-answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name> --stdin` on the
+answer names the two ways to change the password: `dbdatakit state reset <service>` on the host, or `<program> secret set <name>` on the
 service's machine.
 
 ### A state container the host starts
@@ -715,7 +1195,7 @@ Once the database answers, the host makes the database `dbdatakit`. Then, after 
 1. The login is in the database and the service's store holds `dbdatakit:server:state:host`: nothing changes.
 2. Either one is missing: the host makes a new password of 32 random bytes. It sets it on the login, making the login when it is new and letting it
    create its schemas in `dbdatakit`. Then it stores the password in the service's store by running the service's `secret set
-   dbdatakit:server:state:host --stdin` in its container, with the password on standard input.
+   dbdatakit:server:state:host` in its container, with the password piped in.
 
 The host keeps no copy of a password. The login is given the password as its SCRAM verifier, so the password itself never reaches the database or
 its log. A service whose volume was replaced gets a new password the same way at its next start.
@@ -766,11 +1246,12 @@ The database must be on the server before the services start. The administrator 
 #### The host makes the logins
 
 Start the host service. Each service writes its `state:` section and waits for its password. Then run `dbdatakit state logins` with an
-administrator's login. Its password is the first line of standard input, or is typed without echo at a terminal. The host keeps it only in memory
+administrator's login. The host asks for its password, which is typed without echo (a script pipes it in instead), and keeps it only in memory
 while the command runs:
 
 ```
-$ sudo dbdatakit state logins --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit state logins --admin dbadmin
+Password of dbadmin:
 runner     dbdatakit_runner_main: made on the server, with a new password stored in the runner's own store as dbdatakit:server:state:host.
 ```
 
@@ -821,15 +1302,17 @@ Run them with `psql` as an administrator: `\password` asks for the login's passw
 `CREATE LOGIN`, `CREATE USER` and `GRANT CREATE SCHEMA, CREATE TABLE`, with a place for the password in `CREATE LOGIN`. Each login owns the schemas
 it creates, and no login is granted another's.
 
-Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host, on standard
-input:
+Then start the host service. Each service writes its `state:` section and waits for its password. Give each password once to the host. It asks for
+the password twice, without echo, since a mistyped one would keep the service from signing in; a script pipes it in instead:
 
 ```
-$ sudo dbdatakit state password runner < runner-password.txt
+$ sudo dbdatakit state password runner
+Password of the runner's state login:
+Confirm password:
 Stored the password of the runner's login dbdatakit_runner_main in the runner's own store, as dbdatakit:server:state:host.
 ```
 
-The host stores it by running the Runner's `secret set dbdatakit:server:state:host --stdin` in the Runner's container, where the waiting Runner takes
+The host stores it by running the Runner's `secret set dbdatakit:server:state:host` in the Runner's container, with the password piped in, where the waiting Runner takes
 it at once. A Runner that keeps stopping at its state step, for example after its password was changed on the server, is not running when the
 command comes: the host then stops it, stores the password from `dbdatakit-runner-state-reset`, a short-lived container of the Runner's image with
 its host folder, volume and endpoint and no network, removes that container and starts the Runner. With `state.image`, `state logins`, `state grants`
@@ -846,7 +1329,7 @@ An upgrade moves the services of the machine to the images of a release and keep
   fetches and checks the release itself, and runs the same steps while it serves. This works when the host starts the state database.
 
 `dbdatakit upgrade` needs the release's files on the machine. First install the release's program, which
-puts its `images.json` and `SHA256SUMS` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
+puts its `images.json`, `SHA256SUMS` and `release.sigstore.json` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
 Then stop the host service, upgrade, and start it again:
 
 ```
@@ -863,11 +1346,13 @@ $ sudo systemctl start dbdatakit
 
 The upgrade goes in this order, and stops at the first step that fails:
 
-1. It checks the release's `images.json` against the `SHA256SUMS` beside it. A file whose hash the list does not hold stops the upgrade before
-   anything changes.
-2. It pulls each image the release names and checks that the machine holds it under the digest the release names. An image under another digest
-   stops the upgrade before anything changes. With a state container the host starts, this includes the release's PostgreSQL image `state` when it
-   differs from the one `state.image` names.
+1. It checks the release's attestation `release.sigstore.json` beside `images.json` ([Signed releases](#signed-releases)), that the attestation
+   names `images.json` and `SHA256SUMS`, and `images.json` against `SHA256SUMS`. A release without an attestation, or a file the attestation or
+   the list does not name, stops the upgrade before anything changes.
+2. It checks that the attestation names the digest of each image the release names, then pulls each image and checks that the machine holds it
+   under that digest. An image the attestation does not name is never pulled, and an image under another digest stops the upgrade before anything
+   changes. With a state container the host starts, this includes the release's PostgreSQL image `state` when it differs from the one
+   `state.image` names.
 3. It stops the container of every service, the console last. Every service keeps its state in the one state database, so they are all upgraded
    together.
 4. It keeps the way back ([The way back](#the-way-back)).
@@ -923,16 +1408,18 @@ Before the new images first start, the upgrade keeps three things:
   - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
     the database's data files.
 - A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
-- The images each service ran, and the state container's image, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+- The images each service ran, the state container's image, and the release upgraded to with the commit it was built from, in
+  `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
-On an external server, name an administrator's login with `--admin`. Its password is the first line of standard input, or is typed without echo at
-a terminal, and the host keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
+On an external server, name an administrator's login with `--admin`. The host asks for its password, which is typed without
+echo (a script pipes it in instead), and keeps it nowhere. On SQL Server the login needs to create a database and restore the state database, for example as a member of `dbcreator` that owns the
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin < dbadmin-password.txt
+$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin
+Password of dbadmin:
 ```
 
 `dbdatakit status` shows the way back the machine keeps:
@@ -980,11 +1467,11 @@ host keeps, with each image the upgrade changed, and offers three actions:
 
 The console sends the host only the version. The host does the rest:
 
-1. It fetches the release's `images.json` and `SHA256SUMS` from the address `releases` in `host.yaml` names, by default the suite's GitHub
+1. It fetches the release's `images.json`, `SHA256SUMS` and `release.sigstore.json` from the address `releases` in `host.yaml` names, by default the suite's GitHub
    releases: `https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/v2026.12.20.0900/images.json`. It keeps them in
    `/etc/dbdatakit/releases/2026.12.20.0900/`, which only root can read.
-2. It checks `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A file whose hash the list does not hold, a file that names another
-   version, or a release the services run already is refused at once, and the console shows the host's reason:
+2. It checks the attestation and `images.json` against `SHA256SUMS`, as `dbdatakit upgrade` does. A release without an attestation, a file the
+   attestation or the list does not name, a file that names another version, or a release the services run already is refused at once, and the console shows the host's reason:
 
    ```
    The host service refused this container the upgrade to release 2026.12.20.0900: /etc/dbdatakit/releases/2026.12.20.0900.new/images.json has the
@@ -1023,9 +1510,78 @@ Every `watch_seconds`, the host looks at each container:
   well again.
 - It is gone (someone removed it): the host makes it again from the settings.
 
-Each start, stop and replacement is written to the host's output, which goes to the journal when systemd runs the host service. The image's own
-health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or `unhealthy`). The host
-restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+The image's own health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or
+`unhealthy`). The host restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+
+## The host's record
+
+The host writes each container's start, stop, restart after a crash and change of image to its record, each entry at a level:
+
+| What happened | Level | Example |
+| --- | --- | --- |
+| The host started a service's container | information | `The host started the runner (ghcr.io/example/dbdatakit-runner@sha256:9c1e…) in the container dbdatakit-runner.` |
+| The settings name another image, and the host replaced the container | information | `The host replaces the runner's container dbdatakit-runner: the settings changed (image ghcr.io/example/dbdatakit-runner@sha256:e4d2…).` |
+| A container stopped, and the host starts it again | warning | `The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.` |
+| A container could not be started | error | `The host could not start the runner: ...` |
+| The host stopped the containers for an upgrade or a rollback | information | `The host stops the runner's container dbdatakit-runner.` |
+
+Where the record goes:
+
+- **On Linux under systemd**, in the journal of the unit `dbdatakit`, with each entry's level as its priority:
+
+  ```
+  $ journalctl -u dbdatakit -p warning --since today
+  Dec 20 09:14:02 srv-1 dbdatakit[812]: DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.
+  ```
+
+- **On Windows**, in the Application event log under the source `DbDataKit`. The service writes its own entries (the VM's start and shutdown,
+  the front), and follows the journal of the host in the VM through the keeper's channel and writes each of its entries there at its level, under
+  the category `DbDataKit.Host.Vm`. When the service started the VM, it writes the VM's entries from its boot; when the VM ran already, the entries
+  from then on. When the channel ends, the service follows the journal again 30 seconds later from the last entry it wrote.
+
+  ```
+  PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit'; Level = 3 } -MaxEvents 10 | Format-Table TimeCreated, Message -Wrap
+  ```
+
+- **Elsewhere**, such as a host started by hand, on its standard output.
+
+`dbdatakit logs <service>` prints the last lines of a service's own output (100 unless `--lines` says), and `dbdatakit logs state` those of the
+state container. On Windows it is passed to the host in the VM.
+
+## The configuration report
+
+`dbdatakit config show` prints the host's report of the machine and of each service: the report the host API's call `config` gives the console,
+which its Restore page shows on its Bootstrap tab ([The host API](#the-host-api)). The host reads it from `host.yaml` on the machine, so it answers
+while the console is down. `config show <service>` prints the machine and that service, and `--json` prints the report as the call answers it.
+
+```
+$ sudo dbdatakit config show runner
+machine
+  settings file           /etc/dbdatakit/host.yaml
+  platform                /var/run/docker.sock
+  folders                 /etc/dbdatakit
+  master key              /etc/dbdatakit/host-keys
+  master key protection   file
+  master key rotated      (none)
+  network                 relay
+  egress image            (none)
+  runtime image           ghcr.io/example/dbdatakit-runtime@sha256:7d3e...
+  state engine            postgres
+  state connection        (none)
+  state container         ghcr.io/example/postgres@sha256:41aa...
+  way back folder         /etc/dbdatakit/rollback
+  trusted commits         (none)
+runner
+  image                   ghcr.io/example/dbdatakit-runner@sha256:9c1e...
+  host folder             /etc/dbdatakit/runner
+  mounted at              /data
+  volume                  dbdatakit-runner
+  volume mounted at       /volume
+  published ports         (none)
+  outbound                (none)
+```
+
+On Windows, `config show` is passed to the host in the VM and reports its settings.
 
 ## The host API
 
@@ -1064,6 +1620,13 @@ is at most 64 KB. Each request names the version of the API it is written for (`
 
 A request for another service's key is refused and written to the host's output as a warning.
 
+While a rotation of the master key is unfinished, the answer also has `other`, the second key the service's key ring may be wrapped with
+([Rotating the master key](#rotating-the-master-key)):
+
+```
+{"api":2,"call":"key"}   -> during a rotation: {"key":"q2Vb...=","other":"Zt8x...="}
+```
+
 The call `state` asks for the state database the host's settings name ([The state database](#the-state-database)). The answer is `null` when they
 name none:
 
@@ -1077,6 +1640,12 @@ not start it, if it did not. The console's container is told of every service th
 ```
 {"api":2,"call":"health"}   -> from the Runner's container: {"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
                                "state":"running","health":"healthy","problem":null}]}
+```
+
+The console's container is also told when the master key was last rotated (`null` when it never was):
+
+```
+{"api":2,"call":"health"}   -> from the console's container: {"services":[...],"master_key":{"rotated":"2026-12-01T09:12:00+00:00"}}
 ```
 
 The console shows the answer on its Bindings page, in the section "What the host runs": each service with its image's digest, its state and the result of
@@ -1099,6 +1668,21 @@ to 1000. An answer that would be longer than a line takes keeps the end of the o
 {"api":2,"call":"logs","lines":20}                  -> {"logs":"info: ...\n","truncated":false}
 {"api":2,"call":"logs","service":"runner"}          -> from the Gateway's container: {"error":"the endpoint of the gateway's container gives the
                                                        gateway's own output only, never the runner's"}
+```
+
+The call `config` gives a container the host's report of the machine and of its own service: the host's settings file, the platform, the folders,
+the master key's folder and protection, the network, the state database without a login, the way back folder and the trusted commits, and for the
+service its image, its host folder and volume with where each is mounted, its published ports and its outbound list. The console's container is
+told of every service. The host reads `host.yaml` again for each call, and the report holds no key or password. Each service adds it to its own
+report of what restoring it depends on, which the console's Restore page shows
+([configuration.md](configuration.md#the-consoles-restore-screens)):
+
+```
+{"api":2,"call":"config"}   -> from the Runner's container: {"machine":{"name":"srv-1","settings_file":"/etc/dbdatakit/host.yaml","platform":"docker",
+                               "folders":"/etc/dbdatakit","master_key":{"folder":"/etc/dbdatakit/host-keys","protection":"file","rotated":null},
+                               "network":"relay",...},"services":[{"service":"runner","image":"ghcr.io/example/dbdatakit-runner@sha256:9c1e...",
+                               "host_folder":"/etc/dbdatakit/runner","data_mount":"/data","volume":"dbdatakit-runner","volume_mount":"/volume",
+                               "publish":[],"outbound":[]}]}
 ```
 
 The Runner's and the Workspace's containers also ask for sandboxed runs with the calls `limits`, `share` and `run` ("Sandboxed runs").
@@ -1129,7 +1713,9 @@ The calls are the whole of what a container can ask the host. Each container may
 | `limits`, `share`, `run` | 1 | the Runner and the Workspace | sandboxed runs, and folders kept for their own runs |
 | `health` | 2 | every service | its own container's state; the console is told of every service |
 | `logs` | 2 | every service | its own container's output |
+| `config` | 2 | every service | the host's report of the machine and of its own service; the console is told of every service |
 | `upgrade` | 2 | the console | an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs |
+| `outbound` | 2 | the console | a service's outbound list, which the egress sidecar applies |
 
 Only `upgrade` changes the containers the host runs, and it names a release's version only: the host fetches and checks the release itself. No
 call starts, stops or restarts one container, and no container is given another's key or output. A container that asks for what it may not have is
@@ -1145,13 +1731,13 @@ refused, and the host writes a warning to its output:
 
 The host service is released apart from the images, so a machine can run images of one release with the host of the release before. The host
 answers two versions of the API: its own and the one before it. The host speaks version 2; version 1 has the calls `key`, `state`, `limits`,
-`share` and `run`, and version 2 adds `health`, `logs` and `upgrade`.
+`share` and `run`, and version 2 adds `health`, `logs`, `config` and `upgrade`.
 
 - An image of the same release as the host asks in version 2, and the host answers.
 - An image of the release before asks in version 1, and the host answers it as version 1 did. A call of version 2 asked in version 1 is refused,
   naming its version.
 - An image asks a host of the release before, which speaks version 1 only. The host refuses version 2, and the image asks again in version 1 on the
-  same connection and keeps to it. Every call of version 1 works; `health`, `logs` and `upgrade` are refused, since that host does not have them.
+  same connection and keeps to it. Every call of version 1 works; `health`, `logs`, `config` and `upgrade` are refused, since that host does not have them.
 
 A host refuses a version it does not speak, and names the versions it does:
 
@@ -1229,7 +1815,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state` and `upgrade`. Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade`, `join`, `vm` and `channel`
+([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 
@@ -1241,10 +1828,13 @@ The console's answer is text that the host prints, never a command that the host
 except the newline and the tab, and the characters that reverse the direction of text, so an answer cannot move the terminal's cursor, change its
 title or hide part of a line. The host prints at most 4,194,304 characters of each stream and says when it cut one.
 
-What is piped into the command reaches the console's command on its standard input, up to 1 MiB, so a secret is never an argument. For example,
-`sudo dbdatakit secret set dbdatakit:server:state:host --stdin < console-password.txt` stores the console's state password in its own store. <!-- retired-name-ok -->
+A secret is never an argument. A `secret` command that takes a value (`set`, `protect`, `kerberos`, and the passphrase of `export`, `import`,
+`key-backup` and `key-restore`) is asked by the host at the terminal, without echo, since the console's container has no terminal, and the answer is
+piped into the console's command. For example, `sudo dbdatakit secret set dbdatakit:server:state:host` asks `Secret value:` and `Confirm <!-- retired-name-ok -->
+value:` and stores the console's state password in its own store.
 
-When standard input is a terminal, the console's command gets nothing on it, and a command that asks a question cannot be answered.
+What is piped into the command reaches the console's command on its standard input instead, up to 1 MiB, so a script gives the value that way.
+When standard input is a terminal, any other console command gets nothing on it, and a command that asks a question cannot be answered.
 
 The command fails, and the host says why, when:
 
@@ -1304,6 +1894,42 @@ A sealed key opens only on the machine that sealed it. To move it, export it as 
 the passphrase, and the import on the other machine seals it again under that machine's setting.
 
 On Windows the host keeps the key under DPAPI for the machine, and `master_key: tpm` stops the host, naming the line.
+
+### Rotating the master key
+
+`dbdatakit key rotate` replaces the master key with a new one. Rotate it when a copy of the key may have left the machine (an old export, a disk
+image taken while the key was a plain file), or on the schedule your security policy sets.
+
+```
+$ sudo dbdatakit key rotate
+Made the master key 7d41e0c2a9f3 to take the place of 3f9c0a12be47.
+console    key ring under the new key
+runner     key ring under the new key
+workspace  key ring under the new key
+The rotation finished, and the master key 3f9c0a12be47 is deleted. An export made before it no longer opens the services' key rings: export the key again with `dbdatakit key export <file>`.
+```
+
+The host does this for each service in turn:
+
+1. It records the rotation in `/etc/dbdatakit/host-keys/rotation.json` and adds the new key beside the old one, under the protection the
+   settings name (`master_key: tpm` seals it too).
+2. It stops the service's container and runs `<program> secret rewrap-keys` in a container of the same image. That container's endpoint gives the
+   key derived from the new master key, and the old one's as a second key, so the command opens each key file and writes it again under the new
+   key.
+3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
+
+When every service is done, the new key becomes the master key, the old one is deleted, and `dbdatakit status` shows the date. The host also gives
+the date to the console in its answer about the services' health (`master_key` in [The host API](#the-host-api)). A service whose container has not been made yet is counted as done: its key
+ring is made under the new key at its first start.
+
+A rotation that stops halfway (the command is interrupted, a service's container fails to start, the machine stops) leaves every key ring
+readable. While a rotation is unfinished, each service's endpoint gives two keys: a service not yet done gets the old key first and the new one
+second, and a service done gets them the other way round. Each service starts and reads its secrets either way. `dbdatakit status` says the
+rotation has not finished, and `dbdatakit key rotate` run again goes on with the services not yet done. `dbdatakit key import` is refused while a
+rotation is unfinished, and two rotations never run at once.
+
+Export the key again once the rotation finishes ([Moving the master key to another machine](#moving-the-master-key-to-another-machine)). An export
+made before the rotation holds the old key, which no longer opens the services' key rings.
 
 ### Moving the master key to another machine
 
@@ -1414,9 +2040,10 @@ account.
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
+- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows with the services on wslc.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's event-log entries, and its configuration, backup and log commands.
+- **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
 - **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

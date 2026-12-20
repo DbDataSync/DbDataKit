@@ -70,7 +70,7 @@ async function signInNewAdmin(page: Page, context: BrowserContext, baseURL: stri
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   })
-  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', `state-${Date.now()}@example.com`, '--role', 'admin', '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
+  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', `state-${Date.now()}@example.com`, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
   await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
   await page.getByTestId('invite-name-input').fill('State Tester')
   await page.getByTestId('invite-enrol-button').click()
@@ -158,7 +158,7 @@ test.describe.serial('moving a server\'s state from the console', () => {
     await expect(page.getByTestId('move-start')).toHaveCount(0)
 
     // the operator sets it there, then the checks pass
-    execFileSync('dotnet', ['exec', storeDll, 'secret', 'set', `dbdatakit:server:state:${connectionName}`, '--stdin', '--repo', storeDirectory], { input: password + '\n', stdio: ['pipe', 'ignore', 'inherit'] })
+    execFileSync('dotnet', ['exec', storeDll, 'secret', 'set', `dbdatakit:server:state:${connectionName}`, '--repo', storeDirectory], { input: password + '\n', stdio: ['pipe', 'ignore', 'inherit'] })
     await page.getByTestId('move-check').click()
     await expect(page.getByTestId('move-start')).toBeVisible()
     await expect(page.getByTestId('move-check-item').filter({ hasText: /Not ready/ })).toHaveCount(0)

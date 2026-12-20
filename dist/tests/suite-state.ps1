@@ -5,7 +5,7 @@
   - a database per service on the PostgreSQL the job started (.github/actions/windows-postgres: PGBIN, PGUSER and PGPASSWORD name it);
   - the machine variables DBDATAKIT_STATE_<SERVICE>_ENGINE and _CONNECTION, which every service reads at its start, with the password as a reference to
     the service's own secret store (Password=secret:dbdatakit:server:state:host), never in a variable;
-  - the password stored in each service's own store with `<program> secret set dbdatakit:server:state:host --stdin`, run by the administrator.
+  - the password stored in each service's own store with `<program> secret set dbdatakit:server:state:host`, the password piped in, run by the administrator.
   Dot-source it; the functions read $data (the data root, %ProgramData%\DbDataKit) from the caller.
 #>
 
@@ -63,7 +63,7 @@ function SetStatePassword([string]$exe, [string]$folder) {
   if (-not $env:DBDATAKIT_DATA) { throw 'DBDATAKIT_DATA is not set: secret set would write to another folder than the service reads.' }
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { $said = ($env:PGPASSWORD | & $exe secret set $StateSecret --stdin 2>&1 | Out-String); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
+  try { $said = ($env:PGPASSWORD | & $exe secret set $StateSecret 2>&1 | Out-String); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
   if ($code -ne 0) { throw "$([IO.Path]::GetFileNameWithoutExtension($exe)) secret set $StateSecret exited $($code): $said" }
   Write-Host "   $([IO.Path]::GetFileNameWithoutExtension($exe)) keeps its state login's password in $(Join-Path $env:DBDATAKIT_DATA $folder)\secrets"
 }

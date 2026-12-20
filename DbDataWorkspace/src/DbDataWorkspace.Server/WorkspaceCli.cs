@@ -53,7 +53,7 @@ public static class WorkspaceCli
     ], WorkspaceServer.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
 
     /// <summary>
-    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt; --stdin</c>, with <c>--repo</c> as for the pairing verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
+    /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the pairing verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a
     /// secret comes from a hidden prompt or standard input, never an argument.
     /// </summary>
     private static Noun SecretVerbs(string[] invocation)
@@ -82,7 +82,7 @@ public static class WorkspaceCli
         public void WriteError(string text) => Console.Error.WriteLine(text);
         public bool IsInputRedirected => !OwnTerminal;
         public string ReadStdin() => input.ReadToEnd();
-        public string? ReadSecret(string prompt) => OwnTerminal ? new DbDataKit.Secrets.Cli.SystemConsole().ReadSecret(prompt) : null;
+        public string? ReadSecret(string prompt) => OwnTerminal ? DbDataKit.Cli.HiddenInput.Read(prompt) : null;
     }
 
     /// <summary>The shared <c>state show|test|grants|init</c> verbs over the server's state: its settings come from <c>--engine</c>, the environment (<see cref="WorkspaceState.EngineVariable"/>) and the <c>state:</c> section of <c>server.yaml</c> in its directory; built from <see cref="WorkspaceState.Modules"/>.</summary>
@@ -101,13 +101,13 @@ public static class WorkspaceCli
         ServerCertificateCustomValidationCallback = (request, _, _, errors) => errors == System.Net.Security.SslPolicyErrors.None || request.RequestUri is { IsLoopback: true },
     });
 
-    /// <summary><c>outbound show|set|clear</c> over the server's outbound list in its state (the list the console's Workspace page edits); each change is a line of <c>management-audit.log</c>.</summary>
+    /// <summary><c>outbound show|set|clear</c> over the server's outbound list in <c>workspace.yaml</c> of its copy of the console's configuration (the list the console's Workspace page edits); each change is recorded in the name of the person at the machine and is an entry of the management audit in the state.</summary>
     private static Noun OutboundNoun(Func<string, string?>? environment)
     {
         string Directory(CliArgs args) => Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
         return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
-            args => new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment)),
-            (args, outcome, _) => new FileAuditLog(Path.Combine(WorkspaceSettings.VolumeOf(Directory(args), environment), "management-audit.log")).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
+            args => new GroupOutboundList(WorkspaceConfig.Open(WorkspaceConfig.Copy(WorkspaceSettings.VolumeOf(Directory(args), environment)))),
+            (args, outcome, _) => DbDataKit.State.Api.StateAuditLog.Management(WorkspaceState.Open(Directory(args), environment: environment), WorkspaceState.ServiceId).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
                 OutboundCommand.SetVerb, "the outbound list", outcome, ""))));
     }
 
@@ -177,7 +177,7 @@ public static class WorkspaceCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                // the outbound list is kept in the server's state: a line left in the file stops the start
+                // the outbound list is kept in workspace.yaml of the server's copy of the console's configuration: a line left in server.yaml stops the start
                 try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited); _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile); }
                 catch (DbDataKit.Outbound.OutboundSettingsException)
                 {
@@ -202,7 +202,7 @@ public static class WorkspaceCli
                     Directory.CreateDirectory(settings.Volume);
                 }
             })
-            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), line => context.Error.WriteLine(line)))
+            .Step(StartupStep.Certificate, _ => certificate = DbDataKit.Hosting.Certificates.DirectoryCertificate.Load(settings!.Volume, () => WorkspaceSecrets.Open(settings.Directory, environment), renewWhenDue: false))
             // building the server opens its state and runs the state's migrations
             .Step(StartupStep.State, _ =>
             {

@@ -108,11 +108,11 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
     { Needs = Admin, TargetInput = ["name"], Traits = Writes };
 
     public Operation<ConnectionNameInput, ConnectionRemoved> Remove => new("connection", "remove", "Removes a connection's file; an external model connection takes its MCP clients and their tokens with it", EffectClass.RepoFilesOnly,
-        (caller, input, _) =>
+        async (caller, input, ct) =>
         {
             if (!connections.Delete(input.Name)) throw new OperationFailedException($"There is no connection named '{input.Name}'.") { Reason = OperationFailures.NotFound };
-            mcpClients.RemoveClientsOf(input.Name, $"removed by {caller.Person}");
-            return Task.FromResult(new ConnectionRemoved(input.Name));
+            await mcpClients.RemoveClientsOf(input.Name, $"removed by {caller.Person}", ct);
+            return new ConnectionRemoved(input.Name);
         })
     { Needs = Admin, TargetInput = ["name"], AsksEveryTime = true, Traits = Writes | Traits.Deletes };
 

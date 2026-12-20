@@ -35,8 +35,8 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = Session(UserRole.Admin);
-        viewer = Session(UserRole.Viewer);
+        admin = Session(ConsoleRole.Admin);
+        viewer = Session(ConsoleRole.Viewer);
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
         await instances.PairAsync(testServer.Url, testServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test runner", default);
         await instances.PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod runner", default);
@@ -54,8 +54,8 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string Session(UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    private string Session(ConsoleRole role) =>
+        TestPeople.Session(app.Services, role + " person", role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Promote(string session, object body)
     {

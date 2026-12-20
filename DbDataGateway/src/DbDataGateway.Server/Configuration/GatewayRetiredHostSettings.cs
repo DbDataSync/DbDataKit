@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace DbDataGateway.Server.Configuration;
 
 /// <summary>
-/// The names the Gateway answers for are the group's host-name list, kept in the group's state, so <c>tls.hostnames</c>, <c>apps.domain</c>, <c>identity.publicUrl</c> and <c>apps.publicUrl</c> are gone with no alias; the trusted proxies
+/// The names the Gateway answers for are the group's host-name list (<c>gateway/host-names.yaml</c>), so <c>tls.hostnames</c>, <c>apps.domain</c>, <c>identity.publicUrl</c> and <c>apps.publicUrl</c> are gone with no alias; the trusted proxies
 /// are the public listener's, so <c>apps.trustedProxies</c> is gone too. A configuration that still has one is refused naming the file, the setting and what replaces it, never read in part.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>

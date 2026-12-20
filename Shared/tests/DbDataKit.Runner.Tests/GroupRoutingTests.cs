@@ -21,13 +21,13 @@ public sealed class GroupRoutingTests
     // ---- R11: instances and their lease
 
     [Theory, MemberData(nameof(Engines))]
-    public void An_instance_is_live_while_its_heartbeat_is_inside_the_lease_and_a_lapsed_row_is_removed_with_its_labels_handed_on(string engine)
+    public void An_instance_is_live_while_its_heartbeat_is_inside_the_lease_and_a_lapsed_row_is_removed_with_its_labels(string engine)
     {
         using var h = new SchedulerHarness(engine);
         var instances = new RunnerInstances(h.Database);
         var lease = TimeSpan.FromSeconds(90);
         var old = instances.Register("dbdatakit-runner", "host-1", "1.0");
-        instances.SetLabel(old, "gpu", InstanceLabel.Admin);
+        instances.ReplaceAdminLabels(old, ["gpu"]);
         instances.ReplaceReportedLabels(old, ["network: outside"]);
         var other = instances.Register("dbdatakit-runner", "host-2", "1.0");
 
@@ -40,9 +40,7 @@ public sealed class GroupRoutingTests
         Assert.Equal([other], instances.ListLive(lease).Select(i => i.Id));
 
         var fresh = instances.Register("dbdatakit-runner", "host-1", "1.0");
-        var inherited = instances.RemoveLapsed("dbdatakit-runner", "host-1", fresh, lease);
-
-        Assert.Equal(["gpu"], inherited);                                  // the administrator's label, not the reported one
+        Assert.Equal(1, instances.RemoveLapsed("dbdatakit-runner", "host-1", fresh, lease));
         Assert.Null(instances.Get(old));
         Assert.Empty(instances.Labels(old));
         Assert.NotNull(instances.Get(other));                              // another host's row is not touched
@@ -103,7 +101,7 @@ public sealed class GroupRoutingTests
         Assert.Equal(["network:outside", "gpu"], status.RequiredLabels);
         Assert.Equal(["memory_limit:watched", "network:outside", "os:linux"], instances.Labels(me).Select(l => l.Label));
 
-        instances.SetLabel(me, "gpu", InstanceLabel.Admin);
+        instances.ReplaceAdminLabels(me, ["gpu"]);
         await Tick(scheduler);
 
         var request = Assert.Single(runner.Requests);
@@ -120,7 +118,7 @@ public sealed class GroupRoutingTests
         var instances = new RunnerInstances(h.Database);
         var plain = instances.Register("dbdatakit-runner", "host-1", "1.0");
         var gpu = instances.Register("dbdatakit-runner", "host-2", "1.0");
-        instances.SetLabel(gpu, "gpu", InstanceLabel.Admin);
+        instances.ReplaceAdminLabels(gpu, ["gpu"]);
         var runnerA = new FakeRunner(h.Database);
         var runnerB = new FakeRunner(h.Database);
         var a = h.NewScheduler(runnerA, worker: "a", instance: () => plain);

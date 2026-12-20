@@ -1,4 +1,5 @@
 using DbDataKit.Testing.State;
+using DbDataKit.Web.Trust;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The Workspace server's outbound list (the <c>outbound:</c> setting of <c>server.yaml</c>): a package source and a project's git remote are listed, so a package source answers through the
+/// The Workspace server's outbound list (the <c>outbound:</c> setting of <c>workspace.yaml</c> in its copy of the console's configuration): a package source and a project's git remote are listed, so a package source answers through the
 /// server's gate and a git fetch works; a call to a Runner's address is refused before it connects and written to the management audit with the destination and the operation, never the path.
 /// </summary>
 [Collection(ServerCollection.Name)]
@@ -42,10 +43,12 @@ public sealed class WorkspaceOutboundTests
             Assert.Equal("refused: runner.call", e.Outcome);
             Assert.Equal("dbdatakit-workspace", e.UserId);
         });
-        Assert.DoesNotContain("/api/v1/runs", File.ReadAllText(Path.Combine(server.Directory, "management-audit.log")));
+        // the address's path is never in the audit, and the audit is in the state: no file is written
+        Assert.DoesNotContain(audited, e => e.Target!.Contains("/api/v1/runs", StringComparison.Ordinal) || e.Outcome.Contains("/api/v1/runs", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(server.Directory, "management-audit.log")));
     }
 
-    /// <summary>The console's page of the Workspace reads the list and changes it on the management API; the change is kept in the server's state and used at once.</summary>
+    /// <summary>The console's page of the Workspace reads the list and changes it on the management API; the change is committed to workspace.yaml of the server's copy, in the person's name, and used at once.</summary>
     [Fact]
     public async Task The_list_is_read_and_changed_on_the_management_API()
     {
@@ -62,9 +65,59 @@ public sealed class WorkspaceOutboundTests
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         Assert.Equal(2, after!["entries"]!.AsArray().Count);
         server.Outbound.CheckGitRemote("git.fetch", "git@github.com:org/repo.git");
-        Assert.Equal(["https://api.nuget.org", "ssh://github.com"],
-            new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(server.Directory, server.Settings.State))).Load().Entries);
+        var copy = WorkspaceConfig.Copy(server.Settings.Volume);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], new DbDataKit.Web.Trust.GroupOutboundList(WorkspaceConfig.Open(copy)).Load().Entries);
+        Assert.Contains("ssh://github.com", File.ReadAllText(Path.Combine(server.Settings.Volume, WorkspaceConfig.FileName)));
+        Assert.Contains(copy.Recorded(), c => c.Paths.Contains(WorkspaceConfig.FileName));
         Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Web.Trust.OutboundApi.SetVerb && e.Outcome == "ok" && e.UserId == "root");
+    }
+
+    /// <summary>
+    /// The console sends the server's part of its repository: a workspace.yaml with a list is applied and used at once; a file that does not read, or one the
+    /// server's part does not hold, is refused with the file and the line named, and the copy keeps what it had.
+    /// </summary>
+    [Fact]
+    public async Task The_console_sends_the_server_s_part_and_a_wrong_file_is_refused()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        Assert.False(server.Outbound.List.Restricted);
+
+        async Task<string> Part(string file, string text, string commit)
+        {
+            var (read, status) = await server.AsAdmin(HttpMethod.Get, DbDataKit.Config.Git.ConfigCopyApi.Route);
+            Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+            var files = new Dictionary<string, string> { [file] = text };
+            return new System.Text.Json.Nodes.JsonObject
+            {
+                ["commit"] = commit, ["digest"] = DbDataKit.Config.Git.LocalConfigCopy.Digest(files), ["basis"] = (string)status!["local_digest"]!, ["from"] = "console-1",
+                ["files"] = new System.Text.Json.Nodes.JsonObject([.. files.Select(f => KeyValuePair.Create(f.Key, (System.Text.Json.Nodes.JsonNode?)f.Value))]),
+            }.ToJsonString();
+        }
+
+        var part = await Part(WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org\n", new string('a', 40));
+        var (applied, _) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, part);
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.True(server.Outbound.List.Restricted);
+        Assert.Throws<OutboundRefusedException>(() => server.Outbound.Check("runner.call", new Uri(RunnerAddress)));
+
+        var before = File.ReadAllText(Path.Combine(server.Settings.Volume, WorkspaceConfig.FileName));
+        foreach (var (file, text, expected) in new[]
+        {
+            (WorkspaceConfig.FileName, "schema: workspace/1\nrequire_signatures: true\n", "require_signatures"),
+            (WorkspaceConfig.FileName, "schema: workspace/1\noutbound:\n  - https://api.nuget.org/v3/index.json\n", "https://api.nuget.org/v3/index.json"),
+            (WorkspaceConfig.FileName, "schema: runner/2\n", "workspace/1"),
+            ("runner.yaml", "schema: runner/2\n", "runner.yaml"),
+        })
+        {
+            var (refused, body) = await server.AsAdmin(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, await Part(file, text, new string('b', 40)));
+            Assert.False(refused.IsSuccessStatusCode, $"{file}: {text}");
+            Assert.Contains(expected, (string?)body!["error"]);
+        }
+        Assert.Equal(before, File.ReadAllText(Path.Combine(server.Settings.Volume, WorkspaceConfig.FileName)));
+
+        var (forbidden, _) = await server.AsAda(HttpMethod.Put, DbDataKit.Config.Git.ConfigCopyApi.Route, part);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb && e.Outcome == "ok");
     }
 
     [Fact]

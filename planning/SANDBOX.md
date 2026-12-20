@@ -145,8 +145,8 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **Runner tasks:** a task of code the suite ships runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`), and can
   reach anything the Runner's host can. A task of author code that declares the capability `hosted-connections` runs in a container of the
   sandbox launcher with the task host inside it, no network, no login and only its folders, and reaches the Runner through a socket in its run
-  folder; any other version of author code runs in a process of its own only when an administrator allowed it (the posture setting
-  `unsandboxed`, scope `<package>@<version>`), labelled and audited (`docs/integrations.md`, "How a package runs"). On Windows the task
+  folder; any other version of author code runs in a process of its own only when an administrator allowed it (`run_without_sandbox` of the
+  channel's binding of the package, by version), labelled and audited (`docs/integrations.md`, "How a package runs"). On Windows the task
   runs in the same Linux container in the launcher's wslc session, for development and test installs, and reaches the Runner through the
   launcher's relay in the container (`docs/sandbox.md`, "The run's one channel on Windows").
 - **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
@@ -182,8 +182,8 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
 2. **Git on the Workspace.** Clone, fetch and push a project's workspace. Git reaches the project's remotes only, with the remote's own credential and
    no others.
    Today: git runs with the server's own access. The Workspace's own code, such as its push of a draft (libgit2, in its process), connects only to
-   the destinations of its outbound list. The list is kept in the group's state today (`GroupOutboundList`; `OutboundSettings.RefuseInFile` stops
-   a start whose `server.yaml` still has an `outbound:` line), and CONFIG-4 moves it into the console's central configuration repository.
+   the destinations of its outbound list. The list is `outbound:` of the Workspace's `workspace.yaml` in the console's central configuration repository
+   (`OutboundSettings.RefuseInFile` stops a start whose `server.yaml` still has an `outbound:` line).
 3. **Develop, test and debug on the Workspace.** An integration's tests, a Sync script's Test, a Sync driver or metadata script, and a data model's build
    and tests. These run in a sandbox with no network, no real source or target, and no secrets. They reach fakes, recorded or generated responses,
    sample data and DuckDB through hosted connections.
@@ -831,7 +831,7 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   first grants: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
   `unsandboxed` (the version may run in a process of its own). Later grants may follow, such as `any-host`. "Trusted" is the short word for a
   version with at least one grant. The `unsandboxed` grant is given per binding, in each channel on its own, so a version can be trusted in a
-  development or test channel before production; it is a field of the binding in the central configuration (CONFIG-4).
+  development or test channel before production; it is the field `run_without_sandbox` of the binding in the server's `bindings.yaml`.
 - **A package says which grants it needs.** Each task declares the grants it asks for in its manifest (for example
   `grants: [secrets]`, or a capability label while `package/1` is frozen, as `hosted-connections` is). An administrator can allow only grants a
   version asks for; the Packages screen shows a waiting version with the grants it asks for, and a version that asks for none needs no
@@ -850,8 +850,8 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   intended destination with each handout (run, slot, property names, never values), so it can be matched with network and security logs.
 - **Where it goes:** only to a version with the `secrets` grant; the console labels the connection "Gives secrets to the task" and warns when
   it is saved and bound; a Runner setting decides whether generic connections may be used at all.
-- **Overlaps to reuse:** the `secret:<name>` references and secret slots of `connection/2` (`ConnectionSecretSlots`), the posture choices that
-  hold the unsandboxed allowance today, the trusted versions of ACTIONS and PUBLISHING-3 and the trusted added connectors of this subject, which
+- **Overlaps to reuse:** the `secret:<name>` references and secret slots of `connection/2` (`ConnectionSecretSlots`), the field `run_without_sandbox` of a
+  binding that holds the unsandboxed allowance today, the trusted versions of ACTIONS and PUBLISHING-3 and the trusted added connectors of this subject, which
   should share one meaning of "trusted".
 - **Still open:** the kind's name; whether a signing key or certificate also gets a hosted operation (sign, decrypt, attach) for versions with
   no `secrets` grant; how the grants are versioned and shown on the Packages screen; and which subject owns the grants if ACTIONS and PUBLISHING
@@ -893,9 +893,9 @@ a service's own code, the operating system's rules for the programs a service st
 service starts (git, `dotnet restore`, npm), which the library cannot see.
 
 Containers are built: with `network: gateway` in `host.yaml`, the host's egress sidecar is the only way out of the service containers, and its DNS
-server and firewall allow only what the service's list names (`docs/host-service.md`, "The gateway network"). Today that list is the `outbound:`
-list in `host.yaml`, kept apart from the service's own list; CONFIG-4 derives both from the one list in the console's central configuration
-repository. Rules for a service installed without the host (a Windows service, a systemd unit) are not built.
+server and firewall allow only what the service's list names (`docs/host-service.md`, "The gateway network"). That list is the service's own list in the console's
+central configuration repository, which the console gives the host with the host API call `outbound` (`docs/host-service.md`, "What each service
+may reach"). Rules for a service installed without the host (a Windows service, a systemd unit) are not built.
 
 **Why.** The outbound list stops our own code. Only the operating system or the container platform stops a program that ignores it. The rules are also a
 partial mitigation of supply chain attacks: a compromised package or build tool running in a service cannot send data to, or fetch code from, an

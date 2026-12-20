@@ -22,10 +22,12 @@ public sealed record IdentityPeople(IReadOnlyList<IdentityPerson> People);
 
 public sealed record PersonInviteInput(
     [property: Description("The address of the person invited.")] string Email,
-    [property: Description("admin or viewer; viewer when left out.")] string? Role = null);
+    [property: Description("The role the person gets in the app and on the server named: viewer, operator, author, approver or admin; viewer when left out.")] string? Role = null,
+    [property: Description("An app the person gets the role in when they redeem the invitation, such as console.")] string? App = null,
+    [property: Description("A server's instance id the person gets the role on when they redeem the invitation.")] string? Server = null);
 
-/// <summary>An invitation: its link holds the code, so it is given once.</summary>
-public sealed record IdentityInvite(string Url, string Expires, string Role);
+/// <summary>An invitation: its link holds the code, so it is given once. <c>Role</c> is what the person gets in the app and on the server it names, or null when it names neither.</summary>
+public sealed record IdentityInvite(string Url, string Expires, string? Role);
 
 public sealed record IdentityGroup(string Id, string Name, IReadOnlyList<string> Members);
 
@@ -111,6 +113,11 @@ public sealed record ServiceAccountTokenCreateInput(
     [property: Description("How many days it works; the home's default when left out.")] int? Days = null,
     [property: Description("True for a token that never expires, where the home allows one.")] bool? NoExpiry = null);
 
+public sealed record AccessTokenCreateInput(
+    [property: Description("The person's or the service account's id.")] string User,
+    [property: Description("The token's name, saying where it is used.")] string Name,
+    [property: Description("How many days it works; the home's default when left out.")] int? Days = null);
+
 /// <summary>A token made: its secret is given once.</summary>
 public sealed record IdentityTokenMade(string Id, string Token, string UserName, string? Expires);
 
@@ -141,7 +148,7 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
 
     public Operation<PersonInviteInput, IdentityInvite> PersonInvite => new("person", "invite", "Makes an invitation link for a new person of the identity home; the link is shown once", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Invite(input)))
-    { Needs = Admin, TargetInput = ["email"], Traits = GivesSecret };
+    { Needs = Admin, TargetInput = ["email"], Traits = GivesSecret, StoresRoles = true };
 
     public Operation<IdentityIdInput, IdentityDone> PersonDisable => new("person", "disable", "Disables a person: their sessions and tokens end, and the account is kept so the audit still names it", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Disable(input.Id)))
@@ -235,6 +242,10 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         (_, input, _) => Task.FromResult(TokenList(Blank(input.User))))
     { Needs = Admin };
 
+    public Operation<AccessTokenCreateInput, IdentityTokenMade> AccessTokenCreate => new("access-token", "create", "Makes an access token for a person or a service account (a console makes one for an MCP client); the token is shown once", EffectClass.RepoFilesOnly,
+        (caller, input, _) => Task.FromResult(CreateToken(input, caller.Person)))
+    { Needs = Admin, TargetInput = ["user"], Traits = GivesSecret };
+
     public Operation<IdentityIdInput, IdentityDone> AccessTokenRevoke => new("access-token", "revoke", "Revokes anyone's access token", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(Tokens.Revoke(input.Id) ? new IdentityDone(input.Id) : throw NotFound("token that is not already revoked")))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
@@ -264,7 +275,7 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         AppClientList, AppClientRegister, AppClientRemove,
         GroupMappingList, GroupMappingSet, GroupMappingRemove,
         AttributeMappingList, AttributeMappingAdd, AttributeMappingRemove,
-        AccessTokenList, AccessTokenRevoke,
+        AccessTokenList, AccessTokenCreate, AccessTokenRevoke,
         ServiceAccountList, ServiceAccountCreate, ServiceAccountRemove, ServiceAccountTokenCreate,
     ];
 
@@ -310,10 +321,19 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
     private IdentityInvite Invite(PersonInviteInput input)
     {
         var email = Required(input.Email, "An invitation is for an address: give \"email\".");
-        if (!Enum.TryParse<UserRole>(Blank(input.Role) ?? nameof(UserRole.Viewer), ignoreCase: true, out var role)) throw new OperationFailedException("The role is admin or viewer.");
-        var minted = Stored(() => new IdentityInviteStore(state).Create(role, null, createdByUserId: null, email: email));
+        var (app, server) = (Blank(input.App), Blank(input.Server));
+        // a role is held somewhere: an invitation that names no app and no server gives none, and one that names a role without a place is refused rather than read as nothing
+        if (app is null && server is null && Blank(input.Role) is { } nowhere)
+            throw new OperationFailedException($"The role '{nowhere}' is given in an app or on a server: name \"app\" or \"server\", or leave the role out.");
+        var name = (Blank(input.Role) ?? OperationRoles.Viewer).ToLowerInvariant();
+        if (!ServerRoles.TryParse([name], out _)) throw new OperationFailedException($"'{name}' is not a role: viewer, operator, author, approver or admin.");
+        // the role in an app or on a server is given when the person redeems the invitation, since the account is made only then
+        List<InviteGrant> grants = [];
+        if (app is not null) grants.Add(new InviteGrant(app, null, [name]));
+        if (server is not null) grants.Add(new InviteGrant(null, server, [name]));
+        var minted = Stored(() => new IdentityInviteStore(state).Create(null, createdByUserId: null, lifetime: null, email: email, grants));
         // the code goes in the fragment, which a browser never sends to a server and an access log never records
-        return new IdentityInvite($"{publicUrl.TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}", Utc(minted.Invite.ExpiresAtUtc), role.ToString());
+        return new IdentityInvite($"{publicUrl.TrimEnd('/')}{IdentityHome.InvitePath}#{minted.Code}", Utc(minted.Invite.ExpiresAtUtc), grants.Count == 0 ? null : name);
     }
 
     private IdentityDone Disable(string id)
@@ -455,6 +475,14 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
         var name = Required(input.Name, "A service account needs a name.");
         var account = Stored(() => Tokens.CreateServiceAccount(name, Blank(input.Description), actor));
         return new IdentityMade(account.UserId, account.Name);
+    }
+
+    private IdentityTokenMade CreateToken(AccessTokenCreateInput input, string actor)
+    {
+        if (Blank(input.User) is not { } id || _users.Get(id) is not { } user) throw NotFound("person or service account");
+        var name = Required(input.Name, "A token needs a name.");
+        var made = Stored(() => Tokens.Create(user.Id, name, actor, input.Days is { } days ? TimeSpan.FromDays(days) : null));
+        return new IdentityTokenMade(made.Record.Id, made.Secret, user.DisplayName, made.Record.ExpiresAtUtc is { } expires ? Utc(expires) : null);
     }
 
     private IdentityTokenMade CreateServiceToken(ServiceAccountTokenCreateInput input, string actor)

@@ -30,6 +30,20 @@ public sealed partial class TaskExecutor
     /// <summary>Runs suite code as before, and author code as <see cref="TaskExecutorOptions.AuthorCode"/> says; records how the run ran on its record.</summary>
     private async Task<TaskRunResult> RunByCodeAsync(TaskRunRequest request, Guid runId, RunStore runs, OutputLogger log, Stopwatch clock, CancellationToken ct)
     {
+        if (_options.GroupLimits is { } groupLimits)
+        {
+            try
+            {
+                request = WithinGroupLimits(request, groupLimits(), log);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException)
+            {
+                var message = $"The group's limits could not be read, so the task was not started: {ex.Message}";
+                log.Note("Error", message);
+                return Refused(runId, message, clock);
+            }
+        }
+
         if (_options.AuthorCode is not { } policy) return await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
         if (request.Code == RunCode.Suite)
         {
@@ -40,16 +54,16 @@ public sealed partial class TaskExecutor
         var task = request.Task;
         if (!request.Hosted)
         {
-            if (policy.Allowance(task.Package, request.PackageVersion) is not { } allowance)
+            if (policy.Allowance(task.Package, task.Channel, request.PackageVersion) is not { } allowance)
             {
-                var refusal = AuthorCodePolicy.NotAllowedMessage(task.Package, request.PackageVersion, task.Task);
+                var refusal = AuthorCodePolicy.NotAllowedMessage(task.Package, task.Channel, request.PackageVersion, task.Task);
                 log.Note("Error", refusal);
                 return Refused(runId, refusal, clock);
             }
 
             var note = AuthorCodePolicy.AllowedNote(allowance);
             runs.SetIsolation(runId, RunIsolation.Unsandboxed, note);
-            AuditUnsandboxed(policy, request, runId, "allowed", allowance.ChosenBy, allowance.ChosenAt, null);
+            AuditUnsandboxed(policy, request, runId, "allowed", allowance.By, allowance.At, null);
             log.Note("Warning", $"This version runs unsandboxed (allowed): it is not written for hosted connections, and it runs in a process of its own with its own connections; {note}.");
             return await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
         }
@@ -84,6 +98,15 @@ public sealed partial class TaskExecutor
             _options.Logger?.LogWarning(ex, "The task {Task} could not be started in the sandbox.", task);
             return Refused(runId, message, clock, inDoubt);
         }
+    }
+
+    /// <summary>The request with the time, memory and CPU limit the group's limits give it; each ask they lowered is a warning in the run's log.</summary>
+    private TaskRunRequest WithinGroupLimits(TaskRunRequest request, GroupLimits limits, OutputLogger log)
+    {
+        var asked = request.Limits;
+        var (granted, notes) = limits.Apply(request.Task.Package, new LimitValues(asked.Timeout, asked.MemoryMb, asked.Cpu), new LimitValues(_options.DefaultTimeout, _options.DefaultMemoryMb));
+        foreach (var note in notes) log.Note("Warning", note);
+        return request with { Limits = asked with { Timeout = granted.Timeout, MemoryMb = granted.MemoryMb, Cpu = granted.Cpu } };
     }
 
     /// <summary>A run that never started: it ends failed, for good, with the message.</summary>

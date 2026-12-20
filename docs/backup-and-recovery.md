@@ -3,6 +3,11 @@
 What to back up, with which command, and how to get a lost install back. Where each setting and key lives, and what losing each one costs, is in
 [configuration.md](configuration.md).
 
+The console's **Restore** page, under Servers, shows these parts for every server it manages: each key and certificate with when it expires or was
+last rotated, each piece of configuration with its files on each machine, and each server's state database with its last backup. Its Overview names
+what needs a look first, such as a key ring no backup covers or a state backup that failed
+([configuration.md](configuration.md#the-consoles-restore-screens)).
+
 | Part of the suite | How it is protected | Command or setting |
 | --- | --- | --- |
 | **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
@@ -40,8 +45,7 @@ writes its own snapshots: there is no one backup set for the whole suite.
 
 **Planned.** One backup set for every service, in one place the console sets.
 
-The state backup does not hold the volume. The framework's key ring of an identity home that runs on its own (`dataprotection/` in the home's
-directory) protects the home's signing keys, and a restored state without it does not start: back that folder up with the state.
+The state backup does not hold the volume.
 
 ## The keys
 
@@ -53,6 +57,19 @@ On a machine the host service runs, every service's key ring is wrapped with a k
 ```
 $ sudo dbdatakit key export /root/dbdatakit-master.yaml        # asks for a passphrase of at least 12 characters, twice
 $ sudo dbdatakit key import /root/dbdatakit-master.yaml        # on the new machine, before its services start
+```
+
+Export it again after each `dbdatakit key rotate`: the rotation deletes the old master key, and an export made before it no longer opens the
+services' key rings ([host-service.md](host-service.md#rotating-the-master-key)).
+
+The host in a VM on Hyper-V seals its master key to the VM's virtual TPM, and the TPM's state opens only with a key protector of the Windows
+machine that made the VM ([vm-keeper.md](vm-keeper.md#the-master-key-on-hyper-v)). A copy of the VM's folder on another machine starts, but its
+services cannot open their key rings. Before you move the VM, export the master key inside it, copy the file out (over SSH as the user `core`,
+with a key given at `vm create --ignition`, [vm-keeper.md](vm-keeper.md)), and import it in the VM on the new machine before its services start:
+
+```
+dbdatakit vm run --folder <dir> -- key export /var/lib/dbdatakit/master-export.yaml < passphrase.txt
+ssh core@<the VM's address> sudo cat /var/lib/dbdatakit/master-export.yaml > master-export.yaml    # vm status prints the address
 ```
 
 On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
@@ -84,11 +101,13 @@ seconds. The credential is a secret reference read for each push and given to gi
 
 Practise this once on a spare machine; the steps are the order that works.
 
-1. **Install** the same release of the suite on the new machine (`docs/releases.md`, `docs/host-service.md`).
+1. **Install** the same release of the suite on the new machine (`docs/releases.md`, `docs/host-service.md`). The install checks who signed the
+   release; a snapshot of a branch other than `main` needs `--trust-release-commit <commit>`, the commit `dbdatakit status` named on the old machine
+   ([host-service.md](host-service.md#signed-releases)).
 2. **Restore the keys** before any service starts: `dbdatakit key import <file>` on a host machine, or `secret key-restore <file>` for each service
    installed without the host.
 3. **Restore the host folders and volumes** you copied: the settings files, the console's volume with `instances.yaml` and its configuration
-   repository, and an identity home's `dataprotection/`.
+   repository.
 4. **Restore the state**: point the settings at an empty state database, then `state restore --from <folder>` for each service. `state show`
    lists the modules at this program's versions.
 5. **Start** the services, **sign in**, open the Health page and read the data you backed up. Run `state verify --snapshot <folder> --db` if you

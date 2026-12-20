@@ -31,6 +31,14 @@ public sealed class LoginSpec
     public string? PasswordSecret { get; set; }
     public string? ConnectionStringSecret { get; set; }
     public string? TokenSecret { get; set; }
+
+    /// <summary>
+    /// An <c>integrated</c> login of SQL Server or PostgreSQL: the Kerberos account of the service (its name on the service's Kerberos accounts card) that the
+    /// process signs in to the domain as, on Linux. PostgreSQL's role is <see cref="User"/>, or the account's sAMAccountName when no user is written.
+    /// Design: docs/kerberos.md#connections-that-sign-in-with-an-account
+    /// </summary>
+    [ConfigKey(Pattern = DbDataKit.Kerberos.KerberosAccountRequest.NamePatternText)]
+    public string? KerberosAccount { get; set; }
 }
 
 /// <summary>TLS: encrypt and verify by default. Opting out is explicit and per connection.</summary>
@@ -105,7 +113,7 @@ public sealed class GrantsSpec
 /// <c>method</c> is <c>none</c>, <c>api_key</c> (<see cref="KeySecret"/> sent in the header or query parameter <see cref="Name"/>, after <see cref="Prefix"/>), <c>basic</c> (<see cref="User"/> and <see cref="PasswordSecret"/>),
 /// <c>oauth2_client_credentials</c> (<see cref="TokenUrl"/>, <see cref="ClientId"/>, <see cref="ClientSecretSecret"/>, <see cref="Scope"/>; the token is cached and refreshed), <c>oauth2_authorization_code</c> (plan 27a IX03: a person gives consent once on the console, the refresh token is kept as the
 /// secret <see cref="RefreshTokenSecret"/> and every access token is got from it), <c>client_certificate</c> (a PKCS#12 file or a secret holding it as Base64)
-/// <c>windows</c> and <c>integrated</c> (kind <c>report-catalog</c> only; NTLM or Negotiate: <c>windows</c> is <see cref="User"/> and <see cref="PasswordSecret"/>, <c>integrated</c> is no key at all, the identity the host process runs as),
+/// <c>windows</c> (kind <c>report-catalog</c> only; NTLM or Negotiate: <see cref="User"/> and <see cref="PasswordSecret"/>) and <c>integrated</c> (kinds <c>http</c> and <c>report-catalog</c>: no key in the file, the service's Kerberos account <see cref="KerberosAccount"/> or the identity the host process runs as),
 /// or <c>signed_webhook</c> (plan 22a GP18 fold: the request body is signed with HMAC-SHA256 and a timestamp using the shared secret <see cref="KeySecret"/>, sent in the header <see cref="Name"/>, default <c>X-DbData-Signature</c>).
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "How a connection of an outside kind signs in (connection/2).")]
@@ -157,6 +165,14 @@ public sealed class SignInSpec
 
     /// <summary>... and, when the key is encrypted, the reference of its passphrase.</summary>
     public string? PassphraseSecret { get; set; }
+
+    /// <summary>
+    /// <c>integrated</c> (kinds <c>http</c> and <c>report-catalog</c>): the Kerberos account of the service that signs in with Negotiate, on Linux; without it,
+    /// the identity the process runs as.
+    /// Design: docs/kerberos.md#connections-that-sign-in-with-an-account
+    /// </summary>
+    [ConfigKey(Pattern = DbDataKit.Kerberos.KerberosAccountRequest.NamePatternText)]
+    public string? KerberosAccount { get; set; }
 }
 
 /// <summary>

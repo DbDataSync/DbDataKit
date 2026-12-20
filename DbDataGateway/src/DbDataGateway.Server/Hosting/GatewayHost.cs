@@ -45,16 +45,19 @@ public static class GatewayHost
                 // A Windows service starts in System32; settings and the worker are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
-            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs). The file of earlier releases is refused.
+            // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs), the variables and the command line: the framework's
+            // own JSON settings files beside the executable are not read, so a file there cannot change the Gateway
+            foreach (var json in builder.Configuration.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>().ToList()) builder.Configuration.Sources.Remove(json);
             var dataDirectory = GatewayConfigFile.ResolveDataDirectory(args);
-            if (GatewayConfigFile.LegacyFileMessage(dataDirectory) is { } legacy) throw new GatewayConfigException(legacy, []);
+            // a configuration folder an earlier release made a git repository of is refused, naming its .git folder
+            if (GatewayConfigFile.EarlierRepositoryMessage(dataDirectory) is { } repository) throw new GatewayConfigException(repository, []);
             GatewayConfigFile.AddDataDirectory(builder.Configuration, dataDirectory, args);
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException)
         {
             throw new GatewayConfigException(DescribeLoadFailure(ex), []);
         }
-        // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise (they used to be shipped in appsettings.json).
+        // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise.
         foreach (var (category, level) in new[] { ("Microsoft.AspNetCore", LogLevel.Warning), ("Grpc", LogLevel.Warning) })
             if (builder.Configuration[$"Logging:LogLevel:{category}"] is null) builder.Logging.AddFilter(category, level);
         return builder;
@@ -114,6 +117,9 @@ public static class GatewayHost
         var app = builder.Build();
         if (loaded.Diagnostics.Count > 0)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning("{Details}", GatewayConfig.Format(loaded.Diagnostics));
+        foreach (var ignored in GatewayConfigFile.IgnoredFiles([ResolveHostDirectory(options), ResolveDataDirectory(options)], AppContext.BaseDirectory))
+            app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config").LogWarning(
+                "{Path} is left from an earlier release and is ignored: the Gateway does not read it. Delete it.", ignored);
         // Resolves every referenced secret (registering it for redaction), warns about literals, and fails when
         // Gateway:RequireReferencedSecrets is on and one is found.
         app.Services.GetRequiredService<SecretsRuntime>().ValidateStartup(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue);
@@ -123,7 +129,7 @@ public static class GatewayHost
         // The management API has a listener of its own (plan 13, P03); the guard keeps it off the Flight port and the Flight RPCs off it.
         GatewayManagementHost.Guard(app);
         app.UseDbDataPipeline();
-        GatewayManagementHost.Map(app, options, ResolveDataDirectory(options), app.Services.GetRequiredService<TlsCertificateHolder>(), configRoot);
+        GatewayManagementHost.Map(app, options, ResolveDataDirectory(options), app.Services.GetRequiredService<GatewayOwnCertificate>(), configRoot);
         app.MapDbDataEndpoints();
         if (GatewayModules.Has(options, GatewayModules.FlightSql)) app.MapFlightEndpoint();
         app.MapGet("/", () => "DbDataGateway Arrow Flight SQL endpoint. Connect with a Flight SQL client.");
@@ -228,9 +234,16 @@ public static class GatewayHost
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Definitions").LogWarning("The published {Kind} '{Name}' version {Version} is not served here: {Message}", kind, name, version, ex.Message);
                     views?.Module.OnProblem(kind, name, version, ex);
                 },
-                gate: GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
+                gate: GatewayVersionGate.Create(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         });
         services.AddHostedService<DbDataGateway.Server.State.DefinitionFollowerService>();
+        // the management audit, in the state every instance of a group shares: one writer, so an entry kept while the state cannot be reached is written before the next
+        services.AddSingleton(sp =>
+        {
+            var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
+            return DbDataKit.State.Api.StateAuditLog.Management(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId,
+                (message, ex) => log.LogWarning(ex, "{Message}", message));
+        });
         // the result cache (plan 24a UC12 to UC14): in memory in this instance; off for every definition that does not say so; with a group's state the instances share their clears through per-dataset epochs (no row data in the state)
         services.AddSingleton(sp => new DbDataGateway.Server.State.ServingCacheEpochStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<TimeProvider>()));
         // the access rules (plan 22a GP10, GP11): the group's record of when each rules table last changed, and the resolver over it with the Gateway's reader of a rules table's names
@@ -243,7 +256,7 @@ public static class GatewayHost
             return new GatewayAccess(sp.GetRequiredService<DataSourceCatalog>(), () => current.CurrentValue, () => sp.GetRequiredService<SemanticModels>(), sp.GetRequiredService<DbDataGateway.Server.State.RulesTableLedger>(),
                 (source, physical) => GatewayLineageGraph.DatasetIdentity(current.CurrentValue.DataSources,
                     (name, text) => secrets.ResolveConnectionString($"Gateway:DataSources:{name}:ConnectionString", text, current.CurrentValue.DataSources[name].Provider), source, physical),
-                new DbDataGateway.Server.State.StateAuditLog(sp.GetRequiredService<DbDataKit.State.StateDatabase>()), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Access"), sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Access"), sp.GetRequiredService<TimeProvider>(),
                 entityModels: () => sp.GetRequiredService<PublishedEntityModels>().All);
         });
         services.AddSingleton(sp =>
@@ -317,7 +330,7 @@ public static class GatewayHost
         if (GatewayModules.Has(options, GatewayModules.Feeds))
         {
             services.AddSingleton(sp => new GatewayFeeds(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>(), sp.GetRequiredService<DbDataKit.Serving.IServingServices>(), sp.GetRequiredService<SemanticModels>(), sp.GetRequiredService<HomeCallers>(),
-                new DbDataGateway.Server.State.StateAuditLog(sp.GetRequiredService<DbDataKit.State.StateDatabase>()), sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>(), sp.GetRequiredService<TimeProvider>()));
             services.AddSingleton<GatewayFeedsModule>();
             services.AddHostedService(sp => sp.GetRequiredService<GatewayFeedsModule>());
         }
@@ -367,10 +380,13 @@ public static class GatewayHost
     private static void ConfigureKestrel(WebApplicationBuilder builder, GatewayOptions options)
     {
         string dataDirectory = ResolveDataDirectory(options);
-        var holder = new TlsCertificateHolder();
-        builder.Services.AddSingleton(holder);
-        builder.Services.AddSingleton(sp => DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
-            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")));
+        // the Gateway's own certificate, made from its settings on first use; a group of instances shares it through the state. Without TLS nothing is
+        // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
+        builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
+            secrets: sp.GetRequiredService<SecretsRuntime>(), group: sp.GetRequiredService<GroupCertificate>())));
+        // the slots' bindings of the group's definitions are a file of its part, which every publisher over the state reads
+        builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
+            text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
         builder.Services.AddSingleton(sp => new DbDataKit.State.NotificationFeedStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId));
         builder.Services.AddSingleton<DbDataKit.Monitoring.INotificationFeed>(sp => sp.GetRequiredService<DbDataKit.State.NotificationFeedStore>());
         builder.Services.AddSingleton(sp => new DbDataGateway.Server.State.SavedQueryStore(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
@@ -383,6 +399,10 @@ public static class GatewayHost
         builder.Services.AddSingleton<DbDataGateway.Server.State.GroupSessionKey>();
         // the secrets a group's clients keep on it (plan 20 O04b); the state is looked up when a client's secret is first asked for, never to open the state itself
         builder.Services.AddSingleton(sp => new GroupSecretStore(() => sp.GetRequiredService<DbDataKit.State.StateDatabase>(), () => sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>()));
+        // the Kerberos accounts' keytabs go where the Gateway's other secrets go: the group's store when the group shares one
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<GroupSecretStore>() is { Enabled: true } kerberosGroup
+            ? DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(kerberosGroup, sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>())
+            : DbDataGateway.Server.Management.GatewayKerberosAccounts.Over(DbDataGateway.Server.Secrets.SecretsRuntime.OpenStore(sp.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue), sp.GetRequiredService<DbDataKit.State.Api.StateAuditLog>()));
         builder.Services.AddHostedService<DbDataGateway.Server.State.GatewayStateStartup>();
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping
         builder.Services.AddHostedService(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), DbDataGateway.Server.State.GatewayState.Modules,
@@ -391,14 +411,19 @@ public static class GatewayHost
         // this instance's row in the state, where the instances of its group find each other (plan 20 O02)
         builder.Services.AddSingleton<DbDataGateway.Server.State.ServingInstanceLease>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>());
-        builder.Services.AddSingleton<IReadinessProbe>(new CertificateReadinessProbe(() => holder.Current, CertificateProvider.RenewBeforeDays));
-        // a group of self-signed instances presents one certificate, kept in its state (plan 20 O04)
+        builder.Services.AddSingleton<IReadinessProbe>(sp => new CertificateReadinessProbe(() => sp.GetRequiredService<GatewayOwnCertificate>().Current, GatewayTls.RenewBeforeDays));
+        // a group of self-signed instances presents one certificate, kept in its state
         builder.Services.AddSingleton<GroupCertificate>();
-        builder.Services.AddHostedService(sp => new CertificateRotationService(
-            holder, options, dataDirectory, sp.GetRequiredService<ILogger<CertificateRotationService>>(), group: sp.GetRequiredService<GroupCertificate>()));
+        // a gateway that joined no console renews its own certificate; once a console is paired, the console renews it (Design: docs/install.md#renewing-the-management-certificates)
+        if (options.Tls.Mode != TlsMode.None)
+            builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!,
+                () => sp.GetRequiredService<Management.GatewayJoinTarget>().Clients is not { } clients || !clients.All().Any(c => c.Kind == DbDataKit.Web.Trust.ClientKind.Console),
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
-        builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
-        builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), holder,
+        // the configuration folder is this Gateway's local copy of its part of the console's configuration; one object records the changes made to it here
+        builder.Services.AddSingleton(sp => new DbDataKit.Config.Git.LocalConfigCopy(GatewayConfigFile.DirectoryIn(ResolveHostDirectory(sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue)), [""]));
+        builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>().Folder, sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
+        builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), sp.GetRequiredService<GatewayOwnCertificate>(),
             () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
             new GroupCertificate(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>(), GroupCertificate.PublicSetting)));
 
@@ -410,10 +435,8 @@ public static class GatewayHost
             kestrel.Limits.Http2.KeepAlivePingDelay = TimeSpan.FromSeconds(30);
 
             // the certificate is loaded here, not by the Flight listener: the management and identity listeners need it when the instance serves no Flight SQL
-            if (options.Tls.Mode != TlsMode.None && holder.Current is null)
-                holder.Set(CertificateProvider.Load(options, dataDirectory,
-                    kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"), secrets: kestrel.ApplicationServices.GetRequiredService<SecretsRuntime>(),
-                    group: kestrel.ApplicationServices.GetRequiredService<GroupCertificate>()));
+            var certificate = kestrel.ApplicationServices.GetRequiredService<GatewayOwnCertificate>();
+            certificate.Load();
             if (GatewayModules.Has(options, GatewayModules.FlightSql))
                 foreach (var url in GatewayListeners.Parsed(options.FlightSql.Listen))
                     kestrel.Listen(url.Address, url.Port, listen =>
@@ -428,7 +451,7 @@ public static class GatewayHost
                             https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                         });
                     });
-            GatewayManagementHost.Listen(kestrel, options, holder);
+            GatewayManagementHost.Listen(kestrel, options, certificate);
         });
     }
 

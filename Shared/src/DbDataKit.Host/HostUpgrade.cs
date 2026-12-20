@@ -29,7 +29,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     private readonly ILogger log = log ?? NullLogger.Instance;
 
     /// <summary>The folder of the way back: the record and the copies of the host folders. Only root reaches it.</summary>
-    public string Folder => Path.Combine(settings.Folders, "rollback");
+    public string Folder => settings.RollbackFolder;
 
     private string RecordPath => Path.Combine(Folder, "rollback.json");
 
@@ -46,15 +46,15 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         [.. settings.Services.Where(s => release.Images.TryGetValue(s.Name, out var image) && image != s.Image).Select(s => (s.Name, s.Image, release.Images[s.Name]))];
 
     /// <summary>
-    /// Pulls each image of <paramref name="release"/> the machine does not run yet, and checks that the platform holds it under the digest the release
-    /// names; throws, naming each image that does not match, before anything is stopped.
+    /// Pulls each image of <paramref name="release"/> the machine does not run yet, once the release's attestation names its digest, and checks that
+    /// the platform holds it under the digest the release names; throws, naming each image that does not match, before anything is stopped.
     /// </summary>
     public async Task CheckImagesAsync(ReleaseImages release, CancellationToken cancel)
     {
         var problems = new List<string>();
         foreach (var image in Changes(release).Select(c => c.To).Append(release.Runtime).Concat(EgressChanges(release) ? [release.Egress] : [])
             .Concat(StateChanges(release) ? [release.State] : []).Distinct(StringComparer.Ordinal))
-            if (await HostRelease.CheckImageAsync(platform, image, cancel) is { } problem) problems.Add(problem);
+            if (await HostRelease.CheckImageAsync(platform, image, release.Attested, cancel) is { } problem) problems.Add(problem);
         if (problems.Count > 0)
             throw new HostUpgradeException($"The images of release {release.Version} do not match what it names, so the host upgrades nothing: {string.Join("; ", problems)}.");
     }
@@ -129,7 +129,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         {
             MakeFolder();
             foreach (var service in settings.Services) HostFolderCopy.Copy(HostFolder(service.Name), Path.Combine(Folder, "folders", service.Name));
-            new HostRollbackRecord(release.Version, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
+            new HostRollbackRecord(release.Version, release.Commit, DateTimeOffset.UtcNow, Images(settings), settings.Runtime,
                 settings.Services.ToDictionary(s => s.Name, s => release.Images.GetValueOrDefault(s.Name) ?? s.Image, StringComparer.Ordinal), release.Runtime,
                 settings.Egress, settings.Egress is null ? null : release.Egress, state.Kind, state.Database, state.Copy, [.. settings.Services.Select(s => s.Name)])
             {
@@ -214,7 +214,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             return new PostgresWayBack(new PsqlInContainer(platform, container), HostStateDatabase.ContainerDatabase);
         }
         if (admin is null)
-            throw new HostUpgradeException($"The state database is on an external server, and the host keeps its way back there through an administrator's login: name it with --admin <login> and give its password on standard input.");
+            throw new HostUpgradeException($"The state database is on an external server, and the host keeps its way back there through an administrator's login: name it with --admin <login>; the host asks for its password, or reads it when it is piped in.");
         return state.Engine == EngineNames.SqlServer
             ? new SqlServerWayBack(state.Connection, admin)
             : new PostgresWayBack(new NpgsqlAdmin(state.Connection, admin), HostStateServer.DatabaseOf(state.Connection));
@@ -244,12 +244,13 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 }
 
 /// <summary>
-/// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to, when, the images
+/// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to and the commit it
+/// was built from, when, the images
 /// each service ran before and after (with the runtime image, the egress sidecar's image and the state container's image), the way back of the state
 /// database and the services whose host folders were copied.
 /// </summary>
 public sealed record HostRollbackRecord(
-    string Release, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
+    string Release, string Commit, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
     string? AfterRuntime, string? BeforeEgress, string? AfterEgress, string StateKind, string Database, string Copy, IReadOnlyList<string> Folders)
 {
     /// <summary>The schema of the host's record of a way back.</summary>
@@ -270,7 +271,7 @@ public sealed record HostRollbackRecord(
             if (root["schema"]?.GetValue<string>() is not Schema and var schema)
                 throw new HostUpgradeException($"{path}: the record is `{schema}`, and this host reads `{Schema}`.");
             var state = root["state"]!.AsObject();
-            return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
+            return new HostRollbackRecord(root["release"]!.GetValue<string>(), root["commit"]!.GetValue<string>(), root["taken"]!.GetValue<DateTimeOffset>(), Map(root["before"]!["images"]!),
                 root["before"]!["runtime"]?.GetValue<string>(), Map(root["after"]!["images"]!), root["after"]!["runtime"]?.GetValue<string>(),
                 root["before"]!["egress"]?.GetValue<string>(), root["after"]!["egress"]?.GetValue<string>(), state["kind"]!.GetValue<string>(), state["database"]!.GetValue<string>(), state["copy"]!.GetValue<string>(),
                 [.. root["folders"]!.AsArray().Select(f => f!.GetValue<string>())])
@@ -293,6 +294,7 @@ public sealed record HostRollbackRecord(
         {
             ["schema"] = Schema,
             ["release"] = Release,
+            ["commit"] = Commit,
             ["taken"] = Taken.ToString("O"),
             ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress, ["state"] = BeforeState },
             ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress, ["state"] = AfterState },

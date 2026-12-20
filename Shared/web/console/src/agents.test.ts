@@ -32,7 +32,7 @@ describe('connecting an outside agent', () => {
     const before = connectLines('https://console.example/', null)
     expect(before.endpoint).toBe('https://console.example/mcp')
     expect(before.header).toContain('shown when it is made')
-    expect(connectLines('https://c', 'ddka_x_y').header).toBe('Authorization: Bearer ddka_x_y')
+    expect(connectLines('https://c', 'ddk_x_y').header).toBe('Authorization: Bearer ddk_x_y')
   })
   it('names a token active, revoked or expired', () => {
     const token = (over: Partial<ClientToken>): ClientToken => ({ id: 't', createdAt: '2026-11-01T00:00:00Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true, ...over })
@@ -123,6 +123,12 @@ describe('the policy form', () => {
     expect(yaml).toContain('model-location: cloud')
     expect(yaml).toContain('reads-data: refuse')
     expect(yaml).not.toContain('cloud-providers')
+  })
+  it('keeps the evaluation minimums it does not show, so saving the form does not drop them', () => {
+    const form = policyFromYaml('agent-policy: 1\nevaluation:\n  minimums:\n    sales-helper: { main: 0.8 }\n').form!
+    const written = policyToYaml({ ...form, tenantOnly: true })
+    expect(policyFromYaml(written).form!.evaluation).toEqual({ minimums: { 'sales-helper': { main: 0.8 } } })
+    expect(policyToYaml(emptyPolicy())).not.toContain('evaluation')
   })
   it('keeps a data-rules that is not a list as it is, so the server refuses it with its own message', () => {
     const form = policyFromYaml('agent-policy: 1\ndata-rules:\n  cloud-providers: { reads-data: refuse }\n').form!

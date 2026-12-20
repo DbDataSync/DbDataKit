@@ -49,6 +49,7 @@
     <DbDataKitReference Include="Web" />   <!-- pairing, key rotation, the version header and the token check -->
     <DbDataKitReference Include="Sandbox" />   <!-- the sandbox: section of server.yaml, and the client of the sandbox launcher -->
     <DbDataKitReference Include="Upgrade" />   <!-- the server upgrades itself when the console says so; plan 24a UC09 -->
+    <DbDataKitReference Include="Recovery" />   <!-- GET /api/v1/recovery: what restoring this runner depends on, for the console's restore screens -->
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalDbDataKit)' == 'true'">
     <!-- Private=false: its apphost, deps.json and runtimeconfig.json are not copied to this program's output root. Built for its executable only; published, with its own dependencies, to taskhost/ beside this program (see the targets below) -->

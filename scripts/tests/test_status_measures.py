@@ -172,7 +172,8 @@ class FixtureHistory(unittest.TestCase):
         blobs = status_page.Blobs(root)
         try:
             return "\n".join(status_measures.section(root, NOW, status_page.mermaid_xy, blobs.read, repo="o/r", get=self.api(broken),
-                                                     fetch=lambda commits, wanted: status_page.fetch_missing(root, commits, wanted)))
+                                                     fetch=lambda commits, wanted, path="planning":
+                                                     status_page.fetch_missing(root, commits, wanted, path=path)))
         finally:
             blobs.close()
 
@@ -233,7 +234,17 @@ class FixtureHistory(unittest.TestCase):
         partial = os.path.join(self.tmp.name, "partial")
         run_git(self.tmp.name, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + self.root, partial)
         run_git(partial, "update-ref", "refs/remotes/origin/main", "HEAD")
+        run_git(partial, "config", "gc.auto", "0")
+        packs = os.path.join(partial, ".git", "objects", "pack")
+
+        def fetches():
+            return len([name for name in os.listdir(packs) if name.endswith(".promisor")])
+
+        before = fetches()
         self.assertEqual(self.section(), self.section(root=partial))
+        # One request each for the old subject files, the old lists of flaky tests and the files of the "Flaky test:" commits; a file read
+        # or a commit diffed alone would add a request of its own, which on the real history took longer than the job's limit.
+        self.assertLessEqual(fetches() - before, 3)
 
     def test_without_the_api_the_git_measures_still_show(self):
         self.build()
@@ -253,6 +264,24 @@ class FixtureHistory(unittest.TestCase):
                       "(owner 0, follow-up 0, new work 1, unknown 2).", totals)
         self.assertIn("## How the work goes\n\nNot read in this run.", status_page.page(self.root, base="next", now=NOW, retried=False, measures=False))
         self.assertIn("no repository was given (`--repo`)", status_page.page(self.root, base="next", now=NOW, retried=False))
+
+
+class RetryReports(unittest.TestCase):
+    def test_the_artifacts_are_listed_back_to_the_given_time_only(self):
+        listed = []
+
+        def get(path):
+            listed.append(path)
+            page = int(re.search(r"[?&]page=(\d+)", path).group(1))
+            # 100 artifacts a day, newest first, for 60 days
+            return {"artifacts": [{"name": "retry-report-x-1" if i % 10 == 0 else "other", "created_at": iso(NOW - datetime.timedelta(minutes=7 + 14.4 * i))}
+                                  for i in range((page - 1) * 100, page * 100) if i < 6000]}
+        since = NOW - status_measures.RETRY_DAYS
+        events, start = status_measures.retried_jobs(status_measures.GitHub("o/r", get), since)
+        self.assertEqual(29, len(listed), "28 days of 100 artifacts a day, and the page that is older")
+        self.assertEqual(since, start, "the weeks before the time listed back to show –")
+        self.assertTrue(all(when >= since for when, _, _ in events))
+        self.assertEqual(280, len(events))
 
 
 class Answers(unittest.TestCase):

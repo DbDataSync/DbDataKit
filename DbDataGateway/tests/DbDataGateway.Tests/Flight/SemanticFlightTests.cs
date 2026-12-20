@@ -184,13 +184,38 @@ public sealed class SemanticFlightTests : IAsyncLifetime
         Assert.Equal(StatusCode.PermissionDenied, shared.StatusCode);
     }
 
+    // the password is piped to standard input, as a script gives it; at a terminal the command asks for it without echo
     private async Task<(int Code, string Out, string Error, CliContext Context)> SemanticCli(params string[] args)
     {
-        Environment.SetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD", _tokens["alice"]);
         var (output, error) = (new StringWriter(), new StringWriter());
-        var context = new CliContext(output, error, TextReader.Null);
-        var code = await DbDataGateway.Server.Hosting.Cli.RunAsync(["semantic", .. args, "--address", _address, "--user", "alice"], context);
+        var context = new CliContext(output, error, new StringReader(_tokens["alice"] + "\n"));
+        var code = await DbDataGateway.Server.Hosting.Cli.Router(_ => null).RunAsync(["semantic", .. args, "--address", _address, "--user", "alice"], context);
         return (code, output.ToString(), error.ToString(), context);
+    }
+
+    [Fact]
+    public async Task WithoutUserTheSemanticCommandReadsTheTokenFromStandardInputAndAVariableThatOnceHeldOneIsRefusedNamingIt()
+    {
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var code = await DbDataGateway.Server.Hosting.Cli.Router(_ => null).RunAsync(["semantic", "describe", "sales_catalog", "--address", _address], new CliContext(output, error, new StringReader(_tokens["alice"] + "\n")));
+        Assert.True(code == 0, error.ToString());
+        Assert.Contains("dimension | customers", output.ToString());
+
+        // nothing piped: refused, saying how to give it
+        var (none, noneError) = (new StringWriter(), new StringWriter());
+        Assert.NotEqual(0, await DbDataGateway.Server.Hosting.Cli.Router(_ => null).RunAsync(["semantic", "describe", "sales_catalog", "--address", _address], new CliContext(none, noneError, TextReader.Null)));
+        Assert.Contains("standard input", noneError.ToString());
+
+        foreach (var variable in DbDataKit.Semantic.Cli.SemanticCredential.RemovedVariables)
+        {
+            var (o, e) = (new StringWriter(), new StringWriter());
+            var refused = await DbDataGateway.Server.Hosting.Cli.Router(name => name == variable ? _tokens["alice"] : null)
+                .RunAsync(["semantic", "describe", "sales_catalog", "--address", _address], new CliContext(o, e, new StringReader(_tokens["alice"] + "\n")));
+            Assert.NotEqual(0, refused);
+            Assert.Contains(variable, e.ToString());
+            Assert.DoesNotContain("dimension | customers", o.ToString());
+            Assert.DoesNotContain(_tokens["alice"], o.ToString() + e.ToString());
+        }
     }
 
     [Fact]

@@ -100,9 +100,23 @@ public sealed class ConsoleCliTests : IDisposable
     }
 
     [Fact]
+    public async Task The_identity_home_is_not_a_command_of_the_console()
+    {
+        // the identity home is the Gateway's module; the console has no noun for running or pairing one
+        foreach (var words in new[] { new[] { "identity", "run" }, ["identity", "pair"], ["identity", "state-show"] })
+        {
+            var run = await Run([.. words, "--repo", directory]);
+            Assert.Equal(2, run.Exit);
+        }
+    }
+
+    [Fact]
     public async Task An_invitation_can_be_printed_before_the_console_has_ever_started_and_is_good()
     {
-        var made = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--role", "viewer", "--url", "https://console.example:8480/");
+        // the console's own accounts are break-glass administrators: an invitation names no role, and the option is not one
+        var viewer = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--role", "viewer");
+        Assert.Equal(2, viewer.Exit);
+        var made = await Run("user", "invite", "--repo", directory, "--email", "Grace@Example.com", "--url", "https://console.example:8480/");
         Assert.Equal(0, made.Exit);
         var url = (string)made.Data["url"]!;
         Assert.StartsWith("https://console.example:8480/invite#", url);
@@ -111,8 +125,7 @@ public sealed class ConsoleCliTests : IDisposable
         var invites = new IdentityInviteStore(TestConsole.StateOf(directory));
         var found = invites.Find(code);
         Assert.NotNull(found);
-        Assert.Equal(UserRole.Viewer, found!.Role);
-        Assert.Equal("Grace@Example.com", found.Email);                // the address the invitation was made for: the new account's key
+        Assert.Equal("Grace@Example.com", found!.Email);                // the address the invitation was made for: the new account's key
     }
 
     [Fact]
@@ -125,7 +138,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(2, (await Run("user", "invite", "--repo", directory, "--email", "a@example.com", "--user", "x")).Exit);
 
         var users = new IdentityUserStore(TestConsole.StateOf(directory));
-        var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Admin, emailVerified: true);
+        var ada = users.CreateUser("Ada", "ada@example.com", emailVerified: true);
         var taken = await Run("user", "invite", "--repo", directory, "--email", "ADA@example.com");
         Assert.Equal(1, taken.Exit);
         Assert.Contains("already belongs to 'Ada'", taken.Err);
@@ -137,8 +150,8 @@ public sealed class ConsoleCliTests : IDisposable
     public async Task An_administrator_sets_a_users_address_from_the_command_line_and_a_held_address_is_refused()
     {
         var users = new IdentityUserStore(TestConsole.StateOf(directory));
-        var old = users.CreateUser("Old", "typed@example.com", UserRole.Admin);         // made before addresses were keyed: shown, never matched
-        var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Viewer, emailVerified: true);
+        var old = users.CreateUser("Old", "typed@example.com");         // made before addresses were keyed: shown, never matched
+        var ada = users.CreateUser("Ada", "ada@example.com", emailVerified: true);
 
         var listed = await Run("user", "list", "--repo", directory);
         Assert.Contains("typed@example.com (not verified", listed.Out);
@@ -161,11 +174,11 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("No user yet", empty.Out);
 
         var users = new IdentityUserStore(TestConsole.StateOf(directory));
-        var ada = users.CreateUser("Ada", "ada@example.com", UserRole.Admin);
+        var ada = users.CreateUser("Ada", "ada@example.com");
         users.AddCredential(ada.Id, CredentialMethods.Passkey, "cred-1", "key", label: "Passkey");
 
         var list = await Run("user", "list", "--repo", directory);
-        Assert.Contains("Ada  Admin  enabled  1 way(s) to sign in", list.Out);
+        Assert.Contains("Ada  enabled  1 way(s) to sign in", list.Out);
         var row = Assert.Single((IEnumerable<Dictionary<string, object?>>)list.Data["users"]!);
         Assert.Equal("Ada", row["name"]);
         Assert.Equal(1, row["credentials"]);
@@ -190,7 +203,6 @@ public sealed class ConsoleCliTests : IDisposable
     {
         Assert.Equal(directory, ConsoleSettings.DefaultDirectory(v => v == ConsoleSettings.DirectoryVariable ? directory : null));
         Assert.EndsWith(Path.Combine("dbdatakit-console", "server"), ConsoleSettings.DefaultDirectory(_ => null));
-        Assert.EndsWith(Path.Combine("dbdatakit-console", "identity"), IdentityHostSettings.DefaultDirectory(_ => null));
         await Task.CompletedTask;
     }
 

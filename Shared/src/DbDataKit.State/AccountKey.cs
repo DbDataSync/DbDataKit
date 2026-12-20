@@ -8,7 +8,7 @@ namespace DbDataKit.State;
 /// <para>
 /// The key is the address trimmed, in Unicode normalisation form C and lower-cased with the invariant culture, so <c>Ada@Example.com</c>, <c>ada@example.com </c> and the UPN <c>ADA@EXAMPLE.COM</c> are one key. A name in the
 /// older <c>DOMAIN\user</c> form (the SAM account name) is **never** a key: it does not say which domain's suffix the person's address has, and guessing one (<c>user@domain.local</c>) is how two people end up as one account, or one person
-/// as two. A Windows sign-in that carries only a SAM name is matched by its SID alone and is not linked to anything by name (see <c>WindowsSignIn</c>).
+/// as two. A Windows sign-in that carries only a SAM name is matched by its SID alone and is not linked to anything by name (the identity home's Windows sign-in, <c>UpstreamSignIn</c>).
 /// </para>
 /// </summary>
 public static class AccountKey

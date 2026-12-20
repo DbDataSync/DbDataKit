@@ -186,12 +186,12 @@ internal static class SnapshotPopulate
     {
         // identity: people, their credentials, a session and an invitation
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Admin);
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid");
         users.AddCredential(ada.Id, CredentialMethods.Windows, "S-1-5-21-1", secret: null, label: "work laptop");
         users.AddCredential(ada.Id, CredentialMethods.Passkey, "cred-1", secret: "public-key");
-        var grace = users.CreateUser("Grace Hopper", null, UserRole.Viewer);
+        var grace = users.CreateUser("Grace Hopper", null);
         new IdentitySessionStore(database).Create(grace.Id);
-        new IdentityInviteStore(database).Create(UserRole.Viewer, createdByUserId: ada.Id);
+        new IdentityInviteStore(database).Create(createdByUserId: ada.Id);
 
         // notifications, audit, definitions
         var feed = new NotificationFeedStore(database, "sync");

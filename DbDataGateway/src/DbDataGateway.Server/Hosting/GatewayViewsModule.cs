@@ -16,8 +16,7 @@ namespace DbDataGateway.Server.Hosting;
 /// (<see cref="GatewayViews.Publications"/>), so a publish through any instance is served by all. The callers are the identity home's people (a personal access token, or an access token the home issued) and every widget runs as them through the serving core.
 /// The same routes answer a console on the management API (<c>GatewayViewsManagement</c>), as the person the console vouches for. An app's narrowed token reaches the module in process, through the apps host (<c>ViewsApi</c> with a <c>ViewsAppScope</c>): not built.
 /// </summary>
-public sealed class GatewayViewsModule(IOptionsMonitor<GatewayOptions> options, GatewayViews views, IServingServices services, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers,
-    GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IAsyncDisposable
+public sealed class GatewayViewsModule(IOptionsMonitor<GatewayOptions> options, GatewayViews views, IServingServices services, GatewayOwnCertificate certificate, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -27,8 +26,7 @@ public sealed class GatewayViewsModule(IOptionsMonitor<GatewayOptions> options, 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var current = options.CurrentValue;
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
         await views.Module.StartAsync(services, cancellationToken);
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });

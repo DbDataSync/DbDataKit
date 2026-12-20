@@ -203,32 +203,34 @@ public sealed record RunnerBindings(string Package, string Channel, IReadOnlyLis
 /// <param name="RequireSignatures">Whether a version must be signed by a trusted key to be published.</param>
 /// <param name="RequireTrialRun">Whether a version must have run in a non-production channel before it is served in production.</param>
 /// <param name="MaxArtifactBytes">The largest file a version may hold.</param>
-public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
+/// <param name="Limits">The tasks' limits of the group's <c>runner.yaml</c>.</param>
+public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes, RunnerLimits Limits);
+
+/// <summary>A time, memory and CPU limit; one left out is not set.</summary>
+public sealed record RunnerLimitValues(
+    [property: Description("A length of time as a manifest writes it: 30m, 4h, 1d.")] string? Timeout = null,
+    [property: Description("Memory in MiB.")] int? MemoryMb = null,
+    [property: Description("CPU in cores, such as 1.5.")] decimal? Cpu = null);
+
+/// <summary>One package's own ceiling.</summary>
+public sealed record RunnerPackageLimits(
+    [property: Description("The package's name.")] string Package,
+    [property: Description("A length of time as a manifest writes it: 30m, 4h, 1d.")] string? Timeout = null,
+    [property: Description("Memory in MiB.")] int? MemoryMb = null,
+    [property: Description("CPU in cores, such as 1.5.")] decimal? Cpu = null);
+
+/// <summary>The tasks' limits of a Runner group: the default, the ceiling, and a ceiling for one package.</summary>
+public sealed record RunnerLimits(
+    [property: Description("What a task gets when its manifest asks for nothing.")] RunnerLimitValues? Default = null,
+    [property: Description("What no ask goes over; a limit left out is the default's.")] RunnerLimitValues? Ceiling = null,
+    [property: Description("A ceiling of its own for one package, in place of the group's.")] IReadOnlyList<RunnerPackageLimits>? Packages = null);
 
 /// <summary>The input of <c>setting set</c>.</summary>
 public sealed record RunnerSettingSetInput(
-    [property: Description("require_signatures or require_trial_run.")] string Setting,
-    [property: Description("true to require it, false not to.")] bool Value);
+    [property: Description("require_signatures, require_trial_run or limits.")] string Setting,
+    [property: Description("For require_signatures and require_trial_run: true to require it, false not to.")] bool? Value = null,
+    [property: Description("For limits: the whole limits section, which replaces the one set before.")] RunnerLimits? Limits = null);
 
-/// <summary>A posture setting: a default that may be loosened on purpose, and what loosening it does.</summary>
-public sealed record RunnerPostureSetting(string Name, string? Default, string? Effect);
-
-/// <summary>A loosened default chosen for a scope, by whom and why.</summary>
-public sealed record RunnerPostureChoice(string Setting, string Scope, string? ChosenBy, string? ChosenAt, string? Note);
-
-/// <summary>The posture settings and the choices made.</summary>
-/// <param name="AllPackages">The scope that names every package.</param>
-public sealed record RunnerPosture(string AllPackages, IReadOnlyList<RunnerPostureSetting> Settings, IReadOnlyList<RunnerPostureChoice> Choices);
-
-/// <summary>The input of <c>posture choose</c> and <c>posture revoke</c>.</summary>
-public sealed record RunnerPostureInput(
-    [property: Description("The setting, as posture list names it.")] string Setting,
-    [property: Description("A package's name, '*' for every package, or for running outside the sandbox one version written package@version.")] string Scope,
-    [property: Description("Why: kept with the choice.")] string? Note = null,
-    [property: Description("For posture choose: true to confirm the effect posture list states; a choice not confirmed is refused naming the effect.")] bool Confirm = false);
-
-/// <summary>A posture choice made or taken back.</summary>
-public sealed record RunnerPostureChanged(string Setting, string Scope, bool Revoked);
 
 /// <summary>The input of <c>label list</c>.</summary>
 public sealed record RunnerLabelListInput([property: Description("The instance's id, as the Runner's screen of the group shows it; this instance when left out.")] string? Instance = null);
@@ -509,53 +511,71 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = b => b.Removed ? $"{b.Slot} of {b.Package} in {b.Channel} is unbound." : $"{b.Slot} of {b.Package} in {b.Channel} was not bound.",
     };
 
-    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
+    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, the tasks' limits", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(Settings()))
+    { Text = SettingsText };
 
-    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
+    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures, require_trial_run or the tasks' limits on this Runner", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
+            bool Flag() => input.Value ?? throw new OperationFailedException($"{input.Setting} takes value: true or false.");
             switch (input.Setting)
             {
-                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(input.Value, callers.Actor(caller)); break;
-                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(input.Value, callers.Actor(caller)); break;
-                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting} or {RunnerPublishing.RequireTrialRunSetting}.");
+                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(Flag(), callers.Actor(caller)); break;
+                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(Flag(), callers.Actor(caller)); break;
+                case RunnerPublishing.LimitsSetting:
+                    var limits = LimitsOf(input.Limits ?? throw new OperationFailedException($"{RunnerPublishing.LimitsSetting} takes limits: the default, the ceiling and the packages' entries."));
+                    try { publishing.SetLimits(limits, callers.Actor(caller)); }
+                    catch (RunnerPublishException ex) { throw new OperationFailedException(ex.Message, ex); }
+                    break;
+                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting}, {RunnerPublishing.RequireTrialRunSetting} or {RunnerPublishing.LimitsSetting}.");
             }
-            return Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
+            return Task.FromResult(Settings());
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],
         TargetInput = ["setting"],
         AsksEveryTime = true,
-        Text = s => $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}",
+        Text = SettingsText,
     };
 
-    public Operation<RunnerNoInput, RunnerPosture> PostureList => new("posture", "list", "Lists the defaults this Runner may loosen on purpose, what each does, and the choices made", EffectClass.OfflineOnly,
-        (_, _, _) =>
-        {
-            var json = RunnerPublishApi.PostureChoices(publishing);
-            return Task.FromResult(new RunnerPosture(Text(json, "all_packages") ?? "*",
-                [.. (json["settings"] as JsonArray ?? []).OfType<JsonObject>().Select(x => new RunnerPostureSetting(Text(x, "name") ?? "", x["default"]?.ToString(), Text(x, "effect")))],
-                [.. (json["choices"] as JsonArray ?? []).OfType<JsonObject>().Select(Choice)]));
-        });
+    private RunnerPublishSettings Settings() => new(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes, LimitsOf(publishing.GroupLimits));
 
-    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureChoose => Posture("choose", "Loosens a default on purpose for a package, every package, or one version; recorded with who chose it and why", revoke: false);
-
-    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureRevoke => Posture("revoke", "Takes back a loosened default, so the default holds again for that scope", revoke: true);
-
-    private Operation<RunnerPostureInput, RunnerPostureChanged> Posture(string verb, string summary, bool revoke) => new("posture", verb, summary, EffectClass.RepoFilesOnly,
-        (caller, input, _) =>
-        {
-            var (status, body) = RunnerPublishApi.ChoosePosture(publishing, input.Setting, input.Scope, revoke, input.Confirm, input.Note, callers.Actor(caller).Id);
-            Answered(status, body);
-            return Task.FromResult(new RunnerPostureChanged(input.Setting, input.Scope, revoke));
-        })
+    private static string SettingsText(RunnerPublishSettings s)
     {
-        Needs = [Need.OnServer(OperationRoles.Admin)],
-        TargetInput = ["setting"],
-        AsksEveryTime = !revoke,
-        Text = done => done.Revoked ? $"{done.Setting} for {done.Scope} is back to its default." : $"{done.Setting} is loosened for {done.Scope}.",
-    };
+        static string Values(RunnerLimitValues? v) => v is null ? "-" : string.Join(", ", new[] { v.Timeout, v.MemoryMb is { } m ? $"{m} MiB" : null, v.Cpu is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} CPU" : null }.OfType<string>().DefaultIfEmpty("-"));
+        var packages = s.Limits.Packages is { Count: > 0 } list ? "; " + string.Join("; ", list.Select(p => $"{p.Package}: {Values(new RunnerLimitValues(p.Timeout, p.MemoryMb, p.Cpu))}")) : "";
+        return $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}; limits default: {Values(s.Limits.Default)}; ceiling: {Values(s.Limits.Ceiling)}{packages}";
+    }
+
+    /// <summary>The group's limits as the operations show them.</summary>
+    private static RunnerLimits LimitsOf(Execution.GroupLimits limits)
+    {
+        static RunnerLimitValues? Values(Execution.LimitValues v) => v.IsEmpty ? null : new(v.Timeout is { } t ? PackageManifestWriter.Duration(t) : null, v.MemoryMb, v.Cpu);
+        return new(Values(limits.Default), Values(limits.Ceiling),
+            limits.Packages.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new RunnerPackageLimits(p.Key, p.Value.Timeout is { } t ? PackageManifestWriter.Duration(t) : null, p.Value.MemoryMb, p.Value.Cpu)).ToList());
+    }
+
+    /// <summary>The limits an operation was given, checked as <c>runner.yaml</c> checks them.</summary>
+    private static Execution.GroupLimits LimitsOf(RunnerLimits input)
+    {
+        var leaves = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string prefix, string? timeout, int? memory, decimal? cpu)
+        {
+            if (timeout is not null) leaves[prefix + ".timeout"] = timeout.Trim();
+            if (memory is { } m) leaves[prefix + ".memory_mb"] = m.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (cpu is { } c) leaves[prefix + ".cpu"] = c.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (input.Default is { } d) Add("default", d.Timeout, d.MemoryMb, d.Cpu);
+        if (input.Ceiling is { } c) Add("ceiling", c.Timeout, c.MemoryMb, c.Cpu);
+        foreach (var p in input.Packages ?? [])
+        {
+            if (leaves.Keys.Any(k => k.StartsWith("packages." + p.Package + ".", StringComparison.Ordinal))) throw new OperationFailedException($"The package '{p.Package}' is listed twice in the limits.");
+            Add("packages." + p.Package, p.Timeout, p.MemoryMb, p.Cpu);
+        }
+        try { return RunnerGroupConfig.Limits(leaves, "the limits"); }
+        catch (DbDataKit.Web.Trust.GroupConfigException ex) { throw new OperationFailedException(ex.Message, ex); }
+    }
 
     public Operation<RunnerLabelListInput, RunnerInstanceLabels> LabelList => new("label", "list", "Lists the labels of an instance of this Runner's group, each with who set it", EffectClass.OfflineOnly,
         (_, input, _) =>
@@ -565,10 +585,10 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         })
     { TargetInput = ["instance"] };
 
-    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
+    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives the machine of a running instance, as a whole list, kept in runner.yaml; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
-            var (status, body) = RunnerGroupApi.SetLabels(state, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
+            var (status, body) = RunnerGroupApi.SetLabels(state, publishing.Config, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
             return Task.FromResult(Labels(Answered(status, body)));
         })
     {
@@ -602,7 +622,6 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         RunList, RunShow, RunCancel,
         BindingSet, BindingRemove,
         SettingShow, SettingSet,
-        PostureList, PostureChoose, PostureRevoke,
         LabelList, LabelSet,
         LineageShow,
     ];
@@ -640,8 +659,6 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     private static RunnerBindings Bindings(string package, string channel, JsonObject answer) => new(package, channel,
         [.. (answer["bindings"] as JsonArray ?? []).OfType<JsonObject>().Select(b => new RunnerBindingSlot(Text(b, "slot") ?? "", Text(b, "bound_to") ?? "", Number(b, "revision") ?? 0))]);
-
-    private static RunnerPostureChoice Choice(JsonObject c) => new(Text(c, "setting") ?? "", Text(c, "scope") ?? "", Text(c, "chosen_by"), Text(c, "chosen_at"), Text(c, "note"));
 
     private static RunnerPackageSummary Summary(JsonObject row) => new(Text(row, "name") ?? "", Number(row, "latest_version") ?? 0, Text(row, "owner"), Channels(row),
         [.. (row["waiting_versions"] as JsonArray ?? []).OfType<JsonValue>().Select(v => v.GetValue<int>())]);

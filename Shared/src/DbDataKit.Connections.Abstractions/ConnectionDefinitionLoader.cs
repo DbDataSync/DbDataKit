@@ -259,6 +259,15 @@ public static class ConnectionDefinitionLoader
                         Err(BadLogin, path, $"A `{spec.Mode.ToString().ToLowerInvariant()}` login does not take a password or token.");
                     break;
             }
+            if (spec.KerberosAccount is not null)
+            {
+                if (spec.Mode != AuthMode.Integrated)
+                    Err(BadLogin, path + ".kerberos_account", $"`kerberos_account` names the Kerberos account an `integrated` login signs in as; this login is `{spec.Mode.ToString().ToLowerInvariant()}`.", "Write `mode: integrated`, or remove `kerberos_account`.");
+                else if (DbDataKit.Dialect.EngineNames.Canonical(d.Engine) is not (DbDataKit.Dialect.EngineNames.SqlServer or DbDataKit.Dialect.EngineNames.Postgres))
+                    Err(BadLogin, path + ".kerberos_account", $"A Kerberos account signs in to SQL Server and PostgreSQL; this connection's engine is `{d.Engine}`.", "Remove `kerberos_account`, or use a login of the engine's own.");
+                if (spec.ConnectionStringSecret is not null)
+                    Err(BadLogin, path + ".kerberos_account", "A login with `kerberos_account` signs in with the account's ticket; a whole connection string brings its own login.", "Remove `connection_string_secret` from this login.");
+            }
         }
     }
 
@@ -370,6 +379,8 @@ public static class ConnectionDefinitionLoader
             if (s.Method != "ssh_key")
                 foreach (var (key, present) in new[] { ("private_key_secret", s.PrivateKeySecret is not null), ("passphrase_secret", s.PassphraseSecret is not null) })
                     if (present) Err("sign_in." + key, $"`{key}` belongs to `sign_in.method: ssh_key`.", $"Remove `{key}`.");
+            if (s.KerberosAccount is not null && s.Method != "integrated")
+                Err("sign_in.kerberos_account", $"`kerberos_account` names the Kerberos account `sign_in.method: integrated` signs in as; this connection signs in with `{s.Method}`.", "Write `method: integrated`, or remove `kerberos_account`.");
             if (s.Method != "oauth2_authorization_code")
                 foreach (var (key, present) in new[] { ("authorize_url", s.AuthorizeUrl is not null), ("revoke_url", s.RevokeUrl is not null), ("refresh_token_secret", s.RefreshTokenSecret is not null) })
                     if (present) Err("sign_in." + key, $"`{key}` belongs to `sign_in.method: oauth2_authorization_code`.", $"Remove `{key}`.");
@@ -435,7 +446,7 @@ public static class ConnectionDefinitionLoader
                     NoOthers(("key_secret", s.KeySecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     break;
                 case "integrated":
-                    if (d.KindName != ConnectionKinds.ReportCatalog) Err("sign_in.method", "`integrated` signs in to the kind `report-catalog`.", "Use another method for this kind.");
+                    if (d.KindName is not (ConnectionKinds.ReportCatalog or ConnectionKinds.Http)) Err("sign_in.method", "`integrated` signs in to the kinds `http` and `report-catalog`.", "Use another method for this kind.");
                     NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     break;
                 case "kerberos":

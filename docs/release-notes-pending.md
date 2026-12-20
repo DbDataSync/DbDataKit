@@ -1091,6 +1091,10 @@ into the files under it and it could crash. The new files take effect at the pro
   naming it. `dbdatakit settings init` writes `egress:` into a new `host.yaml`, and an upgrade rewrites that line like the services' images; a file
   without the line keeps having none. What to do: upgrade the host service with a release made from this version or later.
 
+## The host service installs and runs only releases the suite's release workflow signed
+
+- **Changed: every release of the host service carries an attestation, `release.sigstore.json`, which the suite's release workflow signs with Sigstore; `install.sh --system`, `dbdatakit upgrade`, an upgrade from the console and `dbdatakit serve` refuse a release or an image it does not name.** The attestation names the release's zip, `images.json`, `SHA256SUMS` and every image of `images.json` by its digest, and must be signed by `https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml` run on `refs/heads/main` or on a tag `refs/tags/dbdatakit/v*`, with the signing certificate's commit equal to the `commit` of the release's `images.json`. `dbdatakit serve` pulls an image only when an attestation in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/` names its digest; an image the machine holds already starts without the check, and `dbdatakit status` and the console's Bindings page show it as an "unreleased <service> build". `dbdatakit status`, the console's Bindings page and the upgrade history show the commit each release was built from, with a link to it on GitHub. A test machine can trust a branch's release by its commit: `trusted_release_commits: [<commit>]` in `host.yaml`, or `install.sh --system --trust-release-commit <commit>`. `suite-release.yml` has no `sha` input any more: to release an older commit, push the tag `dbdatakit/v<version>` at that commit and run the workflow from it (`gh workflow run suite-release.yml --ref dbdatakit/v<version>`). A rollback record (`/etc/dbdatakit/rollback/rollback.json`) written before this change has no `commit`, and the host refuses to read it: finish or roll back an upgrade in progress before you upgrade the host. The new command `dbdatakit release check [<folder>]` prints what a release's attestation names. A release built before this change, a dry run, a snapshot of another branch whose commit the machine does not list and a fork's release have no attestation the host trusts. What to do: install `openssl` on the machine before `install.sh --system`. A mirror or an offline folder named as `releases` in `host.yaml` also holds each release's `release.sigstore.json`. To run an image no release attests, pull it on the machine yourself (`docker pull <image>`) before the host starts it. See docs/host-service.md, "Signed releases".
+
 ## The host service can seal its master key to the machine's TPM
 
 - **New: `master_key: tpm` in `/etc/dbdatakit/host.yaml` keeps the host's master key sealed to the machine's TPM 2.0 with `systemd-creds`
@@ -1142,3 +1146,390 @@ into the files under it and it could crash. The new files take effect at the pro
   in with an account yet. docs/kerberos.md describes the accounts.
 - **Changed: a Gateway group's shared secret store also keeps the Gateway's Kerberos accounts** (`dbdatakit:gateway:kerberos:...`), so every
   instance of the group signs in as an account entered once. What to do: nothing.
+
+## The host's master key rotates, and a group key lost everywhere can be reset
+
+- **New: `dbdatakit key rotate` replaces the host's master key.** It writes each service's key ring again under the new key, one service at a
+  time, and deletes the old key when every service is done. A rotation that stops halfway leaves every key ring readable, and the same command
+  finishes it. `dbdatakit status` shows when the key was last rotated or that a rotation has not finished. What to do: export the key again after a
+  rotation (`dbdatakit key export <file>`); an earlier export no longer opens the key rings. docs/host-service.md, "Rotating the master key".
+- **New: the secret verb `rewrap-keys`** writes every key of a service's key ring again under the ring's current protection. The host runs it in
+  each service's container during a rotation. What to do: nothing.
+- **Changed: a join fails when the console's copy of a group's key and the group disagree.** A joining Runner or Gateway instance sends the key it
+  holds and its group's check value. The console refuses the join, before the token is spent, when its copy does not open the group's state or the
+  instance holds another key, and its copy stays as it is. The instance also checks the key it is handed and keeps nothing on a mismatch. A join no
+  longer replaces the console's copy. What to do: when a join is refused this way, take the key from an instance that holds it (below), then run
+  the join command again.
+- **New: `dbdatakit-console group-key take <server> [--from <instance address> --code <code>]`**, the Take the group's key button on the Servers
+  page, and the agent tool `group_key_take`. The instance sends the key it holds, only when it opens the group's state, and the console keeps it in
+  place of its copy. Each take is audited as `server.group.key.take`, never with the key. docs/configuration.md, "The group keys".
+- **New: `group-key show` and `group-key reset --yes` on the Runner and the Gateway.** `show` says whether the instance and the group hold a key.
+  `reset --yes` is the way back when the key is lost on every instance and in the console: it removes what the lost key protected (on a Runner, the
+  logins sent to the group; on a Gateway, also the sessions, the identity home's signing keys and the mask key) and the group's check value, so the
+  next join gives the group a new key. What to do: send the logins and secrets again after a reset. docs/configuration.md, "The group keys".
+
+## The console renews every server's management certificate without breaking the link
+
+- **The console renews the self-signed management certificate of every server that joined it, and its own, and a renewal keeps every link.**
+  Inside the 30 days before a certificate ends, on a weekday between 09:00 and 16:00 of the console's clock (at any hour inside the last 7 days),
+  the console asks the server for its next certificate, lists it, tells the server to serve it and checks the new one answers. `instances.yaml`
+  lists each server's certificates under `certificates:` in place of the one `fingerprint:`, and a server keeps a list of the console's certificates.
+  A server that has joined a console no longer renews its own certificate; one that has not joined renews it at its start and while it runs. The
+  Servers page shows each server's certificate end, last renewal, listed fingerprints and a warning when it is due and not renewed. The
+  console refuses an `instances.yaml` entry that has the one `fingerprint:`, naming the file and the server, and a server refuses a joined console it
+  kept with one thumbprint, naming the setting `joined-console:<id>`. What to do: after the upgrade, remove the console's `instances.yaml`
+  entries that have `fingerprint:` and join each of those servers again with a new command from the Add a server screen.
+- **The Gateway's self-signed certificate lasts 365 days, like every other service's, and the Gateway's renew call and button are gone.** `POST
+  /api/v1/certificate/renew` answers 404 and the TLS page has no Renew button; the console renews a joined Gateway. `tls.selfSignedValidityDays` is
+  removed, and a `server.yaml` that still sets it stops the Gateway at start with the unknown-key error naming it. What to do: remove
+  `tls.selfSignedValidityDays` from the Gateway's `server.yaml`. `dbdatakit-gateway cert renew` still renews a Gateway that has not joined a console.
+
+## Every service keeps its management audit in its state
+
+- **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
+  console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
+  in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
+
+## The Gateway reads no file of an earlier version
+
+- **Changed: the Gateway no longer reads the semantic models an older version kept in `semantic-models/` of its data directory.** The published
+  models are in the group's state. A `semantic-models/` folder left in the data directory is ignored. What to do: publish a model again if it is
+  only in that folder, then delete the folder.
+- **Changed: the Gateway no longer looks for an `appsettings.json` and stops for it.** Its settings are the `config` folder of its data directory,
+  the environment and the command line; a JSON settings file beside the executable or in the data directory is not read. What to do: delete an
+  old `appsettings.json` if one is left.
+
+## The console's Restore page
+
+- **New: the console's Restore page** (`/restore`, under Servers, for administrators) shows what restoring the console and each server depends
+  on, one tab per area: Bootstrap, Configuration, Keys and certificates, and State. Each key and certificate shows what is lost with it, how it
+  rotates and when it expires or was last rotated. A server that does not answer is shown with its last report. docs/configuration.md, "The
+  console's restore screens".
+- **New: the commit each copy of the central configuration holds** is on the Restore page's Configuration tab: a Gateway's `config` folder and
+  a Runner's `connections/` show the commit they hold, marked when it is behind the newest commit of the server's part or held back by a
+  conflict or a secret's value, and the Overview names such a server. The console's repository shows its newest commit.
+- **New: `GET /api/v1/recovery`** on the Gateway, the Runner and the Workspace gives an administrator's token the server's report of its folders,
+  keys, certificates, configuration and state. It names files, folders and secrets, never a value.
+- **New: the host API's call `config`** gives a service container the host's report of the machine and of its own service, and the console's
+  container that of every service. A host of an earlier release refuses the call, and the console shows the service's report without the machine.
+
+## The Gateway reads schema version 2 only, and names the files it ignores
+
+- **Changed: a Gateway `server.yaml` with `schemaVersion: 1` stops the start**, naming the file and saying the Gateway reads version 2. A file
+  with no `schemaVersion` is version 2. A read-only data source without its own `classifier` is `strict`: a statement that is not one plain
+  `SELECT`, or that uses a deny-listed word, is refused. What to do: set `schemaVersion: 2`, and set `classifier: warn` on a data source that
+  should only log what it would refuse.
+- **New: the Gateway's start logs each file of an earlier release it ignores**: a `semantic-models` folder in its data directory, and an
+  `appsettings*.json` in the data directory, its `config` folder or beside the executable, each with its path. What to do: delete the file.
+- **Removed: the configuration migration engine of `DbDataKit.Config`** (`MigrationEngine`, `IConfigMigration`, the codes `DBD-112` and
+  `DBD-113`, and the test helpers `GoldenMigration` and `FuzzHelper.ForMigrations`). Nothing used it. A format that changes its shape raises
+  its version and refuses the older one, naming the file.
+
+## A certificate's password is read only from the secret store
+
+- **Changed: the services no longer move a password file of an earlier release into their secret store.** The console, the Runner and the Workspace
+  no longer read `tls-pfx-password`, and the Gateway no longer reads `dbdatagateway-selfsigned.pfx.pwd`; the Gateway logs a `.pfx.pwd` file in its
+  data directory as ignored at its start. A certificate whose password is only in such a file cannot be opened, so the service makes a new one.
+  What to do: delete those files. A server whose certificate was made again joins its console again with a new command from the Add a server
+  screen.
+
+## The console signs people in through the Gateway's identity home
+
+- **Changed: the console signs people in through the identity home of the first Gateway that joins it, with nothing set up by hand.** When a
+  Gateway joins or is paired, the console registers itself at the Gateway's home and keeps the client's secret in its own secret store. Its sign-in
+  screen then offers **Sign in with the identity home**. The flags `--identity-home`, `--identity-client`, `--identity-secret-env`,
+  `--identity-app` and `--identity-home-cert` of `dbdatakit-console server run` are gone, and `server run` with one of them stops with `Unexpected:` and its usage. What
+  to do: remove the flags; join the Gateway to the console (`setup invite`, or the host service does it). A console does not sign people in through
+  a home that runs on its own (`dbdatakit-console identity run`).
+- **Changed: the console's own accounts are break-glass administrators only.** They sign in with a passkey of the console and hold the role `admin`,
+  so an administrator can sign in when the Gateway is stopped. `dbdatakit-console user invite --role viewer` (or any role but `admin`), an invitation
+  for another role on the Users screen, and a change of an account's role to another role are refused with a message. What to do: invite everyone else on the
+  **Users** screen, which makes the invitation at the identity home.
+- **Changed: the Users screen edits the people of the identity home.** It lists the home's people with their role on the console, invites a person at
+  the home with a role on the console, and enables or disables them. The console's break-glass administrators are listed below them. A person who
+  signs in through the home is never an account of the console.
+- **Changed: the identity home is on in every Gateway that serves https; `identity.enabled` is refused.** A `server.yaml` with `identity: { enabled:
+  ... }` stops the start with a message naming the file and the setting. Listing `identity` in `modules` changes nothing. A Gateway with `tls.mode:
+  none` does not serve the home. What to do: remove `enabled` from the `identity:` section.
+- **Changed: the Gateway's container publishes its public listener on 7820.** The image sets `DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820`
+  and exposes 7820 and 7821, and the host service publishes both when the Gateway's `publish` line is missing, so people reach the identity home at
+  `https://<machine>:7820/identity`. What to do: open 7820 in the machine's firewall for the people who sign in, or name the ports you want under
+  `publish` in the host's settings.
+
+## The console keeps every server's configuration
+
+- **Changed: the console's configuration repository holds each Gateway's and Runner's configuration, and each server runs from a local copy of its
+  part.** The repository gains a folder `servers/<instance id>/`: a Gateway's whole `config` folder, and a Runner's `connections/` folder. About 10
+  seconds after the console starts, then every minute and after each change, the console takes what each server changed and sends it its part
+  (`GET` and `PUT /api/v1/config/copy` on the server, called by the console as itself). The server checks the part, writes it, reloads and keeps
+  `.config-copy.json` beside the files. When the console is down, the server starts and runs from the files it holds. **History** in the console
+  has a **Servers** card that shows the commit each server holds, which servers are behind, and **Send now**; `GET /api/config/servers` and
+  `POST /api/config/servers/<id>/send` are the same for administrators. What to do: nothing. The first pass after the upgrade commits each server's
+  files in its name ("its configuration as the console first took it in").
+- **Changed: the Gateway no longer commits to its `config` folder.** A change made through the Gateway's management API is recorded in
+  `.config-copy.json` with the person who made it, and the console commits it into its repository in that person's name. The Gateway's
+  **Configuration history** screen and `GET /api/v1/config/history` are gone, and a `config` folder that holds a `.git` folder of an earlier release
+  stops the Gateway's start with a message naming it. The answer of `PUT /api/v1/config/server.yaml` has `recorded` (the id of the recorded change) in place of `commit`. What to do:
+  delete `config/.git` in the Gateway's data folder before starting the new release (copy it elsewhere first to keep the old history), and read
+  the Gateway's history in the console's **History**, under `servers/<instance id>/`. A script that read `commit` from the answer reads `recorded`.
+- **New: a conflict or a secret's value in a server's configuration stops its updates until a person acts.** When a file changed on a server and,
+  differently, in the console's repository since the commit the server holds, or a changed file holds a literal `password`, `certificatePassword`
+  or `signingKey`, the console takes nothing from that server and sends it nothing. The Servers card on **History** shows it in red with the files
+  and commits (never a secret's value), and the console's log, the server's log and the server's `GET /api/v1/config/copy` (`problem`) say the
+  same. **Keep the server's version** and **Keep the console's version** (`POST /api/config/servers/<id>/resolve?keep=server|console`) end a
+  conflict; a secret's value ends when it becomes a reference. What to do: nothing until a server shows one.
+- **New: every instance of a Gateway or Runner group receives its configuration.** The instance the console reaches keeps the part in the group's
+  state, and every other instance takes it within 10 seconds; a Gateway instance keeps its own listen addresses. The Servers card shows a group's
+  instances and how many are behind. What to do: nothing.
+
+## A Runner group's settings are in runner.yaml
+
+- **Changed: a Runner group's channels, outbound list, `require_signatures` and `require_trial_run` are in `runner.yaml` of its part of the
+  console's configuration** (`servers/<instance id>/runner.yaml`, beside `connections/`). The Runner reads them from its copy, so it applies them
+  while the console is down, and a change made on the Runner's screens or command line is committed by the console in the name of the person who
+  made it. The settings are no longer read from the group's state: the Runner removes each one an earlier release kept there when it starts, and
+  logs its value. The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` stop the start, naming `runner.yaml`. What to do: unset
+  `DBDATAKIT_RUNNER_CHANNELS`, and set the group's channels, its outbound list and the two requirements again in `runner.yaml` or on the Runner's
+  screens. A channel change applies at the Runner's next start.
+
+## One vocabulary of roles, given by the identity home
+
+- **Changed: a console account has no role, and a person's roles come from the identity home alone.** The `role` column of an account and of an
+  invitation is gone from the state (the identity module's migration 9 removes it). A console's own account is a break-glass administrator: `admin`
+  on the console and on every server it manages, within the console's ceiling for that server. A person who signs in through the home holds on the
+  console what the home gives them in the app `console`, and on a server what the home gives them on that server, whether by an assignment to them,
+  to one of their groups, or a mapping of their Windows or Entra group. A viewer of the console holds nothing on a server until the home gives them a
+  role there. `dbdatakit-console user invite --role` is gone (an unknown flag, exit 2); `user list` and the Users screen show no role for an account.
+  A person who was a viewer of the console no longer holds viewer on every server: they lose it until the home assigns them a role on the server.
+  What to do: give each person who signs in through the home a role on every server they use (Users screen, or the home's role assignments).
+- **Changed: the console's Windows sign-in, its admin and viewer groups and its network trust are gone.** A console whose configuration has a
+  setting under `DbDataKit:Auth:Windows` (`AdminGroup`, `ViewerGroup`, ...) or `DbDataKit:Auth:Network` stops at start with a message naming the
+  setting. `/api/auth/windows` answers 404. What to do: remove those settings; sign in with Windows at the identity home (its Windows sign-in) and map
+  the Windows groups to roles there (`identity map-group --source windows`, or the Identity home screen's group mappings).
+- **Changed: `/api/auth/status` names the role in lower case (`admin`, `viewer`), and `null` when the person holds none here.** What to do: a script
+  that compared it with `Admin` or `Viewer` compares with the lower-case names.
+- **Changed: an invitation at the identity home that names roles says where they hold.** `identity invite --roles` needs `--app <id>` or
+  `--server <id>`, and the home's `POST /api/v1/identity/people` refuses `role` without `app` or `server`, naming them. An invitation with no role
+  invites a person who holds nothing until a role is assigned. The Gateway's home writes no first-run invitation: people come to it by an invitation
+  from a console's Users screen or from the Identity home screen. What to do: invite with `--app console` (or the server) beside `--roles`.
+- **Changed: the Gateway's `server run` refuses a flag it does not take.** Before, an unknown flag went into the Gateway's settings unread; now
+  `server run --bogus` stops with `Unexpected: --bogus.` and its usage, exit 2. Settings on the command line keep their form, `--Gateway:<key>=<value>`.
+  What to do: remove a misspelt or old flag from the service's command line.
+
+## The ODBC proxy's sources are kept in the console's configuration
+
+- **New: the console keeps each ODBC proxy's sources, without their logins, in its configuration repository** (`servers/<instance id>/sources/`),
+  with the history of each change in the name of the person who made it. The proxy keeps a copy and serves from it while the console is down. A
+  source changed in the repository is sent to the proxy, which checks it first. What to do: nothing; the console takes each proxy's sources at its
+  first pass after the upgrade.
+- **New: a server that replaces a lost one takes the lost server's part.** On **History**, the Servers card's **Take its part**
+  (`POST /api/config/servers/<new id>/replace?from=<lost id>`) gives the new server the lost one's configuration once the lost one is forgotten. A
+  new ODBC proxy then lists the lost one's sources, and only their logins are typed again.
+- **Changed: a password written out in a `connection_string` of a server's configuration holds the server back,** as a literal `password` does:
+  the console takes nothing from it until the value is a secret reference or an administrator keeps the console's version.
+
+## A Runner's group is the group: line of its server.yaml
+
+- **New: a Runner's entry in `host.yaml` takes `group:`** (`services.runner.group: eu`; default `main`). Before it starts the Runner, the host
+  writes the group as the line `group:` of the Runner's `server.yaml`, makes the Runner's state login for it (`dbdatakit_runner_eu`) and asks the
+  console for a join token for that group. A Runner whose `server.yaml` names another group, or names a state database and no group, is not
+  started; its status names the file, the setting and the two ways out. What to do: nothing for a Runner in `main`.
+- **Changed: a Runner reads its group from the line `group:` of its `server.yaml`.** The flag `--group` and the variable
+  `DBDATAKIT_RUNNER_GROUP` stop the start and the local verbs, naming the line. What to do: for a Runner started by hand
+  in another group than `main`, write `group: <name>` into its `server.yaml` and unset the variable.
+
+## The Workspace server's settings are in workspace.yaml
+
+- **Changed: the Workspace server's outbound list is the line `outbound:` of `workspace.yaml`,** in the server's part of the console's
+  configuration (`servers/<instance id>/workspace.yaml` of the console's repository, and a copy in the server's volume). The server reads it
+  from its copy, so its list holds while the console is down, and a change on the Workspace's page or with `outbound set` is recorded in the
+  person's name for the console to take. A list kept in the server's state is removed at the start, and the server logs its value. What to do:
+  set the list again on the Workspace's page, with `dbdatakit-workspace outbound set`, or in the console's repository.
+
+## A Gateway group's host-name list and signature settings are files of its configuration
+
+- **Changed: the host-name list is `gateway/host-names.yaml` of the Gateway's configuration folder** (`servers/<instance id>/gateway/host-names.yaml`
+  in the console's repository). The Host names card and `PUT /api/v1/host-names` write the file in the person's name, and the console sends it to
+  the group's other instances. A list kept in the group's state is removed at the start, and the Gateway logs it. What to do: set the list again.
+- **Changed: the signature settings are `gateway/signatures.yaml`** (`required` and `optional` lists of kinds, `test_group`). The Publishers page and
+  `PUT /api/v1/settings/signatures/{kind}` and `PUT /api/v1/settings/group` write it. Settings kept in the state are removed at the start and logged.
+  What to do: set them again on the Publishers page.
+## A Runner's bindings are bindings.yaml of its part of the central configuration
+
+- **Breaking: the bindings of a Runner's package slots are `bindings.yaml` of its part** (`servers/<instance id>/bindings.yaml` of the console's
+  repository, and a copy in the Runner's volume), and the state's `definition_binding` table is dropped at the upgrade. A Gateway's bindings are
+  `gateway/bindings.yaml` of its part. What to do: bind each package's slots again on the console's Bindings page, on the Runner's Packages page,
+  or with `PUT /api/v1/bindings/<channel>/integration/<package>`. A version that needs a slot with no binding is refused at activation, naming the
+  slot and the channel.
+- **Changed: the confirmation that a non-production channel uses production's connection is a field of that channel's binding**
+  (`production_confirmed` in `bindings.yaml`), not a posture choice in the Runner's state. The bind refuses (409) until it is confirmed, and a run
+  is refused when its channel's binding in the copy has no confirmation. `package allow-production-binding` writes the same field, for a slot bound
+  in the channel. What to do: confirm each such binding again; the refusal names the scope to confirm.
+- **Breaking: a version not written for hosted connections is allowed to run without the sandbox per channel.** `PUT /api/v1/run-without-sandbox`
+  with the package, the channel and the version allows it, written into the channel's binding (`run_without_sandbox`); version 4 allowed in `test`
+  still waits in `prod`. `PUT /api/v1/posture-choices` refuses the setting `unsandboxed` and names the new route, and the earlier allowances in the
+  state are not read. The Packages page has **Allow unsandboxed in <channel>** for each channel that serves the version without an allowance. What
+  to do: allow each such version again in each channel it runs in.
+- **Changed: the definitions module of the state is at version 8 and is not compatible with version 7:** an instance of the previous release
+  stops reading bindings once the table is dropped. What to do: upgrade every instance of a group together.
+
+## The console gives the host each service's outbound list
+
+- **Breaking: a service's `outbound:` line in `host.yaml` stops the host.** The message names the file and the line and says where the list is
+  kept now: the service's own outbound list (the Runner's `runner.yaml`, the Workspace's `workspace.yaml`). What to do: remove the line; set the
+  list on the service's page if it is not set there already.
+- **New: the console gives its host each service's outbound list with the host API call `outbound`,** after each change, and the egress sidecar
+  applies it at once. Only the console's container may make the call. The host keeps the lists in `egress-lists.json` beside `host.yaml`, so a
+  restarted host applies them while the console is down. A service with no list in that file reaches nothing through the sidecar. What to do:
+  nothing on a machine that runs the console; on a machine without one, the sidecar keeps the lists it was last given.
+
+## MCP clients sign in with tokens of the identity home
+
+- **Breaking: an MCP client's token is an access token of the identity home (`ddk_...`), and the console's `ddka_` tokens are refused.** The
+  console asks the home to make each token for the client's owner and keeps only its id; the same token signs the person in at the Gateway that
+  holds the home. A call with a `ddka_` token gets 401, with a message that says to issue the client a new token. The console's `agent_token` table
+  is dropped at the upgrade. What to do: on the Agents page, tab MCP clients, issue each client a new token and put it in the agent's configuration.
+- **Changed: the console asks the home who an MCP client's token signs in as, and keeps the answer for a minute.** A token revoked at the home, or a
+  person disabled there, is refused at the console within a minute. While the home cannot be reached, a token the console has no answer for is
+  refused and no token can be issued.
+- **Changed: one of the console's own administrators is issued no MCP client token.** The home does not know those accounts, and the request
+  answers 403 saying so. What to do: sign in through the identity home to use an MCP client.
+- **New: an administrator may register an MCP client for a service account of the home** (`serviceAccount` in `POST /api/agents/clients`, or the
+  field on the MCP clients tab). Its tokens sign in as the account, with the roles the home gives it in the console's app.
+- **New: the home's admin API makes an access token for a person or a service account** (`POST /api/v1/identity/tokens`, the operation
+  `access-token create`, an agent's tool `access_token_create_on_<home>`), and answers who a token signs in as (`POST /api/v1/identity/tokens/verify`).
+- **Changed: a development Gateway gives the development administrator every role in the console's app as well,** so the development MCP forwarder's
+  token (`.dev/console-token`) signs in at a development console.
+
+## Connections and the state login sign in with a Kerberos account
+
+- **New: an `integrated` login of a SQL Server or PostgreSQL connection names the Kerberos account it signs in as (`kerberos_account: etl`), and so
+  does the `integrated` sign-in of an `http` or `report-catalog` connection.** The service gets the account's ticket from the keytab it keeps
+  (`docs/kerberos.md`, "Connections that sign in with an account"). `sign_in.method: integrated` is now accepted for `http` connections too. What to
+  do: nothing; to use an account, make it on the Runner's or the Gateway's Kerberos accounts card and name it in the connection.
+- **New: a process signs in to the domain as one Kerberos account, and a connection that names a second account is refused, naming both.** On the
+  Runner, a task whose connections name two accounts fails before it starts. What to do: bind the connections of one task (or one Gateway) to the same
+  account.
+- **New: a Runner task whose connections name a Kerberos account gets that account's ticket cache (`KRB5CCNAME`, `KRB5_CONFIG` and
+  `DBDATAKIT_KERBEROS_ACCOUNT`), renewed every hour, and never its keytab.** The Runner no longer passes its own `KRB5_KTNAME` or
+  `KRB5_CLIENT_KTNAME` to a task. What to do: a task that relied on the Runner's own keytab names an account in its connections instead.
+- **New: a service's state login can sign in with a Kerberos account (`Kerberos Account=<name>` in the state connection).** The account is kept in the
+  service's own store, made by `<program> secret kerberos <name> --account <sAMAccountName> --domain <dns name> --stdin` with the password on
+  standard input. What to do: nothing, unless you want the state login to use the domain.
+
+## The identity home runs only in the Gateway
+
+- **Breaking: `dbdatakit-console identity` is gone.** The identity home no longer runs on its own: `identity run`, its `state-*` verbs and its
+  pairing verbs (`identity pair`, `identity clients`, `identity unpair`) are answered as an unknown noun (exit 2). The install's identity home is
+  the identity module of its Gateway; administer it on the Gateway's Identity home screen in the console, or with `dbdatakit-gateway identity ...`.
+- **Breaking: the variables of that home stop a service.** `DBDATAKIT_DATA_IDENTITY`, `DBDATAKIT_STATE_IDENTITY_ENGINE` and
+  `DBDATAKIT_STATE_IDENTITY_CONNECTION` (and the earlier `DBDATAKIT_IDENTITY_DIR` and `DBDATAKIT_IDENTITY_STATE_*`) are refused at start with a
+  message naming the variable. What to do: unset them.
+- **Breaking: a Gateway whose secret store holds `dbdatakit:gateway:identity:signing-keys` refuses to start, naming it.** The Gateway's home
+  protects its signing keys with the group's key only. What to do: `dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
+  Signing keys that do not open with the group's key also stop the start, naming the group's key.
+- **Removed: the console's screens for a server of the product `dbdatakit-identity`.** A console that still lists such a server says it has no
+  screens for it; forget it on the Servers page.
+
+## Windows sign-in at the identity home on Linux
+
+- **New: on Linux, people sign in at the identity home with Windows.** The Gateway takes their Kerberos tickets with one of its Kerberos accounts and
+  reads their SID and groups from the domain over LDAP (`docs/kerberos.md`, "Windows sign-in on Linux"). A group is matched by its SID or by
+  `DOMAIN\name`, as on Windows. What to do: make a Kerberos account whose service names include `HTTP/<the home's host>`, register that SPN on the
+  domain account, set its `msDS-SupportedEncryptionTypes` to 24, and name the account in `identity.windows.kerberosAccount`.
+- **Changed: on Linux, `identity.windows.enabled: true` without `identity.windows.kerberosAccount` is refused, naming the setting.** Before, it relied
+  on a keytab in `KRB5_KTNAME` and used the Kerberos name as the credential; that path never ran and is gone. On Windows, `kerberosAccount` and
+  `ldap` are refused. What to do: on Linux, name the account; on Windows, remove both settings.
+- **Changed: the home's Windows sign-in on Linux refuses NTLM and tickets encrypted with arcfour-hmac**, and the page says what to change. A Negotiate token
+  the home cannot accept now shows the sign-in page with the reason, where it gave an error page before (on Windows too).
+- **New: the Windows sign-in on Linux signs the Gateway's process in as its account**, so a data source that names another Kerberos account is
+  refused, naming both. What to do: bind those data sources to the same account, or give them a password login.
+
+## Security choices live in the files they loosen, and the Runner's tasks get the group's limits
+
+- **Breaking: the console's confirmations of production's connection in another release channel are written into `bindings.yml`.** A delivery
+  release entry that uses the connection `prod` uses carries `production_confirmed` (`by`, `at`, `note`):
+  `test: { connection: pager-main, production_confirmed: { by: ana, at: "2026-12-19T09:00:00Z" } }`. The Bindings page writes it when you confirm.
+  The console no longer keeps them in its state (the table `bindings.posture_choice` is dropped). What to do: confirm those channels again on the
+  Bindings page.
+- **Breaking: a console whose folder holds `bindings-posture.json` does not start.** The message names the file and the confirmations it holds. What
+  to do: confirm the channels again on the Bindings page (or write `production_confirmed` into `bindings.yml`), then delete the file.
+- **Removed: the Runner's posture choices.** `GET` and `PUT /api/v1/posture-choices`, the Security posture card of the Runner's Packages page, the
+  agent tools `posture_list`, `posture_choose` and `posture_revoke`, and the table `runner.posture_choice` (dropped at the next start) are gone.
+  The settings `run_in_process`, `privileged_account`, `recompile_on_instance` and `per_package_account` have no replacement setting: a task runs in
+  a new container of the sandbox launcher under its fixed account, or in a process of its own only where an administrator allowed its version in
+  that channel; a task reaches a system with the login of the connection its slot is bound to, and a Kerberos account gives it a ticket only; the
+  Runner runs only the published files of a version. What to do: nothing.
+- **New: the group's `runner.yaml` sets the default and the ceiling of the tasks' time, memory and CPU, and a package's own ceiling** (`limits:`
+  with `default`, `ceiling` and `packages.<package>`). A task gets the lower of its manifest's ask and its ceiling; the run's log names the setting
+  to raise when an ask is lowered. With no `limits:` section, the ceiling is the default of one hour and 2048 MiB. This replaces the posture choice
+  `longer_limits`. What to do: if a package asks for more than one hour or 2048 MiB, raise `limits.ceiling` or add a `limits.packages.<package>`
+  entry, on the Publishing card of the Runner's Packages page or in the console's repository.
+- **Breaking: `runner.yaml` is `schema: runner/2`.** A file that says `runner/1` is refused, naming the file, when the Runner starts and when the
+  console sends it. What to do: change the first line to `schema: runner/2`.
+- **New: Take back in `<channel>` on a version of the Runner's Packages page** takes back the allowance to run it without the sandbox in that channel.
+- **Changed: settings an earlier release kept in a state database are no longer removed at the start.** The Runner (`outbound-list`,
+  `require_signatures`, `require_trial_run`, `require_sandbox_run`), the Gateway (the host-name list, the signature settings) and the Workspace
+  (`outbound-list`) do not read them and leave them where they are, without a log line. What to do: set each of them in its file, as before.
+- **New: the agent tool `setting_set` sets the tasks' limits** (`setting: limits`, with `default`, `ceiling` and a list of `packages`), and
+  `setting_show` shows them.
+- **Breaking: the console's alert rules are `alerts.yml` in its configuration repository** (`alerts: 1`, then under `rules:` each kind with
+  `enabled`, `channel`, `recipients`, `cooldown_minutes` and `release_channel`; a kind with no entry is off). The Alerts tab of the Delivery page
+  writes the kind's entry, keeps the file's comments and commits the change in your name. A file that does not read stops every alert pass with its
+  problem, shown on the Alerts tab. The table `delivery.alert_rule` is dropped at the next start with the rules it held. What to do: turn your alerts
+  on again on the Delivery page.
+- **Breaking: the minimum evaluation score of an agent before a promotion is `evaluation.minimums` of `agent-policy.yml`**
+  (`evaluation: { minimums: { reporter: { prod: 0.8 } } }`). The agent's evaluation panel writes it and commits it in your name; lowering or removing
+  one is recorded as a loosening of the policy. The table `agents.evaluation_minimum` is dropped at the next start. What to do: set the minimums again
+  on each agent's evaluation panel.
+- **Changed: the console commits the agent definitions and the agent policy it saves**, in the name of the person who saved them; before, they stayed
+  uncommitted until an administrator committed them by hand. What to do: nothing.
+- **Breaking: the labels an administrator gives a Runner are kept in the group's `runner.yaml`, by machine** (`labels: { build-01: [gpu, site:oslo] }`).
+  Every runner on the machine has them; the Tasks page, `PUT /api/v1/instances/<id>/labels` and the agent tool `label_set` write the section for the
+  instance's machine, and `label add|remove` take `--host <machine>` beside `--instance`. A label of a kind the runner reports about itself
+  (`network:`, `os:`, `memory_limit:`, `cpu_limit:`, `odbc:`) is refused. The labels set before stay on the instances that are running and are gone
+  at their next heartbeat. What to do: give your machines their labels again.
+
+## A machine's services join a console on another machine with `dbdatakit join`
+
+- **New: `sudo dbdatakit join --console <address> --token <token> --console-thumbprint sha256:<hex>` joins the services of a machine's host service to a console on another machine.** The console makes one single-use token for the machine with `dbdatakit setup invite host <service>[:<group>]...` or on the Add a server screen ("A machine's services"); the token names each service the machine may join, with a Gateway's or a Runner's group and a role ceiling. The command takes the token as its argument, or with `--token -` asks for it without echo or reads the first line piped in; it writes the console's address, thumbprint and the machine's name as the `console:` section of `host.yaml`, and restarts the host service, which then joins each service at its start, a service added to `services:` later included. A token used twice, past its time, made for one server, or missing a service the settings name is refused, naming why. `dbdatakit host list` and `dbdatakit host forget <id or machine>` list and forget the machines on the console. See docs/host-service.md, "Joining a console on another machine". What to do: nothing on a machine whose host runs the console; on a machine that ran a Gateway, a Runner or a Workspace with no console, run the new command once.
+- **Changed: `pair` refuses in a container the host service started, naming `dbdatakit join`.** The host joins the services it starts; `pair` still joins a server installed as a Windows service of its own. What to do: run `dbdatakit join` on the machine in place of `pair` inside a container.
+- **New: `host.yaml` takes `prefix`, the start of the names of the host's containers, volumes and networks (default `dbdatakit`).** With a `console:` section, each service also publishes the port the console calls it at (the Gateway 7822, the Runner 7840, the Workspace 7860), and a `publish` line that leaves it out stops the host, naming the line. What to do: nothing.
+- **Changed: the console's join-token API (`POST /api/join-tokens`, the agent tool `join_token_create`) takes `services` for the product `host`, and `GET /api/join-tokens/choices` answers `machine`.** A machine's token comes back in `token`, and inside the command. What to do: nothing for a client that makes tokens for one server.
+- **Changed: `pair --token -` asks for the token without echo when it runs at a terminal, and reads the first line piped in otherwise; `--token <token>` works as before.** The console still prints the command with the token in it, on the Add a server screen, in `setup invite`, its JSON and the API. What to do: nothing; give `--token -` to keep a token out of the shell history.
+- **Changed (breaking): a command that takes a password, a passphrase or a secret value asks for it without echo at a terminal, and reads it from standard input when it is piped; `--stdin`, `--passphrase-stdin` and `--password-stdin` are gone.** This covers `secret set`, `secret protect`, `secret kerberos` and the passphrase of `secret export`, `import`, `key-backup` and `key-restore` in every program, `service install` with a `DOMAIN\user` account, and the host's `state password` (asked twice), `state logins --admin`, `state reset --admin` and `upgrade --admin`. `sudo dbdatakit secret set <name>` at a terminal is asked by the host and the answer is piped into the console's container. The Gateway's `service install` refuses `--password` and `--password-secret env:|file:`, and its `query run` refuses `--password` and asks for the password or token. Each removed option is refused with a message that names it. What to do: drop `--stdin`, `--passphrase-stdin` and `--password-stdin` from scripts, which keep piping the value; type the value when a command asks. See docs/install-hardening.md, "Passwords and secrets on the command line".
+
+## `ui mcp` says how to connect an agent, and the semantic commands ask for their credential
+
+- **Changed: `ui mcp` is refused with the way to connect an agent.** `dbdatakit-gateway ui mcp`, `dbdatabuild ui mcp` and `dbdatasync ui mcp` answer, with exit code 2, that no command line serves MCP and that the agent connects to the Gateway's MCP endpoint, `https://<gateway>/mcp`, with an access token of the identity home issued to an MCP client registered on the console's Agents page. What to do: remove a `ui mcp` entry from an agent's configuration, such as a project's `.mcp.json`, register an MCP client on the console's Agents page, issue it a token, and add the endpoint with `Authorization: Bearer <token>`. An administrator's or an author's agent connects to the console's endpoint, `https://<console>/mcp`, the same way.
+- **Breaking: the semantic commands no longer read `DBDATAKIT_GATEWAY_PASSWORD` or `DBDATAKIT_GATEWAY_TOKEN`.** `dbdatakit-gateway semantic describe|query|explain|members` asks for the password with `--user`, and for a personal access token or an access token of the identity home without it; `dbdatabuild semantic describe|query|explain|members` asks for the token. At a terminal the prompt hides what is typed; piped standard input is read as the credential. While either variable is set, the command is refused with a message that names it, and nothing is sent. `DBGATEWAY_PASSWORD` is refused with no replacement. What to do: unset both variables; type the credential when asked, or pipe it from a password manager (`pass show gateway-token | dbdatakit-gateway semantic describe sales --address https://gateway.example.com:7821`). An agent asks a model through the Gateway's MCP tools (`semantic_model_query` and the others) instead.
+
+## The host service can run in a VM of its own: `dbdatakit vm`
+
+- **New: `dbdatakit vm create|start|stop|status|upgrade|rollback|run` keeps the host service in a VM on Linux with KVM and QEMU.** The VM boots Flatcar Container Linux or Fedora CoreOS from the vendor's published image, pinned by version and SHA-256, under a qcow2 overlay; a data disk of its own holds Docker's files, `/etc/dbdatakit` and the program, and a seed disk carries the host's release, its settings and the images to load. `dbdatakit vm upgrade` boots the next pinned release of the system with the same data disk, and `dbdatakit vm rollback` goes back. `dbdatakit vm run -- <words>` runs `dbdatakit <words>` in the VM over vsock. See docs/vm-keeper.md. What to do: nothing; a Linux machine with Docker or Podman keeps running the host service directly.
+- **Changed: the host's program runs without the ICU library.** Its text is the invariant culture's on every machine. What to do: nothing.
+- **New: on Windows, `dbdatakit vm` keeps the host service in a VM on Hyper-V.** The keeper boots Fedora CoreOS's Hyper-V image under a differencing VHDX with Secure Boot on, gives the VM a virtual TPM, an internal switch named `dbdatakit` behind Windows NAT (`10.78.70.0/24`) and the Ignition configuration in its key-value pairs, and reaches the host inside over a Hyper-V socket. Hyper-V starts the VM again when Windows boots. `dbdatakit vm status` prints the VM's address and its serial console's pipe. Run it as an administrator on a machine with the Hyper-V role. With `master_key: tpm` the host seals its master key to the VM's TPM: export it with `dbdatakit key export` before moving the VM to another machine. See docs/vm-keeper.md, "Hyper-V on Windows". What to do: nothing; the Windows services and wslc are unchanged.
+- **Fixed: `dbdatakit channel listen` stops at SIGTERM.** It waited in a vsock accept that a close does not end, so a VM's shutdown waited for systemd to kill it, and the keeper's upgrade, rollback and stop could run past their grace. What to do: nothing.
+- **Breaking: the VM keeper boots only Fedora CoreOS.** Flatcar Container Linux's pins are gone and `--os flatcar` is refused, because Flatcar's kernel has no Hyper-V sockets and the keeper runs one system on Linux and Windows. What to do: make a VM of Flatcar again with `dbdatakit vm create --os fedora-coreos`, after exporting its master key (`dbdatakit vm run --folder <dir> -- key export <file>`).
+- **Fixed: `master_key: tpm` works under the host's systemd unit.** The unit gave the host a private `/dev` without the TPM, so `systemd-creds` failed with `Failed to open specified TCTI device file /dev/tpmrm0` and the host stopped. The unit now binds `/dev/tpmrm0` into that `/dev` and allows it, and no other device. What to do: on a machine with `master_key: tpm`, write the unit again (`sudo dbdatakit service unit > /etc/systemd/system/dbdatakit.service`, or rerun `install.sh --system`), then `sudo systemctl daemon-reload && sudo systemctl restart dbdatakit`.
+- **Fixed: the services start on a machine that enforces SELinux.** The host mounts each service's host folder with `Z` and the relay folder with `z`, so on Fedora, Fedora CoreOS or Red Hat Enterprise Linux a service can write `/data`; elsewhere the platform ignores them. The host makes each service's container again at its first start after the upgrade, since the container's mount options changed. What to do: nothing.
+- **Changed: under Hyper-V the keeper's channel runs over TCP on the keeper's network.** `dbdatakit vm run` and the Windows service reach the host in the VM at its address on port 7870, and the guest takes connections from `10.78.70.1` alone; Hyper-V sockets are no longer used, since Hyper-V nested in a VM did not turn the VM off after its guest shut down once they had been opened. What to do: a VM on Hyper-V made by an earlier release listens on a Hyper-V socket only, and its commands time out with this release: export its master key (`dbdatakit vm run -- key export <file>`) with the earlier release, then make the VM again with `dbdatakit vm create` and import the key.
+- **Changed: `dbdatakit vm stop` turns a VM off only once its guest has shut down.** A guest that still runs after two minutes is left running and the command fails, naming `--force`, which turns it off as pulling its power would. `vm upgrade`, `vm rollback` and the Windows service never force it. What to do: add `--force` to a script that relied on the turn-off.
+
+## The host service's Windows front
+
+- **New: the services check the host's front header first.** Every service's listeners, and the Gateway's public listener, take the client's address from the header `X-DbDataKit-Front` when its signature checks with the service's key, and remove it otherwise; a client's own copy of the header never reaches a service's code. What to do: nothing. A reverse proxy of your own that sets a header of that name has it removed.
+- **New: `host.yaml` takes a `front:` section, the names the host's front answers on in Windows with their certificates of the machine's store.** A name that is not a DNS name, a name given twice, or a certificate that is neither a thumbprint nor a subject (`CN=...`) stops the host naming the line. The host does not start the front yet. What to do: nothing.
+- **Changed: a Gateway in a container of the host service with Windows sign-in on and no `identity.windows.kerberosAccount` takes the sign-in from the host's Windows front.** Before, it refused to start. A Windows sign-in that does not come through the front is refused with a page that says so. What to do: on Linux, name a Kerberos account as before (`docs/kerberos.md`, "Windows sign-in on Linux").
+
+## The host service on Windows, in the VM keeper's VM
+
+- **New: on Windows the host service runs the suite in the VM keeper's VM.** `host.yaml` (by default `C:\ProgramData\DbDataKit\host.yaml`) takes `platform: vm`, with only `folders`, `watch_seconds` and `front`; any other setting is the host in the VM's and stops the host naming its line. `dbdatakit service install` makes the VM from the options of `dbdatakit vm create` and registers the Windows service DbDataKit, which starts the VM with Windows, serves the front on the machine's addresses and shuts the VM down when it stops. What to do: nothing on Linux. On Windows, see `docs/host-service.md`, "On Windows, in the VM keeper's VM".
+- **New: `dbdatakit logs <service> [--lines <n>]` prints the last lines of a service's output** (`state` for the state container). What to do: nothing.
+- **New: `dbdatakit front show` prints the front's plan, which the host on Windows reads from the host in its VM** (format `host-front-plan`): each service, its ports and the keys of the front's header, never the service's own key. What to do: run the same release of the host on Windows and in the VM; another plan version stops the front naming both.
+- **Changed: the front's firewall rules are made when the host starts the front, and `dbdatakit service uninstall` deletes them.** What to do: nothing.
+- **New: `dbdatakit config show [<service>] [--json]` prints the host's report of the machine and its services**, the one the console's Restore page shows on its Bootstrap tab, read from `host.yaml` on the machine. What to do: nothing.
+- **Changed: under systemd the host writes each entry to the journal with its level as the priority**, so `journalctl -u dbdatakit -p warning` lists the containers that stopped and were started again. The lines no longer start with `info:` or `warn:`. What to do: a filter of your own that matched those words matches the priority instead.
+- **New: on Windows the service writes the host in the VM's journal into the Application event log**, each entry at its level, under the category `DbDataKit.Host.Vm`. What to do: nothing.
+

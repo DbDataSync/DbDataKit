@@ -336,6 +336,43 @@ into its session when it starts.
 When the launcher starts, it removes the containers and run folders an earlier launcher left behind, then runs a probe container. A probe that
 fails stops the start; the Application event log says why, under the source `dbdatakit-sandbox`.
 
+#### When a session does not end
+
+When the launcher stops, it ends its session in one fixed order, straight through on one thread, and waits for each call to return: the event
+handlers on the runs' containers are removed, the relays' channels stop writing and their streams close, each container is stopped with `SIGTERM` and
+five seconds and deleted, then the session is ended (`Terminate`) and released. Each step logs its time and, when it fails, wslc's error with its
+HRESULT and message. No call is given up on: a call that has not returned is not abandoned, because the session it would leave behind keeps its disk
+open until Windows restarts, and wslc's error after a long wait says why. The launcher's stop therefore lasts as long as the end of the session.
+
+In the lab (Windows Server 2025 under KVM, wslc 3.1.0) the end of a session did not return in these cases, and neither stop order, a guest `sync`,
+nor a wait of 2 minutes before it changed that (counts in [host-service.md](host-service.md#the-order-of-a-clean-stop)):
+
+- after wslc loaded an image, the end did not return in 2 of 3 attempts (5 of 5 earlier), and one attempt did not return in 900 seconds;
+- after 50 concurrent downloads through a published port, the end did not return in 3 of 7 attempts with wslc's own command line, and the next
+  session of our own service could not start in 7 of 7.
+
+The session's VM then stays, its storage folder stays in use, and WSLService cannot stop. Only a restart of Windows has been seen to end it. The next
+launcher cannot start a session in that storage folder (`0x80070020 The process cannot access the file because it is being used by another process`,
+or `0x800700B7` for the session's name) until Windows restarts. Restart Windows, then start the service.
+
+On GitHub's `windows-2025` runners, which are themselves VMs, a probe of ending sessions did not see the hang: in 114 sessions started and ended one
+after another, every end returned.
+
+| What ran in the session before its end | Sessions | Ended | Did not end | Time to end |
+| --- | --- | --- | --- | --- |
+| nothing | 15 | 15 | 0 | 0.3 s |
+| a running container | 15 | 15 | 0 | 10.3 s |
+| a container stopped first | 15 | 15 | 0 | 0.3 s |
+| a privileged container that powered the guest off | 15 | 15 | 0 | 10.4 s |
+| nothing, with wslc's `settings.yaml` (`%LOCALAPPDATA%\wslc`) set to `plan9` file sharing and `nat` networking | 15 | 15 | 0 | 0.3 s |
+| 20 containers with a writable and a read-only folder shared, and an 8 MB file written | 15 | 15 | 0 | 0.3 s |
+| the same, on the bridged network | 15 | 15 | 0 | 0.3 s |
+| the same work for 8 minutes | 9 | 9 | 0 | 0.4 s |
+
+The runners were Windows Server 2025 build 26100.34034 on AMD EPYC 7763, 9V74 and 9V45 and Intel Xeon 6973P-C processors, with
+virtualization-based security running and memory integrity off. That `settings.yaml` does not reach a session the wslc SDK makes: its device
+host (`wsldevicehost.dll`, in a `dllhost.exe`) was loaded in every session, `plan9` and `nat` included.
+
 ### The run's one channel on Windows
 
 A task the Runner runs in the sandbox talks to the Runner over a Unix socket. On Linux the Runner listens on `runner.sock` in the run's folder,

@@ -4,10 +4,14 @@
     <Description>Kerberos accounts of a service: the AES keys made from an account's password, MIT's keytab format, the sign-in to the domain's KDC that proves the password and reads the account's salt and key version, the keytab kept as a secret, and the files a sign-in uses written to memory-backed storage only, each read audited.</Description>
     <IsPackable>true</IsPackable>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- setenv: MIT's library reads the C environment -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+    <!-- the directory's groups of a person the home signs in with Windows on Linux, read with an LDAP (GSSAPI) bind -->
+    <PackageReference Include="System.DirectoryServices.Protocols" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="DbDataKit.Kerberos.Tests" />

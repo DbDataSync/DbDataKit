@@ -29,6 +29,6 @@ public sealed class ConsolePromotions(ConsoleInstances instances, ConsoleRelay r
         public string Name => instance.Name;
 
         public Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct) =>
-            relay.SendAsAsync(instance, person.Id, person.Name, person.Role, method, "api/v1/" + path, content, ct);
+            relay.SendAsAsync(instance, person.Id, person.Name, method, "api/v1/" + path, content, ct);
     }
 }

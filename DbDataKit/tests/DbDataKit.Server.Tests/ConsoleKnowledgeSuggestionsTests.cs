@@ -30,9 +30,9 @@ public sealed class ConsoleKnowledgeSuggestionsTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: _ => { });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada", UserRole.Admin);
-        vic = SignIn("Vic", UserRole.Viewer);
-        wes = SignIn("Wes", UserRole.Viewer);
+        admin = SignIn("Ada", ConsoleRole.Admin);
+        vic = SignIn("Vic", ConsoleRole.Viewer);
+        wes = SignIn("Wes", ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -42,8 +42,8 @@ public sealed class ConsoleKnowledgeSuggestionsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SignIn(string name, ConsoleRole role) =>
+        TestPeople.Session(app.Services, name, role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string session, object? body = null)
     {

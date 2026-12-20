@@ -33,7 +33,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside }, actions: { reads-data: refuse } }\n");
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Fake", default);
@@ -48,10 +48,10 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (UserRecord User, string Session) SignIn(string name, UserRole role)
+    private (UserRecord User, string Session) SignIn(string name, ConsoleRole role)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, $"{name.ToLowerInvariant()}@example.com", role, emailVerified: true);
-        return (user, app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id);
+        var user = TestPeople.Create(app.Services, name, role, $"{name.ToLowerInvariant()}@example.com", emailVerified: true);
+        return (user, TestPeople.Session(app.Services, user));
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, string? session = null, object? body = null, string? bearer = null)
@@ -90,7 +90,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_servers_operations_are_tools_beside_the_consoles_own_named_after_the_server()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
 
         var tools = (await Rpc(token, "tools/list"))["result"]!["tools"]!.AsArray();
@@ -106,7 +106,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_read_runs_at_once_on_the_server_as_the_person_with_their_roles_there()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         notes.All.Add("Q3 plan");
 
@@ -124,7 +124,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_change_waits_in_the_consoles_inbox_and_on_approval_runs_once_on_the_server_as_the_person()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
 
         var asked = await Call(token, "note_add_on_fake", new JsonObject { ["title"] = "Q3 plan" });
@@ -161,7 +161,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_failure_on_the_server_reaches_the_agent_with_its_diagnostics_and_the_consoles_audit_says_failed()
     {
-        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (ana, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         await Call(token, "note_add_on_fake", new JsonObject { ["title"] = "!Q3" });
         var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
@@ -179,7 +179,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_read_an_agent_data_rule_refuses_never_reaches_the_server()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "other");
 
         var refused = await Call(token, "note_search_on_fake", new JsonObject { ["channel"] = "prod" });
@@ -193,7 +193,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task The_role_is_checked_against_what_the_person_holds_on_the_server()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         // paired again as a server that lets this console grant reading only: an administrator of the console holds viewer there
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Viewer), "Fake", default);
@@ -211,7 +211,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     {
         var instance = app.Services.GetRequiredService<ConsoleInstances>().Registry.Find(PairableServer.InstanceId)!;
         var relay = app.Services.GetRequiredService<ConsoleRelay>();
-        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var (bo, _) = SignIn("Bo", ConsoleRole.Viewer);
 
         // the console's own token lists the operations and runs none
         var (listed, list) = await relay.OperationsOfAsync(instance, default);
@@ -220,7 +220,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         Assert.Equal(401, (await relay.CallAsConsoleAsync(instance, ServerRole.Admin, HttpMethod.Post, ServerOperations.RouteOf("note", "add"), new JsonObject { ["title"] = "x" }, default)).Status);
 
         // a viewer's call that reaches the server is refused there by the server's own pipeline
-        var (status, body) = await relay.CallOperationAsync(instance, bo.Id, bo.DisplayName, bo.Role, "note", "add", new JsonObject { ["title"] = "x" }, default);
+        var (status, body) = await relay.CallOperationAsync(instance, bo.Id, bo.DisplayName, "note", "add", new JsonObject { ["title"] = "x" }, default);
         Assert.Equal(403, status);
         Assert.StartsWith("'note add' needs the role 'author'", (string)body!["error"]!);
         Assert.Empty(notes.Calls);
@@ -244,7 +244,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     [Fact]
     public async Task A_server_just_paired_has_its_operations_known_to_a_definitions_check_before_any_call()
     {
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
 
         // the fixture paired the fake server after the console started, and nobody called /mcp or talked to an agent
         var messages = await CheckNamingNoteAddAsync(session);
@@ -260,10 +260,10 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (_, session) = SignIn("Ana", ConsoleRole.Admin);
 
         var messages = await CheckNamingNoteAddAsync(session);
 

@@ -92,34 +92,6 @@ public sealed class RunnerInstances(StateDatabase database)
 
     // ---------- labels ----------
 
-    /// <summary>Gives the instance a label; one already there takes the new source.</summary>
-    public void SetLabel(Guid id, string label, string source)
-    {
-        if (source is not (InstanceLabel.Admin or InstanceLabel.Reported))
-            throw new ArgumentException($"A label's source is '{InstanceLabel.Admin}' or '{InstanceLabel.Reported}'; '{source}' is neither.", nameof(source));
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        label = RunnerLabels.Normalize(label);
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, database.Dialect.Upsert("{table:instance_label}", "instance_id, label, source", "$id, $label, $source", "instance_id, label", "source = EXCLUDED.source"));
-            cmd.Bind(database, "id", id).Bind(database, "label", label).Bind(database, "source", source);
-            cmd.ExecuteNonQuery();
-        });
-    }
-
-    /// <summary>Takes a label off; false when the instance did not have it.</summary>
-    public bool RemoveLabel(Guid id, string label) => RemoveNormalized(id, RunnerLabels.Normalize(label));
-
-    private bool RemoveNormalized(Guid id, string label) =>
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, "DELETE FROM {table:instance_label} WHERE instance_id = $id AND label = $label;");
-            cmd.Bind(database, "id", id).Bind(database, "label", label);
-            return cmd.ExecuteNonQuery() == 1;
-        });
-
     /// <summary>The labels of the instance, by name.</summary>
     public IReadOnlyList<InstanceLabel> Labels(Guid id) =>
         database.Retry(() =>
@@ -137,7 +109,15 @@ public sealed class RunnerInstances(StateDatabase database)
     public IReadOnlySet<string> LabelSet(Guid id) => Labels(id).Select(l => RunnerLabels.Normalize(l.Label)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Makes the labels the instance reports about itself exactly <paramref name="labels"/>: reported labels no longer in the list go, new ones are added; an administrator's label of the same name stays the administrator's.</summary>
-    public void ReplaceReportedLabels(Guid id, IEnumerable<string> labels)
+    public void ReplaceReportedLabels(Guid id, IEnumerable<string> labels) => Replace(id, labels, InstanceLabel.Reported);
+
+    /// <summary>
+    /// Makes the administrator's labels of the instance exactly <paramref name="labels"/>, the labels <c>runner.yaml</c> gives its machine: the runner copies them at its start and at each
+    /// heartbeat, and a change made through the API or the command line copies them to the machine's live instances at once. A label the instance reports about itself stays reported.
+    /// </summary>
+    public void ReplaceAdminLabels(Guid id, IEnumerable<string> labels) => Replace(id, labels, InstanceLabel.Admin);
+
+    private void Replace(Guid id, IEnumerable<string> labels, string source)
     {
         var wanted = labels.Select(RunnerLabels.Normalize).Where(l => l.Length > 0).Distinct(StringComparer.Ordinal).ToList();
         database.Retry(() =>
@@ -146,7 +126,7 @@ public sealed class RunnerInstances(StateDatabase database)
             using var transaction = database.BeginTransaction(connection, Module);
             using (var delete = database.Command(Module, connection, transaction, "DELETE FROM {table:instance_label} WHERE instance_id = $id AND source = $source;"))
             {
-                delete.Bind(database, "id", id).Bind(database, "source", InstanceLabel.Reported);
+                delete.Bind(database, "id", id).Bind(database, "source", source);
                 delete.ExecuteNonQuery();
             }
 
@@ -156,7 +136,7 @@ public sealed class RunnerInstances(StateDatabase database)
                 exists.Bind(database, "id", id).Bind(database, "label", label);
                 if (Convert.ToInt64(exists.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture) > 0) continue;
                 using var insert = database.Command(Module, connection, transaction, "INSERT INTO {table:instance_label} (instance_id, label, source) VALUES ($id, $label, $source);");
-                insert.Bind(database, "id", id).Bind(database, "label", label).Bind(database, "source", InstanceLabel.Reported);
+                insert.Bind(database, "id", id).Bind(database, "label", label).Bind(database, "source", source);
                 insert.ExecuteNonQuery();
             }
 
@@ -169,20 +149,17 @@ public sealed class RunnerInstances(StateDatabase database)
         [.. ListLive(leaseTimeout).Select(i => new LiveInstance(i, LabelSet(i.Id), Capabilities(i.Id).ToDictionary(c => c.Name, c => c.Value, StringComparer.Ordinal)))];
 
     /// <summary>
-    /// Removes the instance rows of <paramref name="runner"/> on <paramref name="host"/> (any host when <paramref name="anyHost"/>: a state that only one runner may use) other than <paramref name="except"/> that are gone or whose lease ran out, with their labels and capabilities, and returns the administrator labels
-    /// of the most recent of them (an instance that restarts keeps what its administrator set). Rows of other hosts and live rows are left alone.
+    /// Removes the instance rows of <paramref name="runner"/> on <paramref name="host"/> (any host when <paramref name="anyHost"/>: a state that only one runner may use) other than <paramref name="except"/> that are gone or whose lease ran out, with their labels and capabilities,
+    /// and returns how many it removed. Rows of other hosts and live rows are left alone.
     /// </summary>
-    public IReadOnlyList<string> RemoveLapsed(string runner, string host, Guid except, TimeSpan leaseTimeout, bool anyHost = false)
+    public int RemoveLapsed(string runner, string host, Guid except, TimeSpan leaseTimeout, bool anyHost = false)
     {
         var since = database.Time.GetUtcNow() - leaseTimeout;
         var lapsed = Query("runner = $runner AND id <> $except AND (state <> $running OR heartbeat_at < $since)",
             c => c.Bind(database, "runner", runner).Bind(database, "except", except).Bind(database, "running", RunnerInstance.Running).Bind(database, "since", since));
         if (!anyHost) lapsed = [.. lapsed.Where(i => i.Host == host)];
-        if (lapsed.Count == 0) return [];
-        var sameHost = lapsed.Where(i => i.Host == host).ToList();
-        var inherited = sameHost.Count == 0 ? [] : Labels(sameHost.OrderBy(i => i.HeartbeatAt).Last().Id).Where(l => l.Source == InstanceLabel.Admin).Select(l => l.Label).ToList();
         foreach (var instance in lapsed) Remove(instance.Id);
-        return inherited;
+        return lapsed.Count;
     }
 
     /// <summary>Removes one instance with its labels and capabilities.</summary>
@@ -243,75 +220,6 @@ public sealed class RunnerInstances(StateDatabase database)
             while (reader.Read()) list.Add(new InstanceCapability(reader.GetString(0), reader.GetString(1), reader.Time(2)));
             return (IReadOnlyList<InstanceCapability>)list;
         });
-}
-
-/// <summary>A recorded loosened default.</summary>
-public sealed record PostureChoice(string Scope, string Setting, string ChosenBy, DateTimeOffset ChosenAt, string? Note);
-
-/// <summary>
-/// The recorded choices that loosen a default (plan 28 section 5). A choice is for one package or for every package (<see cref="RunnerModule.AllPackages"/>); choosing again replaces the earlier
-/// one (who and when are the latest; the audit log keeps the sequence). A default needs no row.
-/// </summary>
-public sealed class PostureChoices(StateDatabase database, string module = RunnerModule.Name)
-{
-    private readonly string Module = module;
-
-    /// <param name="at">When it was chosen; null is now (a choice moved from an earlier place keeps its own date).</param>
-    public void Record(string scope, string setting, string chosenBy, string? note = null, DateTimeOffset? at = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
-        ArgumentException.ThrowIfNullOrWhiteSpace(setting);
-        ArgumentException.ThrowIfNullOrWhiteSpace(chosenBy);
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            Record(connection, null, scope, setting, chosenBy, note, at);
-        });
-    }
-
-    /// <summary>Records on a connection (and transaction) the caller owns, so a caller can write the audit entry with it.</summary>
-    internal void Record(DbConnection connection, DbTransaction? transaction, string scope, string setting, string chosenBy, string? note, DateTimeOffset? at = null)
-    {
-        var now = at ?? database.Time.GetUtcNow();
-        using var cmd = database.Command(Module, connection, transaction, database.Dialect.Upsert("{table:posture_choice}", "scope, setting, chosen_by, chosen_at, note", "$scope, $setting, $by, $at, $note", "scope, setting",
-            "chosen_by = EXCLUDED.chosen_by, chosen_at = EXCLUDED.chosen_at, note = EXCLUDED.note"));
-        cmd.Bind(database, "scope", scope).Bind(database, "setting", setting).Bind(database, "by", chosenBy).Bind(database, "at", now).Bind(database, "note", note, System.Data.DbType.String);
-        cmd.ExecuteNonQuery();
-    }
-
-    /// <summary>Takes a choice back, so the default applies again; false when there was none.</summary>
-    public bool Revoke(string scope, string setting) =>
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            return Revoke(connection, null, scope, setting);
-        });
-
-    internal bool Revoke(DbConnection connection, DbTransaction? transaction, string scope, string setting)
-    {
-        using var cmd = database.Command(Module, connection, transaction, "DELETE FROM {table:posture_choice} WHERE scope = $scope AND setting = $setting;");
-        cmd.Bind(database, "scope", scope).Bind(database, "setting", setting);
-        return cmd.ExecuteNonQuery() == 1;
-    }
-
-    /// <summary>Every choice, or those of one scope, by scope and setting.</summary>
-    public IReadOnlyList<PostureChoice> List(string? scope = null) =>
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var cmd = database.Command(Module, connection, $"SELECT scope, setting, chosen_by, chosen_at, note FROM {{table:posture_choice}} {(scope is null ? "" : "WHERE scope = $scope")} ORDER BY scope, setting;");
-            if (scope is not null) cmd.Bind(database, "scope", scope);
-            using var reader = cmd.ExecuteReader();
-            var list = new List<PostureChoice>();
-            while (reader.Read()) list.Add(new PostureChoice(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.Time(3), reader.IsDBNull(4) ? null : reader.GetString(4)));
-            return (IReadOnlyList<PostureChoice>)list;
-        });
-
-    /// <summary>The choice that applies to <paramref name="package"/> for <paramref name="setting"/>: its own, else the install-wide one, else null (the default stands).</summary>
-    public PostureChoice? Find(string package, string setting) =>
-        List().Where(c => c.Setting == setting && (c.Scope == package || c.Scope == RunnerModule.AllPackages)).OrderBy(c => c.Scope == package ? 0 : 1).FirstOrDefault();
-
-    public bool IsChosen(string package, string setting) => Find(package, setting) is not null;
 }
 
 /// <summary>What the runner schedules for one task, as written to <c>task_projection</c>: documents are the text they were written as.</summary>

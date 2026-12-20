@@ -45,7 +45,7 @@ internal sealed class TestHome : IDisposable
     /// <summary>A person of the home with the given roles on app instances.</summary>
     public UserRecord Person(string name, params (string Instance, ServerRole Role)[] roles)
     {
-        var user = fixture.Users.CreateUser(name, name.ToLowerInvariant() + "@example.invalid", UserRole.Viewer);
+        var user = fixture.Users.CreateUser(name, name.ToLowerInvariant() + "@example.invalid");
         foreach (var (instance, role) in roles) fixture.Directory.AssignApp(AssignmentSubject.User(user.Id), instance, role);
         return user;
     }

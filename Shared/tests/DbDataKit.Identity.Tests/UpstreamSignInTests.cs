@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using DbDataKit.Kerberos;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
 using DbDataKit.Web.Trust;
@@ -235,7 +236,7 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
     {
         await StartHome(Entra(trustEmail: false));
         var users = new IdentityUserStore(_database);
-        var grace = users.CreateUser("Grace Hopper", "ada@clearwater.example.invalid", UserRole.Admin, emailVerified: true);
+        var grace = users.CreateUser("Grace Hopper", "ada@clearwater.example.invalid", emailVerified: true);
 
         using var browser = Browser(_homeUrl);
         Assert.Equal(HttpStatusCode.Redirect, (await SignInThroughTenant(browser)).StatusCode);
@@ -265,7 +266,7 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         await _home!.DisposeAsync();
         _others.Remove(_home);
 
-        await StartHome(Entra() with { Label = "Sign in with Clearwater <Entra>" }, new WindowsUpstream());
+        await StartHome(Entra() with { Label = "Sign in with Clearwater <Entra>" }, Windows());
         using var configured = Browser(_homeUrl);
         var both = await configured.GetStringAsync(IdentityHome.SignInPath);
         Assert.Contains("data-testid=\"identity-sign-in-entra\"", both);
@@ -289,14 +290,50 @@ public sealed class UpstreamSignInTests : IAsyncLifetime
         Assert.Equal((ExternalSources.Windows, "S-1-5-21-1-2-3-1001", @"CLEARWATER\ada", "ada@clearwater.example.invalid", true), (ada.Source, ada.Subject, ada.Name, ada.Email, ada.EmailVerified));
         Assert.Contains("S-1-5-21-1-2-3-2001", ada.Groups);
 
-        // Linux with a keytab: no SID, the Kerberos name is the subject, the groups an LDAP lookup gave are role claims, and a UPN that is not an address is no key
-        var linux = UpstreamSignIn.FromNegotiate(new ClaimsPrincipal(new ClaimsIdentity([
-            new Claim(ClaimTypes.Name, "grace@CLEARWATER.EXAMPLE"), new Claim(ClaimTypes.Upn, @"CLEARWATER\grace"), new Claim(ClaimTypes.Role, "Data Operators"),
-        ], "Negotiate")))!;
-        Assert.Equal(("grace@CLEARWATER.EXAMPLE", null, false), (linux.Subject, linux.Email, linux.EmailVerified));
-        Assert.Equal(["Data Operators"], linux.Groups);
+        // Linux: the account the domain's directory gave, the same identity; a UPN that is not an address is no key, and a group named twice is one
+        var linux = new WindowsAccount("S-1-5-21-1-2-3-1002", @"CLEARWATER\grace", @"CLEARWATER\grace", ["S-1-5-21-1-2-3-513", @"CLEARWATER\Data Operators", @"clearwater\data operators"]).ToExternal();
+        Assert.Equal((ExternalSources.Windows, "S-1-5-21-1-2-3-1002", null, false), (linux.Source, linux.Subject, linux.Email, linux.EmailVerified));
+        Assert.Equal(["S-1-5-21-1-2-3-513", @"CLEARWATER\Data Operators"], linux.Groups);
 
         Assert.Null(UpstreamSignIn.FromNegotiate(new ClaimsPrincipal(new ClaimsIdentity())));
+    }
+
+    /// <summary>
+    /// The Windows sign-in as the platform offers it: on Windows, the machine's own; on Linux, a Kerberos account (<c>web</c>) this home does not hold, so
+    /// the process the tests run in never signs in to a domain.
+    /// </summary>
+    private static WindowsUpstream Windows()
+    {
+        if (OperatingSystem.IsWindows()) return new WindowsUpstream();
+        var store = new DbDataKit.Testing.MemorySecrets();
+        var source = new KerberosProcessAccount.Source(new KerberosAccounts("gateway", store, store), KerberosActor.System("gateway"), _ => { });
+        var process = new KerberosProcessAccount((_, _) => { }, _ => null, (_, _, _, _, _) => throw new InvalidOperationException("no sign-in in these tests"));
+        return new WindowsUpstream(Linux: new WindowsSignInOnLinux("web", source, [], process));
+    }
+
+    [Fact]
+    public async Task On_linux_the_windows_sign_in_is_refused_naming_what_is_missing_while_the_account_is_not_ready()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Linux only: the Windows sign-in with a Kerberos account"); return; }
+        await StartHome(entra: null, Windows());
+        using var browser = Browser(_homeUrl);
+        using var request = new HttpRequestMessage(HttpMethod.Get, UpstreamSignIn.WindowsPath);
+        request.Headers.TryAddWithoutValidation("Authorization", "Negotiate " + Convert.ToBase64String("NTLMSSP\0\x01\0\0\0"u8.ToArray()));
+        var refused = await browser.SendAsync(request);
+        // the account is checked before the token: what an administrator must fix comes first
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Contains("the Kerberos account 'web', which this service does not hold", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()));
+        Assert.Null(KerberosProcessAccount.Current.SignedIn);
+    }
+
+    [Fact]
+    public void On_linux_a_home_with_the_windows_sign_in_and_no_kerberos_account_does_not_start()
+    {
+        if (OperatingSystem.IsWindows()) { Assert.Skip("Linux only"); return; }
+        var builder = WebApplication.CreateSlimBuilder();
+        var error = Assert.Throws<InvalidOperationException>(() => builder.AddIdentityHome(new IdentityHomeOptions(new Uri(Issuer), null, _ => throw new InvalidOperationException(), _ => throw new InvalidOperationException(),
+            Product, Windows: new WindowsUpstream())));
+        Assert.Contains("WindowsUpstream.Linux", error.Message);
     }
 
     [Fact]

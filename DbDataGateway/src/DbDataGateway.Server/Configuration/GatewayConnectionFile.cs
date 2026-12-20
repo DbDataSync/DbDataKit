@@ -142,6 +142,11 @@ internal static class GatewayConnectionFile
             case AuthMode.Integrated when engine == EngineNames.FlightSql:
                 error("A Flight SQL data source has no `integrated` login.", "Use a `sql` login (user and password), or put `token=` in the connection string as a secret reference.", at(["auth"]));
                 return null;
+            case AuthMode.Integrated when login.KerberosAccount is { } account:
+                // the composer takes the key out, signs this process in as the account and writes the integrated sign-in (Design: docs/kerberos.md#connections-that-sign-in-with-an-account)
+                if (engine == EngineNames.Postgres && login.User is not null) parts.Add($"Username={login.User}");
+                parts.Add($"{DbDataKit.Kerberos.KerberosConnectionString.Key}={account}");
+                break;
             case AuthMode.Integrated:
                 parts.Add(engine == EngineNames.Odbc ? "Trusted_Connection=Yes" : "Integrated Security=True");
                 break;

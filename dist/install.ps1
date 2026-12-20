@@ -8,8 +8,8 @@
   Every product's releases are in one repository, so a release is this product's only if its tag starts with <product>/v. 'latest' means
   the newest of those that is not a prerelease (GitHub's own "latest release" is one marker for the whole repository and is not used).
 
-  The package is checked against the release's SHA256SUMS, the program files are replaced, and files the product lists as configuration
-  (an existing appsettings.json, say) are kept. A Windows service the product registers is stopped for the upgrade and started again.
+  The package is checked against the release's SHA256SUMS, the program files are replaced, and files the product lists as `preserve` in
+  its dist.json are kept (none today: every product keeps its settings in its data directory, such as the Gateway's config\server.yaml). A Windows service the product registers is stopped for the upgrade and started again.
   Installing again is how you upgrade.
 .EXAMPLE
   # Latest stable release (the one-liner on the product's release page):

@@ -112,12 +112,12 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>How this runner runs author code: through the sandbox launcher the <c>sandbox:</c> section names, and unsandboxed only for a version an administrator allowed.</summary>
     private AuthorCodePolicy AuthorCodeOf(DbDataKit.Sandbox.SandboxServiceSettings sandbox)
     {
-        var choices = new PostureChoices(state);
+        var publisher = new DefinitionPublisher(state, settings.Kinds ?? RunnerPackages.Kinds(), null, "runner");
         return new AuthorCodePolicy
         {
             Launcher = sandbox.Client(),
             Missing = sandbox.Missing,
-            Allowance = settings.UnsandboxedAllowance ?? ((package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name)),
+            Allowance = settings.UnsandboxedAllowance ?? ((package, channel, version) => publisher.ChannelBindingsOf(channel, PackageActivator.Kind, package).RunWithoutSandbox.GetValueOrDefault(version)),
             AuditService = settings.ServiceId,
         };
     }
@@ -139,7 +139,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         var redactor = new Redactor();
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
         var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore);
-        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, new PostureChoices(state));
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
         Slots = slots;
         Resolver = slots;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions
@@ -153,6 +153,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
             AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
+            GroupLimits = settings.GroupLimits,
         });
 
         // the runs a process that died left behind: only marked when no instance of the group is live (another one may be running them)
@@ -208,8 +209,8 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     }
 
     /// <summary>
-    /// One row per process: registers this process, reports what the machine can enforce (also as read-only labels: <c>network:outside</c>, <c>os:linux</c>, <c>memory_limit:watched</c>), and clears what an earlier process of this machine
-    /// left (rows that are gone, lapsed or whose process is dead), handing its administrator labels to the new row.
+    /// One row per process: registers this process, reports what the machine can enforce (also as read-only labels: <c>network:outside</c>, <c>os:linux</c>, <c>memory_limit:watched</c>), copies the labels the group's settings give
+    /// this machine, and clears what an earlier process of this machine left (rows that are gone, lapsed or whose process is dead).
     /// </summary>
     private void Register(RunnerInstances instances)
     {
@@ -222,16 +223,31 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         };
         instances.ReplaceCapabilities(id, all);
         instances.ReplaceReportedLabels(id, RunnerLabels.FromCapabilities(_capabilities));
-        var inherited = new List<string>();
         foreach (var dead in instances.LiveInstances(settings.InstanceLease).Where(i => i.Instance.Id != id && i.Instance.Host == Environment.MachineName && !ProcessRuns(i)))
-        {
-            inherited.AddRange(instances.Labels(dead.Instance.Id).Where(l => l.Source == InstanceLabel.Admin).Select(l => l.Label));
             instances.Remove(dead.Instance.Id);
+
+        instances.RemoveLapsed(settings.ServiceId, Environment.MachineName, id, settings.InstanceLease);
+        CopyAdminLabels(instances, id);
+        lock (_gate) _instance = id;
+    }
+
+    // the labels the group's settings give this machine, onto this instance; a settings file that does not read leaves the labels as they are and says why
+    private string? _labelsProblem;
+
+    private void CopyAdminLabels(RunnerInstances instances, Guid id)
+    {
+        if (settings.AdminLabels is not { } read) return;
+        IReadOnlyList<string> labels;
+        try { labels = read(Environment.MachineName); }
+        catch (InvalidOperationException ex)
+        {
+            if (_labelsProblem != ex.Message) _log.LogError(ex, "The labels of this machine could not be read from the group's settings; the runner keeps the labels it had: {Message}", ex.Message);
+            _labelsProblem = ex.Message;
+            return;
         }
 
-        inherited.AddRange(instances.RemoveLapsed(settings.ServiceId, Environment.MachineName, id, settings.InstanceLease));
-        foreach (var label in inherited.Distinct(StringComparer.Ordinal)) instances.SetLabel(id, label, InstanceLabel.Admin);
-        lock (_gate) _instance = id;
+        _labelsProblem = null;
+        instances.ReplaceAdminLabels(id, labels);
     }
 
     private async Task HeartbeatAsync(RunnerInstances instances, CancellationToken ct)
@@ -255,6 +271,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
                             _log.LogWarning("The instance {Instance} was removed or marked gone by the group; registering again.", id);
                             Register(instances);
                         }
+                        else CopyAdminLabels(instances, id);
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

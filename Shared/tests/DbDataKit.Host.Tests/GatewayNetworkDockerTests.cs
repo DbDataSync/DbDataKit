@@ -70,10 +70,9 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         // a name under a wildcard of the runner's list
         var under = $"api.{prefix}.test";
 
-        var runner = new HostedService(SuiteServices.Runner, image, [published])
-        {
-            Outbound = OutboundList.Parse([$"tcp://{one}:7000", $"tcp://*.{prefix}.test:7000", $"tcp://host.internal:{allowed}"], "test"),
-        };
+        var runner = new HostedService(SuiteServices.Runner, image, [published]);
+        // the runner's list as the console last gave it, kept by the host
+        EgressLists.Load(root).Set("runner", [$"tcp://{one}:7000", $"tcp://*.{prefix}.test:7000", $"tcp://host.internal:{allowed}"]);
         var settings = new HostSettings(DockerApi.DockerSocket, root, [runner, new HostedService(SuiteServices.Workspace, image, [])])
         {
             Prefix = prefix,
@@ -88,20 +87,12 @@ public sealed class GatewayNetworkDockerTests : IClassFixture<ServiceHostDockerT
         var outside = GatewayNetwork.OutsideNetworkOf(prefix);
         var addresses = new Dictionary<string, string>();
         foreach (var target in new[] { one, two, three, under }) addresses[target] = await TargetAsync(docker, outside, target);
-        settings = settings with
+        // the console gives the workspace's list while everything runs: the running sidecar applies it at once
+        var given = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject
         {
-            Services =
-            [
-                runner,
-                new HostedService(SuiteServices.Workspace, image, [])
-                {
-                    Outbound = OutboundList.Parse([$"tcp://{two}:7000", $"tcp://{addresses[three]}:7001"], "test"),
-                },
-            ],
-        };
-        host = new ServiceHost(settings, new DockerServiceContainers(docker));
-        statuses = await host.StartAsync(Cancel);
-        Assert.All(statuses, s => Assert.Null(s.Problem));
+            ["service"] = "workspace", ["entries"] = new System.Text.Json.Nodes.JsonArray($"tcp://{two}:7000", $"tcp://{addresses[three]}:7001"),
+        }, Cancel);
+        Assert.True((bool)given["outbound"]!["applied"]!, given.ToJsonString());
         var runnerContainer = host.ContainerName(settings.Services[0]);
         var workspaceContainer = host.ContainerName(settings.Services[1]);
 

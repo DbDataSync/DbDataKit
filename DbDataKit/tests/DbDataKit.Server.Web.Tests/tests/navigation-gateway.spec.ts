@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gatewayDirectory, gatewayUrl } from '../playwright.config'
 import { signInNewAdmin, signInNewPerson } from './people'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // A Gateway's entries in the console's navigation: Overview, then the groups Serving, Access
 // and Server, nested under the Gateway's name; a viewer sees none of the pages that answer "This screen is for administrators". It uses the test Gateway
@@ -17,14 +18,14 @@ const groups: [string, [string, string][]][] = [
   ['', [['Overview', 'rail-overview']]],
   ['Serving', [['Data sources', 'rail-data-sources'], ['Models', 'rail-models'], ['Saved queries', 'rail-saved-queries'], ['Apps', 'rail-apps'], ['Result cache', 'rail-cache']]],
   ['Access', [['Access rules', 'rail-access'], ['Users and sign-in', 'rail-identities'], ['Identity home', 'rail-identity-home'], ['Publishers', 'rail-trust'], ['Secrets', 'rail-secrets']]],
-  ['Server', [['Certificate', 'rail-tls'], ['Activity', 'rail-activity'], ['Server settings', 'rail-settings'], ['Configuration history', 'rail-config']]],
+  ['Server', [['Certificate', 'rail-tls'], ['Activity', 'rail-activity'], ['Server settings', 'rail-settings']]],
 ]
-const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identity-home', 'rail-secrets', 'rail-tls', 'rail-activity', 'rail-settings', 'rail-config'])
+const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identity-home', 'rail-secrets', 'rail-tls', 'rail-activity', 'rail-settings'])
 
 /** The test Gateway's id in this console: the one paired already, or paired now with a new code. */
 async function testGateway(request: APIRequestContext): Promise<string> {
   type Server = { id: string; url: string; product: string | null }
-  const at = (list: Server[]) => list.find((s) => s.product === 'dbdatakit-gateway' && s.url.replace(/\/+$/, '') === gatewayUrl)
+  const at = (list: Server[]) => list.find((s) => s.product === PRODUCT.gateway && s.url.replace(/\/+$/, '') === gatewayUrl)
   const paired = at(await (await request.get('/api/instances')).json())
   if (paired) return paired.id
   const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', gatewayDirectory, '--max-role', 'admin'], { encoding: 'utf8' })
@@ -54,7 +55,7 @@ test('a Gateway\'s entries sit under Serving, Access and Server, and a viewer se
   // a viewer: only the pages a viewer may use, and none of them says it is for administrators
   const viewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const viewer = await viewerContext.newPage()
-  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Gateway Viewer', `navigation-gateway-viewer-${Date.now()}@example.com`, 'viewer')
+  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Gateway Viewer', `navigation-gateway-viewer-${Date.now()}@example.com`, 'viewer', context.request)
   // the console answers its list of servers to an administrator only (a viewer gets 403, so a viewer reaches no server's screens in the console today):
   // the viewer's page is given the list the administrator read, and everything else (the Gateway's own screens, through the relay) is the real answer
   expect((await viewerContext.request.get('/api/instances')).status()).toBe(403)

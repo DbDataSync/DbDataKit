@@ -6,7 +6,9 @@ name: Status page
 # code land.
 #
 # It runs on every push to dev, once a day when nothing moves, and by hand. A push runs the copy of this file on dev; the schedule runs the
-# copy on the repository's default branch, and a dispatch the copy on the branch it names. Every run counts on dev, whichever copy started it. The promotion run
+# copy on the repository's default branch, and a dispatch the copy on the branch it names. Every run counts on dev, whichever copy started it.
+# A dispatch also runs the scripts of the branch it names, so a change to the page is tried by dispatching it on its branch; a dispatch on
+# any branch but dev and main shows the page in the run's summary and does not commit it. The promotion run
 # moves `test` and `main` with the workflow's own token, which starts no workflow, so those moves start no run of this file.
 # A small job: Python with the standard library, no build, no engine. The branch `status` is written by this file alone, and this file writes
 # nothing else (scripts/check_branches.py). Each run adds one commit on top of the branch, never forced, so the page's history is kept.
@@ -50,17 +52,26 @@ jobs:
           sparse-checkout: |
             planning
             scripts
+      # The scripts that write the page: a dispatch runs those of its own branch, a push and the schedule those of dev.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || env.COUNT_ON }}
+          path: .status-scripts
+          sparse-checkout: scripts
       - name: Fetch dev, main and the task branches
         run: |
           git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/main:refs/remotes/origin/main' \
             '+refs/heads/backup/*:refs/remotes/origin/backup/*'
+      # The script prints how long each part took and stops itself after 7 minutes with an error naming the part it was in: a step the
+      # job's limit stops shows only "cancelled", with no word of where it was (docs/ci-lessons.md, "The status page").
       - name: Write the page
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 -I scripts/status_page.py --base "$COUNT_ON" --out "$RUNNER_TEMP/STATUS.md"
+          python3 -I .status-scripts/scripts/status_page.py --root "$GITHUB_WORKSPACE" --base "$COUNT_ON" --time-limit 420 --out "$RUNNER_TEMP/STATUS.md"
           cat "$RUNNER_TEMP/STATUS.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Commit the page to the branch status
+        if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
         env:
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com

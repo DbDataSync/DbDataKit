@@ -19,6 +19,21 @@ export interface InstanceSummary {
   outsideSupport?: string | null
   /** On a pairing of a runner (plan 28c E20d): null when the instance was given its group's key, else why not (the pairing stands; join it again below). */
   groupJoin?: string | null
+  /** The server's management certificate as the console knows it, and how its renewal stands. */
+  certificate?: CertificateSummary | null
+}
+
+/** One certificate the console accepts from a server; `current` is the one the server presents now as far as the console knows. */
+export interface TrustedCertificate { fingerprint: string; added: string; expires: string | null; seen: string | null; current: boolean }
+
+/** A server's management certificate: when it ends, when the console last renewed it and last asked, the certificates listed for it, and the warning when a renewal is due and has not happened. */
+export interface CertificateSummary {
+  notAfter: string | null
+  renewed: string | null
+  checked: string | null
+  trusted: TrustedCertificate[]
+  warning: string | null
+  problem: string | null
 }
 
 /** A server that announced itself and waits for an administrator to confirm it (plan 13a, L03). The code it announced is never sent here. */
@@ -126,6 +141,8 @@ export interface JoinTokenRequest {
   group: string | null
   minutes: number | null
   url: string | null
+  /** For a machine's token (`host`): the services it may join, a group after a colon (`runner:eu`). */
+  services?: string[]
 }
 
 /** A join token just made: the command that spends it, shown once, and the token's id, scope and end. */
@@ -138,6 +155,19 @@ export interface JoinTokenMade {
   expires: string
   /** The command names a loopback address, which only a server on the console's machine reaches. */
   loopback: boolean
+  /** A machine's token, which its command asks for when it runs rather than carrying it; absent for a single server's. */
+  token?: string | null
+  /** The services a machine's token names. */
+  services?: string[] | null
+}
+
+/** The token for a machine's services (`dbdatakit join`): its product id, names, the services a machine's host joins and those that take a group. */
+export interface JoinMachineChoice {
+  id: string
+  label: string
+  noun: string
+  services: string[]
+  groupServices: string[]
 }
 
 /** A server that joins the console by a token: its id (`runner`, `proxy-x64`), the name the screen shows, the name a sentence uses, its program. */
@@ -156,6 +186,7 @@ export interface JoinChoices {
   defaultRoles: string[]
   defaultMinutes: number
   maxMinutes: number
+  machine: JoinMachineChoice
 }
 
 /** A join token still waiting to be used: never its value. */
@@ -199,6 +230,9 @@ export const consoleApi = {
     /** Joins another instance of a runner group (its address and a pairing code made on it), or the registered one again (no address): the console hands it the group's key (plan 28c E20d). */
     join: (id: string, url: string | null, code: string | null) =>
       request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url, code }) }),
+    /** Replaces the console's copy of the group's key with the key an instance of the group holds (the registered one, or the one at an address with a code made there): the repair of a copy that is lost or does not open the group's state. */
+    takeGroupKey: (id: string, url: string | null, code: string | null) =>
+      request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url, code }) }),
     /** Pairs a Runner with a gateway so it can tell the gateway's cache when it wrote data; no code is typed (T11, 24a UC13). */
     link: (from: string, to: string, name: string | null) =>
       request<{ from: string; to: string; name: string }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to, name }) }),

@@ -11,6 +11,7 @@
     <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
+    <ProjectReference Include="..\DbDataKit.Kerberos\DbDataKit.Kerberos.csproj" />
     <ProjectReference Include="..\DbDataKit.Odbc.Metadata\DbDataKit.Odbc.Metadata.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Connections.Tests" />
   </ItemGroup>

@@ -213,6 +213,149 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     [Fact]
+    public async Task With_a_console_on_another_machine_each_service_joins_by_a_token_the_host_asks_for_and_a_service_added_later_joins_with_no_command()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        // no console runs here: each service tells its id, and the console on the other machine is asked through the host's signed requests
+        platform.Exec = (_, command) => ConsoleAnswer(new { id = command[0]["dbdatakit-".Length..] });
+        var remote = new HostConsole(new Uri("https://console.example.com:7800"), new string('c', 64), "m1.example.com");
+        List<string> asked = [];
+        var listed = new HashSet<string>();
+        var joins = new RemoteServiceJoins(remote, (service, id, _) =>
+        {
+            asked.Add($"{service.Name}:{service.Group}:{id}");
+            return Task.FromResult(id is not null && listed.Contains(id)
+                ? new DbDataKit.Web.Trust.HostTokenAnswer(true, null, null)
+                : new DbDataKit.Web.Trust.HostTokenAnswer(false, DbDataKit.Web.Trust.JoinTokenText.New(), DateTimeOffset.UtcNow.AddMinutes(15)));
+        });
+        HostSettings Remote(params SuiteService[] services) => Settings(services) with { Console = remote };
+
+        var statuses = await new ServiceHost(Remote(SuiteServices.Runner), platform) { RemoteJoins = joins }.StartAsync(Cancel);
+        Assert.Null(Assert.Single(statuses).Problem);
+        Assert.Equal(["runner::"], asked);
+        var request = DbDataKit.Web.Trust.JoinRequestFile.Read(Path.Combine(root, "runner", "join-request.yaml"))!;
+        Assert.Equal(new Uri("https://console.example.com:7800"), request.Console);
+        Assert.Equal(new Uri("https://m1.example.com:7840"), request.Address);
+        Assert.Equal(new string('c', 64), request.ConsoleThumbprint);
+
+        // the runner joined: a host that starts again asks with its id and writes nothing
+        File.Delete(Path.Combine(root, "runner", "join-request.yaml"));
+        listed.Add("runner");
+        var again = new ServiceHost(Remote(SuiteServices.Runner), platform) { RemoteJoins = joins };
+        Assert.Null(Assert.Single(await again.StartAsync(Cancel)).Problem);
+        Assert.Equal(["runner::", "runner::runner"], asked);
+        Assert.False(File.Exists(Path.Combine(root, "runner", "join-request.yaml")));
+
+        // a Gateway added to the settings later is joined at the host's next start, with no command
+        var later = await new ServiceHost(Remote(SuiteServices.Gateway, SuiteServices.Runner), platform) { RemoteJoins = joins }.StartAsync(Cancel);
+        Assert.All(later, s => Assert.Null(s.Problem));
+        Assert.Equal(new Uri("https://m1.example.com:7822"), DbDataKit.Web.Trust.JoinRequestFile.Read(Path.Combine(root, "gateway", "join-request.yaml"))!.Address);
+        Assert.Contains("gateway::", asked);
+    }
+
+    [Fact]
+    public async Task A_console_on_another_machine_that_refuses_a_service_leaves_it_unjoined_and_the_watch_asks_again()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        platform.Exec = (_, command) => ConsoleAnswer(new { id = command[0]["dbdatakit-".Length..] });
+        var remote = new HostConsole(new Uri("https://console.example.com:7800"), new string('c', 64), "m1.example.com");
+        var tries = 0;
+        var joins = new RemoteServiceJoins(remote, (_, _, _) =>
+        {
+            tries++;
+            throw new DbDataKit.Web.Trust.HostJoinException("https://console.example.com:7800 refused: the workspace is not among the services the token names (runner).", refused: true);
+        });
+        var host = new ServiceHost(Settings(SuiteServices.Workspace) with { Console = remote }, platform) { RemoteJoins = joins };
+        Assert.Null(Assert.Single(await host.StartAsync(Cancel)).Problem);
+        Assert.False(File.Exists(Path.Combine(root, "workspace", "join-request.yaml")));
+        await host.CheckAsync(Cancel);
+        Assert.True(tries >= 2, $"the console was asked {tries} times");
+    }
+
+    [Fact]
+    public async Task A_Runner_s_group_is_written_into_its_server_yaml_before_it_starts_it_joins_by_a_token_for_the_group_and_its_login_names_the_group()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        List<string> listed = [], invites = [];
+        platform.Exec = Console(listed, invites);
+        var file = Path.Combine(root, "runner", "server.yaml");
+        string? groupAtStart = null;
+        platform.BeforeStart = id => { if (platform.Created.Last().Service == "runner") groupAtStart = ServerGroup.Read(file); };
+        var settings = Settings(SuiteServices.Console) with { Services = [.. Settings(SuiteServices.Console).Services, new HostedService(SuiteServices.Runner, Image, []) { Group = "eu" }] };
+
+        var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
+
+        Assert.All(statuses, s => Assert.Null(s.Problem));
+        Assert.Equal("eu", groupAtStart);
+        var (_, uid, gid, mode) = HostFolders.Stat(file);
+        Assert.Equal((TestAccount.User(root), 0x180), ($"{uid}:{gid}", mode));
+        Assert.Contains(platform.Commands, c => c.Command.SequenceEqual(["dbdatakit-console", "setup", "invite", "runner", "--group", "eu", "--url", "https://console:7800", "--minutes", "15", "--format", "json"]));
+        Assert.Equal("dbdatakit_runner_eu", HostStateServer.LoginOf(settings.Services.Single(s => s.Service == SuiteServices.Runner)));
+
+        // a line the Runner keeps is left as it is: its state section is written below the group by the Runner itself
+        File.AppendAllText(file, "state:\n  engine: postgres\n");
+        platform.Stop(statuses[1].Container!);
+        Assert.All(await new ServiceHost(settings, platform).StartAsync(Cancel), s => Assert.Null(s.Problem));
+        Assert.Contains("state:\n  engine: postgres", File.ReadAllText(file));
+
+        // another group in the host's settings stops the Runner's start, naming the file, the setting and the ways out
+        platform.Stop(statuses[1].Container!);
+        var west = settings with { Services = [settings.Services[0], settings.Services[1] with { Group = "west" }] };
+        var refused = (await new ServiceHost(west, platform).StartAsync(Cancel)).Single(s => s.Service == "runner");
+        Assert.Contains($"its {file} says `group: eu` and `services.runner.group` of the host's settings says west; a Runner never changes its group", refused.Problem);
+        Assert.Contains("Set `services.runner.group` of the host's settings back to eu", refused.Problem);
+        Assert.Equal("eu", ServerGroup.Read(file));
+
+        // a Runner that already keeps its state as main, with no group line, is not moved either
+        File.WriteAllText(file, "state:\n  engine: postgres\n");
+        Assert.Contains("names a state database and no group, so the Runner keeps its state as the group main",
+            (await new ServiceHost(west, platform).StartAsync(Cancel)).Single(s => s.Service == "runner").Problem);
+        Assert.Null(ServerGroup.Read(file));
+    }
+
+    [Fact]
+    public async Task In_a_state_container_the_host_makes_a_Runner_s_login_for_its_group()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var state = new FakeState();
+        state.Serve(platform);
+        var settings = Settings() with
+        {
+            Services = [new HostedService(SuiteServices.Runner, Image, []) { Group = "eu" }],
+            State = new HostStateDatabase(EngineNames.Postgres, HostStateDatabase.ContainerConnection) { Image = StateImage },
+        };
+
+        Assert.Null(Assert.Single(await new ServiceHost(settings, platform).StartAsync(Cancel)).Problem);
+
+        Assert.Equal(["dbdatakit_runner_eu"], state.Logins.Keys);
+        Assert.Contains("-- the runner's login dbdatakit_runner_eu", HostStateServer.Grants(new HostStateDatabase(EngineNames.Postgres, "Host=db;Database=suite"), "runner", "eu")[0]);
+    }
+
+    [Fact]
+    public async Task The_host_reads_a_Runner_s_server_yaml_without_following_a_link_the_Runner_put_there()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var secret = Path.Combine(root, "secret.txt");
+        File.WriteAllText(secret, "group: other\nnot the runner's\n");
+        var settings = Settings(SuiteServices.Runner);
+        // the first start makes the host folder; then the Runner puts a link where its settings file is
+        platform.Stop((await new ServiceHost(settings, platform).StartAsync(Cancel))[0].Container!);
+        var file = Path.Combine(root, "runner", "server.yaml");
+        File.Delete(file);
+        File.CreateSymbolicLink(file, secret);
+
+        var status = Assert.Single(await new ServiceHost(settings, platform).StartAsync(Cancel));
+
+        Assert.Contains("is a link", status.Problem);
+        Assert.Equal("group: other\nnot the runner's\n", File.ReadAllText(secret));
+    }
+
+    [Fact]
     public async Task The_host_knows_a_joined_service_by_its_instance_id_and_not_by_an_address_that_names_it()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
@@ -376,7 +519,7 @@ public sealed class ServiceHostTests : IDisposable
                         Logins[set.Groups[1].Value] = set.Groups[2].Value;
                     return (0, "", "");
                 }
-                if (command is [_, "secret", "set", "dbdatakit:server:state:host", "--stdin"])
+                if (command is [_, "secret", "set", "dbdatakit:server:state:host"])
                 {
                     Stored[id] = input.TrimEnd('\n');
                     return (0, "stored dbdatakit:server:state:host\n", "");
@@ -503,7 +646,7 @@ public sealed class ServiceHostTests : IDisposable
         var stored = new Dictionary<string, string>();
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
             return (0, "", "");
         };
@@ -556,7 +699,7 @@ public sealed class ServiceHostTests : IDisposable
             : (127, "", "no such command");
         platform.ExecInput = (id, command, input) =>
         {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret, "--stdin"]) return (127, "", "no such command");
+            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
             stored[id] = input.TrimEnd('\n');
             return (0, "", "");
         };
@@ -780,13 +923,10 @@ public sealed class ServiceHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
-        var settings = Gateway(
-            new HostedService(SuiteServices.Console, Image, [7800]),
-            new HostedService(SuiteServices.Runner, Image, [])
-            {
-                Outbound = DbDataKit.Outbound.OutboundList.Parse(
-                    ["https://api.example.com", "https://login.example.com", "tcp://*.example.com:5432", "tcp://10.1.2.3:1433", "tcp://host.internal:1433", "tcp://db.internal:5432"], "test"),
-            });
+        var settings = Gateway(new HostedService(SuiteServices.Console, Image, [7800]), new HostedService(SuiteServices.Runner, Image, []));
+        // the runner's list as the console last gave it, kept by the host
+        EgressLists.Load(settings.Folders).Set("runner",
+            ["https://api.example.com", "https://login.example.com", "tcp://*.example.com:5432", "tcp://10.1.2.3:1433", "tcp://host.internal:1433", "tcp://db.internal:5432"]);
 
         var statuses = await new ServiceHost(settings, platform).StartAsync(Cancel);
 
@@ -824,5 +964,45 @@ public sealed class ServiceHostTests : IDisposable
             below runner db.internal
 
             """.Replace("\r\n", "\n"), input);
+    }
+
+    /// <summary>
+    /// The console gives a service's list through the host API's call <c>outbound</c>: the host keeps it, gives the running sidecar its settings again at
+    /// once, and still has it at its next start. Only the console's container may make the call, an entry the sidecar cannot apply is refused, and a
+    /// list that allows every destination lets the service reach nothing through the sidecar, which the answer says.
+    /// </summary>
+    [Fact]
+    public async Task A_list_the_console_gives_reaches_the_running_sidecar_at_once_and_is_kept()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = new FakeNetworkContainers { User = TestAccount.User(root), ExecInput = (_, _, _) => (0, "", "") };
+        var settings = Gateway(new HostedService(SuiteServices.Console, Image, [7800]), new HostedService(SuiteServices.Runner, Image, []));
+        var host = new ServiceHost(settings, platform);
+        Assert.All(await host.StartAsync(Cancel), s => Assert.Null(s.Problem));
+        Assert.DoesNotContain("allow runner", platform.Inputs.Last().Input);
+
+        var answer = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://api.example.com") }, Cancel);
+        Assert.True((bool)answer["outbound"]!["applied"]!);
+        Assert.Contains("allow runner api.example.com 443", platform.Inputs.Last().Input);
+        Assert.Equal(["https://api.example.com"], new ServiceHost(settings, platform).Lists.Given("runner").Entries);
+
+        // the same list again changes nothing; an IPv6 address and an unknown service are refused, and the list stays
+        var count = platform.Inputs.Count;
+        Assert.False((bool)(await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("https://api.example.com") }, Cancel))["outbound"]!["changed"]!);
+        Assert.Equal(count, platform.Inputs.Count);
+        Assert.Contains("IPv6", (string)(await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = new System.Text.Json.Nodes.JsonArray("tcp://[2001:db8::1]:5432") }, Cancel))["error"]!);
+        Assert.NotNull((await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "printer", ["entries"] = null }, Cancel))["error"]);
+        Assert.Equal(["https://api.example.com"], host.Lists.Given("runner").Entries);
+
+        // a list that allows every destination: the sidecar forwards nothing for the service, and the answer says so
+        var open = await host.OutboundAsync(new System.Text.Json.Nodes.JsonObject { ["service"] = "runner", ["entries"] = null }, Cancel);
+        Assert.Contains("reaches nothing outside", (string)open["outbound"]!["note"]!);
+        Assert.DoesNotContain("allow runner", platform.Inputs.Last().Input);
+
+        // only the console's container may give a list
+        var call = HostApiCalls.Find("outbound")!;
+        Assert.True(call.MayAsk("console"));
+        Assert.False(call.MayAsk("runner"));
+        Assert.Contains("only the console's may", call.Refusal("runner"));
     }
 }

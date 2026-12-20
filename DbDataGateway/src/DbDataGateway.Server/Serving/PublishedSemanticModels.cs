@@ -19,9 +19,6 @@ public sealed partial class PublishedSemanticModels(DefinitionStore store, Seman
 {
     public const string DefinitionKind = "semantic-model";
 
-    /// <summary>The folder the published models were kept in before they were in the state (plan 19 J13); read in once and renamed <c>.imported</c>.</summary>
-    public const string LegacyFolder = "semantic-models";
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // what this instance serves of the published models, by name, and the version it could not load
@@ -147,37 +144,6 @@ public sealed partial class PublishedSemanticModels(DefinitionStore store, Seman
             try { Apply(current.Name, current); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { /* reported by Apply; the next change tries again */ }
         }
-    }
-
-    /// <summary>
-    /// Reads the models an instance published before they were kept in the state (<c>semantic-models/&lt;name&gt;/v0001.yaml</c>, <c>v0001.json</c>, <c>current</c>) into it, once: each version in order, then the one that
-    /// was current, after which the folder is renamed <c>semantic-models.imported</c>. A model the group already has (another instance imported it) is left as the group has it. The number of models read in.
-    /// </summary>
-    public int ImportFolder(string dataDirectory)
-    {
-        var root = Path.Combine(dataDirectory, LegacyFolder);
-        if (!Directory.Exists(root)) return 0;
-        var imported = 0;
-        foreach (var folder in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.Ordinal))
-        {
-            var name = Path.GetFileName(folder);
-            if (!ValidName(name) || store.Versions(DefinitionKind, Key(name)).Count > 0) continue;
-            var versions = Directory.EnumerateFiles(folder, "v*.json")
-                .Select(f => (Meta: JsonSerializer.Deserialize<PublishedVersion>(File.ReadAllText(f), Json), Catalog: Path.ChangeExtension(f, ".yaml")))
-                .Where(v => v.Meta is not null && File.Exists(v.Catalog)).OrderBy(v => v.Meta!.Number).ToList();
-            if (versions.Count == 0) continue;
-            var numbers = new Dictionary<int, int>();
-            foreach (var (meta, catalog) in versions)
-                numbers[meta!.Number] = Publish(name, File.ReadAllText(catalog), meta.ManagedBy, meta.PublishedBy, meta.Sources, meta.Ssas, meta.PublishedAt).Number;
-            var currentFile = Path.Combine(folder, "current");
-            if (File.Exists(currentFile) && int.TryParse(File.ReadAllText(currentFile).Trim(), out var was) && numbers.TryGetValue(was, out var now))
-                store.Switch(DefinitionKind, Key(name), now, "import");
-            else
-                store.Retire(DefinitionKind, Key(name), "import");
-            imported++;
-        }
-        Directory.Move(root, root + ".imported" + (Directory.Exists(root + ".imported") ? "-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) : ""));
-        return imported;
     }
 
     private static Content Parse(DefinitionVersion version) =>

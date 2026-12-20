@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Shell, type Crumb, type NavGroup, type RailItem } from '@dbdatakit/shell'
+import { PRODUCT, PRODUCT_WORD, Shell, type ManagedProduct, type Crumb, type NavGroup, type RailItem } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, type InstanceSummary } from './api'
 
 // the name the shell and the sign-in screen show, not the console's product id (retired-name-ok)
-export const PRODUCT = 'dbdatakit'
+export const BRAND = 'dbdatakit'
 
 const HomeIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -84,13 +84,13 @@ const DeliveryIcon = () => icon(<><path d="M3 11l18-8-8 18-2-8z" /><path d="M11 
 const BindingsIcon = () => icon(<><path d="M9 15l6-6" /><path d="M11 6l1.5-1.5a4 4 0 015.7 5.7L16.5 12" /><path d="M13 18l-1.5 1.5a4 4 0 01-5.7-5.7L7.5 12" /></>)
 const AuditIcon = () => icon(<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /><path d="M8.5 11h5M11 8.5v5" /></>)
 const HistoryIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>)
+const RestoreIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6.3 3" /><path d="M4 4v4h4" /><path d="M9 12h6M12 9v6" /></>)
 const SecretsIcon = () => icon(<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /><path d="M12 15v2" /></>)
 
 const ProjectsIcon = () => icon(<><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></>)
 const GatewayIcon = () => icon(<><path d="M3 7l9-4 9 4-9 4-9-4z" /><path d="M3 12l9 4 9-4" /><path d="M3 17l9 4 9-4" /></>)
 const RunnerIcon = () => icon(<><path d="M6 4l13 8-13 8z" /></>)
 const WorkspaceIcon = () => icon(<><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="9" r="2" /><path d="M6 8v8M18 11c0 4-6 3-12 5" /></>)
-const IdentityIcon = () => icon(<><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.7-3.8 3.5-6 7-6s6.3 2.2 7 6" /></>)
 
 const Mark = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -144,6 +144,7 @@ export const consoleNav: NavGroup[] = [
     items: [
       { to: '/instances', title: 'All servers', icon: <ServersIcon />, testId: 'rail-instances', adminOnly: true, pages: ['/upgrades', '/state'] },
       { to: '/add-server', title: 'Add a server', icon: <AddServerIcon />, testId: 'rail-add-server', adminOnly: true },
+      { to: '/restore', title: 'Restore', icon: <RestoreIcon />, testId: 'rail-restore', adminOnly: true },
     ],
   },
   {
@@ -161,9 +162,8 @@ export const consoleNav: NavGroup[] = [
   { items: [{ to: '/docs', title: 'Docs', icon: <DocsIcon />, testId: 'rail-docs' }] },
 ]
 
-/** What a paired server's product is called in the navigation, beside its name. */
-const productWord: Record<string, string> = { 'dbdatakit-gateway': 'Gateway', 'dbdatakit-runner': 'Runner', 'dbdatakit-workspace': 'Workspace', 'dbdatakit-identity': 'Identity home' }
-const productIcon: Record<string, () => ReactNode> = { 'dbdatakit-gateway': GatewayIcon, 'dbdatakit-runner': RunnerIcon, 'dbdatakit-workspace': WorkspaceIcon, 'dbdatakit-identity': IdentityIcon }
+/** The icon of a paired server's product in the navigation, beside its name. */
+const productIcon: Record<string, () => ReactNode> = { [PRODUCT.gateway]: GatewayIcon, [PRODUCT.runner]: RunnerIcon, [PRODUCT.workspace]: WorkspaceIcon }
 
 /**
  * The console's navigation with the paired servers in it: each server under Servers by its name and product (marked when it does not answer), and
@@ -172,7 +172,7 @@ const productIcon: Record<string, () => ReactNode> = { 'dbdatakit-gateway': Gate
  */
 export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
   const sorted = [...servers].sort((a, b) => a.name.localeCompare(b.name))
-  const workspaces = sorted.filter((s) => s.product === 'dbdatakit-workspace')
+  const workspaces = sorted.filter((s) => s.product === PRODUCT.workspace)
   const projects: RailItem[] = workspaces.map((w) => workspaces.length === 1
     ? { to: `/servers/${w.id}`, title: 'Projects', icon: <ProjectsIcon />, testId: 'rail-projects' }
     : { to: `/servers/${w.id}`, title: `Projects on ${w.name}`, icon: <ProjectsIcon />, testId: `rail-projects-${w.id}` })
@@ -180,7 +180,7 @@ export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
     const Icon = productIcon[s.product ?? ''] ?? ServersIcon
     return {
       to: `/servers/${s.id}`, title: s.name, icon: <Icon />, testId: `nav-server-${s.id}`, serverId: s.id,
-      note: s.reachable ? productWord[s.product ?? ''] ?? s.product ?? undefined : 'not answering',
+      note: s.reachable ? PRODUCT_WORD[s.product as ManagedProduct] ?? s.product ?? undefined : 'not answering',
       problem: s.reachable ? undefined : `not answering: ${s.problem ?? 'no answer'}`,
     }
   })
@@ -197,5 +197,5 @@ export function useConsoleNav(): NavGroup[] {
 }
 
 export function ConsoleShell(props: { crumbs: Crumb[]; tabs?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  return <Shell brand={PRODUCT} mark={<Mark />} rail={useConsoleNav()} {...props} />
+  return <Shell brand={BRAND} mark={<Mark />} rail={useConsoleNav()} {...props} />
 }

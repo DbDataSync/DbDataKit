@@ -172,7 +172,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
         StateSnapshotWriterTests.FillTypes(source);
         var directory = NewDirectory();
         var exported = await Export(source, directory, AllModules);
-        var users = new IdentityUserStore(source).List().Select(u => (u.Id, u.DisplayName, u.Role)).Order().ToList();
+        var users = new IdentityUserStore(source).List().Select(u => (u.Id, u.DisplayName, u.Enabled)).Order().ToList();
         var runs = new RunStore(source, "dbdatasync").Read().Select(r => r.Id).Order().ToList();
         byte[] bodyBytes;
         using (var reader = new PayloadStore(source, chunkSize: 1024).OpenRead(body))
@@ -201,7 +201,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
         Assert.EndsWith("done:.", phases[^1]);
 
         // the products' stores read it
-        Assert.Equal(users, new IdentityUserStore(target).List().Select(u => (u.Id, u.DisplayName, u.Role)).Order().ToList());
+        Assert.Equal(users, new IdentityUserStore(target).List().Select(u => (u.Id, u.DisplayName, u.Enabled)).Order().ToList());
         var runStore = new RunStore(target, "dbdatasync");
         Assert.Equal(runs, runStore.Read().Select(r => r.Id).Order().ToList());
         var finished = runStore.Read(new RunQuery(JobId: "orders-sync")).Single();

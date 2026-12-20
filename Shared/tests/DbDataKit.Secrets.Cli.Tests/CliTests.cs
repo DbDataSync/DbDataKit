@@ -36,6 +36,7 @@ internal sealed class MemoryStore : ISecretStore, ISecretResolver, ISecretAdmin
     public Task<int> ExportAsync(string path, SecretValue passphrase, string prefix = "", CancellationToken ct = default) { Admin.Add($"export {path} prefix={prefix} pass={passphrase.RevealString()}"); return Task.FromResult(Data.Count); }
     public int BackupKeys(string path, SecretValue passphrase) { Admin.Add($"key-backup {path} pass={passphrase.RevealString()}"); return 1; }
     public Task<SecretKeyRestoreResult> RestoreKeysAsync(string path, SecretValue passphrase, bool activate = false, CancellationToken ct = default) { Admin.Add($"key-restore {path} activate={activate} pass={passphrase.RevealString()}"); return Task.FromResult(new SecretKeyRestoreResult(["k1"], [], "k1")); }
+    public int RewrapKeys() { Admin.Add("rewrap-keys"); return 2; }
     public Task<SecretImportResult> ImportAsync(string path, SecretValue passphrase, bool overwrite = false, CancellationToken ct = default) { Admin.Add($"import {path} overwrite={overwrite} pass={passphrase.RevealString()}"); return Task.FromResult(new SecretImportResult(2, 1, overwrite ? 1 : 0)); }
     public ValueTask<SecretValue> ResolveAsync(SecretRef r, CancellationToken ct = default) =>
         r.Kind == SecretRefKind.Secret && Data.TryGetValue(r.Target, out var v) ? ValueTask.FromResult(SecretValue.From(v))
@@ -238,13 +239,66 @@ public class CliTests
     }
 
     [Fact]
-    public void Export_And_Import_CanReadThePassphraseFromStdin()
+    public void RewrapKeys_WritesTheKeysAgain_AndTakesNoArgument()
+    {
+        var (cli, store, con) = Make();
+        Assert.Equal(0, cli.Execute(["rewrap-keys"], con));
+        Assert.Contains("wrote 2 key(s) again", con.All);
+        Assert.Equal(["rewrap-keys"], store.Admin);
+        Assert.Equal(2, cli.Execute(["rewrap-keys", "extra"], new FakeConsole()));
+    }
+
+    [Fact]
+    public void Export_And_Import_ReadThePassphraseFromStdin_WhenItIsPiped()
     {
         var (cli, store, _) = Make();
         var con = new FakeConsole { IsInputRedirected = true, Stdin = "piped passphrase here\r\nignored second line\n" };
-        Assert.Equal(0, cli.Execute(["export", "out.yaml", "--passphrase-stdin"], con));
-        Assert.Equal(0, cli.Execute(["import", "out.yaml", "--passphrase-stdin", "--overwrite"], new FakeConsole { IsInputRedirected = true, Stdin = "piped passphrase here\n" }));
+        Assert.Equal(0, cli.Execute(["export", "out.yaml"], con));
+        Assert.Equal(0, con.PromptCount);
+        Assert.Equal(0, cli.Execute(["import", "out.yaml", "--overwrite"], new FakeConsole { IsInputRedirected = true, Stdin = "piped passphrase here\n" }));
         Assert.Equal(["export out.yaml prefix= pass=piped passphrase here", "import out.yaml overwrite=True pass=piped passphrase here"], store.Admin);
+    }
+
+    [Theory]
+    [InlineData("set", "--stdin")]
+    [InlineData("protect", "--stdin")]
+    [InlineData("kerberos", "--stdin")]
+    [InlineData("export", "--passphrase-stdin")]
+    [InlineData("import", "--passphrase-stdin")]
+    [InlineData("key-backup", "--passphrase-stdin")]
+    [InlineData("key-restore", "--passphrase-stdin")]
+    public void The_stdin_switches_are_refused_naming_how_the_value_is_read_and_nothing_is_done(string verb, string retired)
+    {
+        var (cli, store, _) = Make();
+        var con = new FakeConsole { IsInputRedirected = true, Stdin = "a value or passphrase\n" };
+        string[] args = verb switch
+        {
+            "set" => ["set", Name, retired],
+            "protect" => ["protect", retired],
+            "kerberos" => ["kerberos", "state", "--account", "svc", "--domain", "example.com", retired],
+            _ => [verb, "file.yaml", retired],
+        };
+        Assert.Equal(2, cli.Execute(args, con));
+        Assert.Contains($"secret {verb} does not take {retired}", con.All);
+        Assert.Contains("asked for without echo at a terminal, and read from standard input when it is piped in", con.All);
+        Assert.Empty(store.Data);
+        Assert.Empty(store.Admin);
+        Assert.DoesNotContain("a value or passphrase", con.All);
+    }
+
+    [Fact]
+    public void PromptFor_names_what_each_command_asks_and_whether_it_asks_twice()
+    {
+        Assert.Equal(new SecretPrompt("Secret value: ", true, "value"), SecretCli.PromptFor(["set", Name]));
+        Assert.Equal(new SecretPrompt("Value to protect: ", true, "value"), SecretCli.PromptFor(["protect"]));
+        Assert.Equal(new SecretPrompt("Passphrase: ", true, "passphrase"), SecretCli.PromptFor(["export", "o.yaml"]));
+        Assert.Equal(new SecretPrompt("Passphrase: ", true, "passphrase"), SecretCli.PromptFor(["key-backup", "k.yaml"]));
+        Assert.Equal(new SecretPrompt("Passphrase: ", false, "passphrase"), SecretCli.PromptFor(["import", "o.yaml"]));
+        Assert.Equal(new SecretPrompt("Passphrase: ", false, "passphrase"), SecretCli.PromptFor(["key-restore", "k.yaml"]));
+        Assert.Equal(new SecretPrompt("Password of svc@CORP.EXAMPLE.COM: ", false, "password"), SecretCli.PromptFor(["kerberos", "state", "--account", "svc", "--domain", "corp.example.com"]));
+        Assert.Null(SecretCli.PromptFor(["list"]));
+        Assert.Null(SecretCli.PromptFor(["delete", Name]));
+        Assert.Null(SecretCli.PromptFor([]));
     }
 
     [Fact]
@@ -282,7 +336,7 @@ public class CliTests
         foreach (var verb in new[] { new[] { "rotate-key" }, ["export", "x.yaml"], ["import", "x.yaml"] })
         {
             var con = new FakeConsole { IsInputRedirected = true, Stdin = "a long enough passphrase\n" };
-            Assert.Equal(1, cli.Execute([.. verb, "--passphrase-stdin"], con));
+            Assert.Equal(1, cli.Execute(verb, con));
             Assert.Contains("not available", con.All);
         }
         var list = new FakeConsole();
@@ -309,11 +363,11 @@ public class CliTests
         var con = new FakeConsole { IsInputRedirected = true, Stdin = Sentinel + "\n" };
         string[] args = verb switch
         {
-            "set" => ["set", Name, "--stdin"],
+            "set" => ["set", Name],
             "delete" => ["delete", Name],
-            "export" => ["export", "o.yaml", "--passphrase-stdin"],
-            "import" => ["import", "o.yaml", "--passphrase-stdin"],
-            "protect" => ["protect", "--stdin"],
+            "export" => ["export", "o.yaml"],
+            "import" => ["import", "o.yaml"],
+            "protect" => ["protect"],
             _ => [verb],
         };
         cli.Execute(args, con);

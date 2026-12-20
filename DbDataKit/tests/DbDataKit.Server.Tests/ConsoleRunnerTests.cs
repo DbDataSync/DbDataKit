@@ -38,7 +38,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -172,6 +172,10 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "GET", "api/v1/runs/../artifacts/x"));
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "HEAD", "api/v1/status"));                                   // HEAD is the one artifact route, not a pass for every read
         Assert.False(ServerProducts.Relayable("dbdatakit-runner", "PUT", "api/v1/settings/max_artifact_bytes"));
+        // the call that sends a group's key is the console's own, for every product: the key never reaches a browser
+        Assert.False(ServerProducts.Relayable("dbdatakit-gateway", "POST", "api/v1/group/key/send"));
+        Assert.False(ServerProducts.Relayable("dbdatakit-runner", "POST", "api/v1/group/key/send"));
+        Assert.True(ServerProducts.Relayable("dbdatakit-gateway", "GET", "api/v1/group/key"));
     }
 
     /// <summary>The table, as the owner decision of 2026-11-08 fixed it: the routes UE06 and the screens before it use, and what UE08, UE10 and UE11 add, with the runner's own role for each. A route added or a role changed fails here until this list says so.</summary>
@@ -190,7 +194,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("HEAD", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.Publisher),
         ("GET", "api/v1/artifacts/{sha}", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/definitions/integration/{name}/versions/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/trust/integration", ServerRole.Viewer, ServerRole.None),
-        ("GET", "api/v1/posture-choices", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
+        ("GET", "api/v1/runs/{id}/units", ServerRole.Viewer, ServerRole.None), ("GET", "api/v1/runs/{id}/steps", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/steps/{name}", ServerRole.Viewer, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/in-doubt", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/dead-letters", ServerRole.Operator, ServerRole.None),
         ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints", ServerRole.Operator, ServerRole.None), ("GET", "api/v1/tasks/{name}/{name}/{name}/checkpoints/{name}/history", ServerRole.Operator, ServerRole.None),
@@ -201,12 +205,12 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/definitions/integration/{name}/activate", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/switch", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),
-        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/channels", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/limits", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/trust/integration/keys", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
         ("GET", "api/v1/kerberos/accounts", ServerRole.Admin, ServerRole.None), ("GET", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None),
         ("DELETE", "api/v1/kerberos/accounts/{name}", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/kerberos/accounts/{name}/check", ServerRole.Admin, ServerRole.None),
-        ("PUT", "api/v1/posture-choices", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/run-without-sandbox", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/quality/release", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/state/maintenance", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/state/move", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/upgrade", ServerRole.Admin, ServerRole.None),
     ];
@@ -271,7 +275,7 @@ public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
     private ConcurrentQueue<string> reached => rig.Reached;
     private const string Id = ConsoleRunnerRelay.Id;
 
-    private string Session(UserRole role) => rig.Session(role);
+    private string Session(ConsoleRole role) => rig.Session(role);
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null) => rig.Send(method, path, session, body);
 
@@ -388,10 +392,10 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         App = TestConsole.Build(new ConsoleSettings(Directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(Directory), _ => { }, webRoot: Path.Combine(Directory, "none"));
         await App.StartAsync();
         Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
-        Admin = Session(UserRole.Admin);
-        Viewer = Session(UserRole.Viewer);
+        Admin = Session(ConsoleRole.Admin);
         // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
         await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+        Viewer = Session(ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -416,8 +420,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { id })));
-        server.MapGet("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { settings = Array.Empty<object>(), choices = Array.Empty<object>() })));
-        server.MapPut("/api/v1/posture-choices", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { chosen = true })));
+        server.MapPut("/api/v1/run-without-sandbox", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapGet("/api/v1/runs/{id}/units", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, units = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}/steps", (HttpContext c, string id) => Needs(c, ServerRole.Viewer, () => Results.Json(new { run_id = id, steps = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs/{id}/answer", (HttpContext c, string id) => Needs(c, ServerRole.Operator, () => Results.Json(new { state = "gone", run = new { id } }, statusCode: 410)));
@@ -499,13 +502,15 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         server.MapPut("/api/v1/bindings/{channel}/integration/{name}", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/require_signatures", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPut("/api/v1/settings/require_trial_run", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/settings/channels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
+        server.MapPut("/api/v1/settings/limits", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         // what a product reports and the serving layer calls: a console never reaches these, whoever is signed in
         server.MapPut("/api/v1/settings/max_artifact_bytes", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Ok()));
         server.MapPost("/api/v1/webhooks/{package}/{channel}/{source}", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Ok()));
     }
 
-    public string Session(UserRole role) =>
-        App.Services.GetRequiredService<ISessionStore>().Create(App.Services.GetRequiredService<IUserAccounts>().CreateUser(role + " person", null, role).Id).Id;
+    public string Session(ConsoleRole role) =>
+        TestPeople.Session(App.Services, role + " person", role);
 
     public Task<HttpResponseMessage> Send(HttpMethod method, string path, string session, string? body = null)
     {

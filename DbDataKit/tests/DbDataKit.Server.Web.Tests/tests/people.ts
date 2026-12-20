@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,16 +15,39 @@ export async function signInNewAdmin(page: Page, context: BrowserContext, baseUR
   await signInNewPerson(page, context, baseURL, name, email, 'admin')
 }
 
-/** The same as `signInNewAdmin`, for a person of the role given (`viewer` sees only what a viewer may). */
-export async function signInNewPerson(page: Page, context: BrowserContext, baseURL: string, name: string, email: string, role: 'admin' | 'viewer') {
+/**
+ * A new person of the role given. An administrator is one of the console's break-glass administrators, invited from the command line. Anyone else is a person of the identity home (the
+ * console keeps no other accounts): invited at the home by `by` (an administrator's requests) through the relay, as the Users screen does, enrolled at the home's invitation page, and signed in
+ * to the console through the home. The home is the first Gateway paired with the test console (first-run pairs it).
+ */
+export async function signInNewPerson(page: Page, context: BrowserContext, baseURL: string, name: string, email: string, role: 'admin' | 'viewer', by?: APIRequestContext) {
+  await addAuthenticator(page, context)
+  if (role === 'admin') {
+    const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', email, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
+    await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
+    await page.getByTestId('invite-name-input').fill(name)
+    await page.getByTestId('invite-enrol-button').click()
+    await expect(page.getByTestId('home-page')).toBeVisible()
+    return
+  }
+  if (!by) throw new Error('A person of the identity home is invited by an administrator: pass their requests.')
+  await expect.poll(async () => (await by.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway was paired' }).toBe(200)
+  const home = (await (await by.get('/api/identity/home')).json()) as { server: string; app: string }
+  const invited = await by.post(`/relay/${encodeURIComponent(home.server)}/api/v1/identity/people`, { data: { email, role, app: home.app, server: home.server } })
+  expect(invited.status(), await invited.text()).toBe(200)
+  await page.goto(((await invited.json()) as { url: string }).url)
+  await page.getByTestId('identity-invite-name').fill(name)
+  await page.getByTestId('identity-invite-enrol').click()
+  await expect(page.getByTestId('identity-invite-done')).toHaveText(`Signed in as ${name}.`)
+  await page.goto(baseURL)
+  await page.getByTestId('sign-in-identity-home').click()
+  await expect(page.getByTestId('home-page')).toBeVisible()
+}
+
+async function addAuthenticator(page: Page, context: BrowserContext) {
   const cdp = await context.newCDPSession(page)
   await cdp.send('WebAuthn.enable')
   await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
   })
-  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', email, '--role', role, '--url', baseURL, '--repo', scratchDirectory], { encoding: 'utf8' })
-  await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
-  await page.getByTestId('invite-name-input').fill(name)
-  await page.getByTestId('invite-enrol-button').click()
-  await expect(page.getByTestId('home-page')).toBeVisible()
 }

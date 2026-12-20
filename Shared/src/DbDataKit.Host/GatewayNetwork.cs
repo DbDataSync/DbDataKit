@@ -24,6 +24,9 @@ public static class GatewayNetwork
     /// <summary>The service the sidecar's container carries in its label, and the last part of its name: <c>dbdatakit-egress</c>.</summary>
     public const string Service = "egress";
 
+    /// <summary>What a person calls the egress sidecar: <c>egress sidecar</c>.</summary>
+    public const string Word = "egress sidecar";
+
     /// <summary>The sidecar's interface on its network toward the machine and beyond.</summary>
     public const string OutsideInterface = "outside";
 
@@ -120,7 +123,7 @@ public sealed record EgressAttachment(string Service, string Network, string Int
 /// service (re)starts, the host gives the sidecar its settings again, so the ports the service publishes reach its new address.
 /// Design: docs/host-service.md#the-gateway-network
 /// </summary>
-public sealed class EgressSidecar(HostSettings settings, IServiceContainers platform, ILogger? log = null)
+public sealed class EgressSidecar(HostSettings settings, IServiceContainers platform, EgressLists lists, ILogger? log = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly Dictionary<string, NetworkAddress> networks = new(StringComparer.Ordinal);
@@ -207,7 +210,10 @@ public sealed class EgressSidecar(HostSettings settings, IServiceContainers plat
                 text.Append("service ").Append(service.Name).Append(' ').Append(GatewayNetwork.InterfaceOf(service.Name)).Append(' ').Append(Address(service.Name).GatewayWithBits).Append('\n');
             foreach (var service in settings.Services)
             {
-                var items = service.Outbound.Items;
+                // a console on another machine is on every joining service's list without being listed, as a service's own outbound gate adds it
+                var items = settings.Console is { } console && service.Service != DbDataKit.Hosting.Startup.SuiteServices.Console
+                    ? [.. lists.Of(service.Name).Items, .. DbDataKit.Outbound.OutboundList.Parse([$"tcp://{console.Address.Authority}"], "the console's address").Items]
+                    : lists.Of(service.Name).Items;
                 foreach (var entry in items)
                 {
                     var port = entry.Port.ToString(CultureInfo.InvariantCulture);

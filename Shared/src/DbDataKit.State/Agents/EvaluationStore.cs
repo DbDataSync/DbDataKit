@@ -9,11 +9,8 @@ public sealed record EvaluationCaseRow(string RunId, string Name, string Task, d
 public sealed record EvaluationRunRow(string Id, string Agent, string AgentVersion, string Channel, string? Model, string KnowledgeVersions, string Trigger, decimal Score, int Passed, int Total, decimal Cost,
     DateTimeOffset StartedAt, DateTimeOffset FinishedAt, IReadOnlyList<EvaluationCaseRow> Cases);
 
-/// <summary>The lowest score an agent may have before a promotion to a channel, as a recorded choice.</summary>
-public sealed record EvaluationMinimumRow(string Agent, string Channel, decimal Minimum, string SetBy, DateTimeOffset SetAt);
-
 /// <summary>
-/// Writes and reads the evaluation tables of the <c>agents</c> module (plan 27a AG23): runs with their cases, and the minimum score before a promotion. A run is written whole, in one transaction, after it has finished: no one sees half of one.
+/// Writes and reads the evaluation tables of the <c>agents</c> module (plan 27a AG23): runs with their cases (the minimum score before a promotion is the install policy's, <c>evaluation.minimums</c> of <c>agent-policy.yml</c>). A run is written whole, in one transaction, after it has finished: no one sees half of one.
 /// </summary>
 public sealed class EvaluationStore(StateDatabase database)
 {
@@ -98,40 +95,4 @@ public sealed class EvaluationStore(StateDatabase database)
     /// <summary>The latest run of exactly this version of the agent on the channel, or null (a promotion needs the evaluation of the version it promotes).</summary>
     public EvaluationRunRow? Latest(string agent, string agentVersion, string channel) =>
         Runs(agent, channel, 200).FirstOrDefault(r => r.AgentVersion == agentVersion);
-
-    // ---- the minimum before a promotion ----
-
-    public EvaluationMinimumRow? Minimum(string agent, string channel) =>
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var command = database.Command(Module, connection, "SELECT agent, channel, minimum, set_by, set_at FROM {table:evaluation_minimum} WHERE agent = $agent AND channel = $channel;");
-            command.Bind(database, "agent", agent).Bind(database, "channel", channel);
-            using var reader = command.ExecuteReader();
-            return reader.Read() ? new EvaluationMinimumRow(reader.GetString(0), reader.GetString(1), reader.Decimal(2), reader.GetString(3), reader.Time(4)) : null;
-        });
-
-    /// <summary>Records the minimum score an agent needs before it is promoted to a channel, and who chose it; null removes it.</summary>
-    public void SetMinimum(string agent, string channel, decimal? minimum, string by)
-    {
-        if (minimum is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(minimum), "A minimum score is from 0 to 1.");
-        var now = database.Time.GetUtcNow();
-        database.Retry(() =>
-        {
-            using var connection = database.OpenConnection();
-            using var transaction = database.BeginTransaction(connection, Module);
-            using (var delete = database.Command(Module, connection, transaction, "DELETE FROM {table:evaluation_minimum} WHERE agent = $agent AND channel = $channel;"))
-            {
-                delete.Bind(database, "agent", agent).Bind(database, "channel", channel);
-                delete.ExecuteNonQuery();
-            }
-            if (minimum is { } value)
-            {
-                using var insert = database.Command(Module, connection, transaction, "INSERT INTO {table:evaluation_minimum} (agent, channel, minimum, set_by, set_at) VALUES ($agent, $channel, $minimum, $by, $at);");
-                insert.Bind(database, "agent", agent).Bind(database, "channel", channel).Bind(database, "minimum", value, System.Data.DbType.Decimal).Bind(database, "by", by).Bind(database, "at", now);
-                insert.ExecuteNonQuery();
-            }
-            transaction.Commit();
-        });
-    }
 }

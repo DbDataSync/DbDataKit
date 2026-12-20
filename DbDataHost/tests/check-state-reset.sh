@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `dbdatakit state reset <service>` on a host service that runs the state container (docs/host-service.md, "A state container the host starts").
-# The Runner's store is given another password for its state login by hand, through its own `secret set --stdin`, and the Runner is started
+# The Runner's store is given another password for its state login by hand, through its own `secret set` with the password piped in, and the Runner is started
 # again: it stops at its state step with "password authentication failed". `dbdatakit state reset runner` then gives the login a new password
 # and stores it in the Runner's store; the Runner starts with its login, answers its health check, and the short-lived container the reset
 # stored the password from is gone.
@@ -11,7 +11,7 @@ runner=dbdatakit-runner secret=dbdatakit:server:state:host
 docker inspect dbdatakit-state "$runner" > /dev/null || { echo "the host service runs no state container and no Runner" >&2; exit 2; }
 
 # the password changed by hand on one side: the store holds one the login does not take
-head -c 24 /dev/urandom | base64 | tr -d '/+=' | docker exec -i "$runner" dbdatakit-runner secret set "$secret" --stdin > /dev/null
+head -c 24 /dev/urandom | base64 | tr -d '/+=' | docker exec -i "$runner" dbdatakit-runner secret set "$secret" > /dev/null
 changed=$(date -u +%Y-%m-%dT%H:%M:%S)
 docker restart "$runner" > /dev/null
 refused=false

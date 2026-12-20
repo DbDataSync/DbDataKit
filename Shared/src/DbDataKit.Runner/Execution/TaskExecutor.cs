@@ -133,6 +133,8 @@ public sealed partial class TaskExecutor : ITaskRunner
 
         IReadOnlyList<StepRecord> inDoubt = [];
         string? token = null;
+        IRunCredential? credential = null;
+        Task? credentialRefresh = null;
         ChildProcess? child = null;
         LimitHandle? limits = null;
         Process? limited = null;
@@ -159,12 +161,20 @@ public sealed partial class TaskExecutor : ITaskRunner
             IReadOnlyDictionary<string, string> injected = !hosted && request.Slots.Count > 0 && _options.Slots is { } slots
                 ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, ct).ConfigureAwait(false)
                 : new Dictionary<string, string>();
+            // a connection that signs in with a Kerberos account: the process gets that one account's ticket cache, never its keytab (Design: docs/kerberos.md#the-ticket-of-a-task)
+            if (!hosted && request.ConnectionHandles.Count > 0 && _options.Slots is { } resolver
+                && await resolver.CredentialAsync(task, request.ConnectionHandles, ct).ConfigureAwait(false) is { } given)
+            {
+                credential = given;
+                injected = new Dictionary<string, string>(injected.Concat(given.Environment), StringComparer.Ordinal);
+            }
             token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);
             (limits, limited) = ApplyLimits(child, limitSpec);
             log.Note("Information", Describe(request, child.ProcessId, timeout, limitSpec, limits));
+            if (credential is not null) credentialRefresh = RefreshCredentialAsync(credential, log, scratchStop.Token);
 
             scratchWatch = _options.ScratchSampleInterval is { } sample && sample > TimeSpan.Zero ? WatchScratchAsync(child, scratch, sample, scratchStop.Token, over => scratchExceeded = over) : null;
             var monitor = await MonitorAsync(child, token, timeout, request.CancellationGrace, ct).ConfigureAwait(false);
@@ -225,12 +235,34 @@ public sealed partial class TaskExecutor : ITaskRunner
 
             await scratchStop.CancelAsync().ConfigureAwait(false);
             if (scratchWatch is not null) await scratchWatch.ConfigureAwait(false);
+            if (credentialRefresh is not null) await credentialRefresh.ConfigureAwait(false);
+            credential?.Dispose();
             if (token is not null) _host.Unregister(token);
             (scratchBytes, scratchOver) = CheckAndRemoveScratch(scratch, log);
         }
 
         return new TaskRunResult(runId, end!, endReceived, exit?.ExitCode, killed, clock.Elapsed, log.StdoutLines, log.StderrLines, log.DroppedLines, log.TruncatedLines,
             limits?.Enforcement ?? LimitEnforcement.None, limits?.CpuEnforcement ?? LimitEnforcement.None, limits?.Mechanism ?? "none", scratchBytes, scratchOver, inDoubt) { Lineage = reported is { Count: > 0 } ? reported : null };
+    }
+
+    /// <summary>Renews the process's domain ticket while it runs; a renewal that fails is a warning in the run's log, and the ticket held so far stays.</summary>
+    private static async Task RefreshCredentialAsync(IRunCredential credential, OutputLogger log, CancellationToken stop)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(credential.RefreshEvery);
+            while (await timer.WaitForNextTickAsync(stop).ConfigureAwait(false))
+            {
+                try { await credential.RefreshAsync(stop).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.Note("Warning", $"The task's Kerberos ticket could not be renewed: {ex.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     /// <summary>Puts the attempt's in-doubt steps right and says so in the run's log.</summary>
@@ -343,6 +375,9 @@ public sealed partial class TaskExecutor : ITaskRunner
             if (Environment.GetEnvironmentVariable(name) is { } value) environment[name] = value;
         foreach (var (name, value) in _options.ExtraEnvironment) environment[name] = value;
         foreach (var (name, value) in injected) environment[name] = value;
+        // a keytab is never a task's: whatever the runner inherited or was told to pass on, the process gets a ticket cache at most
+        environment.Remove(DbDataKit.Kerberos.KerberosVariables.Keytab);
+        environment.Remove(DbDataKit.Kerberos.KerberosVariables.ClientKeytab);
         var temp = Path.Combine(scratch, "tmp");
         environment["TMPDIR"] = temp;
         environment["TMP"] = temp;

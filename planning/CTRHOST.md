@@ -9,13 +9,17 @@ real client address. An end user sees it as DbDataKit: the program is `dbdatakit
 is its event-log source. In the docs and planning it is "the host service". The overall design is the plan [CONTAINERS](plans/CONTAINERS.md) and its
 [direction](plans/CONTAINERS/DIRECTION.md).
 
+The primary target on Windows is a Windows VM. Linux with containers, and the keeper's Linux VM with containers, stay supported.
+
 ## What exists today
 
 - The host service's program `dbdatakit` (`DbDataHost/`, library `Shared/src/DbDataKit.Host`) runs on Linux with Docker or rootful Podman: it reads
   `/etc/dbdatakit/host.yaml` (`host/1`), starts the service containers with fixed options behind one platform interface (`IServiceContainers`),
   checks each host folder, restarts a container that stops and adopts the running containers when it starts again, and joins the Gateway, the
   Runner and the Workspace to the console beside them (`docs/host-service.md`, "Joining the services"; the images job runs
-  `DbDataHost/tests/check-images.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
+  `DbDataHost/tests/check-images.sh`), or, once `dbdatakit join` has spent a token the console made for the machine, to a console on another
+  machine, a service added later included (`docs/host-service.md`, "Joining a console on another machine"; the images job runs
+  `DbDataHost/tests/check-remote-join.sh`). It gives each container its own key through an endpoint of its own, served by a relay it starts in the
   container with Docker's exec, keeps its master key in a file only root can read or sealed to the machine's TPM, and exports and imports it (`docs/host-service.md`, "The host API" and "The key of each service"). The
   host API (`host-api` in `docs/formats.json`) is at version 2; the host answers versions 1 and 2, an image asks a host of version 1 again in that
   version, and what each container may ask is one table (`HostApiCalls`): its own key, the state database, its own health and output (the console
@@ -35,8 +39,35 @@ is its event-log source. In the docs and planning it is "the host service". The 
   the same upgrade, its rollback or its finish from the console's section "What the host runs" (the host API call `upgrade`, console only): the host
   fetches the release's `images.json` and `SHA256SUMS` from its `releases` address, checks them with the same code as the command
   (`HostRelease.Read`, then `HostUpgrade.CheckImagesAsync` for the images), and runs the upgrade inside `serve` with its watch paused
-  (`HostUpgrades`; `docs/host-service.md`, "Upgrade from the console"); a check CTRHOST-23 adds to those two methods covers both ways. `docs/ui-editors.md` has the row `host-settings`; the
-  front's addresses and certificates join it with CTRHOST-8.
+  (`HostUpgrades`; `docs/host-service.md`, "Upgrade from the console"). Both ways, the install and `serve`'s pulls check the release's
+  Sigstore attestation `release.sigstore.json` against the suite's release workflow (`ReleaseAttestation`, `docs/host-service.md`, "Signed releases"). `docs/ui-editors.md` has the row `host-settings`, which
+  covers the front's names and certificates.
+- The Windows front (`Shared/src/DbDataKit.Host.Front`, `docs/host-service.md`, "The Windows front"): a web server on HTTP.sys that answers on
+  each published port of the services, serves the certificate of each name in the settings' `front:` section from the machine's store, signs
+  people in with Windows when the identity home asks, and forwards each request with the header `X-DbDataKit-Front` (`host-front-header`), signed
+  with a key derived from the service's key, which every service checks first (`HostFront.UseHostFront`); the management listeners are passed
+  through unopened. The Gateway's identity home takes a Windows sign-in through the front when it runs under the host service on Linux with no
+  Kerberos account (`WindowsUpstream(Front: true)`). Shared CI's Windows leg runs its tests on HTTP.sys with a stand-in service. The host's
+  Windows service starts it in front of the keeper's VM (below); on wslc it is CTRHOST-2's.
+- The host on Windows with its services in the keeper's VM (`docs/host-service.md`, "On Windows, in the VM keeper's VM"): `host.yaml` with
+  `platform: vm` (`C:\ProgramData\DbDataKit\host.yaml`) takes only `folders`, `watch_seconds` and `front`; `dbdatakit service install` makes the
+  VM from the options of `vm create` and registers the Windows service DbDataKit (LocalSystem, the event-log source DbDataKit), which starts the
+  VM, reads the front's plan from the host inside (`dbdatakit front show`, `host-front-plan`), serves the front at the VM's address, and shuts the
+  VM down within a bound when it stops. `status` is answered on Windows; every other command but `upgrade` passes through the keeper's channel,
+  with secrets asked on Windows without echo. `dbdatakit logs <service>` prints a service's output on Linux and, passed through, on Windows.
+- The host's record (`docs/host-service.md`, "The host's record"): under systemd the host writes each entry with its syslog priority, so the
+  journal keeps each container's start, crash (warning), image change and stop at its level; the Windows service follows the journal of the host
+  in its VM through the channel (`dbdatakit journal`, `HostJournal`) and writes each entry into the Application event log at its level.
+  `dbdatakit config show [<service>] [--json]` prints `HostConfigReport`, the report the host API's call `config` gives the console, from the
+  settings on the machine. CI's
+  job `windows-host-hyperv` (`DbDataHost/tests/check-windows-host.ps1`) installs it on the `windows-2025` runner, reaches the console through the
+  front, runs `status` and `logs`, reads the event log, stops and uninstalls it; a stop that ends in CTRHOST-29's hang warns.
+- The VM keeper `dbdatakit vm` (library `Shared/src/DbDataKit.VmKeeper`, `docs/vm-keeper.md`) runs the unchanged Linux host in a VM on Linux
+  with KVM and QEMU and on Windows with Hyper-V: Fedora CoreOS from the vendor's pinned image under an overlay (qcow2, or a differencing VHDX), a
+  data disk of its own, the machine set up by Ignition, the host's commands over vsock (TCP on the keeper's network on Windows) with a key, and an upgrade
+  and rollback of the system that keep the data disk. On Hyper-V the VM boots with Secure Boot on, starts with Windows, and the host seals its
+  master key to the VM's virtual TPM. The virtualization is one interface (`IVirtualMachines`) with a QEMU class and a Hyper-V class; CI's jobs
+  `vm` and `vm-hyperv` prove it. The findings are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
   service grows from it.
@@ -51,19 +82,19 @@ is its event-log source. In the docs and planning it is "the host service". The 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session's storage on `C:\ProgramData\DbDataKit\WslcData`, never in an account's profile, with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user, and volumes for anything with many small files (a host folder takes 1.4 s to write 500 files, a volume 0.1 s); each host folder's access list checked before it is mounted, the result on the console's posture page; WSL installed by Scoop's install from the tested MSI, with `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` turned on first and a restart asked for when Windows needs one (no `wsl --install` and no `winget`, which fail on Windows Server 2025), the tested version defined once and checked against the installed one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); every wslc call with a time limit, in a place where a hang cannot block the host, and a stop in a fixed order (events and streams closed, containers stopped with `SIGTERM`, deleted, then the session terminated on a thread of its own); after a crash, a session whose name stays taken is recovered by the first remedy the lab shows to work every time (waiting and restarting `WSLService` do not: the session stays and `WSLService` cannot stop), and when none works the host stops retrying in a tight loop, shows "Windows must be restarted" on the console's posture page and in the event log, and never restarts Windows itself; published ports on `127.0.0.1` only, with other machines coming in through the front (CTRHOST-8), and never a port proxy on a published port; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows); tested on wslc 3.0.5 and 3.1.0, the one it recommends becoming the tested version. A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
-| CTRHOST-8 | The Windows front: the host service listens through HTTP.sys on the machine's addresses for each service's web endpoints (the console, the Gateway's public, Flight SQL and management listeners, the Workspace's and the Runner's management listeners), serves the certificate named for each address from the machine's certificate store, signs people in with Windows (Negotiate: Kerberos, and NTLM where a browser falls back to it), and forwards each request to its container over loopback with a header signed with the service's key that names the client address and, after a Windows sign-in, the person's user principal name and group SIDs; WebSockets, HTTP/2 and gRPC pass through. A service trusts the header only when its signature checks; the shared sign-in controller trades it for a session as it trades a negotiated identity today; the audit records the client address. The install makes the firewall rules for the front's ports. HTTP.sys's kernel-mode Negotiate decrypts tickets with the machine's account, so each name the front answers on has its `HTTP/<name>` SPN on the computer account (the machine's own name is covered by its `HOST` SPN), not on the service account whose keytab the containers use | CTRHOST-2 | M | a Windows test signs in with Windows through the front and gets a session with the person's groups; the audit names the client's address; a request to a container's loopback port with no valid header is not signed in; a Flight SQL query passes through the front |
-| CTRHOST-6 | The event log and `logs`: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux), and `dbdatakit logs <service>` prints a service's output. `dbdatakit config show <service>` prints, on the machine, the same report of the host's and the service's settings that the console's Bootstrap screen reads (CONFIG-2), from the one definition of that report, so it works while the console is down; backing up a service's host folder is part of the one backup set (BACKUPRESTORE-1) | CTRHOST-2 | S | a test of `logs` and of `config show` (its output matches the report the console reads), and a test that a crashed container's entry is written |
+| CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session's storage on `C:\ProgramData\DbDataKit\WslcData`, never in an account's profile, with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user, and volumes for anything with many small files (a host folder takes 1.4 s to write 500 files, a volume 0.1 s); each host folder's access list checked before it is mounted, the result on the console's posture page; WSL installed by Scoop's install from the tested MSI, with `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` turned on first and a restart asked for when Windows needs one (no `wsl --install` and no `winget`, which fail on Windows Server 2025), the tested version defined once and checked against the installed one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); every wslc call with a time limit, in a place where a hang cannot block the host, and a stop in a fixed order (events and streams closed, containers stopped with `SIGTERM`, deleted, then the session terminated on a thread of its own); after a crash, a session whose name stays taken is recovered by the first remedy the lab shows to work every time (waiting and restarting `WSLService` do not: the session stays and `WSLService` cannot stop), and when none works the host stops retrying in a tight loop, shows "Windows must be restarted" on the console's posture page and in the event log, and never restarts Windows itself; published ports on `127.0.0.1` only, at numbers the front does not answer on (HTTP.sys takes a port on every address, loopback included), with other machines coming in through the front, which `serve` starts with the services and whose firewall rules the install makes (`docs/host-service.md`, "The Windows front"), and never a port proxy on a published port; the session never turns on host loopback; the Gateway's `config/` repository in its host folder, which wslc shows as owned by root, is trusted with git's `safe.directory` for that one folder in the Gateway's container, checked first by a run of the spike on wslc; Scoop calls the program's service-install command; the host's `IContainerProcesses` on wslc's process calls, so each container's endpoint (`docs/host-service.md`, "The host API") is served there as Docker's exec serves it on Linux, and the master key under DPAPI for the machine (built in `HostMasterKey`, not yet run on Windows); tested on wslc 3.0.5 and 3.1.0, the one it recommends becoming the tested version. A SQL Server or PostgreSQL container in wslc is offered for development and test only | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
-| CTRHOST-23 | Releases are signed and checked before anything runs: the release job creates GitHub artifact attestations for the host program, `images.json`, `SHA256SUMS` and each image; `install.sh` checks the host program's attestation before installing it, and `dbdatakit upgrade` (and the host's first pull of a release's images) checks the attestations of `images.json` and of each image against this repository's release workflow, refusing a release that has none or names another repository or workflow. No signing key of the suite's own; before the first stable release | none | M | a test changes a byte of `images.json` after signing and the upgrade refuses it naming the file; an image pushed without an attestation is refused; the install test installs a signed host and refuses an unsigned one |
-| CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman, which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
+| CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
+| CTRHOST-29 | **The keeper's VM stops on a Hyper-V like the target's.** On GitHub's `windows-2025` runners (Azure VMs running Hyper-V nested), Hyper-V left the keeper's VM between running and off for 3 to 10 minutes after its guest shut down, refusing a turn-off with 32775, once Hyper-V sockets had been opened to the guest, and more often the more were opened; with the channel over TCP on the keeper's network the stops are clean (`docs/vm-keeper.md`, "What a Windows VM needs from its machine", has the runs). `vm-hyperv` and `windows-host-hyperv` fail on that hang again. Left: run `DbDataHost/tests/check-vm.ps1` repeatedly on Hyper-V nested in a Windows VM on ESXi, the primary target, and on Hyper-V on hardware, and count the stops that end in the hang; a hang there, with no Hyper-V socket opened, is a second cause the runners did not show. Why not now: it needs the owner's lab and a Windows VM on ESXi, which no runner gives | none | S | the lab's counts of clean stops over repeated runs of `check-vm.ps1` on Hyper-V in a Windows VM and on hardware are in `docs/vm-keeper.md` (checked by hand in the lab, since no runner is either) |
+| CTRHOST-31 | **The nested Windows hypervisor in the lab.** In the test-domain lab (`testenv/windows-domain`, a Windows Server 2025 VM under KVM on an AMD host), run the lab's wslc repro (load a Python image, then terminate the session from the command line) and `DbDataHost/tests/check-vm.ps1`, counting hangs over repeated runs, first as the lab is, then after each change: (1) read whether virtualization-based security is running in `srv1` (`msinfo32`, or Device Guard's status); (2) the lab VM's Hyper-V features as `<hyperv mode='passthrough'/>` in `lab.sh`, and the host's kernel and QEMU at Ubuntu's newer series; (3) virtualization-based security on and off (UEFI firmware for `srv1` where it needs it); (4) a Windows Server 2022 image beside the 2025 one; (5) the same Windows VM under VMware Workstation Pro on the same host, with "Virtualize AMD-V/RVI" on (KVM's VMs stopped while it runs). The results go into `docs/vm-keeper.md`, beside the CI runners' results, as the list of what to ask for in a Windows VM (Windows version, nested virtualization exposed, virtualization-based security), and the changes that help into `lab.sh` and the lab's README. Why not now: it needs the owner's lab, which the owner cannot reach at the moment | CTRHOST-29 | M | the lab's counts for each change are in `docs/vm-keeper.md` and the lab's settings that help are in `lab.sh` (checked by hand in the lab, since no runner can run it) |
+| CTRHOST-32 | **The host's program in the keeper's VM moves to a new release from Windows.** The Windows service on the keeper's VM is built (`docs/host-service.md`, "On Windows, in the VM keeper's VM"); the services' images are upgraded from the console. Left: the host's own program in the VM, which comes from the VM's seed disk and stays at that release, and the way back of an upgrade made that way, as CTRHOST-P62 decides | none | S | a job on the `windows-2025` runner moves the host in the VM to a second release and back, and the services keep their data (steps after a stop subject to CTRHOST-29's warning) |
 
 ## Open designs
 
 ### The front for Linux
 
-On Linux the services listen on their own published ports, which see the client's address, and the console and the Gateway accept Windows sign-in
-with a keytab (KERBEROS-5). A front on Linux (a reverse proxy the host runs) would give one place for certificates and NTLM; not needed for the first
+On Linux the services listen on their own published ports, which see the client's address, and the identity home takes people's Windows sign-in
+with one of the Gateway's Kerberos accounts (`docs/kerberos.md`, "Windows sign-in on Linux"). A front on Linux (a reverse proxy the host runs) would give one place for certificates and NTLM; not needed for the first
 release.
 
 ### The host as a container
@@ -74,18 +105,155 @@ the socket, so no service container ever gets it. The same image would run on Ku
 instead of the Docker socket. Not needed for the first release; the host's work is written behind one interface for starting containers, so a second
 way of starting them can be added later.
 
+### A Linux VM on Hyper-V
+
+wslc stays the Windows path Microsoft is building, and the host keeps a wslc backend as a preview until it is stable in the lab. Beside it, the
+Windows machine can run the suite in a Linux VM of its own on Hyper-V, with three layers: a small Windows program (a Windows service) that keeps the
+VM, the unchanged Linux host `dbdatakit` inside it, and the same containers as on any Linux machine. Inside the VM everything is the Linux suite:
+the images, the host API, the sandbox (gVisor included), the egress gateway with CoreDNS and Kerberos with keytabs.
+
+- The operating system is Fedora CoreOS, read-only and published by its vendor for Hyper-V (`docs/vm-keeper.md`, "The operating system
+  images", says why it is not Flatcar). The Windows program uses the
+  vendor's VHDX read-only as the parent of a differencing disk, sets the machine up with an Ignition file at its first boot, and upgrades by swapping
+  in the next release's image, so the suite never packages or patches a distribution. A data VHDX of our own holds `/var/lib/docker` and
+  `/var/lib/dbdatakit`, and is what a backup copies.
+- The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, gives the
+  VM a virtual TPM to which the Linux host seals its master key (`docs/vm-keeper.md`, "The master key on Hyper-V"), and passes `dbdatakit` commands to the Linux host over TCP on the keeper's
+  network (`docs/vm-keeper.md`, "The channel").
+- On a developer's machine or a CI runner, the same program can run the Linux host in a WSL distribution instead of a VM, with no Hyper-V role:
+  a vendor's WSL image with Docker, set up by our script, for development and testing only.
+- The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the
+  Windows host drives the containers itself through the relay.
+
+The VM keeper is built on Linux with KVM and on Windows with Hyper-V (`docs/vm-keeper.md`, `planning/plans/CONTAINERS/VM-SPIKE.md`). The VM
+needs no Windows service: Hyper-V starts it when Windows boots, and the host opens its master key from the VM's TPM. The WSL variant for
+development machines is not built.
+
+### Podman machine as the fallback on Windows
+
+On Windows the suite runs on wslc so that the machine stays a Windows machine: Windows does the security, patching and maintenance of the operating
+system, and the services inside run on the same Linux containers as everywhere else, one target for testing, upgrades and sandboxing. If wslc cannot
+be made reliable for the suite's normal work (images loaded only at install and upgrade, no session ended midway; a Windows restart is an acceptable
+recovery for what remains), the fallback is Podman machine (Podman for Windows): it is Apache-2.0 licensed, its API is compatible with Docker's, so
+the host's Linux code for starting containers works against it, and the Podman project builds and updates the WSL image it runs in, so the suite
+ships and patches no Linux distribution of its own.
+
 ### A SQL Server state container
 
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
 
-## Needs from other subjects
+### CTRHOST-P59: the front takes the services' own certificates without checking them (awaiting the owner)
 
-- The Gateway believes `X-Forwarded-For`, `-Proto` and `-Host` only from the addresses in `public.trustedProxies` (`docs/serving-layer.md`, "Behind a
-  proxy or load balancer"); behind the front every request arrives from the host, so the front's address goes on that list, or the front's signed
-  header carries the client's address.
-- KERBEROS-5: the Gateway and the console accept the front's signed Windows identity through the same path as a keytab sign-in on Linux.
+The front reaches each service's listener over TLS, and the service presents a certificate it made itself. The front reaches them only on this
+machine: the keeper's VM on its internal switch, or wslc's published ports on the machine's loopback.
+
+Example: Ada signs in with Windows at `https://suite.example.com:7820/identity/upstream/windows`. The front forwards the request, with her signed
+identity in its header, to `https://10.78.70.2:7820` in the VM, and accepts whatever certificate answers there.
+
+- **A. Accept any certificate on those addresses (built).** Nothing to set up. The risk is a program on the Windows machine that takes a service's
+  loopback port while the service is down (wslc only; the VM's address is not reachable by such a program): it would receive requests with a signed
+  header and could replay one to the real service within its two minutes.
+- **B. Pin each service's certificate.** The host reads each service's certificate from its host folder (or the VM) and the front accepts only that
+  one. It closes the replay above, and needs the host to follow each renewal the console makes.
+
+Recommendation: A for the keeper's VM now; B on wslc, built with the wslc host, if the owner wants that risk closed.
+
+### CTRHOST-P60: the front passes the management listeners through unopened (awaiting the owner)
+
+The task named HTTP.sys for every listener. The console pins each service's own certificate and renews it; behind HTTP.sys the console would see the
+machine's certificate instead, refuse it, and lose the service.
+
+Example: a Runner on the Windows machine `build-1` is joined to a console on another machine, which calls `https://build-1.example.com:7840`. With
+the listener passed through, the console's TLS runs to the Runner itself, and its pin and renewal work as on Linux.
+
+- **A. Pass 7822, 7840 and 7860 through as TCP (built).** The service sees the front's address on the console's calls; the console is the only
+  caller of those listeners.
+- **B. Serve them through HTTP.sys** and have the console pin the front's certificate for a machine behind a front. A renewal of the machine's
+  certificate then breaks the pin until the machine joins again, and the console's own renewal of the service's certificate does nothing.
+
+Recommendation: A.
+
+The same question is open for the console's own port 7800 when another machine joins a console that runs on Windows: `dbdatakit join` pins the
+thumbprint the console prints, which is the console's own certificate, while the front serves the machine's, so the join stops naming both
+thumbprints. Recommendation: the console prints the thumbprint of the certificate the front serves for its address, which the host tells it
+through its configuration report.
+
+### CTRHOST-P61: the Windows service runs as LocalSystem (awaiting the owner)
+
+The host's Windows service drives Hyper-V, binds the machine's certificates in HTTP.sys and keeps the firewall's rules. Each of those takes an
+administrator, so the service runs as LocalSystem.
+
+Example: on `build-1`, the service starts the VM at boot, binds `suite.example.com`'s certificate on 7800 and 7820, and adds the rules
+`DbDataKit front 7800` and `DbDataKit front 7820`. A flaw in the front's code would run with the machine's full rights.
+
+- **A. LocalSystem (built).** Nothing to set up beyond the install.
+- **B. A virtual account (`NT SERVICE\DbDataKit`)** in the Hyper-V Administrators group, with the install making the HTTP.sys URL reservations,
+  the certificate bindings, read access to the certificates' private keys and the firewall rules once, as an administrator. The service then
+  cannot change them: a new port or a renewed certificate needs `dbdatakit service install` again, and a certificate renewed by autoenrollment
+  needs its key's access given again.
+
+Recommendation: A while the front follows renewals by itself; B if the owner prefers the smaller rights over that.
+
+### CTRHOST-P62: how the host's program in the keeper's VM moves to a new release (awaiting the owner)
+
+The host's program in the VM comes from the seed disk the VM was made with. On Windows, the services' images are upgraded from the console (the
+host in the VM fetches the release from its `releases` address), and `dbdatakit upgrade` is refused, since the host in the VM upgrades on its
+command line only with its own service stopped. Nothing moves the host's program in the VM to a new release.
+
+Example: `build-1` was installed with release 2026.12.20.0900. The administrator upgrades the services to 2027.1.10.0900 from the console. The
+host in the VM still runs 2026.12.20.0900, and keeps answering the services through its host API version.
+
+- **A. `dbdatakit upgrade --release <zip> [--release-file <file>]... [--load-images <archive>]...` on Windows, with the service stopped.** The
+  keeper writes a new seed disk; at the VM's next boot the seed installs the new program and loads the images, then runs
+  `dbdatakit upgrade --images` before the host starts, keeping the way back as on Linux. `dbdatakit upgrade rollback` on Windows starts the VM
+  with the host's service held back, runs the rollback through the channel and puts the previous program back from a copy the seed keeps. It works
+  without access to the `releases` address. The seed's upgrade runs at every keeper's VM, on Linux too.
+- **B. The host fetches its own program with the release** when the console asks for an upgrade, keeps the old one as the way back and restarts
+  itself. It works the same on Linux and in the VM, and needs the `releases` address.
+- **C. As built:** the program in the VM changes only when the VM is made again; a host API version keeps older hosts working with newer images.
+
+Recommendation: A, since the primary target is a Windows VM that may not reach the releases address, and it is the keeper's upgrade the task
+named. It is not built: the way back changes what the seed does at every boot, which the owner decides first.
+
+### CTRHOST-P63: under Hyper-V the keeper's channel runs over TCP on the keeper's network (awaiting the owner)
+
+Each Hyper-V socket the keeper opened to its guest made Hyper-V nested in a VM more likely to leave the VM between running and off after the
+guest shut down: on the CI runners, no connection gave 32 clean stops of 32, one connection 19 of 20, five 3 of 11, thirty none of 8. The Windows
+service asks the host in the VM for the front's keys once a minute, so a real machine would open hundreds of connections between two stops, and
+every upgrade, rollback and service stop would hang. Over TCP, the same thirty connections gave clean stops.
+
+Example: on `build-1`, `dbdatakit vm run --folder C:\ProgramData\DbDataKit\vm -- status` connects to `10.78.70.214:7870` from `10.78.70.1`. A
+container in the VM that connects to `10.78.70.214:7870` comes from `172.17.0.4`, and the guest closes it before reading anything.
+
+- **A. TCP on the keeper's internal switch (built).** The guest's `dbdatakit channel listen --tcp-from 10.78.70.1` listens on port 7870 and
+  takes connections from the machine's address alone; the key guards every command as before. Any local user of the Windows machine can open the
+  connection, as any local user of a Linux machine can open the vsock one; neither runs a command without the key, which only the VM folder's
+  readers have. The guest loads no Hyper-V socket module.
+- **B. A second serial port** (a named pipe on COM2, `/dev/ttyS1` in the guest). No network at all, but one stream: concurrent commands need a
+  multiplexer on both ends, and the pipe's speed bounds a large `vm run` input.
+- **C. Keep Hyper-V sockets with one long-lived connection** held by the Windows service, other commands passed through it. Any other connection
+  (a `vm run` by hand) brings the risk back.
+
+Recommendation: A.
+
+### CTRHOST-P64: the keeper turns a VM off only once its guest is down (awaiting the owner)
+
+`dbdatakit vm stop` used to turn the VM off two minutes after asking its guest to shut down, whether or not the guest had. Turning off a guest
+that still runs is a power cut: its file systems recover from their journals, and a database may lose its last writes.
+
+Example: an administrator stops the VM while PostgreSQL in it is checkpointing slowly. After two minutes the guest still runs. The keeper leaves
+it running and says so, naming `--force`; `vm upgrade`, `vm rollback` and the Windows service never force it, and Hyper-V shuts the VM down with
+Windows.
+
+- **A. Turn off only on a sign the guest is down (built).** QEMU's status `shutdown` or `guest-panicked`, or Hyper-V's lost heartbeat; otherwise
+  refuse, and `vm stop --force` turns it off on purpose.
+- **B. Keep the turn-off after two minutes**, and say in `docs/vm-keeper.md` that it is a power cut.
+
+Recommendation: A.
+
+## Needs from other subjects
 
 ## Shared areas touched
 

@@ -10,7 +10,7 @@ export interface EvalRunSummary {
 export interface EvalState {
   agent: string; version: string; channel: string; cases: EvalCase[]; diagnostics: Diagnostic[]; judgeBound: boolean
   running: { startedAt: string; total: number; done: number; trigger: string } | null
-  runs: EvalRunSummary[]; minimum: { minimum: number; setBy: string; setAt: string } | null; promotion: { version: string; refusal: string | null }
+  runs: EvalRunSummary[]; minimum: number | null; promotion: { version: string; refusal: string | null }
 }
 export interface EvalCheck { kind: string; detail: string; method: 'suite' | 'judge'; score: number | null; message: string; judgement: string | null }
 export interface EvalCaseResult { name: string; task: string; score: number; passed: boolean; answer: string; checks: EvalCheck[]; inputTokens: number; outputTokens: number; cost: number; problem: string | null }
@@ -52,8 +52,8 @@ export const scoresOverTime = (runs: Pick<EvalRunSummary, 'score'>[]): string =>
 
 /** What a minimum score does to a promotion, in words: nothing set, a promotion that would go on, or the refusal the server would give. */
 export function promotionLine(state: Pick<EvalState, 'minimum' | 'promotion' | 'channel'>): string {
-  if (!state.minimum) return `No minimum score is set for ${state.channel}, so a promotion is not held up by the evaluation.`
-  return state.promotion.refusal ?? `Version ${state.promotion.version} reached the minimum of ${scoreWords(state.minimum.minimum)}: a promotion to ${state.channel} may go on.`
+  if (state.minimum === null) return `No minimum score is set for ${state.channel}, so a promotion is not held up by the evaluation.`
+  return state.promotion.refusal ?? `Version ${state.promotion.version} reached the minimum of ${scoreWords(state.minimum)}: a promotion to ${state.channel} may go on.`
 }
 
 /** A minimum typed as a percentage: whole numbers from 0 to 100, blank for none; null when it is not one. */

@@ -86,9 +86,9 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada Admin", UserRole.Admin, "ada@example.com", out _);
-        viewer = SignIn("Vic Viewer", UserRole.Viewer, "vic@example.com", out viewerId);
-        otherViewer = SignIn("Olga Viewer", UserRole.Viewer, "olga@example.com", out otherViewerId);
+        admin = SignIn("Ada Admin", ConsoleRole.Admin, "ada@example.com", out _);
+        viewer = SignIn("Vic Viewer", ConsoleRole.Viewer, "vic@example.com", out viewerId);
+        otherViewer = SignIn("Olga Viewer", ConsoleRole.Viewer, "olga@example.com", out otherViewerId);
     }
 
     public async ValueTask DisposeAsync()
@@ -103,11 +103,11 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role, string email, out string id)
+    private string SignIn(string name, ConsoleRole role, string email, out string id)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, Guid.NewGuid().ToString("N")[..6] + email, role);
+        var user = TestPeople.Create(app.Services, name, role, Guid.NewGuid().ToString("N")[..6] + email);
         id = user.Id;
-        return app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id;
+        return TestPeople.Session(app.Services, user);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)
@@ -230,6 +230,25 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, star);
         Assert.Contains("its `*` entry, which production uses too", (string)starError!["error"]!);
         Assert.Equal(2, hits.Count);
+
+        // a confirmation is a field of the entry it confirms, so one written by hand in the file lets the message through, as the console's own does
+        File.WriteAllText(file, "bindings: 1\ndelivery:\n  hook: hook-conn\n  alerts:\n    \"*\": { connection: hook-conn, production_confirmed: { by: ana, at: \"2026-12-19T10:00:00Z\", note: written by hand } }\n");
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "/api/delivery/channels/alerts/test", admin, new TestSendBody(Channel: "test"))).Status);
+        Assert.Equal(3, hits.Count);
+        var listed = Assert.Single(app.Services.GetRequiredService<ConsoleBindings>().AllChoices());
+        Assert.Equal(("bindings/delivery/alerts/*", "ana", "written by hand"), (listed.Scope, listed.ChosenBy, listed.Note));
+
+        // the file saved as text with a confirmation given on the page: the confirmation is written into its entry, and the text's comments stay
+        var text = "bindings: 1\n# the live hook\ndelivery:\n  hook: hook-conn\n  alerts:\n    prod: hook-conn   # production\n    test: hook-conn\n";
+        var (asked, need) = await Call(HttpMethod.Put, "/api/bindings", admin, new BindingsYamlBody(text));
+        Assert.Equal(HttpStatusCode.Conflict, asked);
+        Assert.Equal("bindings/delivery/alerts/test", (string)Assert.Single(need!["needsConfirmation"]!.AsArray())!["scope"]!);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/bindings", admin, new BindingsYamlBody(text, ["bindings/delivery/alerts/test"], "test may notify the live hook"))).Status);
+        var saved = File.ReadAllText(file);
+        Assert.Contains("# the live hook", saved, StringComparison.Ordinal);
+        Assert.Contains("prod: hook-conn   # production", saved, StringComparison.Ordinal);
+        Assert.Contains("test: { connection: \"hook-conn\", production_confirmed: { by: ", saved, StringComparison.Ordinal);
+        Assert.True(app.Services.GetRequiredService<ConsoleBindings>().Confirmed("alerts", "test"));
     }
 
     [Fact]
@@ -447,7 +466,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         Assert.Contains("which production uses", (string)need["effect"]!);
         Assert.Equal(before, File.ReadAllText(file));
 
-        // confirmed: written, recorded with who and when, and the screen's view says so
+        // confirmed: written into the test entry of the file with who and when, and the screen's view says so
         var (saved, view) = await Call(HttpMethod.Put, "/api/bindings/slots/delivery/alerts", admin, body with { Confirm = ["bindings/delivery/alerts/test"], Note = "the test channel may use the live hook this week" });
         Assert.Equal(HttpStatusCode.OK, saved);
         var bindings = app.Services.GetRequiredService<ConsoleBindings>();
@@ -460,7 +479,8 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         Assert.True((bool)testRow["needsConfirmation"]!);
         Assert.True((bool)testRow["confirmed"]!);
         var written = File.ReadAllText(file);
-        Assert.Contains("\"alerts\":\n    \"prod\": \"hook-conn\"\n    \"test\": \"hook-conn\"", written, StringComparison.Ordinal);
+        Assert.Contains("\"alerts\":\n    \"prod\": \"hook-conn\"\n    \"test\": { connection: \"hook-conn\", production_confirmed: { by: \"" + choice.ChosenBy + "\"", written, StringComparison.Ordinal);
+        Assert.Contains("note: \"the test channel may use the live hook this week\" } }", written, StringComparison.Ordinal);
         Assert.Contains("\"unfinished\": \"slack-unfinished\"", written, StringComparison.Ordinal);
 
         // the file reads again as the console reads it, and the next message on the test channel goes where the new binding says
@@ -473,6 +493,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         var back = new SlotBody(new() { ["prod"] = [new("hook-conn")], ["test"] = [new("hook-sandbox")] });
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/bindings/slots/delivery/alerts", admin, back)).Status);
         Assert.False(bindings.Confirmed("bindings/delivery/alerts/test"));
+        Assert.DoesNotContain("production_confirmed", File.ReadAllText(file), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Delete, "/api/bindings/slots/delivery/unfinished", admin)).Status);
         Assert.DoesNotContain("unfinished", File.ReadAllText(file), StringComparison.Ordinal);
     }
@@ -510,8 +531,11 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
 
         var set = await Call(HttpMethod.Put, "/api/delivery/alerts/failed-run", admin, new { enabled = true, channel = "hook", cooldownMinutes = 30, version = 0 });
         Assert.Equal(HttpStatusCode.OK, set.Status);
-        Assert.Equal(1, (long)set.Body!["rule"]!["version"]!);
+        Assert.NotEqual(0, (long)set.Body!["rule"]!["version"]!);
         Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Put, "/api/delivery/alerts/failed-run", admin, new { enabled = false, channel = "hook", version = 0 })).Status);
+        // the rule is the console's alerts.yml, not a row of its state
+        var file = File.ReadAllText(app.Services.GetRequiredService<ConsoleDelivery>().AlertRules.File);
+        Assert.Contains("failed-run: { enabled: true, channel: hook, cooldown_minutes: 30 }", file);
 
         // a failed run in the run history is told once through the channel, not every pass
         var state = app.Services.GetRequiredService<StateDatabase>();

@@ -1,3 +1,5 @@
+using DbDataKit.Testing;
+
 namespace DbDataKit.Kerberos.Tests;
 
 /// <summary>

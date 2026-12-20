@@ -68,7 +68,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
     [Theory]
     [InlineData("tls: { mode: selfSigned, hostnames: [gateway.example.com] }", "Tls.Hostnames", "`tls.hostnames` is gone")]
     [InlineData("apps: { domain: apps.example.com }", "Apps.Domain", "`apps.domain` is gone")]
-    [InlineData("identity: { enabled: true, publicUrl: 'https://identity.example.com' }", "Identity.PublicUrl", "sign-in host")]
+    [InlineData("identity: { publicUrl: 'https://identity.example.com' }", "Identity.PublicUrl", "sign-in host")]
     [InlineData("apps: { publicUrl: 'https://apps.example.com' }", "Apps.PublicUrl", "default app host")]
     public void An_old_host_setting_stops_the_start_naming_the_file_and_the_host_name_list(string section, string keyPath, string expected)
     {
@@ -93,12 +93,13 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-cert"), SecretValue.From(Convert.ToBase64String(named.Export(X509ContentType.Pkcs12, "pw"))), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-pw"), SecretValue.From("pw"), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:apps-cert"), SecretValue.From(Convert.ToBase64String(wildcard.Export(X509ContentType.Pkcs12))), TestContext.Current.CancellationToken);
-        HostNames.Save(new GroupSettings(TestGateway.StateOf(_dir)), new HostNameList(
+        Directory.CreateDirectory(Path.Combine(GatewayConfigFile.DirectoryIn(_dir), "gateway"));
+        File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(_dir), HostNames.FileName), HostNames.ToFile(new HostNameList(
         [
             new HostNameEntry("data.test"),
             new HostNameEntry("named.test", "secret:dbdatakit:gateway:test:named-cert", "secret:dbdatakit:gateway:test:named-pw"),
             new HostNameEntry("*.apps.test", "secret:dbdatakit:gateway:test:apps-cert"),
-        ], SignInHost: "data.test"));
+        ], SignInHost: "data.test")));
 
         var (publicPort, flightPort, managementPort) = (0, 0, 0);
         _app = await TestPorts.StartAsync(() =>
@@ -110,7 +111,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
             ]);
         });
-        var own = _app.Services.GetRequiredService<TlsCertificateHolder>().Current!;
+        var own = _app.Services.GetRequiredService<GatewayOwnCertificate>().Current!;
 
         foreach (var port in new[] { publicPort, flightPort })
         {

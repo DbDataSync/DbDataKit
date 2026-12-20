@@ -83,7 +83,10 @@ export interface DefinitionSummary { name: string; latest_version: number; owner
  * How a version runs (`isolation` of a version in the definition detail): `suite` (provided by the suite), `sandboxed` (every task is written for hosted connections), `unsandboxed` (an administrator allowed the
  * version: who and when) or `waiting` (its runs are refused until an administrator allows it). `scope` is what an allowance names: `<package>@<version>`.
  */
-export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxed' | 'waiting' | string; label: string; scope?: string; tasks_not_hosted?: string[]; allowed_by?: string; allowed_at?: string; note?: string | null }
+/** One channel where an administrator allowed the version to run outside the sandbox. */
+export interface UnsandboxedAllowance { channel: string; allowed_by: string; allowed_at: string; note?: string | null }
+
+export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxed' | 'waiting' | string; label: string; tasks_not_hosted?: string[]; allowed_in?: UnsandboxedAllowance[]; waiting_channels?: string[] }
 
 export interface VersionInfo { version: number; hash: string; published_by: string; published_at: string; note: string | null; depends_on: string[]; files: number; isolation?: VersionIsolation | null }
 
@@ -102,8 +105,14 @@ export interface SlotTestAnswer { slot: string; bound_to: string | null; ok: boo
 
 export interface DefinitionBinding { channel: string; slot: string; bound_to: string; revision: number }
 
-/** `GET /api/v1/settings`: the publishing settings of the runner. */
-export interface PublishSettings { require_signatures: boolean; max_artifact_bytes: number }
+/** `GET /api/v1/settings`: the publishing settings of the runner's group, kept in its `runner.yaml`. */
+/** A time, memory and CPU limit of the group's tasks, each one left out when it is not set: the time as a manifest writes it (`4h`), the memory in MiB, the CPU in cores. */
+export interface LimitValues { timeout?: string; memory_mb?: number; cpu?: number }
+
+/** The `limits` of the group's `runner.yaml`: the default a task gets when it asks for nothing, the ceiling no ask goes over, and a package's own ceiling. */
+export interface GroupLimits { default: LimitValues; ceiling: LimitValues; packages: Record<string, LimitValues> }
+
+export interface PublishSettings { require_signatures: boolean; require_trial_run: boolean; channels: string[]; max_artifact_bytes: number; limits: GroupLimits; limits_built_in: LimitValues }
 
 /** What `PUT /api/v1/bindings/{channel}/integration/{name}` takes: slot to the name of the connection (or secret reference) it is bound to, never a value. */
 export interface BindRequest { slots: Record<string, string>; expected_revision?: number }
@@ -193,14 +202,6 @@ export interface RunUnits { run_id: string; task: string; chain: string; summary
 
 export interface RunStep { name: string; key: string; state: string; attempt: number; started: string; completed: string | null; note: string | null }
 
-/** A default the administrator may loosen (`GET /posture`): what it is today and what loosening it changes. */
-export interface PostureSettingInfo { name: string; default: string; effect: string }
-
-/** A recorded choice: who loosened which default, for one package or `*` (every package), and when. */
-export interface PostureChoiceRecord { setting: string; scope: string; chosen_by: string; chosen_at: string; note: string | null }
-
-export interface PostureState { all_packages: string; settings: PostureSettingInfo[]; choices: PostureChoiceRecord[] }
-
 const enc = encodeURIComponent
 
 export function runsQuery(filters: RunFilters, limit = 100): string {
@@ -263,15 +264,14 @@ export const runnerApi = {
   /** The table of units of a run's attempt chain; 404 when the chain is not known any more. */
   runUnits: (id: string) => request<RunUnits>(`/api/v1/runs/${enc(id)}/units`),
   runSteps: (id: string) => request<{ run_id: string; steps: RunStep[] }>(`/api/v1/runs/${enc(id)}/steps`).then((r) => r.steps),
-  posture: () => request<PostureState>('/api/v1/posture-choices'),
   /** The runner group's outbound list (`GET /api/v1/outbound`), the destinations this instance added itself and the connections the list leaves out. */
   outbound: () => request<OutboundState>('/api/v1/outbound'),
   /** Stores the group's list (an administrator's); `null` removes it; `confirm` accepts that it cuts off connections. */
   setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   /** The connections a list would cut off, nothing stored. */
   checkOutbound: (entries: string[] | null) => request<{ cut_off: OutboundConnectionProblem[] }>('/api/v1/outbound/check', { method: 'POST', body: JSON.stringify({ entries }) }),
-  /** An administrator loosens a default (`confirm` says they accepted the effect) or takes the choice back (`revoke`). Audited. */
-  choosePosture: (body: { setting: string; scope: string; confirm?: boolean; revoke?: boolean; note?: string }) => request<PostureChoiceRecord | { revoked: boolean }>('/api/v1/posture-choices', { method: 'PUT', body: JSON.stringify(body) }),
+  /** An administrator allows a version to run outside the sandbox in a channel (`confirm` says they accepted the effect) or takes it back (`revoke`). Audited. */
+  allowUnsandboxed: (body: { package: string; channel: string; version: number; confirm?: boolean; revoke?: boolean; note?: string }) => request<unknown>('/api/v1/run-without-sandbox', { method: 'PUT', body: JSON.stringify(body) }),
   pause: (task: TaskKey) => post<unknown>(`${taskPath(task)}/pause`),
   resume: (task: TaskKey) => post<unknown>(`${taskPath(task)}/resume`),
   definitions: () => request<{ definitions: DefinitionSummary[] }>('/api/v1/definitions/integration').then((r) => r.definitions),
@@ -295,6 +295,10 @@ export const runnerApi = {
   /** The Kerberos accounts the runner's tasks sign in as: the password is sent once to make the keytab, which never comes back. */
   kerberos: kerberosAccountsApi(),
   setRequireSignatures: (value: boolean) => request<{ require_signatures: boolean }>('/api/v1/settings/require_signatures', { method: 'PUT', body: JSON.stringify({ value }) }),
+  setRequireTrialRun: (value: boolean) => request<{ require_trial_run: boolean }>('/api/v1/settings/require_trial_run', { method: 'PUT', body: JSON.stringify({ value }) }),
+  /** The channels the group serves; each runner reads them at its next start. */
+  setChannels: (value: string[]) => request<{ channels: string[] }>('/api/v1/settings/channels', { method: 'PUT', body: JSON.stringify({ value }) }),
+  setLimits: (value: GroupLimits) => request<{ limits: GroupLimits }>('/api/v1/settings/limits', { method: 'PUT', body: JSON.stringify({ value }) }),
   bind: (name: string, channel: string, body: BindRequest) =>
     request<{ name: string; channel: string; bindings: DefinitionBinding[] }>(`/api/v1/bindings/${enc(channel)}/integration/${enc(name)}`, { method: 'PUT', body: JSON.stringify(body) }),
   /** Tries one slot's binding as a run would (UI08): how far it got and, when it did not get through, why. Never a value. */

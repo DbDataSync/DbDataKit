@@ -2,20 +2,21 @@ $ dbdatakit-runner help
 Usage: dbdatakit-runner <noun> <verb> [options]
 
 Commands:
-  server    The long-running process
-  pair      Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
-  runs      The run history of the tasks
-  tasks     The scheduled tasks of the installed packages
-  label     Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
-  outbound  The group's outbound list: the destinations the service's own process may connect to
-  lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
-  gateway   The serving groups this server tells when it finishes writing a dataset
-  package   Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
-  state     The state database: where it is, whether it works, and the rights it needs
-  secret    The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
-  service   Registration of 'server run' with Windows or systemd
-  cert      The server's TLS certificate
-  health    Is a running server answering
+  server     The long-running process
+  pair       Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
+  runs       The run history of the tasks
+  tasks      The scheduled tasks of the installed packages
+  label      Labels on the runners of the group: an administrator's labels of a machine route tasks that require them; reported capabilities are labels too, read-only
+  outbound   The group's outbound list: the destinations the service's own process may connect to
+  group-key  The key the group protects what it keeps in its shared state with
+  lineage    What feeds what: the lineage graph, the impact of a change, the provenance of a result
+  gateway    The serving groups this server tells when it finishes writing a dataset
+  package    Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
+  state      The state database: where it is, whether it works, and the rights it needs
+  secret     The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
+  service    Registration of 'server run' with Windows or systemd
+  cert       The server's TLS certificate
+  health     Is a running server answering
 
 Run 'dbdatakit-runner <noun> help' for the verbs of one.
 Add --format json to any command for a JSON document instead of text.
@@ -56,31 +57,31 @@ Verbs:
       Let a paused task be queued at its scheduled times again [Target writes (data only)]
 
 $ dbdatakit-runner label help
-dbdatakit-runner label: Labels on the runners of the group: an administrator's labels route tasks that require them; reported capabilities are labels too, read-only
+dbdatakit-runner label: Labels on the runners of the group: an administrator's labels of a machine route tasks that require them; reported capabilities are labels too, read-only
 
 Verbs:
-  label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-      Give a runner a label (name or name:value); tasks that require it can now run there, within a few seconds [Target writes (data only)]
-  label remove <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-      Take an administrator's label off a runner (a label the runner reports about itself cannot be removed) [Target writes (data only)]
-  label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
+  label add <label> --instance <id|this> | --host <machine> [--repo <server directory>]
+      Give the runners of a machine a label (name or name:value), kept in runner.yaml; tasks that require it can now run there, within a few seconds [Repo files only (no target connection)]
+  label remove <label> --instance <id|this> | --host <machine> [--repo <server directory>]
+      Take an administrator's label off the runners of a machine (a label a runner reports about itself cannot be removed) [Repo files only (no target connection)]
+  label list [--instance <id|this>] [--repo <server directory>]
       The labels of the live runners of the group, or of one runner, each with who set it (admin or reported) [Offline only]
 
 $ dbdatakit-runner lineage help
 dbdatakit-runner lineage: What feeds what: the lineage graph, the impact of a change, the provenance of a result
 
 Verbs:
-  lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]
+  lineage graph [--kind <kind>] [--repo <server directory>]
       Every node and edge of the graph [Offline only]
-  lineage impact <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+  lineage impact <node> [--depth <n>] [--repo <server directory>]
       What a node feeds, downstream [Offline only]
-  lineage provenance <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+  lineage provenance <node> [--depth <n>] [--repo <server directory>]
       What feeds a node, upstream [Offline only]
-  lineage where <definition> [--channel <channel>] [--repo <server directory>] [--group <name>]
+  lineage where <definition> [--channel <channel>] [--repo <server directory>]
       Where a definition is deployed: its channels, versions and runners [Offline only]
-  lineage on <runner> [--repo <server directory>] [--group <name>]
+  lineage on <runner> [--repo <server directory>]
       What is deployed on a runner (an instance id or a host) [Offline only]
-  lineage runs <definition> <version> [--repo <server directory>] [--group <name>]
+  lineage runs <definition> <version> [--repo <server directory>]
       The runs that named a version of a definition [Offline only]
 
 $ dbdatakit-runner package help
@@ -133,7 +134,7 @@ $ dbdatakit-runner service help
 dbdatakit-runner service: Registration of 'server run' with Windows or systemd
 
 Verbs:
-  service install [--account <account>] [--password-stdin] [--data-dir <path>] [--skip-folder-permissions-check] [--dry-run]
+  service install [--account <account>] [--data-dir <path>] [--skip-folder-permissions-check] [--dry-run]
       Register the service (again, to update it); needs elevation [Target writes (DDL and/or data, as the plan states)]
   service uninstall
       Remove the service registration; needs elevation [Target writes (DDL and/or data, as the plan states)]

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { actionsFor, draftBlock, draftBody, emptyItem, gatewayKinds, itemLine, productOfKind, serverProductOfKind, type ReleaseItemView } from './releases'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const item = { ...emptyItem, target: 'runner-prod', source: 'runner-test', name: 'orders', version: '4', fromChannel: 'test', toChannel: 'prod' }
 
@@ -35,8 +36,8 @@ describe('the kinds of an item', () => {
   it('sends a Gateway kind with the gateway product and offers the Gateway servers for it', () => {
     expect(productOfKind('integration')).toBe('runner')
     expect(gatewayKinds.every((k) => productOfKind(k) === 'gateway')).toBe(true)
-    expect(serverProductOfKind('integration')).toBe('dbdatakit-runner')
-    expect(serverProductOfKind('dashboard')).toBe('dbdatakit-gateway')
+    expect(serverProductOfKind('integration')).toBe(PRODUCT.runner)
+    expect(serverProductOfKind('dashboard')).toBe(PRODUCT.gateway)
     expect(draftBody('r', [{ ...item, kind: 'dashboard', target: 'gateway-prod', source: 'gateway-test', name: 'sales' }]).items[0]).toMatchObject({ product: 'gateway', kind: 'dashboard', target: 'gateway-prod' })
   })
 })

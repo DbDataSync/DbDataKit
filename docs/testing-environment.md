@@ -179,6 +179,7 @@ person's groups. The container's first start makes the realm and its accounts, w
 - `svc-dbdatakit`, a service account with AES keys only (`msDS-SupportedEncryptionTypes` = 24), the SPN `HTTP/app.dbkit.test`, and the group
   `dbkit-services`;
 - `ana`, a person in the group `dbkit-readers`;
+- `bo`, a person in no group but `Domain Users`, the primary group of every account;
 - one password for every account: the testenv password (`DBDATAKIT_TEST_PASSWORD`, default `DbKit_Test_Pw1`).
 
 How a test reaches it:
@@ -191,11 +192,15 @@ How a test reaches it:
   not the DC's.
 
 Variables, from `eval "$(testenv/testenv.sh env)"`: `DBDATAKIT_TEST_SAMBA_AD_REALM`, `_DOMAIN`, `_KDC`, `_LDAP`, `_DC_NAME`, `_NETWORK`,
-`_SERVICE_ACCOUNT`, `_SPN_HOST`, `_USER`, `_GROUP` and `_PASSWORD`.
+`_SERVICE_ACCOUNT`, `_SPN_HOST`, `_USER`, `_LONE_USER`, `_GROUP` and `_PASSWORD`.
 
 `testenv/samba-ad/postgres-gss.sh` starts a PostgreSQL 17 beside it, `pg.dbkit.test` on the same network. It lets the role `svc-dbdatakit` in with
 GSSAPI only, from a keytab the DC exports for `postgres/pg.dbkit.test`. `postgres-gss.sh down` removes it. It is a container of its own rather than
 a profile, so the `postgres` profile every suite tests against stays as it is; it can become a profile when a second suite uses it.
+
+From the host it answers on `127.0.0.1:15436`. A Kerberos client asks for a ticket for the name it connects to, so the host must reach it by the
+SPN's name: add `127.0.0.1 pg.dbkit.test` to `/etc/hosts` (the script prints the line). `eval "$(testenv/testenv.sh env)"` sets
+`DBDATAKIT_TEST_SAMBA_AD_POSTGRES=pg.dbkit.test:15436`.
 
 The image is built the first time the profile starts (`testenv/samba-ad/Dockerfile`), from Ubuntu's own image and Ubuntu's own Samba packages.
 Neither Samba nor a distribution publishes an image of an AD domain controller, and the ones on Docker Hub are personal projects whose contents
@@ -214,12 +219,19 @@ own.
 
 The Kerberos library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) sign in to this domain when its variables are set: a keytab the library makes
 from `svc-dbdatakit`'s password must be accepted by MIT's `kinit -k`, and the key version the library reads must be the one in the domain's service
-ticket for `HTTP/app.dbkit.test`. They need MIT's tools on the machine (`apt-get install krb5-user`). Without the variables or the tools, these tests
+ticket for `HTTP/app.dbkit.test`. With the PostgreSQL above running, a connection with `kerberos_account` must open to it as `svc-dbdatakit`.
+The identity home's Windows sign-in on Linux (`TestDomainWindowsSignInTests`) takes `ana`'s and `bo`'s tickets for `HTTP/app.dbkit.test` with
+`svc-dbdatakit`'s keytab and reads their groups over LDAP from `dc1.dbkit.test`. An LDAP GSSAPI bind asks for a ticket for the name it connects to,
+so the host reaches the controller by that name: add `127.0.0.1 dc1.dbkit.test` to `/etc/hosts`. Put it on a line of its own: a line that names
+`app.dbkit.test` after `dc1.dbkit.test` makes the Kerberos library ask for `HTTP/dc1.dbkit.test`, the first name of the line.
+They need MIT's tools and Cyrus SASL's GSSAPI module on the machine (`apt-get install krb5-user libsasl2-modules-gssapi-mit`). Without the variables or the tools, these tests
 skip. With `DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true` they fail instead, which is how the Shared CI job `kerberos-domain` runs them:
 
 ```
 testenv/samba-ad/fill-on-host.sh            # in a cloud session, where apt is refused inside Docker builds
 DBDATAKIT_TEST_PULL=false testenv/testenv.sh up samba-ad
+testenv/samba-ad/postgres-gss.sh && echo '127.0.0.1 pg.dbkit.test' | sudo tee -a /etc/hosts
+echo '127.0.0.1 dc1.dbkit.test' | sudo tee -a /etc/hosts
 eval "$(testenv/testenv.sh env)"
 cd Shared && DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true dotnet test --project tests/DbDataKit.Kerberos.Tests
 ```

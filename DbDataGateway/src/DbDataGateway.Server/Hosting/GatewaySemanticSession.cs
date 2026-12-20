@@ -7,27 +7,24 @@ using Grpc.Net.Client;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// The Gateway's way of connecting for the <c>semantic</c> noun (plan 19, J15): a Flight SQL session as a user of a running gateway. The password is read from <c>DBDATAKIT_GATEWAY_PASSWORD</c> (or <c>--password</c>, which no usage advertises), so an agent that
-/// is offered these commands never puts it in a tool call. The statement goes to the model's source, <c>semantic:&lt;model&gt;</c>, and runs as that user.
+/// The Gateway's way of connecting for the <c>semantic</c> noun: a Flight SQL session as a person of a running gateway. Without <c>--user</c> the command asks for a personal access token or an access token
+/// of the identity home and sends it as the session's bearer credential; with <c>--user</c> it asks for that user's password and signs in. Both are asked for by <see cref="SemanticCredential"/> (hidden at a
+/// terminal, one line of standard input otherwise), never an argument or a variable, so an agent that is offered these commands never puts one in a tool call. The statement goes to the model's source,
+/// <c>semantic:&lt;model&gt;</c>, and runs as that person.
 /// </summary>
 internal sealed class GatewaySemanticSession(GatewayFlightClient client) : ISemanticSession
 {
-    public const string Usage = "[--address URL] [--user U] [--insecure]   (a token is DBDATAKIT_GATEWAY_TOKEN; with --user, the password is DBDATAKIT_GATEWAY_PASSWORD)";
-    public const string TokenVariable = "DBDATAKIT_GATEWAY_TOKEN";
+    public const string Usage = "[--address URL] [--user U] [--insecure]   (asks for a personal access token or an identity-home access token; with --user, for the password)";
     public static readonly string[] Options = ["address", "user", "password"];
     public static readonly string[] Flags = ["insecure"];
 
     public static async Task<ISemanticSession> ConnectAsync(CliArgs arguments, CliContext context)
     {
-        // a personal access token or an access token of the identity home (plan 14a SL21, D24): read from the environment, never a flag, sent as the bearer credential of the session; --user names an account that signs in with a password instead
-        if (arguments.Get("user") is null)
-        {
-            var token = Environment.GetEnvironmentVariable(TokenVariable);
-            if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException($"Name the person to run as: the token in the {TokenVariable} environment variable, or --user and the password in DBDATAKIT_GATEWAY_PASSWORD.");
-            return ForToken(arguments.Get("address") ?? "https://localhost:7821", token.Trim(), arguments.Has("insecure"));
-        }
-        var user = arguments.Get("user")!;
-        var password = arguments.Get("password") ?? Environment.GetEnvironmentVariable("DBDATAKIT_GATEWAY_PASSWORD") ?? throw new InvalidOperationException("The password is the DBDATAKIT_GATEWAY_PASSWORD environment variable.");
+        if (arguments.Has("password"))
+            throw new InvalidOperationException("semantic does not take --password: a password is never an argument. Give --user, and the command asks for the password.");
+        if (arguments.Get("user") is not { } user)
+            return ForToken(arguments.Get("address") ?? "https://localhost:7821", SemanticCredential.Token(context), arguments.Has("insecure"));
+        var password = SemanticCredential.Password(user, context);
         var handler = new SocketsHttpHandler();
         #pragma warning disable CA5359 // --insecure is the person's own choice, for a Gateway on a self-signed certificate
         if (arguments.Has("insecure")) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;

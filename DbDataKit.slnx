@@ -69,6 +69,8 @@
     <Project Path="Shared/src/DbDataKit.Hosting.Local/DbDataKit.Hosting.Local.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.Startup/DbDataKit.Hosting.Startup.csproj" />
     <Project Path="Shared/src/DbDataKit.Host/DbDataKit.Host.csproj" />
+    <Project Path="Shared/src/DbDataKit.Host.Front/DbDataKit.Host.Front.csproj" />
+    <Project Path="Shared/src/DbDataKit.VmKeeper/DbDataKit.VmKeeper.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.Systemd/DbDataKit.Hosting.Systemd.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.WindowsService/DbDataKit.Hosting.WindowsService.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting/DbDataKit.Hosting.csproj" />
@@ -153,6 +155,7 @@
     <Project Path="Shared/src/DbDataKit.Deploy/DbDataKit.Deploy.csproj" />
     <Project Path="Shared/src/DbDataKit.Telemetry/DbDataKit.Telemetry.csproj" />
     <Project Path="Shared/src/DbDataKit.Scripting/DbDataKit.Scripting.csproj" />
+    <Project Path="Shared/src/DbDataKit.Join/DbDataKit.Join.csproj" />
     <Project Path="Shared/src/DbDataKit.Identity/DbDataKit.Identity.csproj" />
     <Project Path="Shared/src/DbDataKit.State/DbDataKit.State.csproj" />
     <Project Path="Shared/src/DbDataKit.State.Engines/DbDataKit.State.Engines.csproj" />
@@ -178,6 +181,7 @@
     <Project Path="Shared/src/DbDataKit.Update.Tools/DbDataKit.Update.Tools.csproj" />
     <Project Path="Shared/src/DbDataKit.Update.Updater/DbDataKit.Update.Updater.csproj" />
     <Project Path="Shared/src/DbDataKit.Update/DbDataKit.Update.csproj" />
+    <Project Path="Shared/src/DbDataKit.Recovery/DbDataKit.Recovery.csproj" />
     <Project Path="Shared/src/DbDataKit.Upgrade/DbDataKit.Upgrade.csproj" />
     <Project Path="Shared/src/DbDataKit.Views/DbDataKit.Views.csproj" />
     <Project Path="Shared/src/DbDataKit.Views.Export/DbDataKit.Views.Export.csproj" />
@@ -255,7 +259,9 @@
     <Project Path="Shared/tests/DbDataKit.Hosting.Local.Tests/DbDataKit.Hosting.Local.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Startup.TestChild/DbDataKit.Hosting.Startup.TestChild.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Startup.Tests/DbDataKit.Hosting.Startup.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Host.Front.Tests/DbDataKit.Host.Front.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Host.Tests/DbDataKit.Host.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.VmKeeper.Tests/DbDataKit.VmKeeper.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Host.TestRelay/DbDataKit.Host.TestRelay.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Systemd.Tests/DbDataKit.Hosting.Systemd.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Tests/DbDataKit.Hosting.Tests.csproj" />
@@ -280,6 +286,7 @@
     <Project Path="Shared/tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Identity.Tests/DbDataKit.Identity.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Join.Tests/DbDataKit.Join.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Engines.Tests/DbDataKit.State.Engines.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.State.Api.Tests/DbDataKit.State.Api.Tests.csproj" />
@@ -324,6 +331,7 @@
     <Project Path="Shared/tests/DbDataKit.Update.Service.Tests/DbDataKit.Update.Service.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Update.Tests/DbDataKit.Update.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Update.Tools.Tests/DbDataKit.Update.Tools.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Recovery.Tests/DbDataKit.Recovery.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Upgrade.Tests/DbDataKit.Upgrade.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Views.Tests/DbDataKit.Views.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Views.Export.Tests/DbDataKit.Views.Export.Tests.csproj" />

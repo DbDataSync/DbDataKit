@@ -1,8 +1,10 @@
 using System.Runtime.Versioning;
 using System.Security.Claims;
 using System.Security.Principal;
+using DbDataKit.Kerberos;
 using DbDataKit.State;
 using DbDataKit.Web.Auth;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -26,11 +28,36 @@ namespace DbDataKit.Identity;
 public sealed record EntraUpstream(string Authority, string ClientId, string? ClientSecret, bool TrustEmail = false, string Label = "Sign in with Microsoft Entra ID", Func<HttpClient>? Http = null);
 
 /// <summary>
-/// Signing in at the home with the person's Windows account (Negotiate: Kerberos, or NTLM on a Windows host; on Linux, Kerberos with the home's keytab in <c>KRB5_KTNAME</c>). The account's SID is the credential, its user principal
-/// name the account key, and its groups (SIDs, and on Windows their <c>DOMAIN\group</c> names too) are what the home's Windows group mappings match.
+/// Signing in at the home with the person's Windows account (Negotiate: Kerberos, or NTLM on a Windows host; on Linux, Kerberos only, with
+/// <see cref="Linux"/>; or at the host service's Windows front, with <see cref="Front"/>). The account's SID is the credential, its user principal
+/// name the account key, and its groups (SIDs and their <c>DOMAIN\group</c> names) are what the home's Windows group mappings match.
 /// </summary>
 /// <param name="Label">The button on the home's sign-in page.</param>
-public sealed record WindowsUpstream(string Label = "Sign in with Windows");
+/// <param name="Linux">On Linux: the Kerberos account whose keytab accepts people's tickets, and the directory their groups are read from. Required there, unless <paramref name="Front"/>.</param>
+/// <param name="Front">
+/// The person signs in at the host service's Windows front, which forwards the account in its signed header: the home takes the account the header
+/// names and asks the front for a Windows sign-in when it names none. A request that did not come through the front is refused.
+/// Design: docs/host-service.md#the-windows-front
+/// </param>
+public sealed record WindowsUpstream(string Label = "Sign in with Windows", WindowsSignInOnLinux? Linux = null, bool Front = false);
+
+/// <summary>
+/// A person's Windows account as a sign-in found it: the negotiated identity on Windows, the directory's entry on Linux, and (with the Windows front)
+/// the identity the front signed. Each becomes the same home user.
+/// </summary>
+/// <param name="Sid">The account's SID: the credential that finds the home's user.</param>
+/// <param name="Name">The account's name, <c>DOMAIN\name</c>.</param>
+/// <param name="Upn">Its user principal name, which the domain issued, so it is trusted as the person's address.</param>
+/// <param name="Groups">Its groups: SIDs and <c>DOMAIN\group</c> names.</param>
+public sealed record WindowsAccount(string Sid, string? Name, string? Upn, IReadOnlyList<string> Groups)
+{
+    /// <summary>The account as an external identity of the source <see cref="ExternalSources.Windows"/>; a UPN that is not an address is left out.</summary>
+    public ExternalIdentity ToExternal()
+    {
+        var upn = AccountKey.Normalize(Upn) is null ? null : Upn;
+        return new ExternalIdentity(ExternalSources.Windows, Sid, Name, upn, upn is not null, [.. Groups.Distinct(StringComparer.OrdinalIgnoreCase)]);
+    }
+}
 
 /// <summary>The home's endpoints for the upstream sign-ins, and turning what each one says into the home's user (<see cref="ExternalSignIns"/>) and a session at the home.</summary>
 public static class UpstreamSignIn
@@ -81,7 +108,16 @@ public static class UpstreamSignIn
                 return Finish(context, options, log, ExternalSignIns.FromOpenId(ExternalSources.Entra, signedIn.Identity, entra.TrustEmail), SafeReturn(signedIn.ReturnUrl, options));
             });
         }
-        if (options.Windows is not null)
+        if (options.Windows is { Front: true })
+        {
+            app.MapGet(WindowsPath, (HttpContext context, string? returnUrl) => SignInAtFront(context, options, log, returnUrl)).AllowAnonymous();
+        }
+        else if (options.Windows is { Linux: { } linux })
+        {
+            // the browser's token was read before the Negotiate handler took it (UseWindowsTokenCheck)
+            app.MapGet(WindowsPath, (HttpContext context, string? returnUrl) => SignInOnLinuxAsync(context, options, log, linux, returnUrl)).AllowAnonymous();
+        }
+        else if (options.Windows is not null)
         {
             // not in the open group: its policy is the one that runs Negotiate, and an open group's AllowAnonymous would skip it
             app.MapGet(WindowsPath, (HttpContext context, string? returnUrl) =>
@@ -90,6 +126,74 @@ public static class UpstreamSignIn
                     : Refused(options, log, "Windows did not say who you are."))
                 .RequireAuthorization(new AuthorizationPolicyBuilder(NegotiateDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build());
         }
+    }
+
+    /// <summary>
+    /// The Windows sign-in at the host service's Windows front: a request whose front header names the person signs them in; one the front forwarded
+    /// with no account is answered with the front's challenge, which the front turns into its own Negotiate (the browser never sees the marker); and
+    /// one that did not come through the front is refused, since only the front's header is believed.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    private static IResult SignInAtFront(HttpContext context, IdentityHomeOptions options, ILogger log, string? returnUrl)
+    {
+        if (context.Features.Get<DbDataKit.Secrets.Store.HostFrontRequest>() is not { } front)
+            return Refused(options, log, "Windows sign-in here goes through the host service's Windows front, and this request did not come through it. Open the home at the address the front answers on.");
+        if (front.Claims.Account is not { } account)
+        {
+            context.Response.Headers[DbDataKit.Secrets.Store.HostFrontHeader.ChallengeName] = DbDataKit.Secrets.Store.HostFrontHeader.ChallengeWindows;
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+        return Finish(context, options, log, new WindowsAccount(account.Sid, account.Name, account.Upn, account.Groups).ToExternal(), SafeReturn(returnUrl, options));
+    }
+
+    /// <summary>
+    /// The Windows sign-in on Linux, first half: the browser's token is read before the Negotiate handler accepts it (the handler takes every
+    /// Negotiate header in the authentication middleware, so this runs before that): an NTLM token or an arcfour-hmac ticket is refused saying what to
+    /// change, and so is every sign-in while the account is not ready. Call before <c>UseAuthentication</c>.
+    /// Design: docs/kerberos.md#windows-sign-in-on-linux
+    /// </summary>
+    internal static void UseWindowsTokenCheck(WebApplication app, IdentityHomeOptions options)
+    {
+        if (options.Windows is not { Linux: { } linux }) return;
+        var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Identity.Upstream");
+        app.Use(async (context, next) =>
+        {
+            var header = context.Request.Headers.Authorization.ToString();
+            if (!context.Request.Path.Equals(WindowsPath, StringComparison.OrdinalIgnoreCase) || !header.StartsWith("Negotiate ", StringComparison.OrdinalIgnoreCase))
+            {
+                await next(context);
+                return;
+            }
+            if (await TokenProblemAsync(context, options, linux, header) is { } problem) await Refused(options, log, problem).ExecuteAsync(context);
+            else await next(context);
+        });
+    }
+
+    private static async Task<string?> TokenProblemAsync(HttpContext context, IdentityHomeOptions options, WindowsSignInOnLinux linux, string header)
+    {
+        if (await linux.ProblemAsync(options.PublicUrl.Host, context.RequestAborted) is { } problem) return problem;
+        byte[] token;
+        try { token = Convert.FromBase64String(header["Negotiate ".Length..].Trim()); }
+        catch (FormatException) { return "The browser's Negotiate token is not base64."; }
+        return linux.Refuse(NegotiateTokens.Inspect(token));
+    }
+
+    /// <summary>
+    /// The Windows sign-in on Linux, second half: the token was read (<see cref="UseWindowsTokenCheck"/>) and accepted with the account's keytab;
+    /// the person is found in the directory by the ticket's client name.
+    /// Design: docs/kerberos.md#windows-sign-in-on-linux
+    /// </summary>
+    private static async Task<IResult> SignInOnLinuxAsync(HttpContext context, IdentityHomeOptions options, ILogger log, WindowsSignInOnLinux linux, string? returnUrl)
+    {
+        if (!context.Request.Headers.Authorization.ToString().StartsWith("Negotiate ", StringComparison.OrdinalIgnoreCase))
+            return Results.Challenge(null, [NegotiateDefaults.AuthenticationScheme]);
+        var result = await context.AuthenticateAsync(NegotiateDefaults.AuthenticationScheme);
+        if (!result.Succeeded || result.Principal?.Identity is not { IsAuthenticated: true, Name: { Length: > 0 } principal })
+            return Refused(options, log, "Windows did not say who you are." + (result.Failure is { } failure ? " " + failure.Message : ""));
+        DomainAccount found;
+        try { found = await linux.FindAsync(principal, context.RequestAborted); }
+        catch (KerberosException ex) { return Refused(options, log, ex.Message); }
+        return Finish(context, options, log, new WindowsAccount(found.Sid, found.Name, found.Upn, [.. found.GroupSids, .. found.GroupNames]).ToExternal(), SafeReturn(returnUrl, options));
     }
 
     /// <summary>
@@ -102,14 +206,10 @@ public static class UpstreamSignIn
         var subject = principal.FindFirst(ClaimTypes.PrimarySid)?.Value ?? identity.Name;
         if (string.IsNullOrWhiteSpace(subject)) return null;
         // the UPN is the domain's own claim in the ticket, nothing the browser sent, so it is trusted as the person's (as the console's Windows sign-in does); a name that is not an address is no key
-        var upn = principal.FindFirst(ClaimTypes.Upn)?.Value;
-        if (AccountKey.Normalize(upn) is null) upn = null;
         var groups = new List<string>();
         groups.AddRange(principal.FindAll(ClaimTypes.GroupSid).Select(c => c.Value));
-        // on Linux, the groups an LDAP lookup gave the Negotiate handler arrive as role claims of their names
-        groups.AddRange(principal.FindAll(ClaimTypes.Role).Select(c => c.Value));
         if (OperatingSystem.IsWindows()) groups.AddRange(NamesOf(principal.FindAll(ClaimTypes.GroupSid).Select(c => c.Value)));
-        return new ExternalIdentity(ExternalSources.Windows, subject, identity.Name, upn, upn is not null, [.. groups.Distinct(StringComparer.OrdinalIgnoreCase)]);
+        return new WindowsAccount(subject, identity.Name, principal.FindFirst(ClaimTypes.Upn)?.Value, groups).ToExternal();
     }
 
     /// <summary>The <c>DOMAIN\group</c> names of group SIDs, so a mapping may name a group either way; a SID the machine cannot name is left out.</summary>
@@ -139,9 +239,25 @@ public static class UpstreamSignIn
         {
             HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = context.Request.IsHttps, Expires = session.ExpiresAtUtc, Path = "/",
         });
-        log.LogInformation("{User} signed in at the identity home through {Source}.", user.Id, identity.Source);
+        log.LogInformation("{User} signed in at the identity home through {Source} from {Client}.", user.Id, identity.Source, context.Connection.RemoteIpAddress);
         return Results.Redirect(options.SignInUrl + (returnUrl is null ? "" : "?returnUrl=" + Uri.EscapeDataString(returnUrl)));
     }
+
+    /// <summary>
+    /// The Negotiate handler could not accept the browser's token (a ticket for another SPN, a key the keytab does not hold): the sign-in page
+    /// saying so, in place of the error page the handler would give.
+    /// </summary>
+    internal static NegotiateEvents RefuseFailedNegotiation(IdentityHomeOptions options) => new()
+    {
+        OnAuthenticationFailed = async failed =>
+        {
+            failed.HandleResponse();
+            var log = failed.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Identity.Upstream");
+            log.LogWarning(failed.Exception, "The identity home could not accept a browser's Negotiate token.");
+            await Refused(options, log, $"Windows sign-in failed: the home could not accept your browser's ticket ({failed.Exception.Message}). "
+                + "Check that the address you opened is the one the home's account has an SPN for.").ExecuteAsync(failed.HttpContext);
+        },
+    };
 
     /// <summary>The sign-in page again, saying why; nobody is signed in.</summary>
     private static IResult Refused(IdentityHomeOptions options, ILogger log, string message)

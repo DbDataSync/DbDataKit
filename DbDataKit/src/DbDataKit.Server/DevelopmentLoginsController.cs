@@ -19,7 +19,7 @@ public sealed class DevelopmentLoginsController(ConsoleDevelopmentLogins logins,
     public async Task<IActionResult> SetUp(string workspace, string project, [FromBody] DevelopmentLoginBody body, CancellationToken ct)
     {
         if (current.Id is not { } id) return Unauthorized(new { error = "Sign in first." });
-        var answer = await logins.SetUpAsync(workspace, project, body, new RelayPerson(id, current.Name, current.Role ?? UserRole.Viewer), ct);
+        var answer = await logins.SetUpAsync(workspace, project, body, new RelayPerson(id, current.Name), ct);
         return StatusCode(answer.Status, answer.Body);
     }
 }

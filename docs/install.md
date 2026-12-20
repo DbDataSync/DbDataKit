@@ -83,8 +83,8 @@ the program of the same release writes the same store. Before `dbdatakit-full` i
 extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
 
 Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
-`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot make its configuration repository in a folder another
-account owns ([The Gateway's configuration repository](#the-gateways-configuration-repository)).
+`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot write its configuration in a folder another
+account owns.
 
 On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
 
@@ -101,7 +101,7 @@ $ sudo -u dbdatakit-runner env DBDATAKIT_DATA=/var/lib/dbdatakit /opt/dbdatakit-
 ```
 
 The folder `/var/lib/dbdatakit/runner` is the one systemd gives the unit at its start. Make it first, owned by the service's user, so that `secret
-set` can make the store in it. `secret set` asks for the password, or reads it from standard input with `--stdin`.
+set` can make the store in it. `secret set` asks for the password without echo, twice. A script pipes it in instead.
 
 A command run as root against a service's folder stops when it needs that service's store, and names the account to run it as:
 
@@ -181,12 +181,66 @@ $ docker exec runner dbdatakit-runner secret list dbdatakit:server:tls:
 dbdatakit:server:tls:pfx-password  written 2026-12-15 09:12 UTC  key <key id>
 ```
 
-Earlier versions kept the password in a file beside the PFX: `tls-pfx-password` for the console, the Workspace and the Runner, and `dbdatagateway-selfsigned.pfx.pwd` for the Gateway. A service that finds such a file at its start moves the password into its secret store,
-deletes the file and logs the move. The certificate stays the same, so a console that pinned it does not need to pair again. A file that cannot
-be read (a Gateway's file copied from another Windows machine) is deleted, and the service makes a new certificate.
-
 Deleting the password from the secret store, or losing the store's key, makes the PFX unreadable. The service then makes a new certificate at its
-next start, and the console that pinned the old one can no longer call it: join the server again with a new command from the Add a server screen.
+next start, and the console, which never listed that certificate, can no longer call it: join the server again with a new command from the Add a server screen.
+
+### Renewing the management certificates
+
+Every service makes, keeps and serves its certificate with the same library, so each self-signed certificate lasts 365 days and is renewed 30
+days before it ends. Who renews it depends on whether the service has joined a console:
+
+- A service that has not joined a console renews its own certificate. It checks at its start and every five minutes while it runs, and makes a new
+  one when fewer than 30 days remain or the machine's names changed. `cert renew` on the Gateway makes one at once.
+- A server that has joined a console leaves the renewal to the console, so the console never loses its link to it.
+- A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
+
+No service's management API has a call that renews its certificate at once, and the Gateway's TLS page has no Renew button: a call
+that changed a joined server's certificate outside the console's renewal would break the console's link to it. The lifetime is the same for every
+service and cannot be set.
+
+Each side keeps a list of the certificates it accepts from the other, and accepts any certificate on the list. The console keeps each server's list
+in `instances.yaml`; each server keeps the console's list in its state (`joined-console:<id>`). Each entry records the certificate's fingerprint,
+when it was added, when the certificate ends and when it was last seen. Once a certificate has ended, its entry is removed, except the last entry
+of a list. That entry stays so the console can still reach a server that was off until after its certificate ended, and renew it over that link
+at once; until then the ended certificate is accepted for that one server.
+
+```yaml
+- id: runner-1
+  name: runner-1
+  url: https://runner-1.example.com:7810/
+  certificates:
+    - {fingerprint: 3f0c9a5e..., added: 2026-01-12T10:04:00Z, expires: 2027-01-12T10:04:00Z, seen: 2026-12-14T10:00:00Z}
+    - {fingerprint: 9b21d7c0..., added: 2026-12-14T10:00:00Z, expires: 2027-12-14T10:00:00Z, seen: 2026-12-16T09:00:00Z}
+  renewed: 2026-12-14T10:00:00Z
+```
+
+The console checks every server's certificate, and its own, two minutes after it starts and then every hour. When a certificate has fewer than 30
+days left, the console renews it on a weekday between 09:00 and 16:00, the console machine's local time, so a renewal that goes wrong happens while
+people are at work. With fewer than 7 days left, or when the certificate no longer covers the machine's names, it renews at any hour. A server's
+renewal takes four calls over the link the old certificate secures:
+
+1. The console asks the server to make its next certificate (`POST /api/v1/certificate/next`). The server keeps it beside the one it serves.
+2. The console adds the new fingerprint to the server's list.
+3. The console tells the server to serve the new certificate (`POST /api/v1/certificate/switch`).
+4. The console opens a new connection that accepts only the new certificate. When the server answers, the renewal is done.
+
+The old entry stays on the list until the old certificate ends, so a connection the console opened before the switch keeps working. When the switch
+fails, the server keeps serving its old certificate and the console tries again at its next pass. A Gateway group shares one certificate: the
+instance that makes the next one shares it with the group, and each instance serves it once the switch is made.
+
+The console renews its own certificate the same way. It makes its next certificate, adds its fingerprint to the list of every server it manages
+(`PUT /api/v1/certificate/console`), and serves it only once every server has it. A server that is unreachable holds the switch back until fewer than
+7 days remain; after that the console switches, and the server that missed it must join again.
+
+The Servers page shows, for each server, when its certificate ends, when it was last renewed and the fingerprints on its list. A server whose
+certificate is inside the 30 days and is not yet renewed, for example because the console cannot reach it, has a warning on its row. The page also
+shows when the console's own certificate ends.
+
+Example: a Runner's certificate ends on 2027-01-12. On Monday 2026-12-14 at 10:00 the console renews it: `instances.yaml` then lists both
+fingerprints, the Runner serves the new certificate, and the Servers page shows "renewed 2026-12-14". On 2027-01-12 the console removes the old entry.
+
+A join command names the console's certificate thumbprint. A command made before the console renewed its certificate names the old thumbprint and
+fails: make a new one on the Add a server screen.
 
 ## The services in containers on Linux
 
@@ -247,19 +301,6 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 console prints ([Pairing](#pairing)).
 
 The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
-
-## The Gateway's configuration repository
-
-The Gateway keeps its settings in a git repository, the `config` folder of its data folder, which it makes at its first start. Git refuses a repository
-whose folder another account owns. When git refuses `config` for its owner, the Gateway does not start: the start-failure file names the folder, its
-owner, the account the Gateway runs as and the fix. This happens when another account made the folder, for example an administrator's command run
-before the service first started, or a folder copied from another machine.
-
-Example: `C:\ProgramData\DbDataKit\gateway\config` is owned by `CONTOSO\ada`. The start-failure file says: `The configuration repository
-'C:\ProgramData\DbDataKit\gateway\config' cannot be opened: 'C:\ProgramData\DbDataKit\gateway\config' is owned by CONTOSO\ada, and
-NT SERVICE\DbDataGateway, the account this runs as, does not own it, so git refuses the repository. As an administrator, make NT SERVICE\DbDataGateway
-the owner of the folder and what is in it (icacls "C:\ProgramData\DbDataKit\gateway\config" /setowner "NT SERVICE\DbDataGateway" /T /C), then start
-it again.`
 
 ## One startup sequence
 
@@ -430,8 +471,7 @@ The address the server listens on cannot be read: Access to the path '/var/lib/d
 
 Run it with `sudo`, or give the address: `dbdatakit-runner health check --url https://127.0.0.1:7841/health/live`.
 
-`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given. The identity home on its
-own (`dbdatakit-console identity run`) listens on 7819 unless `--listen` says otherwise.
+`dbdatakit-console setup link` and `user invite` start their links with the console's `listen:` address when `--url` is not given.
 
 Example: on a workstation with WSL, 7840 is inside a reserved range; the Runner takes 7841, pins it, and the console's Servers page shows
 `https://host:7841`.
@@ -472,8 +512,8 @@ its protocol is built. Its address is written like the others, such as `https://
   start with. `pgwire` is not in that list.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
-names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
-listener, so inside the container it takes 7820 and is not published.
+names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__Public__Listen=https://0.0.0.0:7820` and
+`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The host service publishes both, so people reach the identity home on 7820.
 
 When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `flightsql.listen` and
 `management.listen`, as the first instance reported them when it joined. The new instance keeps an address of its own and takes the scheme and the port
@@ -503,61 +543,72 @@ it, if Windows says) and the instance does not start until the port is freed.
 
 ## Pairing
 
-The console is the only pairing host and the root of trust; every service uses one pairing library. The console generates, on its command line or in
-the web console, a command for the administrator to run on the remote machine:
+The console is the only pairing host and the root of trust; every service uses one pairing library. On Linux the host service joins each service it
+starts ([host-service.md](host-service.md#joining-the-services)):
+
+- The console runs on the same machine: the host has the console make each service's token and writes the join request itself. Nobody types a
+  command.
+- The console runs on another machine: an administrator joins the machine once with `dbdatakit join` and a token the console makes for that machine
+  ([host-service.md](host-service.md#joining-a-console-on-another-machine)). The host then joins each service at its start, a service added later
+  included.
+
+On the console's machine, the Servers page (Add a server, "A machine's services") or the command line makes the machine's token and the command to
+run on the other machine:
 
 ```
-dbdatakit-runner pair --host https://console:7800 --token <single-use> --console-thumbprint sha256:<hex>
+$ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
+Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
 ```
 
-The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and scoped to one product, a role ceiling and the group it joins; the thumbprint makes the
-first connection trusted. `pair` only records the join settings and (re)starts the service; the service joins at start as its own account, sends its
-address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other call is
-the console calling the server. Users never copy codes between services except by running the generated command. `--token -` reads the token from
-standard input for whoever prefers that. All automation is a subcommand of our programs, never an OS-specific script.
-
-`--no-restart` writes the join request and leaves the program's installed service (a systemd unit or a Windows service) as it is. Use it for a server
-you start yourself on a machine that also has the suite installed, such as a build run from a checkout with its own data folder: that server joins at
-its next `server run`, and the installed service keeps running. `scripts/dev-instance.sh start` pairs its development services this way.
+The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
+scoped to the services it names, each with its group, and a role ceiling; the thumbprint makes the first connection trusted. `dbdatakit join` takes
+the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
+console's address and thumbprint in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
+that service alone, signed with the machine's own key, and writes the join request. The service joins at its start as its own account, sends its
+address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other
+call is the console calling the server. All automation is a subcommand of our programs, never an OS-specific script.
 
 ```
-$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
-Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
-Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
-```
-
-```
-console (CLI or Add a server screen)       remote machine (administrator)                 the service, as itself
- invite: product, role, group  ─────►  dbdatakit-runner pair --host ... --token ... --console-thumbprint ...
-   keeps a verifier made from the token     writes join-request.yaml, (re)starts ─────►  startup step "join":
-                                                                                           POST <host>/api/v1/join, TLS pinned to the thumbprint
-                                                                                           {token proof, product, address, certificate fingerprint, public key}
-   checks the token (product, group,  ◄────────────────────────────────────────────────
-   expiry, unused), calls back the address
-   with the fingerprint pinned  ─────────────────────────────────────────────────────►   answers the callback
+console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
+ invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --console-thumbprint ...
+   keeps a verifier made from the token     POST /api/v1/join/host, TLS pinned to the thumbprint
+                                            {token proof, services, machine name, machine's public key}
+   checks the token (services, groups,  ◄──
+   expiry, unused), records the machine,
+   spends the token  ─────────────────────►  writes console: into host.yaml, restarts the host
+                                                                                 at a service's start:
+                                                                                   POST /api/v1/join/host/token, signed with the machine's key
+   mints a 15-minute token for the service ─────────────────────────────────►     writes join-request.yaml into the service's host folder
+                                                                                 the service's startup step "join":
+                                                                                   POST /api/v1/join, TLS pinned to the thumbprint
+                                                                                   {token proof, product, address, certificate fingerprint, public key}
+   checks the token, calls back the address  ◄──────────────────────────────
+   with the fingerprint pinned  ────────────────────────────────────────────►    answers the callback
    records the instance, spends the token,
-   hands the group key and any link  ─────────────────────────────────────────────────►  keeps console key, group key, link; deletes the request
+   hands the group key and any link  ───────────────────────────────────────►    keeps console key, group key, link; deletes the request
 ```
 
-**The token never travels in clear.** The join carries a proof made from it, as a pairing proof was made from a code, over TLS pinned to the console's
-thumbprint, so a machine in the middle neither learns the token nor passes for the console. A wrong thumbprint, an expired or spent token, another product
-or another group is refused, and audited with who made the token and nothing of its value.
+**The token never travels in clear.** The join carries a proof made from it, over TLS pinned to the console's thumbprint, so a machine in the middle
+neither learns the token nor passes for the console. A wrong thumbprint, an expired or spent token, a token for one server, or a service the token
+does not name is refused, and audited with who made the token and nothing of its value. `dbdatakit join` prints the console's reason, for example
+`The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
 
 **Join tokens are rows of the console's state**: a table of the `trust` module, added by its own migration, holding a verifier made from the token, its
-product, role ceiling and group, who made it and when it ends. The verifier is the public half of a key derived from the token. It checks a join's
-signature and cannot make one, so a copy of the console's state is not enough to join a server. The console's Add a server screen lists the tokens still waiting, never their values, and
-cancels them.
+product, role ceiling and group, who made it and when it ends; a machine's token is a row of the `host` module, with the services it names. The
+verifier is the public half of a key derived from the token. It checks a join's signature and cannot make one, so a copy of the console's state is
+not enough to join a server. The console's Add a server screen lists the tokens still waiting, never their values, and cancels them.
 
 **Groups.** The instances of a Gateway group or a Runner group share one state database, and with it one instance id. The token names the group
-(`dbdatakit-console setup invite gateway --group sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
+after a colon (`sudo dbdatakit setup invite host gateway:sales`). The console keeps one key per group in its own secret store and hands it over in the join's answer: it
 makes the key at the first instance's join, and every further instance that joins with a token for the group gets the same key, so nobody copies a key
 by hand. The instance keeps the key in its own secret store. A key that does not open what the group's state already holds is refused, naming the
 secret, and the join step fails. A Gateway that starts with a join request waiting makes no key of its own until the join has given it the group's.
 
 A Gateway group's identity home protects its signing keys with the same key, so every instance that joined the group signs people in and checks the
-home's tokens with no other key copied. Signing keys a Gateway protected with the earlier secret `dbdatakit:gateway:identity:signing-keys` are
-protected again with the group's key at the next start of an instance that holds that secret, which then removes it. Until that start, an instance
-that does not hold the secret refuses to start and names it, so start the instance that made the home first.
+home's tokens with no other key copied. The earlier secret `dbdatakit:gateway:identity:signing-keys` is not read: an instance whose store
+holds it refuses to start and names it. Delete it with
+`sudo docker exec dbdatakit-gateway dbdatakit-gateway secret delete dbdatakit:gateway:identity:signing-keys`.
 
 A Gateway that ran alone before it joined made its own key at its first start, and its state holds values protected with that key. The Gateway sends
 the key with its join:
@@ -567,7 +618,7 @@ the key with its join:
 
 The key travels only inside the join's TLS connection, which is pinned to the console's certificate.
 
-Example: an administrator installs a Gateway from its MSI, uses it alone for a week, then runs the `pair` command the console made. The Gateway's
+Example: an administrator runs a Gateway alone under the host service for a week, then joins the machine with `dbdatakit join`. The Gateway's
 pass-through sessions and its clients' secrets keep working after the join, and a second instance joined to the group later opens them.
 
 A token for a named group is refused for a server whose state is another database than the group's (it would be a group of its own), and for an
@@ -583,21 +634,22 @@ entry per instance id, and every instance of a group has the group's id:
 
 - A further instance joins from another address: the entry keeps the first instance's address and certificate. The further instance accepts the
   console's calls through what the group's state holds about the console.
-- The first instance joins again from its own address, for example with a renewed certificate: its entry is replaced.
+- The first instance joins again from its own address, for example with a new certificate after its old one was lost: its entry is replaced.
 - A token that names no group is used by an instance the console already knows: the instance joins under the group the console knows it by.
 
 Example: Gateways `gw-a` and `gw-b` are instances of `sales`, and the Servers page lists `sales` at `gw-a`'s address. When `gw-a` moves to a new
-address, the console keeps calling the old one. To move it, remove the server on the Servers page, make a new command for `sales`, and run it on
-`gw-a`.
+address, the console keeps calling the old one. To move it, remove the server on the Servers page, forget its machine (`sudo dbdatakit host forget
+<machine>`), remove the `console:` section from the machine's `host.yaml`, make a new machine token that names `gateway:sales`, and run its
+`dbdatakit join` on `gw-a`.
 
 Runner and Gateway groups never pair with each other directly. Linking a Gateway group with a Runner group is a console action (`docs/architecture.md`,
 "What runs where"); a new instance of a linked group gets the link with its join.
 
 **Networks where a server cannot reach the console.** A join needs the server to reach the console once. When it cannot, pair the server by a code
-instead: the console calls the server, and the server never calls the console. Run `<program> server pair [--max-role <roles>]` on the server,
-which prints a single-use code, then give the server's address and the code to the console: the pairing form of the Servers page, or
-`dbdatakit-console instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console
-can reach but that cannot reach the console's 7800; the administrator runs `dbdatakit-runner server pair` on it, types its address and the code on
+instead: the console calls the server, and the server never calls the console. Run `<program> server pair [--max-role <roles>]` in the server's
+container (`sudo docker exec dbdatakit-runner dbdatakit-runner server pair`), which prints a single-use code, then give the server's address and the code to the console: the pairing form of the Servers page, or
+`sudo dbdatakit instance add <address> --code <code>`. The console pins the server's certificate. Example: a Runner in a network that the console <!-- retired-name-ok -->
+can reach but that cannot reach the console's 7800; the administrator runs `server pair` in its container, types its address and the code on
 the Servers page, and the Runner is listed ready. The console hands a Runner paired this way its group's key. A further instance of the
 group is paired on the Servers page with **Join an instance to a runner group**, by its address and a code made on it.
 
@@ -635,59 +687,63 @@ The command lines do not send a package or an app to a Runner or a Gateway; the 
 
 ## Setting up one machine, or inviting another
 
-`dbdatakit-console setup single-server` registers, starts and joins every suite service installed on the machine, through the shared service library (a library
-call, not a command line), each with a single-use join token in its settings:
+On one machine, `install.sh --system` installs the host service, writes `/etc/dbdatakit/host.yaml` with the console, the Gateway, the Runner and the
+Workspace, and starts them. The host joins the Gateway, the Runner and the Workspace to the console beside them with nothing typed, and `dbdatakit
+status` shows each service's health ([host-service.md](host-service.md#install-it-on-linux)).
 
-1. It finds the suite's programs installed beside `dbdatakit-console` (the folders of the suite's table of services, the layout every package uses) and, for each,
-   the service it should register.
-2. For each, in start order: it registers the service if it is not registered (or registers it again when it points elsewhere); sets the top folder's
-   owner and access list; sets the program folder's access list (Administrators and SYSTEM full control, everyone else read and execute, inheritance cut,
-   so a user cannot plant a file beside a program a service runs); for a server the console does not list yet, mints a join token and writes the join request; starts the service.
-3. It waits for each to be listening and joined, printing `registered · started · listening · joined` per service and, for a service that fails, the
-   contents of its `startup-failure-<program>.txt`.
-4. It ends with a summary: what is ready, what is not, the console's address, and the first administrator's setup link from `FIRST-RUN.txt`. Run again,
-   it skips what is done: a service registered here, running and joined is left alone, so it picks up where it stopped.
+To run services on another machine, install the host service there with `host.yaml` naming those services and no console, then join the machine
+to the console with a token the console makes for it ([Pairing](#pairing)).
 
-`--skip-folder-permissions-check` given to `setup single-server` is passed on to the services it registers and recorded in their settings ([configuration.md](configuration.md#skipping-the-folder-permissions-check)). `dbdatakit-console setup single-server --stop` stops every suite service on the machine (before `scoop update`, for example).
+### Who signs in where
 
-Example: on a fresh machine `dbdatakit-console setup single-server` prints four lines that reach `joined`, then the console's address `https://host:7800` and the
-setup link; if the Runner's configured port is held, its line stops at `started`, the contents of `startup-failure-dbdatakit-runner.txt` follow, the summary
-names the Runner as not ready, and a second run after the port is freed finishes it and leaves the other three alone.
+The first administrator signs in to the console with the setup link and a passkey of the console. That account is one of the console's
+break-glass administrators: it holds `admin` and works when the Gateway is stopped. Everyone else is a person of the identity home, which
+the Gateway serves on its public listener (7820 in a container install). When the Gateway joins, the console registers itself at the
+Gateway's home and its sign-in page offers **Sign in with the identity home**; nobody sets this up by hand. The administrator invites
+people on the console's **Users** page, and each one opens the link at the home, makes a passkey there and signs in to the console
+through the home. A person's roles on the console and on each server are what the home assigns them. When the Gateway is stopped, the
+break-glass administrators still sign in, and people of the home cannot until it is back
+([How a console signs people in](../Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in)).
 
-`dbdatakit-console setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <ceiling>] [--group <g>]` mints a join token and prints the pairing command for a remote
-machine; the console's Add a server screen makes the same call.
+`dbdatakit setup invite host <service>[:<group>]... [--role <ceiling>] [--minutes <n>] [--url <address>]` makes a machine's token and prints the
+command for that machine, with the token in it. The console's own container runs it as `dbdatakit-console setup invite host`; the
+console's Add a server screen makes the same call.
 
 ```
-$ dbdatakit-console setup invite runner --role operator --url https://console.example.com:7800
-Run this on the runner's machine, as an administrator, before 2026-11-21 09:27:03Z. It works once:
-    dbdatakit-runner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...
+$ sudo dbdatakit setup invite host runner:eu gateway --role operator --url https://console.example.com:7800
+Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
+    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
 ```
 
-`--url` is the address the server's machine reaches the console at; without it the command names the console's `listen:` address, and a
-loopback address works for a server on the console's machine only. `--minutes` sets how long the token works (15 by default, up to 1440). The
-command reads the console's certificate and writes the token into the console's state, so it runs on the console's machine; it fails, saying so,
-before the console's first start.
+`--url` is the address the other machine reaches the console at; without it the command names the console's `listen:` address, and a loopback
+address works for a service on the console's machine only. `--minutes` sets how long the token works (15 by default, up to 1440). The command reads
+the console's certificate and writes the token into the console's state, so it runs on the console's machine; it fails, saying so, before the
+console's first start.
 
 The console's **Add a server** screen (in the Servers group of the navigation, for administrators) makes the same token:
 
-- **Make the command.** The administrator chooses the server (a Gateway, a Runner, a Workspace, or the 64-bit or 32-bit ODBC proxy), ticks the
-  roles of the ceiling (admin is ticked to start with), names a group if the server joins one, sets how many minutes the command works (15 to start with) and checks the console's address.
-  The address starts as the one the browser opened the console at; a server on another machine needs an address that machine reaches. The screen
-  shows the command once, with a Copy button: the console keeps no copy of the token, and a command that names a loopback address carries a note
-  that only a server on the console's machine reaches it. The servers, the roles and the limits on the form come from the console
-  (`GET /api/join-tokens/choices`), so the screen offers exactly what `setup invite` accepts.
-- **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until a server spends it or it ends: the server, the
-  ceiling, the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token
-  on the screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
-- **Joined.** Once the server has joined, its token leaves the list and the server is listed under All servers.
+- **Make the command.** The administrator chooses "A machine's services", ticks each service the machine runs and names a Gateway's or a Runner's
+  group beside it, ticks the roles of the ceiling (admin is ticked to start with), sets how many minutes the token works (15 to start with) and
+  checks the console's address. The address starts as the one the browser opened the console at; a machine elsewhere needs an address it
+  reaches. The screen shows the command and the token once, each with a Copy button: the console keeps no copy of the token, and a command that
+  names a loopback address carries a note that only the console's own machine reaches it. The services, the roles and the limits on the form
+  come from the console (`GET /api/join-tokens/choices`), so the screen offers exactly what `setup invite` accepts.
+- **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until it is spent or ends: what it joins, the ceiling,
+  the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token on the
+  screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
+- **Joined.** Once the machine has joined, its token leaves the list, and each of its services is listed under All servers once it has joined.
 
-Example: Ana opens Add a server, chooses Runner, keeps admin and presses Make the command. She copies `dbdatakit-runner pair --host
-https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c9a5e...` to the Runner's machine and runs it there
-as an administrator. The Runner restarts and joins, its token leaves the list, and All servers shows the Runner as Ready.
+The screen and `setup invite <server>` also make a command for one server installed as a Windows service of its own, such as the ODBC
+proxy ([odbc-proxy.md](odbc-proxy.md#joining-it-to-a-console), [suite-single-server-install.md](suite-single-server-install.md)).
 
-When a join is refused, the server's start stops at the join step and its startup-failure file says what the console answered, for example
-`The console at https://console.example.com:7800 answered: The join token was already used. Make a new command on the console (dbdatakit-console setup
-invite).` The join request stays in the data folder, so the next `pair` command replaces it.
+Example: Ana opens Add a server, chooses "A machine's services", ticks Runner with the group `eu`, Gateway and Workspace, keeps admin and presses Make the
+command. On the other machine she runs the command as root, with the token in it. The host service restarts, the Runner and the Gateway join at their start, the token
+leaves the list, and All servers shows both as Ready. A month later she adds `workspace` to that machine's `services:`, and the Workspace joins at
+the host's next start with no command.
+
+When a service's join is refused, its start stops at the join step and its startup-failure file in its host folder says what the console answered,
+for example `The console at https://console.example.com:7800 answered: The join token was already used.` The host replaces the request once its
+token has ended, and the service joins at its next start.
 
 ## Members the console joins at its start
 

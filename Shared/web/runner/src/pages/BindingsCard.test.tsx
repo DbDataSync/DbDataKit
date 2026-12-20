@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@dbdatakit/shell'
 import { slotRows, storeLoginOf } from '../bindings'
 import { BindingsCardView, type BindingsCardViewProps } from './BindingsCard'
-import { PublishingSettingsView, type PublishingSettingsViewProps } from './PublishingSettings'
+import { PublishingSettingsView, channelsOf, type PublishingSettingsViewProps } from './PublishingSettings'
 
 const rows = slotRows({
   slots: [{ channel: 'prod', slot: 'source', kind: 'sqlserver', tasks: ['load'], versions: [1] }, { channel: 'prod', slot: 'target', kind: 'postgres', tasks: ['load'], versions: [2] }],
@@ -98,6 +98,38 @@ describe('the require-signatures setting', () => {
     expect(renderToStaticMarkup(view)).toContain('needs the admin role')
     expect(renderToStaticMarkup(PublishingSettingsView(settings({ requireSignatures: null, loading: true })))).toContain('runner-settings-loading')
     expect(renderToStaticMarkup(PublishingSettingsView(settings({ requireSignatures: null, error: new ApiError(503, 'The runner did not answer', null) })))).toContain('The runner did not answer')
+  })
+})
+
+describe('the trial-run requirement and the channels', () => {
+  const settings = (over: Partial<PublishingSettingsViewProps> = {}): PublishingSettingsViewProps =>
+    ({ requireSignatures: false, requireTrialRun: false, channels: ['prod', 'dev'], channelsDraft: 'prod, dev', loading: false, error: null, canEdit: true, onToggle: () => {}, ...over })
+  it('shows each with what it does, and offers the controls to an administrator', () => {
+    const text = renderToStaticMarkup(PublishingSettingsView(settings()))
+    expect(text).toContain('Require a trial run before prod')
+    expect(text).toContain('Now: prod, dev.')
+    expect(text).toContain('applies at its next start')
+    expect(find(PublishingSettingsView(settings()), 'runner-require-trial-run-toggle')!.props.disabled).toBe(false)
+    // nothing changed yet: Save waits
+    expect(find(PublishingSettingsView(settings()), 'runner-channels-save')!.props.disabled).toBe(true)
+    expect(find(PublishingSettingsView(settings({ channelsDraft: 'prod test dev' })), 'runner-channels-save')!.props.disabled).toBe(false)
+    expect(find(PublishingSettingsView(settings({ channelsDraft: ' , ' })), 'runner-channels-save')!.props.disabled).toBe(true)
+  })
+  it('presses the buttons, disables them for anyone else, and shows the runner\'s refusal', () => {
+    let toggled = 0, saved = 0
+    const view = PublishingSettingsView(settings({ channelsDraft: 'prod, test', onToggleTrialRun: () => { toggled++ }, onSaveChannels: () => { saved++ } }))
+    find(view, 'runner-require-trial-run-toggle')!.props.onClick()
+    find(view, 'runner-channels-save')!.props.onClick()
+    expect([toggled, saved]).toEqual([1, 1])
+    const other = PublishingSettingsView(settings({ canEdit: false, channelsDraft: 'prod, test' }))
+    expect(find(other, 'runner-require-trial-run-toggle')!.props.disabled).toBe(true)
+    expect(find(other, 'runner-channels-save')!.props.disabled).toBe(true)
+    expect(find(other, 'runner-channels-input')!.props.disabled).toBe(true)
+    expect(renderToStaticMarkup(PublishingSettingsView(settings({ channelsError: new ApiError(400, "'Test' is not a channel name", null) })))).toContain('is not a channel name')
+  })
+  it('reads the channels as typed, at commas or spaces', () => {
+    expect(channelsOf('prod, test  dev,')).toEqual(['prod', 'test', 'dev'])
+    expect(channelsOf('')).toEqual([])
   })
 })
 

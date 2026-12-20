@@ -1,16 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- dbdatakit: the host service's program. It runs outside the containers, holds the container platform's socket and starts the service containers,
-       so it stays small: the library DbDataKit.Host and a host. Linux only for now (Docker or rootful Podman). The relay of each container's
+       so it stays small: the library DbDataKit.Host and a host. On Linux it runs the services on Docker or rootful Podman; on Windows in the VM keeper's VM, with the front. The relay of each container's
        endpoint is published beside it in relay/. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatakit</AssemblyName>
     <RootNamespace>DbDataHost</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- the program is self-contained and needs nothing of the machine but its C library: no ICU either, which minimal systems such as Flatcar
+         do not have. The host formats and compares only invariant and ordinal text. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Host" />
     <DbDataKitReference Include="Secrets.Cli" />
+    <!-- the VM keeper (`dbdatakit vm`) and, inside a VM it keeps, the guest side of its channel (`dbdatakit channel serve`) -->
+    <DbDataKitReference Include="VmKeeper" />
+    <!-- on Windows: the front, which serves the services in the keeper's VM on this machine's addresses, and the Windows service the host runs as -->
+    <DbDataKitReference Include="Host.Front" />
+    <DbDataKitReference Include="Hosting.WindowsService" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataHost.Tests" />

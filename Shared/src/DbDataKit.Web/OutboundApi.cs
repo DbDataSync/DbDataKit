@@ -18,8 +18,8 @@ public sealed class OutboundApiOptions
     /// <summary>Where each change and refusal is recorded.</summary>
     public required OutboundApi.Audit Audit { get; init; }
 
-    /// <summary>Stores the group's list (null: every destination) and returns it; a wrong entry throws <see cref="OutboundSettingsException"/>.</summary>
-    public required Func<IReadOnlyList<string>?, OutboundList> Save { get; init; }
+    /// <summary>Stores the group's list (null: every destination) for the caller of the request and returns it; a wrong entry throws <see cref="OutboundSettingsException"/>.</summary>
+    public required Func<HttpContext, IReadOnlyList<string>?, OutboundList> Save { get; init; }
 
     /// <summary>The service's connections that a list leaves out or whose secret does not match; null when the service has none to check.</summary>
     public Func<OutboundList, IReadOnlyList<OutboundConnectionProblem>>? Connections { get; init; }
@@ -101,17 +101,17 @@ public static class OutboundApi
 
             try
             {
-                lock (gateLock) gate.Replace(options.Save(entries));
+                lock (gateLock) gate.Replace(options.Save(context, entries));
             }
             catch (OutboundSettingsException ex)
             {
                 options.Audit(context, AuditEvent.Refused, new { status = 400, reason = ex.Message });
                 return Error(400, ex.Message);
             }
-            catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is DbException or IOException or InvalidOperationException or UnauthorizedAccessException)
             {
                 options.Audit(context, AuditEvent.Failed, new { status = 503, reason = ex.GetType().Name });
-                return Error(503, $"The list could not be stored in the group's state: {ex.Message}");
+                return Error(503, $"The list could not be stored: {ex.Message}");
             }
 
             options.Changed?.Invoke();

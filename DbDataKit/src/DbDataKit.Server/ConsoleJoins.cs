@@ -13,9 +13,9 @@ namespace DbDataKit.Server;
 /// </summary>
 /// <param name="keys">The key the console signs with; needed to answer a join, not to make a token.</param>
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>
-/// <param name="certificateFingerprint">The fingerprint of the certificate the console presents; needed to make the command of a token (<see cref="Invite"/>).</param>
+/// <param name="certificateFingerprint">The fingerprint of the certificate the console presents now; needed to make the command of a token (<see cref="Invite"/>).</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
-public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, string? certificateFingerprint = null,
+public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, Func<string>? certificateFingerprint = null,
     DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null)
 {
     /// <summary>
@@ -74,7 +74,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// </summary>
     public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
     {
-        var fingerprint = certificateFingerprint ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
+        var fingerprint = certificateFingerprint?.Invoke() ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
         var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
         return (minted, Command(scope.Product, address, minted.Token, fingerprint));
     }
@@ -92,6 +92,9 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
         var now = _clock.GetUtcNow();
         return Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
     }
+
+    /// <summary>The fingerprint of the certificate the console presents now; null when the joins were opened without it.</summary>
+    public string? CertificateFingerprint => certificateFingerprint?.Invoke();
 
     /// <summary>The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
     public static string Command(string product, Uri console, string token, string certificateFingerprint) =>

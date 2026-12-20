@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- the keeper runs its VMs on Linux so far; the tests that need Linux skip elsewhere -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.VmKeeper\DbDataKit.VmKeeper.csproj" />
+  </ItemGroup>
+</Project>

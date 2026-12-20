@@ -43,8 +43,8 @@ public sealed class GatewayConfigLoad(GatewayOptions? value, IReadOnlyList<Confi
 }
 
 /// <summary>
-/// Strict loading of the "Gateway" configuration section (plan 09, C4). The stock configuration system (appsettings.json, environment variables,
-/// command line) stays the source of values, so every existing file and override keeps working; the effective values are then bound with the shared
+/// Strict loading of the "Gateway" configuration section (plan 09, C4). The configuration system (the files of the <c>config</c> folder, environment
+/// variables, command line) is the source of values; the effective values are then bound with the shared
 /// strict <see cref="ConfigBinder"/> (unknown keys with a suggestion, typed errors with the key path) and checked by <see cref="GatewayConfigValidator"/>.
 /// Keys are matched case-insensitively and written PascalCase, as before.
 /// </summary>
@@ -52,14 +52,11 @@ public static class GatewayConfig
 {
     public const string Kind = "dbdatakit-gateway";
 
-    /// <summary>The schema version this build writes and understands. Must equal the highest migration target (a test checks it).</summary>
+    /// <summary>The schema version this build writes and reads; a file of another version is refused naming it (a test keeps it equal to the schema's).</summary>
     public const int LatestSchemaVersion = 2;
 
     /// <summary>Product diagnostic codes: the shared <c>DBD-</c> codes under the <c>DBP-</c> prefix (DBP-104 is an unknown key).</summary>
     public static readonly IDiagnosticCatalog Catalog = new PrefixedCatalog("DBP-");
-
-    /// <summary>Migrations of the configuration schema. 1 to 2 changes defaults only (see <see cref="GatewayConfigMigrations"/>).</summary>
-    public static MigrationEngine Migrations { get; } = GatewayConfigMigrations.CreateEngine();
 
     /// <summary>
     /// Binds and validates the section. Never throws for a bad configuration; check <see cref="GatewayConfigLoad.Ok"/>.
@@ -75,8 +72,8 @@ public static class GatewayConfig
         ConfigResult<GatewayOptions> Result(GatewayOptions? value, IReadOnlyDictionary<string, SourceInfo>? sources = null) =>
             new(value, diags, merged, sources ?? new Dictionary<string, SourceInfo>(), schema);
 
-        // Version first: a file from a newer release is refused with an upgrade message instead of a pile of unknown keys.
-        int version = 1;
+        // Version first: a file of another version is refused naming it, instead of a pile of unknown keys. A file that names none is of this version.
+        int version = LatestSchemaVersion;
         if (root.Get(schema.VersionKey) is YamlScalar v)
         {
             if (!int.TryParse(v.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out version) || version < 1)
@@ -90,6 +87,14 @@ public static class GatewayConfig
                 diags.Add(Catalog.Create(SharedCodes.SchemaVersionNewer, tree.FileOf.GetValueOrDefault(v, ""), v.Line, v.Column,
                     $"`SchemaVersion` is {version}, but this version of DbDataGateway understands up to {LatestSchemaVersion}.",
                     "Upgrade DbDataGateway; this file was written by a newer release.", schema.VersionKey));
+                return new GatewayConfigLoad(null, diags, Result(null));
+            }
+            if (version < LatestSchemaVersion)
+            {
+                var file = tree.FileOf.GetValueOrDefault(v, "");
+                diags.Add(Catalog.Create(SharedCodes.SchemaVersionInvalid, file, v.Line, v.Column,
+                    $"`SchemaVersion` is {version}{(file.Length > 0 ? $" in '{file}'" : "")}, and this version of DbDataGateway reads version {LatestSchemaVersion} only.",
+                    $"Set `schemaVersion: {LatestSchemaVersion}`; a data source without its own `classifier` is `strict`.", schema.VersionKey));
                 return new GatewayConfigLoad(null, diags, Result(null));
             }
         }
@@ -140,14 +145,6 @@ public static class GatewayConfig
             // The binder replaces collections; keep the case-insensitive data source lookup the rest of the server relies on.
             value.DataSources = new Dictionary<string, DataSourceOptions>(value.DataSources, StringComparer.OrdinalIgnoreCase);
 
-            // Schema 2 changes defaults only: a source without its own Classifier is strict. Files without SchemaVersion keep warn.
-            var implicitClassifier = value.DataSources.Keys.Where(name => !bound.Sources.ContainsKey($"DataSources.{name}.Classifier")).ToList();
-            if (version >= 2)
-            {
-                foreach (var name in implicitClassifier) value.DataSources[name].Classifier = ClassifierMode.Strict;
-                implicitClassifier.Clear();
-            }
-
             if (value.AllowUnknownKeys || options?.AllowUnknownKeys == true)
             {
                 for (int i = 0; i < diags.Count; i++)
@@ -156,7 +153,7 @@ public static class GatewayConfig
             }
 
             if (!diags.HasErrors())
-                diags.AddRange(ConfigValidationContext.Run(value, bound.Sources, section, [new GatewayConfigValidator(implicitClassifier.Where(n => !value.DataSources[n].AllowWrites).ToList())], Catalog));
+                diags.AddRange(ConfigValidationContext.Run(value, bound.Sources, section, [new GatewayConfigValidator()], Catalog));
         }
 
         return new GatewayConfigLoad(value, diags, Result(value, bound.Sources));
@@ -170,7 +167,7 @@ public static class GatewayConfig
         return load;
     }
 
-    /// <summary>One line per problem: <c>error DBP-104 Gateway:FlightSql:Listen:Prot (appsettings.json:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
+    /// <summary>One line per problem: <c>error DBP-104 Gateway:FlightSql:Listen:Prot (server.yaml:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
     public static string Format(IEnumerable<ConfigDiagnostic> diagnostics, bool includeWarnings = true)
     {
         var list = diagnostics.Where(d => includeWarnings || d.Severity == ConfigSeverity.Error).ToList();

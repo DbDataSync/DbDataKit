@@ -25,6 +25,7 @@ from the GitHub REST API (`gh api`), never from anything a person fills in:
 Design: docs/ci-lessons.md#how-the-work-goes
 """
 import concurrent.futures
+import contextlib
 import datetime
 import re
 import statistics
@@ -39,6 +40,9 @@ import promotion
 
 UTC = datetime.timezone.utc
 WINDOW = datetime.timedelta(days=14)
+# How far back the retry reports are listed. The API lists every artifact of the repository, newest first, and filters by exact name only, so
+# reading back to the first commit of planning/ paged through all of them (over 3000); the weeks before this show –.
+RETRY_DAYS = datetime.timedelta(days=28)
 INSTRUCTION_PATHS = ("CLAUDE.md", "planning/ROLES.md", ".claude/agents/")
 ORIGINS = ("owner", "follow-up", "new work", "unknown")
 VERDICTS = ("confirmed", "changed", "unknown")
@@ -448,21 +452,26 @@ def flake_rows(text):
     return out
 
 
-def flake_events(root, ref, read):
+def flake_events(root, ref, read, fetch=None):
     """[(time, kind, value)]: flake found (1), flake fixed (days open), flake span ((found, closed or None)) for each entry of
-    docs/ci-flakes.md, from the commits of ref that changed it, oldest first. An entry closes when its fix merged or it left the file."""
+    docs/ci-flakes.md, from the commits of ref that changed it, oldest first. An entry closes when its fix merged or it left the file.
+    `fetch(commits, blobs, path)` gets the file's old versions in one request when the checkout is a partial clone."""
     events, found, fixed, closed = [], {}, set(), {}
     text = git(root, "log", "--no-merges", "--topo-order", "--reverse", "--raw", "--no-renames", "--no-abbrev",
                "--format=%x1e%H%x1f%ct%x1f", ref, "--", FLAKES_FILE)
-    before = {}
+    versions = []
     for record in text.split("\x1e")[1:]:
-        _, ct, raw = record.split("\x1f", 2)
-        when = stamp(ct)
+        sha, ct, raw = record.split("\x1f", 2)
         blob = None
         for line in raw.splitlines():
             if line.startswith(":") and line.split("\t", 1)[1] == FLAKES_FILE:
                 new = line.split("\t", 1)[0].split()[3]
                 blob = None if set(new) == {"0"} else new
+        versions.append((sha, stamp(ct), blob))
+    if fetch:
+        fetch([sha for sha, _, blob in versions if blob], {blob for _, _, blob in versions if blob}, path="")
+    before = {}
+    for _, when, blob in versions:
         rows = flake_rows(read(blob)) if blob else {}
         for test, (seen, fix) in rows.items():
             if test not in found:
@@ -480,10 +489,27 @@ def flake_events(root, ref, read):
     return events
 
 
-def flaky_commits(root, ref):
-    """[(time, "flaky commit", lines changed)] of the commits of ref, merges left out, whose message holds "Flaky test:"."""
+def flaky_commits(root, ref, fetch=None):
+    """[(time, "flaky commit", lines changed)] of the commits of ref, merges left out, whose message holds "Flaky test:".
+
+    The commits are chosen by their message first, and only theirs are diffed: a diff needs the files' old and new contents, which a partial
+    clone (the status page's checkout) fetches one commit at a time, so diffing every commit of the history took longer than the job's limit.
+    `fetch(commits, blobs, path)` gets the chosen commits' files in one request."""
+    shas = git(root, "log", "--no-merges", "--fixed-strings", f"--grep={FLAKY_COMMIT}", "--format=%H", ref).split()
+    if not shas:
+        return []
+    if fetch:
+        raw = git(root, "log", "--no-walk=unsorted", "--raw", "--no-renames", "--no-abbrev", "--format=%x1e%H %P", *shas)
+        commits, blobs = set(), set()
+        for record in raw.split("\x1e")[1:]:
+            head, _, changes = record.partition("\n")
+            commits.update(head.split()[:2])
+            for line in changes.splitlines():
+                if line.startswith(":"):
+                    blobs.update(b for b in line.split("\t", 1)[0].split()[2:4] if set(b) != {"0"})
+        fetch(sorted(commits), blobs, path="")
     out = []
-    text = git(root, "log", "--no-merges", "--numstat", "--format=%x1e%H%x1f%ct%x1f%B%x1f", ref)
+    text = git(root, "log", "--no-walk=unsorted", "--numstat", "--format=%x1e%H%x1f%ct%x1f%B%x1f", *shas)
     for record in text.split("\x1e")[1:]:
         _, ct, message, stat = record.split("\x1f", 3)
         if FLAKY_COMMIT not in message:
@@ -498,12 +524,12 @@ def flaky_commits(root, ref):
 
 
 def retried_jobs(api, since):
-    """[(time, "retry", 1)] of the retry reports (artifacts retry-report-*) the API still holds since `since`, and the time of the oldest
-    artifact it holds (None when it holds none): weeks before that cannot be counted."""
-    items = api.pages("actions/artifacts?", "artifacts", stop=lambda a: parse_time(a["created_at"]) < since)
+    """[(time, "retry", 1)] of the retry reports (artifacts retry-report-*) since `since`, and the time from which they are all counted (None
+    when the API holds no artifact): the oldest artifact it holds, or `since` when it holds older ones. Weeks before that cannot be counted."""
+    items = api.pages("actions/artifacts", "artifacts", stop=lambda a: parse_time(a["created_at"]) < since)
     times = [parse_time(a["created_at"]) for a in items]
-    events = [(parse_time(a["created_at"]), "retry", 1) for a in items if a["name"].startswith(promotion.REPORT_PREFIX)]
-    return events, (min(times) if times else None)
+    events = [(t, "retry", 1) for t, a in zip(times, items) if t >= since and a["name"].startswith(promotion.REPORT_PREFIX)]
+    return events, (max(min(times), since) if times else None)
 
 
 # ---- the events and their sums ----
@@ -512,10 +538,31 @@ def hours(delta):
     return delta.total_seconds() / 3600
 
 
-def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, since=None, read=None, fetch=None):
+def no_phase(name):
+    """The default of `phase`: names nothing and times nothing."""
+    return contextlib.nullcontext()
+
+
+def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, since=None, read=None, fetch=None, phase=no_phase, now=None):
     """(events, notes): every event the measures count, as (time, kind, value) with kind row (origin), proposal (verdict), review
     ({hours, rounds, reruns, tasks}), promotion (wait hours), failed promotion, task (lead days), and the flaky tests' (flake_events,
-    flaky_commits, retried_jobs); notes say what could not be read."""
+    flaky_commits, retried_jobs); notes say what could not be read. `phase(name)` is entered around each part, so the caller can time it
+    and name the part that runs too long."""
+    with phase("history and planning changes"):
+        graph, changes, graph_refs = history(root, ref, main_ref, fetch)
+    with phase("task rows and answers"):
+        events, notes = [], []
+        rows, backlog = new_rows(changes, read)
+        events += [(when, "row", origin) for when, origin, _, _ in rows]
+        events += [(when, "proposal", v) for when, v, _, _ in answered(graph, changes, read, root)]
+    with phase("flaky tests from git"):
+        events += flake_events(root, ref, read, fetch) + flaky_commits(root, ref, fetch)
+    with phase("pull requests, promotions and lead times (git and the GitHub API)"):
+        return measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog, now or datetime.datetime.now(UTC))
+
+
+def history(root, ref, main_ref, fetch):
+    """(graph, planning changes, {ref name: sha}) of ref and main_ref, with the old planning files fetched in one request."""
     graph_refs = {}
     for name in (ref, main_ref):
         code, out = plan_status.git(root, "rev-parse", "--verify", "--quiet", name + "^{commit}")
@@ -526,11 +573,11 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
     if fetch:
         fetch([sha for sha, _, _, _ in changes] + [graph[sha].parents[0] for sha, _, _, files in changes if any(o for _, o, _ in files)],
               {b for _, _, _, files in changes for _, o, n in files for b in (o, n) if b})
-    events, notes = [], []
-    rows, backlog = new_rows(changes, read)
-    events += [(when, "row", origin) for when, origin, _, _ in rows]
-    events += [(when, "proposal", v) for when, v, _, _ in answered(graph, changes, read, root)]
-    events += flake_events(root, ref, read) + flaky_commits(root, ref)
+    return graph, changes, graph_refs
+
+
+def measured(root, ref, main_ref, api, since, graph, changes, graph_refs, events, notes, backlog, now):
+    """The rest of collect: the review pull requests, the promotion runs and the lead times (git and the API)."""
     since = since or (changes[0][1] if changes else datetime.datetime.now(UTC))
 
     pulls = pull_merges(root, graph, since - WINDOW)
@@ -550,10 +597,14 @@ def collect(root, ref="HEAD", main_ref="refs/remotes/origin/main", api=None, sin
             runs = promotion_runs(api, since - WINDOW)
             failed = [created for run, created, _ in runs if run.get("conclusion") == "failure"]
             promotions = sorted((ended, run["head_sha"]) for run, _, ended in runs if run.get("conclusion") == "success" and run["head_sha"] in graph)
-            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            # Shut down without waiting for the calls not started: a run stopped at its time limit leaves at once.
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+            try:
                 for r, (rounds, reruns) in zip(reviews, pool.map(lambda r: ci_rounds(api, r["branch"], r["first"], r["merged"]), reviews)):
                     r["rounds"], r["reruns"] = rounds, reruns
-            retries, oldest = retried_jobs(api, since - WINDOW)
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+            retries, oldest = retried_jobs(api, max(since - WINDOW, now - RETRY_DAYS))
             events += retries
             if oldest is not None:
                 events.append((oldest, "retry start", 1))
@@ -808,10 +859,11 @@ def markdown(events, notes, backlog, marked, first, now, mermaid_xy, repo=""):
     return lines + ["", "</details>"]
 
 
-def section(root, now, mermaid_xy, read, fetch=None, repo="", get=None, ref="HEAD", main_ref="refs/remotes/origin/main", top=None):
+def section(root, now, mermaid_xy, read, fetch=None, repo="", get=None, ref="HEAD", main_ref="refs/remotes/origin/main", top=None,
+            phase=no_phase):
     """The lines of the section "How the work goes". With a list `top`, the headline line for the top of the page is appended to it."""
     api = GitHub(repo, get) if repo else None
-    events, notes, backlog = collect(root, ref, main_ref, api, read=read, fetch=fetch)
+    events, notes, backlog = collect(root, ref, main_ref, api, read=read, fetch=fetch, phase=phase, now=now)
     if top is not None:
         top.append(headline(events, now))
     changes_first = git(root, "log", "--reverse", "--format=%ct", ref, "--", "planning/").split()

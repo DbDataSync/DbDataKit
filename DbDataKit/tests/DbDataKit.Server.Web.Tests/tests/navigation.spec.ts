@@ -13,11 +13,11 @@ const groups: [string, [string, string, string][]][] = [
   ['Build and release', [['Releases', 'rail-releases', '/releases'], ['Deployments', 'rail-deployments', '/deployments'], ['Backlog', 'rail-backlog', '/backlog']]],
   ['Operate', [['Monitoring', 'rail-monitoring', '/monitoring'], ['Runs', 'rail-runs', '/runs'], ['Approvals', 'rail-approvals', '/approvals'], ['Delivery', 'rail-delivery', '/delivery'], ['Tracking', 'rail-tracking', '/tracking']]],
   ['Agents and knowledge', [['Agents', 'rail-agents', '/agents'], ['Knowledge', 'rail-knowledge', '/knowledge']]],
-  ['Servers', [['All servers', 'rail-instances', '/instances'], ['Add a server', 'rail-add-server', '/add-server']]],
+  ['Servers', [['All servers', 'rail-instances', '/instances'], ['Add a server', 'rail-add-server', '/add-server'], ['Restore', 'rail-restore', '/restore']]],
   ['Settings', [['Connections', 'rail-connections-all', '/connections'], ['Bindings', 'rail-bindings', '/bindings'], ['Secrets', 'rail-secrets', '/secrets'], ['Users', 'rail-users', '/users'], ['Audit', 'rail-audit', '/audit'], ['History', 'rail-config-history', '/config-history'], ['Setup', 'rail-setup', '/setup']]],
   ['', [['Docs', 'rail-docs', '/docs']]],
 ]
-const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup'])
+const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup', 'rail-restore'])
 
 /**
  * What the navigation shows, read from the page: each group's heading and the names of its entries. The servers paired by the stories before this one
@@ -75,7 +75,7 @@ test('an administrator finds every page in its group by its name, each lit when 
   // a viewer: no administrators' entry, and no group left empty (the Servers group is drawn only for the servers paired, which the console lists)
   const viewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const viewer = await viewerContext.newPage()
-  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Viewer', `navigation-viewer-${Date.now()}@example.com`, 'viewer')
+  await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Viewer', `navigation-viewer-${Date.now()}@example.com`, 'viewer', context.request)
   const expected = groups
     .map(([title, items]) => [title, items.filter(([, testId]) => !adminOnly.has(testId)).map(([name]) => name)] as const)
     .filter(([, items]) => items.length > 0)

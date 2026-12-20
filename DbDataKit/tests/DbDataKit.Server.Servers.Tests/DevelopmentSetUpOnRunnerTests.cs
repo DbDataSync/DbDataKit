@@ -40,7 +40,8 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, ["--channels", "prod,dev"]);
+            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
 
             // the Workspace server, paired with the console only; any request that carries the login fails
             var workspaceDirectory = Path.Combine(root, "workspace");
@@ -79,7 +80,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), workspaceCode.Code, "Workspace", default)).InstanceId;
             var runnerId = (await instances.PairAsync(runnerUrl, code, "runners-eu", default)).InstanceId;
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
-            var ada = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Author", null, UserRole.Admin).Id;
+            var ada = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Author", null).Id;
             async Task<(HttpStatusCode Status, JsonObject Body)> As(HttpMethod method, string path, object? body = null)
             {
                 using var request = new HttpRequestMessage(method, path);

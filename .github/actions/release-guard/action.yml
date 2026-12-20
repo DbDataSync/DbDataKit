@@ -1,7 +1,8 @@
 name: Pick a release's commit and version
 description: >
-  The guard of a product's release (docs/releases.md, "Cutting a release"): picks the commit (the newest on main, or `sha`, which must be on main;
-  a snapshot takes any commit), checks it out detached, requires a green run of the product's CI that covers it and, for a stable release, a green
+  The guard of a product's release (docs/releases.md, "Cutting a release"): picks the commit (the commit the run was dispatched against on main,
+  or `sha`, which must be on main; with `tag-prefix`, a run dispatched against a tag of that prefix releases the tag's commit, which must be on
+  main; a snapshot takes any commit), checks it out detached, requires a green run of the product's CI that covers it and, for a stable release, a green
   tier 3 run, and computes the CalVer version (YYYY.M.D.HHmm from the UTC clock, -beta or -snapshot.g<sha>, or the version handed in). A dry run and
   a snapshot skip the green-run checks. The commit is also SHA in the job's environment. Runs on Linux and Windows runners. Needs a checkout with the
   full history (fetch-depth 0).
@@ -16,7 +17,12 @@ inputs:
       is another check of the same commit (Build runs its full conformance suite).
     default: ''
   sha:
-    description: The commit to release; empty means the newest commit on main (a snapshot - the commit the run was dispatched against).
+    description: The commit to release; empty means the commit the run was dispatched against (on main, or for a snapshot on any branch).
+    default: ''
+  tag-prefix:
+    description: >-
+      A tag prefix (dbdatakit/v) a run may also be dispatched against: it releases the tag's commit, which must be on main. Empty means a run of a
+      release is dispatched against main only.
     default: ''
   beta:
     description: "'true' for a beta."
@@ -54,6 +60,7 @@ runs:
       working-directory: ${{ github.workspace }}
       env:
         WANTED: ${{ inputs.sha }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
         SNAPSHOT: ${{ inputs.snapshot }}
         WORKFLOW_FILE: ${{ inputs.workflow-file }}
       run: |
@@ -62,12 +69,19 @@ runs:
           sha=$(git rev-parse "${WANTED:-HEAD}^{commit}")
           echo "snapshot of $sha, dispatched against $GITHUB_REF_NAME"
         else
-          if [ "$GITHUB_REF_NAME" != "main" ]; then
-            echo "::error::$WORKFLOW_FILE must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
+          on_tag=false
+          if [ -n "$TAG_PREFIX" ] && [ "$GITHUB_REF_TYPE" = tag ] && [ "${GITHUB_REF_NAME#"$TAG_PREFIX"}" != "$GITHUB_REF_NAME" ]; then on_tag=true; fi
+          if [ "$GITHUB_REF_NAME" != "main" ] && [ "$on_tag" != true ]; then
+            if [ -n "$TAG_PREFIX" ]; then
+              echo "::error::$WORKFLOW_FILE must be dispatched against 'main' or a tag $TAG_PREFIX<version> (got '$GITHUB_REF_NAME'); run it from the version tag at an older commit to release that commit, or pass -f snapshot=true to cut a snapshot from this branch."
+            else
+              echo "::error::$WORKFLOW_FILE must be dispatched against 'main' (got '$GITHUB_REF_NAME'); pass -f sha=<commit> to release an older commit, or -f snapshot=true to cut a snapshot from this branch."
+            fi
             exit 1
           fi
           git fetch origin main
-          sha=$(git rev-parse "${WANTED:-origin/main}^{commit}")
+          # the commit the run was dispatched against: the release is signed with the identity of this run, at this commit
+          sha=$(git rev-parse "${WANTED:-$GITHUB_SHA}^{commit}")
           if ! git merge-base --is-ancestor "$sha" origin/main; then
             echo "::error::$sha is not on main. Only commits on main are released (a snapshot can be cut from anywhere: -f snapshot=true)."
             exit 1

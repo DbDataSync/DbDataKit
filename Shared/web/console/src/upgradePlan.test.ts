@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { groupOf, planUpgrade, runUpgradePlan, type PlanApi, type PlanEntry } from './upgradePlan'
 import type { ServerAvailability } from './upgradeApi'
 import type { PrepareReport, UpgradeStatus } from './upgradeRun'
+import { PRODUCT } from '@dbdatakit/shell'
 
 const row = (name: string, product: string, over: Partial<ServerAvailability> = {}): ServerAvailability => ({
   id: `${name}-id`, name, product, version: '1.0.0', generation: 1, newest: '2.0.0', newerAvailable: true, newestGeneration: 1, notesUrl: null, outsideAfterRelease: null, ...over,
@@ -32,21 +33,21 @@ describe('planUpgrade (plan 24a UC10, QU4)', () => {
   it('puts the serving layer before the back-ends, by name inside a group, and lists what it will not do and why', async () => {
     const { api } = fleet({ gw: {}, runner: {}, image: { can_apply: false, reason: 'it runs in a container' } })
     const plan = await planUpgrade([
-      row('image', 'dbdatakit-runner'), row('ws', 'dbdatakit-workspace'), row('gw', 'dbdatakit-gateway'), row('runner', 'dbdatakit-runner'),
-      row('old', 'dbdatakit-runner', { newerAvailable: false }), row('far', 'dbdatakit-runner', { outsideAfterRelease: 'it is generation 5 and this console 2' }),
+      row('image', PRODUCT.runner), row('ws', PRODUCT.workspace), row('gw', PRODUCT.gateway), row('runner', PRODUCT.runner),
+      row('old', PRODUCT.runner, { newerAvailable: false }), row('far', PRODUCT.runner, { outsideAfterRelease: 'it is generation 5 and this console 2' }),
     ], api)
     expect(plan.map((e) => `${e.group}:${e.name}:${e.action}`)).toEqual([
       'serving:gw:upgrade', 'back-end:far:blocked', 'back-end:image:instruction', 'back-end:old:current', 'back-end:runner:upgrade', 'back-end:ws:manual',
     ])
     expect(plan.find((e) => e.name === 'image')!.note).toBe('it runs in a container')
     expect(plan.find((e) => e.name === 'far')!.note).toContain('Upgrade the console first')
-    expect(groupOf('dbdatakit-gateway')).toBe('serving')
+    expect(groupOf(PRODUCT.gateway)).toBe('serving')
     expect(groupOf(null)).toBe('back-end')
   })
 
   it('does not stop the plan for a server that will not say how it is installed', async () => {
     const api: PlanApi = { status: async () => { throw new Error('nothing answered') }, prepare: async () => prepared, apply: async () => status() }
-    const plan = await planUpgrade([row('runner', 'dbdatakit-runner')], api)
+    const plan = await planUpgrade([row('runner', PRODUCT.runner)], api)
     expect(plan[0]).toMatchObject({ action: 'manual' })
     expect(plan[0].note).toContain('nothing answered')
   })
@@ -54,7 +55,7 @@ describe('planUpgrade (plan 24a UC10, QU4)', () => {
 
 describe('runUpgradePlan (plan 24a UC10)', () => {
   const entries = (...names: [string, PlanEntry['action']?][]): PlanEntry[] =>
-    names.map(([name, action]) => ({ id: `${name}-id`, name, product: 'dbdatakit-runner', from: '1.0.0', to: '2.0.0', group: 'back-end', action: action ?? 'upgrade', note: null }))
+    names.map(([name, action]) => ({ id: `${name}-id`, name, product: PRODUCT.runner, from: '1.0.0', to: '2.0.0', group: 'back-end', action: action ?? 'upgrade', note: null }))
 
   it('upgrades one server at a time in the order given and leaves a server that is not an upgrade alone', async () => {
     const { api, calls } = fleet({ a: {}, b: {} })

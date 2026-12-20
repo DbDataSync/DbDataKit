@@ -17,5 +17,5 @@ public interface ISemanticSession : IAsyncDisposable
     Task<SemanticTable> RunAsync(string model, string statement, int maxRows, CancellationToken cancellationToken);
 }
 
-/// <summary>How a product connects: it reads its own connection options (an address, a user, a password from the environment) from the arguments of the verb.</summary>
+/// <summary>How a product connects: it reads its own connection options (an address, a user) from the arguments of the verb and asks for the credential (<see cref="SemanticCredential"/>).</summary>
 public delegate Task<ISemanticSession> SemanticConnect(CliArgs arguments, CliContext context);

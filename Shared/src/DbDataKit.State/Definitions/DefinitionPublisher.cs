@@ -83,9 +83,11 @@ public sealed partial class DefinitionPublisher
     /// <param name="kinds">The registry; null is the compatibility mode of the older <see cref="DefinitionStore"/> (see the class remarks).</param>
     /// <param name="payloads">Where artifacts' bytes are; when given, a named payload is checked to exist and to have the hash named.</param>
     /// <param name="targetType">The target type this publisher serves (<c>serving</c>, <c>runner</c>); a kind that does not list it is refused.</param>
-    public DefinitionPublisher(StateDatabase database, DefinitionKinds? kinds, PayloadStore? payloads = null, string? targetType = null)
+    /// <param name="bindings">Where the slots' bindings are kept; null takes the store named for <paramref name="database"/> (<see cref="DefinitionBindingStores"/>).</param>
+    public DefinitionPublisher(StateDatabase database, DefinitionKinds? kinds, PayloadStore? payloads = null, string? targetType = null, IDefinitionBindings? bindings = null)
     {
         _database = database;
+        _bindings = bindings;
         _kinds = kinds;
         _payloads = payloads;
         _targetType = targetType;
@@ -410,92 +412,100 @@ public sealed partial class DefinitionPublisher
 
     // ---- bindings
 
+    private readonly IDefinitionBindings? _bindings;
+
+    /// <summary>Where the slots' bindings are kept: the store given, else the one named for the database when it is asked, so a publisher made before the server names its file reads that file too.</summary>
+    public IDefinitionBindings BindingStore => _bindings ?? DefinitionBindingStores.Of(_database);
+
     /// <summary>
-    /// Fills a slot for a channel. <paramref name="expectedRevision"/> is the binding's revision as the caller saw it (0 when it had none); null does not check. The same value again changes
+    /// Fills a slot for a channel. <paramref name="expectedRevision"/> is the channel's revision of the definition's bindings as the caller saw it (0 when it had none); null does not check. The same value again changes
     /// nothing. A bind moves the change log, so instances serving the definition see it.
     /// </summary>
     public DefinitionBinding Bind(string channel, string kind, string name, string slot, string boundTo, string by, int? expectedRevision = null)
     {
-        DefinitionStore.Check(kind, name, channel);
-        if (string.IsNullOrWhiteSpace(slot)) throw new ArgumentException("A slot's name is required.", nameof(slot));
-        if (string.IsNullOrWhiteSpace(boundTo)) throw new ArgumentException($"The slot '{slot}' must be bound to something.", nameof(boundTo));
-        var now = _database.Time.GetUtcNow();
-        return _database.Retry(() =>
-        {
-            using var connection = _database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            var current = ReadBinding(connection, transaction, channel, kind, name, slot);
-            if (current?.BoundTo == boundTo) return current;
-            var revision = current?.Revision ?? 0;
-            if (expectedRevision is { } expected && expected != revision)
-                throw new DefinitionConflictException($"The slot '{slot}' of {kind} '{name}' in channel '{channel}' is at revision {revision}, not {expected}: it was bound since you looked.", expected, revision);
-            using var write = _database.Command(Module, connection, transaction, current is null
-                ? "INSERT INTO {table:definition_binding} (channel, kind, name, slot, bound_to, revision, bound_by, bound_at) VALUES ($channel, $kind, $name, $slot, $bound, $revision, $by, $now);"
-                : "UPDATE {table:definition_binding} SET bound_to = $bound, revision = $revision, bound_by = $by, bound_at = $now WHERE channel = $channel AND kind = $kind AND name = $name AND slot = $slot;");
-            write.Bind(_database, "channel", channel).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "slot", slot).Bind(_database, "bound", boundTo)
-                .Bind(_database, "revision", (long)revision + 1).Bind(_database, "by", by).Bind(_database, "now", now).ExecuteNonQuery();
-            var active = ReadHead(connection, transaction, kind, name, channel)?.Active ?? 0;
-            Log(connection, transaction, "bind", kind, name, channel, active, by, now, slot);
-            transaction.Commit();
-            return ReadBinding(connection, null, channel, kind, name, slot)!;
-        });
+        BindSlots(channel, kind, name, new Dictionary<string, string>(StringComparer.Ordinal) { [slot] = boundTo }, new BindingChange(by, $"Bind {kind} {name} {slot} in {channel}"), expectedRevision);
+        return Bindings(channel, kind, name).First(b => b.Slot == slot);
     }
 
-    /// <summary>Takes a slot's binding in a channel away (plan 27a IX23: a runner's slot channel can be emptied); false when it was not bound. Moves the change log like a bind.</summary>
-    public bool Unbind(string channel, string kind, string name, string slot, string by)
+    /// <summary>
+    /// Fills several slots for a channel in one change, and applies <paramref name="also"/> to the entry in the same step (a confirmation recorded with the bind). Refused when
+    /// <paramref name="expectedRevision"/> is not the channel's revision. A change moves the change log.
+    /// </summary>
+    public ChannelBindings BindSlots(string channel, string kind, string name, IReadOnlyDictionary<string, string> slots, BindingChange why, int? expectedRevision = null, Func<ChannelBindings, ChannelBindings>? also = null)
+    {
+        DefinitionStore.Check(kind, name, channel);
+        ArgumentNullException.ThrowIfNull(why);
+        foreach (var (slot, boundTo) in slots)
+        {
+            if (string.IsNullOrWhiteSpace(slot)) throw new ArgumentException("A slot's name is required.", nameof(slots));
+            if (string.IsNullOrWhiteSpace(boundTo)) throw new ArgumentException($"The slot '{slot}' must be bound to something.", nameof(slots));
+        }
+
+        var now = _database.Time.GetUtcNow();
+        var changed = false;
+        var entry = BindingStore.Change(kind, name, channel, current =>
+        {
+            var next = new Dictionary<string, string>(current.Slots, StringComparer.Ordinal);
+            foreach (var (slot, boundTo) in slots) next[slot] = boundTo;
+            var same = next.Count == current.Slots.Count && next.All(n => current.Slots.TryGetValue(n.Key, out var held) && held == n.Value);
+            if (!same && expectedRevision is { } expected && expected != current.Revision)
+                throw new DefinitionConflictException($"The bindings of {kind} '{name}' in channel '{channel}' are at revision {current.Revision}, not {expected}: they were changed since you looked.", expected, current.Revision);
+            var result = same ? current : current with { Slots = next, Revision = current.Revision + 1, BoundBy = why.ActorId, BoundAt = now };
+            result = also?.Invoke(result) ?? result;
+            changed = !ReferenceEquals(result, current);
+            return changed ? result : current;
+        }, why);
+        if (changed) LogBinding("bind", kind, name, channel, why.ActorId, now, string.Join(",", slots.Keys.Order(StringComparer.Ordinal)));
+        return entry;
+    }
+
+    /// <summary>Takes a slot's binding in a channel away (a runner's slot channel can be emptied), with what was allowed for the slot; false when it was not bound. Moves the change log like a bind.</summary>
+    public bool Unbind(string channel, string kind, string name, string slot, string by) =>
+        Unbind(channel, kind, name, slot, new BindingChange(by, $"Unbind {kind} {name} {slot} in {channel}"));
+
+    /// <inheritdoc cref="Unbind(string, string, string, string, string)"/>
+    public bool Unbind(string channel, string kind, string name, string slot, BindingChange why)
     {
         DefinitionStore.Check(kind, name, channel);
         var now = _database.Time.GetUtcNow();
-        return _database.Retry(() =>
+        var removed = false;
+        BindingStore.Change(kind, name, channel, current =>
         {
-            using var connection = _database.OpenConnection();
-            using var transaction = connection.BeginTransaction();
-            if (ReadBinding(connection, transaction, channel, kind, name, slot) is null) return false;
-            using var delete = _database.Command(Module, connection, transaction, "DELETE FROM {table:definition_binding} WHERE channel = $channel AND kind = $kind AND name = $name AND slot = $slot;");
-            delete.Bind(_database, "channel", channel).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "slot", slot).ExecuteNonQuery();
-            var active = ReadHead(connection, transaction, kind, name, channel)?.Active ?? 0;
-            Log(connection, transaction, "unbind", kind, name, channel, active, by, now, slot);
-            transaction.Commit();
-            return true;
-        });
+            if (!current.Slots.ContainsKey(slot)) return current;
+            removed = true;
+            var slots = new Dictionary<string, string>(current.Slots, StringComparer.Ordinal);
+            slots.Remove(slot);
+            var confirmed = new Dictionary<string, BindingGrant>(current.ProductionConfirmed, StringComparer.Ordinal);
+            confirmed.Remove(slot);
+            return current with { Slots = slots, ProductionConfirmed = confirmed, Revision = current.Revision + 1, BoundBy = why.ActorId, BoundAt = now };
+        }, why);
+        if (removed) LogBinding("unbind", kind, name, channel, why.ActorId, now, slot);
+        return removed;
     }
 
     public IReadOnlyList<DefinitionBinding> Bindings(string channel, string kind, string name) =>
-        _database.Retry(() =>
-        {
-            using var connection = _database.OpenConnection();
-            using var command = _database.Command(Module, connection, "SELECT channel, kind, name, slot, bound_to, revision, bound_by, bound_at FROM {table:definition_binding} WHERE channel = $channel AND kind = $kind AND name = $name ORDER BY slot;");
-            command.Bind(_database, "channel", channel).Bind(_database, "kind", kind).Bind(_database, "name", name);
-            using var reader = command.ExecuteReader();
-            var found = new List<DefinitionBinding>();
-            while (reader.Read()) found.Add(ReadBindingRow(reader));
-            return (IReadOnlyList<DefinitionBinding>)found;
-        });
+        [.. BindingStore.Read().Where(e => e.Kind == kind && e.Name == name && e.Channel == channel).SelectMany(e => e.Rows())];
+
+    /// <summary>The bindings of a definition in a channel with what was allowed for them; an empty entry when it has none.</summary>
+    public ChannelBindings ChannelBindingsOf(string channel, string kind, string name) =>
+        BindingStore.Read().FirstOrDefault(e => e.Kind == kind && e.Name == name && e.Channel == channel) ?? ChannelBindings.Empty(kind, name, channel);
 
     /// <summary>Every binding of a kind, of every definition in every channel, including definitions that have no version yet (slots are bound before a first publish).</summary>
     public IReadOnlyList<DefinitionBinding> BindingsOfKind(string kind) =>
-        _database.Retry(() =>
-        {
-            using var connection = _database.OpenConnection();
-            using var command = _database.Command(Module, connection, "SELECT channel, kind, name, slot, bound_to, revision, bound_by, bound_at FROM {table:definition_binding} WHERE kind = $kind ORDER BY name, channel, slot;");
-            command.Bind(_database, "kind", kind);
-            using var reader = command.ExecuteReader();
-            var found = new List<DefinitionBinding>();
-            while (reader.Read()) found.Add(ReadBindingRow(reader));
-            return (IReadOnlyList<DefinitionBinding>)found;
-        });
+        [.. BindingStore.Read().Where(e => e.Kind == kind).SelectMany(e => e.Rows()).OrderBy(b => b.Name, StringComparer.Ordinal).ThenBy(b => b.Channel, StringComparer.Ordinal).ThenBy(b => b.Slot, StringComparer.Ordinal)];
 
-    /// <summary>Every binding of a definition in every channel (the posture check of plan 27a IX17 compares a channel's connection with production's).</summary>
+    /// <summary>Every binding of a definition in every channel (the check that compares a channel's connection with production's).</summary>
     public IReadOnlyList<DefinitionBinding> BindingsOf(string kind, string name) =>
+        [.. BindingStore.Read().Where(e => e.Kind == kind && e.Name == name).SelectMany(e => e.Rows()).OrderBy(b => b.Channel, StringComparer.Ordinal).ThenBy(b => b.Slot, StringComparer.Ordinal)];
+
+    private void LogBinding(string action, string kind, string name, string channel, string by, DateTimeOffset now, string slots) =>
         _database.Retry(() =>
         {
             using var connection = _database.OpenConnection();
-            using var command = _database.Command(Module, connection, "SELECT channel, kind, name, slot, bound_to, revision, bound_by, bound_at FROM {table:definition_binding} WHERE kind = $kind AND name = $name ORDER BY channel, slot;");
-            command.Bind(_database, "kind", kind).Bind(_database, "name", name);
-            using var reader = command.ExecuteReader();
-            var found = new List<DefinitionBinding>();
-            while (reader.Read()) found.Add(ReadBindingRow(reader));
-            return (IReadOnlyList<DefinitionBinding>)found;
+            using var transaction = connection.BeginTransaction();
+            var active = ReadHead(connection, transaction, kind, name, channel)?.Active ?? 0;
+            Log(connection, transaction, action, kind, name, channel, active, by, now, slots);
+            transaction.Commit();
         });
 
     // ---- reading
@@ -687,15 +697,8 @@ public sealed partial class DefinitionPublisher
             : new ResolvedSlot(s.Name, s.Access, null, SlotSource.Missing, channel))];
     }
 
-    private Dictionary<string, string> BoundTo(DbConnection connection, DbTransaction? transaction, string channel, string kind, string name)
-    {
-        var bound = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var command = _database.Command(Module, connection, transaction, "SELECT slot, bound_to FROM {table:definition_binding} WHERE channel = $channel AND kind = $kind AND name = $name;");
-        command.Bind(_database, "channel", channel).Bind(_database, "kind", kind).Bind(_database, "name", name);
-        using var reader = command.ExecuteReader();
-        while (reader.Read()) bound[reader.GetString(0)] = reader.GetString(1);
-        return bound;
-    }
+    private Dictionary<string, string> BoundTo(DbConnection connection, DbTransaction? transaction, string channel, string kind, string name) =>
+        new(ChannelBindingsOf(channel, kind, name).Slots, StringComparer.Ordinal);
 
     private void CheckSlots(DbConnection connection, DbTransaction transaction, string kind, string name, string channel, DefinitionVersion version)
     {
@@ -876,15 +879,4 @@ public sealed partial class DefinitionPublisher
         command.Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "version", (long)version);
         return command.ExecuteScalar() is { } by and not DBNull && by.ToString() is { Length: > 0 };
     }
-
-    private DefinitionBinding? ReadBinding(DbConnection connection, DbTransaction? transaction, string channel, string kind, string name, string slot)
-    {
-        using var command = _database.Command(Module, connection, transaction, "SELECT channel, kind, name, slot, bound_to, revision, bound_by, bound_at FROM {table:definition_binding} WHERE channel = $channel AND kind = $kind AND name = $name AND slot = $slot;");
-        command.Bind(_database, "channel", channel).Bind(_database, "kind", kind).Bind(_database, "name", name).Bind(_database, "slot", slot);
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? ReadBindingRow(reader) : null;
-    }
-
-    private static DefinitionBinding ReadBindingRow(DbDataReader reader) =>
-        new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.Int32(5), reader.GetString(6), reader.Time(7));
 }

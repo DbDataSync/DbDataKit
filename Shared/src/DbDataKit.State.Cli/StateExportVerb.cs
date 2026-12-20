@@ -77,7 +77,7 @@ internal static class StateExportVerb
         try
         {
             if (opened.Session.Settings.ConnectionString is not { Length: > 0 } text) return secrets;
-            var resolved = StateOpener.ResolveConnectionString(text, opened.Secrets);
+            var resolved = StateOpener.ResolveConnectionString(text, opened.Secrets, opened.Session.Settings.EngineId);
             secrets.AddRange(ConnectionStringReferences.CredentialValues(resolved));
             if (ConnectionStringReferences.IsWholeReference(opened.Session.Settings.ConnectionString, out _)) secrets.Add(resolved);
         }

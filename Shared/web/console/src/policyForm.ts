@@ -45,6 +45,8 @@ export interface PolicyForm {
   /** Each kind of memory is on or off for every agent of the install (AG19). */
   memoryPerson: boolean
   memoryWork: boolean
+  /** `evaluation:`, the minimum scores before a promotion, kept as it is: the agent's evaluation panel edits it, and saving the form does not drop it. */
+  evaluation?: unknown
 }
 
 const noLimit = (): LimitForm => ({ turns: '', toolCalls: '', tokens: '', cost: '' })
@@ -88,6 +90,7 @@ export function policyFromYaml(yaml: string): { form: PolicyForm | null; errors:
       minimums, tools, conversation: readLimits(limits['conversation']), person: readLimits(limits['person']), install: readLimits(limits['install']),
       notifyAt: limits['notify-at'] === undefined ? '80' : text(limits['notify-at']), cloudReadsData, agentDataRules,
       tenantOnly: text(asDict(root['fallback'])['cloud']) === 'refuse', memoryPerson: text(memory['person']) !== 'off', memoryWork: text(memory['work']) !== 'off',
+      ...(root['evaluation'] === undefined || root['evaluation'] === null ? {} : { evaluation: root['evaluation'] }),
     },
     errors: [],
   }
@@ -135,6 +138,7 @@ export function policyToYaml(form: PolicyForm): string {
     if (!form.memoryWork) memory['work'] = 'off'
     root['memory'] = memory
   }
+  if (form.evaluation !== undefined) root['evaluation'] = form.evaluation
   return toYaml(root) + '\n'
 }
 

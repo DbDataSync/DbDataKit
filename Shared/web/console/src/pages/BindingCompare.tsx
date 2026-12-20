@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, PRODUCT, PRODUCT_WORD, useIsAdmin, type ManagedProduct } from '@dbdatakit/shell'
 import { consoleApi, instancesKey } from '../api'
 import {
   STATE_WORDS, adoptWords, compareApi, decisionOf, differing, heldWords, itemTitle, loosenedServers, publishWords, summary,
   type CompareItem, type CompareOutcome,
 } from '../bindingCompare'
 
-const COMPARABLE = new Set(['dbdatakit-runner', 'dbdatakit-gateway'])
+const COMPARABLE = new Set<string>([PRODUCT.runner, PRODUCT.gateway])
 
 /**
  * Compare, adopt and publish (plan 27a IX25, docs/channel-bindings.md): the console's bindings and connections beside a Runner's or a Gateway's, what differs marked, and per item **Adopt** (the other
@@ -18,7 +18,7 @@ export function BindingComparePanel() {
   const client = useQueryClient()
   const isAdmin = useIsAdmin()
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list })
-  const options = (servers.data ?? []).filter((s) => s.product !== null && COMPARABLE.has(s.product) && s.reachable).map((s) => ({ id: s.id, name: `${s.name} (${s.product === 'dbdatakit-gateway' ? 'Gateway' : 'Runner'})` }))
+  const options = (servers.data ?? []).filter((s) => s.product !== null && COMPARABLE.has(s.product) && s.reachable).map((s) => ({ id: s.id, name: `${s.name} (${PRODUCT_WORD[s.product as ManagedProduct]})` }))
   const [chosen, setServer] = useState('')
   // the first Runner or Gateway that answers until a person picks one (the console has no runner of its own to compare with, plan 35 I2)
   const server = chosen || options[0]?.id || ''
@@ -85,8 +85,10 @@ export function BindingComparePanel() {
 }
 
 /**
- * The posture choices of the console's table (`bindings.posture_choice`) and of the Runners' (`runner.posture_choice`) as one read-only list (plan 27a IX25). A choice is listed once whichever table holds it
- * and the holders are named; each table is still the one that enforces its own binding, so nothing is changed here.
+ * The defaults loosened in the bindings files, as one read-only list: the production connections confirmed for a delivery channel's other releases in the console's
+ * `bindings.yml`, and those confirmed and the versions allowed to run without the sandbox in each server's `bindings.yaml` of the console's repository. A choice is
+ * listed once whichever files hold it and the holders are named; each server enforces its own file, so nothing is changed here.
+ * Design: docs/channel-bindings.md#the-combined-list
  */
 export function PostureListPanel() {
   const posture = useQuery({ queryKey: ['bindings', 'posture'], queryFn: compareApi.posture, retry: false })

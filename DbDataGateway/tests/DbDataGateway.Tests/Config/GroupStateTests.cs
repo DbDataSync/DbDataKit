@@ -120,8 +120,8 @@ public sealed class GroupStateTests : IAsyncLifetime
 
             // one audit: what one instance records, the other reads
             var at = DateTimeOffset.UtcNow;
-            new StateAuditLog(database).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
-            Assert.Contains(new StateAuditLog(b.Services.GetRequiredService<StateDatabase>()).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
+            DbDataKit.State.Api.StateAuditLog.Management(database, DbDataGateway.Server.State.GatewayState.ServiceId).Append(new AuditEntry(at, "console-1", "Console", "grace", "Grace Hopper", true, "data-source.write", "erp", "ok", "t1"));
+            Assert.Contains(DbDataKit.State.Api.StateAuditLog.Management(b.Services.GetRequiredService<StateDatabase>(), DbDataGateway.Server.State.GatewayState.ServiceId).Read(), e => e.Command == "data-source.write" && e.UserId == "grace");
 
             // a third instance with a key of its own (none copied) is refused, naming the secret, and keeps no key it made
             // (as it is built, since a group's certificate needs the key, or as it starts)
@@ -205,7 +205,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             string[] module = ownListen is null ? [] : [$"--{ownListen}=https://127.0.0.1:{own}"];
             var built = Instance(dataDirectory, [.. state, .. module,
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", .. more ?? []]);
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", .. more ?? []]);
             // a host that fails to start is disposed by TestPorts; the test's cleanup leaves it alone
             _apps.Remove(built);
             return built;
@@ -219,7 +219,9 @@ public sealed class GroupStateTests : IAsyncLifetime
         string Arg(string name) => state.First(a => a.StartsWith($"--Gateway:State:{name}=", StringComparison.Ordinal)).Split('=', 2)[1];
         var options = new GatewayOptions { DataDirectory = dataDirectory, State = { Engine = Arg("Engine"), Connection = Arg("Connection") } };
         var host = new Uri(HomeUrl).Host;
-        HostNames.Save(new DbDataKit.Web.Trust.GroupSettings(IdentityCommand.OpenState(options)), new HostNameList([new HostNameEntry(host)], SignInHost: host, PublicPort: 443));
+        var config = DbDataGateway.Server.Configuration.GatewayConfigFile.DirectoryIn(GatewayHost.ResolveHostDirectory(options));
+        Directory.CreateDirectory(Path.Combine(config, "gateway"));
+        File.WriteAllText(Path.Combine(config, HostNames.FileName), HostNames.ToFile(new HostNameList([new HostNameEntry(host)], SignInHost: host, PublicPort: 443)));
     }
 
     private static HttpClient Browser(int port) =>
@@ -482,8 +484,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (b, managementB, _) = await ServingInstance(dirs[1], []);
 
             // one certificate for the group, though each instance would have made its own
-            var thumbprint = a.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>().Current!.Thumbprint;
-            Assert.Equal(thumbprint, b.Services.GetRequiredService<DbDataGateway.Server.Tls.TlsCertificateHolder>().Current!.Thumbprint);
+            var thumbprint = a.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint;
+            Assert.Equal(thumbprint, b.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint);
 
             // the operator makes a code on the command line of the first instance's machine; the console redeems it through the second
             var output = new StringWriter();
@@ -801,7 +803,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var directory = new HomeDirectory(groupState);
             string Person(string name, ServerRole roles)
             {
-                var user = users.CreateUser(name, $"{name.ToLowerInvariant()}@example.invalid", UserRole.Viewer, emailVerified: true);
+                var user = users.CreateUser(name, $"{name.ToLowerInvariant()}@example.invalid", emailVerified: true);
                 directory.Assign(AssignmentSubject.User(user.Id), serverId, roles);
                 return tokens.Create(user.Id, "store", "test").Secret;
             }
@@ -932,7 +934,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             {
                 if (!people.TryGetValue(role, out var user))
                 {
-                    people[role] = user = homeUsers.CreateUser(role == "author" ? "Grace" : "Linus", role + "@example.invalid", UserRole.Viewer);
+                    people[role] = user = homeUsers.CreateUser(role == "author" ? "Grace" : "Linus", role + "@example.invalid");
                     foreach (var name in new[] { "acme", "globex" }) homeDirectory.AssignApp(AssignmentSubject.User(user.Id), name, role == "author" ? ServerRole.Author : ServerRole.Viewer);
                 }
                 var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(48));
@@ -1008,48 +1010,60 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_models_an_instance_published_before_are_read_into_the_groups_state_once()
+    public async Task A_part_the_console_sends_to_one_instance_of_a_group_is_taken_by_every_instance_and_both_report_the_new_commit()
     {
-        // what plan 19 J13 kept in semantic-models/ of the data directory: two versions, the first one current
-        var dir = Path.Combine(_root, "legacy-models");
-        var folder = Path.Combine(dir, PublishedSemanticModels.LegacyFolder, "sales_catalog");
-        Directory.CreateDirectory(folder);
-        var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"));
-        File.WriteAllText(Path.Combine(folder, "v0001.yaml"), catalog);
-        File.WriteAllText(Path.Combine(folder, "v0002.yaml"), catalog.Replace("Governed sales", "Sales"));
-        foreach (var n in new[] { 1, 2 })
-            File.WriteAllText(Path.Combine(folder, $"v{n:D4}.json"), JsonSerializer.Serialize(new PublishedVersion(n, "build-1", "Ada", DateTimeOffset.UtcNow, new() { ["sqlserver_sales"] = "sales-ro" }, []), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-        File.WriteAllText(Path.Combine(folder, "current"), "1");
+        // the console reaches a group at one instance; that instance keeps the part in the group's state and every other instance follows it there
+        var (state, drop, _) = ScratchState();
+        try
+        {
+            var (dirA, dirB) = (Path.Combine(_root, "a"), Path.Combine(_root, "b"));
+            var (a, managementA, _) = await ServingInstance(dirA, state);
+            var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirA });
+            using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + GroupSessionKey.Secret)))
+                await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirB }).SetAsync(SecretName.Parse(GroupSessionKey.Secret), key!);
+            await ServingInstance(dirB, state);
+            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
+            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
+                new PairingFiles(GatewayConfigFile.PathIn(dirA), Path.Combine(dirA, "pairing-codes.json"), a.Services.GetRequiredService<StateDatabase>()).Codes().Create(ServerRole.Admin).Code, console);
+            async Task<JsonNode> Call(HttpMethod method, object? body = null)
+            {
+                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{DbDataKit.Config.Git.ConfigCopyApi.Route}");
+                request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Admin)));
+                if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
+                var response = await http.SendAsync(request);
+                var text = await response.Content.ReadAsStringAsync();
+                Assert.True(response.IsSuccessStatusCode, text);
+                return JsonNode.Parse(text)!;
+            }
 
-        var app = Instance(dir);
-        await app.StartAsync();
-        var published = app.Services.GetRequiredService<PublishedSemanticModels>();
-        Assert.Equal(1, published.Current("sales_catalog"));
-        Assert.Equal(1, published.Served("sales_catalog"));
-        Assert.Equal(["build-1", "build-1"], published.Versions("sales_catalog").Select(v => v.ManagedBy));
-        Assert.Equal("sales-ro", app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>().Find("sales_catalog")!.ServingSource("sqlserver_sales"));
-        Assert.False(Directory.Exists(Path.Combine(dir, PublishedSemanticModels.LegacyFolder)));
-        Assert.True(Directory.Exists(Path.Combine(dir, PublishedSemanticModels.LegacyFolder + ".imported")));
-        Assert.Equal(0, published.ImportFolder(dir));   // once
-    }
+            var read = await Call(HttpMethod.Get);
+            var files = read["files"]!.AsObject().Where(f => f.Value is not null).ToDictionary(f => f.Key, f => (string)f.Value!, StringComparer.Ordinal);
+            files["connections/sent.yaml"] = Conn.Yaml("sent", EngineNames.DuckDb, "Data Source=" + Path.Combine(_root, "sent.duckdb"));
+            const string commit = "abcdef1234567890abcdef1234567890abcdef12";
+            var digest = DbDataKit.Config.Git.LocalConfigCopy.Digest(files);
+            await Call(HttpMethod.Put, new { commit, digest, basis = (string)read["local_digest"]!, from = "console-1", files });
 
-    [Fact]
-    public void The_audit_file_an_instance_wrote_before_is_read_into_the_state_once()
-    {
-        var directory = Path.Combine(_root, "legacy");
-        Directory.CreateDirectory(directory);
-        var file = Path.Combine(directory, StateAuditLog.LegacyFileName);
-        File.WriteAllLines(file, [
-            """{"at":"2026-10-01T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"data-source.write","target":"erp","outcome":"ok","tokenId":"t1"}""",
-            """{"at":"2026-10-02T10:00:00+00:00","consoleId":"c1","consoleName":"Console","userId":"ada","userName":"Ada","byConsole":true,"command":"secret.set","target":"x","outcome":"ok","tokenId":"t2"}""",
-        ]);
-        var log = new StateAuditLog(TestGateway.StateOf(directory));
-
-        Assert.Equal(2, log.ImportFile(directory));
-        Assert.Equal(["data-source.write", "secret.set"], log.Read().Select(e => e.Command));
-        Assert.False(File.Exists(file));
-        Assert.True(File.Exists(file + ".imported"));
-        Assert.Equal(0, log.ImportFile(directory));   // once
-        Assert.Equal(2, log.Read().Count);
+            // B takes the part when it next looks, and A's read lists both instances on the new commit
+            var atB = Path.Combine(GatewayConfigFile.DirectoryIn(dirB), "connections", "sent.yaml");
+            JsonArray instances = [];
+            for (var i = 0; i < 300; i++)
+            {
+                instances = (await Call(HttpMethod.Get))["instances"]!.AsArray();
+                if (File.Exists(atB) && instances.Count == 2 && instances.All(n => (string?)n!["commit"] == commit)) break;
+                await Task.Delay(100);
+            }
+            Assert.Equal(files["connections/sent.yaml"], File.ReadAllText(atB));
+            Assert.Equal(2, instances.Count);
+            Assert.All(instances, n => Assert.Equal((commit, digest, (string?)null), ((string?)n!["commit"], (string?)n["digest"], (string?)n["problem"])));
+        }
+        finally
+        {
+            foreach (var app in _apps)
+            {
+                try { await app.StopAsync(); } catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException) { }
+            }
+            drop();
+        }
     }
 }

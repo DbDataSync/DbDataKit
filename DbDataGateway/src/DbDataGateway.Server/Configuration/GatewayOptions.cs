@@ -39,11 +39,11 @@ public sealed class GatewayOptions
     public bool LogDriverErrors { get; set; } = true;
 
     /// <summary>
-    /// Version of the configuration schema this file was written for ("SchemaVersion", optional; absent means 1). Version 2 changes defaults only
-    /// (the statement <c>Classifier</c> defaults to <c>strict</c> instead of <c>warn</c>); see the README. Set by the loader, not bound as a property.
+    /// Version of the configuration schema ("SchemaVersion", optional; absent means <see cref="GatewayConfig.LatestSchemaVersion"/>, and any other version is refused).
+    /// Set by the loader, not bound as a property.
     /// </summary>
     [ConfigIgnore]
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = GatewayConfig.LatestSchemaVersion;
 
     /// <summary>
     /// This server's identity for the consoles that manage it (plan 13, P03): made the first time <c>server pair</c> runs and written to <c>server.yaml</c>; every token a console sends names it as its audience.
@@ -58,12 +58,13 @@ public sealed class GatewayOptions
     public ManagementOptions Management { get; set; } = new();
 
     /// <summary>
-    /// The modules this instance serves (plan 20, O01): <c>flightsql</c> (Arrow Flight SQL, the default) and <c>identity</c>; an unknown name is refused naming this file. <c>Identity.Enabled</c> also turns the identity module on.
+    /// The modules this instance serves (plan 20, O01): <c>flightsql</c> (Arrow Flight SQL, the default), <c>apps</c>, <c>store</c>, <c>views</c>, <c>mcp</c> and <c>feeds</c>; an unknown name is refused naming this file.
+    /// The identity home is always on (<see cref="GatewayModules.Has"/>), so listing <c>identity</c> changes nothing.
     /// An instance with no <c>flightsql</c> opens no Flight port.
     /// </summary>
     public List<string> Modules { get; set; } = [GatewayModules.FlightSql];
 
-    /// <summary>The identity home (plan 20, O06): who people are and what they may do, for every console and app of the install, on a listener of its own. Off unless asked for.</summary>
+    /// <summary>The identity home: who people are and what they may do, for every console and app of the install. Always on in a Gateway that serves https.</summary>
     public IdentityOptions Identity { get; set; } = new();
 
     /// <summary>The apps host (plan 26, AP05): published apps served by subpath on a listener of its own. Off unless <c>Modules</c> lists <c>apps</c>.</summary>
@@ -486,7 +487,8 @@ public sealed class IdentityOptions
     /// <summary>The path this module answers under on the public listener: <c>/identity</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
     public string Path { get; set; } = "/identity";
 
-    public bool Enabled { get; set; }
+    /// <summary>A setting of an earlier release: the home is always on, so a file that still sets it is refused, naming it.</summary>
+    public bool? Enabled { get; set; }
 
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
@@ -524,11 +526,22 @@ public sealed class IdentityEntraOptions
     public bool TrustEmail { get; set; }
 }
 
-/// <summary>The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what <c>dbdatakit-gateway identity map-group --source windows</c> mappings match.</summary>
+/// <summary>
+/// The home's Windows sign-in: the account's SID is the credential, its user principal name the account key, its groups what
+/// <c>dbdatakit-gateway identity map-group --source windows</c> mappings match.
+/// Design: docs/kerberos.md#windows-sign-in-on-linux
+/// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class IdentityWindowsOptions
 {
     public bool Enabled { get; set; }
+
+    /// <summary>On Linux: the Gateway's Kerberos account whose keytab holds the SPN <c>HTTP/&lt;the home's host&gt;</c>; the Gateway signs in to the domain as it. Required there; Windows uses the service's own account.</summary>
+    [ConfigKey(Pattern = DbDataKit.Kerberos.KerberosAccountRequest.NamePatternText)]
+    public string? KerberosAccount { get; set; }
+
+    /// <summary>On Linux: the domain controllers people's groups are read from, by the names their SPNs carry (<c>dc1.corp.example.com</c>, or <c>host:port</c>); empty: the account's KDCs.</summary>
+    public List<string> Ldap { get; set; } = [];
 }
 
 /// <summary>The <c>telemetry</c> section (plan 22a GP28); <see cref="ToSettings"/> hands it to <c>DbDataKit.Telemetry</c>, which checks the values and names the key it refuses.</summary>
@@ -659,9 +672,6 @@ public sealed class TlsOptions
     [Secret]
     public string? CertificatePassword { get; set; }
 
-    [ConfigKey(Min = 1)]
-    public int SelfSignedValidityDays { get; set; } = 825;
-
     /// <summary>For <see cref="TlsMode.Store"/>: thumbprint of the certificate to use (takes precedence over <see cref="CertificateSubject"/>).</summary>
     public string? CertificateThumbprint { get; set; }
 
@@ -752,10 +762,10 @@ public sealed class DataSourceOptions
 
     /// <summary>
     /// What to do with statement text on a read-only source (AllowWrites=false) that is not a single plain SELECT or that uses a
-    /// deny-listed function or statement (OPENROWSET, xp_*, read_csv, COPY, ATTACH, ...): "warn" (default) logs the would-be refusal,
-    /// "strict" refuses it with PermissionDenied, "off" skips the check. Defence in depth only; use a read-only database login.
+    /// deny-listed function or statement (OPENROWSET, xp_*, read_csv, COPY, ATTACH, ...): "strict" (default) refuses it with
+    /// PermissionDenied, "warn" logs the would-be refusal and runs it, "off" skips the check. Defence in depth only; use a read-only database login.
     /// </summary>
-    public ClassifierMode Classifier { get; set; } = ClassifierMode.Warn;
+    public ClassifierMode Classifier { get; set; } = ClassifierMode.Strict;
 
     /// <summary>
     /// How catalog metadata is read: "auto" (the ODBC catalog API for ODBC sources, INFORMATION_SCHEMA otherwise),

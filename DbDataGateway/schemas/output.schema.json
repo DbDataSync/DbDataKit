@@ -1432,6 +1432,98 @@
       "if": {
         "properties": {
           "command": {
+            "const": "group-key reset"
+          },
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_group_key_reset"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "group-key reset"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_group_key_reset_partial"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "group-key show"
+          },
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_group_key_show"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "group-key show"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_group_key_show_partial"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
             "const": "health check"
           },
           "ok": {
@@ -2528,6 +2620,52 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/data_secret_protect"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "secret rewrap-keys"
+          },
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_secret_rewrap_keys"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "command": {
+            "const": "secret rewrap-keys"
+          },
+          "ok": {
+            "const": false
+          }
+        },
+        "required": [
+          "command",
+          "ok"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/data_secret_rewrap_keys"
           }
         }
       }
@@ -5783,6 +5921,62 @@
         }
       }
     },
+    "data_group_key_reset": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "removed": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed"
+      ]
+    },
+    "data_group_key_reset_partial": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "removed": {
+          "type": "integer"
+        }
+      }
+    },
+    "data_group_key_show": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secret": {
+          "type": "string"
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "group_has_key": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "secret",
+        "held",
+        "group_has_key"
+      ]
+    },
+    "data_group_key_show_partial": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secret": {
+          "type": "string"
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "group_has_key": {
+          "type": "boolean"
+        }
+      }
+    },
     "data_health_check": {
       "type": "object",
       "additionalProperties": false,
@@ -5976,14 +6170,19 @@
         "expires": {
           "type": "string"
         },
-        "role": {
+        "target": {
           "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "url",
-        "expires",
-        "role"
+        "expires"
       ]
     },
     "data_identity_invite_partial": {
@@ -5996,8 +6195,14 @@
         "expires": {
           "type": "string"
         },
-        "role": {
+        "target": {
           "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -6338,9 +6543,6 @@
               "name": {
                 "type": "string"
               },
-              "role": {
-                "type": "string"
-              },
               "enabled": {
                 "type": "boolean"
               },
@@ -6357,7 +6559,6 @@
             "required": [
               "id",
               "name",
-              "role",
               "enabled",
               "credentials"
             ]
@@ -6384,9 +6585,6 @@
               "name": {
                 "type": "string"
               },
-              "role": {
-                "type": "string"
-              },
               "enabled": {
                 "type": "boolean"
               },
@@ -6403,7 +6601,6 @@
             "required": [
               "id",
               "name",
-              "role",
               "enabled",
               "credentials"
             ]
@@ -6953,6 +7150,10 @@
       "additionalProperties": false
     },
     "data_secret_protect": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "data_secret_rewrap_keys": {
       "type": "object",
       "additionalProperties": false
     },

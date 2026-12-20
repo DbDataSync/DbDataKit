@@ -49,16 +49,16 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(directory, "skills", "demo-skill"));
         File.WriteAllText(Path.Combine(directory, "skills", "demo-skill", "SKILL.md"), "---\nname: demo-skill\ndescription: Shows things\n---\nUse thing show first.\n");
 
-        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory, services =>
         {
             services.AddSingleton<IAgentModels>(models);
             services.AddSingleton<IAgentOperations, DemoAgentOperations>();
-        });
+        }));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        admin = SignIn("Ada", UserRole.Admin);
-        other = SignIn("Olga", UserRole.Admin);
-        viewer = SignIn("Vic", UserRole.Viewer);
+        admin = SignIn("Ada", ConsoleRole.Admin);
+        other = SignIn("Olga", ConsoleRole.Admin);
+        viewer = SignIn("Vic", ConsoleRole.Viewer);
     }
 
     public async ValueTask DisposeAsync()
@@ -69,8 +69,8 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private string SignIn(string name, UserRole role) =>
-        app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role).Id).Id;
+    private string SignIn(string name, ConsoleRole role) =>
+        TestPeople.Session(app.Services, name, role);
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)
     {
@@ -326,20 +326,20 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: people\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user update\n  - command: invite create\n");
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
-        var olga = accounts.CreateUser("Pat", null, UserRole.Admin);
+        var olga = accounts.CreateUser("Pat", null);
         var script = new ScriptedChatClient(
-            ScriptStep.Call("user_update", new { id = olga.Id, role = "Viewer" }),
-            ScriptStep.Call("invite_create", new { email = "eve@example.com", role = "Admin" }),
+            ScriptStep.Call("user_update", new { id = olga.Id, enabled = false }),
+            ScriptStep.Call("invite_create", new { email = "eve@example.com" }),
             ScriptStep.Say("I could not."));
         models.Client = script;
         var (started, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", viewer, new StartConversationBody("people"));
         Assert.Equal(HttpStatusCode.OK, started);
         var id = (string)conversation!["id"]!;
 
-        await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", viewer, new SendMessageBody("make Olga a viewer and invite Eve"));
+        await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", viewer, new SendMessageBody("stop Olga signing in and invite Eve"));
         await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
 
-        Assert.Equal(UserRole.Admin, accounts.Get(olga.Id)!.Role);                     // nothing changed
+        Assert.True(accounts.Get(olga.Id)!.Enabled);                                      // nothing changed
         Assert.Empty((await Get("/api/agents/approvals", viewer)).Body!.AsArray());      // and the viewer was never asked
         var (_, view) = await Get($"/api/agents/conversations/{id}", viewer);
         Assert.Equal(["tool-failed", "tool-failed"], view!["audit"]!.AsArray().Where(a => ((string)a!["kind"]!).StartsWith("tool-", StringComparison.Ordinal)).Select(a => (string)a!["kind"]!));
@@ -361,7 +361,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     public async Task An_agents_token_is_no_password_and_the_console_takes_no_outside_agents_record()
     {
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
-        var person = accounts.CreateUser("Tess", null, UserRole.Viewer);
+        var person = accounts.CreateUser("Tess", null);
         var session = app.Services.GetRequiredService<ISessionStore>().Create(person.Id).Id;
         var (_, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"));
         var (_, made) = await Call(HttpMethod.Post, $"/api/agents/clients/{(string)client!["id"]!}/tokens", session, new McpClientTokenBody());

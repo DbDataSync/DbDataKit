@@ -1,26 +1,14 @@
 import { expect, test } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { scratchDirectory } from '../playwright.config'
+import { signInNewAdmin, signInNewPerson } from './people'
 
 // The console's own docs entry (plan 13a, U11): every module that registers docs in its package.json is listed, and a module's docs open in the console's frame under /docs/<module>, through the same viewer
-// the module showed inside its server's screens. The person is a viewer made with the console's command line: the docs are readable by every role. This file is named to run after
-// first-run.spec.ts (files run in name order): redeeming any invitation spends the first-run one, which that story needs, and a second administrator would change what it checks.
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
-
-test('the docs of every module are listed, and a module\'s page opens in the console with its pictures and its links', async ({ page, context, baseURL }) => {
-  const cdp = await context.newCDPSession(page)
-  await cdp.send('WebAuthn.enable')
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  })
-  const made = execFileSync('dotnet', ['exec', consoleDll, 'user', 'invite', '--email', 'reader@example.com', '--role', 'viewer', '--url', baseURL!, '--repo', scratchDirectory], { encoding: 'utf8' })
-  await page.goto(`/invite#${/\/invite#(\S+)/.exec(made)![1]}`)
-  await page.getByTestId('invite-name-input').fill('Docs Reader')
-  await page.getByTestId('invite-enrol-button').click()
-  await expect(page.getByTestId('home-page')).toBeVisible()
+// the module showed inside its server's screens. The reader is a viewer of the identity home, invited there by a break-glass administrator: the docs are readable by every role. This file is named to run
+// after first-run.spec.ts and identity-home.spec.ts (files run in name order): redeeming any invitation spends the first-run one, which those stories need, and the home is the Gateway first-run pairs.
+test('the docs of every module are listed, and a module\'s page opens in the console with its pictures and its links', async ({ browser, page: adminPage, context, baseURL }) => {
+  await signInNewAdmin(adminPage, context, baseURL!, 'Docs Administrator', `docs-admin-${Date.now()}@example.com`)
+  const readerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const page = await readerContext.newPage()
+  await signInNewPerson(page, readerContext, baseURL!, 'Docs Reader', `docs-reader-${Date.now()}@example.com`, 'viewer', context.request)
 
   // The console-level entry lists the module.
   await page.getByTestId('rail-docs').click()

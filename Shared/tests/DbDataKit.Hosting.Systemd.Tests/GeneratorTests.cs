@@ -120,6 +120,16 @@ public class GeneratorTests
     }
 
     [Fact]
+    public void A_device_the_service_opens_is_bound_into_its_private_dev_and_allowed_and_only_a_node_under_dev_is_taken()
+    {
+        var unit = SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "a", ExecStart = "/bin/a", Devices = ["/dev/tpmrm0"] });
+        Assert.Contains("PrivateDevices=yes\n", unit);
+        Assert.Contains("BindPaths=-/dev/tpmrm0\nDeviceAllow=/dev/tpmrm0 rw\n", unit);
+        Assert.Throws<ArgumentException>(() => SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "a", ExecStart = "/bin/a", Devices = ["/etc/shadow"] }));
+        Assert.Throws<ArgumentException>(() => SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "a", ExecStart = "/bin/a", Devices = ["/dev/../etc/shadow"] }));
+    }
+
+    [Fact]
     public void Unit_refuses_injection_and_relative_paths()
     {
         Assert.Throws<ArgumentException>(() => SystemdUnitGenerator.Generate(Dynamic().WithDescription("x\nExecStartPre=/bin/evil")));

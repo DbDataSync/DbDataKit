@@ -7,7 +7,7 @@ namespace DbDataGateway.Server.Configuration;
 /// Where the gateway's own settings live (plan 13, P01): the <c>config</c> directory inside the data directory (<c>%ProgramData%\DbDataKit\gateway</c> by default), so replacing the
 /// program files never touches them, and a git repository can track it. <c>server.yaml</c> holds the server's settings, <c>gateway/</c> the client authentication, <c>connections/</c> one
 /// data source per file (see <see cref="GatewayConfigDirectorySource"/>). Environment variables and the command line override the files. Nothing is shipped in the data directory: defaults
-/// are in <see cref="GatewayOptions"/>, and <c>config.example/</c> beside the executable shows every option. An <c>appsettings.json</c> from an earlier release is refused, never read.
+/// are in <see cref="GatewayOptions"/>, and <c>config.example/</c> beside the executable shows every option.
 /// </summary>
 public static class GatewayConfigFile
 {
@@ -17,13 +17,31 @@ public static class GatewayConfigFile
     public const string DirectoryName = "config";
     public const string ServerFileName = "server.yaml";
 
-    /// <summary>The settings file of earlier releases; finding one stops the server with a message that names it.</summary>
-    public const string LegacyFileName = "appsettings.json";
-
-    /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the opt-in to the current defaults.</summary>
+    /// <summary>What the server writes at its first start on a data directory with no <c>config</c> folder: only the schema version.</summary>
     public const string Starter = "schemaVersion: 2\n";
 
     public static string DirectoryIn(string dataDirectory) => Path.Combine(dataDirectory, DirectoryName);
+
+    /// <summary>
+    /// Files of earlier releases that the Gateway no longer reads, found where those releases kept them: a <c>semantic-models</c> folder in a data
+    /// folder (published models are in the state database), a <c>*.pfx.pwd</c> password file beside a certificate in a data folder (the password of the
+    /// self-signed certificate is in the secret store), and an <c>appsettings*.json</c> in a data folder, its <c>config</c> folder or beside the executable
+    /// (the settings are the YAML files of the <c>config</c> folder). The start logs each one, so a stale file is easy to spot.
+    /// </summary>
+    public static IReadOnlyList<string> IgnoredFiles(IEnumerable<string> dataFolders, string programDirectory)
+    {
+        var folders = dataFolders.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToList();
+        var found = new List<string>();
+        foreach (var data in folders)
+        {
+            if (Directory.Exists(Path.Combine(data, "semantic-models"))) found.Add(Path.Combine(data, "semantic-models"));
+            if (Directory.Exists(data)) found.AddRange(Directory.EnumerateFiles(data, "*.pfx.pwd").Order(StringComparer.Ordinal));
+        }
+        foreach (var folder in folders.SelectMany(d => new[] { d, DirectoryIn(d) }).Append(Path.GetFullPath(programDirectory)).Distinct(StringComparer.Ordinal))
+            if (Directory.Exists(folder))
+                found.AddRange(Directory.EnumerateFiles(folder, "appsettings*.json").Order(StringComparer.Ordinal));
+        return found;
+    }
 
     /// <summary>The path of <c>server.yaml</c> for this data directory.</summary>
     public static string PathIn(string dataDirectory) => Path.Combine(DirectoryIn(dataDirectory), ServerFileName);
@@ -104,19 +122,16 @@ public static class GatewayConfigFile
     }
 
     /// <summary>
-    /// The message for an <c>appsettings.json</c> left from an earlier release (in the data directory, its <c>config</c> directory, or beside the executable), or null when there is none.
-    /// This is a clean break: the file is not read and not converted, so the server stops until its settings are written as <c>server.yaml</c>.
+    /// The message for a configuration folder that an earlier release made a git repository of (its <c>.git</c> folder), or null when it is none. The
+    /// console's configuration repository keeps the Gateway's configuration and its history now; the old repository is not read and not converted, so
+    /// the server stops until its <c>.git</c> folder is deleted. Design: DbDataKit/README.md#the-servers-configuration
     /// </summary>
-    public static string? LegacyFileMessage(string dataDirectory, string? baseDirectory = null)
+    public static string? EarlierRepositoryMessage(string dataDirectory)
     {
-        foreach (var directory in new[] { dataDirectory, DirectoryIn(dataDirectory), baseDirectory ?? AppContext.BaseDirectory })
-        {
-            var path = Path.Combine(directory, LegacyFileName);
-            if (File.Exists(path))
-                return $"'{path}' is the settings file of an earlier release and is no longer read. Write its settings as '{PathIn(dataDirectory)}' " +
-                       "(camelCase keys, YAML; data sources in connections/<name>.yaml; config.example/ beside the executable shows each file), then delete the old file.";
-        }
-        return null;
+        var git = Path.Combine(DirectoryIn(dataDirectory), ".git");
+        if (!Directory.Exists(git) && !File.Exists(git)) return null;
+        return $"'{git}' is the configuration history of an earlier release, which this release does not read: the console keeps the Gateway's " +
+               "configuration and its history now. Delete that .git folder (copy it elsewhere first to keep the old history), then start the Gateway again.";
     }
 
     /// <summary>

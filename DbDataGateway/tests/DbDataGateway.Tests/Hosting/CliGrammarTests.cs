@@ -16,14 +16,15 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
-    public async Task Ui_mcp_is_an_unknown_command_as_any_other()
+    public async Task Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
     {
         var removed = await Run("ui", "mcp");
-        var invented = await Run("nonsense", "mcp");
 
-        Assert.Equal(invented.Exit, removed.Exit);
-        Assert.NotEqual(0, removed.Exit);
-        Assert.Equal(invented.Error.Replace("nonsense", "ui"), removed.Error);
+        Assert.Equal(CliExit.Usage, removed.Exit);
+        Assert.Equal($"dbdatakit-gateway: {RemovedCommands.UiMcp}\n", removed.Error);
+        Assert.Contains("/mcp", removed.Error);
+        Assert.Contains("registered MCP client", removed.Error);
+        Assert.Contains("is not a command", (await Run("nonsense", "mcp")).Error);
     }
 
     [Fact]
@@ -36,22 +37,23 @@ public sealed class CliGrammarTests
             Usage: dbdatakit-gateway <noun> <verb> [options]
 
             Commands:
-              server    The long-running process
-              service   Registration of 'server run' with Windows or systemd
-              pair      Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
-              cert      The server's TLS certificate
-              secret    The encrypted secret store, secret references and protected values
-              identity  The identity home this gateway serves: register consoles and apps, invite people, give them roles
-              access    The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
-              apps      The apps host this gateway serves: its apps, instances and navigation sets
-              views     The dashboards and reports this gateway's group serves: publish a document, list what is served
-              export    The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
-              config    The server's own configuration
-              state     The state database: where it is, whether it works, and the rights it needs
-              query     A client for smoke-testing a running gateway
-              semantic  A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
-              lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
-              health    Is a running gateway answering
+              server     The long-running process
+              service    Registration of 'server run' with Windows or systemd
+              pair       Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
+              cert       The server's TLS certificate
+              secret     The encrypted secret store, secret references and protected values
+              identity   The identity home this gateway serves: register consoles and apps, invite people, give them roles
+              access     The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
+              apps       The apps host this gateway serves: its apps, instances and navigation sets
+              views      The dashboards and reports this gateway's group serves: publish a document, list what is served
+              export     The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
+              config     The server's own configuration
+              state      The state database: where it is, whether it works, and the rights it needs
+              group-key  The key the group protects what it keeps in its shared state with
+              query      A client for smoke-testing a running gateway
+              semantic   A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
+              lineage    What feeds what: the lineage graph, the impact of a change, the provenance of a result
+              health     Is a running gateway answering
 
             Run 'dbdatakit-gateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.
@@ -151,6 +153,18 @@ public sealed class CliGrammarTests
 
         Assert.Equal(CliExit.Usage, result.Exit);
         Assert.Contains("dbdatakit-gateway query run --user", result.Error);
+        Assert.DoesNotContain("--password", result.Error);
+    }
+
+    [Fact]
+    public async Task Query_run_refuses_a_password_in_its_arguments_without_printing_it()
+    {
+        var result = await Run("query", "run", "--user", "me", "--password", "hunter2", "--sql", "SELECT 1");
+
+        Assert.Equal(CliExit.Usage, result.Exit);
+        Assert.Contains("does not take --password", result.Error);
+        Assert.Contains("asked for without echo", result.Error);
+        Assert.DoesNotContain("hunter2", result.Error + result.Out);
     }
 
     [Fact]

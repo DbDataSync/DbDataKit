@@ -1,8 +1,12 @@
+import contextlib
 import datetime
+import io
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -237,6 +241,50 @@ class StatusPageWorkflow(unittest.TestCase):
         block = self.text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
         self.assertRegex(block, r"group:\s*status-page")
         self.assertRegex(block, r"cancel-in-progress:\s*false")
+
+    def test_a_dispatch_runs_the_scripts_of_its_branch_and_commits_only_from_dev_or_main(self):
+        self.assertIn("ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || env.COUNT_ON }}", self.text)
+        self.assertIn("python3 -I .status-scripts/scripts/status_page.py --root \"$GITHUB_WORKSPACE\"", self.text)
+        commit = self.text.split("- name: Commit the page to the branch status", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'", commit)
+
+    def test_the_script_stops_with_its_own_error_well_before_the_jobs_limit(self):
+        job = int(re.search(r"timeout-minutes:\s*(\d+)", self.text).group(1)) * 60
+        limit = float(re.search(r"status_page\.py[^\n]*--time-limit (\d+)", self.text).group(1))
+        self.assertLessEqual(limit, job - 120, "the script's limit leaves the checkout and the commit two minutes of the job's")
+
+
+class TimeLimitOfARun(unittest.TestCase):
+    """A run past --time-limit fails with the part it was in, not as a job cancelled at its limit (docs/ci-lessons.md, "The status page")."""
+
+    def test_each_part_prints_its_time(self):
+        log = io.StringIO()
+        with status_page.Timer(log=log) as timer:
+            with timer.phase("how the work goes"):
+                with timer.phase("flaky tests from git"):
+                    pass
+        self.assertRegex(log.getvalue(), r"^status page: how the work goes > flaky tests from git: \d+\.\d s\nstatus page: how the work goes: ")
+
+    def test_a_part_past_the_limit_stops_the_run_and_is_named(self):
+        with self.assertRaises(status_page.TimeLimit) as caught:
+            with status_page.Timer(0.2, log=io.StringIO()) as timer:
+                with timer.phase("how the work goes"), timer.phase("GitHub API"):
+                    subprocess.run([sys.executable, "-c", "import time; time.sleep(30)"], check=True)
+        self.assertEqual("the status page ran past its limit of 0.2 s, in: how the work goes > GitHub API", str(caught.exception))
+
+    def test_main_fails_with_the_error_and_writes_no_page(self):
+        def slow(*args, **kwargs):
+            with kwargs["phase"]("trend"):
+                time.sleep(30)
+        out, err = os.path.join(tempfile.mkdtemp(), "STATUS.md"), io.StringIO()
+        original, status_page.page = status_page.page, slow
+        try:
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(1, status_page.main(["--time-limit", "0.2", "--out", out]))
+        finally:
+            status_page.page = original
+        self.assertIn("::error::the status page ran past its limit of 0.2 s, in: trend.", err.getvalue())
+        self.assertFalse(os.path.exists(out))
 
 
 if __name__ == "__main__":

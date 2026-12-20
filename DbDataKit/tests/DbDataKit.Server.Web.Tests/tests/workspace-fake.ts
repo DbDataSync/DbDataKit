@@ -1,5 +1,6 @@
 import type { Page, Route } from '@playwright/test'
 import YAML from 'yaml'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 /**
  * A Workspace server as the console's relay shows it, for the authoring story (plan 33 SC20f, SC21d, SC22d): the console's own `/api/instances` lists it and `/relay/<id>/api/v1/...` is answered here, in the page (the pattern of
@@ -285,7 +286,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   const server = (id: string, name: string, product: string, url: string) => ({ id, name, url, product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
 
   await page.route('**/api/instances', (route) => route.request().method() === 'GET'
-    ? json(route, [server(SERVER, 'Workspace server', 'dbdatakit-workspace', 'https://workspace.invalid'), server(RUNNER, RUNNER, 'dbdatakit-runner', 'https://runner.invalid'), server(GATEWAY, GATEWAY, 'dbdatakit-gateway', 'https://gateway.invalid')])
+    ? json(route, [server(SERVER, 'Workspace server', PRODUCT.workspace, 'https://workspace.invalid'), server(RUNNER, RUNNER, PRODUCT.runner, 'https://runner.invalid'), server(GATEWAY, GATEWAY, PRODUCT.gateway, 'https://gateway.invalid')])
     : route.fallback())
 
   // the console's deploy of a build: what the target answers by its product, a refusal for a data source made by hand until `adopt` names it, and the record of each deploy, taken or refused

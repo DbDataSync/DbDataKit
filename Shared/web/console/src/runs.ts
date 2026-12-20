@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
 /** One run of a runner's task, as one line of the history across runners. */
@@ -7,7 +7,7 @@ export interface RunRow {
   key: string
   server: string
   serverName: string
-  product: 'dbdatakit-runner'
+  product: typeof PRODUCT.runner
   /** What ran: `<package>/<channel>/<task>`. */
   subject: string
   state: 'failed' | 'running' | 'queued' | 'stopped' | 'succeeded'
@@ -37,7 +37,7 @@ export function runnerRunRow(server: InstanceSummary, run: RunnerRun): RunRow {
   else if (run.outcome === 'completedwithfailures') detail = `Completed with failures${run.failed_item ? `, the first item was ${run.failed_item}` : ''}`
   else if (run.outcome === 'interrupted') detail = 'Interrupted: the runner stopped before it finished'
   else if (run.rows !== null && state === 'succeeded') detail = `${run.rows} item${run.rows === 1 ? '' : 's'} processed`
-  return { key: `${server.id}/runner/${run.id}`, server: server.id, serverName: server.name, product: 'dbdatakit-runner', subject: `${run.package}/${run.channel}/${run.task}`, state, detail, queued: null, started: run.started, ended: run.finished, link: `/servers/${server.id}/runs` }
+  return { key: `${server.id}/runner/${run.id}`, server: server.id, serverName: server.name, product: PRODUCT.runner, subject: `${run.package}/${run.channel}/${run.task}`, state, detail, queued: null, started: run.started, ended: run.finished, link: `/servers/${server.id}/runs` }
 }
 
 /** The moment a row is ordered by: when it started, else when it was queued; unknown last. */
@@ -71,7 +71,7 @@ const relay = (server: InstanceSummary, path: string) => `/relay/${server.id}${p
 export async function loadRuns(servers: InstanceSummary[]): Promise<{ rows: RunRow[]; problems: { server: string; message: string }[] }> {
   const rows: RunRow[] = []
   const problems: { server: string; message: string }[] = []
-  await Promise.all(servers.filter((s) => s.reachable && s.product === 'dbdatakit-runner').map(async (server) => {
+  await Promise.all(servers.filter((s) => s.reachable && s.product === PRODUCT.runner).map(async (server) => {
     try {
       const { runs } = await request<{ runs: RunnerRun[] }>(relay(server, `/api/v1/runs?limit=${PER_SOURCE * 10}`))
       rows.push(...runs.map((r) => runnerRunRow(server, r)))

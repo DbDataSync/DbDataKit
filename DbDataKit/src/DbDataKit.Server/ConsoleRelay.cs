@@ -19,11 +19,18 @@ namespace DbDataKit.Server;
 /// console's to make.
 /// </para>
 /// </summary>
-public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null) : IBuildRelay
+public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore keys, CurrentUser current, ILogger<ConsoleRelay> log, DbDataKit.Identity.FederatedUsers? federated = null, RelayTimeouts? timeouts = null,
+    IHostRoles? people = null) : IBuildRelay
 {
     private readonly RelayTimeouts _timeouts = timeouts ?? RelayTimeouts.Default;
 
     public const string Prefix = "/relay";
+
+    /// <summary>
+    /// Raised after a relayed call that may have changed something on a server (any method but GET and HEAD) succeeded, with the server: the server may
+    /// have recorded a change of its configuration that the console takes into the central repository (<see cref="ConsoleConfigDistribution"/>).
+    /// </summary>
+    public event Action<RegisteredInstance>? Wrote;
 
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
@@ -47,20 +54,20 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         return known.Product;
     }
 
-    /// <summary>What a person may do on a server managed from here, until the identity home (U13) assigns roles per server: an administrator everything but publishing, a viewer reading.</summary>
-    public static ServerRole RolesOf(UserRole role) => role == UserRole.Admin
-        ? ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver
-        : ServerRole.Viewer;
-
-    /// <summary>What the signed-in person holds on <paramref name="instance"/> (the lower of their role here and what the server lets this console grant), and per project when the identity home says so.</summary>
-    private (ServerRole Roles, Dictionary<string, ServerRole>? Projects) HeldOn(RegisteredInstance instance, string userId, UserRole role)
+    /// <summary>
+    /// What <paramref name="userId"/> holds on <paramref name="instance"/>, and per project when the identity home says so: what the home assigned them there, or, for one of the console's own accounts
+    /// (its break-glass administrators, who hold <c>admin</c> at the console), every role but publishing; nothing for anyone else. The server's ceiling for this console limits either.
+    /// Design: Shared/src/DbDataKit.Identity/README.md#how-a-console-signs-people-in
+    /// </summary>
+    private (ServerRole Roles, Dictionary<string, ServerRole>? Projects) HeldOn(RegisteredInstance instance, string userId)
     {
         // A server paired before the ceiling was recorded is asked for reading only.
         var ceiling = instance.Ceiling == ServerRole.None ? ServerRole.Viewer : instance.Ceiling;
         // A person who signs in through the identity home holds what the home says on this server and its projects; the console's ceiling still limits it.
         if (federated?.RolesOn(userId, instance.InstanceId) is { } held)
             return (ServerRoles.Lower(held.Roles, ceiling), held.Projects.ToDictionary(p => p.Key, p => ServerRoles.Lower(p.Value, ceiling)));
-        return (ServerRoles.Lower(RolesOf(role), ceiling), null);
+        var own = people is not null && ServerRoles.Allows(people.RolesOf(userId), ServerRole.Admin) ? ServerRole.Admin : ServerRole.None;
+        return (ServerRoles.Lower(own, ceiling), null);
     }
 
     /// <summary>The key this server knows: the current one, or the one a rotation is moving to if the server already has that.</summary>
@@ -71,22 +78,22 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// Starts the run of a DDL task on a Runner for the signed-in person who approved the exact <paramref name="statements"/>: the console signs the request (<see cref="ControlRunApprovals"/>) for this task, version and inputs, and the Runner starts the run
     /// only on that signature. The same token a relayed call carries goes with it, so the Runner also decides what the person may do.
     /// </summary>
-    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> RunApprovedAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, DbDataKit.Runner.TaskRef task, string? version,
+    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> RunApprovedAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
         IReadOnlyDictionary<string, string> inputs, string statements, CancellationToken ct)
     {
         var identity = await IdentityForAsync(instance, ct);
         var approval = DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
             new DbDataKit.Runner.Api.ControlRunRequest(instance.InstanceId, task, version, inputs, DbDataKit.Runner.Api.ControlRunApprovals.StatementsDigest(statements), userId, userName));
-        return await CallAsAsync(instance, userId, userName, role, HttpMethod.Post, $"/api/v1/tasks/{Uri.EscapeDataString(task.Package)}/{Uri.EscapeDataString(task.Channel)}/{Uri.EscapeDataString(task.Task)}/run",
+        return await CallAsAsync(instance, userId, userName, HttpMethod.Post, $"/api/v1/tasks/{Uri.EscapeDataString(task.Package)}/{Uri.EscapeDataString(task.Channel)}/{Uri.EscapeDataString(task.Task)}/run",
             new { inputs, version, on_behalf_of = userName }, ct, new Dictionary<string, string> { [DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval });
     }
 
     /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: the key that server knows, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
     /// <paramref name="signedIn"/> says the person makes the call themselves at a screen (<see cref="ConsoleTokenRequest.SignedIn"/>): only <see cref="RelayAsync"/> sets it, for a request <see cref="AtScreen"/> lets through.
-    private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, CancellationToken ct, bool signedIn = false)
+    private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, CancellationToken ct, bool signedIn = false)
     {
         var identity = await IdentityForAsync(instance, ct);
-        var (roles, projects) = HeldOn(instance, userId, role);
+        var (roles, projects) = HeldOn(instance, userId);
         return identity.Issuer().Issue((projects is null
             ? new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles)
             : new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles, projects)) with { SignedIn = signedIn });
@@ -110,21 +117,23 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsync(RegisteredInstance instance, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        if (current.Id is not { } userId || current.Role is not { } role) return (401, new System.Text.Json.Nodes.JsonObject { ["error"] = "Sign in first." });
-        return await CallAsAsync(instance, userId, current.Name, role, method, path, body, ct);
+        if (current.Id is not { } userId) return (401, new System.Text.Json.Nodes.JsonObject { ["error"] = "Sign in first." });
+        return await CallAsAsync(instance, userId, current.Name, method, path, body, ct);
     }
 
     /// <summary>
     /// A call on behalf of a named person with no request of theirs in hand (an agent's tool call runs in the background): the same token a relayed call carries, made from the person's id, name and role as they stand now, so the
     /// server decides what that person may do and the agent never has more. Nothing of the console's own authority is added.
     /// </summary>
-    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, HttpMethod method, string path, object? body, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null) =>
-        await SendAsync(instance, await TokenForAsync(instance, userId, userName, role, ct), method, path, body, headers, ct);
+    public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsAsync(RegisteredInstance instance, string userId, string? userName, HttpMethod method, string path, object? body, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null) =>
+        await SendAsync(instance, await TokenForAsync(instance, userId, userName, ct), method, path, body, headers, ct);
 
     /// <summary>
     /// A call the console makes as itself, with no person behind it: the token says so (its kind is <c>console</c>, its subject the console's id) and
     /// claims <paramref name="roles"/> within what the server lets this console grant, so the server's audit names the console and the server decides
-    /// what it may do. Only for the console's own upkeep of a server (trusting its publisher key), never for something a person asked for.
+    /// what it may do. For the console's own upkeep of a server (trusting its publisher key) and for the tokens of MCP clients at the identity home: asking who
+    /// a token signs in as, and making or revoking a token for a client's owner (<see cref="HomeAccessTokens"/>), which the console does only for the person
+    /// signed in to it, or for a service account when an administrator of the console asks. Never for anything else a person asked for.
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsConsoleAsync(RegisteredInstance instance, ServerRole roles, HttpMethod method, string path, object? body, CancellationToken ct)
     {
@@ -149,13 +158,13 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// server's record of the call names it; the server still decides the call as the person's own. <paramref name="provider"/> is, for the console's built-in agent, the model provider that answered the
     /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way.
     /// </summary>
-    public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, string noun, string verb,
+    public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, string noun, string verb,
         System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null)
     {
         var headers = new Dictionary<string, string>();
         if (client is not null) headers[ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client);
         if (provider is not null) headers[ServerOperations.ProviderHeader] = ServerOperations.ProviderHeaderValue(provider);
-        return CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
+        return CallAsAsync(instance, userId, userName, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
     }
 
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
@@ -185,24 +194,24 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     }
 
     /// <summary>What the person holds on <paramref name="instance"/> (what <see cref="RelayAsync"/> checks a relayed call against): the lower of their role here and what the server lets this console grant, or what the identity home says.</summary>
-    public ServerRole RolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Roles;
+    public ServerRole RolesHeldOn(RegisteredInstance instance, string userId) => HeldOn(instance, userId).Roles;
 
     /// <summary>What the person holds in each project of <paramref name="instance"/>, as the identity home assigns it (the console's ceiling still limits it); null when the home says nothing of projects.</summary>
-    public IReadOnlyDictionary<string, ServerRole>? ProjectRolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Projects;
+    public IReadOnlyDictionary<string, ServerRole>? ProjectRolesHeldOn(RegisteredInstance instance, string userId) => HeldOn(instance, userId).Projects;
 
     /// <summary>
     /// A call to a registered server as the signed-in person that keeps the answer a stream (plan 30 PB06: a promotion reads a package's files from one group and sends them to another, so neither the body sent nor the one read can be held as JSON in memory).
     /// <paramref name="path"/> is the server's own (<c>api/v1/...</c>, no leading slash); <paramref name="content"/> goes as it is. The caller disposes the response. The relay's rules are the same as for a screen's call: a runner takes only the calls of
     /// <see cref="ServerProducts.RunnerRoutes"/>, and only for a person who holds the role the row asks for (the runner asks again). A server that does not answer is a 502 response with its words, never an exception.
     /// </summary>
-    public async Task<HttpResponseMessage> SendAsAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
+    public async Task<HttpResponseMessage> SendAsAsync(RegisteredInstance instance, string userId, string? userName, HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         if (!(path.StartsWith("api/", StringComparison.Ordinal)) || path.Split('/').Any(s => s is ".." or ".")) return Failure(400, "Only the server's api/... calls are relayed.");
         var product = await ProductOfAsync(instance, ct);
         if (!ServerProducts.Relayable(product, method.Method, path)) return Failure(403, ServerProducts.RefusalFor(product, instance.Name));
         if (ServerProducts.RouteOf(product, method.Method, path) is { } wanted)
         {
-            var held = HeldOn(instance, userId, role).Roles;
+            var held = HeldOn(instance, userId).Roles;
             if (!wanted.Allows(held))
             {
                 var holds = held == ServerRole.None ? "nothing" : string.Join(" and ", ServerRoles.Names(ServerRoles.Close(held)));
@@ -212,7 +221,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
         var upload = method == HttpMethod.Put && path.StartsWith("api/v1/artifacts/", StringComparison.Ordinal);
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));
-        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, await TokenForAsync(instance, userId, userName, role, ct));
+        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, await TokenForAsync(instance, userId, userName, ct));
         request.Content = content;
         try
         {
@@ -251,7 +260,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             await Refuse(context, StatusCodes.Status400BadRequest, "Only the server's api/... and hubs/... calls are relayed.");
             return;
         }
-        if (current.Id is not { } userId || current.Role is not { } role)
+        if (current.Id is not { } userId)
         {
             await Refuse(context, StatusCodes.Status401Unauthorized, "Sign in first.");
             return;
@@ -266,7 +275,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         // the person makes the call with their own roles (owner decision of 2026-11-08): a call the person's roles do not cover is refused here, before the runner is asked; the runner checks the same roles again from the token
         if (ServerProducts.RouteOf(product, context.Request.Method, path) is { } wanted)
         {
-            var held = HeldOn(instance, userId, role).Roles;
+            var held = HeldOn(instance, userId).Roles;
             if (!wanted.Allows(held))
             {
                 var holds = held == ServerRole.None ? "nothing" : string.Join(" and ", ServerRoles.Names(ServerRoles.Close(held)));
@@ -279,7 +288,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         // A route the server answers through its operations is passed on unjudged: the operation decides, refuses with its own sentence and records the refusal.
         if (!ServerProducts.ServerDecides(product, context.Request.Method, path) && ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
         {
-            var (roles, projects) = HeldOn(instance, userId, role);
+            var (roles, projects) = HeldOn(instance, userId);
             if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;
             if (!ServerRoles.Allows(roles, needed))
             {
@@ -293,7 +302,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         var kind = upload ? RelayCall.Upload : RelayCall.Call;
         if (upload) context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()?.MaxRequestBodySize = null;
 
-        var token = await TokenForAsync(instance, userId, current.Name, role, context.RequestAborted, signedIn: AtScreen(context));
+        var token = await TokenForAsync(instance, userId, current.Name, context.RequestAborted, signedIn: AtScreen(context));
 
         if (context.WebSockets.IsWebSocketRequest)
         {
@@ -322,6 +331,11 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
                 if (response.Headers.TryGetValues(name, out var values) || response.Content.Headers.TryGetValues(name, out values)) context.Response.Headers[name] = values.ToArray();
             if (response.Content.Headers.ContentType is { } contentType) context.Response.ContentType = contentType.ToString();
             await response.Content.CopyToAsync(context.Response.Body, context.RequestAborted);
+            if (response.IsSuccessStatusCode && !HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+            {
+                try { Wrote?.Invoke(instance); }
+                catch (Exception ex) { log.LogWarning(ex, "A listener of a change relayed to {Server} failed; the change is made", instance.Name); }
+            }
         }
         catch (IncompatibleServerException ex)
         {
@@ -344,7 +358,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         upstream.Options.SetRequestHeader(ManagementAuthentication.TokenHeader, token);
         upstream.Options.SetRequestHeader(ManagementApi.VersionHeader, ManagementApi.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
         upstream.Options.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
-            certificate is not null && string.Equals(PairingProof.CertificateFingerprint(certificate), instance.CertificateFingerprint, StringComparison.Ordinal);
+            certificate is not null && instance.Fingerprints.Contains(PairingProof.CertificateFingerprint(certificate), StringComparer.Ordinal);
         foreach (var protocol in context.WebSockets.WebSocketRequestedProtocols) upstream.Options.AddSubProtocol(protocol);
 
         var address = new UriBuilder(new Uri(instance.Url, path + context.Request.QueryString)) { Scheme = "wss" }.Uri;
@@ -382,9 +396,14 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
     }
 
-    private HttpClient ClientFor(RegisteredInstance instance, RelayCall kind = RelayCall.Call) =>
-        _clients.GetOrAdd(kind == RelayCall.Call ? instance.CertificateFingerprint : kind + ":" + instance.CertificateFingerprint,
-            _ => new HttpClient(PairingClient.Pinned(instance.CertificateFingerprint)) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } });
+    /// <summary>A client pinned to the server's trust list, kept per list: a certificate added to the list makes a new client, which accepts the old and the new.</summary>
+    private HttpClient ClientFor(RegisteredInstance instance, RelayCall kind = RelayCall.Call)
+    {
+        var trusted = instance.Fingerprints;
+        var key = string.Join(',', trusted.Order(StringComparer.Ordinal));
+        return _clients.GetOrAdd(kind == RelayCall.Call ? key : kind + ":" + key,
+            _ => new HttpClient(PairingClient.Pinned(trusted)) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } });
+    }
 
     private enum RelayCall { Call, Upload }
 

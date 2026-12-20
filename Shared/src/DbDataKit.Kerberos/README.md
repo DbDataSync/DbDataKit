@@ -1,6 +1,6 @@
 # DbDataKit.Kerberos
 
-Kerberos accounts for the Runner and the Gateway: the AES keys of a domain account made from its password, the keytab that holds them, and the
+Kerberos accounts for the Runner, the Gateway and a service's state login: the AES keys of a domain account made from its password, the keytab that holds them, and the
 sign-in to a KDC that proves the password. How an administrator uses it: [docs/kerberos.md](../../../docs/kerberos.md).
 
 ## What it holds
@@ -20,9 +20,20 @@ sign-in to a KDC that proves the password. How an administrator uses it: [docs/k
   read of a keytab is passed to the service's audit.
 - `KerberosAccountsApi`: the calls under `/api/v1/kerberos/accounts` that the Runner and the Gateway answer for an administrator.
 - `KerberosFiles` and `MemoryBackedStorage`: the folder of one sign-in, on tmpfs only, removed with its keytab overwritten.
+- `KerberosProcessAccount`: the one account a process signs in as. `KerberosProcessAccount.Current.Use(name, usedBy)` signs the process in with
+  `kinit` the first time and refuses a second account, naming both. The connection composers call it for a login with a Kerberos account.
+- `KerberosTicket`: the ticket of a child process: a ticket cache and a `krb5.conf` in a folder of their own, with no keytab, renewed by
+  `RefreshAsync`. The Runner gives one to each task whose connections name an account.
+- `KerberosConnectionString`: the key `Kerberos Account=<name>` that names the account in a connection string, taken out before a driver reads it.
+- `KerberosAccounts.Own`: the accounts in a service's own store (service part `server`), where the state login's account is kept.
+- `NegotiateTokens`: reads a browser's first Negotiate token without accepting it: NTLM, or a Kerberos ticket's service and encryption type (raw,
+  in GSS framing or inside SPNEGO). The identity home's Windows sign-in on Linux refuses NTLM and arcfour-hmac tickets with it.
+- `DomainDirectory`: an LDAP bind to the domain's controllers with the process's ticket (GSSAPI, through `System.DirectoryServices.Protocols`).
+  `FindAsync` reads a person by Kerberos name: SID, `DOMAIN\name`, UPN, and the SIDs and names of every group in `tokenGroups`.
+  `SupportedEncryptionTypesAsync` reads an account's `msDS-SupportedEncryptionTypes`. `Sids` converts a binary SID to its text and back.
 
-`DbDataKit.Testing.Kerberos` holds `FakeKdc`, a KDC on a local port for one account, which the tests of the library, the Runner and the Gateway use
-in place of a domain.
+`DbDataKit.Testing.Kerberos` holds `FakeKdc`, a KDC on a local port for one account, and `MemorySecrets`, a secret store in memory. The tests of the
+library, the Runner, the Gateway and the secrets command line use them in place of a domain.
 
 ## Example
 

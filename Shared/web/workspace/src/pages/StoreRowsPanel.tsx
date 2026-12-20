@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ApiError, ErrorBanner, request } from '@dbdatakit/shell'
+import { ApiError, ErrorBanner, PRODUCT, request } from '@dbdatakit/shell'
 import { EntityEditor, StoreClientProvider, createStoreClient, useSchema, type Fetcher } from '@dbdatakit/store-ui'
 import { deployApi, useHostedServer, type ConsoleServer } from '../deploys'
 import { modelsOf } from './StoreDeployPanel'
@@ -13,7 +13,7 @@ export interface GatewayModels { gateway: RowsGateway; models: string[] | null; 
 
 /** The Gateways among the servers the console lists (`GET /api/instances`), by name. */
 export const gatewaysOf = (servers: readonly ConsoleServer[]): RowsGateway[] =>
-  servers.filter((s) => s.product === 'dbdatakit-gateway').map((s) => ({ id: s.id, name: s.name, reachable: s.reachable })).sort((a, b) => a.name.localeCompare(b.name))
+  servers.filter((s) => s.product === PRODUCT.gateway).map((s) => ({ id: s.id, name: s.name, reachable: s.reachable })).sort((a, b) => a.name.localeCompare(b.name))
 
 /** Where the store controls send their calls for a Gateway: its store paths on the management API, through the console's relay as the signed-in person. */
 export const storeBaseOf = (instance: string): string => `/relay/${encodeURIComponent(instance)}/api/v1/store`

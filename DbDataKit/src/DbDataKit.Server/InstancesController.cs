@@ -18,7 +18,22 @@ public sealed record PendingSummary(string Id, string Name, string Product, stri
 /// <param name="Generation">The compatibility generation the server reported, or the one last recorded for it (24a UC05); null when it states none.</param>
 /// <param name="OutsideSupport">Set when the server is further from this console than N and N-1: the words that say how far apart they are and which side to upgrade.</param>
 /// <param name="GroupJoin">On a pairing of a server whose group takes its key from the console (a runner, plan 28c E20d): null when the instance was given the group's key, else why not (the pairing stands; join it again from the server's page).</param>
-public sealed record InstanceSummary(string Id, string Name, string Url, string? Product, string? Version, int? ApiVersion, bool Reachable, bool? Ready, string? Problem, DateTimeOffset? PairedAt, int? Generation = null, string? OutsideSupport = null, string? GroupJoin = null);
+/// <param name="Certificate">The server's management certificate as the console knows it: its end, its last renewal, the certificates the console trusts from it and a warning when a renewal is due and has not happened.</param>
+public sealed record InstanceSummary(string Id, string Name, string Url, string? Product, string? Version, int? ApiVersion, bool Reachable, bool? Ready, string? Problem, DateTimeOffset? PairedAt, int? Generation = null, string? OutsideSupport = null, string? GroupJoin = null,
+    CertificateSummary? Certificate = null);
+
+/// <summary>One certificate on a server's trust list in the console.</summary>
+/// <param name="Current">Whether it is the one the server presents now, as far as the console knows.</param>
+public sealed record TrustedCertificateSummary(string Fingerprint, DateTimeOffset Added, DateTimeOffset? Expires, DateTimeOffset? Seen, bool Current);
+
+/// <summary>A management certificate and its renewal, for the Servers page.</summary>
+/// <param name="NotAfter">When the certificate presented now ends; null when the console has not learned it yet.</param>
+/// <param name="Renewed">When the console last renewed it; null when it never has.</param>
+/// <param name="Checked">When the console last asked about it.</param>
+/// <param name="Trusted">The certificates the console accepts from the server.</param>
+/// <param name="Warning">Set when the certificate is inside its renewal window (or no longer covers the server's names) and the renewal has not happened: why not.</param>
+/// <param name="Problem">What went wrong at the last check, even outside the window.</param>
+public sealed record CertificateSummary(DateTimeOffset? NotAfter, DateTimeOffset? Renewed, DateTimeOffset? Checked, IReadOnlyList<TrustedCertificateSummary> Trusted, string? Warning, string? Problem);
 
 /// <param name="Url">The address of another instance of the group; empty to hand the key to the instance at the registered address again.</param>
 /// <param name="Code">A pairing code made on that instance (or any of the group): it proves the instance serves the group before the key is sent.</param>
@@ -82,4 +97,12 @@ public sealed class InstancesController(ServerAreaOperations operations, Operati
     [HttpPost("{id}/join")]
     public Task<IActionResult> Join(string id, [FromBody] JoinRequest request, CancellationToken cancellation) =>
         RunAsync(operations.Join, OperationActions.Input(("id", id), ("url", request.Url), ("code", request.Code)), Ok, cancellation);
+
+    /// <summary>
+    /// Replaces the console's copy of a registered server's group key with the key an instance of the group holds (it sends only a key that opens the group's state): the instance
+    /// at the registered address, or the one at an address paired first with a code made there. The repair of a copy that is lost or wrong; a join never replaces it.
+    /// </summary>
+    [HttpPost("{id}/group-key/take")]
+    public Task<IActionResult> TakeGroupKey(string id, [FromBody] JoinRequest request, CancellationToken cancellation) =>
+        RunAsync(operations.GroupKeyTake, OperationActions.Input(("id", id), ("url", request.Url), ("code", request.Code)), Ok, cancellation);
 }

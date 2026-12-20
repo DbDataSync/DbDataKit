@@ -21,11 +21,14 @@ namespace DbDataKit.Web.Trust;
 /// <param name="Listeners">The listen settings the server is configured with, by their name in its settings file (<c>listen</c>, <c>public.listen</c>, <c>management.listen</c> of a
 /// Gateway); the console hands the first instance's to every further instance of its group. Null from a server that has none to report.</param>
 /// <param name="GroupKey">The key the server's group already protects its values with, when the server holds one and the console may hold none yet (a group that
-/// made its own key before it joined a console); the console keeps it as the group's key only when it has none for the group. Null otherwise.</param>
+/// made its own key before it joined a console); the console keeps it as the group's key only when it has none for the group, and refuses the join when it holds
+/// another one. Null otherwise.</param>
+/// <param name="GroupCheck">The group's check value from the state the server shares with its group (<see cref="GroupKey.CheckValue"/>), when the group has a key: the console
+/// refuses the join when its copy of the group's key does not open it, before the token is spent. Null when the group has no key yet.</param>
 public sealed record JoinRequest(
     string? JoinId, string? TokenKey, string? Proof, string? Product, string? Group, string? InstanceId, string? Name, string? Address,
     string? CertificateFingerprint, string? PublicKey, int? Generation = null, string? ProgramVersion = null,
-    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null);
+    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null);
 
 /// <summary>The console's answer to a join it accepted: who the console is, the key its tokens are signed with, and what it may do on the server.</summary>
 /// <param name="Ceiling">The role names of the console's ceiling on the server.</param>
@@ -63,22 +66,4 @@ public static class JoinProof
         Text(Version + "-callback", joinId, consoleId, consoleFingerprint, address, certificateFingerprint);
 
     private static byte[] Text(params string?[] parts) => Encoding.UTF8.GetBytes(string.Join('\n', parts.Select(p => p ?? "")));
-}
-
-/// <summary>A certificate thumbprint as the join command writes it: <c>sha256:</c> and 64 hex digits.</summary>
-public static class Thumbprints
-{
-    public const string Prefix = "sha256:";
-
-    /// <summary>The 64 lower-case hex digits of <paramref name="text"/>, or null when it is not a thumbprint.</summary>
-    public static string? Parse(string? text)
-    {
-        if (text is null) return null;
-        var trimmed = text.Trim();
-        if (!trimmed.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) return null;
-        var hex = trimmed[Prefix.Length..].Replace(":", "", StringComparison.Ordinal).ToLowerInvariant();
-        return hex.Length == 64 && hex.All(Uri.IsHexDigit) ? hex : null;
-    }
-
-    public static string Format(string fingerprint) => Prefix + fingerprint.ToLowerInvariant();
 }

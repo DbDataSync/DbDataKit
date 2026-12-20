@@ -135,7 +135,7 @@ public static class HostStateSettings
             if (!said)
             {
                 log($"The state connection refers to the secret {PasswordSecret}, which is not in this service's store yet; the start waits up to {(wait ?? PasswordWait).TotalMinutes:0} minutes for it " +
-                    $"(`{program} secret set {PasswordSecret} --stdin` in this container stores it).");
+                    $"(`{program} secret set {PasswordSecret}` in this container stores it).");
                 said = true;
             }
             if (cancellation.WaitHandle.WaitOne(TimeSpan.FromSeconds(1))) return false;

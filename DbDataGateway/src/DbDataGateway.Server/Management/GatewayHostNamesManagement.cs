@@ -14,7 +14,7 @@ namespace DbDataGateway.Server.Management;
 /// Gateway or whose certificate does not cover it; <c>PUT</c> replaces the list (an administrator's), with the same answer. A warning never stops a save, so a name can be added before its DNS record exists.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
-public sealed class GatewayHostNamesManagement(PublicCertificates certificates, TlsCertificateHolder own, Func<GatewayOptions> options, IAuditLog audit,
+public sealed class GatewayHostNamesManagement(PublicCertificates certificates, GatewayOwnCertificate own, Func<GatewayOptions> options, IAuditLog audit,
     Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null)
 {
     private static readonly TimeSpan ResolveTimeout = TimeSpan.FromSeconds(3);
@@ -33,7 +33,7 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
                 catch (JsonException ex) { return ManagementResult.Problem(400, $"The body is not JSON: {ex.Message}"); }
                 var (list, problems) = HostNames.Parse(json);
                 if (list is null) return ManagementResult.Problem(400, string.Join(" ", problems));
-                certificates.Names.Save(list);
+                certificates.Names.Save(list, caller.Author);
                 audit.Append(caller.Audit("host-names set", string.Join(",", list.Names.Select(n => n.Name)), "saved", _clock.GetUtcNow()));
                 // the public self-signed certificate for the new names is made now, not at the first handshake
                 if (options().Tls.Mode == TlsMode.SelfSigned) certificates.SelfSigned(list);
@@ -59,7 +59,7 @@ public sealed class GatewayHostNamesManagement(PublicCertificates certificates, 
         if (list.Names.Count > 0 && list.SignInHost is null && GatewayModules.Has(current, GatewayModules.Identity))
             warnings.Add(new JsonObject { ["name"] = null, ["problem"] = "No name is marked as the sign-in host, so the identity home's address is localhost. Mark the name people sign in at." });
         answer["warnings"] = warnings;
-        if (certificates.Names.LastProblem is { } problem) answer["stateProblem"] = problem;
+        if (certificates.Names.LastProblem is { } problem) answer["fileProblem"] = problem;
         return answer;
     }
 

@@ -1,6 +1,19 @@
 # Agents and the suite: what exists today
 
-An AI agent can drive the suite today **from the outside**, through the commands each product already has. There is **a first agent inside the suite**: the console runs back-end agents (below); there is no model provider yet, no front-end agent and no `mcp` module in the serving layer. The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md). This page is the built half: what an agent can use now, and where each piece is described.
+An AI agent connects to the suite over MCP, as the person who registered its [MCP client](#mcp-clients), with a token the identity home issued to that client:
+
+- An agent of an administrator or an author connects to the console's endpoint, `https://<console>/mcp` ([The console's MCP endpoint](#the-consoles-mcp-endpoint)). The console offers its own operations and those of the Workspace, the Runner and the Gateway it manages.
+- An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
+
+No command line serves MCP. `ui mcp`, which served a program's commands to an agent over standard input and output, is refused with the way to connect instead.
+
+Running `dbdatakit-gateway ui mcp` answers: <!-- retired-name-ok -->
+
+```
+dbdatakit-gateway: 'ui mcp' was removed: no command line serves MCP. Connect the agent to the Gateway's MCP endpoint, https://<gateway>/mcp, with an access token of the identity home issued to a registered MCP client (the console's Agents page, tab MCP clients), sent as 'Authorization: Bearer <token>'.
+```
+
+`dbdatabuild` and `dbdatasync` answer the same. Remove a `ui mcp` entry from an agent's configuration, such as a project's `.mcp.json`, and add the endpoint with the client's token. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
 
 ## The commands are the tools
 
@@ -140,19 +153,22 @@ whether such a connection exists. With none, a person cannot register a client:
 The client was not registered: there is no external model connection for an outside agent to connect through. Ask an administrator to add one.
 ```
 
-Each token issued for the client signs in as that person, through that client:
+A client's tokens are access tokens of the identity home (`ddk_...`), the same kind a person makes at the home. When a person asks for a token,
+the console asks the home to make one for the client's owner and keeps only the token's id, with the client it was made for. Each token signs
+in as that person, through that client:
 
 ```
 POST /api/agents/clients               {"name": "claude-desktop", "connection": "outside-agents", "description": "Claude Desktop on my laptop"}
 POST /api/agents/clients/<id>/tokens   {"days": 30}
-  -> {"token": "ddka_3f9c...", "user": "<account id>", "client": "claude-desktop", "record": {...}}
+  -> {"token": "ddk_3f9c...", "user": "<the person's id at the home>", "client": "claude-desktop", "record": {...}}
 ```
 
-The token is shown once. The agent sends it as `Authorization: Bearer ddka_...` and acts as the person who registered the client, with that
-person's role. `GET /api/agents/whoami` answers who a token signs in as:
+The token is shown once. The agent sends it as `Authorization: Bearer ddk_...` and acts as the person who registered the client, with the roles
+the identity home gives that person. The same token signs the person in at the Gateway that holds the home, for example at its `mcp` module.
+`GET /api/agents/whoami` answers who a token signs in as:
 
 ```json
-{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>", "modelConnection": "outside-agents"}
+{"person": "<the person's id at the home>", "personName": "Tess", "role": "viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>", "modelConnection": "outside-agents"}
 ```
 
 - A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
@@ -168,21 +184,47 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
   `actions: { reads-data: refuse }` on the second; a person picks one of them when registering a client, and the client's agent may read data
   through the first and not through the second.
-- A token lasts 90 days unless `days` says otherwise, and at most 365 days.
-- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
-  token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens: Tess's
+- A token lasts 90 days unless `days` says otherwise, and at most 365 days or the lower maximum the home is set to.
+- At each call the console asks the home who the token signs in as, and keeps the answer for one minute. A token revoked at the home, or a person
+  disabled there, is therefore refused at the console within a minute. While the home does not answer, a token the console has no answer for is
+  refused, and no token can be issued: the request answers 502 with the reason.
+- The console asks the home for a client's token as itself, with `admin` on the Gateway that holds the home, and only for the signed-in
+  person's own client or for a service account an administrator named. A person cannot make a token through a console as herself: the home has
+  no such call, so the console records which client a token is for before the token exists.
+- The same token signs its person in at the Gateway's modules, which check it against the home's store. The Runner and the Workspace accept only
+  the console's own tokens: an agent reaches them through the console's `/mcp`, which calls them as the person with the rules and approvals of the
+  client. One place decides an agent's data rules, and no server other than the Gateway calls the home. Example: Tess's `claude-desktop` token
+  reads a model at the Gateway's `mcp` module directly, and runs a Runner task through `task_run_on_<runner>` at the console, where her client's
+  rules and the approval inbox apply. Tess connects Claude Code to the Gateway with the same token:
+
+  ```
+  claude mcp add --transport http gateway https://gateway.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
+  ```
+- The home makes tokens only for its own people and service accounts. One of the console's own administrators is not one of them, and is told so
+  when asking for a token: "No token was made: the tokens of an MCP client are tokens of the identity home, and the home does not know the client's
+  owner. ..." Such an administrator signs in through the home to use an MCP client.
+- A token the home made for anything else, such as a personal access token a person made at the home for Excel, does not sign in at `/mcp`: it is
+  not a token of a client, so the console cannot tell which connection's rules hold for it. The answer is 401, saying which token is needed.
+- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call at the console at once, and revokes it at the home. Removing the client
+  (`DELETE /api/agents/clients/<id>`) revokes every token issued for it, at the console and at the home. When the home cannot be reached, the
+  console still refuses the token and answers 502, saying that an administrator of the home can revoke it there. Removing an external connection removes every client registered through it in the same way, and their tokens: Tess's
   agent, connected through `outside-agents`, is refused its next call once an administrator removes `outside-agents`, and her client is no longer
   listed. A step the client asked for that waits in the inbox does not run once its client or connection is gone. The record keeps an entry when a
   client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`), saying when the removal came with its connection.
-- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them, but
-  cannot issue a token for another person's client.
-- A token made on the Agents page before clients existed belongs to no client and signs in nowhere: it is refused at `/mcp` and as a bearer
-  token. Nothing converts it: make a new token. Example: Bob's token from before gets 401 at `GET /api/agents/whoami`; a new token works.
-- A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and its
-  tokens stay as they were, but every call with one of them is refused as an unknown token's is: the same 401 with the same message, at `/mcp`
-  and `/api/agents/whoami`. Nothing removes such a client; its owner removes it and registers it again through a
-  connection. Example: Bob registered `cursor` before connections existed; after the upgrade Cursor's calls get 401, `cursor` is still in Bob's
-  list with no connection, and Bob removes it, registers `cursor` through `outside-agents` and gives Cursor the new token.
+- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true`, can remove any of them and
+  revoke any of their tokens, but cannot issue a token for another person's client, because it would sign in as that person.
+- An administrator may register a client for a service account of the home, by its name: `POST /api/agents/clients` with
+  `{"name": "nightly", "connection": "outside-agents", "serviceAccount": "nightly-reports"}`. The service account owns the client, the
+  administrator issues its tokens, and they sign in as the account, with the roles the home gives it. The account needs a role in the console's
+  app at the home to sign in. Example: a scheduled job on a build machine uses the client `nightly` of the account `nightly-reports`, whose
+  roles the home sets, and keeps working when the administrator who set it up leaves.
+- The console's earlier tokens, which start with `ddka_`, are no longer accepted. A call with one gets 401 with a message that says to issue the
+  client a new token on the Agents page. Example: Bob's Cursor sends his old `ddka_` token and gets 401; Bob issues `cursor` a new token and
+  puts it in Cursor's configuration.
+- A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and every call
+  with one of its tokens is refused as an unknown token's is: the same 401 with the same message, at `/mcp` and `/api/agents/whoami`. Nothing removes such a client; its owner removes it and registers it again through a
+  connection. Example: Bob registered `cursor` before connections existed; Cursor's calls get 401, `cursor` is still in Bob's list with no
+  connection, and Bob removes it, registers `cursor` through `outside-agents` and gives Cursor the new token.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`) and `/api/agents/whoami`, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
   An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent
@@ -190,7 +232,8 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
 The tab **MCP clients** of the Agents page is where you connect an outside agent. It lists your clients with their connection, the rules that hold
-for them and their tokens. You register a client there by picking its connection, issue it a token, revoke a token and remove the client. An
+for them and their tokens, with when each token last signed in to the console. You register a client there by picking its connection, issue it
+a token, revoke a token and remove the client. An administrator can fill in a service account there to register the client for that account. An
 administrator also sets there the rule for every outside agent through the client's connection (`match: { agent: outside, model-provider:
 <connection> }`). A change that makes the install less strict is saved only after a confirmation, as on the policy tab.
 
@@ -199,7 +242,7 @@ token Tess has just issued for her client `claude-desktop` on `https://console.e
 
 ```
 https://console.example.com/mcp
-Authorization: Bearer ddka_3f9c...
+Authorization: Bearer ddk_3f9c...
 ```
 
 Before a token is issued, the second line shows a placeholder. The token appears in the lines only right after it is issued; after the page is
@@ -219,7 +262,7 @@ document. The console opens no stream and keeps no session. An agent connects wi
 token. Example, for Claude Code:
 
 ```
-claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddka_3f9c..."
+claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddk_3f9c..."
 ```
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
@@ -268,7 +311,7 @@ Example: Ana's agent calls `package_publish_on_runner_east` to publish a package
 approves it, the console sends it to the Runner as Ana, and the Runner publishes the package if Ana holds the role the operation needs there.
 
 Example: Ana's agent, connected through her MCP client `claude-desktop`, writes `models/regions.yaml` with `file_write_on_workspace`, and Ana
-approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
+approves it. The Workspace's management audit then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
 When Ana asks the console's chat, answered by the model provider `claude-prod`, to write the same file and approves it, the entry has
 `built-in agent on 'claude-prod'` in its details. When Ana saves the file on the Workspace's Files screen, its entry names neither.
 
@@ -285,13 +328,18 @@ another machine.
 | `server_pair` | pair with a server by its address and a pairing code made on it |
 | `server_link` | pair a Runner with a Gateway, so the Runner tells the Gateway's cache when it wrote data |
 | `server_join` | hand an instance the key of its Runner group |
+| `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
+An agent's `server_confirm`, `server_pair`, `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
 `server_reject` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
+
+`join_token_create` with the product `host` and `services` (such as `["runner:eu", "gateway"]`) makes a machine's token: the answer holds the
+`dbdatakit join` command with the token in it, and the token in `token`
+([host-service.md](host-service.md#joining-a-console-on-another-machine)).
 
 ### The console's releases
 
@@ -442,12 +490,10 @@ paired under the name `Plant`.
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
 | `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
-| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), and the largest file | viewer |
-| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
-| `posture_list_on_plant` | lists the defaults the Runner may loosen on purpose, what loosening each does, and the choices made | viewer |
-| `posture_choose_on_plant`, `posture_revoke_on_plant` | loosens a default for a package, every package (`*`) or one version (`hello@4`), or takes a choice back | admin |
+| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), the largest file, and the tasks' `limits` | viewer |
+| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off (`value`), or replaces the tasks' `limits` (`default`, `ceiling`, and a list of `packages`, each with `timeout`, `memory_mb` and `cpu`) | admin |
 | `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
-| `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
+| `label_set_on_plant` | sets the labels an administrator gives the machine of a running instance, as a whole list, such as `["gpu", "site:oslo"]`, in the group's `runner.yaml` | admin |
 | `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
@@ -475,12 +521,13 @@ with the rule `match: { model-provider: outside-agents }`, `actions: { reads-dat
 
 `binding_set` takes the slots and the connections they are bound to, such as `{"package": "hello", "channel": "prod", "slots": {"warehouse":
 "sales-db"}}`. A bind that shares a production connection with another channel is refused, and the error names the scopes to confirm; the agent
-calls again with them in `confirm` and a `note`. `posture_choose` is refused until `confirm` is true, and the error states what loosening the default
-does. An agent's `setting_set` and `posture_choose` ask you every time, since each lets more run than before.
+calls again with them in `confirm` and a `note`. An agent's `setting_set` asks you every time, since turning a requirement off lets more run than
+before.
 
 `label_set` and `label_list` act on the instance the Runner itself is when the input names none (`instance`). The list replaces the labels an
-administrator set before, so a label left out is removed. A label the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
-removes `site:oslo` from the instance that had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
+administrator gave the instance's machine before, so a label left out is removed; the list is kept in the `labels` section of the group's
+`runner.yaml`, so every runner on that machine has it. A label of a kind the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
+removes `site:oslo` from the machine whose runners had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
 for the Runner's screen.
 
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
@@ -490,7 +537,7 @@ from the console, after a person approves its statements, and the tool's error s
 starting after the line its `after` input names. Example: an agent reads a run of 1,000 log lines with five calls of `run_show_on_plant`, each with
 `after` set to the id of the last line it read.
 
-The Runner records each call in its management audit (`management-audit.log`) as yours, with the agent's MCP client in the entry's details. A run
+The Runner records each call in its management audit, in its state database, as yours, with the agent's MCP client in the entry's details. A run
 started with `task_run` is also in the Runner's own audit of runs, as any run started by a person is.
 
 Example: Ana asks her agent to publish `hello` to `dev` and run its task `greet`. The agent calls `package_publish_on_plant`, which waits in Ana's
@@ -602,25 +649,25 @@ matching the same value masked after. Example: Ana's agent publishes `sales_cata
 
 ### The identity home's tools
 
-An agent administers an identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
-through it, and access tokens. The home is `dbdatakit-console identity run`, or a Gateway with its `identity` module on. The console offers the tools
-of each home it is paired with. The tool names below are for a home paired under the name `Identity home`; each name ends with the name the home
-was paired under, so a Gateway named `Edge gateway` that serves a home offers `group_create_on_edge_gateway`.
+An agent administers the identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
+through it, and access tokens. The home is the identity module of a Gateway, and the console offers the tools of each Gateway it joined that
+serves one. Each name ends with the name the Gateway was joined under. The tool names below are for a Gateway named `Edge gateway`.
 
 | Tool | What it does |
 | --- | --- |
-| `person_list_on_identity_home` | lists the people, with their addresses, groups and the ways each signs in |
-| `person_invite_on_identity_home` | makes an invitation link for a new person; the link is in the answer once |
-| `person_disable_on_identity_home`, `person_enable_on_identity_home` | stops a person signing in, ending their sessions and tokens, or lets them in again |
-| `group_list_on_identity_home`, `group_create_on_identity_home`, `group_remove_on_identity_home` | lists, makes or removes groups |
-| `group_member_add_on_identity_home`, `group_member_remove_on_identity_home` | puts a person in a group or takes them out |
-| `role_assignment_list_on_identity_home`, `role_assignment_set_on_identity_home`, `role_assignment_remove_on_identity_home` | lists, gives or removes roles of a person or a group on a server, a project or an app |
-| `app_client_list_on_identity_home`, `app_client_register_on_identity_home`, `app_client_remove_on_identity_home` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
-| `group_mapping_list_on_identity_home`, `group_mapping_set_on_identity_home`, `group_mapping_remove_on_identity_home` | lists, sets or removes the roles an Entra or Windows group gives its members |
-| `attribute_mapping_list_on_identity_home`, `attribute_mapping_add_on_identity_home`, `attribute_mapping_remove_on_identity_home` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
-| `access_token_list_on_identity_home`, `access_token_revoke_on_identity_home` | lists anyone's access tokens, never a secret, or revokes one |
-| `service_account_list_on_identity_home`, `service_account_create_on_identity_home`, `service_account_remove_on_identity_home` | lists, makes or removes service accounts |
-| `service_account_token_create_on_identity_home` | makes a token of a service account; the token is in the answer once |
+| `person_list_on_edge_gateway` | lists the people, with their addresses, groups and the ways each signs in |
+| `person_invite_on_edge_gateway` | makes an invitation link for a new person; the link is in the answer once |
+| `person_disable_on_edge_gateway`, `person_enable_on_edge_gateway` | stops a person signing in, ending their sessions and tokens, or lets them in again |
+| `group_list_on_edge_gateway`, `group_create_on_edge_gateway`, `group_remove_on_edge_gateway` | lists, makes or removes groups |
+| `group_member_add_on_edge_gateway`, `group_member_remove_on_edge_gateway` | puts a person in a group or takes them out |
+| `role_assignment_list_on_edge_gateway`, `role_assignment_set_on_edge_gateway`, `role_assignment_remove_on_edge_gateway` | lists, gives or removes roles of a person or a group on a server, a project or an app |
+| `app_client_list_on_edge_gateway`, `app_client_register_on_edge_gateway`, `app_client_remove_on_edge_gateway` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
+| `group_mapping_list_on_edge_gateway`, `group_mapping_set_on_edge_gateway`, `group_mapping_remove_on_edge_gateway` | lists, sets or removes the roles an Entra or Windows group gives its members |
+| `attribute_mapping_list_on_edge_gateway`, `attribute_mapping_add_on_edge_gateway`, `attribute_mapping_remove_on_edge_gateway` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
+| `access_token_list_on_edge_gateway`, `access_token_revoke_on_edge_gateway` | lists anyone's access tokens, never a secret, or revokes one |
+| `access_token_create_on_edge_gateway` | makes an access token of a person or a service account, by its id; the token is in the answer once |
+| `service_account_list_on_edge_gateway`, `service_account_create_on_edge_gateway`, `service_account_remove_on_edge_gateway` | lists, makes or removes service accounts |
+| `service_account_token_create_on_edge_gateway` | makes a token of a service account; the token is in the answer once |
 
 Every tool needs `admin` on the server that hosts the home. The Identity home screen calls the same operations, so a click there and an agent's
 call are refused with the same sentence:
@@ -631,14 +678,13 @@ call are refused with the same sentence:
 
 An agent's change to who may sign in and what they may do waits for you every time, as `user_update` does on the console: inviting, disabling or
 enabling a person, a group's members, a role assignment, a group mapping, an attribute mapping and a service account each ask on their own. A
-removal asks every time through its trait `deletes`. Making a group (`group_create_on_identity_home`) asks as the policy says for a change, which on
+removal asks every time through its trait `deletes`. Making a group (`group_create_on_edge_gateway`) asks as the policy says for a change, which on
 `/mcp` is every time and in a conversation with the built-in agent once: an empty group gives nobody anything, putting a person in it does. An invitation, a client's secret and a service account's token leave in the agent's answer,
 so they carry the trait `outward` and ask every time too. Example: Ana asks her agent to give the group `Analysts` the role `author` on the
-Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
+Workspace. The agent calls `group_list_on_edge_gateway` to find the group's id, which runs at once, then `role_assignment_set_on_edge_gateway`,
 which waits in Ana's inbox until she approves it.
 
-The home records each change and each refusal as yours: `dbdatakit-console identity run` in `management-audit.log` in its directory, a Gateway in the
-audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
+The Gateway records each change to its home and each refusal as yours, in the audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
 name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. Adding a person to a group or taking
 them out names the person as its target and the group in its details, so an auditor finds every entry about Bo by Bo's id: adding Bo to
 `Analysts` is `group.member-add` with Bo's id as its target and the group in its details. A read on the screen is not recorded

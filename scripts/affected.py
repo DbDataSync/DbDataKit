@@ -151,8 +151,8 @@ PATH_RULES = [
     # the images of the services (dist/images): the console's `images` job builds them, and the host service starts them there
     (["dist/images/**", "licenses/native/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
     # the host service starts those images and joins the services in the same job (DbDataHost/tests/check-images.sh), and install.sh installs it
-    # from a release made there (DbDataHost/tests/check-install.sh)
-    (["DbDataHost/**", "Shared/src/DbDataKit.Host/**", "dist/install.sh", "dist/dist.py", "dist/release_images.py", "dist/tests/fake_releases.py"],
+    # from a release made there (DbDataHost/tests/check-install.sh); the `vm` job boots the same images in a VM the keeper runs (DbDataHost/tests/check-vm.sh)
+    (["DbDataHost/**", "Shared/src/DbDataKit.Host/**", "Shared/src/DbDataKit.VmKeeper/**", "dist/install.sh", "dist/dist.py", "dist/release_images.py", "dist/tests/fake_releases.py"],
      {"console": ("dotnet", "own", "engines")}),
     (["dist/**", "**/dist.json", "DbDataOdbcProxy/dist-*.json"], {"dist": None}),
     # the proxy's Scoop manifests are bound from these and installed by its Windows job
@@ -172,6 +172,8 @@ WINDOWS_PROJECTS = [
     "Config", "Config.Yaml", "Config.Hosting",
     "Hosting.Children", "Runner.Limits", "Runner.TaskHost",
     "Update.Service", "Update.Updater",
+    "Host.Front",  # the host's Windows front: HTTP.sys, Windows sign-in, the machine's certificates and firewall
+    "VmKeeper",  # the VM keeper: its Ignition configuration and seed disk are what its Hyper-V backend boots, which only Windows runs
 ]
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker

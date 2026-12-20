@@ -18,6 +18,7 @@
     <Project Path="src/DbDataKit.Config.Yaml/DbDataKit.Config.Yaml.csproj" />
     <Project Path="src/DbDataKit.DataModel/DbDataKit.DataModel.csproj" />
     <Project Path="src/DbDataKit.DataModel.Runner/DbDataKit.DataModel.Runner.csproj" />
+    <Project Path="src/DbDataKit.Join/DbDataKit.Join.csproj" />
     <Project Path="src/DbDataKit.Store/DbDataKit.Store.csproj" />
     <Project Path="src/DbDataKit.Config/DbDataKit.Config.csproj" />
     <Project Path="src/DbDataKit.Connections.Abstractions/DbDataKit.Connections.Abstractions.csproj" />
@@ -53,6 +54,8 @@
     <Project Path="src/DbDataKit.Hosting.Local/DbDataKit.Hosting.Local.csproj" />
     <Project Path="src/DbDataKit.Hosting.Startup/DbDataKit.Hosting.Startup.csproj" />
     <Project Path="src/DbDataKit.Host/DbDataKit.Host.csproj" />
+    <Project Path="src/DbDataKit.Host.Front/DbDataKit.Host.Front.csproj" />
+    <Project Path="src/DbDataKit.VmKeeper/DbDataKit.VmKeeper.csproj" />
     <Project Path="src/DbDataKit.Hosting.Systemd/DbDataKit.Hosting.Systemd.csproj" />
     <Project Path="src/DbDataKit.Hosting.WindowsService/DbDataKit.Hosting.WindowsService.csproj" />
     <Project Path="src/DbDataKit.Hosting/DbDataKit.Hosting.csproj" />
@@ -160,6 +163,7 @@
     <Project Path="src/DbDataKit.Update.Tools/DbDataKit.Update.Tools.csproj" />
     <Project Path="src/DbDataKit.Update.Updater/DbDataKit.Update.Updater.csproj" />
     <Project Path="src/DbDataKit.Update/DbDataKit.Update.csproj" />
+    <Project Path="src/DbDataKit.Recovery/DbDataKit.Recovery.csproj" />
     <Project Path="src/DbDataKit.Upgrade/DbDataKit.Upgrade.csproj" />
     <Project Path="src/DbDataKit.Views/DbDataKit.Views.csproj" />
     <Project Path="src/DbDataKit.Views.Export/DbDataKit.Views.Export.csproj" />
@@ -233,8 +237,10 @@
     <Project Path="tests/DbDataKit.Hosting.Local.Tests/DbDataKit.Hosting.Local.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.TestChild/DbDataKit.Hosting.Startup.TestChild.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.Tests/DbDataKit.Hosting.Startup.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Host.Front.Tests/DbDataKit.Host.Front.Tests.csproj" />
     <Project Path="tests/DbDataKit.Host.Tests/DbDataKit.Host.Tests.csproj" />
     <Project Path="tests/DbDataKit.Host.TestRelay/DbDataKit.Host.TestRelay.csproj" />
+    <Project Path="tests/DbDataKit.VmKeeper.Tests/DbDataKit.VmKeeper.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Systemd.Tests/DbDataKit.Hosting.Systemd.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Tests/DbDataKit.Hosting.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.WindowsService.Tests/DbDataKit.Hosting.WindowsService.Tests.csproj" />
@@ -267,6 +273,7 @@
     <Project Path="tests/DbDataKit.State.Api.Tests/DbDataKit.State.Api.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Cli.Tests/DbDataKit.State.Cli.Tests.csproj" />
     <Project Path="tests/DbDataKit.Identity.Tests/DbDataKit.Identity.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Join.Tests/DbDataKit.Join.Tests.csproj" />
     <Project Path="tests/DbDataKit.SampleData.Tests/DbDataKit.SampleData.Tests.csproj" />
     <Project Path="tests/DbDataKit.Schema.Tests/DbDataKit.Schema.Tests.csproj" />
     <Project Path="tests/DbDataKit.Runner.Abstractions.Tests/DbDataKit.Runner.Abstractions.Tests.csproj" />
@@ -306,6 +313,7 @@
     <Project Path="tests/DbDataKit.Update.Service.Tests/DbDataKit.Update.Service.Tests.csproj" />
     <Project Path="tests/DbDataKit.Update.Tests/DbDataKit.Update.Tests.csproj" />
     <Project Path="tests/DbDataKit.Update.Tools.Tests/DbDataKit.Update.Tools.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Recovery.Tests/DbDataKit.Recovery.Tests.csproj" />
     <Project Path="tests/DbDataKit.Upgrade.Tests/DbDataKit.Upgrade.Tests.csproj" />
     <Project Path="tests/DbDataKit.Views.Tests/DbDataKit.Views.Tests.csproj" />
     <Project Path="tests/DbDataKit.Views.Export.Tests/DbDataKit.Views.Export.Tests.csproj" />

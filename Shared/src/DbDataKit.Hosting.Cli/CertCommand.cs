@@ -12,7 +12,10 @@ public sealed class CertCommand(
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    public const string Usage = "Usage: cert <status|show|ensure|renew|check>\n  status  show the certificate in use (never creates or changes anything); 'show' is the same\n  ensure  create or rotate the managed certificate if needed\n  renew   replace the managed self-signed certificate now (clients must trust the new .cer)\n  check   exit 1 when rotation is due or the certificate is missing";
+    /// <summary>What <c>renew</c> prints for a server that joined a console, whose console renews its certificate over the link.</summary>
+    public const string JoinedServerNote = "The service serves the new certificate from its next start. A server that joined a console needs no renew: the console renews its certificate, and a certificate renewed here is not on the console's list, so the server has to join again.";
+
+    public const string Usage = "Usage: cert <status|show|ensure|renew|check>\n  status  show the certificate in use (never creates or changes anything); 'show' is the same\n  ensure  create or rotate the managed certificate if needed\n  renew   replace the managed self-signed certificate now, for a service that has not joined a console (clients must trust the new .cer)\n  check   exit 1 when rotation is due or the certificate is missing";
 
     /// <summary>Verbs a product adds; they run before the built-ins, so a product can replace one by registering its name.</summary>
     public CertVerbs Verbs { get; } = new();
@@ -69,6 +72,8 @@ public sealed class CertCommand(
                 {
                     console.Out.WriteLine($"Certificate renewed: {renewed.Thumbprint}");
                     console.Out.WriteLine($"Public certificate for client trust: {options.PublicCertificatePath ?? Path.ChangeExtension(options.Path!, ".cer")}");
+                    // a console lists only the certificates it renewed itself (Design: docs/install.md#renewing-the-management-certificates)
+                    console.Out.WriteLine(JoinedServerNote);
                     return ExitCodes.Ok;
                 }
 

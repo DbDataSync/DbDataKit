@@ -7,7 +7,10 @@ namespace DbDataKit.Host;
 /// folder, and the services this machine runs with their images.
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
-/// <param name="Platform">The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's.</param>
+/// <param name="Platform">
+/// The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's; or, on Windows, <see cref="VmPlatform"/>: the services
+/// run in the VM keeper's VM, whose own host names them.
+/// </param>
 /// <param name="Folders">The folder that holds each service's host folder, <c>&lt;Folders&gt;/&lt;service&gt;</c>, mounted at <c>/data</c>.</param>
 /// <param name="Services">The services this machine runs, in their start order.</param>
 public sealed record HostSettings(string Platform, string Folders, IReadOnlyList<HostedService> Services)
@@ -23,10 +26,32 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>
     /// The prefix of every name the host gives the platform: its containers (<c>dbdatakit-runner</c>), volumes and networks, and the value of its
-    /// label <see cref="ServiceContainerSpec.HostLabel"/>. Not a key of the file: a test gives each host a prefix of its own, so two hosts on one
-    /// platform do not take each other's containers.
+    /// label <see cref="ServiceContainerSpec.HostLabel"/>; the setting <c>prefix</c>. Two hosts on one platform each have a prefix of their own, so
+    /// neither takes the other's containers.
     /// </summary>
-    public string Prefix { get; init; } = "dbdatakit";
+    public string Prefix { get; init; } = DefaultPrefix;
+
+    /// <summary>
+    /// The platform of a Windows host whose services run in the VM keeper's VM (<c>platform: vm</c>), kept in <c>&lt;Folders&gt;\vm</c>: the Linux host
+    /// inside starts them, and the Windows host starts and stops the VM, serves its front and passes its commands to the host inside.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    public const string VmPlatform = "vm";
+
+    /// <summary>Whether the services run in the VM keeper's VM (<see cref="VmPlatform"/>).</summary>
+    public bool OnVm => Platform == VmPlatform;
+
+    /// <summary>The folder of the VM keeper's VM when the services run in it, <c>&lt;Folders&gt;\vm</c>.</summary>
+    public string VmFolder => Path.Combine(Folders, "vm");
+
+    /// <summary>The prefix of a host whose settings name none.</summary>
+    public const string DefaultPrefix = "dbdatakit";
+
+    /// <summary>
+    /// The console on another machine the services join, the section <c>console:</c> that <c>dbdatakit join</c> writes; null when the console runs
+    /// on this machine (<c>services.console</c>) or the machine has not joined one.
+    /// </summary>
+    public HostConsole? Console { get; init; }
 
     /// <summary>The longest a stopped container waits before the host starts it again, in seconds; the wait doubles from <see cref="WatchSeconds"/>.</summary>
     public int MaxRestartDelaySeconds { get; init; } = 300;
@@ -43,6 +68,12 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// </summary>
     public string KeyFolder => Path.Combine(Folders, "host-keys");
 
+    /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
+    public string RollbackFolder => Path.Combine(Folders, "rollback");
+
+    /// <summary>The file of each service's outbound list as the console gave it, <c>&lt;Folders&gt;/egress-lists.json</c> (<see cref="EgressLists"/>). Only root reaches it.</summary>
+    public string EgressListsPath => EgressLists.PathIn(Folders);
+
     /// <summary>
     /// The state database every service of this machine keeps its state in, each with its own login and schemas; null when the file names none, and
     /// each service's own settings file then names its database.
@@ -57,7 +88,7 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
 
     /// <summary>
     /// How the service containers reach the outside: <see cref="HostNetwork.Relay"/>, through their networks as any container does, or
-    /// <see cref="HostNetwork.Gateway"/>, only through the egress sidecar, to the names and ports each service's <see cref="HostedService.Outbound"/> lists.
+    /// <see cref="HostNetwork.Gateway"/>, only through the egress sidecar, to the names and ports each service's outbound list names (<see cref="EgressLists"/>).
     /// </summary>
     public HostNetwork Network { get; init; } = HostNetwork.Relay;
 
@@ -69,6 +100,50 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// <see cref="HostKeyProtection.Tpm"/>, sealed to the machine's TPM with systemd-creds (<see cref="HostMasterKey"/>).
     /// </summary>
     public HostKeyProtection MasterKey { get; init; } = HostKeyProtection.File;
+
+    /// <summary>
+    /// Further commits this machine trusts a release of (<c>trusted_release_commits</c>, full commit ids in lower case): a release the suite's
+    /// release workflow signed at one of them is accepted from any ref of the repository, such as a snapshot of a feature branch on a test machine.
+    /// Empty by default: the host then trusts the workflow on <c>main</c> and on the host's version tags alone.
+    /// Design: docs/host-service.md#signed-releases
+    /// </summary>
+    public IReadOnlyList<string> TrustedReleaseCommits { get; init; } = [];
+
+    /// <summary>
+    /// The names the Windows front answers on, each with its certificate from the machine's store (the section <c>front:</c>); empty when the file
+    /// names none, as on Linux, where the platform publishes the services' ports on the machine's addresses itself.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    public IReadOnlyList<HostFrontName> Front { get; init; } = [];
+}
+
+/// <summary>
+/// A name the Windows front answers on and the certificate it serves for that name, from the machine's certificate store (<c>LocalMachine\My</c>).
+/// Design: docs/host-service.md#the-windows-front
+/// </summary>
+/// <param name="Name">The DNS name clients use, such as <c>suite.example.com</c>.</param>
+/// <param name="Certificate">
+/// The certificate: its thumbprint (40 hex digits), or its subject (<c>CN=suite.example.com</c>), in which case the newest certificate of that subject
+/// that is valid now and has its private key is served, so a certificate the machine renews (AD CS autoenrollment) is picked up.
+/// </param>
+public sealed record HostFrontName(string Name, string Certificate);
+
+/// <summary>
+/// The console on another machine that this machine's services join: its address, the thumbprint of its certificate, which every call to it pins,
+/// and the name or address the console calls this machine's services at.
+/// Design: docs/host-service.md#joining-a-console-on-another-machine
+/// </summary>
+/// <param name="Address">The console's https address, such as <c>https://console.example.com:7800</c>.</param>
+/// <param name="Thumbprint">The SHA-256 of the console's certificate, 64 hex digits in lower case.</param>
+/// <param name="Machine">This machine's name or address as the console reaches it, such as <c>runner-1.example.com</c>.</param>
+public sealed record HostConsole(Uri Address, string Thumbprint, string Machine)
+{
+    /// <summary>
+    /// The address the console calls <paramref name="service"/> back at: this machine at the port of the service's management listener, which the
+    /// host publishes (<see cref="HostedService.ManagementPort"/>).
+    /// </summary>
+    public string AddressOf(SuiteService service) =>
+        new UriBuilder(Uri.UriSchemeHttps, Machine, HostedService.ManagementPort(service)).Uri.GetLeftPart(UriPartial.Authority);
 }
 
 /// <summary>
@@ -154,18 +229,23 @@ public sealed record HostStateDatabase(string Engine, string Connection)
 public sealed record HostedService(SuiteService Service, string Image, IReadOnlyList<int> Publish)
 {
     /// <summary>
-    /// What the service may reach through the egress sidecar with the gateway network, its setting <c>outbound</c>, in the form of the services' own
-    /// outbound lists (<c>tcp://db.example.com:1433</c>, <c>https://*.example.com</c>), where <see cref="GatewayNetwork.MachineName"/> is the
-    /// machine itself. Without the setting the service reaches nothing outside its own networks.
+    /// The group of a Runner, its setting <c>group</c> (<see cref="ServerGroup.Default"/> without it), which the host writes into the Runner's
+    /// <c>server.yaml</c> before it starts it; null for a service that is not one of a group.
     /// </summary>
-    public DbDataKit.Outbound.OutboundList Outbound { get; init; } = DbDataKit.Outbound.OutboundList.Nothing;
+    public string? Group { get; init; }
 
     /// <summary>The service's name in the settings file, its host folder and its container: <c>console</c>, <c>gateway</c>, <c>runner</c>, <c>workspace</c>.</summary>
     public string Name => NameOf(Service);
 
     /// <summary>The short name of a service of the suite: its program without <c>dbdatakit-</c>.</summary>
-    public static string NameOf(SuiteService service) =>
-        service.Program.StartsWith("dbdatakit-", StringComparison.Ordinal) ? service.Program["dbdatakit-".Length..] : service.Program;
+    public static string NameOf(SuiteService service) => service.ShortName;
+
+    /// <summary>
+    /// The port of the listener the console calls <paramref name="service"/> at, as its image sets it: the Gateway's management API (7822), the
+    /// Runner's (7840) and the Workspace's (7860) only listener, the console's own (7800).
+    /// </summary>
+    public static int ManagementPort(SuiteService service) =>
+        service == SuiteServices.Gateway ? SuiteServices.GatewayPorts.Start + 2 : SuiteServices.PortsOf(service).Start;
 
     /// <summary>The service whose short name is <paramref name="name"/>, or null.</summary>
     public static SuiteService? Find(string name) => SuiteServices.All.FirstOrDefault(s => NameOf(s) == name);

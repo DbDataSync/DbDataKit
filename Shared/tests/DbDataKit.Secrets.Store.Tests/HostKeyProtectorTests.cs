@@ -43,6 +43,46 @@ public sealed class HostKeyProtectorTests : IDisposable
     }
 
     [Fact]
+    public void During_a_rotation_a_ring_opens_with_either_key_and_a_rewrap_leaves_every_file_under_the_new_one()
+    {
+        var oldKey = RandomNumberGenerator.GetBytes(32);
+        var newKey = RandomNumberGenerator.GetBytes(32);
+        var keys = Path.Combine(root, "data", "keys");
+        string first, second;
+        byte[] firstKey, secondKey;
+        using (var before = new FakeHost(Path.Combine(root, "old.sock"), oldKey))
+        {
+            var ring = new KeyRing(keys, new HostKeyProtector(before.Endpoint, "DbDataRunner"u8));
+            ring.EnsureActiveKey();
+            first = ring.ActiveKeyId;
+            second = ring.CreateKey();
+            firstKey = ring.GetKey(first);
+            secondKey = ring.GetKey(second);
+        }
+
+        // the host gives the new key with the old one as the other: every file still opens, and a rewrap that wrote one file and stopped leaves both readable
+        using var during = new FakeHost(Path.Combine(root, "during.sock"), newKey, oldKey);
+        var rotating = new KeyRing(keys, new HostKeyProtector(during.Endpoint, "DbDataRunner"u8));
+        Assert.Equal(firstKey, rotating.GetKey(first));
+        var copy = Path.Combine(root, "copy");
+        Directory.CreateDirectory(copy);
+        File.Copy(Path.Combine(keys, second + ".key"), Path.Combine(copy, second + ".key"));
+        Assert.Equal(2, rotating.Rewrap());
+        File.Copy(Path.Combine(copy, second + ".key"), Path.Combine(keys, second + ".key"), overwrite: true);
+        Assert.Equal(secondKey, rotating.GetKey(second));
+        Assert.Equal(2, rotating.Rewrap());
+
+        // once the rotation ended the host gives the new key alone, and every file opens with it
+        using var after = new FakeHost(Path.Combine(root, "after.sock"), newKey);
+        var rotated = new KeyRing(keys, new HostKeyProtector(after.Endpoint, "DbDataRunner"u8));
+        Assert.Equal(firstKey, rotated.GetKey(first));
+        Assert.Equal(secondKey, rotated.GetKey(second));
+        // and the old key alone opens none
+        using var stale = new FakeHost(Path.Combine(root, "stale.sock"), oldKey);
+        Assert.Throws<InvalidDataException>(() => new KeyRing(keys, new HostKeyProtector(stale.Endpoint, "DbDataRunner"u8)).GetKey(first));
+    }
+
+    [Fact]
     public void Another_key_or_another_purpose_cannot_open_the_ring_and_says_where_the_file_comes_from()
     {
         using var host = new FakeHost(Path.Combine(root, "host.sock"), RandomNumberGenerator.GetBytes(32));
@@ -139,9 +179,12 @@ public sealed class HostKeyProtectorTests : IDisposable
         private readonly CancellationTokenSource stop = new();
         private int calls;
 
-        public FakeHost(string path, byte[] key)
+        private readonly byte[]? other;
+
+        public FakeHost(string path, byte[] key, byte[]? other = null)
         {
             this.key = key;
+            this.other = other;
             Endpoint = "unix:" + path;
             listener.Bind(new UnixDomainSocketEndPoint(path));
             listener.Listen(8);
@@ -177,6 +220,7 @@ public sealed class HostKeyProtectorTests : IDisposable
                         Interlocked.Increment(ref calls);
                         LastRequest = JsonNode.Parse(line)!.AsObject();
                         var answer = Refusal is null ? new JsonObject { ["key"] = Convert.ToBase64String(key) } : new JsonObject { ["error"] = Refusal };
+                        if (Refusal is null && other is not null) answer["other"] = Convert.ToBase64String(other);
                         stream.Write(Encoding.UTF8.GetBytes(answer.ToJsonString() + "\n"));
                     }
                 });

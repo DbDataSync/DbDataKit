@@ -21,7 +21,7 @@ public static class PairingProof
 
     /// <summary>The SHA-256 of a certificate's DER bytes, as 64 lower-case hex digits: what a client pins.</summary>
     public static string CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509Certificate certificate) =>
-        Convert.ToHexString(SHA256.HashData(certificate.GetRawCertData())).ToLowerInvariant();
+        DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
 
     private static string Mac(byte[] key, params string[] parts) =>
         Base64Url.Encode(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(string.Join('\n', parts))));

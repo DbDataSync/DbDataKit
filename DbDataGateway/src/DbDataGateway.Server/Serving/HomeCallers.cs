@@ -54,6 +54,6 @@ public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDa
         catch (SecretConfigurationException) { return null; }
         var users = new IdentityUserStore(state);
         return new OpenIdProvider(state, users, new HomeDirectory(state), new OidcClients(state), keys,
-            GatewayIdentityModule.PublicUrlOf(current, new DbDataGateway.Server.Tls.GatewayHostNames(state)).AbsoluteUri);
+            GatewayIdentityModule.PublicUrlOf(current, new DbDataGateway.Server.Tls.GatewayHostNames(Configuration.GatewayConfigFile.DirectoryIn(Hosting.GatewayHost.ResolveHostDirectory(current)))).AbsoluteUri);
     }
 }

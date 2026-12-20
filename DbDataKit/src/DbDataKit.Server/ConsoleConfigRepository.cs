@@ -14,7 +14,7 @@ public sealed record ConfigActor(string Id, string Name)
 
 /// <summary>
 /// The console's directory kept as a git repository: its configuration files (connections, the install agent policy, the bindings, the agents'
-/// definitions and skills) are committed at each change the console makes, naming who made it, so an administrator can see every change and undo
+/// definitions and skills, the alert rules) are committed at each change the console makes, naming who made it, so an administrator can see every change and undo
 /// one. The file <c>.gitignore</c> the console writes lets in only those files: the state database, the certificate, the secret store and the
 /// knowledge projects (git repositories of their own) never enter it. Its <c>.gitattributes</c> marks every file as not text, so git stores and writes
 /// back each file byte for byte, whatever the machine's git settings (no line endings changed on Windows). A file changed on the machine by hand stays uncommitted until an administrator
@@ -24,7 +24,10 @@ public sealed record ConfigActor(string Id, string Name)
 public sealed class ConsoleConfigRepository
 {
     /// <summary>The paths kept in git, relative to the console's directory; a folder ends in <c>/</c>.</summary>
-    public static readonly string[] Kept = ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml"];
+    public static readonly string[] Kept = ["connections/", "agents/", "skills/", "agent-policy.yml", "bindings.yml", "alerts.yml", ServersFolder];
+
+    /// <summary>The folder of the servers' parts: <c>servers/&lt;instance id&gt;/</c> holds the files one server runs from (<see cref="ConsoleConfigDistribution"/>).</summary>
+    public const string ServersFolder = "servers/";
 
     private static readonly AsyncLocal<ConfigActor?> Ambient = new();
     private readonly Lazy<GitCommitService?> git;
@@ -74,6 +77,7 @@ public sealed class ConsoleConfigRepository
             if (!File.Exists(ignore) || File.ReadAllText(ignore) != IgnoreText()) { File.WriteAllText(ignore, IgnoreText()); rules.Add(ignore); }
             if (!File.Exists(attributes) || File.ReadAllText(attributes) != AttributesText()) { File.WriteAllText(attributes, AttributesText()); rules.Add(attributes); }
             var service = new GitCommitService(Directory);
+            service.Committed += () => Committed?.Invoke();
             if (created) service.CommitAll("The console's configuration as it was when it was first kept in git", ConfigActor.Console.Author);
             else if (rules.Count > 0) service.CommitChanges(rules, "Update the rules of what the console keeps in git and how", ConfigActor.Console.Author);
             return service;
@@ -104,6 +108,27 @@ public sealed class ConsoleConfigRepository
             return null;
         }
     }
+
+    /// <summary>
+    /// Commits <paramref name="files"/> in the name of <paramref name="author"/> as git names it: a change a server made to its own files, taken into the
+    /// repository in the name the server recorded. Returns the sha, or null when nothing changed or the commit failed (the failure is logged).
+    /// </summary>
+    public string? CommitAs(IReadOnlyCollection<string> files, string message, GitAuthor author)
+    {
+        if (git.Value is not { } service) return null;
+        try { return service.CommitChanges(files, message, author); }
+        catch (Exception ex)
+        {
+            logger?.LogError(ex, "The change '{Message}' by {Author} was saved but not committed to the console's configuration repository", message, author.Name);
+            return null;
+        }
+    }
+
+    /// <summary>Raised after each commit that recorded something (a change, a revert, the changes made by hand).</summary>
+    public event Action? Committed;
+
+    /// <summary>The text of every file under <paramref name="prefix"/> at commit <paramref name="sha"/>, by its path in the repository.</summary>
+    public IReadOnlyDictionary<string, string> FilesAt(string prefix, string sha) => git.Value?.GetTextFilesAt(prefix, sha) ?? new Dictionary<string, string>();
 
     /// <summary>The commits of the console's configuration, newest first, optionally only those that touched <paramref name="path"/>.</summary>
     public IReadOnlyList<CommitInfo> History(string? path = null, int limit = 50) => git.Value?.GetHistory(path ?? "", limit) ?? [];

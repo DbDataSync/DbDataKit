@@ -35,7 +35,10 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         try { Directory.Delete(gatewayDirectory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
 
-    private static GroupOutboundList ListOf(RunnerHarness h) => new(new GroupSettings(h.State));
+    // the group's list, in runner.yaml of the runner's copy of the console's configuration
+    private static GroupOutboundList ListOf(RunnerHarness h) => new(DbDataKit.Runner.Api.RunnerGroupConfig.Open(DbDataKit.Runner.Api.RunnerConfigCopyApi.Open(h.Settings.Volume)));
+
+    private static readonly DbDataKit.Config.Git.GitAuthor Tester = new("A test", "test@runner.console.invalid");
 
     /// <summary>A Gateway's cache route over HTTPS on this machine: it takes a data change and says it served it.</summary>
     private async Task<(int Port, string Fingerprint)> StartGatewayAsync()
@@ -71,7 +74,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     {
         var (port, fingerprint) = await StartGatewayAsync();
         await using var h = new RunnerHarness();
-        ListOf(h).Save([$"https://127.0.0.1:{port}"]);
+        ListOf(h).Save([$"https://127.0.0.1:{port}"], Tester);
         var pairings = RunnerDataChanges.PairingsIn(h.Directory);
         pairings.Add(new GatewayPairing("listed", $"https://127.0.0.1:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
         pairings.Add(new GatewayPairing("unlisted", $"https://localhost:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
@@ -93,7 +96,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     public async Task The_groups_list_is_read_by_a_viewer_and_changed_by_an_administrator_who_confirms_a_list_that_cuts_off_a_connection()
     {
         await using var h = new RunnerHarness();
-        ListOf(h).Save(["https://api.nuget.org", "tcp://sql01.internal:5432"]);
+        ListOf(h).Save(["https://api.nuget.org", "tcp://sql01.internal:5432"], Tester);
         WriteConnection(h, "erp", "sql01.internal", 5432);
         await h.StartAsync();
         var gate = h.Services.GetRequiredService<OutboundGate>();
@@ -254,7 +257,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     public async Task A_copy_of_a_connection_on_an_unlisted_host_is_refused_naming_it()
     {
         await using var h = new RunnerHarness();
-        ListOf(h).Save(["tcp://sql01.internal:5432"]);
+        ListOf(h).Save(["tcp://sql01.internal:5432"], Tester);
         await h.StartAsync();
         var (refused, why) = await h.CallAsync(HttpMethod.Put, "/api/v1/connection-copies/dwh", ServerRole.Admin,
             new { definition = "schema: connection/2\nname: dwh\nengine: postgres\naddress: { host: sql09.internal, port: 5432, database: d }\n" });

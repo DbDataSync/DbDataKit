@@ -5,9 +5,8 @@ namespace DbDataKit.State;
 /// bindings and per-instance preparation status are plan 30's and live in <c>definitions</c>; a task's progress is <c>runner_progress</c>'s; a run is <c>runs</c>'.
 /// <list type="bullet">
 /// <item><c>instance</c>: one process of a runner, with the heartbeat that is its lease. A runner that stops heartbeating is gone to the others after the lease timeout.</item>
-/// <item><c>instance_label</c>: labels an administrator set (<c>admin</c>) or the runner reported about itself (<c>reported</c>); packages are routed by them.</item>
+/// <item><c>instance_label</c>: the labels of each instance, packages are routed by them: <c>admin</c>, the labels the group's <c>runner.yaml</c> gives the instance's machine, copied by the runner at its start and each heartbeat; <c>reported</c>, what the runner says about itself.</item>
 /// <item><c>capability</c>: what a runner reports about its environment (<c>network: outside</c>, <c>memory_limit: enforced|watched</c>); it reports, the suite does not enforce (plan 28 section 5).</item>
-/// <item><c>posture_choice</c>: every loosened default is a recorded choice (who, when, why), for a package or for the whole install (<c>*</c>).</item>
 /// <item><c>task_projection</c>: one row per package, channel and task, rebuilt from the active manifest at activation; the scheduler loop reads only this.</item>
 /// <item><c>trigger_state</c>: when a trigger last fired and its cursor.</item>
 /// <item><c>task_owner</c>: who schedules a task during a move from a product's own scheduler (plan 28c E09, ED6): <c>old</c> (the product does; the runner leaves the task alone), <c>observe</c> (the product does; the runner only records what it would
@@ -22,9 +21,6 @@ namespace DbDataKit.State;
 public static class RunnerModule
 {
     public const string Name = "runner";
-
-    /// <summary>The <c>scope</c> of a posture choice that applies to every package.</summary>
-    public const string AllPackages = "*";
 
     public static StateModule Module { get; } = new(
         Name,
@@ -164,9 +160,14 @@ public static class RunnerModule
                 PRIMARY KEY (package, channel, task, direction, name_hash)
             );
             """,
+            // the choices that loosened a default of the runner go: a production connection in another channel and a version allowed outside the sandbox are fields of the
+            // binding in the group's bindings.yaml, and the time, memory and CPU a package may have are the limits of the group's runner.yaml (Design: DbDataRunner/README.md#the-security-posture)
+            """
+            DROP TABLE {table:posture_choice};
+            """,
         ],
-        // every version after the first only adds nullable columns and new tables, which the code of the version before never reads or writes: an instance of the previous version still works with them
-        compatibleWithPrevious: 1,
+        // the last migration drops posture_choice, which the code of the version before reads, so an instance of the previous version does not work with it
+        compatibleWithPrevious: 0,
         retention:
         [
             // an instance that went quiet is history; its labels and capabilities go with it

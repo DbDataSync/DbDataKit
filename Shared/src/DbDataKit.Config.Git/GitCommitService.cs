@@ -7,7 +7,7 @@ namespace DbDataKit.Config.Git;
 /// write goes through <see cref="CommitChanges"/> immediately after the file(s) hit disk — there is
 /// no separate staged/review step in v1.
 /// </summary>
-public sealed class GitCommitService
+public sealed class GitCommitService : IConfigChangeLog
 {
     private readonly string _repositoryRoot;
 

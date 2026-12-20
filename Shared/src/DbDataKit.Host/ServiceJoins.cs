@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Host;
 
@@ -68,7 +69,9 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
                 if (string.Equals((string?)instance?["id"], id, StringComparison.Ordinal)) return JoinStep.Joined;
         }
 
-        var invited = await RunAsync(console, ConsoleProgram, ["setup", "invite", service.Name, "--url", ConsoleAddress, "--minutes", TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], "console", cancel);
+        // a Runner of another group than main joins with a token for its group, so the console hands it the key it keeps for that group
+        string[] group = service.Group is { } named && named != DbDataKit.Hosting.Startup.ServerGroup.Default ? ["--group", named] : [];
+        var invited = await RunAsync(console, ConsoleProgram, ["setup", "invite", service.Name, .. group, "--url", ConsoleAddress, "--minutes", TokenMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture), "--format", "json"], "console", cancel);
         if ((string?)invited?["request"] is not { Length: > 0 and <= MaxRequestBytes } text)
             throw new ServiceJoinException($"The console's `setup invite {service.Name}` gave no join request the host can write.");
         // a host folder on Windows is judged by its access list, which this host does not handle yet
@@ -124,4 +127,54 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
     }
 
     private static string Shorten(string text) => text.Trim() is { Length: > 400 } longer ? longer[..400] + "..." : text.Trim();
+}
+
+/// <summary>
+/// Joins the services of a machine whose console runs on another machine (<see cref="HostSettings.Console"/>), with nothing typed after
+/// <c>dbdatakit join</c>. For each service the host asks the console, signed with the machine's key (<see cref="HostMasterKey.MachineKey"/>), over TLS
+/// pinned to the console's thumbprint, whether it lists the service's instance id, and otherwise for a join token for that service; the console
+/// gives one only for a service, and a Runner's group, that the machine's token named. The host writes the join request into the service's host
+/// folder as <see cref="ServiceJoins"/> does, with the address the console calls the service back at: this machine at the service's management port.
+/// Design: docs/host-service.md#joining-a-console-on-another-machine
+/// </summary>
+public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, string?, CancellationToken, Task<HostTokenAnswer>> ask, TimeProvider? clock = null)
+{
+    private readonly TimeProvider clock = clock ?? TimeProvider.System;
+
+    /// <summary>The joins of a machine whose requests are signed with <paramref name="key"/>.</summary>
+    public static RemoteServiceJoins For(HostConsole console, Func<ConsoleSigningKey> key, TimeProvider? clock = null) =>
+        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, console.Thumbprint, key(), service.Name, service.Group, id, cancel, clock), clock);
+
+    /// <summary>
+    /// Makes sure <paramref name="service"/> joins the console when it starts, as <see cref="ServiceJoins.PrepareAsync"/> does for a console on this
+    /// machine.
+    /// </summary>
+    /// <exception cref="ServiceJoinException">The console refused, could not be reached, or presented another certificate; the message says which.</exception>
+    public async Task<JoinStep> PrepareAsync(HostedService service, string? id, string folder, long uid, long gid, CancellationToken cancel)
+    {
+        var request = Path.Combine(folder, ServiceJoins.RequestFileName);
+        if (File.Exists(request) && clock.GetUtcNow() - File.GetLastWriteTimeUtc(request) < TimeSpan.FromMinutes(ServiceJoins.TokenMinutes)) return JoinStep.Waiting;
+        HostTokenAnswer answer;
+        try
+        {
+            answer = await ask(service, id, cancel);
+        }
+        catch (HostJoinException e)
+        {
+            throw new ServiceJoinException($"The console at {console.Address.GetLeftPart(UriPartial.Authority)} gave no join token for the {service.Name}: {e.Message}", e);
+        }
+        if (answer.Listed) return JoinStep.Joined;
+        string text;
+        try
+        {
+            text = JoinRequestFile.From(console.Address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(console.Thumbprint), answer.Token!, console.AddressOf(service.Service)).Text();
+        }
+        catch (ArgumentException e)
+        {
+            throw new ServiceJoinException($"The console at {console.Address.GetLeftPart(UriPartial.Authority)} answered the {service.Name}'s request with a join request the host cannot write: {e.Message}", e);
+        }
+        if (OperatingSystem.IsWindows()) throw new ServiceJoinException("This host writes join requests on Linux only.");
+        HostFolders.WriteOwnedFile(request, Encoding.UTF8.GetBytes(text), uid, gid);
+        return JoinStep.Written;
+    }
 }

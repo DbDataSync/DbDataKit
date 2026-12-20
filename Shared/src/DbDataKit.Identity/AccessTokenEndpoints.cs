@@ -18,7 +18,7 @@ public static class AccessTokenEndpoints
 
     internal static void Map(WebApplication app)
     {
-        var group = app.MapGroup(Path).RequireAuthorization(Policies.Viewer);
+        var group = app.MapGroup(Path).RequireAuthorization(Policies.SignedIn);
         var currentId = (HttpContext c) => c.User.FindFirst(c.RequestServices.GetRequiredService<AuthOptions>().Product.UserIdClaim)?.Value;
 
         group.MapGet("", (HttpContext c, AccessTokens tokens) =>

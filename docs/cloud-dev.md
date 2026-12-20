@@ -272,7 +272,7 @@ each service's server in the console's list of servers (`.dev/server/instances.y
 the session's names stay the same on every machine.
 
 The forwarder calls only the addresses the services pinned under `.dev/`, and only loopback addresses. It trusts only the instance's own
-certificates: the console's, whose SHA-256 `start` writes to `.dev/run/console.sha256` with `openssl`, and those the console recorded when the
+certificates: the console's, whose SHA-256 `start` writes to `.dev/run/console.sha256` from the console's public `.dev/server/tls.cer`, and those the console recorded when the
 servers joined it. It never starts the instance.
 
 ### Keeping the list of tools current
@@ -573,7 +573,7 @@ uses the same names: run it once these are removed.
 - **A tool says the console refused the forwarder's token.** Run `start`, which makes `.dev/console-token` again.
 - **A tool says a certificate is not one of the development instance's.** The console or a server was made again. Run `start`, which writes the
   console's certificate again and joins the servers again.
-- **The development MCP server has no token for the console.** `start` prints why, for example that `openssl` or `python3` is not on the PATH.
+- **The development MCP server has no token for the console.** `start` prints why, for example that `python3` is not on the PATH or the console has no certificate yet.
   Install the missing program and run `start` again.
 - **The development Gateway MCP server has no end user's token.** `start` prints `the development Gateway MCP proxy has no end user's token:` and
   the Gateway command that failed. Run `start` again once the Gateway runs.

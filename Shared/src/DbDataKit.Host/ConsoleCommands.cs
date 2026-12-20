@@ -16,7 +16,7 @@ public sealed class ConsoleCommandException(string message, Exception? inner = n
 /// <summary>
 /// The commands of <c>dbdatakit</c> that are not the host's own: the host asks the console of its machine, by running the console's program with the
 /// same words in the console's running container, as the console's account, through no shell, with what was piped into the host's command on its
-/// standard input (at most <see cref="MaxInputBytes"/>), so a secret reaches a console command such as <c>secret set --stdin</c> without being an argument. What the console
+/// standard input (at most <see cref="MaxInputBytes"/>), so a secret reaches a console command such as <c>secret set</c> without being an argument. What the console
 /// answers is text the host prints and an exit code it returns; the host never runs anything the answer says. Before it prints the text, the host drops
 /// every control character but the newline and the tab, and the characters that reorder text, so an answer cannot move the terminal's cursor, set its
 /// title or hide words; and it keeps at most <see cref="MaxCharacters"/> characters of each stream.
@@ -33,7 +33,7 @@ public static class ConsoleCommands
     /// <summary>The commands that are the host's own; every other first word is the console's.</summary>
     public static IReadOnlySet<string> HostCommands { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "serve", "check", "status", "key", "service", "settings", "state", "upgrade", "help", "-h", "--help",
+        "serve", "check", "status", "logs", "config", "journal", "front", "key", "service", "settings", "state", "upgrade", "release", "join", "vm", "channel", "help", "-h", "--help",
     };
 
     /// <summary>

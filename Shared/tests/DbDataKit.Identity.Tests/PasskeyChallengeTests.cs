@@ -36,7 +36,7 @@ public sealed class PasskeyChallengeTests : IAsyncLifetime
         Directory.CreateDirectory(_directory);
         _database = states.Open("state.db", IdentityHomeState.Modules);
         var users = new IdentityUserStore(_database);
-        _ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Admin, emailVerified: true);
+        _ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
         users.AddCredential(_ada.Id, CredentialMethods.Passkey, Base64Url.EncodeToString(_credentialId), Convert.ToBase64String(CosePublicKey()), label: "Passkey");
         await Task.CompletedTask;
     }

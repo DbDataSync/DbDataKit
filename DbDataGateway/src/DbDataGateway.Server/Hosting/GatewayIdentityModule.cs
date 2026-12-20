@@ -20,17 +20,17 @@ namespace DbDataGateway.Server.Hosting;
 /// state database, with the Gateway's certificate.
 /// <para>
 /// The signing keys live in the state, protected with the group's key (<see cref="GroupSessionKey"/>), which the console hands every instance at its join, so no
-/// key is copied between instances by hand. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with the group's key by the
-/// first start of an instance that holds that secret, which then removes it. An instance whose state still has such keys and which does not hold the secret refuses
-/// to start, naming it.
+/// key is copied between instances by hand. The earlier secret <see cref="RetiredSigningKeySecret"/> is not read: an instance whose store still holds it refuses to
+/// start, naming it.
 /// Design: docs/install.md#groups
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
-    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
+    IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null,
+    DbDataGateway.Server.Management.GatewayKerberosAccounts? kerberos = null) : IHostedService, IServingModule, IAsyncDisposable
 {
-    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; an instance that holds it moves the keys and removes it.</summary>
-    public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
+    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; a start refuses a store that still holds it.</summary>
+    public const string RetiredSigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
 
     /// <summary>The home's own sign-in: its cookie, its configuration section, and what a person is told to run for an invitation.</summary>
     public static readonly AuthProduct Auth = new("DbDataGatewayIdentity", "dbdatakit-gateway identity invite --email <address>");
@@ -82,8 +82,7 @@ public sealed class GatewayIdentityModule(
         var protector = await ProtectorAsync(current, cancellationToken);
 
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: the home may be first
-        if (certificate.Current is null)
-            certificate.Set(CertificateProvider.Load(current, GatewayHost.ResolveDataDirectory(current), loggers.CreateLogger("Tls"), secrets: secrets, group: group));
+        certificate.Load();
 
         // Its settings are the Gateway's (passed in here), so it reads no settings files of its own and watches none: a file watcher is an inotify instance on Linux, of which a user has 128.
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
@@ -96,10 +95,11 @@ public sealed class GatewayIdentityModule(
         var entra = current.Identity.Entra is { Authority: { Length: > 0 } authority } e
             ? new EntraUpstream(authority, e.ClientId!, secrets.ResolveSecret(SecretsRuntime.EntraSecretKey, e.ClientSecret), e.TrustEmail)
             : null;
-        var windows = current.Identity.Windows.Enabled ? new WindowsUpstream() : null;
+        var windows = current.Identity.Windows.Enabled ? WindowsSignIn(current) : null;
         // what the approved manifest of an app instance allows: with it the home makes the instance's access token (plan 26 AP19)
         builder.Services.AddSingleton<DbDataKit.Identity.IAppGrants>(new DbDataKit.Apps.AppInstanceGrants(new DbDataKit.Apps.AppInstanceStore(new DbDataKit.State.DefinitionStore(state)), new DbDataKit.Apps.AppApprovalStore(new DbDataKit.State.DefinitionStore(state))));
-        builder.AddIdentityHome(new IdentityHomeOptions(publicUrl, directory, _ => state, _ => protector, Auth, Entra: entra, Windows: windows, Tokens: new AccessTokenPolicy(current.Identity.AccessTokenMaxDays),
+        // no first-run invitation: people come to the home by the invitations a console (or `identity invite` here) makes, and what they may do is assigned at the home
+        builder.AddIdentityHome(new IdentityHomeOptions(publicUrl, FirstRunDirectory: null, _ => state, _ => protector, Auth, Entra: entra, Windows: windows, Tokens: new AccessTokenPolicy(current.Identity.AccessTokenMaxDays),
             // the apps host's own client may trade a person's refresh token for an instance's token (plan 26 AP19)
             AppHosts: id => !string.IsNullOrWhiteSpace(options.CurrentValue.Apps.Home.ClientId) && id == options.CurrentValue.Apps.Home.ClientId));
 
@@ -112,47 +112,59 @@ public sealed class GatewayIdentityModule(
         _draining = false;
         // on the public listener the home is under its prefix: the provider's endpoints, the sign-in pages, the invitation page and the shared sign-in API
         ModuleListener.Mount(mounts, inProcess, host => new PublicMount { Name = Name, Server = host, Prefix = PublicPaths.Of(current, GatewayModules.Identity), Inner = HomePath });
+        // on Linux the sign-in's account, its SPN and its encryption types are checked now, so a mistake is in the log before anyone signs in
+        if (windows?.Linux is { } linux && await linux.ProblemAsync(publicUrl.Host, cancellationToken) is { } problem)
+            _log.LogError("The identity home's Windows sign-in cannot take tickets yet, and each sign-in says so until it can: {Problem}", problem);
         _log.LogInformation("Identity home on {Address}; its issuer is {Issuer}; sign-in with a passkey{Entra}{Windows}.", string.Join(", ", inProcess is null ? current.Identity.Listen : current.Public.Listen), publicUrl.GetLeftPart(UriPartial.Authority),
             entra is null ? "" : ", through Entra ID", windows is null ? "" : ", with Windows");
     }
 
     /// <summary>
-    /// The group's key, checked against the signing keys in the state. Keys protected with the earlier secret <see cref="SigningKeySecret"/> are protected again with
-    /// the group's key when this instance holds that secret, and the secret is removed; without it, such keys stop the start, naming the secret.
+    /// The home's Windows sign-in: on Windows, with the service's own account; on Linux, with the Gateway's Kerberos account
+    /// <c>identity.windows.kerberosAccount</c>, or, in a container a host service started with no such account, at the host service's Windows front,
+    /// which signs the person in and names them in its signed header.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    private WindowsUpstream WindowsSignIn(GatewayOptions current)
+    {
+        if (OperatingSystem.IsWindows()) return new WindowsUpstream();
+        if (current.Identity.Windows.KerberosAccount is null && DbDataKit.Hosting.HostFrontKeys.Host is not null) return new WindowsUpstream(Front: true);
+        return new WindowsUpstream(Linux: LinuxWindowsSignIn(current));
+    }
+
+    /// <summary>On Linux, the Windows sign-in with the Gateway's Kerberos account <c>identity.windows.kerberosAccount</c>.</summary>
+    private DbDataKit.Identity.WindowsSignInOnLinux LinuxWindowsSignIn(GatewayOptions current)
+    {
+        var account = current.Identity.Windows.KerberosAccount
+            ?? throw new InvalidOperationException("identity.windows.kerberosAccount is not set: on Linux the identity home's Windows sign-in takes tickets with one of the Gateway's Kerberos accounts, or, in a container of the host service, comes through the host service's Windows front.");
+        var accounts = kerberos ?? throw new InvalidOperationException("The Gateway's Kerberos accounts were not given to the identity module.");
+        return new DbDataKit.Identity.WindowsSignInOnLinux(account, accounts.ProcessSource(), current.Identity.Windows.Ldap);
+    }
+
+    /// <summary>
+    /// The group's key, checked against the signing keys in the state. A store that still holds the earlier secret <see cref="RetiredSigningKeySecret"/> stops the start,
+    /// naming it; keys that do not open with the group's key stop it too, naming the group's key.
     /// </summary>
     private async Task<ISigningKeyProtector> ProtectorAsync(GatewayOptions current, CancellationToken cancellationToken)
     {
         sessionKey.Ensure();
-        var keys = new SigningKeys(state, sessionKey);
         var store = SecretsRuntime.OpenStore(current);
-        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + SigningKeySecret), cancellationToken))
+        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + RetiredSigningKeySecret), cancellationToken))
         {
             if (held is not null)
-            {
-                KeySigningKeyProtector previous;
-                try { previous = KeySigningKeyProtector.FromBase64(held.RevealString()); }
-                catch (FormatException ex) { throw new SecretConfigurationException(SigningKeySecret, $"The secret {SigningKeySecret} is not a key: {ex.Message} Remove it, if the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret} already.", ex); }
-                int moved;
-                try { moved = keys.Reprotect(previous); }
-                catch (CryptographicException ex)
-                {
-                    throw new SecretConfigurationException(SigningKeySecret,
-                        $"The identity home's signing keys in the state database open neither with the key in {SigningKeySecret} nor with the group's key {GroupSessionKey.Secret}. " +
-                        $"Start the instance that holds the key they were made with first, or join this instance to the group from the console that manages it.", ex);
-                }
-                await store.DeleteAsync(SecretName.Parse(SigningKeySecret), cancellationToken);
-                _log.LogInformation("The identity home's signing keys are protected with the group's key {GroupKey} now ({Moved} protected again); the secret {Earlier} is removed.", GroupSessionKey.Secret, moved, SigningKeySecret);
-            }
+                throw new SecretConfigurationException(RetiredSigningKeySecret,
+                    $"The secret {RetiredSigningKeySecret} is no longer read: the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret}. " +
+                    $"Delete it (dbdatakit-gateway secret delete {RetiredSigningKeySecret}) and start again.");
         }
         try
         {
-            keys.Current();
+            new SigningKeys(state, sessionKey).Current();
         }
         catch (CryptographicException ex)
         {
-            throw new SecretConfigurationException(SigningKeySecret,
-                $"The identity home's signing keys in the state database are protected with the key in {SigningKeySecret}, which this instance does not hold. Start once an instance of the group " +
-                $"that holds it (it protects them with the group's key {GroupSessionKey.Secret} and removes that secret), or set it in this instance's store (dbdatakit-gateway secret set {SigningKeySecret} --stdin).", ex);
+            throw new SecretConfigurationException(GroupSessionKey.Secret,
+                $"The identity home's signing keys in the state database do not open with the group's key {GroupSessionKey.Secret}. Start an instance of the group that holds the key " +
+                "they were made with, or join this instance to the group from the console that manages it.", ex);
         }
         return sessionKey;
     }

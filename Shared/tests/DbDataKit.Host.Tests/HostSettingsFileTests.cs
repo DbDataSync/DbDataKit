@@ -44,6 +44,19 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
+    public void A_Runner_s_entry_names_its_group_main_without_one_and_a_group_that_is_no_name_or_on_another_service_stops_the_host()
+    {
+        Assert.Equal("main", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Services.Single().Group);
+        Assert.Equal("eu", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    group: eu\n").Services.Single().Group);
+        Assert.Null(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n").Services.Single().Group);
+
+        Assert.Contains("`services.runner.group` (line 5): 'EU West' is not a group name: use 1 to 64 lowercase letters",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    group: EU West\n"));
+        Assert.Contains("`services.gateway.group` (line 5): the host gives a group to the runner only",
+            Refusal($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n    group: sales\n"));
+    }
+
+    [Fact]
     public void The_runtime_image_of_sandboxed_runs_is_pinned_like_the_services_and_a_file_without_one_has_none()
     {
         Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Runtime);
@@ -63,12 +76,90 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
-    public void A_Gateway_with_no_publish_line_publishes_Flight_SQL_and_never_its_management_port()
+    public void A_Gateway_with_no_publish_line_publishes_its_public_listener_and_Flight_SQL_and_never_its_management_port()
     {
         // the Gateway's image listens on its management port (7822) on the container's addresses for the console's network; the machine's
         // addresses reach it only when the administrator names 7822 under publish
         var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n");
-        Assert.Equal([7821], settings.Services.Single().Publish);
+        Assert.Equal([7820, 7821], settings.Services.Single().Publish);
+    }
+
+    private const string Thumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
+
+    private static string RemoteConsole(string machine = "runner-1.example.com") =>
+        $"console:\n  address: https://console.example.com:7800\n  thumbprint: {Thumbprint}\n  machine: {machine}\n";
+
+    [Fact]
+    public void A_console_on_another_machine_is_kept_with_its_thumbprint_and_each_service_then_publishes_the_port_the_console_calls_it_at()
+    {
+        var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n  runner:\n    image: {Digest}\n  workspace:\n    image: {Digest}\n" + RemoteConsole());
+        var console = settings.Console!;
+        Assert.Equal(new Uri("https://console.example.com:7800"), console.Address);
+        Assert.Equal(Thumbprint["sha256:".Length..], console.Thumbprint);
+        Assert.Equal("runner-1.example.com", console.Machine);
+        Assert.Equal([7820, 7821, 7822], settings.Services.Single(s => s.Name == "gateway").Publish);
+        Assert.Equal([7840], settings.Services.Single(s => s.Name == "runner").Publish);
+        Assert.Equal([7860], settings.Services.Single(s => s.Name == "workspace").Publish);
+        Assert.Equal("https://runner-1.example.com:7822", console.AddressOf(SuiteServices.Gateway));
+        Assert.Equal("https://runner-1.example.com:7840", console.AddressOf(SuiteServices.Runner));
+        Assert.Null(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Console);
+    }
+
+    [Fact]
+    public void A_console_on_another_machine_beside_one_on_this_machine_or_a_publish_line_without_its_port_is_refused_naming_the_lines()
+    {
+        Assert.Contains("`console` names the console at https://console.example.com:7800 and `services.console` (line 3) runs a console on this machine",
+            Refusal($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n" + RemoteConsole()));
+        Assert.Contains("`services.runner.publish` names 7841, and the console at https://console.example.com:7800 calls the runner at port 7840; add 7840",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    publish: [7841]\n" + RemoteConsole()));
+        Assert.Contains("`console.thumbprint` (line 7) is not sha256: and 64 hex digits",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: sha1:00\n  machine: m1\n"));
+        Assert.Contains("`console.machine` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: {Thumbprint}\n"));
+        Assert.Contains("`console.address` (line 6) is 'http://c:7800'", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: http://c:7800\n  thumbprint: {Thumbprint}\n  machine: m1\n"));
+        Assert.Contains("`console.port` (line 9) is not a setting of the host service", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n" + RemoteConsole() + "  port: 1\n"));
+    }
+
+    [Fact]
+    public void The_prefix_names_the_host_s_containers_and_is_dbdatakit_unless_the_file_names_another()
+    {
+        Assert.Equal("dbdatakit", Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Prefix);
+        Assert.Equal("ddk2", Read($"schema: host/1\nprefix: ddk2\nservices:\n  runner:\n    image: {Digest}\n").Prefix);
+        Assert.Contains("`prefix` (line 2) is 'Ddk-2'; it is 1 to 24 lower-case letters and digits", Refusal($"schema: host/1\nprefix: Ddk-2\nservices:\n  runner:\n    image: {Digest}\n"));
+    }
+
+    [Fact]
+    public void Join_writes_the_console_into_the_file_once_keeping_every_line_and_refuses_another_console_or_a_console_of_this_machine()
+    {
+        var folder = Directory.CreateTempSubdirectory("host-settings-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "host.yaml");
+            var text = $"schema: host/1\n# the services\nservices:\n  runner:\n    image: {Digest}\n";
+            File.WriteAllText(path, text);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            var console = new HostConsole(new Uri("https://console.example.com:7800"), Thumbprint["sha256:".Length..], "m1.example.com");
+            HostSettingsFile.WriteConsole(path, console);
+            var written = File.ReadAllText(path);
+            Assert.StartsWith(text, written);
+            Assert.Equal(console, HostSettingsFile.Load(path).Console);
+            if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+
+            // the same console again changes nothing; another one fails loudly, naming both and the way out
+            HostSettingsFile.WriteConsole(path, console);
+            Assert.Equal(written, File.ReadAllText(path));
+            var other = Assert.Throws<HostSettingsException>(() => HostSettingsFile.WriteConsole(path, console with { Address = new Uri("https://other.example.com:7800") })).Message;
+            Assert.Contains("names the console at https://console.example.com:7800", other);
+            Assert.Contains("not https://other.example.com:7800", other);
+            Assert.Contains("host forget m1.example.com", other);
+            Assert.Equal(written, File.ReadAllText(path));
+
+            File.WriteAllText(path, $"schema: host/1\nservices:\n  console:\n    image: {Digest}\n");
+            Assert.Contains("`services.console` runs a console on this machine", Assert.Throws<HostSettingsException>(() => HostSettingsFile.WriteConsole(path, console)).Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Fact]
@@ -158,7 +249,7 @@ public sealed class HostSettingsFileTests
     }
 
     [Fact]
-    public void The_gateway_network_takes_the_egress_image_and_each_service_s_outbound_list_and_a_service_without_one_reaches_nothing()
+    public void The_gateway_network_takes_the_egress_image_and_a_service_s_outbound_line_is_refused_naming_where_the_list_is()
     {
         var settings = Read($"""
             schema: host/1
@@ -167,22 +258,13 @@ public sealed class HostSettingsFileTests
             services:
               runner:
                 image: {Digest}
-                outbound:
-                  - https://api.example.com
-                  - tcp://*.db.example.com:5432
-                  - tcp://10.1.2.3:1433
-                  - tcp://host.internal:1433
-              workspace:
-                image: {Digest}
             """);
-
         Assert.Equal(HostNetwork.Gateway, settings.Network);
         Assert.Equal($"ghcr.io/example/dbdatakit-egress@{Digest}", settings.Egress);
-        var runner = settings.Services.Single(s => s.Name == "runner");
-        Assert.Equal([("api.example.com", false, 443), ("*.db.example.com", true, 5432), ("10.1.2.3", false, 1433), ("host.internal", false, 1433)],
-            runner.Outbound.Items.Select(e => (e.Host, e.Wildcard, e.Port)));
-        Assert.True(settings.Services.Single(s => s.Name == "workspace").Outbound.Restricted);
-        Assert.Empty(settings.Services.Single(s => s.Name == "workspace").Outbound.Items);
+
+        var refusal = Refusal($"schema: host/1\nnetwork: gateway\negress: ghcr.io/example/dbdatakit-egress@{Digest}\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n");
+        Assert.Contains("host.yaml: `services.runner.outbound` (line 7) is no longer read", refusal);
+        Assert.Contains("runner.yaml", refusal);
     }
 
     [Fact]
@@ -202,14 +284,58 @@ public sealed class HostSettingsFileTests
             Refusal($"schema: host/1\nnetwork: gateway\nservices:\n  runner:\n    image: {Digest}\n"));
         Assert.Contains("`egress` (line 3) is 'dbdatakit-egress:dev', which is not pinned",
             Refusal($"schema: host/1\nnetwork: gateway\negress: dbdatakit-egress:dev\nservices:\n  runner:\n    image: {Digest}\n"));
-        // a list the relay would not enforce is refused rather than ignored
-        Assert.Contains("`services.runner.outbound` (line 6) is read with `network: gateway` only",
+        // a list in the host's settings is refused with either network: the list is the service's own, which the console gives the host
+        Assert.Contains("`services.runner.outbound` (line 5) is no longer read",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n"));
-        var gateway = $"schema: host/1\nnetwork: gateway\negress: {Digest}\nservices:\n  runner:\n    image: {Digest}\n";
-        Assert.Contains("`services.runner.outbound` (line 7) has no value. Write a list of destinations, or remove the line: a service without a list reaches nothing",
-            Refusal(gateway + "    outbound:\n"));
-        Assert.Contains("`services.runner.outbound` (line 8)", Refusal(gateway + "    outbound:\n      - https://api.example.com/path\n"));
-        Assert.Contains("has `tcp://[::1]:1433`, an IPv6 address; the gateway network carries IPv4 only.",
-            Refusal(gateway + "    outbound:\n      - tcp://[::1]:1433\n"));
+    }
+
+    [Fact]
+    public void The_front_names_each_name_it_answers_on_with_its_certificate_and_a_wrong_entry_is_refused_naming_the_line()
+    {
+        Assert.Empty(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Front);
+        var settings = Read($"""
+            schema: host/1
+            front:
+              - name: Suite.Example.com
+                certificate: CN=suite.example.com
+              - name: build-1.example.com
+                certificate: 0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC
+            services:
+              gateway:
+                image: {Digest}
+            """);
+        Assert.Equal([new HostFrontName("suite.example.com", "CN=suite.example.com"), new HostFrontName("build-1.example.com", "0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC")], settings.Front);
+
+        Assert.Contains("`front` (line 2) must be a list of the names the front answers on",
+            Refusal($"schema: host/1\nfront: suite.example.com\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.certificate` is missing in the entry at line 3",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.name` (line 3) is '10.0.0.5', which is not a DNS name",
+            Refusal($"schema: host/1\nfront:\n  - name: 10.0.0.5\n    certificate: CN=x\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.certificate` (line 4) is 'suite.pfx'; name the certificate of the machine's store by its thumbprint",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\n    certificate: suite.pfx\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front` names SUITE.example.com twice (line 4)",
+            Refusal($"schema: host/1\nfront:\n  - {{ name: suite.example.com, certificate: CN=a }}\n  - name: SUITE.example.com\n    certificate: CN=b\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.port` (line 5) is not a setting of the host service",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\n    certificate: CN=a\n    port: 443\nservices:\n  runner:\n    image: {Digest}\n"));
+    }
+
+    [Fact]
+    public void On_the_VM_the_Windows_host_takes_its_folders_and_front_only_and_refuses_the_inner_host_s_settings_naming_the_line()
+    {
+        var settings = Read("schema: host/1\nplatform: vm\nfront:\n  - name: suite.example.com\n    certificate: CN=suite.example.com\n");
+        Assert.True(settings.OnVm);
+        Assert.Equal(HostSettingsFile.WindowsDefaultFolders, settings.Folders);
+        Assert.Empty(settings.Services);
+        Assert.Equal([new HostFrontName("suite.example.com", "CN=suite.example.com")], settings.Front);
+
+        settings = Read("schema: host/1\nplatform: vm\nfolders: D:\\DbDataKit\nwatch_seconds: 10\n");
+        Assert.Equal(@"D:\DbDataKit", settings.Folders);
+        Assert.Equal(10, settings.WatchSeconds);
+
+        Assert.Contains("`services` (line 3) is a setting of the host in the VM, and `platform` is vm",
+            Refusal($"schema: host/1\nplatform: vm\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`folders` must be an absolute Windows folder, like C:\\ProgramData\\DbDataKit",
+            Refusal("schema: host/1\nplatform: vm\nfolders: /etc/dbdatakit\n"));
     }
 }

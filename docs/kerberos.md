@@ -1,12 +1,14 @@
 # Kerberos
 
 The Runner and the Gateway sign in to a Windows domain as a service account. An administrator enters the account and its password once. The
-service keeps the account's keys as a keytab in its secret store and uses them to get Kerberos tickets.
+service keeps the account's keys as a keytab in its secret store and uses them to get Kerberos tickets. A connection to SQL Server, PostgreSQL or an
+HTTP service names the account it signs in as, and so can a service's own state database.
 
 ## Kerberos accounts
 
 A Kerberos account is a domain account that a service signs in as, kept under a name of the service's choosing (`etl`, `reports`). The Runner and
-the Gateway each keep their own accounts. The console and the Workspace never hold one.
+the Gateway each keep their own accounts for their connections. Any service, the console and the Workspace included, can keep the one account its
+state login signs in as ([The state login](#the-state-login)).
 
 ### Making an account
 
@@ -108,8 +110,13 @@ that needed it). The account's own changes are on the audit too:
 
 A keytab leaves the store only as a file on memory-backed storage (tmpfs, such as `/dev/shm` on Linux). The service writes it into a new folder
 `dbdatakit-kerberos-<random>` that only the service's user can open, with a `krb5.conf` for the account's realm beside it, and sets `KRB5_CONFIG`,
-`KRB5_KTNAME`, `KRB5_CLIENT_KTNAME` and `KRB5CCNAME` for the program that signs in. The files are overwritten with zeros and deleted when the sign-in
-is done. The service refuses to write a keytab to a folder on disk, and refuses to write one on Windows.
+`KRB5_KTNAME`, `KRB5_CLIENT_KTNAME` and `KRB5CCNAME` for the program that signs in. The files are overwritten with zeros and deleted:
+
+- after a check, when the check is done;
+- after a process signs in as the account, when the process ends ([One account per process](#one-account-per-process));
+- for a task's ticket, as soon as `kinit` has the ticket ([The ticket of a task](#the-ticket-of-a-task)).
+
+The service refuses to write a keytab to a folder on disk, and refuses to write one on Windows.
 
 The `krb5.conf` allows the AES types only, so no ticket is asked for or accepted with the older `arcfour-hmac` type. It names the KDCs entered, or lets the Kerberos library
 find them in DNS.
@@ -131,4 +138,175 @@ find them in DNS.
 
 The library's tests (`Shared/tests/DbDataKit.Kerberos.Tests`) run against a fake KDC (`DbDataKit.Testing.Kerberos`) everywhere, and against
 testenv's Samba AD domain controller when it is running (`docs/testing-environment.md`, "The test domain (Samba AD)"). There, MIT's `kinit -k`
-signs in with the keytab the service made, and the key version the service read is the one the domain's own service ticket carries.
+signs in with the keytab the service made, and the key version the service read is the one the domain's own service ticket carries. A PostgreSQL
+server that takes GSSAPI sign-ins only (`testenv/samba-ad/postgres-gss.sh`) checks that a connection with `kerberos_account` opens as the account's
+role.
+
+## Signing in with an account
+
+### Connections that sign in with an account
+
+A connection signs in with a Kerberos account when its login is `integrated` and names the account in `kerberos_account`:
+
+```yaml
+schema: connection/2
+name: warehouse
+engine: postgres
+address: { host: pg.corp.example.com, database: dw }
+auth: { mode: integrated, kerberos_account: etl }
+```
+
+- SQL Server and PostgreSQL logins take `kerberos_account`. The service opens the connection with the account's ticket (GSSAPI) and sends no
+  password.
+- On PostgreSQL the connection signs in as the role written in `user`. Without `user`, the role is the account's `sAMAccountName` (`svc-etl`).
+- An `http` or `report-catalog` connection names the account in its sign-in: `sign_in: { method: integrated, kerberos_account: etl }`. The service
+  answers the server's `Negotiate` challenge with the account's ticket. The server's name needs an SPN (`HTTP/<name>`) in the domain.
+- A login with `kerberos_account` cannot have `connection_string_secret`, because a whole connection string brings its own login.
+- Without `kerberos_account`, an `integrated` login signs in as the account the service runs as (Windows), or with a ticket that account already
+  holds (Linux).
+
+The account is one of the service's Kerberos accounts ([Making an account](#making-an-account)). On the Runner, a task's connections use the Runner's
+accounts. On the Gateway, a data source uses the Gateway's accounts. A connection that names an account the service does not hold fails when it opens,
+and the message names the account.
+
+A connection string can name the account too, with the key `Kerberos Account`: `Host=pg.corp.example.com;Database=dw;Kerberos Account=etl`. The
+service takes the key out before the database driver reads the string.
+
+### One account per process
+
+A process signs in to the domain as one Kerberos account. The Kerberos library keeps one ticket cache per process, so a second account would replace
+the first account's tickets under connections that are open.
+
+- The first connection that names an account signs the process in: the service writes the account's keytab and a `krb5.conf` to memory-backed
+  storage, gets a ticket with `kinit`, and points the Kerberos library at them. The files stay there while the process runs, so the library renews
+  the ticket from the keytab.
+- A later connection that names the same account, or another name of the same principal, uses that sign-in.
+- A connection that names a second account is refused, and the message names both. For example:
+
+  ```
+  The connection 'crm' signs in with the Kerberos account 'reports' (svc-reports@CORP.EXAMPLE.COM), and this process already signs in as
+  'etl' (svc-etl@CORP.EXAMPLE.COM) for The connection 'warehouse'.
+  ```
+
+  Bind the connections of one process to the same account, or run the work that needs the other account in a process of its own (on the Runner,
+  a task of its own).
+
+### The ticket of a task
+
+The Runner runs each task in a process of its own. A task whose connections name a Kerberos account gets a ticket of that account, and never its keytab:
+
+1. Before the task's process starts, the Runner reads the account's keytab into a folder of its own on memory-backed storage and runs `kinit` into a
+   ticket cache in a second folder, beside a `krb5.conf`.
+2. The Runner deletes the keytab's folder.
+3. The task's process starts with `KRB5CCNAME` and `KRB5_CONFIG` pointing at the second folder, and `DBDATAKIT_KERBEROS_ACCOUNT` naming the account.
+   The Runner never passes `KRB5_KTNAME` or `KRB5_CLIENT_KTNAME` to a task, even when its own process has them.
+4. Every hour while the task runs, the Runner reads the keytab again and replaces the ticket cache with a new ticket. A renewal that fails is a
+   warning in the run's log, and the task keeps the ticket it has.
+5. When the task ends, the Runner deletes the folder.
+
+Each read of the keytab is a `kerberos.keytab.read` line on the Runner's audit, with the task as its purpose.
+
+A task whose connections name two accounts does not start. The run fails before a process exists, and the message names each account and the slots
+and connections that name it. Two names of the same principal are one account.
+
+### The state login
+
+A service's state database on SQL Server or PostgreSQL can sign in with a Kerberos account. The connection names the account with `Kerberos Account`:
+
+```yaml
+state:
+  engine: postgres
+  connection: Host=pg.corp.example.com;Database=dbdatakit_runner;Kerberos Account=state
+```
+
+The service opens its state before it can read its other secrets, so the state login's account is kept in the service's own secret store, under the
+service part `server`:
+
+- `dbdatakit:server:kerberos:<name>:keytab`
+- `dbdatakit:server:kerberos:<name>:account`
+
+An administrator makes it on the service's machine with the program's `secret kerberos` command. The command asks for the account's password without echo,
+signs in to prove it and stores the keytab:
+
+```
+$ dbdatakit-runner secret kerberos state --account svc-dbdatakit --domain corp.example.com
+Password of svc-dbdatakit@CORP.EXAMPLE.COM:
+made the keytab of svc-dbdatakit@CORP.EXAMPLE.COM (key version 2) as dbdatakit:server:kerberos:state:keytab; the state login names it with 'Kerberos Account=state'
+```
+
+A script pipes the password in instead of typing it. `--kdc <host[:port]>` names a domain controller to ask, once for each, when the domain's DNS records cannot be found from the machine.
+
+The state login is the service's one account: the service's process signs in as it ([One account per process](#one-account-per-process)). On the
+Runner and the Gateway, a connection that names another account is then refused. Use the state login's account for those connections too, or give
+the state a login of its own (a password).
+
+## Windows sign-in on Linux
+
+People sign in at the identity home, the Gateway's identity module, with their Windows account: the browser sends a Kerberos ticket for the home's
+address, and the home finds the person in the domain. On Windows the Gateway takes the ticket as the account it runs as. On Linux it takes the ticket
+with one of its Kerberos accounts, and reads the person's groups from the domain's directory over LDAP.
+
+### Setting it up on Linux
+
+1. Pick the domain account the home takes tickets as (`svc-dbdatakit-web`). Register the SPN of the address people open, and allow AES only:
+
+   ```
+   setspn -S HTTP/identity.corp.example.com svc-dbdatakit-web
+   Set-ADUser svc-dbdatakit-web -Replace @{'msDS-SupportedEncryptionTypes'=24}
+   ```
+
+   Set the account's password after changing `msDS-SupportedEncryptionTypes`, so the domain makes its AES keys.
+2. Make it one of the Gateway's Kerberos accounts ([Making an account](#making-an-account)), with `HTTP/identity.corp.example.com` among its
+   service names.
+3. Name it in the Gateway's `server.yaml`:
+
+   ```yaml
+   identity:
+     windows:
+       enabled: true
+       kerberosAccount: web
+       ldap: [dc1.corp.example.com]
+   ```
+
+   `ldap` lists the domain controllers to read groups from, by the names their SPNs carry (`dc1.corp.example.com`, or `host:port`). Without it, the
+   Gateway asks the account's KDCs, else the domain's name.
+4. People's browsers must send tickets to the address: in Chrome and Edge, the policy `AuthServerAllowlist` lists it; in Firefox,
+   `network.negotiate-auth.trusted-uris`.
+
+The Gateway's machine needs MIT Kerberos, OpenLDAP's library and Cyrus SASL's GSSAPI module (Debian and Ubuntu: `krb5-user`, `ldap-utils`, which brings the library, and
+`libsasl2-modules-gssapi-mit`). The suite's container images include them.
+
+On Windows, `kerberosAccount` and `ldap` are refused, because the Gateway takes tickets as the account it runs as and reads groups from Windows.
+On Linux, `identity.windows.enabled` without `kerberosAccount` is refused, and the message names the setting.
+
+### What happens at a sign-in
+
+1. The person clicks **Sign in with Windows**. The home answers `401` with `WWW-Authenticate: Negotiate`, and the browser sends a ticket.
+2. At the first sign-in, the Gateway signs in to the domain as the account. It checks over LDAP that the account's `msDS-SupportedEncryptionTypes`
+   allows AES, and that the account holds the SPN `HTTP/<the home's host>`. A problem is logged at start and shown at every sign-in until it is
+   fixed.
+3. The home reads the browser's token before taking it:
+   - An NTLM token is refused. A browser sends NTLM when it gets no Kerberos ticket for the address: the page says to check the SPN and the
+     browser's setting for the site.
+   - A ticket encrypted with arcfour-hmac is refused. The page names the account and says to set `msDS-SupportedEncryptionTypes` to 24.
+4. The home takes the ticket with the account's keytab. A ticket the keytab cannot open (another SPN, an old key version) is refused, and the page
+   gives the reason.
+5. The home reads the person from the directory, signed in as the account: the SID, `sAMAccountName`, `userPrincipalName`, and the groups in
+   `tokenGroups`. The groups are nested groups too, and the primary group (`Domain Users`). Each group is recorded twice, as its SID and as
+   `DOMAIN\name`, so `identity map-group --source windows` can name it either way.
+6. The SID is the person's credential at the home, and the UPN is their address.
+
+Example: Ana is in `CORP\dw-readers`, mapped to the role `operator` on the server `build-1`:
+
+```
+dbdatakit-gateway identity map-group --source windows --group 'CORP\dw-readers' --server build-1 --roles operator
+```
+
+She opens `https://identity.corp.example.com`, clicks **Sign in with Windows**, and reaches the console with `operator` on `build-1`.
+
+### The account is the Gateway's one account
+
+The Windows sign-in signs the Gateway's process in as its account when the Gateway starts ([One account per process](#one-account-per-process)),
+because the home reads people's groups over LDAP with the process's ticket. A data source that names
+another Kerberos account is then refused, and the message names both. Bind the data sources that sign in with a Kerberos account to the same account,
+or give them a password login.

@@ -20,7 +20,7 @@ extensions:
     max_concurrent_queries: 20
     max_concurrent_queries_per_user: 4
     acquire_timeout_seconds: 30
-    # Statement text check on this read-only source (allow_writes false): "strict" (default from schemaVersion 2) refuses statements that are not a
-    # single SELECT or that use OPENROWSET, xp_*, COPY, ATTACH, read_csv, ... with PermissionDenied; "warn" (the default without schemaVersion) only logs
+    # Statement text check on this read-only source (allow_writes false): "strict" (the default) refuses statements that are not a
+    # single SELECT or that use OPENROWSET, xp_*, COPY, ATTACH, read_csv, ... with PermissionDenied; "warn" only logs
     # them; "off" skips the check. Defence in depth only: also give the source a read-only database login.
     classifier: strict

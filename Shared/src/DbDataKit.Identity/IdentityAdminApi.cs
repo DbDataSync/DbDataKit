@@ -15,18 +15,19 @@ public sealed record IdentityAdminResult(int Status, JsonNode Body)
 
 /// <summary>
 /// The identity home's admin API: the calls the screens make to administer people, groups, role assignments, app clients, external group and attribute mappings, access tokens and service accounts, on the
-/// management API of whatever hosts the home (the Gateway's management listener, <c>dbdatakit-console identity run</c>'s), under <see cref="Prefix"/>. A console pairs with that host like any server and shows
+/// Gateway's management API, under <see cref="Prefix"/>. A console joins that Gateway like any server and shows
 /// the screens through its relay. Each call runs one of the home's operations (<see cref="IdentityOperations"/>) through the host's pipeline as the person the console's token names: the route turns
 /// the request into the operation's input and its output into the answer the screens read, and checks no role. A call without the role reaches the operation, which refuses it with the sentence an
 /// agent's call gets, and the host's audit records the refusal. Transport-agnostic: a host passes the method, the path below the prefix, the body and the caller.
 /// <list type="bullet">
-/// <item><c>GET people</c>; <c>POST people</c> <c>{"email","role"}</c> (an invitation: its link is answered once); <c>DELETE people/{id}</c> (disabled, its sessions and tokens ended; kept, so the audit still names it); <c>POST people/{id}/enable</c>.</item>
+/// <item><c>GET people</c>; <c>POST people</c> <c>{"email","role","app","server"}</c> (an invitation: its link is answered once; <c>app</c> and <c>server</c> name where the role is given when it is redeemed); <c>DELETE people/{id}</c> (disabled, its sessions and tokens ended; kept, so the audit still names it); <c>POST people/{id}/enable</c>.</item>
 /// <item><c>GET groups</c> (with members); <c>POST groups</c> <c>{"name"}</c>; <c>DELETE groups/{id}</c>; <c>POST groups/{id}/members</c> <c>{"user"}</c>; <c>DELETE groups/{id}/members/{user}</c>.</item>
 /// <item><c>GET assignments</c>; <c>POST assignments</c> <c>{"user"|"group", "server" [,"project"] | "app", "roles"}</c> (again replaces); <c>DELETE assignments/{id}</c>.</item>
 /// <item><c>GET clients</c>; <c>POST clients</c> <c>{"name","redirect_uris","logout_redirect_uris","public"}</c> (a confidential client's secret is answered once); <c>DELETE clients/{id}</c>.</item>
 /// <item><c>GET group-mappings</c>; <c>POST group-mappings</c> <c>{"source","group","server" [,"project"] | "app","roles"}</c>; <c>DELETE group-mappings/{id}</c>.</item>
 /// <item><c>GET attribute-mappings</c>; <c>POST attribute-mappings</c> <c>{"source","group","attribute","value"}</c> (a group gives its members the value; the same again changes nothing; several mappings of one attribute give several values); <c>DELETE attribute-mappings/{id}</c>.</item>
-/// <item><c>GET tokens[?user=]</c> (never a secret); <c>DELETE tokens/{id}</c> (anyone's).</item>
+/// <item><c>GET tokens[?user=]</c> (never a secret); <c>POST tokens</c> <c>{"user","name","days"}</c> (answered once); <c>DELETE tokens/{id}</c> (anyone's); <c>POST tokens/verify</c> <c>{"token"}</c>
+/// (who a token signs in as, <see cref="AccessTokenVerification"/>: the one call that runs no operation, since it changes nothing and its input is a secret; any role in the caller's token is enough).</item>
 /// <item><c>GET service-accounts</c>; <c>POST service-accounts</c> <c>{"name","description"}</c>; <c>DELETE service-accounts/{name}</c>; <c>POST service-accounts/{name}/tokens</c> <c>{"name","days"|"no_expiry"}</c> (answered once).</item>
 /// </list>
 /// A body's fields the call does not take are left out of the input; <c>roles</c> and the redirect addresses may be a list or one text with commas. An input that does not fit and a refusal of the
@@ -56,7 +57,7 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
         (Operation Operation, JsonObject Input, bool Empty)? call = (method.ToUpperInvariant(), parts) switch
         {
             ("GET", ["people"]) => (o.PersonList, [], false),
-            ("POST", ["people"]) => (o.PersonInvite, Pick(body, "email", "role"), false),
+            ("POST", ["people"]) => (o.PersonInvite, Pick(body, "email", "role", "app", "server"), false),
             ("DELETE", ["people", var id]) => (o.PersonDisable, new JsonObject { ["id"] = id }, true),
             ("POST", ["people", var id, "enable"]) => (o.PersonEnable, new JsonObject { ["id"] = id }, true),
 
@@ -83,6 +84,7 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
             ("DELETE", ["attribute-mappings", var id]) => (o.AttributeMappingRemove, new JsonObject { ["id"] = id }, true),
 
             ("GET", ["tokens"]) => (o.AccessTokenList, query["user"] is { } user ? new JsonObject { ["user"] = user } : [], false),
+            ("POST", ["tokens"]) => (o.AccessTokenCreate, Pick(body, "user", "name", "days"), false),
             ("DELETE", ["tokens", var id]) => (o.AccessTokenRevoke, new JsonObject { ["id"] = id }, true),
 
             ("GET", ["service-accounts"]) => (o.ServiceAccountList, [], false),
@@ -92,6 +94,14 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
 
             _ => null,
         };
+        if (method.Equals("POST", StringComparison.OrdinalIgnoreCase) && string.Join('/', parts) == AccessTokenVerification.Path)
+        {
+            if (caller is null) return IdentityAdminResult.Problem(401, "Sign in first.");
+            if (caller.Roles.Count == 0) return IdentityAdminResult.Problem(403, "A token with a role on this server is needed to ask about an access token.");
+            // a token that is not a string is no token: it signs nobody in, like an unknown one
+            var token = (body as JsonObject)?["token"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+            return IdentityAdminResult.Ok(AccessTokenVerification.Answer(state, token, tokenPolicy));
+        }
         if (call is not { } found) return IdentityAdminResult.Problem(404, "There is no such call.");
         if (caller is null) return IdentityAdminResult.Problem(401, "Sign in first.");
 

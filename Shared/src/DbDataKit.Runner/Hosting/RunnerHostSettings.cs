@@ -54,10 +54,10 @@ public sealed record RunnerHostSettings(string Directory)
     public DbDataKit.Sandbox.SandboxServiceSettings? Sandbox { get; init; }
 
     /// <summary>
-    /// What allows a version of author code to run unsandboxed, called with the package and the version; null: the posture choice <c>unsandboxed</c> of that version in the state, which an administrator records. Code only, never
-    /// a setting: a test of something else gives every version an allowance so that its sample packages run as they did before the sandbox.
+    /// What allows a version of author code to run unsandboxed, called with the package, the channel and the version; null: the allowance written into the channel's binding of the
+    /// package, which an administrator records. Code only, never a setting: a test of something else gives every version an allowance so that its sample packages run as they did before the sandbox.
     /// </summary>
-    public Func<string, string, DbDataKit.State.PostureChoice?>? UnsandboxedAllowance { get; init; }
+    public Func<string, string, string, DbDataKit.State.BindingGrant?>? UnsandboxedAllowance { get; init; }
 
     /// <summary>The task host to start for an assembly package; null: the one published beside the program (<see cref="RunnerTaskHost"/>).</summary>
     public string? TaskHostPath { get; init; }
@@ -67,6 +67,15 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>What staging says of the contracts a package was built against (null: <see cref="RunnerContracts.Check(PackageManifest)"/>).</summary>
     public Func<PackageManifest, string?>? StagingContracts { get; init; }
+
+    /// <summary>The group's limits, read at the start of each run (<see cref="Execution.TaskExecutorOptions.GroupLimits"/>); null: a task gets what its manifest asks. A Runner reads them from its <c>runner.yaml</c>.</summary>
+    public Func<Execution.GroupLimits>? GroupLimits { get; init; }
+
+    /// <summary>
+    /// The labels an administrator gives the runners of a machine, by machine name, read at the start and at each heartbeat and copied onto this instance; null: the instance's administrator labels are left as
+    /// they are. A Runner reads them from the <c>labels</c> section of its <c>runner.yaml</c>.
+    /// </summary>
+    public Func<string, IReadOnlyList<string>>? AdminLabels { get; init; }
 
     /// <summary>What staging checks of a version before it prepares it (plan 30 PB03: the signature against the group's trust store); null: nothing. A host with a trust store sets it (<c>RunnerVersionGate</c>).</summary>
     public Func<DbDataKit.State.DefinitionVersion, string?>? VersionGate { get; init; }
@@ -109,6 +118,12 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }
+
+    /// <summary>The runner's Kerberos accounts: a task whose connections name one gets its ticket cache; null: such a task is refused.</summary>
+    public DbDataKit.Kerberos.KerberosProcessAccount.Source? Kerberos { get; init; }
+
+    /// <summary>Gets a ticket from a keytab for a task (MIT's kinit when null; a test gives another).</summary>
+    public DbDataKit.Kerberos.KerberosSignInStep? KerberosSignIn { get; init; }
 
     public string ConnectionsDirectory => Path.Combine(Directory, "connections");
 

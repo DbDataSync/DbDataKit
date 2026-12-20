@@ -120,8 +120,12 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
             $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
         async Task<string> StateImage() => (await docker.InspectAsync(state, Cancel))["Image"]!.GetValue<string>();
-        ReleaseImages Release(string stateImage) => new("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, v1, stateImage,
-            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64));
+        // the images built here, as the release's attestation would name them (HostUpgradeTests check a release's attestation)
+        ReleaseImages Release(string stateImage) => new("2026.12.20.0900", TestSigstore.Commit, new Dictionary<string, string> { ["runner"] = v2 }, v1, stateImage,
+            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
+        {
+            Attested = new HashSet<string>([v1, v2, stateImage], StringComparer.Ordinal),
+        };
 
         await ReadyAsync(container, await StartAsync(platform, path, null));
         Assert.Equal("1 0", await Version());
@@ -179,10 +183,14 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         async Task<string> Version() => (await docker.ExecAsync(state, ["psql", "-X", "-tA", "-U", PostgresDefaults.Superuser, "-d", "dbdatakit", "-c",
             $"SELECT v || ' ' || (SELECT count(*) FROM pg_tables WHERE tablename = 'migrated') FROM {login}_test.version"], Cancel)).Stdout.Trim();
         // the release: the Runner on the new image, the runtime and the state container's image unchanged. Images built here have no digest a release
-        // could name, so the release is given as fetched; the fetch and its check against SHA256SUMS are HostUpgradesTests'
+        // could name, so the release is given as fetched, with the images its attestation names; the fetch and its checks against the attestation and
+        // SHA256SUMS are HostUpgradesTests'
         const string release = "2026.12.20.900";
-        var fetched = new ReleaseImages(release, new Dictionary<string, string> { ["runner"] = v2 }, v1, postgres,
-            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64));
+        var fetched = new ReleaseImages(release, TestSigstore.Commit, new Dictionary<string, string> { ["runner"] = v2 }, v1, postgres,
+            "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
+        {
+            Attested = new HashSet<string>([v1, v2], StringComparer.Ordinal),
+        };
 
         var container = $"{prefix}-runner";
         await ReadyAsync(container, await StartAsync(platform, path, null));
@@ -284,8 +292,12 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
         Assert.Equal("1 0", await version());
 
         // the upgrade changes the services' images and the runtime image; the state container (on PostgreSQL) keeps its image, which the release names
-        var release = new ReleaseImages("2026.12.20.0900", new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!,
-            Settings(path).State!.Image ?? "docker.io/library/postgres@sha256:" + new string('6', 64), "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64));
+        var release = new ReleaseImages("2026.12.20.0900", TestSigstore.Commit, new Dictionary<string, string> { ["runner"] = v2 }, Settings(path).Runtime!,
+            Settings(path).State!.Image ?? "docker.io/library/postgres@sha256:" + new string('6', 64), "ghcr.io/example/dbdatakit-egress@sha256:" + new string('7', 64))
+        {
+            // the images built here, as the release's attestation would name them (HostUpgradeTests check a release's attestation)
+            Attested = new HashSet<string>([v2, Settings(path).Runtime!], StringComparer.Ordinal),
+        };
         var result = await new HostUpgrade(Settings(path), path, platform).UpgradeAsync(release, admin, Cancel);
 
         Assert.Equal([("runner", v1, v2)], result.Changes);
@@ -354,7 +366,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
 
     /// <summary>
     /// A stand-in Runner image of <paramref name="version"/>, on the engine's own image, that keeps its table in the schema <c>&lt;login&gt;_test</c>: its program <c>dbdatakit-runner</c> answers the host's
-    /// <c>secret list</c> and <c>secret set --stdin</c> with a file in its volume, and its process opens the state with <paramref name="query"/>.
+    /// <c>secret list</c> and <c>secret set</c> with a file in its volume, and its process opens the state with <paramref name="query"/>.
     /// </summary>
     private async Task<string> StandInAsync(string baseImage, int version, string login, string connect, Func<string, string> query, CancellationToken cancel, bool mssql = false)
     {

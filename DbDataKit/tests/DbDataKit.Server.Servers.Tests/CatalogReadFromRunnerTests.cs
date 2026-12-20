@@ -55,6 +55,7 @@ public sealed class CatalogReadFromRunnerTests
             File.WriteAllText(Path.Combine(runnerDirectory, "connections", "crm_dev.yaml"),
                 $"schema: connection/1\nname: crm_dev\nengine: postgres\nconnection_string: 'Host={pg.Host};Port={pg.Port};Database={pg.Database}'\ntls: {{ encrypt: false }}\nauth: {{ mode: sql, user: {pg.User}, password_secret: 'env:{PasswordVariable}' }}\n");
             var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            RunnerConfigCopyApi.UseBindings(state, RunnerConfigCopyApi.Open(runnerDirectory));   // the runner's bindings.yaml, which the command line reads
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["crm"] = "crm_dev" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
@@ -76,12 +77,12 @@ public sealed class CatalogReadFromRunnerTests
             var runnerId = (await instances.PairAsync(runnerUrl, code, "Runners", default)).InstanceId;
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
             var accounts = console.Services.GetRequiredService<IUserAccounts>();
-            var ada = accounts.CreateUser("Ada Author", null, UserRole.Admin).Id;
-            var vic = accounts.CreateUser("Vic Viewer", null, UserRole.Viewer).Id;
+            var ada = accounts.CreateUser("Ada Author", null).Id;
+            var vic = TestPeople.Create(console.Services, "Vic Viewer", ConsoleRole.Viewer).Id;
             async Task<(HttpStatusCode Status, JsonObject Body)> As(string person, HttpMethod method, string path, object? body = null)
             {
                 using var request = new HttpRequestMessage(method, path);
-                request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={console.Services.GetRequiredService<ISessionStore>().Create(person).Id}");
+                request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={TestPeople.Session(console.Services, person)}");
                 if (body is not null) request.Content = JsonContent.Create(body);
                 using var response = await http.SendAsync(request);
                 return (response.StatusCode, JsonNode.Parse(await response.Content.ReadAsStringAsync())!.AsObject());

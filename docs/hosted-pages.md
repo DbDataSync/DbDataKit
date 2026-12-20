@@ -20,7 +20,7 @@ On the public listener:
 
 ## Identity
 
-Pages are HTML. On the public listener the home is under `/identity` (`identity.path`), and its issuer is the listener's address with that path, `https://gateway:7820/identity`. A home that runs on its own (`dbdatakit-console identity run`, port 7819) has no path: its issuer is `https://localhost:7819`, its pages and calls are the paths of the second column of the table, and `/invite` and `/api/...` are at its root. The table gives the paths on the public listener.
+Pages are HTML. On the public listener the home is under `/identity` (`identity.path`), and its issuer is the listener's address with that path, `https://gateway:7820/identity`. A home on a listener of its own (`identity.listen`) has no path: its issuer is that listener's address, the provider's paths stay under `/identity`, and `/invite` and `/api/...` are at its root. The table gives the paths on the public listener.
 
 | Path | What | Format | Who |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Pages are HTML. On the public listener the home is under `/identity` (`identity.
 | `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` | sign-in calls, invitations, users | JSON | the sign-in pages, administrators |
 | `/identity/api/access-tokens` | personal access tokens | JSON | end user |
 
-`/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. A console, an app or a script that stored the old issuer `https://gateway:7820` is set to the full issuer URL, `https://gateway:7820/identity` (the console's `--identity-home`, an app host's `apps.home.authority`).
+`/invite`, `/api/auth/...` and `/.well-known/openid-configuration` at the root of the public listener answer 404. An app or a script that stored the old issuer `https://gateway:7820` is set to the full issuer URL, `https://gateway:7820/identity` (an app host's `apps.home.authority`). A console reads the issuer from the Gateway that joins it.
 
 ## Apps
 

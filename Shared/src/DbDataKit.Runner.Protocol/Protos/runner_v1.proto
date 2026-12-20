@@ -525,6 +525,8 @@ message ResolveConnectionReply {
   map<string, string> http_secrets = 15;
   // a database connection (plan 33 SC24; additive): the definition text as the runner keeps it (secret references, never a value), so a task that opens the connection itself gets what the grant does not carry (TLS, timeouts, properties).
   optional string definition = 16;
+  // an integrated login (additive): the name of the Kerberos account it signs in as. The task process was started with that account's ticket cache, never its keytab.
+  optional string kerberos_account = 17;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------

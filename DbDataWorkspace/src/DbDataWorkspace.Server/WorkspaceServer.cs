@@ -9,6 +9,7 @@ using DbDataKit.Outbound;
 using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
+using DbDataKit.Recovery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +32,8 @@ public static class WorkspaceServer
 
     private static string InstanceId(IGroupSettings settings) => GroupIdentity.InstanceId(settings, "workspace");
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory));
+    /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory), renewWhenDue: false);
 
     private sealed record JoinTarget(StateDatabase State, IPairedClientStore Clients, string InstanceId, string Fingerprint);
 
@@ -49,6 +51,43 @@ public static class WorkspaceServer
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
 
+    /// <summary>What this server's report of what restoring it depends on is built from (<c>GET /api/v1/recovery</c>).</summary>
+    private static DbDataKit.Recovery.RecoverySources RecoverySources(WorkspaceSettings settings, string instanceId, ManagementCertificate management, StateDatabase state, DbDataKit.Sandbox.SandboxServiceSettings sandbox)
+    {
+        var resolved = settings.State is null ? WorkspaceState.Resolve(settings.Directory) : null;
+        return new DbDataKit.Recovery.RecoverySources
+        {
+            Service = WorkspaceSettings.ServiceName,
+            Product = WorkspaceSettings.Product,
+            Version = Version,
+            InstanceId = instanceId,
+            DataFolder = settings.Directory,
+            Volume = settings.Volume,
+            SettingsFile = settings.ServerYaml,
+            Listen = [.. (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Select(u => u.ToString())],
+            Certificates = [new("its certificate", Path.Combine(settings.Volume, DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName), () => management.Current)],
+            State = settings.State ?? resolved!.Settings,
+            StateFrom = settings.State is null ? resolved!.Sources.Connection.ToString() : $"file {settings.ServerYaml}",
+            StateDatabase = state,
+            RunsService = WorkspaceState.ServiceId,
+            Modules = [.. WorkspaceState.Modules.Select(m => m.Name)],
+            Configuration = () =>
+            [
+                new(DbDataKit.Recovery.RecoveryConfigKinds.Projects, "its projects and workspaces", [Path.Combine(settings.Volume, "projects"), Path.Combine(settings.Volume, "workspaces")]),
+                new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its settings in the state", ["its state database"], Note: "the outbound list"),
+            ],
+            Bootstrap = [new("sandbox", $"launcher {sandbox.Socket}, root {sandbox.Root}, when it does not answer: {sandbox.Missing.ToString().ToLowerInvariant()}", "the sandbox: section of server.yaml")],
+            Environment = settings.Variables,
+            HostEndpoint = (settings.Variables ?? Environment.GetEnvironmentVariable)(DbDataKit.Secrets.Store.HostApiProtocol.VariableName),
+        };
+    }
+
+    // the name a change made through the console is recorded under, for the console's repository; a call without a person's name is the server's own
+    private static DbDataKit.Config.Git.GitAuthor AuthorOf(HttpContext context) =>
+        context.ManagementTokenOrNull() is { } token && ManagementIdentity.CommitAuthor(token) is var (name, email)
+            ? new DbDataKit.Config.Git.GitAuthor(name, email)
+            : new DbDataKit.Config.Git.GitAuthor("the Workspace server", "workspace@server.invalid");
+
     public static WebApplication Build(WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log)
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataWorkspace server listens on HTTPS only.", nameof(settings));
@@ -62,13 +101,17 @@ public static class WorkspaceServer
         var instanceId = InstanceId(new GroupSettings(state));
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, log);
 
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
-        var audit = new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log"));
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(state, WorkspaceState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
-        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        // the server's settings are workspace.yaml of its copy of the console's configuration
+        var configCopy = WorkspaceConfig.Copy(settings.Volume);
+        var config = WorkspaceConfig.Open(configCopy);
+        var groupOutbound = new GroupOutboundList(config);
         var outboundText = groupOutbound.Text();
         var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
         var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
@@ -89,8 +132,9 @@ public static class WorkspaceServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
         });
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console), new LogLines(log)));
         // a change of the outbound list made with `outbound set` is applied within the interval
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
@@ -100,18 +144,19 @@ public static class WorkspaceServer
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
         builder.Services.AddSingleton(sandbox);
+        builder.Services.AddSingleton(audit);   // the management audit, for a reader in the same process
 
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
         // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, fingerprint));
+        builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, PairingProof.CertificateFingerprint(certificate)));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
+        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
         app.AnnounceToConsole("dbdatakit-workspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
@@ -121,8 +166,8 @@ public static class WorkspaceServer
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
-        app.MapState(StateApi(settings, instanceId, maintenance));
-        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in the server's state and used at once
+        app.MapState(StateApi(settings, instanceId, maintenance, state));
+        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in workspace.yaml of the server's copy and used at once
         OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
         {
             Allowed = (context, role) => context.ManagementTokenOrNull() is { } caller && ManagementAuthorization.Authorize(caller, role).Allowed,
@@ -132,14 +177,38 @@ public static class WorkspaceServer
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, OutboundApi.SetVerb,
                     "the outbound list", outcome, token.TokenId));
             },
-            Save = entries =>
+            Save = (context, entries) =>
             {
-                var saved = groupOutbound.Save(entries);
+                var saved = groupOutbound.Save(entries, AuthorOf(context));
                 outboundRefresh.Saw(groupOutbound.Text());
                 return saved;
             },
         });
-        app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
+        // the server's copy of its part of the console's configuration: the console reads what changed and sends the part back, as itself, an administrator
+        app.MapMethods(DbDataKit.Config.Git.ConfigCopyApi.Route, ["GET", "PUT"], async (HttpContext context) =>
+        {
+            var method = context.Request.Method;
+            if (context.ManagementTokenOrNull() is not { } token) return Results.Json(DbDataKit.Config.Git.ConfigCopyApi.Error("A console's token is needed."), statusCode: 401);
+            var decision = ManagementAuthorization.Authorize(token, ServerRole.Admin);
+            string? body = null;
+            if (decision.Allowed && method == "PUT")
+                using (var reader = new StreamReader(context.Request.Body)) body = await reader.ReadToEndAsync(context.RequestAborted);
+            var (status, answer) = decision.Allowed
+                ? DbDataKit.Config.Git.ConfigCopyApi.Handle(configCopy, method, body, WorkspaceConfig.CheckPart, _ => outboundRefresh.RefreshOnce())
+                : (403, DbDataKit.Config.Git.ConfigCopyApi.Error($"This needs the admin role on the Workspace server: {decision.Reason}."));
+            if (method == "PUT")
+                audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb,
+                    WorkspaceConfig.FileName, status == 200 ? "ok" : "refused: " + (string?)answer["error"], token.TokenId));
+            return Results.Json(answer, statusCode: status);
+        });
+        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the management audit
+        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
+        {
+            if (context.ManagementTokenOrNull() is not { } token) return;
+            audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, verb, detail, outcome, token.TokenId));
+        });
+        // what restoring this server depends on: its folders, keys, configuration and state, for the console's restore screens
+        app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, sandbox));
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataSync.TaskRunner.Runner.ReplicationSetPackage.RuntimeRange(Version)),
@@ -158,8 +227,8 @@ public static class WorkspaceServer
         return app;
     }
 
-    /// <summary>The state endpoints (<c>GET /api/v1/state</c>, the maintenance mode) over this server's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the state has no audit module).</summary>
-    private static StateManagement StateApi(WorkspaceSettings settings, string instanceId, IMaintenanceGate gate) => new(new StateManagementOptions(
+    /// <summary>The state endpoints (<c>GET /api/v1/state</c>, the maintenance mode) over this server's state: the settings it was started with, the audit in the state's <c>audit</c> module.</summary>
+    private static StateManagement StateApi(WorkspaceSettings settings, string instanceId, IMaintenanceGate gate, StateDatabase state) => new(new StateManagementOptions(
         WorkspaceSettings.Product, WorkspaceCli.Program, "the server",
         () =>
         {
@@ -167,7 +236,7 @@ public static class WorkspaceServer
             return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Volume, WorkspaceState.FileName), () => WorkspaceState.Secrets(settings.Directory),
                 WorkspaceState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
-        WorkspaceState.Modules, WorkspaceState.Scope, gate, new FileAuditLog(Path.Combine(settings.Volume, "management-audit.log")), instanceId, Version, Move: true));
+        WorkspaceState.Modules, WorkspaceState.Scope, gate, DbDataKit.State.Api.StateAuditLog.Maintenance(state, WorkspaceState.ServiceId), instanceId, Version, Move: true));
 }
 
 /// <summary>The gate's warnings as lines of the server's log.</summary>

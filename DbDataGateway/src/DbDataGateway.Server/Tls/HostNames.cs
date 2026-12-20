@@ -2,7 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataKit.State;
+using DbDataKit.Config.Git;
+using DbDataKit.Config.Yaml;
 using DbDataKit.Web.Trust;
 
 namespace DbDataGateway.Server.Tls;
@@ -23,7 +24,7 @@ public sealed record HostNameEntry(string Name, string? Certificate = null, stri
 }
 
 /// <summary>
-/// The group's host-name list: the names the Gateway answers for on its public and Flight SQL listeners, each with its certificate, and the two marks. The sign-in host is the identity home's address (the issuer apps check and the
+/// The group's host-name list (<c>gateway/host-names.yaml</c> of the Gateway's configuration): the names the Gateway answers for on its public and Flight SQL listeners, each with its certificate, and the two marks. The sign-in host is the identity home's address (the issuer apps check and the
 /// name passkeys are tied to). The default app host is where links to apps point when no request gives a name. Either may be unset, and both may be the same name; a mark names a name on the list, never a wildcard.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
@@ -44,7 +45,7 @@ public sealed record HostNameList(IReadOnlyList<HostNameEntry> Names, string? Si
     /// <summary>Whether the list covers <paramref name="host"/>.</summary>
     public bool Covers(string? host) => EntryFor(host) is not null;
 
-    /// <summary>The list as it is stored in the group's state and answered by the management API.</summary>
+    /// <summary>The list as the management API answers it.</summary>
     public JsonObject ToJson() => new()
     {
         ["names"] = new JsonArray([.. Names.Select(e =>
@@ -63,11 +64,14 @@ public sealed record HostNameList(IReadOnlyList<HostNameEntry> Names, string? Si
 /// <summary>Reading, checking and storing the host-name list, and matching names against it.</summary>
 public static class HostNames
 {
-    /// <summary>The name of the group setting that holds the list.</summary>
-    public const string Setting = "host-names";
+    /// <summary>The file of the Gateway's configuration folder that holds the list.</summary>
+    public const string FileName = "gateway/host-names.yaml";
+
+    /// <summary>The format the file names (<c>schema: host-names/1</c>).</summary>
+    public const string Format = "host-names/1";
 
     /// <summary>Where a person edits the list, for the messages that send them there.</summary>
-    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, or `PUT /api/v1/host-names` on the management API)";
+    public const string WhereEdited = "the host-name list (the Host names card of the Gateway's Server settings screen in the console, `PUT /api/v1/host-names` on the management API, or `gateway/host-names.yaml` of the Gateway's part of the console's configuration)";
 
     /// <summary>A name in the form it is compared in: trimmed, lower case, without a trailing dot.</summary>
     public static string Normalize(string host) => host.Trim().TrimEnd('.').ToLowerInvariant();
@@ -152,28 +156,79 @@ public static class HostNames
     private static string? Text(JsonNode? node) =>
         node is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
 
-    /// <summary>Reads the list the group keeps in its state; <see cref="HostNameList.Empty"/> when it has none. A stored text that does not read fails naming the setting.</summary>
-    public static HostNameList Load(IGroupSettings settings)
+    /// <summary>The list in <c>gateway/host-names.yaml</c> of <paramref name="configDirectory"/>; <see cref="HostNameList.Empty"/> when there is no file. A file that does not read fails naming the file and the line.</summary>
+    public static HostNameList ReadFile(string configDirectory)
     {
-        var text = settings.Get(Setting);
-        if (text is null) return HostNameList.Empty;
-        JsonNode? json;
-        try { json = JsonNode.Parse(text); }
-        catch (JsonException ex) { throw new InvalidOperationException($"The group's host-name list (the setting `{Setting}` of its state) cannot be read: {ex.Message} Save the list again.", ex); }
-        var (list, problems) = Parse(json);
-        return list ?? throw new InvalidOperationException($"The group's host-name list (the setting `{Setting}` of its state) is not valid: {string.Join(" ", problems)} Save the list again.");
+        var path = Path.Combine(configDirectory, FileName);
+        if (!File.Exists(path)) return HostNameList.Empty;
+        string text;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
+        var (list, problem) = ParseFile(text, FileName);
+        return list ?? throw new InvalidOperationException(problem);
     }
 
-    /// <summary>Stores <paramref name="list"/> as the group's. Another instance may write at the same moment: the last write is the group's list.</summary>
-    public static void Save(IGroupSettings settings, HostNameList list)
+    /// <summary>
+    /// Reads the text of a <c>gateway/host-names.yaml</c>: <c>schema: host-names/1</c> and the fields of the list as the management API has them. Returns the
+    /// list, or the problem naming <paramref name="source"/> and the line.
+    /// <code>
+    /// schema: host-names/1
+    /// names:
+    ///   - name: data.example.com
+    ///     certificate: secret:data-certificate
+    ///   - name: "*.apps.example.com"
+    /// signInHost: data.example.com
+    /// defaultAppHost: data.example.com
+    /// publicPort: 443
+    /// </code>
+    /// </summary>
+    public static (HostNameList? List, string? Problem) ParseFile(string text, string source)
     {
-        var value = list.ToJson().ToJsonString();
-        for (var attempt = 0; attempt < 10; attempt++)
+        var diagnostics = new List<ConfigDiagnostic>();
+        var root = StrictYamlReader.Read(text, source, diagnostics);
+        if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error) return (null, $"{source} (line {error.Line}): {error.Message}");
+        if (root is not YamlMapping map) return (null, $"{source}: the file is a mapping that starts with `schema: {Format}`.");
+        if (map.GetEntry("schema") is not { } schema || schema.Value is not YamlScalar { Value: var format })
+            return (null, $"{source}: the file has no `schema:` line; its first line is `schema: {Format}`.");
+        if (format != Format) return (null, $"{source} (line {schema.Key.Line}): `schema: {format}` is not a format this Gateway reads; it reads `{Format}`.");
+        var json = new JsonObject();
+        foreach (var entry in map.Entries.Where(e => e.Key.Value != "schema")) json[entry.Key.Value] = Json(entry.Value);
+        var (list, problems) = Parse(json);
+        return list is null ? (null, $"{source}: {string.Join(" ", problems)}") : (list, null);
+    }
+
+    // a node of the file as the management API's JSON has it: a scalar that is not quoted reads as a number or null when it is one
+    private static JsonNode? Json(YamlNode node) => node switch
+    {
+        YamlMapping m => new JsonObject(m.Entries.Select(e => KeyValuePair.Create(e.Key.Value, Json(e.Value)))),
+        YamlSequence q => new JsonArray([.. q.Items.Select(Json)]),
+        YamlScalar { Quoted: false, Value: "" or "null" or "~" } => null,
+        YamlScalar { Quoted: false } v when int.TryParse(v.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) => JsonValue.Create(number),
+        YamlScalar v => JsonValue.Create(v.Value),
+        _ => null,
+    };
+
+    /// <summary>The text of <c>gateway/host-names.yaml</c> for <paramref name="list"/>.</summary>
+    public static string ToFile(HostNameList list)
+    {
+        static string Quote(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        var text = new System.Text.StringBuilder();
+        text.Append("schema: ").Append(Format).Append('\n');
+        if (list.Names.Count == 0) text.Append("names: []\n");
+        else
         {
-            var was = settings.Get(Setting);
-            if (settings.Put(Setting, value, was) == value) return;
+            text.Append("names:\n");
+            foreach (var entry in list.Names)
+            {
+                text.Append("  - name: ").Append(Quote(entry.Name)).Append('\n');
+                if (entry.Certificate is not null) text.Append("    certificate: ").Append(Quote(entry.Certificate)).Append('\n');
+                if (entry.CertificatePassword is not null) text.Append("    certificatePassword: ").Append(Quote(entry.CertificatePassword)).Append('\n');
+            }
         }
-        throw new InvalidOperationException("The host-name list could not be saved: other instances of the group kept changing it. Try again.");
+        if (list.SignInHost is not null) text.Append("signInHost: ").Append(Quote(list.SignInHost)).Append('\n');
+        if (list.DefaultAppHost is not null) text.Append("defaultAppHost: ").Append(Quote(list.DefaultAppHost)).Append('\n');
+        if (list.PublicPort is { } port) text.Append("publicPort: ").Append(Port(port)).Append('\n');
+        return text.ToString();
     }
 
     /// <summary>Whether <paramref name="certificate"/> is valid for <paramref name="name"/>: one of its DNS names is the name, or a wildcard covers it (a wildcard entry is covered by the same wildcard).</summary>
@@ -188,10 +243,12 @@ public static class HostNames
 }
 
 /// <summary>
-/// The group's host-name list as this instance uses it: read from the state at most every <see cref="Lifetime"/>, so a list saved at any instance of the group is used by every instance within a few seconds. A state that
-/// does not answer leaves the last list read in use; before the first read succeeds, the list is empty.
+/// The host-name list as this instance uses it: <c>gateway/host-names.yaml</c> of its configuration folder, read again when the file changes and at least
+/// every <see cref="Lifetime"/>, so a list the console sends, or a file edited by hand, is used at once. A file that does not read leaves the last list read in use and says why
+/// (<see cref="LastProblem"/>); before the first read succeeds, the list is empty. A change saved here is recorded in the person's name, for the console to
+/// take into its repository and send to the group's other instances.
 /// </summary>
-public sealed class GatewayHostNames(StateDatabase state, TimeProvider? clock = null)
+public sealed class GatewayHostNames(string configDirectory, IConfigChangeLog? changes = null, TimeProvider? clock = null)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(3);
 
@@ -200,8 +257,8 @@ public sealed class GatewayHostNames(StateDatabase state, TimeProvider? clock = 
     private HostNameList _list = HostNameList.Empty;
     private DateTimeOffset _readAt = DateTimeOffset.MinValue;
 
-    /// <summary>The settings the list is kept in.</summary>
-    public IGroupSettings Settings { get; } = new GroupSettings(state);
+    /// <summary>The file the list is kept in.</summary>
+    public string FilePath { get; } = Path.Combine(configDirectory, HostNames.FileName);
 
     /// <summary>The list, read again when the copy held is older than <see cref="Lifetime"/>.</summary>
     public HostNameList Current()
@@ -209,11 +266,17 @@ public sealed class GatewayHostNames(StateDatabase state, TimeProvider? clock = 
         lock (_gate)
         {
             var now = _clock.GetUtcNow();
-            if (now - _readAt < Lifetime) return _list;
-            try { _list = HostNames.Load(Settings); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            var stamp = Stamp();
+            if (now - _readAt < Lifetime && stamp == _stamp) return _list;
+            _stamp = stamp;
+            try
             {
-                // the state is down or the stored list does not read: the last list read stays in use, and the next call tries again after the lifetime
+                _list = HostNames.ReadFile(configDirectory);
+                LastProblem = null;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                // the file does not read: the last list read stays in use, and the next call tries again after the lifetime
                 LastProblem = ex.Message;
             }
             _readAt = now;
@@ -224,13 +287,28 @@ public sealed class GatewayHostNames(StateDatabase state, TimeProvider? clock = 
     /// <summary>Why the last read failed, or null.</summary>
     public string? LastProblem { get; private set; }
 
-    /// <summary>Stores <paramref name="list"/> as the group's list and uses it here at once.</summary>
-    public void Save(HostNameList list)
+    // when the file was last written and its length: a file the console just put in place is read at once, not after the lifetime
+    private (DateTime, long) _stamp;
+
+    private (DateTime, long) Stamp()
     {
-        HostNames.Save(Settings, list);
+        var file = new FileInfo(FilePath);
+        return file.Exists ? (file.LastWriteTimeUtc, file.Length) : default;
+    }
+
+    /// <summary>Writes <paramref name="list"/> into the file, records the change in <paramref name="author"/>'s name and uses it here at once.</summary>
+    public void Save(HostNameList list, GitAuthor author)
+    {
+        ArgumentNullException.ThrowIfNull(author);
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        var temporary = FilePath + ".tmp";
+        File.WriteAllText(temporary, HostNames.ToFile(list));
+        File.Move(temporary, FilePath, overwrite: true);
+        changes?.CommitChanges([FilePath], $"Set the host-name list ({(list.Names.Count == 0 ? "no names" : string.Join(", ", list.Names.Select(n => n.Name)))})", author);
         lock (_gate)
         {
             _list = list;
+            _stamp = Stamp();
             _readAt = _clock.GetUtcNow();
             LastProblem = null;
         }

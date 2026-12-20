@@ -96,6 +96,9 @@ public sealed class HostRuns : IDisposable
     /// <summary>How long a run's relay may take to listen.</summary>
     public TimeSpan RelayWait { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>Asked before the runtime image is pulled, and throws to refuse it (<see cref="HostAttestedImages"/>).</summary>
+    public Func<string, CancellationToken, Task>? BeforePull { get; init; }
+
     /// <summary>The answer to <c>{"call":"limits"}</c>.</summary>
     public JsonObject LimitsAnswer()
     {
@@ -307,7 +310,7 @@ public sealed class HostRuns : IDisposable
         await EnsureImageAsync(cancel);
         var labels = new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = prefix, [RunLabel] = id, [CallerLabel] = service };
         await docker.EnsureVolumeAsync(volume, labels, cancel);
-        var binds = new List<string> { $"{volume}:{Work}:rw", $"{relayFolder}:{HostEndpoints.RelayMount}:ro" };
+        var binds = new List<string> { $"{volume}:{Work}:rw", HostEndpoints.RelayBind(relayFolder) };
         foreach (var path in request.ReadOnly ?? []) binds.Add($"{ShareVolume(service, path)}:/input/{path}:ro");
         // the relay listens in the container's own /tmp; a run that names no socket gets a relay that carries nothing
         var socket = SandboxRelay.InsidePath(request.Relay ?? "relay.sock");
@@ -505,6 +508,7 @@ public sealed class HostRuns : IDisposable
             if (!await docker.ImageExistsAsync(Image!, cancel))
             {
                 log.LogInformation("The host pulls the runtime image {Image} of sandboxed runs.", Image);
+                if (BeforePull is not null) await BeforePull(Image!, cancel);
                 await docker.PullAsync(Image!, cancel);
             }
             pulled = true;

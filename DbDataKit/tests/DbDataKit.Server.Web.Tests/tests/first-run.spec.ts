@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { firstRunRunner, gatewayUrl, scratchDirectory } from '../playwright.config'
 import { viewsStory } from './views'
+import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 /** A browser-side authenticator that holds the passkeys, so the test can register one and sign in with it the way a person's device would. */
 async function addAuthenticator(context: BrowserContext, page: Page) {
@@ -56,12 +57,11 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('users-page')).toBeVisible()
   const row = page.getByTestId('user-row-Ada Lovelace')
   await expect(row).toBeVisible()
-  await expect(row.getByTestId('user-role-select')).toHaveValue('Admin')
   await expect(row.getByTestId('user-credential')).toHaveCount(1)
 
-  // The only administrator cannot be disabled (it would lock everybody out), and the page says why.
+  // The only account cannot be disabled (nobody would sign in while the identity home is down), and the page says why.
   await row.getByTestId('user-enabled-checkbox').click()
-  await expect(page.getByText('only enabled administrator')).toBeVisible()
+  await expect(page.getByText('only enabled account here')).toBeVisible()
   await expect(row.getByTestId('user-enabled-checkbox')).toBeChecked()
 
   // Views: fixture views (a matrix, a chart) are opened and drawn by the shared visuals, in both themes, and a chart that names a URL is refused.
@@ -91,7 +91,7 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   const instance = page.getByTestId('instance-row-Runner one')
   await expect(instance).toBeVisible()
   await expect(instance.getByTestId('instance-status')).toHaveText('Ready')
-  await expect(instance).toContainText('dbdatakit-runner')
+  await expect(instance).toContainText(PRODUCT.runner)
 
   // Its screens open inside the console, under the server's address, through the relay: the tasks it runs (none yet).
   await instance.getByTestId('instance-open-link').click()
@@ -111,7 +111,7 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('pair-button').click()
   const gateway = page.getByTestId('instance-row-Gateway one')
   await expect(gateway.getByTestId('instance-status')).toHaveText('Ready')
-  await expect(gateway).toContainText('dbdatakit-gateway')
+  await expect(gateway).toContainText(PRODUCT.gateway)
   await gateway.getByTestId('instance-open-link').click()
   await expect(page.getByTestId('gateway-overview')).toBeVisible()
 
@@ -141,10 +141,6 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('rail-activity').click()
   await expect(page.getByTestId('gateway-activity')).toBeVisible()
   await expect(page.getByTestId('lockouts-table')).toContainText('Nobody is locked out.')
-
-  // The mapping made above is a commit by the person who made it.
-  await page.getByTestId('rail-config').click()
-  await expect(page.getByTestId('commits-table').locator('[data-testid^="commit-"]').first()).toBeVisible()
 
   await page.getByTestId('rail-instances').click()
 

@@ -7,11 +7,12 @@ namespace DbDataKit.Host;
 /// <summary>
 /// The host service's work on the service containers: at its start it adopts the containers it finds running as the settings ask, replaces those
 /// made from other settings, starts the rest and removes those of services the machine no longer runs; then it watches them and starts again a
-/// container that stops. Before it starts a service other than the console, it joins it to the console that runs beside it (<see cref="ServiceJoins"/>).
+/// container that stops. Before it starts a service other than the console, it joins it to the console that runs beside it (<see cref="ServiceJoins"/>),
+/// or to the console on another machine that <c>dbdatakit join</c> named (<see cref="RemoteServiceJoins"/>).
 /// Every call to the platform goes through <see cref="IServiceContainers"/>.
 /// Design: docs/host-service.md#what-the-host-does-at-its-start
 /// </summary>
-public sealed class ServiceHost(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
+public sealed partial class ServiceHost(HostSettings settings, IServiceContainers platform, ILogger? log = null, TimeProvider? clock = null)
 {
     private readonly ILogger log = log ?? NullLogger.Instance;
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
@@ -28,7 +29,10 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     private string? stateContainer;
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
-    private readonly EgressSidecar? egress = settings.Network == HostNetwork.Gateway ? new EgressSidecar(settings, platform, log) : null;
+    // each service's outbound list as the console last gave it, which the sidecar applies
+    private readonly (EgressLists Lists, EgressSidecar? Sidecar) egressParts = EgressPartsOf(settings, platform, log);
+    private EgressLists lists => egressParts.Lists;
+    private EgressSidecar? egress => egressParts.Sidecar;
     private string? egressContainer;
     private bool egressApplied;
     // the services whose login in the state container is not made yet, or whose password is not in their store; the watch tries again
@@ -39,11 +43,65 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// <summary>The settings the host runs with.</summary>
     public HostSettings Settings => settings;
 
+    private static (EgressLists, EgressSidecar?) EgressPartsOf(HostSettings settings, IServiceContainers platform, ILogger? log)
+    {
+        var lists = EgressLists.Load(settings.Folders);
+        return (lists, settings.Network == HostNetwork.Gateway ? new EgressSidecar(settings, platform, lists, log) : null);
+    }
+
+    /// <summary>Each service's outbound list as the console last gave it.</summary>
+    public EgressLists Lists => lists;
+
+    /// <summary>
+    /// The host API's call <c>outbound</c>, which only the console's container makes: <c>{"service": "runner", "entries": [...]}</c> (<c>null</c>
+    /// entries: the service's own list allows every destination) keeps the list as the one the egress sidecar applies for the service and gives the
+    /// running sidecar its settings again at once. Answers <c>{"outbound": {"service", "changed", "applied", "note"}}</c>; an entry the sidecar cannot
+    /// apply is refused naming it.
+    /// Design: docs/host-service.md#what-each-service-may-reach
+    /// </summary>
+    public async Task<System.Text.Json.Nodes.JsonObject> OutboundAsync(System.Text.Json.Nodes.JsonObject request, CancellationToken cancel)
+    {
+        var name = request["service"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+        if (name is null || HostedService.Find(name) is null)
+            return new System.Text.Json.Nodes.JsonObject { ["error"] = $"the call outbound names a service, one of {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}" };
+        IReadOnlyList<string>? entries = null;
+        if (request["entries"] is System.Text.Json.Nodes.JsonArray array)
+        {
+            if (array.Any(e => e is not System.Text.Json.Nodes.JsonValue ev || !ev.TryGetValue<string>(out _)))
+                return new System.Text.Json.Nodes.JsonObject { ["error"] = "the entries of the call outbound are text, such as https://api.example.com" };
+            entries = [.. array.Select(e => e!.GetValue<string>())];
+        }
+        else if (request["entries"] is not null)
+            return new System.Text.Json.Nodes.JsonObject { ["error"] = "the entries of the call outbound are a list, or null for a service whose own list allows every destination" };
+        bool changed;
+        try { changed = lists.Set(name, entries); }
+        catch (DbDataKit.Outbound.OutboundSettingsException e) { return new System.Text.Json.Nodes.JsonObject { ["error"] = e.Message }; }
+        if (changed) log.LogInformation("The console gave the {Service}'s outbound list: {Entries}.", name, entries is null ? "every destination" : entries.Count == 0 ? "nothing" : string.Join(", ", entries));
+        var applied = false;
+        if (changed && egress is not null && egressContainer is not null) applied = egressApplied = await egress.ApplyAsync(egressContainer, cancel);
+        string? note = egress is null
+            ? $"The host runs with `network: {HostNetworks.Relay}`: the {name} checks its own list, and no sidecar applies it."
+            : entries is null
+                ? $"The {name}'s own list allows every destination, and the egress sidecar forwards only what a list names: the {name} reaches nothing outside the machine's containers until its list names what it reaches."
+                : changed && !applied ? "The egress sidecar is not running yet; it applies the list when the host starts it." : null;
+        if (entries is null && egress is not null) log.LogWarning("{Note}", note);
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["outbound"] = new System.Text.Json.Nodes.JsonObject { ["service"] = name, ["changed"] = changed, ["applied"] = applied, ["note"] = note },
+        };
+    }
+
     /// <summary>
     /// The host API's endpoint in each container, or null for a host that serves none: each container then gets the host's relay folder and the
     /// variable that names its endpoint, and the host starts the container's relay once it runs and again whenever it finds the relay gone.
     /// </summary>
     public HostEndpoints? Endpoints { get; init; }
+
+    /// <summary>
+    /// How the services join a console on another machine (<see cref="HostSettings.Console"/>); null when the console runs here, or the machine has
+    /// not joined one.
+    /// </summary>
+    public RemoteServiceJoins? RemoteJoins { get; init; }
 
     /// <summary>
     /// Brings the platform to what the settings ask, and returns each service's state. A service whose image or host folder is not right is not started,
@@ -227,10 +285,16 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     public string ContainerName(HostedService service) => $"{settings.Prefix}-{service.Name}";
 
     /// <summary>The service's volume: <c>dbdatakit-runner</c>.</summary>
-    public string VolumeName(HostedService service) => $"{settings.Prefix}-{service.Name}";
+    public string VolumeName(HostedService service) => VolumeNameOf(settings, service);
+
+    /// <summary>The name of the volume of <paramref name="service"/> under <paramref name="settings"/>.</summary>
+    public static string VolumeNameOf(HostSettings settings, HostedService service) => $"{settings.Prefix}-{service.Name}";
 
     /// <summary>The service's host folder: <c>/etc/dbdatakit/runner</c>.</summary>
-    public string HostFolder(HostedService service) => Path.Combine(settings.Folders, service.Name);
+    public string HostFolder(HostedService service) => HostFolderOf(settings, service);
+
+    /// <summary>The host folder of <paramref name="service"/> under <paramref name="settings"/>.</summary>
+    public static string HostFolderOf(HostSettings settings, HostedService service) => Path.Combine(settings.Folders, service.Name);
 
     private async Task<ServiceStatus> StartServiceAsync(HostedService service, bool waitForConsole, CancellationToken cancel)
     {
@@ -264,6 +328,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             return Refused(service, $"its host folder {folder} could not be made: {e.Message}", e);
         }
         if (HostFolders.Check(folder, service.Name, account.Uid, account.Gid) is { } wrong) return Refused(service, wrong);
+        if (GroupProblem(service, folder, account.Uid, account.Gid) is { } other) return Refused(service, other);
 
         var running = settings.Services.Select(s => s.Service).ToList();
         // with the gateway network, the service's own network, whose one way out is the sidecar, and networks with no route out to its partners
@@ -314,6 +379,51 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         return new ServiceStatus(service.Name, id, started?.State ?? ServiceContainerState.Other, started?.Health, null);
     }
 
+    /// <summary>The name of a service's settings file in its host folder, where a Runner reads its group.</summary>
+    public const string SettingsFileName = "server.yaml";
+
+    /// <summary>
+    /// Writes a Runner's group (<see cref="HostedService.Group"/>) as the <c>group:</c> line of the <c>server.yaml</c> in its host folder, which the Runner
+    /// reads before it opens its state. A Runner never changes its group, so a file that names another group, or a Runner that already keeps its
+    /// state as <see cref="ServerGroup.Default"/> (its file names a state database and no group), stops its start: the reason names the file, the
+    /// setting and the two ways out. Null when the line is as the host's settings say, or the service is not a Runner.
+    /// Design: docs/host-service.md#a-runners-group
+    /// </summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private string? GroupProblem(HostedService service, string folder, long uid, long gid)
+    {
+        if (service.Service != SuiteServices.Runner) return null;
+        var group = service.Group ?? ServerGroup.Default;
+        var file = Path.Combine(folder, SettingsFileName);
+        string text;
+        string? written;
+        try
+        {
+            text = HostFolders.ReadServiceFile(file, MaxSettingsBytes) ?? "";
+            written = ServerGroup.ReadText(text, file);
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException)
+        {
+            return e.Message;
+        }
+        if (written == group) return null;
+        var setting = $"`services.{service.Name}.{ServerGroup.SettingsKey}` of the host's settings";
+        var ways = $"Set {setting} back to {written ?? ServerGroup.Default}, or, to start a new Runner in the group {group}, forget this one on the console and remove its host folder {folder}.";
+        if (written is not null)
+            return $"its {file} says `{ServerGroup.SettingsKey}: {written}` and {setting} says {group}; a Runner never changes its group. {ways}";
+        if (StateLine().IsMatch(text) && group != ServerGroup.Default)
+            return $"its {file} names a state database and no group, so the Runner keeps its state as the group {ServerGroup.Default}, and {setting} says {group}; a Runner never changes its group. {ways}";
+        HostFolders.WriteOwnedFile(file, System.Text.Encoding.UTF8.GetBytes(ServerGroup.WithGroup(text, group)), uid, gid);
+        log.LogInformation("The host wrote the {Service}'s group {Group} into {File}.", service.Name, group, file);
+        return null;
+    }
+
+    // the most the host reads of a service's settings file; a settings file is a few kilobytes
+    private const int MaxSettingsBytes = 1024 * 1024;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^state:", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex StateLine();
+
     /// <summary>
     /// Makes sure a service other than the console joins the console of this machine at its start (<see cref="ServiceJoins.PrepareAsync"/>). With
     /// <paramref name="waitForConsole"/>, waits up to <see cref="HostSettings.JoinWaitSeconds"/> for the console's health check to pass first. When the
@@ -321,6 +431,8 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
     /// </summary>
     private async Task<JoinStep?> JoinAsync(HostedService service, (long Uid, long Gid) account, string folder, string? id, bool waitForConsole, CancellationToken cancel)
     {
+        if (JoinsConsole(service) && settings.Console is { } remote && RemoteJoins is { } remoteJoins)
+            return await JoinRemoteAsync(service, remoteJoins, remote, account, folder, id, cancel);
         if (!JoinsConsole(service) || settings.Services.FirstOrDefault(s => s.Service == SuiteServices.Console) is not { } console) return null;
         var ready = await ConsoleReadyAsync(console, waitForConsole, cancel);
         if (ready is null)
@@ -344,6 +456,27 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         {
             unjoined.Add(service.Name);
             log.LogWarning(e, "The host could not join the {Service} to the console; it tries again in {Seconds} seconds.", service.Name, settings.WatchSeconds);
+            return null;
+        }
+    }
+
+    // the join to a console on another machine: no container to wait for, and a console that does not answer is asked again by the watch
+    private async Task<JoinStep?> JoinRemoteAsync(HostedService service, RemoteServiceJoins remoteJoins, HostConsole remote, (long Uid, long Gid) account, string folder, string? id, CancellationToken cancel)
+    {
+        try
+        {
+            var step = await remoteJoins.PrepareAsync(service, id, folder, account.Uid, account.Gid, cancel);
+            unjoined.Remove(service.Name);
+            unverified.Remove(service.Name);
+            if (step == JoinStep.Written)
+                log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start, and the console calls it at {Address}.",
+                    service.Name, folder, service.Name, remote.Address.GetLeftPart(UriPartial.Authority), remote.AddressOf(service.Service));
+            return step;
+        }
+        catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            unjoined.Add(service.Name);
+            log.LogWarning(e, "The host could not join the {Service} to the console at {Console}; it tries again in {Seconds} seconds.", service.Name, remote.Address.GetLeftPart(UriPartial.Authority), settings.WatchSeconds);
             return null;
         }
     }
@@ -382,7 +515,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         }
         var problem = await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, logins, service, helper, cancel)).Problem, cancel);
         if (problem is null)
-            log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service.Name), service.Name);
+            log.LogInformation("The host gave the {Service}'s login {Login} a new password and stored it in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service), service.Name);
         return problem;
     }
 
@@ -407,7 +540,7 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
         {
             return (StateLoginStep.Failed, e.Message);
         }
-        var login = HostStateServer.LoginOf(service.Name);
+        var login = HostStateServer.LoginOf(service);
         var password = HostStateServer.NewPassword();
         try
         {
@@ -437,6 +570,27 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             return (await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, cancel)).Problem;
         return await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.StorePasswordAsync(platform, helper, service, password, cancel)).Problem, cancel);
     }
+
+    /// <summary>
+    /// Writes the key ring of <paramref name="service"/> again under the key its endpoint gives now, after the host's master key was rotated: the
+    /// service is stopped, its own <c>secret rewrap-keys</c> runs in a container of its image that runs nothing of it (as
+    /// <see cref="ResetStateLoginAsync"/> does), <paramref name="rewrapped"/> is called once that succeeded, and the service is started again, so its
+    /// new process asks for its keys after the record says its ring is under the new master key. Returns null once rewrapped, or why it is not.
+    /// Design: docs/host-service.md#rotating-the-master-key
+    /// </summary>
+    public Task<string?> RewrapKeysAsync(HostedService service, Action rewrapped, CancellationToken cancel) =>
+        ThroughOwnContainerAsync(service, async helper =>
+        {
+            var result = await platform.ExecAsync(helper, [service.Service.Program, "secret", "rewrap-keys"], cancel);
+            if (result.ExitCode != 0)
+                return $"`{service.Service.Program} secret rewrap-keys` exited with {result.ExitCode}: {(result.Stderr.Trim() + " " + result.Stdout.Trim()).Trim()}";
+            rewrapped();
+            return null;
+        }, cancel);
+
+    /// <summary>Whether <paramref name="service"/> has a container of this host, running or not.</summary>
+    public async Task<bool> HasContainerAsync(HostedService service, CancellationToken cancel) =>
+        await platform.FindAsync(ContainerName(service), cancel) is { } found && found.Host == settings.Prefix;
 
     // stops the service, runs `store` with a container of the service's image that runs nothing of it (`dbdatakit-runner-state-reset`: the
     // service's host folder, volume and endpoint, no network), removes that container and starts the service; returns why it did not store
@@ -501,9 +655,9 @@ public sealed class ServiceHost(HostSettings settings, IServiceContainers platfo
             await RestartToJoinAsync(service, found.Id, cancel);
     }
 
-    // whether the service joins the console of this machine: every service but the console, when the console runs here
+    // whether the service joins a console: every service but the console, when the console runs here or the machine joined one on another machine
     private bool JoinsConsole(HostedService service) =>
-        service.Service != SuiteServices.Console && settings.Services.Any(s => s.Service == SuiteServices.Console);
+        service.Service != SuiteServices.Console && (settings.Services.Any(s => s.Service == SuiteServices.Console) || (settings.Console is not null && RemoteJoins is not null));
 
     // the service's instance id, asked of the service in its running container the first time and kept; null while it has none or cannot say
     private async Task<string?> IdAsync(HostedService service, string container, CancellationToken cancel)
@@ -579,4 +733,7 @@ public sealed record ServiceStatus(string Service, string? Container, ServiceCon
 {
     /// <summary>The image the host's settings name for it, pinned by digest; null when not known.</summary>
     public string? Image { get; init; }
+
+    /// <summary>For a running service whose image no release the host holds attests, the words <c>unreleased &lt;service&gt; build</c>; else null.</summary>
+    public string? Build { get; init; }
 }

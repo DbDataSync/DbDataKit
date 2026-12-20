@@ -35,6 +35,10 @@ Each module the Runner keeps, including the modules every service has (runs, aud
 
 Settings that already name a schema, a prefix, a file or a registry are kept as they are.
 
+A login on SQL Server or PostgreSQL can sign in to the domain with a Kerberos account in place of a password: the connection says
+`Kerberos Account=<name>`, and the service keeps the account's keytab in its own store ([kerberos.md](kerberos.md#the-state-login)). On PostgreSQL the
+login is then the role named in `Username`, or the account's `sAMAccountName`.
+
 ## Granting
 
 Who makes the login and its password:

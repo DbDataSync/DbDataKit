@@ -88,8 +88,8 @@ public sealed class AppsScreenTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
         var serverId = GatewayStoreModule.ServerIdOf(options, State);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), serverId, ServerRole.Approver);
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), serverId, ServerRole.Viewer);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), serverId, ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), serverId, ServerRole.Viewer);
 
         Store.PublishApp(Package("notes", "1.0.0", Models), "ada-laptop", note: "first");
         Store.PublishApp(Package("notes", "1.1.0", Models), "ada-laptop", note: "second");
@@ -226,7 +226,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task An_instance_and_an_app_are_removed_only_when_the_stores_rules_allow_and_each_refusal_is_a_message()
     {
         Seed();
-        var audit = new StateAuditLog(State);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId);
 
         // the portal mounts acme: the store refuses, naming the portal; nothing changes
         var mounted = await CallAsync(ServerRole.Admin, HttpMethod.Delete, "/api/v1/app-instances/acme");
@@ -290,7 +290,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task An_instance_is_made_from_the_screen_with_its_settings_and_bindings_and_the_list_reads_them_back()
     {
         Seed();
-        var audit = new StateAuditLog(State);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId);
         const string body = "{\"app\": \"notes\", \"pin\": 1, \"title\": \"Sales notes\", \"settings\": {\"embed.allowed_origins\": \"https://portal.example.com\", \"theme\": \"dark\"}, \"bindings\": {\"territories\": \"live\"}}";
 
         var made = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-instances/sales", body);
@@ -353,7 +353,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task A_version_is_checked_and_published_from_the_screen_with_the_files_of_a_folder_and_each_refusal_is_a_message()
     {
         Seed();
-        var audit = new StateAuditLog(State);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId);
         var next = Package("notes", "1.2.0", Models);
 
         // the check says what a publish would do and stores nothing: the version it would be, the trust, the hash the CLI computes for the same folder, no approval needed
@@ -451,7 +451,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task A_trusted_version_is_refused_without_an_approval_and_is_approved_from_the_screen_for_the_origins_the_manifest_asks_for()
     {
         Seed();
-        var audit = new StateAuditLog(State);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId);
         var ledger = Package("ledger", "1.0.0", "trust: trusted\negress:\n  connect: [https://api.example.com]\n  img: [https://cdn.example.com]\n");
 
         // the check says it asks to be trusted, no approval stands, and which origins it asks for (what the approver chooses from)
@@ -522,7 +522,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task A_navigation_set_is_made_reordered_renamed_and_removed_from_the_screen_and_each_refusal_of_the_store_is_a_message()
     {
         Seed();
-        var audit = new StateAuditLog(State);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId);
 
         // made: a titled, ordered list of instances, with the label a menu shows; the instances know which sets list them
         var made = await CallAsync(ServerRole.Publisher, HttpMethod.Put, "/api/v1/app-navigation/team", "{\"title\": \"Team menu\", \"entries\": [{\"instance\": \"pinned\", \"label\": \"Pinned notes\"}, {\"instance\": \"acme\"}]}");
@@ -661,7 +661,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, unknown.Status);
         Assert.Contains("no approval", (string)unknown.Body["error"]!);
 
-        var audit = new StateAuditLog(State).Read(100);
+        var audit = DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId).Read(100);
         Assert.Contains(audit, a => a.Command == "app approval-revoke" && a.Target == approvalId && a.Outcome == "refused" && a.UserName == "Ada");
         Assert.Contains(audit, a => a.Command == "app approval-revoke" && a.Target == "vault" && a.Outcome.StartsWith(approvalId, StringComparison.Ordinal) && a.UserName == "Ada");
     }
@@ -674,7 +674,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
         var users = new IdentityUserStore(State);
         var options = GatewayConfiguration.LoadOptions(DataDirectory);
         options.DataDirectory = DataDirectory;
-        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Heidi Hollerith", "heidi@example.invalid", UserRole.Viewer).Id), GatewayStoreModule.ServerIdOf(options, State), ServerRole.Approver);
+        new HomeDirectory(State).Assign(AssignmentSubject.User(users.CreateUser("Heidi Hollerith", "heidi@example.invalid").Id), GatewayStoreModule.ServerIdOf(options, State), ServerRole.Approver);
         var own = Package("ledger", "1.0.0", "trust: trusted\n");
         // published as sandboxed would be refused for trust, so it is stored the way the gate allows: approved by Heidi first, published by Grace, then a second version approved by Grace herself is refused
         var gate = new AppApprovalStore(Definitions, approvers: new InMemoryApprovers().Add("u-heidi", "Heidi Hollerith", approver: true));
@@ -735,7 +735,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async Task The_address_of_an_instance_is_on_the_apps_host_when_the_gateway_serves_one()
     {
         Seed();
-        var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), new StateAuditLog(State), appsAddress: () => new Uri("https://apps.example.test:8818/"));
+        var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), appsAddress: () => new Uri("https://apps.example.test:8818/"));
         var result = await routes.HandleAsync("GET", "app-instances", [], null, ManagementCaller.Local("operator"), CancellationToken.None);
         Assert.Equal(200, result.Status);
         var acme = result.Body["instances"]!.AsArray().Single(i => (string?)i!["name"] == "acme")!;
@@ -750,7 +750,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
         var txt = new Dictionary<string, string[]>();
         var verifier = new DbDataGateway.Server.Serving.AppAddressVerifier(() => new DbDataGateway.Server.Configuration.GatewayOptions { InstanceId = "gw-1" }, () => DbDataGateway.Server.Tls.HostNameList.Empty, _ => null,
             (_, _) => throw new System.Net.Sockets.SocketException(11001), () => [], resolveTxt: (name, _) => Task.FromResult<IReadOnlyList<string>>(txt.GetValueOrDefault(name) ?? []));
-        var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), new StateAuditLog(State), appsAddress: () => new Uri("https://apps.example.test:8818/"), addressVerifier: verifier);
+        var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), DbDataKit.State.Api.StateAuditLog.Management(State, DbDataGateway.Server.State.GatewayState.ServiceId), appsAddress: () => new Uri("https://apps.example.test:8818/"), addressVerifier: verifier);
         var publisher = ManagementCaller.Local("publisher");
 
         var before = await routes.HandleAsync("POST", "app-instances", ["acme", "verify-address"], "{\"host\": \"Sales.Contoso.Test\"}", publisher, CancellationToken.None);

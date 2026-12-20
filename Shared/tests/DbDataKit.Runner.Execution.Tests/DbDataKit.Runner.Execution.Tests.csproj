@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
+    <!-- a KDC for the accounts a task signs in with, and their store -->
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Kerberos\DbDataKit.Testing.Kerberos.csproj" />
     <!-- the host service's runs, served in the test as the host serves them to the Runner's container -->
     <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
     <!-- the connector runtime that serves hosted connections, and DuckDB for the table a hosted job queries -->

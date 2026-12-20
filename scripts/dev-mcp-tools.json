@@ -1,9 +1,10 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "1e3b7eef8bb9e51bf679f82fd21990db0199560736f31e4d4c42b3a9b8f99239",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "b93b385bf008eb479670fe89493bd275758be9496f25f2bca2467ee4c3e1fac6",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a63a860fc433e10e2c21a7609c54e4e02320ad10f9d572e464fadec92dee124c",
+    "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "f180d5ec42ee87aef970299b9d9daabf25f8d511cb58f8648bb809a68826f541",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "f43371348d301ea6638a973039bfd63a8aebc760e3970855ddbfd1c5513031bd"
   },
   "tools": [
@@ -12,7 +13,7 @@
       "remote": "user_list",
       "tool": {
         "name": "user_list",
-        "description": "Lists the people who can sign in here: role, whether enabled, address and the ways each signs in [Offline only]",
+        "description": "Lists the accounts of this host: whether enabled, address and the ways each signs in [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -36,9 +37,6 @@
                       "string",
                       "null"
                     ]
-                  },
-                  "role": {
-                    "type": "string"
                   },
                   "enabled": {
                     "type": "boolean"
@@ -91,7 +89,6 @@
                   "id",
                   "display_name",
                   "email",
-                  "role",
                   "enabled",
                   "credentials"
                 ],
@@ -117,21 +114,13 @@
       "remote": "user_update",
       "tool": {
         "name": "user_update",
-        "description": "Changes a person's role, whether they may sign in, or their address [Repo files only (no target connection)]",
+        "description": "Changes whether an account may sign in, or its address [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "id": {
               "type": "string",
               "description": "The account's id, as user list gives it."
-            },
-            "role": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "Admin or Viewer."
             },
             "enabled": {
               "type": [
@@ -169,9 +158,6 @@
                 "string",
                 "null"
               ]
-            },
-            "role": {
-              "type": "string"
             },
             "enabled": {
               "type": "boolean"
@@ -224,7 +210,6 @@
             "id",
             "display_name",
             "email",
-            "role",
             "enabled",
             "credentials"
           ],
@@ -298,10 +283,6 @@
         "inputSchema": {
           "type": "object",
           "properties": {
-            "role": {
-              "type": "string",
-              "description": "The role the person gets: Admin or Viewer."
-            },
             "for_user_id": {
               "type": [
                 "string",
@@ -319,9 +300,6 @@
               "description": "A new person's address: required for a new person, not allowed with for_user_id."
             }
           },
-          "required": [
-            "role"
-          ],
           "additionalProperties": false
         },
         "outputSchema": {
@@ -333,15 +311,11 @@
             "expires_at_utc": {
               "type": "string",
               "format": "date-time"
-            },
-            "role": {
-              "type": "string"
             }
           },
           "required": [
             "url",
-            "expires_at_utc",
-            "role"
+            "expires_at_utc"
           ],
           "additionalProperties": false
         },
@@ -376,9 +350,6 @@
                   "id": {
                     "type": "string"
                   },
-                  "role": {
-                    "type": "string"
-                  },
                   "user_id": {
                     "type": [
                       "string",
@@ -396,7 +367,6 @@
                 },
                 "required": [
                   "id",
-                  "role",
                   "user_id",
                   "created_at_utc",
                   "expires_at_utc"
@@ -504,6 +474,97 @@
                       "string",
                       "null"
                     ],
+                    "default": null
+                  },
+                  "certificate": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "not_after": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "renewed": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "checked": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "trusted": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "fingerprint": {
+                              "type": "string"
+                            },
+                            "added": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "expires": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "seen": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "current": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "fingerprint",
+                            "added",
+                            "expires",
+                            "seen",
+                            "current"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "warning": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "problem": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "not_after",
+                      "renewed",
+                      "checked",
+                      "trusted",
+                      "warning",
+                      "problem"
+                    ],
+                    "additionalProperties": false,
                     "default": null
                   }
                 },
@@ -686,6 +747,97 @@
                 "null"
               ],
               "default": null
+            },
+            "certificate": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "not_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "renewed": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "checked": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "trusted": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "fingerprint": {
+                        "type": "string"
+                      },
+                      "added": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expires": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "seen": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "fingerprint",
+                      "added",
+                      "expires",
+                      "seen",
+                      "current"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "warning": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "problem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "not_after",
+                "renewed",
+                "checked",
+                "trusted",
+                "warning",
+                "problem"
+              ],
+              "additionalProperties": false,
+              "default": null
             }
           },
           "required": [
@@ -857,6 +1009,97 @@
                 "null"
               ],
               "default": null
+            },
+            "certificate": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "not_after": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "renewed": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "checked": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "trusted": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "fingerprint": {
+                        "type": "string"
+                      },
+                      "added": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "expires": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "seen": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date-time"
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "fingerprint",
+                      "added",
+                      "expires",
+                      "seen",
+                      "current"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "warning": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "problem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "not_after",
+                "renewed",
+                "checked",
+                "trusted",
+                "warning",
+                "problem"
+              ],
+              "additionalProperties": false,
+              "default": null
             }
           },
           "required": [
@@ -1014,6 +1257,70 @@
     },
     {
       "route": "console",
+      "remote": "group_key_take",
+      "tool": {
+        "name": "group_key_take",
+        "description": "Replaces the console's copy of a group's key with the key an instance of the group holds, which opens the group's state; the repair of a copy that is lost or wrong [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server whose group's key the console takes (a Runner or a Gateway): its id or name."
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The address of the instance of the group that sends its key; the registered instance when left out."
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A pairing code made on that instance, when an address is given."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "instance": {
+              "type": "string"
+            },
+            "changed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "server",
+            "instance",
+            "changed"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "server_forget",
       "tool": {
         "name": "server_forget",
@@ -1142,7 +1449,7 @@
           "properties": {
             "product": {
               "type": "string",
-              "description": "The server the token is for: gateway, runner or workspace."
+              "description": "The server the token is for: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one)."
             },
             "roles": {
               "type": [
@@ -3068,6 +3375,12 @@
                   },
                   "reaches_any_host": {
                     "type": "boolean"
+                  },
+                  "secret_references": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
                   }
                 },
                 "required": [
@@ -3137,10 +3450,17 @@
           "properties": {
             "yaml": {
               "type": "string"
+            },
+            "secret_references": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
             }
           },
           "required": [
-            "yaml"
+            "yaml",
+            "secret_references"
           ],
           "additionalProperties": false
         },
@@ -11877,6 +12197,1789 @@
     },
     {
       "route": "console",
+      "service": "gateway",
+      "operation": "person_list",
+      "tool": {
+        "name": "person_list_on_gateway",
+        "description": "Lists the people of the identity home: address, whether enabled, the ways each signs in and their groups, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "people": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "email_verified": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "ways_in": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "groups": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "email",
+                  "email_verified",
+                  "enabled",
+                  "ways_in",
+                  "groups"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "people"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "person_invite",
+      "tool": {
+        "name": "person_invite_on_gateway",
+        "description": "Makes an invitation link for a new person of the identity home; the link is shown once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string",
+              "description": "The address of the person invited."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The role the person gets in the app and on the server named: viewer, operator, author, approver or admin; viewer when left out."
+            },
+            "app": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "An app the person gets the role in when they redeem the invitation, such as console."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A server's instance id the person gets the role on when they redeem the invitation."
+            }
+          },
+          "required": [
+            "email"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "expires": {
+              "type": "string"
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "url",
+            "expires",
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "person_disable",
+      "tool": {
+        "name": "person_disable_on_gateway",
+        "description": "Disables a person: their sessions and tokens end, and the account is kept so the audit still names it, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "person_enable",
+      "tool": {
+        "name": "person_enable_on_gateway",
+        "description": "Lets a disabled person sign in again, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_list",
+      "tool": {
+        "name": "group_list_on_gateway",
+        "description": "Lists the groups of the identity home with their members, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "members"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "groups"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_create",
+      "tool": {
+        "name": "group_create_on_gateway",
+        "description": "Makes a group of the identity home, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The group's name, unique without regard to case."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_remove",
+      "tool": {
+        "name": "group_remove_on_gateway",
+        "description": "Removes a group and the roles assigned to it, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_member_add",
+      "tool": {
+        "name": "group_member_add_on_gateway",
+        "description": "Adds a person to a group, so they hold its roles, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "group": {
+              "type": "string",
+              "description": "The group's id, as group list gives it."
+            },
+            "user": {
+              "type": "string",
+              "description": "The person's id, as person list gives it."
+            }
+          },
+          "required": [
+            "group",
+            "user"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "group": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "group",
+            "user"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_member_remove",
+      "tool": {
+        "name": "group_member_remove_on_gateway",
+        "description": "Takes a person out of a group, and with it the group's roles, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "group": {
+              "type": "string",
+              "description": "The group's id, as group list gives it."
+            },
+            "user": {
+              "type": "string",
+              "description": "The person's id, as person list gives it."
+            }
+          },
+          "required": [
+            "group",
+            "user"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "group": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "group",
+            "user"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "role_assignment_list",
+      "tool": {
+        "name": "role_assignment_list_on_gateway",
+        "description": "Lists the roles the identity home assigns to people and groups, on servers, projects and apps, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "assignments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "subject_kind": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "subject_name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "subject_kind",
+                  "subject",
+                  "subject_name",
+                  "scope",
+                  "target",
+                  "project",
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "assignments"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "role_assignment_set",
+      "tool": {
+        "name": "role_assignment_set_on_gateway",
+        "description": "Gives a person or a group roles on a server, a project of it or an app; assigning again replaces what was assigned there, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The roles given: viewer, operator, author, approver or admin. To take roles away, remove the assignment."
+            },
+            "user": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The person's id, for roles of one person; or give group."
+            },
+            "group": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The group's id, for roles of its members; or give user."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The server's instance id the roles hold on; or give app."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of that server, for roles in that project only."
+            },
+            "app": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The app the roles hold in; or give server."
+            }
+          },
+          "required": [
+            "roles"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "assignments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "subject_kind": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "subject_name": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "subject_kind",
+                  "subject",
+                  "subject_name",
+                  "scope",
+                  "target",
+                  "project",
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "assignments"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "role_assignment_remove",
+      "tool": {
+        "name": "role_assignment_remove_on_gateway",
+        "description": "Removes a role assignment; the people it gave roles lose them at once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "app_client_list",
+      "tool": {
+        "name": "app_client_list_on_gateway",
+        "description": "Lists the apps that sign in through the identity home, never a secret, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "clients": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "logout_redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "confidential": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "redirect_uris",
+                  "logout_redirect_uris",
+                  "confidential"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "clients"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "app_client_register",
+      "tool": {
+        "name": "app_client_register_on_gateway",
+        "description": "Registers an app that signs in through the identity home; a confidential client's secret is shown once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The client's name, as a person reads it at sign-in."
+            },
+            "redirect_uris": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The addresses the home may send a signed-in person back to."
+            },
+            "logout_redirect_uris": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The addresses the home may send a person to after signing out."
+            },
+            "public": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null,
+              "description": "True for a public client (PKCE, no secret); a confidential client gets a secret, given once."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "confidential": {
+              "type": "boolean"
+            },
+            "secret": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "confidential",
+            "secret"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "app_client_remove",
+      "tool": {
+        "name": "app_client_remove_on_gateway",
+        "description": "Removes an app client: the app can no longer sign people in, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_mapping_list",
+      "tool": {
+        "name": "group_mapping_list_on_gateway",
+        "description": "Lists the external groups mapped to roles on servers, projects and apps, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "group_mappings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "group",
+                  "scope",
+                  "target",
+                  "project",
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "group_mappings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_mapping_set",
+      "tool": {
+        "name": "group_mapping_set_on_gateway",
+        "description": "Maps an external group to roles on a server, a project of it or an app; mapping again replaces what the group was given there, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "Where the group comes from: entra or windows."
+            },
+            "group": {
+              "type": "string",
+              "description": "The external group: an Entra group id, a Windows group."
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The roles its members hold: viewer, operator, author, approver or admin."
+            },
+            "server": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The server's instance id the roles hold on; or give app."
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A project of that server, for roles in that project only."
+            },
+            "app": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The app the roles hold in; or give server."
+            }
+          },
+          "required": [
+            "source",
+            "group",
+            "roles"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "group_mappings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "target": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "group",
+                  "scope",
+                  "target",
+                  "project",
+                  "roles"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "group_mappings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "group_mapping_remove",
+      "tool": {
+        "name": "group_mapping_remove_on_gateway",
+        "description": "Removes a group mapping; the people it gave roles lose them at once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "attribute_mapping_list",
+      "tool": {
+        "name": "attribute_mapping_list_on_gateway",
+        "description": "Lists the attribute values external groups give their members, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "attribute_mappings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "attribute": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "group",
+                  "attribute",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "attribute_mappings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "attribute_mapping_add",
+      "tool": {
+        "name": "attribute_mapping_add_on_gateway",
+        "description": "Lets an external group give its members an attribute value; the same again changes nothing, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "Where the group comes from: entra or windows."
+            },
+            "group": {
+              "type": "string",
+              "description": "The external group: an Entra group id, a Windows group."
+            },
+            "attribute": {
+              "type": "string",
+              "description": "The attribute: lower case letters, digits and underscores, starting with a letter."
+            },
+            "value": {
+              "type": "string",
+              "description": "The value the group gives its members."
+            }
+          },
+          "required": [
+            "source",
+            "group",
+            "attribute",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "attribute_mappings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string"
+                  },
+                  "group": {
+                    "type": "string"
+                  },
+                  "attribute": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "group",
+                  "attribute",
+                  "value"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "attribute_mappings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "attribute_mapping_remove",
+      "tool": {
+        "name": "attribute_mapping_remove_on_gateway",
+        "description": "Removes an attribute mapping; the people it gave the value lose it at once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "access_token_list",
+      "tool": {
+        "name": "access_token_list_on_gateway",
+        "description": "Lists the access tokens of people and service accounts, never a secret, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "user": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A person's or a service account's id, for their tokens only."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "user": {
+                    "type": "string"
+                  },
+                  "user_name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "created": {
+                    "type": "string"
+                  },
+                  "expires": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "revoked": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "last_used": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "active": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "user",
+                  "user_name",
+                  "name",
+                  "created",
+                  "expires",
+                  "revoked",
+                  "last_used",
+                  "active"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "tokens"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "access_token_create",
+      "tool": {
+        "name": "access_token_create_on_gateway",
+        "description": "Makes an access token for a person or a service account (a console makes one for an MCP client); the token is shown once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "user": {
+              "type": "string",
+              "description": "The person's or the service account's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "The token's name, saying where it is used."
+            },
+            "days": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many days it works; the home's default when left out."
+            }
+          },
+          "required": [
+            "user",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string"
+            },
+            "user_name": {
+              "type": "string"
+            },
+            "expires": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "token",
+            "user_name",
+            "expires"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "access_token_revoke",
+      "tool": {
+        "name": "access_token_revoke_on_gateway",
+        "description": "Revokes anyone's access token, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The id, as the list of its kind gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "service_account_list",
+      "tool": {
+        "name": "service_account_list_on_gateway",
+        "description": "Lists the service accounts and how many active tokens each has, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "service_accounts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "created_by": {
+                    "type": "string"
+                  },
+                  "active_tokens": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "description",
+                  "created_by",
+                  "active_tokens"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "service_accounts"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "service_account_create",
+      "tool": {
+        "name": "service_account_create_on_gateway",
+        "description": "Makes a service account, which signs in with its tokens only, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The account's name: what its tokens sign in as."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "What the account is for."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "service_account_remove",
+      "tool": {
+        "name": "service_account_remove_on_gateway",
+        "description": "Removes a service account and ends its tokens, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The account's name."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "service_account_token_create",
+      "tool": {
+        "name": "service_account_token_create_on_gateway",
+        "description": "Makes a token of a service account; the token is shown once, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "service_account": {
+              "type": "string",
+              "description": "The service account's name."
+            },
+            "name": {
+              "type": "string",
+              "description": "The token's name, saying where it is used."
+            },
+            "days": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many days it works; the home's default when left out."
+            },
+            "no_expiry": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null,
+              "description": "True for a token that never expires, where the home allows one."
+            }
+          },
+          "required": [
+            "service_account",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "token": {
+              "type": "string"
+            },
+            "user_name": {
+              "type": "string"
+            },
+            "expires": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "token",
+            "user_name",
+            "expires"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "runner",
       "operation": "package_list",
       "tool": {
@@ -13150,7 +15253,7 @@
       "operation": "setting_show",
       "tool": {
         "name": "setting_show_on_runner",
-        "description": "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, on the development runner [Offline only]",
+        "description": "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file, the tasks' limits, on the development runner [Offline only]",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false
@@ -13166,12 +15269,134 @@
             },
             "max_artifact_bytes": {
               "type": "integer"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
             "require_signatures",
             "require_trial_run",
-            "max_artifact_bytes"
+            "max_artifact_bytes",
+            "limits"
           ],
           "additionalProperties": false
         },
@@ -13189,22 +15414,151 @@
       "operation": "setting_set",
       "tool": {
         "name": "setting_set_on_runner",
-        "description": "Sets require_signatures or require_trial_run on this Runner, on the development runner [Repo files only (no target connection)]",
+        "description": "Sets require_signatures, require_trial_run or the tasks' limits on this Runner, on the development runner [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
             "setting": {
               "type": "string",
-              "description": "require_signatures or require_trial_run."
+              "description": "require_signatures, require_trial_run or limits."
             },
             "value": {
-              "type": "boolean",
-              "description": "true to require it, false not to."
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null,
+              "description": "For require_signatures and require_trial_run: true to require it, false not to."
+            },
+            "limits": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false,
+              "default": null,
+              "description": "For limits: the whole limits section, which replaces the one set before."
             }
           },
           "required": [
-            "setting",
-            "value"
+            "setting"
           ],
           "additionalProperties": false
         },
@@ -13219,248 +15573,134 @@
             },
             "max_artifact_bytes": {
               "type": "integer"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "default": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What a task gets when its manifest asks for nothing."
+                },
+                "ceiling": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "timeout": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                    },
+                    "memory_mb": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "Memory in MiB."
+                    },
+                    "cpu": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "default": null,
+                      "description": "CPU in cores, such as 1.5."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "default": null,
+                  "description": "What no ask goes over; a limit left out is the default's."
+                },
+                "packages": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "description": "The package's name."
+                      },
+                      "timeout": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "A length of time as a manifest writes it: 30m, 4h, 1d."
+                      },
+                      "memory_mb": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "Memory in MiB."
+                      },
+                      "cpu": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "default": null,
+                        "description": "CPU in cores, such as 1.5."
+                      }
+                    },
+                    "required": [
+                      "package"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "default": null,
+                  "description": "A ceiling of its own for one package, in place of the group's."
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": [
             "require_signatures",
             "require_trial_run",
-            "max_artifact_bytes"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "service": "runner",
-      "operation": "posture_list",
-      "tool": {
-        "name": "posture_list_on_runner",
-        "description": "Lists the defaults this Runner may loosen on purpose, what each does, and the choices made, on the development runner [Offline only]",
-        "inputSchema": {
-          "type": "object",
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "all_packages": {
-              "type": "string"
-            },
-            "settings": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "default": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "effect": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "name",
-                  "default",
-                  "effect"
-                ],
-                "additionalProperties": false
-              }
-            },
-            "choices": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "setting": {
-                    "type": "string"
-                  },
-                  "scope": {
-                    "type": "string"
-                  },
-                  "chosen_by": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "chosen_at": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  },
-                  "note": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                },
-                "required": [
-                  "setting",
-                  "scope",
-                  "chosen_by",
-                  "chosen_at",
-                  "note"
-                ],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": [
-            "all_packages",
-            "settings",
-            "choices"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": true,
-          "traits": [
-            "reads-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "service": "runner",
-      "operation": "posture_choose",
-      "tool": {
-        "name": "posture_choose_on_runner",
-        "description": "Loosens a default on purpose for a package, every package, or one version; recorded with who chose it and why, on the development runner [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "setting": {
-              "type": "string",
-              "description": "The setting, as posture list names it."
-            },
-            "scope": {
-              "type": "string",
-              "description": "A package's name, '*' for every package, or for running outside the sandbox one version written package@version."
-            },
-            "note": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "Why: kept with the choice."
-            },
-            "confirm": {
-              "type": "boolean",
-              "default": false,
-              "description": "For posture choose: true to confirm the effect posture list states; a choice not confirmed is refused naming the effect."
-            }
-          },
-          "required": [
-            "setting",
-            "scope"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "setting": {
-              "type": "string"
-            },
-            "scope": {
-              "type": "string"
-            },
-            "revoked": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "setting",
-            "scope",
-            "revoked"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "service": "runner",
-      "operation": "posture_revoke",
-      "tool": {
-        "name": "posture_revoke_on_runner",
-        "description": "Takes back a loosened default, so the default holds again for that scope, on the development runner [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "setting": {
-              "type": "string",
-              "description": "The setting, as posture list names it."
-            },
-            "scope": {
-              "type": "string",
-              "description": "A package's name, '*' for every package, or for running outside the sandbox one version written package@version."
-            },
-            "note": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "Why: kept with the choice."
-            },
-            "confirm": {
-              "type": "boolean",
-              "default": false,
-              "description": "For posture choose: true to confirm the effect posture list states; a choice not confirmed is refused naming the effect."
-            }
-          },
-          "required": [
-            "setting",
-            "scope"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "setting": {
-              "type": "string"
-            },
-            "scope": {
-              "type": "string"
-            },
-            "revoked": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "setting",
-            "scope",
-            "revoked"
+            "max_artifact_bytes",
+            "limits"
           ],
           "additionalProperties": false
         },
@@ -13561,7 +15801,7 @@
       "operation": "label_set",
       "tool": {
         "name": "label_set_on_runner",
-        "description": "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is, on the development runner [Repo files only (no target connection)]",
+        "description": "Sets the labels an administrator gives the machine of a running instance, as a whole list, kept in runner.yaml; the tasks that ask for a label run where it is, on the development runner [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {

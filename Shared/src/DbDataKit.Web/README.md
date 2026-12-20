@@ -39,8 +39,8 @@ A client is a console, another server or a command line (`ClientKind`); a server
 ## Pairing (client side)
 
 * **The code never crosses the wire.** Both ends hold a key made from the code (the hash the server keeps). The client's proof (`PairingProof.ForRequest`) covers its id, public key, kind and the fingerprint of the certificate it saw; the server's (`ForResponse`) covers its instance id, its certificate and the client. Someone who terminates TLS with their own certificate cannot make either, so the client pins the server it meant to and the server pairs the client that holds the code.
-* `PairingClient.PairAsync(url, code, identity, kind, name)`: looks at the certificate, proves, checks the server's proof, and returns a `PairedServer` (instance id, certificate fingerprint to pin, API version, ceiling). `PairingClient.Pinned(fingerprint)` is the handler for every later call: it accepts that certificate and no other, whatever it chains to. A server's renewed certificate needs the server to join or pair again.
-* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, certificate fingerprint, API version); an entry without a pin, or over plain HTTP, is not trusted.
+* `PairingClient.PairAsync(url, code, identity, kind, name)`: looks at the certificate, proves, checks the server's proof, and returns a `PairedServer` (instance id, certificate fingerprint to pin, API version, ceiling). `PairingClient.Pinned(fingerprints)` is the handler for every later call: it accepts the certificates of the server's trust list and no other, whatever they chain to. The console renews a server's certificate by adding the next one to that list before the server serves it (`ConsoleCertificateRenewal`, `ManagementCertificateEndpoints`; [docs/install.md](../../../docs/install.md#renewing-the-management-certificates)), so a renewal keeps the link.
+* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, the trust list of the server's certificates as `TrustedCertificates`, API version); an entry with no `certificates:` list is refused, naming the file and saying to join the server again; an entry without a pin, or over plain HTTP, is not trusted.
 
 ## Joining the console (`JoinTokens`, `JoinService`, `JoinClient`)
 
@@ -109,7 +109,7 @@ The join route takes no credentials, because a joining server has nothing but it
 apply.
 
 **The server's side: `pair` and the join step.** `JoinPairCommand` is the one-word command `<program> pair --host --token
---console-thumbprint [--address] [--repo]` (`--token -` reads the token from standard input). It writes `join-request.yaml` into the server's data
+--console-thumbprint [--address] [--repo]` (`--token -` asks for the token without echo at a terminal, or reads the first line piped in). It writes `join-request.yaml` into the server's data
 folder and restarts the server's registered service (`ServiceRestarter` of `DbDataKit.Hosting.Cli`: the Windows service, or the systemd unit when it
 is installed), then waits up to 90 seconds for the service to delete the request. With no service registered it prints the `server run` command
 to start. `ServerJoin.RunAsync` is the join step: with a request in the data folder it joins while the server's listener is up (so it answers
@@ -199,8 +199,7 @@ makes every request without credentials the development administrator, so it is 
 
 ## Audit and authorship
 
-`ManagementIdentity.Entry(token, command, target, outcome, at)` makes the `AuditEntry` for a change (user and console from the token, never a value) and `IAuditLog` records it; `FileAuditLog` keeps JSON
-lines. `ManagementIdentity.CommitAuthor(token)` gives the name and address a configuration commit is authored by, so the history of a config repository says who changed what and through which
+`ManagementIdentity.Entry(token, command, target, outcome, at)` makes the `AuditEntry` for a change (user and console from the token, never a value) and `IAuditLog` records it; every service's is `StateAuditLog` (`DbDataKit.State.Api`), in its state database; `FileAuditLog` keeps JSON lines in a file, for the standalone identity home. `ManagementIdentity.CommitAuthor(token)` gives the name and address a configuration commit is authored by, so the history of a config repository says who changed what and through which
 console; `LocalAuthor` does the same for the local channel.
 
 ## Write version checks
@@ -213,9 +212,16 @@ read from the thing itself every time, so a change made outside the guard is cau
 
 ## Session sign-in (`DbDataKit.Web.Auth`)
 
-How the people who use the console sign in (plan 13, U05): `SessionAuthenticationHandler` (the session cookie, re-read from the state database on every request, with the
-loopback / remote network trust as the fallback), `PasskeyService` and `PasskeyOptions` (WebAuthn through fido2-net-lib, the relying-party checks), `WindowsSignIn` (a negotiated Windows identity and the admin / viewer
-groups), `BootstrapInvite` (the first-run invitation), `CurrentUser` (who is acting, and the author of a config commit) and `Policies`. The users, sessions and invites are `DbDataKit.State`'s.
+How people sign in to a host with sessions (the console and the identity home): `SessionAuthenticationHandler` (the session cookie, re-read from the state database on every request; no cookie
+signs nobody in), `PasskeyService` and `PasskeyOptions` (WebAuthn through fido2-net-lib, the relying-party checks), `BootstrapInvite` (the first-run invitation), `CurrentUser` (who is acting, their roles, and
+the author of a config commit) and `Policies`. The accounts, sessions and invitations are the identity state module's (`IdentityUserStore`, `IdentitySessionStore` and `IdentityInviteStore` of `DbDataKit.State`); an account
+holds no role.
+
+What a signed-in person may do is the host's answer: a host registers an `IHostRoles`, and the handler puts the roles it gives for the person on the principal as role claims named like server roles
+(`admin`, `viewer`, `operator`, ...; `RoleClaims`). The console answers with `admin` for its own accounts (its break-glass administrators) and with what the identity home gives a person of the home in the app
+`console`. A host that registers none gives its sessions no role: the identity home's own sessions sign a person in to the home's pages and to their own access tokens (`Policies.SignedIn`), and
+everything else there is the console's call through the relay. The policies `Policies.Admin` and `Policies.Viewer` need the role claim `admin` and `viewer`. The settings
+`<Product>:Auth:Windows` and `<Product>:Auth:Network` are not read: `AuthOptions.FromConfiguration` refuses a configuration that has either one, naming the setting.
 
 Nothing in it is one product's. `AuthProduct("DbDataKit")` derives the configuration section (`DbDataKit:Auth`), the cookie (`dbdatakit.session`), the scheme, the user-id claim, the invite command and the author a
 product's own changes are attributed to, so two products on one machine never share a cookie. A product passes its `AuthProduct` to `AuthOptions.FromConfiguration` and `PasskeyOptions.FromConfiguration` and registers
@@ -228,4 +234,4 @@ for a principal signed in with a client's token it becomes an agent's call throu
 client's name), so the agent data rules and an agent's approvals hold for it. The console registers one (`McpClientCredentials`, over the
 `agents` state module's clients; docs/agent-tools.md, "MCP clients").
 
-`CertificateStatusEndpoint` (UI10): `app.MapCertificateStatus(() => certificate)` maps `GET /api/v1/certificate` for a server that presents one certificate (Build, Store, Runner; the Workspace server still has to add it): the subject, issuer, thumbprint, names, `days_left` and `needs_renewal` (inside 30 days of the end), in the shape of the Gateway's route, never the key. A paired console's token with any role is enough. The console's Monitoring reads it for every server and for the console itself.
+`CertificateStatusEndpoint` (UI10): `app.MapCertificateStatus(() => certificate)` maps `GET /api/v1/certificate` for a server that presents one certificate (Build, Store, Runner; the Workspace server still has to add it): the subject, issuer, thumbprint, names, `days_left` and `needs_renewal` (inside 30 days of the end), in the shape of the Gateway's route, never the key. A paired console's token with any role is enough. `MapManagementCertificate` adds the staged certificate to that answer, and `MapCertificateRenewal` adds the calls the console renews with: `POST /api/v1/certificate/next`, `POST /api/v1/certificate/switch` and `PUT /api/v1/certificate/console` (admin, audited as `certificate.stage`, `certificate.switch`, `certificate.trust_console`). The console's Monitoring reads it for every server and for the console itself.

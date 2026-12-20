@@ -15,50 +15,44 @@ internal sealed class ScriptedAlertSource : IAlertSource
         Throws ? throw new InvalidOperationException("the run history is not readable") : Task.FromResult<IReadOnlyList<AlertReading>>([.. Now]);
 }
 
+/// <summary>The alert rules a test sets, kept as the text of an <c>alerts.yml</c>: each change goes through the file's writer and reader, as the console's does.</summary>
+internal sealed class TestAlertRules : IAlertRules
+{
+    public string? Text { get; private set; }
+
+    public void Set(string kind, bool enabled, string? channel, IReadOnlyList<string> recipients, int cooldownMinutes, string? releaseChannel) =>
+        Text = AlertRulesFile.With(Text, new AlertRule(kind, enabled, channel, recipients, cooldownMinutes, releaseChannel), AlertRulesFile.FileName);
+
+    public IReadOnlyList<AlertRule> Rules() => AlertRulesFile.Load(Text, AlertRulesFile.FileName).Rules ?? throw new InvalidOperationException("the test's alerts.yml does not read");
+}
+
 /// <summary>Plan 22a GP16: alerts on every state engine (SQLite always; SQL Server and PostgreSQL when the shared engines are up).</summary>
 public sealed class AlertTests
 {
     public static TheoryData<string> Engines => [.. TestEngines.ServerIds];
 
-    private static (AlertService Service, AlertStore Store, ScriptedAlertSource Source, ScriptedChannel Channel, RecordingFeed Feed) Build(DeliveryHarness h)
+    private static (AlertService Service, TestAlertRules Rules, AlertStore Store, ScriptedAlertSource Source, ScriptedChannel Channel, RecordingFeed Feed) Build(DeliveryHarness h)
     {
+        var rules = new TestAlertRules();
         var channel = new ScriptedChannel("ops", _ => DeliveryResult.Sent());
         var delivery = h.Service(new ChannelSet(channel), "sender");
         var store = new AlertStore(h.Database);
         var source = new ScriptedAlertSource();
         var feed = new RecordingFeed();
-        return (new AlertService(store, delivery, [source], feed, h.Clock), store, source, channel, feed);
+        return (new AlertService(rules, store, delivery, [source], feed, h.Clock), rules, store, source, channel, feed);
     }
 
     private static AlertReading Failed(string job = "nightly") => new(AlertKinds.FailedRun, "failed:" + job, $"The last run of {job} failed.");
 
     [Fact]
-    public void The_module_follows_the_conventions_and_the_rules_default_to_off()
+    public void The_module_follows_the_conventions_and_keeps_no_alert_rule()
     {
         Assert.Empty(StateConventions.Violations(DeliveryModule.Module));
         using var h = new DeliveryHarness();
-        var rules = new AlertStore(h.Database).Rules();
-        Assert.Equal(AlertKinds.All, rules.Select(r => r.Kind));
-        Assert.All(rules, r => Assert.False(r.Enabled));
-        Assert.Throws<ArgumentException>(() => new AlertStore(h.Database).SetRule("mood", true, null, [], 60, null, 0));
-    }
-
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task A_rule_is_set_edited_by_version_and_read_back(string engine)
-    {
-        using var h = new DeliveryHarness(engine);
-        var store = new AlertStore(h.Database);
-        Assert.True(store.SetRule(AlertKinds.FailedRun, true, "ops", ["ana@example.com"], 30, null, 0));
-        Assert.False(store.SetRule(AlertKinds.FailedRun, false, null, [], 5, null, 0));           // written already: a second "first write" loses
-        var rule = store.Rules().Single(r => r.Kind == AlertKinds.FailedRun);
-        Assert.Equal((true, "ops", 30, 1L), (rule.Enabled, rule.Channel, rule.CooldownMinutes, rule.Version));
-        Assert.Equal(["ana@example.com"], rule.Recipients);
-        Assert.False(store.SetRule(AlertKinds.FailedRun, false, null, [], 5, null, 7));           // a stale version
-        Assert.True(store.SetRule(AlertKinds.FailedRun, false, null, [], 5, "test", rule.Version));
-        var again = store.Rules().Single(r => r.Kind == AlertKinds.FailedRun);
-        Assert.Equal((false, null, 5, "test", 2L), (again.Enabled, again.Channel, again.CooldownMinutes, again.ReleaseChannel, again.Version));
-        await Task.CompletedTask;
+        using var connection = h.Database.OpenConnection();
+        using var count = h.Database.Command(DeliveryModule.Name, connection, "SELECT COUNT(*) FROM {table:alert_state};");
+        Assert.Equal(0L, Convert.ToInt64(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("DROP TABLE {table:alert_rule}", DeliveryModule.Module.Migrations[^1]);
     }
 
     [Theory]
@@ -66,8 +60,8 @@ public sealed class AlertTests
     public async Task A_failed_run_sends_once_not_every_minute_again_after_the_cooldown_and_one_recovered(string engine)
     {
         using var h = new DeliveryHarness(engine);
-        var (service, store, source, channel, feed) = Build(h);
-        store.SetRule(AlertKinds.FailedRun, true, "ops", [], 60, null, 0);
+        var (service, rules, store, source, channel, feed) = Build(h);
+        rules.Set(AlertKinds.FailedRun, true, "ops", [], 60, null);
         var delivery = h.Service(new ChannelSet(channel), "sender");
         source.Now.Add(Failed());
 
@@ -104,8 +98,8 @@ public sealed class AlertTests
     public async Task An_alert_with_no_channel_is_shown_in_the_feed_only(string engine)
     {
         using var h = new DeliveryHarness(engine);
-        var (service, store, source, _, feed) = Build(h);
-        store.SetRule(AlertKinds.FailedRun, true, null, [], 60, null, 0);
+        var (service, rules, store, source, _, feed) = Build(h);
+        rules.Set(AlertKinds.FailedRun, true, null, [], 60, null);
         source.Now.Add(Failed());
         var result = await service.RunOnceAsync();
         Assert.Equal((0, 1), (result.Sent, result.FeedOnly));
@@ -124,15 +118,15 @@ public sealed class AlertTests
     public async Task The_cooldown_is_each_recipients_own_and_a_kind_that_is_off_says_nothing(string engine)
     {
         using var h = new DeliveryHarness(engine);
-        var (service, store, source, _, _) = Build(h);
-        store.SetRule(AlertKinds.FailedRun, true, "ops", ["ana@example.com"], 60, null, 0);
-        store.SetRule(AlertKinds.LateData, false, "ops", ["ana@example.com"], 60, null, 0);
+        var (service, rules, store, source, _, _) = Build(h);
+        rules.Set(AlertKinds.FailedRun, true, "ops", ["ana@example.com"], 60, null);
+        rules.Set(AlertKinds.LateData, false, "ops", ["ana@example.com"], 60, null);
         source.Now.Add(Failed("a"));
         source.Now.Add(new AlertReading(AlertKinds.LateData, "overdue:b", "b is late."));
         Assert.Equal(1, (await service.RunOnceAsync()).Sent);                                    // late data is off
         Assert.Equal("ana@example.com", Assert.Single(h.Store.List()).Recipients.Single());
 
-        store.SetRule(AlertKinds.FailedRun, true, "ops", ["ana@example.com", "bo@example.com"], 60, null, store.Rules().Single(r => r.Kind == AlertKinds.FailedRun).Version);
+        rules.Set(AlertKinds.FailedRun, true, "ops", ["ana@example.com", "bo@example.com"], 60, null);
         h.Clock.Advance(TimeSpan.FromMinutes(5));
         var added = await service.RunOnceAsync();
         Assert.Equal((1, 1), (added.Sent, added.Quiet));                                         // bo is told now, ana is still in her cool-down
@@ -143,8 +137,8 @@ public sealed class AlertTests
     public async Task A_source_that_cannot_be_read_and_a_channel_that_is_gone_tell_nobody_anything_false(string engine)
     {
         using var h = new DeliveryHarness(engine);
-        var (service, store, source, channel, _) = Build(h);
-        store.SetRule(AlertKinds.FailedRun, true, "ops", [], 60, null, 0);
+        var (service, rules, store, source, channel, _) = Build(h);
+        rules.Set(AlertKinds.FailedRun, true, "ops", [], 60, null);
         source.Now.Add(Failed());
         await service.RunOnceAsync();
         source.Now.Clear();
@@ -156,10 +150,10 @@ public sealed class AlertTests
 
         source.Throws = false;
         source.Now.Add(Failed("other"));
-        store.SetRule(AlertKinds.FailedRun, true, "gone", [], 60, null, store.Rules().Single(r => r.Kind == AlertKinds.FailedRun).Version);
+        rules.Set(AlertKinds.FailedRun, true, "gone", [], 60, null);
         var channels = new ChannelSet(channel);
         channels.Remove("ops");
-        var gone = new AlertService(store, h.Service(channels, "sender"), [source], null, h.Clock);
+        var gone = new AlertService(rules, store, h.Service(channels, "sender"), [source], null, h.Clock);
         var result = await gone.RunOnceAsync();
         Assert.Equal(0, result.Sent);
         Assert.Contains("'gone' is not configured", string.Join(" ", result.Problems));
@@ -189,9 +183,10 @@ public sealed class AlertTests
         using var h = new DeliveryHarness();
         var channel = new ScriptedChannel("ops", _ => DeliveryResult.Sent());
         var store = new AlertStore(h.Database);
-        store.SetRule(AlertKinds.LateData, true, "ops", [], 60, null, 0);
+        var rules = new TestAlertRules();
+        rules.Set(AlertKinds.LateData, true, "ops", [], 60, null);
         var source = new ScriptedAlertSource();
-        var service = new AlertService(store, h.Service(new ChannelSet(channel), "sender"), [source], null, h.Clock, null, new FixedCooldown(TimeSpan.FromMinutes(5)));
+        var service = new AlertService(rules, store, h.Service(new ChannelSet(channel), "sender"), [source], null, h.Clock, null, new FixedCooldown(TimeSpan.FromMinutes(5)));
         source.Now.Add(new AlertReading(AlertKinds.LateData, "check:orders", "orders failed its check"));
         source.Now.Add(new AlertReading(AlertKinds.LateData, "overdue:nightly", "nightly is late"));
         Assert.Equal(2, (await service.RunOnceAsync()).Sent);

@@ -140,7 +140,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         string clientId;
         {
             var database = TestGateway.StateOf(dataDirectory);
-            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
+            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
@@ -222,7 +222,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
         string ada, clientId;
         {
             var database = TestGateway.StateOf(dataDirectory);
-            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
+            ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid").Id;
             new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
             var instances = new AppInstanceStore(new DefinitionStore(database));
             instances.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<html><head></head><body>hello notes</body></html>"), ["app.js"] = "1"u8.ToArray() }), "ada");
@@ -277,9 +277,9 @@ public sealed class PublicListenerTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("identity: { enabled: true, path: accounts }\n", "Identity.Path")]
-    [InlineData("identity: { enabled: true, path: /accounts/ }\n", "Identity.Path")]
-    [InlineData("identity: { enabled: true, path: / }\n", "Identity.Path")]
+    [InlineData("identity: { path: accounts }\n", "Identity.Path")]
+    [InlineData("identity: { path: /accounts/ }\n", "Identity.Path")]
+    [InlineData("identity: { path: / }\n", "Identity.Path")]
     [InlineData("store: { path: /warehouse }\nviews: { path: /warehouse/reports }\nmodules: [flightsql, store, views]\n", "Views.Path")]
     [InlineData("store: { path: /same }\nmcp: { path: /same }\nmodules: [flightsql, store, mcp]\n", "Mcp.Path")]
     public void A_path_that_is_not_one_or_that_another_module_has_is_an_error_on_the_setting(string yaml, string key)
@@ -322,11 +322,13 @@ public sealed class PublicListenerTests : IAsyncLifetime
         var token = Person();
         using var http = Trusting($"https://localhost:{publicPort}");
 
-        foreach (var path in new[] { "/store/api/v1/models", "/views/api/v1/my/views", "/mcp", "/apps/acme/", "/identity/sign-in" })
+        foreach (var path in new[] { "/store/api/v1/models", "/views/api/v1/my/views", "/mcp", "/apps/acme/" })
         {
             var response = await CallAsync(http, HttpMethod.Get, path, token);
             Assert.True(response.StatusCode == HttpStatusCode.NotFound, $"{path}: {(int)response.StatusCode}");
         }
+        // the identity home is on in every Gateway that serves https, whatever modules are listed
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(http, HttpMethod.Get, "/identity/.well-known/openid-configuration", token)).StatusCode);
         Assert.True(await FeedsAnsweredAsync(http, token));
     }
 

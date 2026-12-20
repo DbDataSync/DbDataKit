@@ -49,8 +49,8 @@ public sealed class AppsModuleTests : IAsyncLifetime
     {
         var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
-        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
-        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
+        var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid").Id;
+        var bob = users.CreateUser("Bob Babbage", "bob@example.invalid").Id;
         new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
         var store = new AppInstanceStore(new DefinitionStore(database));
         store.PublishApp(new AppPackage(manifest ?? Manifest, new Dictionary<string, byte[]>
@@ -613,8 +613,8 @@ public sealed class AppsModuleTests : IAsyncLifetime
         var options = GatewayConfiguration.LoadOptions(dataDirectory);
         options.DataDirectory = dataDirectory;
         var server = GatewayStoreModule.ServerIdOf(options, database);
-        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), server, ServerRole.Approver);
-        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), server, ServerRole.Viewer | ServerRole.Author);
+        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid").Id), server, ServerRole.Approver);
+        new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid").Id), server, ServerRole.Viewer | ServerRole.Author);
     }
 
     [Fact]
@@ -768,12 +768,13 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.Contains(Load("tls: { mode: none }\nmodules: [apps]\n"), d => d.KeyPath == "Modules");
         Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8818 }\nmodules: [flightsql, apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
-        Assert.Contains(Load("identity: { enabled: true, listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
+        Assert.Contains(Load("identity: { listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("modules: [apps]\napps: { address: nowhere }\n"), d => d.KeyPath == "Apps.Address");
-        Assert.DoesNotContain(Load("modules: [apps, identity]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
-        Assert.Contains(Load("modules: [apps, identity]\n"), d => d.KeyPath == "Apps.Home.ClientId");
-        Assert.Contains(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath == "Apps.Home.Authority");
+        Assert.DoesNotContain(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
+        Assert.Contains(Load("modules: [apps]\n"), d => d.KeyPath == "Apps.Home.ClientId");
+        // with no authority the apps host signs people in through this instance's own home, on in every Gateway that serves https
+        Assert.DoesNotContain(Load("modules: [apps]\napps: { home: { clientId: abc } }\n"), d => d.KeyPath?.StartsWith("Apps", StringComparison.Ordinal) == true);
         Assert.Contains(Load("modules: [apps]\napps: { home: { clientId: abc, authority: 'http://home.example' } }\n"), d => d.KeyPath == "Apps.Home.Authority");
-        Assert.Contains(Load("modules: [apps, identity]\napps: { publicUrl: 'https://apps.example/x', home: { clientId: abc } }\n"), d => d.KeyPath == "Apps.PublicUrl");
+        Assert.Contains(Load("modules: [apps]\napps: { publicUrl: 'https://apps.example/x', home: { clientId: abc } }\n"), d => d.KeyPath == "Apps.PublicUrl");
     }
 }

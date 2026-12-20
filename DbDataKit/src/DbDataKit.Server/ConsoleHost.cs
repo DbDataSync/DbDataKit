@@ -21,8 +21,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The dbdatakit console host (plan 13, U07): Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>): passkeys, sessions, invitations and users.
-/// The console is the install's identity home by default, so the users live in its own state database; the first administrator is made by redeeming the invitation it writes to <c>FIRST-RUN.txt</c> when it first starts.
+/// The dbdatakit console host: Kestrel over HTTPS serving the console's web app and the API behind it, with the shared sign-in (<see cref="SessionAuthRegistration"/>).
+/// People sign in through the identity home of the first Gateway that joined the console; the console's own accounts are its break-glass administrators, kept in its own
+/// state database, and the first of them is made by redeeming the invitation the console writes to <c>FIRST-RUN.txt</c> when it first starts.
 /// </summary>
 public static class ConsoleHost
 {
@@ -31,7 +32,11 @@ public static class ConsoleHost
     public static string Version { get; } =
         (typeof(ConsoleHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
-    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory));
+    /// <summary>
+    /// The console's certificate, made when there is none. It is never renewed here, even when it is due: the console renews it itself while it runs
+    /// (<see cref="ConsoleCertificateRenewal"/>), after it has told each server its next one, so a command line never replaces it under the servers.
+    /// </summary>
+    public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory), renewWhenDue: false);
 
     /// <param name="webRoot">The built web app; the folder <c>wwwroot</c> beside the program when null. Without it the host serves the API and a page that says the app is not installed.</param>
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null)
@@ -53,10 +58,13 @@ public static class ConsoleHost
         });
         if (settings.AnnounceListen is { } announce && (announce.Scheme != Uri.UriSchemeHttp || (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Any(l => l.Port == announce.Port)))
             throw new ArgumentException("The announce address is a plain http address on a port of its own.", nameof(settings));
+        // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
+        var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
+        builder.Services.AddSingleton(management);
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
+                o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
             if (settings.AnnounceListen is { } announce) o.Listen(AddressOf(announce), announce.Port);
         });
 
@@ -77,6 +85,8 @@ public static class ConsoleHost
         RemovedEmbeddedRunner.Refuse(settings.Directory);
         // an install policy with an error stops the console at start, naming the file and the error; while it runs, the rule stage stops every agent's call until the file reads
         ConsoleAgents.RefuseUnreadablePolicy(settings.Volume);
+        // the file an earlier release kept the delivery channels' confirmations in stops the start, naming it: a confirmation is a field of bindings.yml now
+        ConsoleBindings.RefuseEarlierChoicesFile(settings.Volume);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
         // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a paired Runner, never here
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
@@ -106,16 +116,14 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
-            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []),
-            _ => settings.Directory);
+            sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []));
         // the first-run link is a whole address: the one people open the console at (plan 23a FQ19)
         builder.Services.AddSingleton(new BootstrapInviteLocation(settings.Directory, settings.Public.GetLeftPart(UriPartial.Authority)));
         if (settings.Development)
-        {
             // every request without a session is the development administrator, made below; nobody redeems a first-run invitation
             builder.Services.AddSingleton<DevelopmentSignIn>();
-            foreach (var d in builder.Services.Where(d => d.ImplementationType == typeof(BootstrapInvite)).ToList()) builder.Services.Remove(d);
-        }
+        else
+            builder.Services.AddHostedService<BootstrapInvite>();
         // the servers this console manages, and the key it signs for them with
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
         builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
@@ -123,11 +131,23 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleInstances>();
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
-            PairingProof.CertificateFingerprint(certificate), sp.GetRequiredService<EncryptedFileSecretStore>()));
+            () => PairingProof.CertificateFingerprint(management.Current!), sp.GetRequiredService<EncryptedFileSecretStore>()));
+        // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
+        builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>()));
+        // the renewal of every server's management certificate and of the console's own, over the links the old certificates authenticate
+        builder.Services.AddSingleton<ConsoleCertificateRenewal>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleCertificateRenewal>());
         builder.Services.AddSingleton<ConsoleUpgrades>(sp => new ConsoleUpgrades(settings, sp.GetRequiredService<ConsoleInstances>()));
         // state databases as connections of kind state, and the move of a server's state onto one (plan 29b, C06)
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(_ => ConsoleHostServices.FromEnvironment());   // what the host service runs, for the posture page
+        // what restoring the suite depends on, for the restore screens: the console's own report and each server's, the last one of each kept in the volume
+        builder.Services.AddSingleton(sp => new ConsoleRecovery(settings, certificate, sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ConsoleRelay>(),
+            sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<StateDatabase>(), sp.GetService<TimeProvider>(), sp.GetService<ILogger<ConsoleRecovery>>())
+        {
+            Config = sp.GetRequiredService<ConsoleConfigRepository>(),
+            Distribution = sp.GetRequiredService<ConsoleConfigDistribution>(),
+        });
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(_ => new PendingInstances(settings.PendingPath));
         builder.Services.AddSingleton(RelayTimeouts.Default);
@@ -136,6 +156,10 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleTrust>();   // the console's publisher key in the trust store of every Runner and Gateway group it manages
         builder.Services.AddSingleton<ConsoleTrustService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustService>());
+        builder.Services.AddSingleton<ConsoleConfigDistribution>();   // each server's part of the central configuration, kept up to date on the server, and what the server changed taken in
+        builder.Services.AddSingleton(sp => new ConsoleHostEgress(sp.GetRequiredService<ConsoleConfigDistribution>(), sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ILogger<ConsoleHostEgress>>()));   // each service's outbound list, given to the host's egress sidecar
+        builder.Services.AddSingleton<ConsoleConfigDistributionService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleConfigDistributionService>());
         builder.Services.AddSingleton<ConsoleGroupKeys>();   // plan 28c E20d: the keys of the groups this console manages, handed to each instance it joins
         builder.Services.TryAddSingleton<IBuildRelay>(sp => sp.GetRequiredService<ConsoleRelay>());   // an agent's Build commands run on a server as the person (plan 27a AG14)
         builder.Services.AddSingleton<ConsoleLineage>();
@@ -150,7 +174,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<DeliveryOperations>();
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
-        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
+        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
         builder.Services.AddSingleton<ConsoleCatalogRead>();   // the shape of a Workspace project's connection, read from a Runner channel as the signed-in person
         builder.Services.AddSingleton<ConsoleDevelopmentLogins>();   // a development login a Workspace screen sends, put on a Runner as the signed-in person; the Workspace server never receives it
@@ -172,7 +196,9 @@ public static class ConsoleHost
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
-        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
+        builder.Services.TryAddSingleton<IIdentityHomeCalls, RelayedIdentityHome>();
+        builder.Services.AddSingleton<HomeAccessTokens>();
+        builder.Services.AddSingleton<IAgentClientCredentials, McpClientCredentials>();
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)
@@ -182,29 +208,19 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleQualityAlerts>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleQualityAlerts>());
         builder.Services.AddSingleton(sp => new SetupItems(sp.GetRequiredService<StateDatabase>()));
-        if (settings.Home is { } home)
+        // People sign in through the identity home of the Gateway that joined first (ConsoleHome); the console's own accounts are its break-glass administrators, who sign in with a passkey
+        // when the home cannot be reached. Both kinds of session go through the same cookie and handler: the stores below answer for the console's accounts and then for the home's people.
+        builder.Services.AddSingleton(sp =>
         {
-            // No users of its own: the first-run invitation would make one, so it is not made, and sign-in is the home's.
-            foreach (var d in builder.Services.Where(d => d.ImplementationType == typeof(BootstrapInvite)).ToList()) builder.Services.Remove(d);
-            builder.Services.AddSingleton(new OpenIdClient(
-                new OpenIdClientOptions(home.Authority.AbsoluteUri, home.ClientId, home.ClientSecret, new Uri(settings.Public, ConsoleFederation.CallbackPath).AbsoluteUri, new Uri(settings.Public, "/").AbsoluteUri),
-                // a home that does not answer must not hold a request for the default 100 seconds
-                new HttpClient(HomeTrust.Handler(home.TrustedCertificate)) { Timeout = TimeSpan.FromSeconds(10) }));
-            // the sign-in screen offers the home (plan 20 O06)
-            builder.Services.AddSingleton(SignInMethod.IdentityHome);
-            builder.Services.AddSingleton(sp =>
-            {
-                // the home's tokens are kept protected by the framework's key ring, which is kept with the rest of what the console owns
-                var protector = sp.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>().CreateProtector("dbdatakit-console.federated-session");
-                var policy = FederationPolicy.With(protector.Protect, protector.Unprotect) with
-                {
-                    RefreshInterval = home.RefreshInterval ?? FederationPolicy.DefaultRefreshInterval,
-                    Grace = home.Grace ?? FederationPolicy.DefaultGrace,
-                };
-                return new FederatedUsers(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<ISessionStore>(), home.AppId, policy, sp.GetService<TimeProvider>());
-            });
-            builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
-        }
+            // the home's tokens are kept protected by the framework's key ring, which is kept with the rest of what the console owns
+            var protector = sp.GetRequiredService<IDataProtectionProvider>().CreateProtector("dbdatakit-console.federated-session");
+            return new FederatedUsers(sp.GetRequiredService<StateDatabase>(), FederationPolicy.With(protector.Protect, protector.Unprotect), sp.GetService<SessionSettings>(), sp.GetService<TimeProvider>());
+        });
+        builder.Services.AddSingleton<ConsoleHome>();
+        builder.Services.AddSingleton(sp => new SignInMethod(SignInMethod.IdentityHome.Name) { Offered = () => sp.GetRequiredService<ConsoleHome>().Record is not null });
+        builder.Services.AddSingleton<ISignOutHandler, FederationSignOut>();
+        // what a person may do at the console: admin for its own accounts, the home's assignments in its app for everyone else
+        ConsolePeople.Register(builder.Services);
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
@@ -260,7 +276,7 @@ public static class ConsoleHost
 
         app.UseWebSockets();
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
-        if (settings.Home is not null) app.UseFederationRefresh();
+        app.UseFederationRefresh();
         app.UseAuthentication();
         app.Use(async (context, next) =>
         {
@@ -286,7 +302,7 @@ public static class ConsoleHost
         app.UseConsoleAuditTrail(Auth);
         // maintenance mode (plan 29b, C05): an administrator's session still works, so does the sign-in; the web app's own files are served before this and stay up
         var maintenance = new DbDataKit.State.Api.MaintenanceGate();
-        app.UseMaintenance(maintenance, context => context.User.IsInRole(nameof(DbDataKit.State.UserRole.Admin)), ["/api/auth"]);
+        app.UseMaintenance(maintenance, context => RoleClaims.IsAdmin(context.User), ["/api/auth"]);
         app.UseAuthorization();
         app.MapControllers();
         MapState(app, settings, maintenance);
@@ -294,18 +310,31 @@ public static class ConsoleHost
         app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
         app.MapGet(ConsoleMcp.Path, DbDataKit.Web.McpHttp.NoStream).AllowAnonymous();
         // the certificate this console presents: days left and subject, for its own Monitoring row (UI10); the shape of every server's `GET /api/v1/certificate`
-        app.MapGet(CertificateStatusEndpoint.Path, () => Results.Json(CertificateStatusEndpoint.Describe(certificate, "self-signed", TimeProvider.System.GetUtcNow()))).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+        // with how its own renewal stands (when it was last checked, and what stopped it), which the Servers page shows beside the servers'
+        app.MapGet(CertificateStatusEndpoint.Path, (ConsoleCertificateRenewal renewal) =>
+        {
+            var described = ManagementCertificateEndpoints.Describe(management, "self-signed", TimeProvider.System.GetUtcNow());
+            if (renewal.States.GetValueOrDefault(ConsoleCertificateRenewal.Own) is { } state)
+            {
+                described["checked"] = state.Checked;
+                described["problem"] = state.Problem;
+            }
+            return Results.Json(described);
+        }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself
-        var ownFingerprint = PairingProof.CertificateFingerprint(certificate);
-        app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(() => ownFingerprint, ct),
+        app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(() => PairingProof.CertificateFingerprint(management.Current!), ct),
             async (server, ct) =>
             {
                 await app.Services.GetRequiredService<ConsoleJoins>().RecordAsync(server, ct);
-                // the server keeps the console as a client once it has the answer; the pass retries until it does
+                // a further instance of a registered group is not recorded again, yet its trust store may lack the key: the pass retries until the server has it
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
+                // its configuration is taken into the central repository and its part sent back at once
+                app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous();
+        // a machine's host service has no sign-in either, only the signature of the machine's token, then of its own key: the routes check them themselves
+        ConsoleHostJoinRoutes.Map(app, () => PairingProof.CertificateFingerprint(management.Current!));
         app.MapRelay();
-        if (settings.Home is not null) app.MapFederation();
+        app.MapFederation();
 
         // Deep links are the web app's routes, not this server's: /users has to return the app. An unmatched /api route is a 404, never the app.
         RequestDelegate webApp = async context =>
@@ -343,15 +372,14 @@ public static class ConsoleHost
                     () => new DbDataKit.Secrets.SecretResolverChain([ConsoleSecrets.Open(settings.Directory), new DbDataKit.Secrets.EnvSecretProvider()]),
                     ConsoleState.SettingsFileIn(settings.Directory), settings.StateSources ?? resolved.Sources);
             },
-            ConsoleState.Modules, ConsoleState.Scope, maintenance, new DbDataKit.State.Api.StateAuditSink(app.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId),
+            ConsoleState.Modules, ConsoleState.Scope, maintenance, DbDataKit.State.Api.StateAuditLog.Maintenance(app.Services.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId),
             Version: Version));
         app.MapState(api, context =>
         {
             var user = context.User;
             var id = user.FindFirst(Auth.UserIdClaim)?.Value ?? user.Identity?.Name ?? "unknown";
-            return DbDataKit.State.Api.StateCaller.FromSession(id, user.Identity?.Name, role =>
-                role == DbDataKit.Web.Trust.ServerRole.Viewer ? user.IsInRole(nameof(DbDataKit.State.UserRole.Viewer)) || user.IsInRole(nameof(DbDataKit.State.UserRole.Admin))
-                : user.IsInRole(nameof(DbDataKit.State.UserRole.Admin)));
+            var held = RoleClaims.Of(user);
+            return DbDataKit.State.Api.StateCaller.FromSession(id, user.Identity?.Name, role => DbDataKit.Web.Trust.ServerRoles.Allows(held, role));
         }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
     }
 

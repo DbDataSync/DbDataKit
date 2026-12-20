@@ -89,7 +89,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   const settings = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(settings, [
-    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
     `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
@@ -129,7 +129,7 @@ test.afterAll(async () => {
 
 test('an approved report origin is framed, one nobody approved is only a link and not in the policy, and a report that does not answer shows the link', async ({ page, context }) => {
   await addAuthenticator(context, page)
-  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--role', 'admin', '--url', homeUrl])
+  const invitation = run(['identity', 'invite', '--email', 'ada@example.com', '--url', homeUrl])
   await page.goto(invitation.url)
   await page.getByTestId('identity-invite-name').fill('Ada Lovelace')
   await page.getByTestId('identity-invite-enrol').click()

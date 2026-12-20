@@ -93,9 +93,9 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         // with signatures required, a version the console signs is accepted as verified, and an instance preparing it verifies it again
         runner.Publishing.SetRequireSignatures(true, new RunnerActor("admin", "Admin", "test", null));
         var relay = Get<ConsoleRelay>();
-        var person = Get<IUserAccounts>().CreateUser("Ana", null, UserRole.Admin);
+        var person = Get<IUserAccounts>().CreateUser("Ana", null);
         var sha = Convert.ToHexStringLower(SHA256.HashData(Dll));
-        using (var upload = await relay.SendAsAsync(instance, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(Dll), default))
+        using (var upload = await relay.SendAsAsync(instance, person.Id, person.DisplayName, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(Dll), default))
             Assert.True(upload.IsSuccessStatusCode, await upload.Content.ReadAsStringAsync());
         var files = new[] { new ArtifactRef("DbDataKit.Runner.TestPackage.dll", sha, Dll.Length, null) };
         var body = new
@@ -104,16 +104,16 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
             artifacts = new[] { new { path = "DbDataKit.Runner.TestPackage.dll", sha256 = sha, size = Dll.Length } },
             signature = DefinitionSigning.Sign(key, RunnerPublishing.Kind, "sample", Manifest, files),
         };
-        using var publish = await relay.SendAsAsync(instance, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, "api/v1/definitions/integration/sample", JsonContent.Create(body), default);
+        using var publish = await relay.SendAsAsync(instance, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/definitions/integration/sample", JsonContent.Create(body), default);
         var answer = JsonNode.Parse(await publish.Content.ReadAsStringAsync());
         Assert.True(publish.IsSuccessStatusCode, answer?.ToJsonString());
         Assert.Equal("verified", (string?)answer!["signature"]);
         var stored = new DefinitionStore(runner.State).Get(RunnerPublishing.Kind, "sample", 1)!;
         Assert.Equal(key.Fingerprint, stored.Signer);
-        Assert.Null(RunnerVersionGate.Create(runner.State)(stored));
+        Assert.Null(RunnerVersionGate.Create(runner.State, runner.Publishing.Config)(stored));
 
         // the same version signed with another key is refused: the group trusts the console's key, not any key
-        using var forged = await relay.SendAsAsync(instance, person.Id, person.DisplayName, UserRole.Admin, HttpMethod.Put, "api/v1/definitions/integration/other",
+        using var forged = await relay.SendAsAsync(instance, person.Id, person.DisplayName, HttpMethod.Put, "api/v1/definitions/integration/other",
             JsonContent.Create(new { body.manifest, body.channel, body.mode, body.artifacts, signature = DefinitionSigning.Sign(ConsoleSigningKey.Generate(), RunnerPublishing.Kind, "other", Manifest, files) }), default);
         Assert.False(forged.IsSuccessStatusCode);
     }
@@ -144,7 +144,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         var payloads = new PayloadStore(state);
         var trust = new DefinitionTrustStore(state);
         var api = new DefinitionsApi(new DefinitionPublisher(state, kinds, payloads, "serving"), new DefinitionStore(state), kinds, payloads, new GroupSettings(state), "serving",
-            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new GroupSettings(state)), trust: trust);
+            verifier: new TrustStoreVerifier(trust), policy: new SignaturePolicy(new MemorySignatureSettings()), trust: trust);
         server.MapMethods("/api/v1/{**route}", ["GET", "PUT", "POST"], async (string route, HttpContext context) =>
         {
             var token = context.ManagementToken();

@@ -1,6 +1,7 @@
 using DbDataKit.Connections;
 using DbDataKit.Connections.Http;
 using DbDataKit.Jobs;
+using DbDataKit.Kerberos;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Runner.Staging;
 using DbDataKit.Secrets;
@@ -20,9 +21,16 @@ namespace DbDataKit.Runner.Connections;
 /// A secret that is not in the store is a <see cref="SlotResolutionException"/> naming the slot, the connection and the reference, never a fallback to another role.
 /// The connections come from the catalog: the runner's own directory of files, then the copies the console handed over (<see cref="StoredConnectionCatalog"/>, plan 27a IX23); the runner never reads the console's folder, and a copy's secrets resolve here like any other.
 /// </summary>
-public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectionCatalog catalog, ISecretResolver secrets, IRedactor? redactor = null, PostureChoices? posture = null) : ISlotResolver
+/// <param name="publisher">The bindings of each channel.</param>
+/// <param name="catalog">The connections.</param>
+/// <param name="secrets">The runner's secrets, which the connections' references resolve against.</param>
+/// <param name="redactor">Every value revealed is registered with it.</param>
+/// <param name="kerberos">The runner's Kerberos accounts, from which a task whose connections name one gets that account's ticket (<see cref="CredentialAsync"/>); null: a connection that names one is refused.</param>
+/// <param name="signIn">Gets a ticket from a keytab (MIT's kinit unless a test gives another).</param>
+public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectionCatalog catalog, ISecretResolver secrets, IRedactor? redactor = null,
+    KerberosProcessAccount.Source? kerberos = null, KerberosSignInStep? signIn = null) : ISlotResolver
 {
-    /// <summary>The scope of the posture choice <see cref="PostureSetting.ProductionBindingOnNonProduction"/> for a slot of a package in a channel: the one scope the bind-time confirmation (<c>RunnerPublishing</c>), the Bindings page and <c>package allow-production-binding</c> write, in <c>runner.posture_choice</c> (the same shape as the console's bindings: <c>bindings/&lt;section&gt;/&lt;slot&gt;/&lt;release channel&gt;</c>, the slot written <c>package/slot</c>).</summary>
+    /// <summary>The scope a refused bind names for a slot of a package in a channel (<c>bindings/runner/&lt;package&gt;/&lt;slot&gt;/&lt;channel&gt;</c>), which the caller passes back to confirm that the channel's binding uses production's connection.</summary>
     public static string ProductionBindingScope(string package, string slot, string channel) => $"bindings/runner/{package}/{slot}/{channel}";
 
     /// <summary>The definition this runner has under <paramref name="connection"/> (a file or a copy), or null when it has none or it does not load.</summary>
@@ -51,19 +59,22 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
     }
 
     /// <summary>
-    /// Plan 27a IX17, at the moment a run starts (so a binding written by hand is held to it as much as one made through the API): a task in a channel other than production does not get the connection that production's channel binds the same slot to,
-    /// because what it sends or writes would reach production's far side, unless an administrator chose <see cref="PostureSetting.ProductionBindingOnNonProduction"/> for that slot and channel (confirmed, recorded with who and when, audited). This is the backstop of the rule the bind refuses first (409 until confirmed): the same record, the same scope, no second mechanism. A slot with no binding in the channel is refused by <see cref="Handles"/> already: nothing is inherited from production.
+    /// At the moment a run starts, so a binding written by hand is held to it as much as one made through the API: a task in a channel other than production does not get the connection that production's
+    /// channel binds the same slot to, because what it sends or writes would reach production's far side, unless the channel's binding carries an administrator's confirmation for that slot
+    /// (<c>production_confirmed</c> of the group's <c>bindings.yaml</c>). This is the backstop of the rule the bind refuses first (409 until confirmed). A slot with no binding in the channel is refused by
+    /// <see cref="Handles"/> already: nothing is inherited from production.
     /// </summary>
     private void RefuseProductionBindings(TaskRef task, IReadOnlyList<ConnectionSlot> slots, IReadOnlyDictionary<string, string> bound)
     {
-        if (posture is null || task.Channel == DefinitionStore.Production) return;
+        if (task.Channel == DefinitionStore.Production) return;
         var production = publisher.Bindings(DefinitionStore.Production, PackageActivator.Kind, task.Package).ToDictionary(b => b.Slot, b => b.BoundTo, StringComparer.Ordinal);
+        var confirmed = publisher.ChannelBindingsOf(task.Channel, PackageActivator.Kind, task.Package).ProductionConfirmed;
         foreach (var slot in slots)
         {
             if (!production.TryGetValue(slot.Name, out var prod) || !string.Equals(prod, bound[slot.Name], StringComparison.Ordinal)) continue;
-            if (posture.IsChosen(ProductionBindingScope(task.Package, slot.Name, task.Channel), PostureSetting.ProductionBindingOnNonProduction.Name)) continue;
+            if (confirmed.ContainsKey(slot.Name)) continue;
             throw new SlotResolutionException($"The task {task} would use the connection '{prod}' for the slot '{slot.Name}' in channel '{task.Channel}', and that is the connection production uses for it: what the task sends or writes would reach production's far side. "
-                + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the choice is recorded with who and when.");
+                + $"Bind the slot in '{task.Channel}' to a connection of its own (a sandbox), or have an administrator confirm it (package allow-production-binding {task.Package} {slot.Name} {task.Channel} --confirm); the confirmation is written into the channel's binding with who and when.");
         }
     }
 
@@ -105,6 +116,69 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
         return variables;
     }
 
+    /// <summary>The Kerberos accounts the connections bound to a task's slots sign in as: account name to the slots and connections that name it.</summary>
+    public IReadOnlyDictionary<string, List<string>> KerberosAccountsOf(IReadOnlyDictionary<string, string> handles)
+    {
+        var accounts = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var (slot, connection) in handles.OrderBy(h => h.Key, StringComparer.Ordinal))
+        {
+            if (Known(connection) is not { } definition) continue;
+            var names = new[] { definition.Auth, definition.ReadLogin, definition.WriteLogin }.Where(l => l is { Mode: AuthMode.Integrated }).Select(l => l!.KerberosAccount)
+                .Append(definition.SignIn is { Method: "integrated" } sign ? sign.KerberosAccount : null);
+            foreach (var name in names.OfType<string>().Select(n => n.ToLowerInvariant()).Distinct())
+            {
+                if (!accounts.TryGetValue(name, out var uses)) accounts[name] = uses = [];
+                uses.Add($"the slot '{slot}' (connection '{connection}')");
+            }
+        }
+        return accounts;
+    }
+
+    /// <summary>
+    /// The ticket of the one Kerberos account the task's connections name, for its process: krb5.conf and a ticket cache in a folder of their own on
+    /// memory-backed storage, never the keytab. Two accounts (of different principals) are refused naming both, before a process exists.
+    /// Design: docs/kerberos.md#the-ticket-of-a-task
+    /// </summary>
+    public async Task<IRunCredential?> CredentialAsync(TaskRef task, IReadOnlyDictionary<string, string> handles, CancellationToken ct)
+    {
+        var named = KerberosAccountsOf(handles);
+        if (named.Count == 0) return null;
+        if (kerberos is null)
+            throw new SlotResolutionException($"The task {task} signs in with the Kerberos account '{named.Keys.First()}' ({string.Join(", ", named.First().Value)}), and this runner holds no Kerberos accounts.");
+        try
+        {
+            if (named.Count > 1)
+            {
+                var principals = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var name in named.Keys)
+                    principals[name] = (await kerberos.Accounts.GetAsync(name, ct).ConfigureAwait(false))?.Principal.ToUpperInvariant() ?? name;
+                if (principals.Values.Distinct(StringComparer.Ordinal).Count() > 1)
+                {
+                    var listed = named.Select(n => $"'{n.Key}' ({principals[n.Key]}, for {string.Join(", ", n.Value)})").ToList();
+                    throw new SlotResolutionException($"The task {task} would sign in to the domain as {string.Join(" and as ", listed)}. A task's process signs in as one Kerberos account: bind its slots to connections that name the same account, or split the task.");
+                }
+            }
+
+            var ticket = await KerberosTicket.GetAsync(kerberos, named.Keys.First(), $"the task {task}", signIn, ct).ConfigureAwait(false);
+            return new TicketCredential(ticket);
+        }
+        catch (Exception ex) when (ex is KerberosException or KeyNotFoundException or PlatformNotSupportedException or FormatException or IOException)
+        {
+            throw new SlotResolutionException($"The task {task} could not get the ticket of the Kerberos account '{named.Keys.First()}': {ex.Message}", ex);
+        }
+    }
+
+    private sealed class TicketCredential(KerberosTicket ticket) : IRunCredential
+    {
+        public IReadOnlyDictionary<string, string> Environment => ticket.Environment;
+
+        public TimeSpan RefreshEvery => KerberosTicket.RefreshEvery;
+
+        public Task RefreshAsync(CancellationToken ct) => ticket.RefreshAsync(ct);
+
+        public void Dispose() => ticket.Dispose();
+    }
+
     public async Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct)
     {
         var definition = Definition(slot, connection);
@@ -144,6 +218,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             Password = password,
             ConnectionStringSecret = whole,
             Token = token,
+            KerberosAccount = spec?.KerberosAccount,
             Definition = catalog.Text(connection),   // plan 33 SC24: the task that opens the connection itself reads TLS and timeouts from it
         };
     }
@@ -189,6 +264,7 @@ public sealed class RunnerSlotResolver(DefinitionPublisher publisher, IConnectio
             User = sign?.User ?? sign?.ClientId,
             Password = password,
             Token = key,
+            KerberosAccount = sign?.KerberosAccount,
             HttpDefinition = catalog.Text(connection),
             HttpSecrets = values,
         };

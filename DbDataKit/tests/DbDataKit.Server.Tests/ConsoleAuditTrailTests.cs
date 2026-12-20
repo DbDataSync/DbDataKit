@@ -33,10 +33,10 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         TestFolders.Delete(directory);
     }
 
-    private (string Session, string UserId) Session(UserRole role, string name)
+    private (string Session, string UserId) Session(ConsoleRole role, string name)
     {
-        var user = app.Services.GetRequiredService<IUserAccounts>().CreateUser(name, null, role);
-        return (app.Services.GetRequiredService<ISessionStore>().Create(user.Id).Id, user.Id);
+        var user = TestPeople.Create(app.Services, name, role);
+        return (TestPeople.Session(app.Services, user), user.Id);
     }
 
     private Task<HttpResponseMessage> Send(HttpMethod method, string path, string? session, string? body = null)
@@ -106,7 +106,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_relayed_write_is_recorded_with_who_which_server_the_method_and_the_path_and_never_the_body()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver), "Fake", default);
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"/relay/{paired.InstanceId}/api/echo", admin)).StatusCode);
@@ -131,7 +131,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_store_projects_sample_run_is_not_recorded_while_a_commit_is()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author), "Fake", default);
 
         // the Sample tab of the store project mdm, tried with three seeds: it changes nothing in the draft
@@ -147,7 +147,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_sync_projects_sample_run_is_not_recorded_while_a_commit_is()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author), "Fake", default);
 
         // the Sample tab of the sync project crm, tried with two seeds on the replication orders: it changes nothing in the draft
@@ -163,8 +163,8 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_refused_change_is_recorded_as_refused_by_the_servers_operation()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
-        var (viewer, viewerId) = Session(UserRole.Viewer, "Vic");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
+        var (viewer, viewerId) = Session(ConsoleRole.Viewer, "Vic");
         var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCode(), "Fake", default);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, $"/api/instances/{paired.InstanceId}", viewer)).StatusCode);
@@ -183,7 +183,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_new_server_is_recorded_under_the_address_it_was_paired_at_and_an_invitation_without_a_person_is_not_a_line()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var paired = await Send(HttpMethod.Post, "/api/instances", admin, $$"""{"url":"{{server.Url.AbsoluteUri}}","code":"{{server.NewCode()}}","name":"Paired here"}""");
         Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
         // nobody is signed in: the policy's answer, not an act
@@ -197,7 +197,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_persons_click_on_the_servers_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         var before = (await Audit(admin)).Count;
 
         // pairing and forgetting are one entry each; the list the screen reads between them is not recorded
@@ -216,9 +216,9 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task A_persons_click_on_the_users_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
-        var (viewer, viewerId) = Session(UserRole.Viewer, "Vic");
-        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
+        var (viewer, viewerId) = Session(ConsoleRole.Viewer, "Vic");
+        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", emailVerified: true);
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/users", admin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"/api/users/{bo.Id}", admin, """{"role":"Admin"}""")).StatusCode);
@@ -241,11 +241,11 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task An_invitation_is_recorded_with_its_address_or_with_the_accounts_id()
     {
-        var (admin, _) = Session(UserRole.Admin, "Ada");
-        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
+        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", emailVerified: true);
 
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, """{"role":"Viewer","email":"cy@example.com"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, $$"""{"role":"Viewer","forUserId":"{{bo.Id}}"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, """{"role":"Admin","email":"cy@example.com"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, $$"""{"role":"Admin","forUserId":"{{bo.Id}}"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/invites", admin)).StatusCode);
 
         var entries = await Audit(admin, "?verb=invite.");
@@ -257,8 +257,8 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [Fact]
     public async Task The_trail_is_read_by_administrators_only_pages_and_filters_by_person_and_time()
     {
-        var (admin, adminId) = Session(UserRole.Admin, "Ada");
-        var (viewer, _) = Session(UserRole.Viewer, "Vic");
+        var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
+        var (viewer, _) = Session(ConsoleRole.Viewer, "Vic");
         var log = app.Services.GetRequiredService<AuditLog>();
         for (var i = 0; i < 5; i++) log.Record(new AuditEvent("person", i % 2 == 0 ? adminId : "someone-else", "console.write", TargetKind: "path", TargetId: $"/api/thing/{i}"));
         // another service's entry is not the console's

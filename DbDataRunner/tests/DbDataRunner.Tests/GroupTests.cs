@@ -161,16 +161,20 @@ public sealed class GroupTests
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public async Task A_restarted_runner_keeps_its_administrator_labels_and_a_crashed_instances_row_is_cleared(string engine)
+    public async Task A_restarted_runner_keeps_its_machines_labels_from_runner_yaml_and_a_crashed_instances_row_is_cleared(string engine)
     {
         await using var h = new RunnerHarness(engine);
         await h.StartAsync();
         var instances = new RunnerInstances(h.State);
         var crashed = h.Engine.InstanceId!.Value;
-        instances.SetLabel(crashed, "gpu", InstanceLabel.Admin);
+        var (added, _, addError) = await Label(h, "add", "gpu", crashed);
+        Assert.True(added == 0, addError);
+        Assert.Contains(instances.Labels(crashed), l => l is { Label: "gpu", Source: InstanceLabel.Admin });   // the instance named has it at once
+        var yaml = File.ReadAllText(Path.Combine(h.Settings.Volume, RunnerGroupConfig.FileName));
+        Assert.Contains($"{Environment.MachineName}: [\"gpu\"]", yaml);                                         // kept by machine in the group's settings, not in the state
         var (exit, _, error) = await Label(h, "remove", $"os:{LimitCapabilities.Detect()[LimitCapabilities.Os]}", crashed);
         Assert.NotEqual(0, exit);                                                                            // a reported label is read-only
-        Assert.Contains("reported by the runner", error);
+        Assert.Contains("reports about itself", error);
         await h.StopAsync();                                                                                 // marks it gone
 
         await h.StartAsync();

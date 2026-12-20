@@ -25,6 +25,9 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// <summary>The name the state container carries as its service (<see cref="ServiceContainerSpec.ServiceLabel"/>), and the last part of its name.</summary>
     public const string Service = "state";
 
+    /// <summary>What a person calls the state database: <c>state database</c>.</summary>
+    public const string Word = "state database";
+
     /// <summary>The secret in each service's own store that holds its login's password, as the service's state connection refers to it.</summary>
     public const string PasswordSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordName;
 
@@ -47,7 +50,10 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     public string ContainerName => $"{settings.Prefix}-{Service}";
 
     /// <summary>The state container's volume, which holds the database's files: <c>dbdatakit-state</c>.</summary>
-    public string VolumeName => $"{settings.Prefix}-{Service}";
+    public string VolumeName => VolumeNameOf(settings);
+
+    /// <summary>The name of the state container's volume under <paramref name="settings"/>.</summary>
+    public static string VolumeNameOf(HostSettings settings) => $"{settings.Prefix}-{Service}";
 
     /// <summary>
     /// The network a service shares with the state container and with nothing else: <c>dbdatakit-state-runner</c>, or with the gateway network one
@@ -59,9 +65,13 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// The login of <paramref name="service"/> in a host's container, as the service names it when it writes its <c>state:</c> section: the console's
-    /// <c>dbdatakit_console</c>, every other service's with its group, which is <c>main</c> in a host's container (the host gives no group).
+    /// <c>dbdatakit_console</c>, every other service's with its group: a Runner's the one its entry names (<see cref="HostedService.Group"/>), any other
+    /// <c>main</c>.
     /// </summary>
-    public static string LoginOf(string service) => service == "console" ? "dbdatakit_console" : $"dbdatakit_{service}_main";
+    public static string LoginOf(string service, string? group = null) => service == "console" ? "dbdatakit_console" : $"dbdatakit_{service}_{group ?? ServerGroup.Default}";
+
+    /// <summary>The login of <paramref name="service"/> in a host's container (<see cref="LoginOf(string, string?)"/>).</summary>
+    public static string LoginOf(HostedService service) => LoginOf(service.Name, service.Group);
 
     /// <summary>
     /// Starts the state container when the settings ask for one, adopting it when it runs as they ask, and waits until the database answers; then
@@ -134,7 +144,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// </summary>
     public async Task<bool> EnsureLoginAsync(string state, HostedService service, string container, CancellationToken cancel)
     {
-        var login = LoginOf(service.Name);
+        var login = LoginOf(service);
         var logins = ContainerLogins(state);
         try
         {
@@ -161,7 +171,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// </summary>
     public static async Task<bool> HasLoginAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
     {
-        if (!await logins.ExistsAsync(LoginOf(service.Name), cancel)) return false;
+        if (!await logins.ExistsAsync(LoginOf(service), cancel)) return false;
         var listed = await platform.ExecAsync(container, [service.Service.Program, "secret", "list", PasswordSecret], cancel);
         return listed.ExitCode == 0 && listed.Stdout.Split('\n').Any(line => line.Split(' ', 2)[0].Trim() == PasswordSecret);
     }
@@ -181,7 +191,7 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// </summary>
     public static async Task<(bool Ok, string? Problem)> SetPasswordAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
     {
-        var login = LoginOf(service.Name);
+        var login = LoginOf(service);
         var password = NewPassword();
         try
         {
@@ -197,11 +207,11 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// Stores <paramref name="password"/> as <see cref="PasswordSecret"/> in the store of <paramref name="service"/>, by running the service's own
-    /// <c>secret set --stdin</c> in its running container <paramref name="container"/>, with the password on its standard input.
+    /// <c>secret set</c> in its running container <paramref name="container"/>, with the password on its standard input.
     /// </summary>
     public static async Task<(bool Ok, string? Problem)> StorePasswordAsync(IServiceContainers platform, string container, HostedService service, string password, CancellationToken cancel)
     {
-        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret, "--stdin"], Encoding.UTF8.GetBytes(password + "\n"), cancel);
+        var result = await platform.ExecAsync(container, [service.Service.Program, "secret", "set", PasswordSecret], Encoding.UTF8.GetBytes(password + "\n"), cancel);
         return result.ExitCode == 0 ? (true, null) : (false, $"`{service.Service.Program} secret set` exited with {result.ExitCode}: {Output(result)}");
     }
 
@@ -210,9 +220,9 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// its own schemas in the database the host's connection names. The password is never in them: PostgreSQL's <c>\password</c> asks for it, and
     /// SQL Server's statement holds a place for it.
     /// </summary>
-    public static IReadOnlyList<string> Grants(HostStateDatabase state, string service)
+    public static IReadOnlyList<string> Grants(HostStateDatabase state, string service, string? group = null)
     {
-        var login = LoginOf(service);
+        var login = LoginOf(service, group);
         var database = DatabaseOf(state.Connection);
         return state.Engine == EngineNames.SqlServer
             ?

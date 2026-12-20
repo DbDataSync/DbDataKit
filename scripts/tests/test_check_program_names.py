@@ -73,7 +73,7 @@ class CheckProgramNames(unittest.TestCase):
 
     def test_the_host_service_s_install_folder_and_its_service_command_are_not_the_console_s(self):
         problems, _ = self.run_check({
-            "a.md": f"It puts the program in `/opt/{CONSOLE}` and links it; `{CONSOLE} service unit` prints the unit.\n",
+            "a.md": f"It puts the program in `/opt/{CONSOLE}` and links it; `{CONSOLE} service unit` prints the unit, `{CONSOLE} release check` checks it.\n",
             "b.md": f"ExecStart=/opt/{CONSOLE}/dbdatakit-console server run\n",
         })
         self.assertEqual(["b.md"], sorted(p.split(":")[0] for p in problems))
@@ -92,6 +92,10 @@ class CheckProgramNames(unittest.TestCase):
     def test_the_host_services_state_command_is_not_a_hit_and_the_consoles_other_commands_are(self):
         problems, _ = self.run_check({"docs/a.md": f"`sudo {CONSOLE} state password runner`\n`{CONSOLE} server run`\n"})
         self.assertEqual(["docs/a.md:2"], [":".join(p.split(":")[:2]) for p in problems])
+
+    def test_the_host_services_machine_commands_are_not_hits_and_the_consoles_other_commands_are(self):
+        problems, _ = self.run_check({"docs/a.md": f"`sudo {CONSOLE} setup invite host runner:eu`\n`sudo {CONSOLE} host list`\n`{CONSOLE} server run`\n"})
+        self.assertEqual(["docs/a.md:3"], [":".join(p.split(":")[:2]) for p in problems])
 
     def test_an_old_program_typed_with_a_command_is_found_with_file_and_line(self):
         problems, _ = self.run_check({"docs/a.md": f"intro\n`{GATEWAY} server pair --max-role admin`\n", "s.sh": f"{CONSOLE} server run --listen https://x\n"})

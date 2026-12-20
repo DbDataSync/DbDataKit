@@ -58,8 +58,8 @@ public sealed class ConnectionReportCatalogTests
 
     [Theory]
     [InlineData("http", "endpoint: https://r.example.com\n", "windows", "kind `report-catalog`")]
-    [InlineData("http", "endpoint: https://r.example.com\n", "integrated", "kind `report-catalog`")]
-    public void The_windows_methods_belong_to_the_report_catalog_kind_only(string kind, string endpoint, string method, string expected) =>
+    // `integrated` also signs in to an http connection (as the process, or as a Kerberos account it names)
+    public void The_windows_method_belongs_to_the_report_catalog_kind_only(string kind, string endpoint, string method, string expected) =>
         Assert.Contains(Problems($"schema: connection/2\nkind: {kind}\nname: x\n{endpoint}sign_in: {{ method: {method}, user: u, password_secret: env:PW }}\n"), p => p.Contains(expected, StringComparison.Ordinal));
 
     [Fact]

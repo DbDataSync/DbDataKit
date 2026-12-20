@@ -1,7 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import { InvitePage, UsersPage } from '@dbdatakit/admin'
 import { SignInScreen, useAuthStatus } from '@dbdatakit/shell'
-import { PRODUCT } from './ConsoleShell'
+import { BRAND } from './ConsoleShell'
 import { ConnectionsPage } from './pages/ConnectionsPage'
 import { DocsDirectoryPage, ModuleDocsPage } from './pages/DocsPages'
 import { HomePage } from './pages/HomePage'
@@ -17,6 +17,7 @@ import { ConfigHistoryPage } from './pages/ConfigHistoryPage'
 import { SecretsPage } from './pages/SecretsPage'
 import { ServerModule } from './pages/ServerModule'
 import { ServerStatePage } from './pages/ServerStatePage'
+import { RestorePage } from './pages/RestorePage'
 import { LineagePage } from './pages/LineagePage'
 import { QualityPage } from './pages/QualityPage'
 import { SetupPage } from './pages/SetupPage'
@@ -38,9 +39,9 @@ export default function App() {
 
   // Redemption is reachable without a session — that is the entire point of an invitation, and
   // routing it behind the sign-in screen would be a door locked from the inside.
-  if (window.location.pathname === '/invite') return <InvitePage product={PRODUCT} />
+  if (window.location.pathname === '/invite') return <InvitePage product={BRAND} />
 
-  if (status && !status.authenticated) return <SignInScreen product={PRODUCT} />
+  if (status && !status.authenticated) return <SignInScreen product={BRAND} />
 
   return (
     <Routes>
@@ -76,6 +77,12 @@ export default function App() {
       <Route path="/audit" element={<AuditPage />} />
       <Route path="/config-history" element={<ConfigHistoryPage />} />
       <Route path="/secrets" element={<SecretsPage />} />
+      <Route path="/restore" element={<RestorePage />} />
+      <Route path="/restore/bootstrap" element={<RestorePage area="bootstrap" />} />
+      <Route path="/restore/configuration" element={<RestorePage area="configuration" />} />
+      <Route path="/restore/configuration/:server" element={<RestorePage area="configuration" />} />
+      <Route path="/restore/keys" element={<RestorePage area="keys" />} />
+      <Route path="/restore/state" element={<RestorePage area="state" />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="*" element={<HomePage />} />
     </Routes>

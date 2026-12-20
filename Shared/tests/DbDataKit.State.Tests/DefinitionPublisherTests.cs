@@ -119,10 +119,12 @@ public sealed class DefinitionPublisherTests : IDisposable
     {
         // plan 20 O19: two instances of a group publish at the same moment, each having looked at version 1; the shared state lets exactly one through
         var location = _engines.Create(engine);
+        // the instances of a group read one set of bindings (each server's copy of its part)
+        var bindings = new MemoryDefinitionBindings();
         DefinitionPublisher Instance()
         {
             var database = location.Open([DefinitionsModule.Module, PayloadStore.Module], new StateScope(Group: "main"));
-            return new DefinitionPublisher(database, Kinds(), new PayloadStore(database), null);
+            return new DefinitionPublisher(database, Kinds(), new PayloadStore(database), null, bindings);
         }
         var first = Instance();
         first.Bind("prod", "semantic-model", "sales", "warehouse", "conn:dw", "ada");
@@ -165,12 +167,12 @@ public sealed class DefinitionPublisherTests : IDisposable
         Assert.Throws<DefinitionConflictException>(() => publisher.Rollback("semantic-model", "sales", "ada", expectedVersion: 1));
         Assert.Throws<DefinitionConflictException>(() => publisher.Retire("semantic-model", "sales", "ada", expectedVersion: 1));
         var bind = publisher.Bind("prod", "semantic-model", "sales", "extra", "conn:x", "ada");
-        Assert.Throws<DefinitionConflictException>(() => publisher.Bind("prod", "semantic-model", "sales", "extra", "conn:y", "ada", expectedRevision: 0));
+        Assert.Throws<DefinitionConflictException>(() => publisher.Bind("prod", "semantic-model", "sales", "extra", "conn:y", "ada", expectedRevision: 1));
 
         Assert.Equal(2, store.Current("semantic-model", "sales")!.Version);
         Assert.Equal(2, store.Versions("semantic-model", "sales").Count);
         Assert.Equal("conn:x", publisher.Bindings("prod", "semantic-model", "sales").Single(b => b.Slot == "extra").BoundTo);
-        Assert.Equal(1, bind.Revision);
+        Assert.Equal(2, bind.Revision);   // the revision is the channel's: the bind of warehouse, then of extra
     }
 
     [Theory]

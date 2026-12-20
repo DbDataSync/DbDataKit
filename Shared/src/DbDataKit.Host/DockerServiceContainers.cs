@@ -37,7 +37,15 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         };
     }
 
-    public Task PullAsync(string image, CancellationToken cancel) => api.PullAsync(image, cancel);
+    /// <summary>Asked before each pull, and throws to refuse it: the host service checks that a release it holds attests the image
+    /// (<see cref="HostAttestedImages"/>).</summary>
+    public Func<string, CancellationToken, Task>? BeforePull { get; init; }
+
+    public async Task PullAsync(string image, CancellationToken cancel)
+    {
+        if (BeforePull is not null) await BeforePull(image, cancel);
+        await api.PullAsync(image, cancel);
+    }
 
     public async Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel)
     {
@@ -259,12 +267,12 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
             exposed[key] = new JsonObject();
             bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
         }
-        var binds = new JsonArray($"{spec.HostFolder}:{ServiceContainerSpec.DataPath}:rw", $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw");
+        var binds = new JsonArray(ServiceContainerSpec.HostFolderBind(spec.HostFolder), $"{spec.Volume}:{ServiceContainerSpec.VolumePath}:rw");
         var environment = new JsonArray();
         if (spec.RelayFolder is not null)
         {
             // the host's relay program, which serves the container's endpoint, and the variable that names the endpoint (never a key)
-            binds.Add($"{spec.RelayFolder}:{HostEndpoints.RelayMount}:ro");
+            binds.Add(HostEndpoints.RelayBind(spec.RelayFolder));
             environment.Add($"{HostApiProtocol.VariableName}={HostEndpoints.Endpoint}");
         }
         var endpoints = new JsonObject();

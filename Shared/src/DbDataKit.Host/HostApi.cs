@@ -13,7 +13,8 @@ namespace DbDataKit.Host;
 /// carried it names, never what a request says (<see cref="HostApiProtocol"/> has the calls). What each container may ask is fixed by
 /// <see cref="HostApiCalls"/>: <c>key</c> gives a service its own key and refuses it another service's, <c>state</c> gives the state database the
 /// host's settings name, with no login and no password, <c>health</c> reports the caller's own container (every service's to the console), and
-/// <c>logs</c> gives the caller's own container's output and never another's. The Runner's and the Workspace's containers also ask for sandboxed runs
+/// <c>logs</c> gives the caller's own container's output and never another's, and <c>config</c> the host's report of the machine and of the caller's
+/// own service (every service's to the console), which names files and settings and never a key. The Runner's and the Workspace's containers also ask for sandboxed runs
 /// (<c>limits</c>, <c>share</c>, <c>run</c>), which <see cref="Runs"/> serves; a <c>share</c> or a <c>run</c> takes the rest of its connection. Only
 /// the console's container asks for an upgrade, a rollback or its finish (<c>upgrade</c>), which <see cref="Upgrades"/> serves: the host fetches and
 /// checks the release itself, and a request names a release's version only. No other call starts, stops or upgrades a container. The host answers
@@ -26,6 +27,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
 
     /// <summary>The most lines of output one <c>logs</c> call gives.</summary>
     public const int MaxLogLines = 1000;
+
+    /// <summary>The lines of output a <c>logs</c> call gives when it names no count.</summary>
+    public const int DefaultLogLines = 100;
 
     /// <summary>
     /// The versions of the host API this host answers, oldest first: <see cref="HostApiProtocol.PreviousVersion"/> and <see cref="HostApiProtocol.Version"/>.
@@ -43,11 +47,29 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// </summary>
     public Func<string, int, CancellationToken, Task<string?>>? Logs { get; set; }
 
+    /// <summary>
+    /// The host's report of the machine and of the services named (every service for null), which the call <c>config</c> answers
+    /// (<see cref="HostConfigReport"/>); null for a host that reports none.
+    /// </summary>
+    public Func<IReadOnlyCollection<string>?, JsonObject>? Config { get; set; }
+
+    /// <summary>
+    /// While the host's master key is rotated, the other key of a service (<see cref="HostMasterKey.OtherServiceKey"/>), which the call <c>key</c>
+    /// gives as <c>other</c>; null for a host that gives none.
+    /// </summary>
+    public Func<string, byte[]?>? OtherKey { get; init; }
+
+    /// <summary>When the host's master key was last rotated, which the call <c>health</c> tells the console's container; null for a host that reports none.</summary>
+    public Func<DateTimeOffset?>? MasterKeyRotated { get; init; }
+
     /// <summary>The state database the host's settings name (<see cref="HostSettings.State"/>), which the call <c>state</c> answers; null when they name none.</summary>
     public HostStateDatabase? State { get; init; }
 
     /// <summary>The sandboxed runs the host serves, or null for a host that serves none: a call for a run is then answered as unavailable.</summary>
     public HostRuns? Runs { get; set; }
+
+    /// <summary>The call <c>outbound</c>, the console's list of a service for the egress sidecar (<see cref="ServiceHost.OutboundAsync"/>); null: answered as unavailable.</summary>
+    public Func<JsonObject, CancellationToken, Task<JsonObject>>? Outbound { get; set; }
 
     /// <summary>The upgrades the console asks for, or null for a host that runs none: the call <c>upgrade</c> is then answered as unavailable.</summary>
     public HostUpgrades? Upgrades { get; set; }
@@ -151,13 +173,17 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                     return Refuse(service, $"the endpoint of the {service}'s container gives the {service}'s key only, never the {asked}'s");
                 }
                 var key = serviceKey(service);
+                var other = OtherKey?.Invoke(service);
                 try
                 {
-                    return new JsonObject { ["key"] = Convert.ToBase64String(key) };
+                    var given = new JsonObject { ["key"] = Convert.ToBase64String(key) };
+                    if (other is not null) given["other"] = Convert.ToBase64String(other);
+                    return given;
                 }
                 finally
                 {
                     CryptographicOperations.ZeroMemory(key);
+                    if (other is not null) CryptographicOperations.ZeroMemory(other);
                 }
             case "state":
                 // the same database for every service: what keeps them apart is each service's own login and schemas, which the service adds
@@ -169,6 +195,13 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 return await HealthAsync(service, cancel);
             case "logs":
                 return await LogsAsync(service, request, cancel);
+            case "config":
+                // the console's container is told of every service, as with health; any other of the machine and its own service
+                if (Config is null) return new JsonObject { ["unavailable"] = "The host service reports no settings here." };
+                return Config(service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) ? null : [service]);
+            case "outbound":
+                if (Outbound is null) return new JsonObject { ["unavailable"] = "The host service keeps no outbound lists here." };
+                return await Outbound(request, cancel);
             case "upgrade":
                 if (Upgrades is null || OperatingSystem.IsWindows()) return new JsonObject { ["unavailable"] = "The host service runs no upgrades here." };
                 return await Upgrades.AnswerAsync(request, cancel);
@@ -195,9 +228,13 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
                 ["state"] = status.State?.ToString().ToLowerInvariant(),
                 ["health"] = status.Health,
                 ["problem"] = status.Problem,
+                ["build"] = status.Build,
             });
         }
-        return new JsonObject { ["services"] = services };
+        var answer = new JsonObject { ["services"] = services };
+        if (service == HostedService.NameOf(DbDataKit.Hosting.Startup.SuiteServices.Console) && MasterKeyRotated is not null)
+            answer["master_key"] = new JsonObject { ["rotated"] = MasterKeyRotated() is { } rotated ? rotated.ToString("O", System.Globalization.CultureInfo.InvariantCulture) : null };
+        return answer;
     }
 
     // the caller's own container's output, the end of it when it is longer than an answer line takes
@@ -209,7 +246,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             log.LogWarning("The {Service}'s container asked the host for the {Asked}'s output; the host refused it.", service, asked);
             return Refuse(service, $"the endpoint of the {service}'s container gives the {service}'s own output only, never the {asked}'s");
         }
-        var lines = request["lines"] is JsonValue l && l.TryGetValue<int>(out var n) ? n : 100;
+        var lines = request["lines"] is JsonValue l && l.TryGetValue<int>(out var n) ? n : DefaultLogLines;
         if (lines is < 1 or > MaxLogLines) return Refuse(service, $"'lines' is from 1 to {MaxLogLines}, and the request names {lines}");
         if (Logs is null) return new JsonObject { ["unavailable"] = "The host service gives no output here." };
         var text = await Logs(service, lines, cancel) ?? "";
@@ -271,7 +308,9 @@ public static class HostApiCalls
         new("run", 1, HostRuns.Callers, "a sandboxed run"),
         new("health", 2, null, "its own container's state; the console's container, every service's"),
         new("logs", 2, null, "its own container's output"),
+        new("config", 2, null, "the host's report of the machine and of its own service; the console, of every service"),
         new("upgrade", 2, Console, "an upgrade to a release, its rollback or its finish, which the host fetches, checks and runs"),
+        new("outbound", 2, Console, "a service's outbound list, which the egress sidecar applies"),
     ];
 
     // the one caller of the call upgrade
@@ -296,6 +335,7 @@ public sealed record HostApiCall(string Name, int Since, IReadOnlySet<string>? C
     {
         "limits" or "share" or "run" => $"the {service}'s container may not ask for sandboxed runs; only the Runner's and the Workspace's may",
         "upgrade" => $"the {service}'s container may not ask the host for an upgrade; only the console's may",
+        "outbound" => $"the {service}'s container may not give the host an outbound list; only the console's may, so no service widens what it reaches",
         _ => $"the {service}'s container may not make the call '{Name}'",
     };
 }

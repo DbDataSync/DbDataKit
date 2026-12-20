@@ -33,7 +33,6 @@ import json
 import os
 import re
 import ssl
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +47,8 @@ NOT_RUNNING = "the development instance is not running; run `scripts/dev-instanc
 GOLDENS = {
     "console": "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt",
     "gateway": "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt",
+    # the identity home's operations, which a Gateway that serves the home offers besides its own
+    "identity": "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt",
     "runner": "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt",
     "workspace": "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt",
 }
@@ -126,21 +127,23 @@ def instances(root: Path) -> list[dict]:
     found = []
     for line in text.splitlines():
         entry = {}
-        for key in ("id", "name", "url", "fingerprint"):
+        for key in ("id", "name", "url"):
             m = re.search(rf"[{{,]\s*{key}:\s*('(?:[^']|'')*'|\"[^\"]*\"|[^,}}]*)", line)
             if m:
                 value = m.group(1).strip()
                 if value[:1] in ("'", '"'):
                     value = value[1:-1].replace("''", "'")
                 entry[key] = value
+        # the server's trust list: every certificate the console accepts from it (`certificates: [{fingerprint: ..., added: ...}, ...]`)
+        entry["fingerprints"] = re.findall(r"\{\s*fingerprint:\s*'?\"?([0-9A-Fa-f:sha]+)", line)
         if "id" in entry and "url" in entry:
             found.append(entry)
     return found
 
 
 def fingerprints(root: Path) -> set[str]:
-    """The SHA-256 of each certificate of the instance: the console's and those of the servers it pinned when they joined."""
-    known = {e["fingerprint"].lower().removeprefix("sha256:") for e in instances(root) if e.get("fingerprint")}
+    """The SHA-256 of each certificate of the instance: the console's and those on the trust list of each server it manages."""
+    known = {f.lower().removeprefix("sha256:") for e in instances(root) for f in e["fingerprints"]}
     console = (read(dev(root) / "run" / "console.sha256") or "").strip().lower().removeprefix("sha256:")
     if console:
         known.add(console)
@@ -342,19 +345,12 @@ def serve(forwarder: Forwarder, stdin=sys.stdin, stdout=sys.stdout) -> None:
 # ---- start's token for the console ----
 
 def console_fingerprint(root: Path) -> None:
-    """Writes `.dev/run/console.sha256`, the SHA-256 of the console's certificate (`.dev/server/tls.pfx`, its password beside it), read with openssl."""
-    folder = dev(root) / "server"
-    pfx, password = folder / "tls.pfx", folder / "tls-pfx-password"
-    if not pfx.exists() or not password.exists():
+    """Writes `.dev/run/console.sha256`, the SHA-256 of the console's certificate: its public `.dev/server/tls.cer`, which the console writes
+    in DER beside its `tls.pfx`."""
+    cer = dev(root) / "server" / "tls.cer"
+    if not cer.exists():
         raise NotRunning("the console has no certificate in .dev/server yet")
-    try:
-        pem = subprocess.run(["openssl", "pkcs12", "-in", str(pfx), "-passin", f"file:{password}", "-nokeys", "-clcerts"],
-                             capture_output=True, check=True, timeout=30).stdout
-        der = subprocess.run(["openssl", "x509", "-outform", "DER"], input=pem, capture_output=True, check=True, timeout=30).stdout
-    except FileNotFoundError as error:
-        raise Refused("openssl is not on the PATH: the forwarder reads the console's certificate with it") from error
-    except subprocess.CalledProcessError as error:
-        raise Refused(f"openssl could not read the console's certificate {pfx}: {error.stderr.decode('utf-8', 'replace').strip()}") from error
+    der = cer.read_bytes()
     target = dev(root) / "run" / "console.sha256"
     value = hashlib.sha256(der).hexdigest()
     if read(target) != value + "\n":

@@ -93,7 +93,7 @@ public sealed class HostStateSettingsTests : IDisposable
         Assert.True(HostStateSettings.WaitForPassword(settings, Store, "dbdatakit-runner", InHost, lines.Add, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         Assert.Equal(3, looks);
         var line = Assert.Single(lines);
-        Assert.Contains("`dbdatakit-runner secret set dbdatakit:server:state:host --stdin` in this container stores it", line);
+        Assert.Contains("`dbdatakit-runner secret set dbdatakit:server:state:host` in this container stores it", line);
 
         // never stored: the wait runs out and the start goes on to name the secret it cannot read
         Assert.False(HostStateSettings.WaitForPassword(settings, () => new SecretResolverChain([new EnvSecretProvider(_ => null)]), "dbdatakit-runner", InHost, _ => { }, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken));

@@ -1,26 +1,28 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
+using DbDataKit.Config.Git;
 using DbDataKit.Outbound;
 using Microsoft.Extensions.Hosting;
 
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// A group's outbound list, kept in the group's settings (the <c>setting</c> table of the <c>trust</c> module), so every instance of the group checks the same list. Only an administrator changes it, on the
-/// service's settings screen or with its <c>outbound set</c> command. No setting: the group connects anywhere. The destinations a service adds for its own work (the console it joined, its telemetry endpoint)
-/// are never stored here: each instance adds its own to its gate.
+/// A group's outbound list, so every instance of the group checks the same list: the line <c>outbound:</c> of the group's settings file in its copy of the
+/// console's configuration (<see cref="GroupConfigFile"/>). Only an administrator changes it, on the service's settings screen, with its <c>outbound set</c>
+/// command or in the console's repository, and each change is recorded in that person's name. No list: the group connects anywhere. The destinations a
+/// service adds for its own work (the console it joined, its telemetry endpoint) are never stored here: each instance adds its own to its gate.
 /// </summary>
-public sealed class GroupOutboundList(IGroupSettings settings)
+public sealed class GroupOutboundList(GroupConfigFile file)
 {
-    /// <summary>The name of the group setting.</summary>
-    public const string Setting = "outbound-list";
+    private readonly GroupConfigFile file = file ?? throw new ArgumentNullException(nameof(file));
 
     /// <summary>What a refusal of an entry names as its source.</summary>
     public const string Source = "the group's outbound list";
 
-    /// <summary>The stored text, or null when the group has no list (it connects anywhere).</summary>
-    public string? Text() => settings.Get(Setting);
+    /// <summary>The stored text (<c>{"entries": [...]}</c>), or null when the group has no list (it connects anywhere).</summary>
+    public string? Text() =>
+        file.List(OutboundSettings.Key) is { } entries ? new JsonObject { ["entries"] = new JsonArray([.. entries.Select(e => (JsonNode?)JsonValue.Create(e))]) }.ToJsonString() : null;
 
     /// <summary>The list as stored; <see cref="OutboundList.Unrestricted"/> when the group has none. A stored value that does not read fails with <see cref="OutboundSettingsException"/>.</summary>
     public OutboundList Load() => Read(Text());
@@ -31,26 +33,21 @@ public sealed class GroupOutboundList(IGroupSettings settings)
         if (text is null) return OutboundList.Unrestricted;
         JsonNode? entries;
         try { entries = (JsonNode.Parse(text) as JsonObject)?["entries"]; }
-        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} in the group's state cannot be read ({ex.Message}); set it again with the service's `outbound set` command.", ex); }
+        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} cannot be read ({ex.Message}); set it again with the service's `outbound set` command.", ex); }
         if (entries is null) return OutboundList.Unrestricted;
-        if (entries is not JsonArray array) throw new OutboundSettingsException($"{Source} in the group's state is not a list; set it again with the service's `outbound set` command.");
+        if (entries is not JsonArray array) throw new OutboundSettingsException($"{Source} is not a list; set it again with the service's `outbound set` command.");
         return OutboundList.Parse([.. array.Select(e => e?.GetValue<string>() ?? "")], Source);
     }
 
     /// <summary>
-    /// Checks the entries and stores them as the group's list: null for every destination, an empty list for none. A wrong entry fails with <see cref="OutboundSettingsException"/> naming it, and nothing is stored.
+    /// Checks the entries and stores them as the group's list, recorded in <paramref name="author"/>'s name: null for every destination, an empty list for
+    /// none. A wrong entry fails with <see cref="OutboundSettingsException"/> naming it, and nothing is stored.
     /// </summary>
-    public OutboundList Save(IReadOnlyList<string>? entries)
+    public OutboundList Save(IReadOnlyList<string>? entries, GitAuthor? author = null)
     {
         var list = entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, Source);
-        var value = new JsonObject { ["entries"] = entries is null ? null : new JsonArray([.. entries.Select(e => (JsonNode?)JsonValue.Create(e.Trim()))]) }.ToJsonString();
-        // another instance may write at the same moment: the last write is the group's list
-        for (var attempt = 0; attempt < 10; attempt++)
-        {
-            var was = settings.Get(Setting);
-            if (settings.Put(Setting, value, was) == value) break;
-        }
-
+        file.SetList(OutboundSettings.Key, entries, entries is null ? "Remove the outbound list" : $"Set the outbound list ({entries.Count} entr{(entries.Count == 1 ? "y" : "ies")})",
+            author ?? throw new ArgumentNullException(nameof(author), "The list is changed in a person's name."));
         return list;
     }
 }
@@ -114,11 +111,11 @@ public sealed class GroupOutboundRefresh(GroupOutboundList store, OutboundGate g
 /// <param name="Program">The program's name, for the usage lines (<c>dbdatakit-runner</c>).</param>
 /// <param name="Options">The options every verb takes besides its own (<c>repo</c>, <c>group</c>).</param>
 /// <param name="Where">The usage of those options (<c>[--repo &lt;server directory&gt;] [--group &lt;name&gt;]</c>).</param>
-/// <param name="Open">Opens the group's settings for the arguments given.</param>
+/// <param name="Open">Opens the group's list for the arguments given.</param>
 /// <param name="Audit">Records a change: the outcome and the detail, as a person at this machine.</param>
 /// <param name="Connections">The connections a list would leave out, for the confirmation of <c>set</c>; null when the service has none to check.</param>
 public sealed record OutboundCommandOptions(
-    string Program, IReadOnlyCollection<string> Options, string Where, Func<CliArgs, IGroupSettings> Open, Action<CliArgs, string, object> Audit,
+    string Program, IReadOnlyCollection<string> Options, string Where, Func<CliArgs, GroupOutboundList> Open, Action<CliArgs, string, object> Audit,
     Func<CliArgs, OutboundList, IReadOnlyList<OutboundConnectionProblem>>? Connections = null);
 
 /// <summary>
@@ -151,7 +148,7 @@ public static class OutboundCommand
         }
 
         OutboundList list;
-        try { list = new GroupOutboundList(o.Open(parsed)).Load(); }
+        try { list = o.Open(parsed).Load(); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OutboundSettingsException)
         {
             await context.Error.WriteLineAsync(ex.Message);
@@ -188,7 +185,8 @@ public static class OutboundCommand
                 return CliExit.Failure;
             }
 
-            var list = new GroupOutboundList(o.Open(parsed)).Save(entries);
+            var (name, email) = ManagementIdentity.LocalAuthor(Environment.UserName);
+            var list = o.Open(parsed).Save(entries, new GitAuthor(name, email));
             o.Audit(parsed, "ok", new { restricted = list.Restricted, entries = entries?.Count, cut_off = cut.Select(c => c.Connection).ToArray() });
             Report(context, list);
             await context.Out.WriteLineAsync((!list.Restricted ? "The group's outbound list is removed: the service connects anywhere."

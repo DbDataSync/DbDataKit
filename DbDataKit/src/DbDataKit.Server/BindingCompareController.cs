@@ -17,7 +17,7 @@ public sealed record CompareDecisionBody(string Server, string Family, string Na
 [Route("api/bindings")]
 public sealed class BindingCompareController(ConsoleBindingCompare compare) : ControllerBase
 {
-    private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name, User.IsInRole(nameof(UserRole.Admin)) ? UserRole.Admin : UserRole.Viewer);
+    private RelayPerson Person => new(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown", User.Identity?.Name);
 
     [HttpGet("compare")]
     [Authorize(Policies.Viewer)]

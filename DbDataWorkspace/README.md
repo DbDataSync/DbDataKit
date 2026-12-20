@@ -60,7 +60,7 @@ In `@dbdatakit/sync-ui`, one module asks these routes: `api/syncApi.ts`, with th
 
 The databases, tables and columns are not a server call: the screens read the draft's `catalog-cache.yaml` in the browser through the Workspace's route that reads a draft's file, a refresh not yet saved included ([docs/authoring-metadata.md](../docs/authoring-metadata.md), "A sync project"). The Workspace server never runs a script a person wrote. **Test** on the Scripts tab runs the script on a Runner, as the replication set's task `script-test`, after the console stages the draft's build there ([docs/authoring-metadata.md](../docs/authoring-metadata.md), "A script's test runs on a Runner").
 
-A sync draft's libraries and drivers are installed and removed on the Libraries tab, with Sync's own code in the Workspace's process. Any author of the project installs into any draft of it, the draft of another person included, and the files are written into the draft at once, as **New file** writes: `libraries/<id>/library.csx` and `library.lock`, or `drivers/<id>/driver.yaml` (or `driver.csx` for a compiled driver). The packages are downloaded into the draft's `lib/` folders, which git ignores; a build restores them again for the platform it packages. Each install and removal is written to `management-audit.log` (`sync.library.install`, `sync.driver.uninstall` and so on). **Validate** runs on a Runner, as the set's task `library-validate` ([docs/authoring-metadata.md](../docs/authoring-metadata.md#a-librarys-validation-runs-on-a-runner)). The routes are under the sync draft's `sync/`, beside the Designer's, and one more answers the set's lineage from the draft:
+A sync draft's libraries and drivers are installed and removed on the Libraries tab, with Sync's own code in the Workspace's process. Any author of the project installs into any draft of it, the draft of another person included, and the files are written into the draft at once, as **New file** writes: `libraries/<id>/library.csx` and `library.lock`, or `drivers/<id>/driver.yaml` (or `driver.csx` for a compiled driver). The packages are downloaded into the draft's `lib/` folders, which git ignores; a build restores them again for the platform it packages. Each install and removal is written to the management audit in the state (`sync.library.install`, `sync.driver.uninstall` and so on). **Validate** runs on a Runner, as the set's task `library-validate` ([docs/authoring-metadata.md](../docs/authoring-metadata.md#a-librarys-validation-runs-on-a-runner)). The routes are under the sync draft's `sync/`, beside the Designer's, and one more answers the set's lineage from the draft:
 
 | Route | Role | What it does |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ A sync draft's libraries and drivers are installed and removed on the Libraries 
 | `POST drivers/uninstall` `{"id"}` | author | removes a driver |
 | `POST lineage` `{"verb": "graph"\|"impact"\|"provenance", "node", "kind", "depth"}` | viewer | the set's lineage graph, or what a node feeds or is fed by |
 
-Example: Ada installs `mysql-connector` 2.4.0 in Ana's draft `add-mart` of `erp-sync`. `libraries/MySqlConnector/library.csx` and `library.lock` show in the draft as changed files, Ana sees them at her next look, and `management-audit.log` records Ada's install with the project and the library.
+Example: Ada installs `mysql-connector` 2.4.0 in Ana's draft `add-mart` of `erp-sync`. `libraries/MySqlConnector/library.csx` and `library.lock` show in the draft as changed files, Ana sees them at her next look, and the management audit records Ada's install with the project and the library.
 
 A library installed by a catalog id is written under its package's id, as `dbdatasync library install` writes it. A built-in driver loads its library by the catalog id: the built-in MySQL driver loads `mysql-connector`. To install the library the built-in driver uses, type `mysql-connector` in the form's id field. Example: after Ada's install above, **Validate** on `MySqlConnector` against a MySQL connection says the driver requires `mysql-connector`, and a set that relies on the library loads the catalog's pinned one.
 
@@ -285,7 +285,7 @@ A `Secret` parameter of a reader, writer or script in the sync Designer offers t
 
 ## Where the Workspace connects
 
-The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is kept in the server's state. An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), or with a command for a scripted install:
+The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is the line `outbound:` of the server's settings file, `workspace.yaml` (see [The server's settings](#the-servers-settings)). An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), in the console's configuration repository, or with a command for a scripted install:
 
 ```
 dbdatakit-workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
@@ -295,12 +295,14 @@ dbdatakit-workspace outbound clear      # no list: the server connects anywhere
 
 - The server has no list: it connects anywhere.
 - The list is empty (`outbound set --none`): the server connects only to the destinations it adds itself.
-- The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address, such as a Runner's, fails before it connects. The server logs a warning and writes a line to `management-audit.log` with the command `outbound.refused`, the host and port, and the operation (for example `refused: git.push`). The line never holds the address's path, query or login.
+- The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address, such as a Runner's, fails before it connects. The server logs a warning and writes an entry to the management audit in its state with the command `outbound.refused`, the host and port, and the operation (for example `refused: git.push`). The line never holds the address's path, query or login.
 - An entry that is not valid is refused with a message naming it, and nothing is stored.
 
-A change is used at once when it is saved on the screen. The server reads its list again every 10 seconds, so a change made with the command is used within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600. Any other value stops the start and names the file and the line. The list is one JSON value named `outbound-list` in the `setting` table of the state's `trust` module. Each change is a line in `management-audit.log` with the command `outbound.set`.
+A change is used at once when it is saved on the screen or arrives from the console's repository. The server reads its list again every 10 seconds, so a change made with the command is used within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600. Any other value stops the start and names the file and the line. Each change made on the server is recorded in the name of the person who made it, for the console to take into its repository, and is an entry in the management audit with the command `outbound.set`.
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
+
+The list is not read from the server's state either: a list an earlier release kept there is not used, so set it again in `workspace.yaml`.
 
 When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
@@ -313,6 +315,22 @@ The server adds the destinations it needs for its own work to its own checks, so
 - the telemetry endpoint of the `telemetry:` section, when telemetry is on.
 
 They are never stored in the list, and the card shows them labelled "added by the service".
+
+## The server's settings
+
+The settings a person chooses for the Workspace server are one file, `workspace.yaml`, in the server's part of the console's configuration. The console's repository keeps it in `servers/<instance id>/workspace.yaml` and sends it to the server, which keeps a copy in its volume and reads it from there. The server so runs with its settings while the console is down. How the console sends a server's part, and how a conflict between a change on the server and one in the repository is shown, is in [the console's README](../DbDataKit/README.md).
+
+```yaml
+schema: workspace/1
+outbound:
+  - https://api.nuget.org
+  - ssh://github.com
+```
+
+- `schema` is `workspace/1`. Another value is refused and names the file.
+- `outbound` is the server's outbound list ([Where the Workspace connects](#where-the-workspace-connects)). No line: the server connects anywhere. An empty list: it connects only to what it adds itself.
+
+The file is read strictly: an unknown key, a list that is not a list, or an entry that is not a destination is refused with the file and the line. A part the console sends with such a file, or with any file other than `workspace.yaml`, is refused, and the server keeps the copy it had. A file edited by hand on the server shows on the console as a change no one recorded.
 
 ## The server's directory
 
@@ -327,7 +345,6 @@ They are never stored in the list, and the card shows them labelled "added by th
 | `builds/<project>/<id>/` | a build: `app/` (the built folder) or `artifact/`, and `result.json` |
 | `secrets/` | the server's own secret store and its key ring: the password of its state login and of its certificate |
 | `tls.pfx`, `tls.cer` | the server's self-signed certificate; the console pins it when the server joins |
-| `management-audit.log` | who made a project, requested a build or changed a draft, and each connection the outbound list refused; never a value |
 
 `DBDATAKIT_DATA_WORKSPACE` (or the folder `workspace` under `DBDATAKIT_DATA`) names the directory for every command; the service's own is `%ProgramData%\DbDataKit\workspace` (`/var/lib/dbdatakit/workspace`).
 
@@ -343,7 +360,7 @@ holds on the whole server or in that project.
 These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
-there. Nothing ran.", and `management-audit.log` records the refusal. `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
+there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-part-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
 is taken, a file too large or not text) answers 422 with its sentence, and nothing is written.
 
 | Call | Role |
@@ -373,7 +390,7 @@ The `sync` kind is checked and packaged in the server's own process with Sync's 
 
 The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
 `file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
-above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, the project as its
+above and record a draft's events the same way; each call is written to the management audit in the state as the person's (`file.write`, the project as its
 target, the file's path in its details, `ok` or the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
 the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token

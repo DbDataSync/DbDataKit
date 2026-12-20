@@ -59,7 +59,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
             ]);
             try
             {
@@ -97,25 +97,44 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        Assert.Contains(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
-        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { enabled: true, address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
+        // the home is on in every Gateway that serves https: the setting that turned it on is refused, naming it
+        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled" && d.Message.Contains("not a setting any more", StringComparison.Ordinal));
+        Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
         // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
-        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
+        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
-        Assert.Contains(Load("identity: { enabled: true, accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
-        Assert.DoesNotContain(Load("identity: { enabled: true, accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.Contains(Load("identity: { accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
+        Assert.DoesNotContain(Load("identity: { accessTokenMaxDays: 30 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
 
         // Entra (O06b): the tenant over https, with the app's id and secret; no half a section
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
-        Assert.Contains(Load("identity: { enabled: true, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
-        Assert.Contains(Load("identity: { enabled: true, entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
-        Assert.DoesNotContain(Load("identity: { enabled: true, windows: { enabled: true }, entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"),
+        Assert.Contains(Load("identity: { entra: { authority: 'http://login.example/t/v2.0', clientId: a, clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientSecret: 'secret:x:y' } }\n"), d => d.KeyPath == "Identity.Entra.ClientId");
+        Assert.Contains(Load("identity: { entra: { authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.ClientSecret");
+        Assert.Contains(Load("identity: { entra: { clientId: a } }\n"), d => d.KeyPath == "Identity.Entra.Authority");
+        Assert.DoesNotContain(Load($"identity: {{ windows: {{ enabled: true{WindowsAccount} }}, entra: {{ authority: 'https://login.microsoftonline.com/t/v2.0', clientId: a, clientSecret: 'secret:x:y' }} }}\n"),
             d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+
+        // Windows sign-in: on Linux with one of the Gateway's Kerberos accounts, which Windows does not take
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(Load("identity: { windows: { enabled: true, kerberosAccount: web } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount");
+            Assert.Contains(Load("identity: { windows: { enabled: true, ldap: [dc1.corp.example.com] } }\n"), d => d.KeyPath == "Identity.Windows.Ldap");
+        }
+        else
+        {
+            Assert.Contains(Load("identity: { windows: { enabled: true } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount" && d.Message.Contains("Kerberos accounts", StringComparison.Ordinal));
+            Assert.Contains(Load("identity: { windows: { enabled: true, kerberosAccount: 'Web Site' } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount");
+            Assert.DoesNotContain(Load("identity: { windows: { enabled: true, kerberosAccount: web, ldap: [dc1.corp.example.com, 'dc2.corp.example.com:389'] } }\n"),
+                d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        }
     }
+
+    /// <summary>The Kerberos account the Windows sign-in names on Linux, as the YAML of the <c>windows</c> section's tail.</summary>
+    private static string WindowsAccount => OperatingSystem.IsWindows() ? "" : ", kerberosAccount: web";
 
     [Fact]
     public async Task The_home_is_served_on_its_own_listener_and_on_no_other_and_writes_its_first_run_invitation()
@@ -135,9 +154,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         foreach (var path in new[] { "/.well-known/openid-configuration", IdentityHome.SignInPath, IdentityHome.InvitePath })
             Assert.Equal(HttpStatusCode.NotFound, (await management.GetAsync(path)).StatusCode);
 
-        var firstRun = File.ReadAllText(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName));
-        Assert.Contains("/invite#", firstRun);
-        Assert.Contains("dbdatakit-gateway identity invite", firstRun);
+        // no first-run invitation: people come by the invitations a console makes
+        Assert.False(File.Exists(Path.Combine(GatewayIdentityModule.DirectoryOf(new GatewayOptions { DataDirectory = dataDirectory }), DbDataKit.Web.Auth.BootstrapInvite.FileName)));
     }
 
     [Fact]
@@ -167,7 +185,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     {
         await StartAsync();
         var state = app!.Services.GetRequiredService<StateDatabase>();
-        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer, emailVerified: true);
+        var ada = new IdentityUserStore(state).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
 
         // the operator's commands, on the same state, with the server running
         static async Task<(int Exit, IDictionary<string, object?> Data)> Run(params string[] args)
@@ -218,6 +236,61 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.True(Watches() <= before, $"{Watches() - before} inotify instances were left behind by 20 commands.");
     }
 
+    /// <summary><c>dbdatakit-gateway identity ...</c> on this instance's directory: its exit code and what it wrote.</summary>
+    private async Task<(int Exit, string Out)> Identity(params string[] args)
+    {
+        var output = new StringWriter();
+        var exit = await DbDataGateway.Server.Hosting.Cli.Router().RunAsync(["identity", .. args, "--repo", dataDirectory], new DbDataKit.Cli.CliContext(output, new StringWriter(), TextReader.Null));
+        return (exit, output.ToString());
+    }
+
+    /// <summary>The data of the JSON document <c>dbdatakit-gateway identity ... --format json</c> writes.</summary>
+    private async Task<JsonObject> IdentityData(params string[] args)
+    {
+        var (exit, output) = await Identity([.. args, "--format", "json"]);
+        Assert.Equal(0, exit);
+        return (JsonObject)JsonNode.Parse(output)!["data"]!;
+    }
+
+    [Fact]
+    public async Task The_identity_noun_registers_clients_and_gives_roles_and_a_wrong_use_is_refused()
+    {
+        var list = await Identity("client-list");
+        Assert.Equal(0, list.Exit);
+        Assert.Contains("No client yet", list.Out);
+
+        Assert.Equal(0, (await Identity("client-add", "--name", "App", "--redirect", "https://app.example/cb, https://app.example/cb2", "--public")).Exit);
+        var clients = (await IdentityData("client-list"))["clients"]!.AsArray();
+        var app = Assert.Single(clients)!;
+        Assert.Equal("App", (string)app["name"]!);
+        Assert.Equal(["https://app.example/cb", "https://app.example/cb2"], app["redirect_uris"]!.AsArray().Select(u => (string)u!));
+        Assert.False((bool)app["confidential"]!);
+
+        Assert.Equal(2, (await Identity("client-add", "--name", "Bad", "--redirect", "not a uri")).Exit);
+        Assert.Equal(2, (await Identity("client-add", "--name", "NoRedirect")).Exit);
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--roles", "admin")).Exit);                         // no server or app
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--server", "s", "--app", "a", "--roles", "admin")).Exit);
+        Assert.Equal(2, (await Identity("assign", "--user", "x", "--server", "s", "--roles", "emperor")).Exit);
+        Assert.Equal(1, (await Identity("assign", "--user", "nobody", "--server", "s", "--roles", "admin")).Exit);
+    }
+
+    [Fact]
+    public async Task An_external_group_is_mapped_and_unmapped_from_the_command_line()
+    {
+        var state = TestGateway.StateOf(dataDirectory);
+        var grace = new IdentityUserStore(state).CreateUser("Grace", "grace@example.invalid");
+        var home = new HomeDirectory(state);
+        home.SetExternalGroups(grace.Id, ExternalSources.Entra, ["Group-1"]);
+
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--server", "s1", "--project", "sales", "--roles", "author")).Exit);
+        Assert.Equal(ServerRole.Author, home.RolesOn(grace.Id, "s1").Projects["sales"] & ServerRole.Author);
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--app", "console", "--roles", "viewer")).Exit);
+        Assert.Equal(ServerRole.Viewer, home.RolesIn(grace.Id, "console"));
+        Assert.Equal(0, (await Identity("map-group", "--source", "entra", "--group", "group-1", "--app", "console", "--roles", "none")).Exit);
+        Assert.Equal(ServerRole.None, home.RolesIn(grace.Id, "console"));
+        Assert.Equal(2, (await Identity("map-group", "--source", "ldap", "--group", "g", "--app", "c", "--roles", "viewer")).Exit);
+    }
+
     [Fact]
     public async Task The_signing_keys_survive_a_restart_and_an_instance_with_another_group_key_refuses_to_start_naming_it()
     {
@@ -233,7 +306,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         await StopAsync();
         // the signing keys are protected with the group's key: no secret of the identity home's own is made
         var store = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dataDirectory });
-        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
+        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.RetiredSigningKeySecret)))
             Assert.Null(none);
 
         // another group key in this instance's store: what an instance given another group's key would have
@@ -246,39 +319,25 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Signing_keys_protected_with_the_earlier_secret_open_with_the_group_key_alone_after_a_start_that_holds_it_and_the_secret_is_gone()
+    public async Task A_start_refuses_signing_keys_another_key_protected_naming_the_group_key_and_a_store_that_holds_the_earlier_secret_naming_it()
     {
-        await StartAsync();
-        string before;
-        using (var http = Trusting(new Uri(IdentityUrl))) before = await http.GetStringAsync("/identity/jwks");
-        await StopAsync();
-
-        // the state as an earlier build left it: the signing keys protected with a key of their own, kept in the secret the home made
+        // signing keys protected with a key of their own, as an earlier build left them: the start stops, naming the group's key
         var options = new GatewayOptions { DataDirectory = dataDirectory };
-        var store = SecretsRuntime.OpenStore(options);
         var state = TestGateway.StateOf(dataDirectory);
-        var groupKey = new DbDataGateway.Server.State.GroupSessionKey(state, new DbDataGateway.Tests.Auth.StaticMonitor(options));
-        var earlier = KeySigningKeyProtector.NewKey();
-        Assert.Equal(1, new SigningKeys(state, KeySigningKeyProtector.FromBase64(earlier)).Reprotect(groupKey));
-        Assert.ThrowsAny<CryptographicException>(() => new SigningKeys(state, groupKey).Jwks());
-
-        // without the earlier secret the instance refuses to start, naming it
+        _ = new SigningKeys(state, KeySigningKeyProtector.FromBase64(KeySigningKeyProtector.NewKey())).Current();
         var failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
-        Assert.Contains(GatewayIdentityModule.SigningKeySecret, failed.Message);
+        Assert.Contains(DbDataGateway.Server.State.GroupSessionKey.Secret, failed.Message);
+        Assert.Contains("do not open", failed.Message);
         if (app is not null) { await app.DisposeAsync(); app = null; }
 
-        // with it, the start protects the keys with the group's key and removes the secret; the home publishes the same keys
-        using (var value = SecretValue.From(earlier))
-            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.SigningKeySecret), value);
-        await StartAsync();
-        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
-        await StopAsync();
-        using (var gone = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.SigningKeySecret)))
-            Assert.Null(gone);
-
-        // the next start needs nothing but the group's key
-        await StartAsync();
-        using (var http = Trusting(new Uri(IdentityUrl))) Assert.Equal(before, await http.GetStringAsync("/identity/jwks"));
+        // the secret an earlier build kept that key in is not read: the start stops, naming it
+        var store = SecretsRuntime.OpenStore(options);
+        using (var value = SecretValue.From(KeySigningKeyProtector.NewKey()))
+            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.RetiredSigningKeySecret), value);
+        failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
+        Assert.Contains(GatewayIdentityModule.RetiredSigningKeySecret, failed.Message);
+        Assert.Contains("no longer read", failed.Message);
+        if (app is not null) { await app.DisposeAsync(); app = null; }
     }
 
     [Fact]
@@ -311,7 +370,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         await tenant.StartAsync();
         authority = tenant.Urls.Single() + "/t/v2.0";
 
-        await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true");
+        await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true",
+            OperatingSystem.IsWindows() ? "--Gateway:Identity:Windows:Enabled=true" : "--Gateway:Identity:Windows:KerberosAccount=web");
         var state = app!.Services.GetRequiredService<StateDatabase>();
         new HomeDirectory(state).MapExternalGroup(ExternalSources.Entra, "g-operators", "build-1", ServerRole.Operator);
         using var browser = Trusting(new Uri(IdentityUrl));
@@ -349,7 +409,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     [Fact]
     public async Task The_management_api_administers_the_home_this_gateway_serves_and_says_so_when_it_serves_none()
     {
-        // the same admin API as identity run's (13a U21), under the management API's prefix; the local channel's caller holds every role
+        // the home's admin API, under the management API's prefix; the local channel's caller holds every role
         var database = TestFolderStates.For(Path.Combine(dataDirectory, "admin-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var configuration = new ConfigurationBuilder().Build();
@@ -365,7 +425,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var none = new DbDataGateway.Server.Management.GatewayManagement(configuration, dataDirectory, "gateway-1", "test");
         var refused = await none.HandleAsync("GET", IdentityAdminApi.Prefix + "/people", null, caller);
         Assert.Equal(404, refused.Status);
-        Assert.Contains("identity.enabled", (string?)refused.Body["error"]);
+        Assert.Contains("serves no identity home", (string?)refused.Body["error"]);
     }
 
     /// <summary>An audit log held in memory, for a test that builds the management object itself.</summary>
@@ -381,6 +441,77 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var now = DateTimeOffset.UtcNow;
         var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
         return new DbDataGateway.Server.Management.ManagementCaller(new DbDataKit.Web.Trust.ValidatedToken(client, "ada", "Ada", false, roles, new Dictionary<string, ServerRole>(), "token-1", now, now.AddMinutes(5)));
+    }
+
+    [Fact]
+    public async Task A_console_reads_where_the_home_is_and_registers_itself_there_with_its_own_token()
+    {
+        // what a joined console does to sign people in through this Gateway's home: read the home, then register as a client, both as the console itself
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "console-client-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        Directory.CreateDirectory(dataDirectory);
+        var home = new System.Text.Json.Nodes.JsonObject { ["issuer"] = "https://gateway.example.invalid:7820/identity", ["port"] = 7820, ["certificate_fingerprint"] = "ab12" };
+        var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
+            identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), identityHome: () => home, audit: new ListAudit());
+        var now = DateTimeOffset.UtcNow;
+        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
+            new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
+
+        var where = await served.HandleAsync("GET", "/api/v1/identity/home", null, Console(ServerRole.Admin));
+        Assert.Equal(200, where.Status);
+        Assert.Equal(7820, (int)where.Body["port"]!);
+        Assert.Equal(403, (await served.HandleAsync("GET", "/api/v1/identity/home", null, Console(ServerRole.Viewer))).Status);
+
+        var registered = await served.HandleAsync("POST", "/api/v1/identity/clients",
+            "{\"name\":\"DbDataKit console\",\"redirect_uris\":[\"https://console:7800/api/identity/callback\"],\"public\":false}", Console(ServerRole.Admin));
+        Assert.Equal(200, registered.Status);
+        Assert.False(string.IsNullOrEmpty((string?)registered.Body["secret"]));
+        Assert.Equal(403, (await served.HandleAsync("POST", "/api/v1/identity/clients", "{\"name\":\"x\",\"redirect_uris\":[\"https://x/cb\"]}", Console(ServerRole.Viewer))).Status);
+    }
+
+    [Fact]
+    public async Task A_console_has_the_home_make_a_persons_token_and_asks_it_who_a_token_signs_in_as()
+    {
+        // the tokens of the console's MCP clients: made at the home for the client's owner, checked at the home on each use (with no secret kept at the console)
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "console-token-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        Directory.CreateDirectory(dataDirectory);
+        var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
+            identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), audit: new ListAudit());
+        var now = DateTimeOffset.UtcNow;
+        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
+            new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
+        var ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);
+        new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada.Id), HomeRecord.DefaultApp, ServerRole.Author);
+
+        Assert.Equal(403, (await served.HandleAsync("POST", "/api/v1/identity/tokens", $"{{\"user\":\"{ada.Id}\",\"name\":\"cursor\"}}", Console(ServerRole.Viewer))).Status);
+        var made = await served.HandleAsync("POST", "/api/v1/identity/tokens", $"{{\"user\":\"{ada.Id}\",\"name\":\"cursor\",\"days\":30}}", Console(ServerRole.Admin));
+        Assert.Equal(200, made.Status);
+        var token = (string)made.Body["token"]!;
+        Assert.StartsWith(AccessTokens.TokenPrefix, token);
+
+        var answer = await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, new System.Text.Json.Nodes.JsonObject { ["token"] = token }.ToJsonString(), Console(ServerRole.Viewer));
+        Assert.Equal(200, answer.Status);
+        var verified = AccessTokenVerification.Read(answer.Body)!;
+        Assert.Equal((ada.Id, "Ada Lovelace", (string)made.Body["id"]!, "cursor"), (verified.Identity.UserId, verified.Identity.Name, verified.TokenId, verified.TokenName));
+        Assert.Contains("author", verified.Identity.Roles["app:" + HomeRecord.DefaultApp]);
+        Assert.NotNull(verified.ExpiresAtUtc);
+
+        // a wrong token, none at all, and a revoked one sign nobody in, and the answer says nothing more
+        foreach (var body in new[] { "{\"token\":\"ddk_nope_nope\"}", "{}", "{\"token\":7}" })
+            Assert.Equal("{\"active\":false}", (await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, body, Console(ServerRole.Viewer))).Body.ToJsonString());
+        Assert.Equal(204, (await served.HandleAsync("DELETE", "/api/v1/identity/tokens/" + (string)made.Body["id"]!, null, Console(ServerRole.Admin))).Status);
+        Assert.Null(AccessTokenVerification.Read((await served.HandleAsync("POST", "/api/v1/identity/" + AccessTokenVerification.Path, $"{{\"token\":\"{token}\"}}", Console(ServerRole.Viewer))).Body));
+
+        // an answer that says active and describes nobody is not the home's: refused loudly
+        Assert.Throws<FormatException>(() => AccessTokenVerification.Read(new System.Text.Json.Nodes.JsonObject { ["active"] = true }));
+    }
+
+    [Fact]
+    public void A_Gateway_without_https_serves_no_home()
+    {
+        Assert.True(GatewayModules.Has(new GatewayOptions(), GatewayModules.Identity));
+        Assert.False(GatewayModules.Has(new GatewayOptions { Tls = new TlsOptions { Mode = TlsMode.None } }, GatewayModules.Identity));
     }
 
     [Fact]

@@ -1,4 +1,4 @@
-import { request } from '@dbdatakit/shell'
+import { PRODUCT, request } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
 /** A position in a stream of Build's tracking rows: the ordering value, the row key and the time the value stands for. */
@@ -27,7 +27,7 @@ export interface CopyRow {
   key: string
   server: string
   serverName: string
-  product: 'dbdatakit-runner'
+  product: typeof PRODUCT.runner
   identity: string
   /** The connection the identity ends with (`...@sales`). */
   connection: string
@@ -53,7 +53,7 @@ const timeOf = (text: string | null): number => {
 
 /** The copy's rows of one server's document: every identity it holds or has a divergence for. */
 export function copyRows(server: InstanceSummary, doc: TrackingDocument): CopyRow[] {
-  const product = 'dbdatakit-runner' as const
+  const product = PRODUCT.runner
   return doc.copies.map((copy) => {
     const times = copy.streams.map((s) => s.checkpoint?.time ?? null).filter((t): t is string => t !== null)
     const newest = times.length === 0 ? null : times.reduce((a, b) => (timeOf(a) >= timeOf(b) ? a : b))
@@ -93,7 +93,7 @@ export interface Loaded { rows: CopyRow[]; divergences: { server: InstanceSummar
 /** The copies of every runner. A server that does not answer is a problem beside the rows (and names which side is down), never a row, and never stops the others. */
 export async function loadTracking(servers: InstanceSummary[]): Promise<Loaded> {
   const out: Loaded = { rows: [], divergences: [], problems: [] }
-  await Promise.all(servers.filter((s) => s.product === 'dbdatakit-runner').map(async (server) => {
+  await Promise.all(servers.filter((s) => s.product === PRODUCT.runner).map(async (server) => {
     if (!server.reachable) { out.problems.push({ server: server.name, message: server.problem ?? 'It does not answer' }); return }
     try {
       const doc = await request<TrackingDocument>(`/relay/${server.id}/api/v1/tracking`)
