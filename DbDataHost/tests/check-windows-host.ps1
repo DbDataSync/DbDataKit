@@ -3,9 +3,9 @@
 The host service on Windows with its services in the VM keeper's VM (docs/host-service.md, "On Windows, in the VM keeper's VM"): `dbdatakit service
 install` makes the VM, registers the Windows service DbDataKit and starts it; the service starts the VM, and the Linux host inside starts the
 console, the Gateway and the Runner from the images on the seed disk. The check reaches the suite the way a person on Windows does: the host's
-commands (`status`, `logs`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
+commands (`status`, `logs`, `config show`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
-the Runner's own TLS. It reads the service's record in the Application event log, then stops the service, which shuts the VM down, and uninstalls it,
+the Runner's own TLS. It reads the service's record in the Application event log, with the host in the VM's entries the service follows, then stops the service, which shuts the VM down, and uninstalls it,
 which removes the front's firewall rules.
 
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
@@ -200,11 +200,21 @@ try {
     if ($said -notmatch 'console') { throw "dbdatakit status does not report the host in the VM's services: $said" }
     $logs = HostCommand 60 logs console --lines 20
     if (-not $logs.Trim()) { throw 'dbdatakit logs console printed nothing' }
-    $record = Recorded
-    foreach ($expected in 'The host started the VM', 'The front answers on') {
+    $report = HostCommand 60 config show gateway --json | ConvertFrom-Json
+    if ($report.machine.settings_file -ne '/etc/dbdatakit/host.yaml' -or @($report.services).Count -ne 1 -or $report.services[0].service -ne 'gateway') {
+        throw "dbdatakit config show gateway does not report the host in the VM's gateway: $($report | ConvertTo-Json -Depth 6 -Compress)"
+    }
+    # the service's own entries, and the host in the VM's, which the service follows through the channel
+    $record = @()
+    for ($i = 0; $i -lt 30; $i++) {
+        $record = Recorded
+        if ($record -match 'The host started the console') { break }
+        Start-Sleep -Seconds 2
+    }
+    foreach ($expected in 'The host started the VM', 'The front answers on', 'The host started the console') {
         if (-not ($record -match [regex]::Escape($expected))) { throw "the Application event log has no entry '$expected' of the service: $($record -join ' | ')" }
     }
-    Write-Host 'dbdatakit status and logs answered through the channel, and the service wrote its start to the Application event log'
+    Write-Host 'dbdatakit status, logs and config show answered through the channel, and the service wrote its start and the host in the VM''s to the Application event log'
 
     # the service's stop shuts the VM down; the service bounds its wait for Hyper-V, so the stop ends even in the runners' hang
     $mark = Clock

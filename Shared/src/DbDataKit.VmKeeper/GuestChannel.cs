@@ -152,47 +152,59 @@ public static class GuestChannel
         var start = new ProcessStartInfo(program) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{program} did not start.");
-        var gate = new SemaphoreSlim(1, 1);
-        async Task Pump(Stream from, byte kind)
+        try
         {
-            var buffer = new byte[16 * 1024];
-            int read;
-            while ((read = await from.ReadAsync(buffer, ct)) > 0)
+            var gate = new SemaphoreSlim(1, 1);
+            async Task Pump(Stream from, byte kind)
             {
-                await gate.WaitAsync(ct);
+                var buffer = new byte[16 * 1024];
+                int read;
+                while ((read = await from.ReadAsync(buffer, ct)) > 0)
+                {
+                    await gate.WaitAsync(ct);
+                    try
+                    {
+                        await WriteFrameAsync(output, kind, buffer.AsMemory(0, read), ct);
+                    }
+                    finally
+                    {
+                        gate.Release();
+                    }
+                }
+            }
+            var feeding = Task.Run(async () =>
+            {
                 try
                 {
-                    await WriteFrameAsync(output, kind, buffer.AsMemory(0, read), ct);
+                    await input.CopyToAsync(process.StandardInput.BaseStream, ct);
+                }
+                catch (IOException)
+                {
+                    // the command closed its input before the keeper's ended: it reads no more, which is its own business
                 }
                 finally
                 {
-                    gate.Release();
+                    try { process.StandardInput.Close(); } catch (IOException) { }
                 }
-            }
+            }, ct);
+            var pumps = new[] { Pump(process.StandardOutput.BaseStream, Out), Pump(process.StandardError.BaseStream, Error) };
+            // a frame that cannot be written means the keeper went away: the command is ended, so the other stream ends too
+            if (await Task.WhenAny(pumps) is { IsCompletedSuccessfully: false } && !process.HasExited) process.Kill(entireProcessTree: true);
+            await Task.WhenAll(pumps);
+            await process.WaitForExitAsync(ct);
+            var code = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(code, process.ExitCode);
+            // the exit code ends the answer; input the keeper may still be sending, which the command never read, is not waited for
+            await WriteFrameAsync(output, Exit, code, ct);
+            if (feeding.IsCompleted) await feeding;
+            return process.ExitCode;
         }
-        var feeding = Task.Run(async () =>
+        finally
         {
-            try
-            {
-                await input.CopyToAsync(process.StandardInput.BaseStream, ct);
-            }
-            catch (IOException)
-            {
-                // the command closed its input before the keeper's ended: it reads no more, which is its own business
-            }
-            finally
-            {
-                try { process.StandardInput.Close(); } catch (IOException) { }
-            }
-        }, ct);
-        await Task.WhenAll(Pump(process.StandardOutput.BaseStream, Out), Pump(process.StandardError.BaseStream, Error));
-        await process.WaitForExitAsync(ct);
-        var code = new byte[4];
-        BinaryPrimitives.WriteInt32BigEndian(code, process.ExitCode);
-        // the exit code ends the answer; input the keeper may still be sending, which the command never read, is not waited for
-        await WriteFrameAsync(output, Exit, code, ct);
-        if (feeding.IsCompleted) await feeding;
-        return process.ExitCode;
+            // a keeper that went away, or a stop of the channel, ends the command too: a command that follows something, such as the journal,
+            // would otherwise run on with nobody reading it
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
     }
 
     private static async Task<string[]> ReadRequestAsync(Stream input, byte[] key, CancellationToken ct)

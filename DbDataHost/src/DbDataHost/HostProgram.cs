@@ -58,6 +58,8 @@ public static partial class HostProgram
 {
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.MachineDefaultPath})\n" +
+        "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, or the state container's: state)\n" +
+        "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit key rotate [--settings <file>]\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
@@ -94,6 +96,8 @@ public static partial class HostProgram
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
         if (command == "vm") return await VmAsync(args, output, error, stop);
         if (command == "channel") return await ChannelAsync(args, error, stop);
+        if (command == "config") return await ConfigAsync(args, output, error);
+        if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -205,7 +209,7 @@ public static partial class HostProgram
 
         if (command == "key rotate") return await RotateAsync(settings, path, output, error, stop, logging);
 
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var loggers = logging ?? ownLogging!;
         if (logsOf is not null)
         {
@@ -631,7 +635,7 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
             return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = master.OtherServiceKey };
@@ -864,7 +868,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
             return 1;
         }
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
         try
         {
@@ -981,7 +985,7 @@ public static partial class HostProgram
     {
         var master = HostMasterKey.For(settings, path);
         using var docker = new DockerApi(settings.Platform);
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         // one rotation at a time: beside the key's folder, as the key ring keeps its own lock
         FileStream gate;

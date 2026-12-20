@@ -682,5 +682,33 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: --lines is a whole number from 1 to", error);
     }
+
+    [Fact]
+    public async Task Config_show_prints_the_report_the_console_reads_from_the_settings_on_the_machine()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var folders = Directory.CreateDirectory(Path.Combine(root, "machine")).FullName;
+        var path = Settings($"schema: host/1\nfolders: {folders}\nservices:\n  gateway:\n    image: {Digest}\n    publish: [7820]\n  runner:\n    image: {Digest}\n");
+        var expected = HostConfigReport.For(HostSettingsFile.Load(path), path);
+
+        var (code, output, error) = await Run("config", "show", "--json", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal(expected.ToJsonString(), output.Trim());
+
+        (code, output, error) = await Run("config", "show", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal(HostConfigReport.Text(expected), output);
+
+        (code, output, _) = await Run("config", "show", "runner", "--json", "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Equal(HostConfigReport.For(HostSettingsFile.Load(path), path, ["runner"]).ToJsonString(), output.Trim());
+
+        (code, _, error) = await Run("config", "show", "console", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Equal($"dbdatakit: {path} names no service 'console': it names gateway, runner.", error.Trim());
+        (code, _, error) = await Run("config", "list");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: config takes show.", error);
+    }
 }
 

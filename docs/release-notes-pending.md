@@ -1527,4 +1527,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **New: `dbdatakit logs <service> [--lines <n>]` prints the last lines of a service's output** (`state` for the state container). What to do: nothing.
 - **New: `dbdatakit front show` prints the front's plan, which the host on Windows reads from the host in its VM** (format `host-front-plan`): each service, its ports and the keys of the front's header, never the service's own key. What to do: run the same release of the host on Windows and in the VM; another plan version stops the front naming both.
 - **Changed: the front's firewall rules are made when the host starts the front, and `dbdatakit service uninstall` deletes them.** What to do: nothing.
+- **New: `dbdatakit config show [<service>] [--json]` prints the host's report of the machine and its services**, the one the console's Restore page shows on its Bootstrap tab, read from `host.yaml` on the machine. What to do: nothing.
+- **Changed: under systemd the host writes each entry to the journal with its level as the priority**, so `journalctl -u dbdatakit -p warning` lists the containers that stopped and were started again. The lines no longer start with `info:` or `warn:`. What to do: a filter of your own that matched those words matches the priority instead.
+- **New: on Windows the service writes the host in the VM's journal into the Application event log**, each entry at its level, under the category `DbDataKit.Host.Vm`. What to do: nothing.
 

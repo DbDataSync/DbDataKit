@@ -80,7 +80,7 @@ public static partial class HostProgram
                 }
                 case "serve":
                 {
-                    using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+                    using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
                     return await ServeOnVmAsync(settings, keeper, logging ?? ownLogging!, stop);
                 }
                 default:
@@ -164,7 +164,10 @@ public static partial class HostProgram
         var platform = new HyperVVirtualMachines();
         var record = keeper.Read();
         var machine = keeper.Machine(record);
-        if (await platform.IsRunningAsync(machine, stop))
+        Task? relay = null;
+        using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var startedVm = !await platform.IsRunningAsync(machine, stop);
+        if (!startedVm)
             log.LogInformation("The VM {Name} runs already; the host serves its front.", record.Name);
         else
         {
@@ -174,6 +177,8 @@ public static partial class HostProgram
         try
         {
             var plan = await PlanAsync(keeper, ChannelWait, stop);
+            // the host in the VM's own record (each container's start, stop, crash and image change) goes into this service's event log too
+            relay = RelayJournalAsync(keeper, logging.CreateLogger("DbDataKit.Host.Vm"), startedVm, relayStop.Token);
             var address = platform.Address(machine) ?? throw new VmKeeperException($"Hyper-V gives the VM {record.Name} no address on the keeper's network.");
             var routes = FrontRoutes.Of(plan.Settings(settings), (_, listener) => new Uri($"https://{address}:{listener.Port}/"));
             var web = routes.Where(r => !r.Tunnel).Select(r => r.Port).ToList();
@@ -230,6 +235,9 @@ public static partial class HostProgram
         }
         finally
         {
+            // the relay ends before the VM's shutdown, whether the service stops or the front failed
+            await relayStop.CancelAsync();
+            if (relay is not null) await relay;
             await StopVmAsync(keeper, platform, machine, record.Name, log);
         }
         return 0;

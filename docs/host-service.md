@@ -332,6 +332,7 @@ dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back t
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
 dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
+dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -920,7 +921,7 @@ PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Db
 ### Commands
 
 On Windows, `dbdatakit` runs `service`, `serve`, `check` and `status` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
-every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `join`, `key`, `state`,
+every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
 `secret` and the console's commands.
 
 ```
@@ -1508,9 +1509,78 @@ Every `watch_seconds`, the host looks at each container:
   well again.
 - It is gone (someone removed it): the host makes it again from the settings.
 
-Each start, stop and replacement is written to the host's output, which goes to the journal when systemd runs the host service. The image's own
-health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or `unhealthy`). The host
-restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+The image's own health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or
+`unhealthy`). The host restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+
+## The host's record
+
+The host writes each container's start, stop, restart after a crash and change of image to its record, each entry at a level:
+
+| What happened | Level | Example |
+| --- | --- | --- |
+| The host started a service's container | information | `The host started the runner (ghcr.io/example/dbdatakit-runner@sha256:9c1e…) in the container dbdatakit-runner.` |
+| The settings name another image, and the host replaced the container | information | `The host replaces the runner's container dbdatakit-runner: the settings changed (image ghcr.io/example/dbdatakit-runner@sha256:e4d2…).` |
+| A container stopped, and the host starts it again | warning | `The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.` |
+| A container could not be started | error | `The host could not start the runner: ...` |
+| The host stopped the containers for an upgrade or a rollback | information | `The host stops the runner's container dbdatakit-runner.` |
+
+Where the record goes:
+
+- **On Linux under systemd**, in the journal of the unit `dbdatakit`, with each entry's level as its priority:
+
+  ```
+  $ journalctl -u dbdatakit -p warning --since today
+  Dec 20 09:14:02 srv-1 dbdatakit[812]: DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.
+  ```
+
+- **On Windows**, in the Application event log under the source `DbDataKit`. The service writes its own entries (the VM's start and shutdown,
+  the front), and follows the journal of the host in the VM through the keeper's channel and writes each of its entries there at its level, under
+  the category `DbDataKit.Host.Vm`. When the service started the VM, it writes the VM's entries from its boot; when the VM ran already, the entries
+  from then on. When the channel ends, the service follows the journal again 30 seconds later from the last entry it wrote.
+
+  ```
+  PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit'; Level = 3 } -MaxEvents 10 | Format-Table TimeCreated, Message -Wrap
+  ```
+
+- **Elsewhere**, such as a host started by hand, on its standard output.
+
+`dbdatakit logs <service>` prints the last lines of a service's own output (100 unless `--lines` says), and `dbdatakit logs state` those of the
+state container. On Windows it is passed to the host in the VM.
+
+## The configuration report
+
+`dbdatakit config show` prints the host's report of the machine and of each service: the report the host API's call `config` gives the console,
+which its Restore page shows on its Bootstrap tab ([The host API](#the-host-api)). The host reads it from `host.yaml` on the machine, so it answers
+while the console is down. `config show <service>` prints the machine and that service, and `--json` prints the report as the call answers it.
+
+```
+$ sudo dbdatakit config show runner
+machine
+  settings file           /etc/dbdatakit/host.yaml
+  platform                /var/run/docker.sock
+  folders                 /etc/dbdatakit
+  master key              /etc/dbdatakit/host-keys
+  master key protection   file
+  master key rotated      (none)
+  network                 relay
+  egress image            (none)
+  runtime image           ghcr.io/example/dbdatakit-runtime@sha256:7d3e...
+  state engine            postgres
+  state connection        (none)
+  state container         ghcr.io/example/postgres@sha256:41aa...
+  way back folder         /etc/dbdatakit/rollback
+  trusted commits         (none)
+runner
+  image                   ghcr.io/example/dbdatakit-runner@sha256:9c1e...
+  host folder             /etc/dbdatakit/runner
+  mounted at              /data
+  volume                  dbdatakit-runner
+  volume mounted at       /volume
+  published ports         (none)
+  outbound                (none)
+```
+
+On Windows, `config show` is passed to the host in the VM and reports its settings.
 
 ## The host API
 
@@ -1890,6 +1960,6 @@ undoes the import.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's event-log entries of each container, and its configuration and backup commands.
+- **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
 - **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
