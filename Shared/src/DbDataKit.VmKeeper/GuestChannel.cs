@@ -22,9 +22,6 @@ public static class GuestChannel
     /// <summary>The version of the channel this code speaks.</summary>
     public const int Version = 1;
 
-    /// <summary>How long the guest waits, after a command's exit code, for the keeper to close the connection before the guest closes it.</summary>
-    public static readonly TimeSpan PeerCloseWait = TimeSpan.FromSeconds(10);
-
     /// <summary>The largest request, in bytes.</summary>
     public const int MaxRequest = 64 * 1024;
 
@@ -125,10 +122,6 @@ public static class GuestChannel
                 try
                 {
                     await ServeAsync(connection, connection, key, program, ct);
-                    // the host reads the exit code and closes; the guest closes after it, so no connection is left for Hyper-V to tear down
-                    // as the guest shuts down
-                    if (connection is IOrderlyClose orderly && !await orderly.EndAndWaitForCloseAsync(PeerCloseWait))
-                        await log.WriteLineAsync($"The keeper did not close a connection of the channel within {PeerCloseWait.TotalSeconds} s of its command's end; the guest closed it.");
                 }
                 catch (Exception e) when (e is IOException or VmKeeperException or OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception)
                 {
