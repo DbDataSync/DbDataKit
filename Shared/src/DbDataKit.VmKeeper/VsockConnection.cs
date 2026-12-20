@@ -24,6 +24,13 @@ public sealed class GuestConnection(Stream stream, Action endSending) : IAsyncDi
     public ValueTask DisposeAsync() => Stream.DisposeAsync();
 }
 
+/// <summary>A connection of the channel that can end its sending side and wait for the other end to close before it closes itself.</summary>
+internal interface IOrderlyClose
+{
+    /// <summary>Ends the sending side and waits up to <paramref name="limit"/> for the other end to close; true when it did.</summary>
+    Task<bool> EndAndWaitForCloseAsync(TimeSpan limit);
+}
+
 /// <summary>
 /// The host side of the channel on Linux: an <c>AF_VSOCK</c> stream to the guest's context id and the channel's port. .NET's sockets do not take
 /// that address family, so the socket is opened and connected with the C library and read and written through its descriptor.
@@ -188,7 +195,7 @@ internal static partial class VsockNative
 /// are enough.
 /// </summary>
 [SupportedOSPlatform("linux")]
-internal sealed class VsockStream(int fd) : Stream
+internal sealed class VsockStream(int fd) : Stream, IOrderlyClose
 {
     private const int Interrupted = 4;
     private int descriptor = fd;
@@ -258,6 +265,41 @@ internal sealed class VsockStream(int fd) : Stream
 
     /// <summary>Closes the sending side, so the other end reads the end of the input, and keeps the receiving side open.</summary>
     public void EndWriting() => VsockNative.Shutdown(Fd, VsockNative.ShutWrite);
+
+    /// <summary>
+    /// Ends the sending side and waits up to <paramref name="limit"/> for the other end to close, reading and dropping what it still sends.
+    /// True when it closed in time. A socket the guest closes first stays in the guest's table until the host's side is torn down; closing
+    /// after the host keeps each connection's teardown with the host.
+    /// Design: docs/vm-keeper.md#the-channel
+    /// </summary>
+    public Task<bool> EndAndWaitForCloseAsync(TimeSpan limit) => Task.Run(() =>
+    {
+        var fd = Fd;
+        VsockNative.Shutdown(fd, VsockNative.ShutWrite);
+        var deadline = Environment.TickCount64 + (long)limit.TotalMilliseconds;
+        var scratch = new byte[4096];
+        while (true)
+        {
+            var left = deadline - Environment.TickCount64;
+            if (left <= 0) return false;
+            var poll = new VsockNative.PollDescriptor { Descriptor = fd, Events = VsockNative.PollIn };
+            var ready = VsockNative.Poll(ref poll, 1, (int)Math.Min(left, int.MaxValue));
+            if (ready < 0)
+            {
+                if (Marshal.GetLastPInvokeError() == Interrupted) continue;
+                return false;
+            }
+            if (ready == 0) return false;
+            // readable or hung up: a read of none is the other end's close, and a failed read is a connection already gone
+            unsafe
+            {
+                nint n;
+                fixed (byte* p = scratch) n = VsockNative.Read(fd, p, scratch.Length);
+                if (n == 0) return true;
+                if (n < 0 && Marshal.GetLastPInvokeError() != Interrupted) return true;
+            }
+        }
+    });
 
     private int Fd => descriptor >= 0 ? descriptor : throw new ObjectDisposedException(nameof(VsockStream));
 
