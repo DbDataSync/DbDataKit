@@ -14,7 +14,15 @@ on:
       stops:
         description: "How many stops each job makes."
         type: string
-        default: '3'
+        default: '4'
+      attempts:
+        description: "The jobs of each variant, as a JSON list of numbers."
+        type: string
+        default: '[1,2,3,4,5,6,7,8,9,10]'
+      variants:
+        description: "The variants (DbDataHost/tests/probe-hyperv-stop.ps1), as a JSON list."
+        type: string
+        default: '["baseline","shutdown-service-flipped","guest-poweroff","guest-poweroff-no-shutdown-service"]'
 
 permissions:
   contents: read
@@ -66,26 +74,13 @@ jobs:
   stop:
     needs: inputs
     runs-on: windows-2025
-    # a hang ends the job's stops after five minutes; a job whose three stops are clean takes about half an hour
+    # a hang ends the job's stops after about ten minutes; a job whose four stops are clean takes about half an hour
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2]
-        variant:
-          - baseline
-          - no-tpm
-          - no-secure-boot
-          - auto-checkpoints
-          - stop-action-turnoff
-          - heartbeat-flipped
-          - guest-service-flipped
-          - time-sync-flipped
-          - kvp-flipped
-          - shutdown-service-flipped
-          - vss-flipped
-          - console-ttys0
-          - reboot-acpi
+        attempt: ${{ fromJSON(inputs.attempts || '[1,2,3,4,5,6,7,8,9,10]') }}
+        variant: ${{ fromJSON(inputs.variants || '["baseline","shutdown-service-flipped","guest-poweroff","guest-poweroff-no-shutdown-service"]') }}
     defaults:
       run:
         shell: pwsh
@@ -110,7 +105,7 @@ jobs:
           $in = Join-Path $env:RUNNER_TEMP 'probe-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/probe-hyperv-stop.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'images.tar') '${{ matrix.variant }}' ([int]'${{ inputs.stops || '3' }}') `
+            (Join-Path $in 'images.tar') '${{ matrix.variant }}' ([int]'${{ inputs.stops || '4' }}') `
             (Join-Path $env:RUNNER_TEMP 'probe-results/${{ matrix.variant }}-${{ matrix.attempt }}.json') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
       - name: The stops' results
@@ -139,13 +134,13 @@ jobs:
           $records = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'probe') -Filter '*.json' | Sort-Object Name | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json })
           function Count($stops, $outcome) { @($stops | Where-Object outcome -eq $outcome).Count }
           # by setting: every stop of every job of the variant
-          $rows = @('| Variant | Setting changed | Jobs | Stops | Clean | Hang | Turned off | Other | Off after a hang (s) | Kernel''s last line |',
-                    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+          $rows = @('| Variant | Setting changed | Jobs | Stops | Clean | Off by itself | Hang | Turned off | Other | Off after a hang (s) | Kernel''s last line |',
+                    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
           foreach ($group in $records | Group-Object variant | Sort-Object Name) {
             $stops = @($group.Group | ForEach-Object { $_.stops })
             $offs = (@($stops | Where-Object { $_.outcome -eq 'hang' -and $_.off } | ForEach-Object off) -join ', ')
             $kernel = (@($stops | ForEach-Object kernel | Sort-Object -Unique) -join '; ')
-            $rows += "| $($group.Name) | $($group.Group[0].what) | $($group.Count) | $($stops.Count) | $(Count $stops clean) | $(Count $stops hang) | $(Count $stops 'turned off') | $(Count $stops other) | $offs | $kernel |"
+            $rows += "| $($group.Name) | $($group.Group[0].what) | $($group.Count) | $($stops.Count) | $(Count $stops clean) | $(Count $stops 'off by itself') | $(Count $stops hang) | $(Count $stops 'turned off') | $(Count $stops other) | $offs | $kernel |"
           }
           # by machine: the runner's image and build, the Azure host under it, the hypervisor and the processor, so a hang that follows a
           # machine shows apart from one that follows a setting

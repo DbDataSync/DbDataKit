@@ -19,3 +19,10 @@ serial output stops mid-line during systemd's shutdown (lvm2-monitor), before th
 running, image win25-vs2026 20261213.340.1, Windows 26100.34034; AMD EPYC 7763 / 9V74 / 9V45 and Intel Xeon Platinum 8573C; 13 Azure hosts.
 Run 2: the probe defines the VM with the variant before its first start (the keeper's start stops at a loopback port it refuses, after it
 defines the VM), two jobs per variant, a hang ends the job after 5 minutes.
+
+Run 2 (50598363553, two jobs per variant, setting applied before the first start): every variant hung at least once except
+shutdown-service-flipped (3 stops, all turned off by the keeper after its 120 s grace, the turn-off worked; the other job died on a probe bug).
+Baseline 2 clean / 2 hang; one host was clean, clean, then hung. Intel hangs too. console=ttyS0 caught no kernel line: the console stops mid-line
+during the shutdown, and after a turn-off the console copy saw nothing more (fixed: one console job per start; the guest is down when its SSH
+port stops answering). Run 3: 10 jobs x 4 stops of baseline, shutdown-service-flipped, guest-poweroff (Shutdown on), and
+guest-poweroff-no-shutdown-service (does Hyper-V turn the VM off by itself, and does Stop-VM -TurnOff work after).

@@ -48,6 +48,10 @@ $variants = [ordered]@{
     'stop-action-turnoff' = @{ What = 'the automatic stop action TurnOff' }
     'console-ttys0'       = @{ What = 'the kernel argument console=ttyS0,115200n8'; Kernel = 'console=ttyS0,115200n8' }
     'reboot-acpi'         = @{ What = 'the kernel argument reboot=acpi'; Kernel = 'reboot=acpi' }
+    # the guest powers itself off and nothing asks Hyper-V to stop the VM: whether Hyper-V turns it off by itself, and whether a turn-off
+    # afterwards works
+    'guest-poweroff'      = @{ What = 'the guest powers itself off, then Stop-VM -TurnOff if Hyper-V has not turned it off'; PowerOff = $true }
+    'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
 }
 foreach ($key in $integration.Keys) { $variants["$key-flipped"] = @{ What = "the integration service $($integration[$key]) turned the other way" } }
 if (-not $variants.Contains($Variant)) { throw "the variant $Variant is not one of $($variants.Keys -join ', ')" }
@@ -135,9 +139,12 @@ Write-Host ($record.machine | ConvertTo-Json)
 
 # The serial console's pipe, copied to a file by a job that connects again after each start of the VM (as check-vm.ps1 does)
 $consoleLog = Join-Path $work 'console.log'
+# A job of its own for each start of the VM: after a turn-off the earlier job copied nothing more
 $consoleStop = [Threading.CancellationTokenSource]::new()
 function Start-Console([string]$pipe) {
-    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $consoleStop.Token -ScriptBlock {
+    $script:consoleStop.Cancel()
+    $script:consoleStop = [Threading.CancellationTokenSource]::new()
+    Start-ThreadJob -ArgumentList $pipe, $consoleLog, $script:consoleStop.Token -ScriptBlock {
         param($pipe, $log, $stop)
         $name = $pipe -replace '^\\\\\.\\pipe\\', ''
         while (-not $stop.IsCancellationRequested) {
@@ -177,6 +184,12 @@ $sshKey = Join-Path $work 'id'
 $address = $null
 $sshOptions = @('-i', $sshKey, '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=NUL', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=10', '-o', 'BatchMode=yes')
 function Guest([string]$command) { & ssh -n @sshOptions "core@$address" $command }
+# whether the guest's SSH port accepts a connection within a second: the guest is down when it stops answering, whatever reached the console
+function GuestAnswers {
+    $client = [Net.Sockets.TcpClient]::new()
+    try { return $client.ConnectAsync($address, 22).Wait(1000) -and $client.Connected } catch { return $false } finally { $client.Dispose() }
+}
+function GuestDownSince([long]$from) { (-not (GuestAnswers)) -or ((ConsoleSince $from) | Select-String -SimpleMatch $shutdownEnd -Quiet) }
 
 # The settings of the VM that the variants change, as Hyper-V reports them
 function Settings([string]$name) {
@@ -190,7 +203,7 @@ function Settings([string]$name) {
 }
 
 function ApplyVariant([string]$name) {
-    $flip = if ($Variant -like '*-flipped') { $integration[$Variant -replace '-flipped$', ''] } else { $null }
+    $flip = if ($Variant -like '*-flipped') { $integration[$Variant -replace '-flipped$', ''] } elseif ($variants[$Variant].ContainsKey('Flip')) { $variants[$Variant].Flip } else { $null }
     Bounded 120 {
         param($name, $variant, $flip)
         $ErrorActionPreference = 'Stop'
@@ -226,7 +239,54 @@ function ServicesReady {
 $StopWithin = 330   # the keeper's grace of 120 s, its turn-off and the 3 minutes it gives Hyper-V's job
 $OffWithin = 300    # how long a hang is followed until Hyper-V says the VM is off; in the first runs none was off after 18 minutes
 
+$OffByItself = 120   # how long the guest-poweroff variants wait for Hyper-V to turn the VM off by itself, the keeper's grace
+
+# The guest powers itself off; the probe waits for Hyper-V to say the VM is off, and turns it off itself when Hyper-V has not
+function PowerOffOnce([int]$number, [string]$settings, [bool]$ready) {
+    $from = ConsoleLength
+    $began = Clock
+    try { Guest 'sudo systemctl --no-block poweroff' } catch { Write-Host "the guest's poweroff: $($_.Exception.Message)" }
+    $guestDown = $null
+    $off = $null
+    while (((Clock) - $began) -lt $OffByItself) {
+        if (-not $guestDown -and (GuestDownSince $from)) { $guestDown = (Clock) - $began }
+        if (VmOff) { $off = (Clock) - $began; break }
+        Start-Sleep -Seconds 2
+    }
+    $said = ''
+    $outcome = if ($off) { 'off by itself' } else { $null }
+    $returned = $null
+    if (-not $off) {
+        try { Bounded 200 { param($n) Stop-VM -Name $n -TurnOff -Force -ErrorAction Stop } @($hyperVName) | Out-Null }
+        catch { $said = $_.Exception.Message }
+        $returned = (Clock) - $began
+        if (VmOff) { $off = $returned; $outcome = 'turned off' }
+        else {
+            $outcome = if ($guestDown) { 'hang' } else { 'other' }
+            while (((Clock) - $began) -lt ($OffByItself + 200 + $OffWithin)) {
+                Start-Sleep -Seconds 10
+                if (VmOff) { $off = (Clock) - $began; break }
+            }
+        }
+    }
+    $text = ConsoleSince $from
+    $last = @($kernelEnd | Where-Object { $text.Contains($_) })
+    $row = [ordered]@{
+        number = $number; settings = $settings; services = $ready; how = 'systemctl poweroff in the guest, then Stop-VM -TurnOff'; outcome = $outcome
+        guestDown = $guestDown; keeperReturned = $returned; off = $off
+        kernel = if ($last) { $last -join ', ' } else { 'none' }
+        said = $said
+        console = @(($text -split "`r?`n") | Where-Object { $_ } | Select-Object -Last 12)
+    }
+    Write-Host "stop $number ($settings): $outcome; guest down after $guestDown s, turn-off returned after $returned s, off after $off s"
+    if ($said) { Write-Host "  Stop-VM said: $said" }
+    $record.stops += $row
+    Save
+    return [bool]$off
+}
+
 function StopOnce([int]$number, [string]$settings, [bool]$ready) {
+    if ($variants[$Variant].ContainsKey('PowerOff')) { return (PowerOffOnce $number $settings $ready) }
     $from = ConsoleLength
     $began = Clock
     $how = 'vm stop'
@@ -240,15 +300,15 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $null = $process.Handle
     $guestDown = $null
     while (-not $process.HasExited -and ((Clock) - $began) -lt $StopWithin) {
-        if (-not $guestDown -and ((ConsoleSince $from) | Select-String -SimpleMatch $shutdownEnd -Quiet)) { $guestDown = (Clock) - $began }
+        if (-not $guestDown -and (GuestDownSince $from)) { $guestDown = (Clock) - $began }
         Start-Sleep -Seconds 2
     }
     $stuck = -not $process.HasExited
     if ($stuck) { $process.Kill($true); $process.WaitForExit(10 * 1000) | Out-Null }
     $returned = (Clock) - $began
-    $said = ((Get-Content $out -Raw -ErrorAction SilentlyContinue) + (Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)).Trim()
+    $said = ([string](Get-Content $out -Raw -ErrorAction SilentlyContinue) + [string](Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)).Trim()
     $text = ConsoleSince $from
-    if (-not $guestDown -and ($text | Select-String -SimpleMatch $shutdownEnd -Quiet)) { $guestDown = $returned }
+    if (-not $guestDown -and (GuestDownSince $from)) { $guestDown = $returned }
     $off = if (VmOff) { $returned } else { $null }
     $outcome = if ($off -and -not $stuck -and $process.ExitCode -eq 0 -and $said -match 'is shut down') { 'clean' }
         elseif ($guestDown -and (-not $off -or $said -match '32775')) { 'hang' }
@@ -328,7 +388,7 @@ try {
     for ($number = 1; $number -le $Stops; $number++) {
         $mark = Clock
         Bounded 180 { param($n) Start-VM -Name $n } @($hyperVName)
-        if (-not $consoleJob) { $consoleJob = Start-Console $consolePipe }
+        $consoleJob = Start-Console $consolePipe
         & $Program vm run --folder $vm --wait 300 -- --help | Out-Null
         $booted = (Clock) - $mark
         $ready = ServicesReady
