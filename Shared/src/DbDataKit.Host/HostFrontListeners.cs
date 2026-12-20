@@ -12,15 +12,19 @@ namespace DbDataKit.Host;
 /// <param name="Name">The listener's name: <c>web</c>, <c>public</c>, <c>flight</c> or <c>management</c>.</param>
 /// <param name="Port">Its port, the same on the machine and in the service's container.</param>
 /// <param name="Grpc">Whether it speaks gRPC, which the front forwards as HTTP/2 only.</param>
-public sealed record HostFrontListener(SuiteService Service, string Name, int Port, bool Grpc = false)
+/// <param name="Tunnel">
+/// Whether the front passes its connections through unopened: a management listener, whose own certificate the console pins and renews, so TLS runs
+/// from the console to the service.
+/// </param>
+public sealed record HostFrontListener(SuiteService Service, string Name, int Port, bool Grpc = false, bool Tunnel = false)
 {
     /// <summary>The front's listeners of <paramref name="service"/>.</summary>
     public static IReadOnlyList<HostFrontListener> Of(SuiteService service)
     {
         var first = SuiteServices.PortsOf(service).Start;
         if (service == SuiteServices.Console) return [new(service, "web", first)];
-        if (service == SuiteServices.Gateway) return [new(service, "public", first), new(service, "flight", first + 1, Grpc: true), new(service, "management", HostedService.ManagementPort(service))];
-        if (service == SuiteServices.Runner || service == SuiteServices.Workspace) return [new(service, "management", HostedService.ManagementPort(service))];
+        if (service == SuiteServices.Gateway) return [new(service, "public", first), new(service, "flight", first + 1, Grpc: true), new(service, "management", HostedService.ManagementPort(service), Tunnel: true)];
+        if (service == SuiteServices.Runner || service == SuiteServices.Workspace) return [new(service, "management", HostedService.ManagementPort(service), Tunnel: true)];
         return [];
     }
 }

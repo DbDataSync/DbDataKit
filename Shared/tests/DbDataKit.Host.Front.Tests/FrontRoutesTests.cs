@@ -20,6 +20,8 @@ public sealed class FrontRoutesTests
         Assert.Equal(
             ["console web 7800 False", "gateway public 7820 False", "gateway flight 7821 True", "gateway management 7822 False", "runner management 7840 False"],
             routes.Select(r => $"{r.Service} {r.Listener} {r.Port} {r.Grpc}"));
+        // the console pins each management listener's own certificate, so the front passes those connections through unopened
+        Assert.Equal([7822, 7840], routes.Where(r => r.Tunnel).Select(r => r.Port));
         Assert.All(routes, r => Assert.Equal(new Uri($"https://10.78.70.2:{r.Port}/"), r.Destination));
     }
 

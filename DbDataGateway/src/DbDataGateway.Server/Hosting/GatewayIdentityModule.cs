@@ -122,7 +122,8 @@ public sealed class GatewayIdentityModule(
     /// <summary>
     /// The home's Windows sign-in: on Windows, with the service's own account; on Linux, with the Gateway's Kerberos account
     /// <c>identity.windows.kerberosAccount</c>, or, in a container a host service started with no such account, at the host service's Windows front,
-    /// which signs the person in and names them in its signed header (docs/host-service.md, "The Windows front").
+    /// which signs the person in and names them in its signed header.
+    /// Design: docs/host-service.md#the-windows-front
     /// </summary>
     private WindowsUpstream WindowsSignIn(GatewayOptions current)
     {

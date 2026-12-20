@@ -20,7 +20,11 @@ namespace DbDataKit.Host.Front;
 /// <param name="Port">The port on the machine's addresses, the service's own port.</param>
 /// <param name="Destination">The service's listener: <c>https://127.0.0.1:&lt;port&gt;/</c> on the machine, or the VM's address.</param>
 /// <param name="Grpc">Whether the listener speaks gRPC (Flight SQL), which is forwarded as HTTP/2 only.</param>
-public sealed record FrontRoute(string Service, string Listener, int Port, Uri Destination, bool Grpc = false);
+/// <param name="Tunnel">
+/// Whether the front passes the listener's connections through unopened, so TLS runs from the client to the service: a management listener, whose
+/// certificate the console pins.
+/// </param>
+public sealed record FrontRoute(string Service, string Listener, int Port, Uri Destination, bool Grpc = false, bool Tunnel = false);
 
 /// <summary>What the front serves and how.</summary>
 public sealed class FrontOptions
@@ -57,15 +61,22 @@ public static class WindowsFront
     public static WebApplication Build(FrontOptions options, ILoggerFactory? logging = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var routes = options.Routes.ToDictionary(r => r.Port);
-        if (routes.Count != options.Routes.Count)
+        var routes = options.Routes.Where(r => !r.Tunnel).ToDictionary(r => r.Port);
+        if (options.Routes.DistinctBy(r => r.Port).Count() != options.Routes.Count)
             throw new ArgumentException("Two routes of the front name the same port: " + string.Join(", ", options.Routes.GroupBy(r => r.Port).Where(g => g.Count() > 1).Select(g => g.Key)) + ".", nameof(options));
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
         if (logging is not null) builder.Services.AddSingleton(logging);
         var scheme = options.Tls ? "https" : "http";
-        if (options.HttpSys)
+        builder.Services.AddSingleton(new FrontTunnels(options.Routes.Where(r => r.Tunnel).ToList(), options.HttpSys ? IPAddress.IPv6Any : options.KestrelAddress));
+        builder.Services.AddHostedService(services => services.GetRequiredService<FrontTunnels>());
+        if (routes.Count == 0)
+        {
+            // every listener is passed through: no web server answers
+            builder.Services.AddSingleton<Microsoft.AspNetCore.Hosting.Server.IServer, NoServer>();
+        }
+        else if (options.HttpSys)
         {
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("HTTP.sys is part of Windows; the front serves through it on Windows only.");
             UseHttpSys(builder, options, scheme);
@@ -78,7 +89,7 @@ public static class WindowsFront
                 kestrel.AddServerHeader = false;
                 kestrel.Limits.MaxRequestBodySize = null;
                 // without TLS a client speaks HTTP/2 only by prior knowledge, as gRPC does
-                foreach (var route in options.Routes)
+                foreach (var route in routes.Values)
                     kestrel.Listen(options.KestrelAddress, route.Port, listen => listen.Protocols = route.Grpc
                         ? Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2
                         : Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http1AndHttp2);
@@ -123,7 +134,7 @@ public static class WindowsFront
             httpSys.Authentication.Schemes = Microsoft.AspNetCore.Server.HttpSys.AuthenticationSchemes.Negotiate | Microsoft.AspNetCore.Server.HttpSys.AuthenticationSchemes.NTLM;
             httpSys.Authentication.AllowAnonymous = true;
             httpSys.MaxRequestBodySize = null;
-            foreach (var route in options.Routes) httpSys.UrlPrefixes.Add($"{scheme}://+:{route.Port}/");
+            foreach (var route in options.Routes.Where(r => !r.Tunnel)) httpSys.UrlPrefixes.Add($"{scheme}://+:{route.Port}/");
         });
         builder.Services.AddAuthentication(HttpSysDefaults.AuthenticationScheme);
     }

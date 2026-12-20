@@ -24,7 +24,7 @@ public static class FrontRoutes
                 var listener = listeners.FirstOrDefault(l => l.Port == port)
                     ?? throw new FrontException($"`services.{service.Name}.publish` names {port}, which is not a listener the front serves; the {service.Name}'s are " +
                         $"{string.Join(", ", listeners.Select(l => $"{l.Port} ({l.Name})"))}.");
-                routes.Add(new FrontRoute(service.Name, listener.Name, port, destination(service, listener), listener.Grpc));
+                routes.Add(new FrontRoute(service.Name, listener.Name, port, destination(service, listener), listener.Grpc, listener.Tunnel));
             }
         }
         return routes;

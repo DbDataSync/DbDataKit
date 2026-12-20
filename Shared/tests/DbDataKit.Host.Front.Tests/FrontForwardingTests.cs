@@ -23,19 +23,21 @@ public sealed class FrontForwardingTests : IAsyncLifetime
 {
     private StandInService _service = null!;
     private WebApplication _front = null!;
-    private int _webPort, _flightPort;
+    private int _webPort, _flightPort, _managementPort;
 
     public async ValueTask InitializeAsync()
     {
         _service = await StandInService.StartAsync();
         _webPort = TestPorts.Free();
         _flightPort = TestPorts.Free();
+        _managementPort = TestPorts.Free();
         _front = WindowsFront.Build(new FrontOptions
         {
             Routes =
             [
                 new FrontRoute("console", "web", _webPort, new Uri($"http://127.0.0.1:{_service.WebPort}/")),
                 new FrontRoute("gateway", "flight", _flightPort, new Uri($"http://127.0.0.1:{_service.FlightPort}/"), Grpc: true),
+                new FrontRoute("gateway", "management", _managementPort, new Uri($"http://127.0.0.1:{_service.WebPort}/"), Tunnel: true),
             ],
             Key = _ => _service.Key,
             HttpSys = false,
@@ -127,6 +129,20 @@ public sealed class FrontForwardingTests : IAsyncLifetime
         Assert.True(_service.FlightClients.TryDequeue(out var seen));
         Assert.True(IPAddress.IsLoopback(IPAddress.Parse(seen!)));
     }
+
+    [Fact]
+    public async Task A_management_listener_is_passed_through_unopened_so_the_service_answers_the_client_itself()
+    {
+        using var client = new HttpClient { BaseAddress = new Uri($"http://localhost:{_managementPort}") };
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/whoami");
+        request.Headers.TryAddWithoutValidation(HostFrontHeader.Name, "v1.forged.x");
+        var answer = await (await client.SendAsync(request, TestContext.Current.CancellationToken)).Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+
+        // the front added nothing and the service's first step dropped the client's header: what it sees is the connection, which is the front's
+        Assert.False(answer.GetProperty("fromFront").GetBoolean());
+        Assert.Equal("", answer.GetProperty("header").GetString());
+        Assert.Equal($"localhost:{_managementPort}", answer.GetProperty("host").GetString());
+    }
 }
 
 /// <summary>A Flight SQL statement, as a driver runs it: its flight's info, then each endpoint's rows.</summary>
@@ -146,4 +162,5 @@ internal static class FlightQuery
             }
         return rows;
     }
+
 }

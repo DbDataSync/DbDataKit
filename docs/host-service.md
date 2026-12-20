@@ -765,14 +765,17 @@ platform, and it signs people in with their Windows account when a service asks 
 The front answers on each port the settings file publishes (`services.<name>.publish`), at the same number. Each port is one listener of a
 service:
 
-| Service | Port | Listener | Protocol |
+| Service | Port | Listener | How the front serves it |
 | --- | --- | --- | --- |
-| console | 7800 | the web app | HTTPS, WebSockets |
-| gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS, WebSockets |
-| gateway | 7821 | Flight SQL | gRPC over HTTP/2 |
-| gateway | 7822 | the management API | HTTPS |
-| runner | 7840 | the management API | HTTPS |
-| workspace | 7860 | the management API | HTTPS |
+| console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
+| gateway | 7822 | the management API | passed through |
+| runner | 7840 | the management API | passed through |
+| workspace | 7860 | the management API | passed through |
+
+The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
+service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
 
 A published port that is not in this table stops the host's start with a message naming the port.
 
@@ -795,7 +798,7 @@ front:
 - A client that names one of the names gets that name's certificate. A client that connects by IP address, or names no name, gets the first
   name's certificate.
 
-The front binds each certificate to each port in HTTP.sys (`netsh http show sslcert` lists them under the application id
+The front binds each certificate to each port it serves through HTTP.sys (`netsh http show sslcert` lists them under the application id
 `{6d1f2c3a-7b9e-4c41-9a55-0d6b0a7f7800}`).
 
 ### Signing in with Windows
@@ -824,6 +827,8 @@ Each service checks the header before anything else on its listeners:
 
 - The signature checks: the service takes the client's address from the header, so its records name the person's machine. The identity home's
   log line of each sign-in ends with that address: `... signed in at the identity home through windows from 10.20.1.15.`
+  The Gateway's Flight SQL records each caller with that address, and counts failed sign-ins by it, so one person's wrong passwords do not lock
+  out everyone behind the front.
 - The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
   it. A program on the machine that reaches a service's port directly cannot sign anyone in.
 
