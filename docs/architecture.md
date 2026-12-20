@@ -171,7 +171,7 @@ Each service's program only runs and configures its service. Everything else is 
 - **In progress.** The host service can run in a VM of its own that the VM keeper (`dbdatakit vm`, the library `DbDataKit.VmKeeper`) runs, on Linux
   with KVM and QEMU and on Windows with Hyper-V. The VM boots Fedora CoreOS from the vendor's published image, pinned by version and sha256 and used
   read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
-  as the release builds it, and the keeper reaches it over vsock (Hyper-V sockets on Windows). An upgrade or a rollback swaps the system disk and keeps
+  as the release builds it, and the keeper reaches it over vsock under KVM, and over TCP on the keeper's internal network under Hyper-V. An upgrade or a rollback swaps the system disk and keeps
   the data disk. On Windows it is an alternative to wslc, which stays.
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
