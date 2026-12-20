@@ -388,8 +388,8 @@ try {
             while (-not ($(try { Guest 'systemctl is-active dbdatakit-channel.service 2>/dev/null' } catch { '' }) -eq 'active')) {
                 if ((Clock) -gt $deadline) { throw 'the guest''s channel was not active within 300 s' }; Start-Sleep -Seconds 2
             }
-            # the unit is active as its program starts, a moment before the program listens on vsock port 7870
-            while (-not ("$(try { Guest 'sudo ss -Hln --vsock 2>/dev/null' } catch { '' })" -match ':7870\b')) {
+            # the unit is active as its program starts, a moment before the program listens on port 7870 (vsock, or TCP under Hyper-V)
+            while (-not ("$(try { Guest 'sudo ss -Hln --vsock 2>/dev/null; sudo ss -Hltn 2>/dev/null' } catch { '' })" -match ':7870\b')) {
                 if ((Clock) -gt $deadline) { throw 'the guest''s channel did not listen within 300 s' }; Start-Sleep -Seconds 1
             }
             $runs = if ($variants[$Variant].ContainsKey('Runs')) { $variants[$Variant].Runs } else { 1 }
