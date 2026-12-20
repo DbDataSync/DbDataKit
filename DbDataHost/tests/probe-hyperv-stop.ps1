@@ -51,6 +51,9 @@ $variants = [ordered]@{
     # the guest powers itself off and nothing asks Hyper-V to stop the VM: whether Hyper-V turns it off by itself, and whether a turn-off
     # afterwards works
     'guest-poweroff'      = @{ What = 'the guest powers itself off, then Stop-VM -TurnOff if Hyper-V has not turned it off'; PowerOff = $true }
+    # no Hyper-V socket open at the teardown: the guest's channel listener stopped before the stop, and the module unloaded as well
+    'guest-channel-stopped' = @{ What = 'the guest''s channel listener stopped before the stop (no Hyper-V socket listens)'; Before = 'sudo systemctl stop dbdatakit-channel.service sshd-vsock.socket sshd-vsock.service 2>&1; true' }
+    'guest-hv-sock-unloaded' = @{ What = 'the channel listener stopped and hv_sock unloaded before the stop'; Before = 'sudo systemctl stop dbdatakit-channel.service sshd-vsock.socket sshd-vsock.service 2>&1; sudo modprobe -r hv_sock vsock_loopback vsock 2>&1; lsmod | grep -E "vsock|hv_sock"; true' }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
 }
 foreach ($key in $integration.Keys) { $variants["$key-flipped"] = @{ What = "the integration service $($integration[$key]) turned the other way" } }
@@ -245,6 +248,15 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $from = ConsoleLength
     $began = Clock
     $how = 'vm stop'
+    # the Hyper-V sockets the guest has open or listening as the stop begins; the keeper's own connections each end with their command
+    $vsock = try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { "unread: $($_.Exception.Message)" }
+    Write-Host "the guest's vsock sockets before stop $number`: $vsock"
+    if ($variants[$Variant].ContainsKey('Before')) {
+        $how = "$($variants[$Variant].Before -replace ' 2>&1; true$', '') in the guest, then vm stop"
+        $said = try { (Guest $variants[$Variant].Before) -join ' / ' } catch { $_.Exception.Message }
+        Write-Host "before the stop the guest said: $said"
+        $vsock = "$vsock; after: $(try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { 'unread' })"
+    }
     if ($Variant -eq 'shutdown-service-flipped' -and $settings -notmatch 'Shutdown') {
         # with no shutdown service Hyper-V cannot ask the guest to shut down, so the guest powers itself off, as an administrator in it would
         $how = 'systemctl poweroff in the guest, then vm stop'
@@ -280,7 +292,7 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
         number = $number; settings = $settings; services = $ready; how = $how; outcome = $outcome
         guestDown = $guestDown; keeperReturned = $returned; off = $off
         kernel = if ($last) { $last -join ', ' } else { 'none' }
-        said = $said
+        said = $said; vsock = $vsock
         console = @(($text -split "`r?`n") | Where-Object { $_ } | Select-Object -Last 12)
     }
     Write-Host "stop $number ($settings): $outcome; guest shut down after $guestDown s, keeper returned after $returned s, off after $off s; kernel: $($row.kernel)"
