@@ -213,3 +213,9 @@ srv1 state: wslc 3.1.0, the spike service DbDataKitSpike set to Disabled (set it
 - 50 concurrent downloads, linear stop: 3 / 3 stuck; connections at the stop: 25 Established and 25 TimeWait (the front's upstream pool and the clients').
 - SDK `LoadImage`, linear stop: 2 / 3 stuck; connections at the stop: none. So the load hang is not about open connections; the traffic hang comes with 25 open ones.
 - control, linear stop: 0 / 3; connections: none.
+
+## srv1 state log (part 1 / lab batch)
+- Restored from the `clean` snapshot to wslc 3.0.5 for the 3.0.5 counts; spike package reinstalled with `ansible-playbook` directly (lab.sh refuses the newer lab.conf
+  feature `ssas_client`), my build deployed over its program folder, the spike service Automatic. Running `recipes.py s5 5 none/C load/C many@50/C` (3.0.5).
+  To return to 3.1.0: install the MSI of dist/wsl.json (see wsl31.ps1 steps in this log) and restart. Defender settings: original (real-time on, no exclusions).
+  No Windows feature changes were needed on srv1 so far.
