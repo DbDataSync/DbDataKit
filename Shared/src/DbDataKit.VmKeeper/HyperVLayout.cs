@@ -36,7 +36,10 @@ public static class HyperVLayout
     /// <summary>The longest value of one key-value pair the keeper writes; Hyper-V takes values of up to 2048 bytes.</summary>
     public const int IgnitionChunk = 900;
 
-    /// <summary>The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers, and the Hyper-V socket's module.</summary>
+    /// <summary>
+    /// The guest's side of the platform: its disks by SCSI location, its address, gateway and DNS servers, and the channel over TCP from the host's
+    /// address on the keeper's network.
+    /// </summary>
     public static GuestPlatform GuestOf(VirtualMachine machine, IReadOnlyList<string> dnsServers) => new(
         DataDevice: "/dev/disk/dbdatakit/data",
         SeedDevice: "/dev/disk/dbdatakit/seed",
@@ -72,10 +75,10 @@ public static class HyperVLayout
             // Fedora CoreOS's Hyper-V image writes nothing to the first serial port, which is the console the keeper gives Hyper-V's pipe; the
             // journal is written there, so the pipe shows the guest's boot and shutdown
             new GuestFile("/etc/systemd/journald.conf.d/dbdatakit-console.conf", "[Journal]\nForwardToConsole=yes\nTTYPath=/dev/ttyS0\nMaxLevelConsole=info\n"),
-            new GuestFile("/etc/modules-load.d/dbdatakit.conf", "hv_sock\n"),
-            // Linux takes one transport from the guest to its host: the first vsock socket would load VMware's by the address family's alias
-            new GuestFile("/etc/modprobe.d/dbdatakit-vsock.conf", "blacklist vmw_vsock_vmci_transport\nblacklist vmw_vsock_virtio_transport\n"),
-        ]);
+        ],
+        // Hyper-V nested in another VM (a Windows VM on ESXi, or a cloud's) may not turn the VM off after its guest shut down once Hyper-V sockets
+        // were opened to it, and more so the more were opened: the channel runs over TCP on the keeper's network, which has no such effect
+        ChannelFrom: HostAddress);
 
     /// <summary>The VM's address on the keeper's network, from its folder.</summary>
     public static string AddressOf(VirtualMachine machine) => $"{NetworkPrefix}.{10 + machine.ContextId % 240}";
@@ -89,9 +92,6 @@ public static class HyperVLayout
 
     /// <summary>The name of the VM in Hyper-V: the keeper's name and its folder's id, so two folders never take the same VM.</summary>
     public static string ElementName(VirtualMachine machine) => $"dbdatakit-{machine.Name}-{machine.ContextId.ToString("x8", CultureInfo.InvariantCulture)}";
-
-    /// <summary>The Hyper-V socket service id of a vsock port: the port in the first part of the template Linux guests use.</summary>
-    public static Guid ServiceId(uint port) => Guid.Parse($"{port:x8}-facb-11e6-bd58-64006a7986d3");
 
     /// <summary>
     /// The values of the VM's key-value pairs that carry <paramref name="ignition"/>: a configuration that replaces itself with the keeper's, gzipped,

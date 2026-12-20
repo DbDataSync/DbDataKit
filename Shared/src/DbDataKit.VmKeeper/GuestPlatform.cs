@@ -10,7 +10,10 @@ namespace DbDataKit.VmKeeper;
 /// <param name="SeedDevice">The seed disk in the guest.</param>
 /// <param name="IgnitionFormatsData">Whether Ignition makes the data disk's file system; otherwise a unit of the keeper's makes it before the mount.</param>
 /// <param name="Files">The files the platform adds to the guest's system.</param>
-public sealed record GuestPlatform(string DataDevice, string SeedDevice, bool IgnitionFormatsData, IReadOnlyList<GuestFile> Files)
+/// <param name="ChannelFrom">
+/// The keeper's address when the channel runs over TCP on the keeper's network, the only address the guest takes its connections from; none for vsock.
+/// </param>
+public sealed record GuestPlatform(string DataDevice, string SeedDevice, bool IgnitionFormatsData, IReadOnlyList<GuestFile> Files, string? ChannelFrom = null)
 {
     /// <summary>
     /// QEMU's virtio disks, which the guest names by the serial number each carries (<c>/dev/disk/by-id/virtio-&lt;serial&gt;</c>) from the start of the
