@@ -84,10 +84,11 @@ public static partial class HostProgram
                     return await ServeOnVmAsync(settings, keeper, logging ?? ownLogging!, stop);
                 }
                 default:
-                    if (words is ["upgrade", .. var rest] && rest.Contains("--images"))
+                    if (words[0] == "upgrade")
                     {
-                        await error.WriteLineAsync("dbdatakit: on Windows the suite in the VM is upgraded from the console (the host in the VM fetches the release from its `releases` address), " +
-                            "or with `dbdatakit vm run --folder " + settings.VmFolder + " -- upgrade --images <images.json in the VM>`; a file of this machine is not in the VM.");
+                        // the host in the VM upgrades only with its own service stopped, which the channel cannot do; the console's upgrade runs while it serves
+                        await error.WriteLineAsync("dbdatakit: on Windows the services in the VM are upgraded, rolled back and their upgrade kept from the console's Bindings page, " +
+                            "\"What the host runs\": the host in the VM fetches the release from its `releases` address and runs the same steps while it serves.");
                         return 2;
                     }
                     return await PassAsync(keeper, words, input, output, error, stop);

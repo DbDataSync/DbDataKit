@@ -19,6 +19,7 @@ public sealed class HostFrontPlanTests
             [new HostedService(SuiteServices.Console, Digest, [7800]), new HostedService(SuiteServices.Gateway, Digest, [7820, 7821])]);
 
         var json = HostFrontPlan.Of(inner, s => s == "gateway" ? gateway : console, s => s == "gateway" ? gatewayNext : null).ToJson();
+        Assert.StartsWith("""{"schema":"front-plan/1","services":[""", json);
         Assert.DoesNotContain(Convert.ToBase64String(gateway), json);
 
         var plan = HostFrontPlan.Parse(json);
@@ -38,7 +39,9 @@ public sealed class HostFrontPlanTests
     {
         Assert.StartsWith("The host in the VM answered `front show` with what is not its plan",
             Assert.Throws<HostSettingsException>(() => HostFrontPlan.Parse("dbdatakit: no such command")).Message);
+        Assert.Contains("a plan of `front-plan/2`, and this host reads `front-plan/1`",
+            Assert.Throws<HostSettingsException>(() => HostFrontPlan.Parse("""{"schema":"front-plan/2","services":[]}""")).Message);
         Assert.Contains("a plan that names no services",
-            Assert.Throws<HostSettingsException>(() => HostFrontPlan.Parse("""{"services":[{"service":"mail","publish":[1],"key":"AA==","other":null}]}""")).Message);
+            Assert.Throws<HostSettingsException>(() => HostFrontPlan.Parse("""{"schema":"front-plan/1","services":[{"service":"mail","publish":[1],"key":"AA==","other":null}]}""")).Message);
     }
 }

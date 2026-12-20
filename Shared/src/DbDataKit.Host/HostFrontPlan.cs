@@ -12,6 +12,14 @@ namespace DbDataKit.Host;
 /// </summary>
 public sealed record HostFrontPlan([property: JsonPropertyName("services")] IReadOnlyList<HostFrontPlanService> Services)
 {
+    /// <summary>The plan's version, its first field: the host on Windows and the host in its VM may run different releases.</summary>
+    public const string Schema = "front-plan/1";
+
+    /// <summary>The version the plan was written in.</summary>
+    [JsonPropertyName("schema")]
+    [JsonPropertyOrder(-1)]
+    public string Version { get; init; } = Schema;
+
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
 
     /// <summary>The plan of the host <paramref name="settings"/> describe, with each service's key from <paramref name="serviceKey"/>.</summary>
@@ -35,6 +43,8 @@ public sealed record HostFrontPlan([property: JsonPropertyName("services")] IRea
         {
             throw new HostSettingsException($"The host in the VM answered `front show` with what is not its plan: {e.Message}", e);
         }
+        if (plan is not null && plan.Version != Schema)
+            throw new HostSettingsException($"The host in the VM answered `front show` with a plan of `{plan.Version}`, and this host reads `{Schema}`: run the same release of the host on Windows and in the VM.");
         if (plan?.Services is null || plan.Services.Any(s => s.Name is null || s.Publish is null || s.Key is null || HostedService.Find(s.Name) is null))
             throw new HostSettingsException("The host in the VM answered `front show` with a plan that names no services, or a service without its name, ports or key.");
         return plan;
