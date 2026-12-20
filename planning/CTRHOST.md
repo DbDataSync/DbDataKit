@@ -144,22 +144,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P61: the Windows service runs as LocalSystem (awaiting the owner)
-
-The host's Windows service drives Hyper-V, binds the machine's certificates in HTTP.sys and keeps the firewall's rules. Each of those takes an
-administrator, so the service runs as LocalSystem.
-
-Example: on `build-1`, the service starts the VM at boot, binds `suite.example.com`'s certificate on 7800 and 7820, and adds the rules
-`DbDataKit front 7800` and `DbDataKit front 7820`. A flaw in the front's code would run with the machine's full rights.
-
-- **A. LocalSystem (built).** Nothing to set up beyond the install.
-- **B. A virtual account (`NT SERVICE\DbDataKit`)** in the Hyper-V Administrators group, with the install making the HTTP.sys URL reservations,
-  the certificate bindings, read access to the certificates' private keys and the firewall rules once, as an administrator. The service then
-  cannot change them: a new port or a renewed certificate needs `dbdatakit service install` again, and a certificate renewed by autoenrollment
-  needs its key's access given again.
-
-Recommendation: A while the front follows renewals by itself; B if the owner prefers the smaller rights over that.
-
 ### CTRHOST-P62: how the host's program in the keeper's VM moves to a new release (awaiting the owner)
 
 The host's program in the VM comes from the seed disk the VM was made with. On Windows, the services' images are upgraded from the console (the
