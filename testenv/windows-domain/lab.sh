@@ -14,8 +14,10 @@
 #   revert [NAME]      put every VM back to the snapshot and start them
 #   up                 image, network, create, provision and snapshot, in that order
 #   spike ZIP          copy the spike package to the spike's machines and fill in its settings
-#   start [VM...]      start the VMs (domain controllers first); stop shuts them all down (domain controllers last)
+#   start [VM...]      start the VMs (domain controllers first), or the named ones
+#   stop [VM...]       shut the VMs down (domain controllers last), or the named ones
 #   ssas-reset         put the Analysis Services instance on ssas1 back to CI's conformance model and the lab's roles
+#   ssas-suite [--zip F]  publish the semantic suite for Windows (or take F), and run it from the ssas_client machine against Analysis Services
 #   ssas-check         sign in to Analysis Services as each test user from the ssas_client machine and check what each role gives
 #   status             the VMs, their addresses and snapshots
 #   console VM         open the VM's screen (virt-viewer)
@@ -558,7 +560,15 @@ shut_down() {
     done
 }
 
-stop() { local name; for name in $(vms_in_stop_order); do vm_exists "$name" && shut_down "$name"; done; return 0; }
+stop() {
+    local name chosen
+    chosen=" $(chosen_vms "$@" | tr '\n' ' ') "
+    for name in $(vms_in_stop_order); do
+        [[ "$chosen" == *" $name "* ]] || continue
+        vm_exists "$name" && shut_down "$name"
+    done
+    return 0
+}
 
 snapshot() {
     local snap="${1:-clean}" name
@@ -703,6 +713,24 @@ ssas_reset() { run_ansible ansible-playbook "$HERE/ansible/ssas-reset.yml" "$@";
 # Signs in to Analysis Services as each test user from the machine with the feature ssas_client and checks what each role gives (ansible/ssas-check.yml).
 ssas_check() { run_ansible ansible-playbook "$HERE/ansible/ssas-check.yml" "$@"; }
 
+# Publishes the semantic suite for Windows from this checkout (the DuckDB engine for win-x64 comes with it), packs it, and runs it from the machine with the
+# feature ssas_client against Analysis Services as the server administrator user (ansible/ssas-suite.yml). `--zip FILE` runs a suite packed earlier.
+ssas_suite() {
+    local zip="$LAB_DIR/build/ssas-suite.zip" repo
+    if [[ "${1:-}" == --zip ]]; then
+        zip="${2:-}"; [[ -f "$zip" ]] || die "--zip needs the suite's zip"; shift 2
+    else
+        repo="$(realpath "$HERE/../..")"
+        command -v dotnet > /dev/null || die "the .NET SDK is missing: this machine publishes the suite for Windows (README.md, \"Analysis Services\")"
+        mkdir -p "$LAB_DIR/build"
+        rm -rf "$LAB_DIR/build/ssas-suite" "$zip"
+        "$repo/scripts/fetch-duckdb.sh" win-x64
+        dotnet publish "$repo/Shared/tests/DbDataKit.Semantic.Tests" -r win-x64 --self-contained -c Release -o "$LAB_DIR/build/ssas-suite"
+        python3 -I -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2])' "${zip%.zip}" "$LAB_DIR/build/ssas-suite"
+    fi
+    run_ansible ansible-playbook "$HERE/ansible/ssas-suite.yml" -e "ssas_suite_zip=$(realpath "$zip")" "$@"
+}
+
 spike() {
     local zip="${1:-}"
     [[ -n "$zip" && -f "$zip" ]] || die "give the spike package's zip: lab.sh spike ~/Downloads/dbdatakit-spike.zip"
@@ -771,7 +799,7 @@ esac
 load_settings
 
 case "$command" in
-    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible|ssas-reset|ssas-check) start_log "$command" "$@" ;;
+    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible|ssas-reset|ssas-check|ssas-suite) start_log "$command" "$@" ;;
 esac
 
 case "$command" in
@@ -787,8 +815,9 @@ case "$command" in
     spike) spike "$@" ;;
     ssas-reset) ssas_reset "$@" ;;
     ssas-check) ssas_check "$@" ;;
+    ssas-suite) ssas_suite "$@" ;;
     start) start "$@" ;;
-    stop) stop ;;
+    stop) stop "$@" ;;
     status) status ;;
     console) [[ -n "${1:-}" ]] || die "console needs a VM's name"; virt-viewer --connect "$LIBVIRT_URI" --attach "$1" ;;
     credentials) say "$LAB_DIR/secrets.yml:"; cat "$LAB_DIR/secrets.yml" ;;

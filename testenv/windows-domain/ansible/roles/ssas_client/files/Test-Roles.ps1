@@ -13,7 +13,10 @@ $outDir = Join-Path $Dir 'out'
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
 # The users to check: each role's user, and the server administrator.
-$users = @($config.roles | ForEach-Object { [pscustomobject]@{ user = $_.user; expect = $_.expect } })
+$users = @($config.roles | ForEach-Object {
+    $expect = $_.expect
+    foreach ($name in @($_.user) + @($_.also)) { if ($name) { [pscustomobject]@{ user = $name; expect = $expect } } }
+})
 $users += [pscustomobject]@{ user = $config.serverAdminUser; expect = 'write' }
 
 function Measure-User([string] $User) {

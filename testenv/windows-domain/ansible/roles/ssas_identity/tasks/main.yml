@@ -35,7 +35,7 @@
     password_never_expires: true
     enabled: true
     state: present
-  loop: "{{ ssas_roles | map(attribute='user') | list + [ssas_server_admin_user] }}"
+  loop: "{{ ssas_roles | map(attribute='user') | list + (ssas_roles | map(attribute='also', default=[]) | flatten | list) + [ssas_server_admin_user] }}"
   delegate_to: "{{ groups['domain_controller'][0] }}"
 
 - name: Make each role's group, with its user in it
@@ -47,8 +47,7 @@
     scope: global
     category: security
     members:
-      add:
-        - "{{ item.user }}"
+      add: "{{ [item.user] + (item.also | default([])) }}"
     state: present
   loop: "{{ ssas_roles | selectattr('group', 'ne', '') | list }}"
   delegate_to: "{{ groups['domain_controller'][0] }}"

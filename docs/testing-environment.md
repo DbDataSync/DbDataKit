@@ -240,7 +240,9 @@ cd Shared && DBDATAKIT_TEST_REQUIRE_SAMBA_AD=true dotnet test --project tests/Db
 
 `testenv/windows-domain/` builds an Active Directory domain of Windows Server 2025 VMs on a Linux machine with KVM: a domain controller and a
 member server with WSL, SQL Server and IIS with Windows authentication. The container spike's checks that need Windows machines in a domain run
-there: wslc on a domain member, Windows sign-in from a second machine, a restart and a soak. The spike's Kerberos checks from a container also run
+there: wslc on a domain member, Windows sign-in from a second machine, a restart and a soak. A fourth VM, `ssas1`, runs SQL Server Analysis Services
+(Tabular) under a domain account, with a domain user and group for each kind of role, and the semantic suite runs against it from the member server
+([docs/semantic/ssas-ci.md](semantic/ssas-ci.md), "In the test-domain lab"). The spike's Kerberos checks from a container also run
 in CI, against the Samba AD domain above. No CI runner can run the lab, because the hosted runners do not offer nested virtualization. Its README
 has the steps, from a bare Ubuntu machine to the spike's `results.zip`, what to send back when a step fails, and how to reset and remove the lab.
 

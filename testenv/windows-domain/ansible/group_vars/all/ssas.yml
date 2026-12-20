@@ -7,12 +7,15 @@
 #   process     reads, and may process (refresh) the model, which a read-only source must refuse
 #   write       is an administrator of the database, which a read-only source must refuse
 #   refused     cannot read the model at all
-# `permission` is the TMSL modelPermission of the database role; a user whose `role` is empty has no database role.
+# `also` lists more users of the role's group. `permission` is the TMSL modelPermission of the database role; a user whose `role` is empty has no database role.
 ssas_roles:
   - role: reader
     group: ssas-readers
     user: ssas-reader
     permission: read
+    # More users of the same group: the account the ODBC proxy on the machine with the feature ssas_client signs in with to read the model.
+    also:
+      - ssas-proxy
     expect: rows
   - role: rls
     group: ssas-rls
