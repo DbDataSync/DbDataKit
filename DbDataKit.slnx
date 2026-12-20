@@ -69,6 +69,7 @@
     <Project Path="Shared/src/DbDataKit.Hosting.Local/DbDataKit.Hosting.Local.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.Startup/DbDataKit.Hosting.Startup.csproj" />
     <Project Path="Shared/src/DbDataKit.Host/DbDataKit.Host.csproj" />
+    <Project Path="Shared/src/DbDataKit.Host.Front/DbDataKit.Host.Front.csproj" />
     <Project Path="Shared/src/DbDataKit.VmKeeper/DbDataKit.VmKeeper.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.Systemd/DbDataKit.Hosting.Systemd.csproj" />
     <Project Path="Shared/src/DbDataKit.Hosting.WindowsService/DbDataKit.Hosting.WindowsService.csproj" />
@@ -258,6 +259,7 @@
     <Project Path="Shared/tests/DbDataKit.Hosting.Local.Tests/DbDataKit.Hosting.Local.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Startup.TestChild/DbDataKit.Hosting.Startup.TestChild.csproj" />
     <Project Path="Shared/tests/DbDataKit.Hosting.Startup.Tests/DbDataKit.Hosting.Startup.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Host.Front.Tests/DbDataKit.Host.Front.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Host.Tests/DbDataKit.Host.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.VmKeeper.Tests/DbDataKit.VmKeeper.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Host.TestRelay/DbDataKit.Host.TestRelay.csproj" />

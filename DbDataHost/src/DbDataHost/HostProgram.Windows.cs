@@ -1,0 +1,391 @@
+using System.Runtime.Versioning;
+using System.Text;
+using DbDataKit.Host;
+using DbDataKit.Host.Front;
+using DbDataKit.Hosting.WindowsService;
+using DbDataKit.VmKeeper;
+using Microsoft.Extensions.Logging;
+
+namespace DbDataHost;
+
+public static partial class HostProgram
+{
+    /// <summary>The Windows service the host runs as, and the source it writes to the Application event log under.</summary>
+    public const string WindowsServiceName = "DbDataKit";
+
+    // how long the guest has to shut down when the service stops, and how long the stop waits in all before it gives up on Hyper-V
+    private static readonly TimeSpan VmStopGrace = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan VmStopLimit = TimeSpan.FromMinutes(3);
+    // how long the start waits for the channel of a VM that has just started, and how often the front asks the host inside for its plan again
+    private static readonly TimeSpan ChannelWait = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan PlanInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan CertificateInterval = TimeSpan.FromHours(1);
+
+    /// <summary>The commands the host on Windows runs itself; every other command is passed to the host in the VM.</summary>
+    internal static readonly IReadOnlySet<string> WindowsOwnCommands = new HashSet<string>(StringComparer.Ordinal) { "serve", "check", "status", "service" };
+
+    /// <summary>
+    /// The host on Windows, whose services run in the VM keeper's VM (<c>platform: vm</c>): <c>serve</c> starts the VM, serves the front and stops
+    /// the VM when it stops; <c>service install</c> makes the VM and registers the Windows service; <c>status</c> prints the VM and the host
+    /// inside's status; every other command is the host inside's, passed through the keeper's channel.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    {
+        var path = HostSettingsFile.MachineDefaultPath;
+        var words = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else words.Add(args[i]);
+        }
+        if (words.Count == 0)
+        {
+            await error.WriteLineAsync($"dbdatakit: name a command. {Usage}");
+            return 2;
+        }
+        HostSettings settings;
+        try
+        {
+            settings = HostSettingsFile.Load(path);
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        if (!settings.OnVm)
+        {
+            await error.WriteLineAsync($"{path}: on Windows the host runs its services in the VM keeper's VM, with `platform: {HostSettings.VmPlatform}`; the platform named, {settings.Platform}, is a Linux socket.");
+            return 1;
+        }
+        var keeper = new VmKeeper(settings.VmFolder, new HyperVVirtualMachines());
+        try
+        {
+            switch (words[0])
+            {
+                case "service":
+                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop);
+                case "check":
+                    keeper.Read();
+                    await output.WriteLineAsync($"The settings in {path} are right, and the VM keeper's VM is in {settings.VmFolder}.");
+                    return 0;
+                case "status":
+                {
+                    var (record, running) = await keeper.StatusAsync(stop);
+                    await output.WriteLineAsync($"{"vm",-10} {record.Name}, {(running ? "running" : "stopped")}, {record.Os} {record.System.Version}, in {keeper.Folder}");
+                    if (!running) return 0;
+                    return await PassAsync(keeper, ["status"], input, output, error, stop);
+                }
+                case "serve":
+                {
+                    using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
+                    return await ServeOnVmAsync(settings, keeper, logging ?? ownLogging!, stop);
+                }
+                default:
+                    if (words[0] == "upgrade")
+                    {
+                        // the host in the VM upgrades only with its own service stopped, which the channel cannot do; the console's upgrade runs while it serves
+                        await error.WriteLineAsync("dbdatakit: on Windows the services in the VM are upgraded, rolled back and their upgrade kept from the console's Bindings page, " +
+                            "\"What the host runs\": the host in the VM fetches the release from its `releases` address and runs the same steps while it serves.");
+                        return 2;
+                    }
+                    return await PassAsync(keeper, words, input, output, error, stop);
+            }
+        }
+        catch (VmKeeperException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="words"/> in the host in the VM and prints its answer. A command that asks for a secret is asked here, without echo, when
+    /// this program has a terminal: the host in the VM has none and reads the first line of its standard input instead.
+    /// </summary>
+    private static async Task<int> PassAsync(VmKeeper keeper, IReadOnlyList<string> words, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        Stream? piped = null;
+        if (input is null && !Console.IsInputRedirected && DbDataKit.Cli.HiddenInput.HasTerminal && SecretPrompt(words) is { } prompt)
+        {
+            var typed = DbDataKit.Cli.HiddenInput.Read(prompt.Ask);
+            if (string.IsNullOrEmpty(typed)) return 1;
+            if (prompt.Confirm && DbDataKit.Cli.HiddenInput.Read("Confirm: ") != typed)
+            {
+                await error.WriteLineAsync("dbdatakit: the two entries differ.");
+                return 1;
+            }
+            piped = new MemoryStream(Encoding.UTF8.GetBytes(typed + "\n"));
+        }
+        else if (input is not null) piped = new MemoryStream(Encoding.UTF8.GetBytes(await input.ReadToEndAsync(stop)));
+        else if (Console.IsInputRedirected) piped = Console.OpenStandardInput();
+        await output.FlushAsync(stop);
+        await error.FlushAsync(stop);
+        await using var standardOutput = new WriterStream(output);
+        await using var standardError = new WriterStream(error);
+        try
+        {
+            return await keeper.RunAsync(words, piped, standardOutput, standardError, TimeSpan.Zero, stop);
+        }
+        finally
+        {
+            if (piped is not null) await piped.DisposeAsync();
+        }
+    }
+
+    /// <summary>What a command of the host in the VM asks for without echo, which the host on Windows asks the person for: null when it asks nothing.</summary>
+    internal static (string Ask, bool Confirm)? SecretPrompt(IReadOnlyList<string> words)
+    {
+        string[] all = [.. words];
+        var admin = Array.IndexOf(all, "--admin");
+        if (admin >= 0 && admin + 1 < all.Length) return ($"Password of {all[admin + 1]}: ", false);
+        var token = Array.IndexOf(all, "--token");
+        return all switch
+        {
+            ["key", "export", ..] => ("Passphrase for the exported master key: ", true),
+            ["key", "import", ..] => ("Passphrase of the exported master key: ", false),
+            ["state", "password", var service, ..] => ($"Password of the {service}'s state login: ", true),
+            ["join", ..] when token >= 0 && token + 1 < all.Length && all[token + 1] == "-" => ("Join token: ", false),
+            ["secret", .. var rest] when DbDataKit.Secrets.Cli.SecretCli.PromptFor(rest) is { } ask => (ask.Prompt, ask.Confirm),
+            _ => ((string, bool)?)null,
+        };
+    }
+
+    /// <summary>
+    /// <c>serve</c> on Windows: starts the VM unless it runs, waits for the host inside to answer, serves the front to its services' listeners at the
+    /// VM's address until it is stopped, then asks the guest to shut down and waits a bounded time for Hyper-V to turn the VM off.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> ServeOnVmAsync(HostSettings settings, VmKeeper keeper, ILoggerFactory logging, CancellationToken stop)
+    {
+        var log = logging.CreateLogger("DbDataKit.Host");
+        var platform = new HyperVVirtualMachines();
+        var record = keeper.Read();
+        var machine = keeper.Machine(record);
+        Task? relay = null;
+        using var relayStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var startedVm = !await platform.IsRunningAsync(machine, stop);
+        if (!startedVm)
+            log.LogInformation("The VM {Name} runs already; the host serves its front.", record.Name);
+        else
+        {
+            await keeper.StartAsync(stop);
+            log.LogInformation("The host started the VM {Name} ({Os} {Version}).", record.Name, record.Os, record.System.Version);
+        }
+        try
+        {
+            var plan = await PlanAsync(keeper, ChannelWait, stop);
+            // the host in the VM's own record (each container's start, stop, crash and image change) goes into this service's event log too
+            relay = RelayJournalAsync(keeper, logging.CreateLogger("DbDataKit.Host.Vm"), startedVm, relayStop.Token);
+            var address = platform.Address(machine) ?? throw new VmKeeperException($"Hyper-V gives the VM {record.Name} no address on the keeper's network.");
+            var routes = FrontRoutes.Of(plan.Settings(settings), (_, listener) => new Uri($"https://{address}:{listener.Port}/"));
+            var web = routes.Where(r => !r.Tunnel).Select(r => r.Port).ToList();
+            if (web.Count > 0 && settings.Front.Count == 0)
+                throw new FrontException($"The services publish {string.Join(", ", web)}, which the front serves over TLS, and the settings name no certificate: list the names the front answers on under `front:`.");
+            FrontFirewall.Allow(routes.Select(r => r.Port));
+            var bound = web.Count > 0 ? FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow) : new Dictionary<string, string>();
+            var current = plan;
+            var front = WindowsFront.Build(new FrontOptions { Routes = routes, Key = service => current.KeysOf(service)[0] }, logging);
+            await front.StartAsync(stop);
+            log.LogInformation("The front answers on {Ports} and forwards to the VM at {Address}.", string.Join(", ", routes.Select(r => $"{r.Port} ({r.Service} {r.Listener})")), address);
+            try
+            {
+                var certificatesChecked = DateTimeOffset.UtcNow;
+                using var timer = new PeriodicTimer(PlanInterval);
+                while (await timer.WaitForNextTickAsync(stop))
+                {
+                    try
+                    {
+                        current = await PlanAsync(keeper, TimeSpan.Zero, stop);
+                    }
+                    catch (Exception e) when (e is VmKeeperException or HostSettingsException or IOException)
+                    {
+                        log.LogWarning(e, "The host could not ask the host in the VM for the front's keys; the front keeps the keys it has.");
+                    }
+                    if (web.Count > 0 && DateTimeOffset.UtcNow - certificatesChecked >= CertificateInterval)
+                    {
+                        certificatesChecked = DateTimeOffset.UtcNow;
+                        try
+                        {
+                            var now = settings.Front.ToDictionary(n => n.Name, n => FrontCertificates.Find(n.Certificate, DateTimeOffset.UtcNow).Thumbprint, StringComparer.OrdinalIgnoreCase);
+                            if (now.Any(n => bound.GetValueOrDefault(n.Key) != n.Value))
+                            {
+                                bound = FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow);
+                                log.LogInformation("The front serves the renewed certificates: {Certificates}.", string.Join(", ", bound.Select(b => $"{b.Key} {b.Value}")));
+                            }
+                        }
+                        catch (FrontException e)
+                        {
+                            log.LogWarning(e, "The front could not check its certificates; it serves the ones it has.");
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                // the service stops
+            }
+            finally
+            {
+                await front.StopAsync(CancellationToken.None);
+                await front.DisposeAsync();
+            }
+        }
+        finally
+        {
+            // the relay ends before the VM's shutdown, whether the service stops or the front failed
+            await relayStop.CancelAsync();
+            if (relay is not null) await relay;
+            await StopVmAsync(keeper, platform, machine, record.Name, log);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Stops the VM within <see cref="VmStopLimit"/>: the guest is asked to shut down and given <see cref="VmStopGrace"/>, then turned off. A Hyper-V that
+    /// does not turn the VM off in that time leaves it as it is, and the log says so and what Hyper-V reports of it.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task StopVmAsync(VmKeeper keeper, IVirtualMachines platform, VirtualMachine machine, string name, ILogger log)
+    {
+        var stopping = keeper.StopAsync(VmStopGrace, CancellationToken.None);
+        try
+        {
+            if (await Task.WhenAny(stopping, Task.Delay(VmStopLimit)) == stopping)
+            {
+                var clean = await stopping;
+                log.LogInformation(clean ? "The VM {Name} shut down." : "The VM {Name} did not shut down within {Grace} and was turned off.", name, VmStopGrace);
+                return;
+            }
+            log.LogError("Hyper-V did not turn the VM {Name} off within {Limit} of the host's request to shut it down. The host stops and leaves the VM as Hyper-V has it; " +
+                "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and a restart of Windows ends it.", name, VmStopLimit);
+        }
+        catch (VmKeeperException e)
+        {
+            log.LogError(e, "Hyper-V did not turn the VM {Name} off after the host asked its guest to shut down. The host stops and leaves the VM as Hyper-V has it; " +
+                "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and a restart of Windows ends it.", name);
+        }
+        var running = platform.IsRunningAsync(machine, CancellationToken.None);
+        log.LogError("Hyper-V reports the VM {Name} as {State}.", name,
+            await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(20))) == running ? (await running ? "not off" : "off") : "nothing: it did not answer within 20 seconds");
+    }
+
+    /// <summary>The host inside's plan for the front (<c>front show</c>), asked through the channel; with a <paramref name="wait"/>, a channel that does not answer yet is tried again.</summary>
+    private static async Task<HostFrontPlan> PlanAsync(VmKeeper keeper, TimeSpan wait, CancellationToken stop)
+    {
+        var deadline = DateTime.UtcNow + wait;
+        while (true)
+        {
+            using var said = new MemoryStream();
+            using var problem = new MemoryStream();
+            var code = await keeper.RunAsync(["front", "show"], null, said, problem, deadline - DateTime.UtcNow is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero, stop);
+            if (code == 0) return HostFrontPlan.Parse(Encoding.UTF8.GetString(said.ToArray()));
+            // the host inside answers before its master key is made at its first start: it is tried again until the wait is over
+            if (DateTime.UtcNow >= deadline)
+                throw new VmKeeperException($"The host in the VM answered `front show` with exit code {code}: {Encoding.UTF8.GetString(problem.ToArray()).Trim()}");
+            await Task.Delay(TimeSpan.FromSeconds(5), stop);
+        }
+    }
+
+    /// <summary>
+    /// <c>service install</c> on Windows: makes the VM in the host's folder from the options of <c>vm create</c> when there is none, registers the
+    /// Windows service DbDataKit that runs <c>serve</c>, and starts it. <c>service uninstall</c> stops and removes the service and the front's firewall
+    /// rules and certificate bindings, and keeps the VM with its data.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n       dbdatakit service uninstall [--settings <file>]";
+        if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
+        {
+            await error.WriteLineAsync("dbdatakit: on Windows, service takes install or uninstall.\n" + usage);
+            return 2;
+        }
+        var scm = new WindowsServiceControlManager();
+        if (words[1] == "uninstall")
+        {
+            await new ServiceProvisioner(scm).UninstallAsync(WindowsServiceName, VmStopLimit + TimeSpan.FromMinutes(1), eventLogSource: WindowsServiceName);
+            var ports = FrontPorts();
+            FrontFirewall.Remove(ports);
+            if (settings.Front.Count > 0) FrontCertificates.Unbind(settings.Front, ports);
+            await output.WriteLineAsync($"Removed the service {WindowsServiceName} and the front's firewall rules; the VM and its data stay in {settings.VmFolder}.");
+            return 0;
+        }
+        var single = new Dictionary<string, string>(StringComparer.Ordinal);
+        var many = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        for (var i = 2; i < words.Count; i++)
+        {
+            if (i + 1 < words.Count && VmCreateSingles.Contains(words[i]) && !single.ContainsKey(words[i])) single[words[i]] = words[++i];
+            else if (i + 1 < words.Count && VmCreateRepeated.Contains(words[i])) (many.TryGetValue(words[i], out var list) ? list : many[words[i]] = []).Add(words[++i]);
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{words[i]}' is not an option of service install, or it is given twice or without its value.\n" + usage);
+                return 2;
+            }
+        }
+        Directory.CreateDirectory(settings.Folders);
+        // the host's folder holds the VM's disks and the key of its channel: only SYSTEM and the administrators reach it
+        DbDataKit.Security.Acl.AclHelper.Restrict(settings.Folders, ["SYSTEM", "Administrators"]);
+        if (File.Exists(Path.Combine(settings.VmFolder, VmKeeper.RecordFileName)))
+        {
+            if (single.Count + many.Count > 0)
+                throw new VmKeeperException($"The VM in {settings.VmFolder} is there already, and the install was given the options of a new one ({string.Join(", ", single.Keys.Concat(many.Keys))}). " +
+                    "Install without them to keep the VM, or upgrade its system with `dbdatakit vm upgrade`.");
+            await output.WriteLineAsync($"Kept the VM {keeper.Read().Name} in {settings.VmFolder}.");
+        }
+        else
+        {
+            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many), stop);
+            await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
+        }
+        // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way
+        var program = Environment.ProcessPath ?? throw new VmKeeperException("The program's own path is not known, so the service cannot be registered.");
+        var underDotnet = string.Equals(Path.GetFileName(program), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
+        string[] serve = ["serve", "--settings", Path.GetFullPath(path)];
+        new ServiceProvisioner(scm).Install(new ServiceInstallSpec
+        {
+            Name = WindowsServiceName,
+            DisplayName = "DbDataKit",
+            Description = "Runs the DbDataKit suite in its VM, and serves the suite's web addresses on this machine with Windows sign-in.",
+            BinaryPath = program,
+            Arguments = underDotnet ? [Path.Combine(AppContext.BaseDirectory, "dbdatakit.dll"), .. serve] : serve,
+            // the host drives Hyper-V, binds the machine's certificates in HTTP.sys and keeps the firewall's rules, which take an administrator
+            Account = ServiceAccount.LocalSystem,
+            AllowLocalSystem = true,
+            StartMode = ServiceStartMode.Automatic,
+            EventLogSource = WindowsServiceName,
+        });
+        scm.Start(WindowsServiceName);
+        await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
+        return 0;
+    }
+
+    // the ports the front may have served: every port of the front's listeners, since the host in the VM may not answer at an uninstall
+    private static IReadOnlyList<int> FrontPorts() =>
+        [.. DbDataKit.Hosting.Startup.SuiteServices.All.SelectMany(HostFrontListener.Of).Select(l => l.Port)];
+
+    /// <summary>A stream that writes what the host in the VM says to a writer, as UTF-8 text.</summary>
+    private sealed class WriterStream(TextWriter writer) : Stream
+    {
+        private readonly Decoder decoder = Encoding.UTF8.GetDecoder();
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => writer.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            var chars = new char[decoder.GetCharCount(buffer, offset, count)];
+            decoder.GetChars(buffer, offset, count, chars, 0);
+            writer.Write(chars);
+        }
+    }
+}

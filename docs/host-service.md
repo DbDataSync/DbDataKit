@@ -331,6 +331,8 @@ dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]  
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
 dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
+dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
+dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -755,6 +757,189 @@ runtime-deps Alpine image:
 
 Check 4 decides whether the gateway network can be built on wslc as it is on Docker. Checks 3 and 5 decide what the host has to set up inside the
 sidecar and the services that Docker sets up on Linux.
+
+## The Windows front
+
+On Windows, other machines reach the services through the host's front. The front is a web server in the host service that answers on the
+machine's addresses through HTTP.sys, the web server built into Windows. It forwards each request to the service's listener on the container
+platform, and it signs people in with their Windows account when a service asks for it.
+
+The front answers on each port the settings file publishes (`services.<name>.publish`), at the same number. Each port is one listener of a
+service:
+
+| Service | Port | Listener | How the front serves it |
+| --- | --- | --- | --- |
+| console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
+| gateway | 7822 | the management API | passed through |
+| runner | 7840 | the management API | passed through |
+| workspace | 7860 | the management API | passed through |
+
+The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
+service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
+
+A published port that is not in this table stops the host's start with a message naming the port.
+
+### Names and certificates
+
+The section `front:` of the settings file lists the names clients use to reach the machine, each with the certificate the front serves for it.
+The certificates come from the machine's certificate store (`LocalMachine\My`):
+
+```yaml
+front:
+  - name: suite.example.com
+    certificate: CN=suite.example.com          # the newest valid certificate of this subject
+  - name: build-1.example.com
+    certificate: 0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC   # or one certificate, by its thumbprint
+```
+
+- A certificate named by its subject is the newest certificate of that subject that is valid now and has its private key. A certificate the
+  machine renews, such as one from Active Directory Certificate Services autoenrollment, is served without a change to the file.
+- A certificate named by its thumbprint is that certificate until you change the file.
+- A client that names one of the names gets that name's certificate. A client that connects by IP address, or names no name, gets the first
+  name's certificate.
+
+The front binds each certificate to each port it serves through HTTP.sys (`netsh http show sslcert` lists them under the application id
+`{6d1f2c3a-7b9e-4c41-9a55-0d6b0a7f7800}`).
+
+### Signing in with Windows
+
+A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
+negotiates with the front: Kerberos in a domain, and NTLM where the browser falls back to it. The front then tells the identity home who the person
+is, with their user principal name and the SIDs of their groups, and the home gives them a session as it does after any Windows sign-in.
+
+HTTP.sys checks the person's Kerberos ticket with the machine's own account. Each name the front answers on, other than the machine's own name,
+needs its `HTTP/<name>` service principal name on the machine's computer account:
+
+```
+setspn -S HTTP/suite.example.com BUILD-1$
+```
+
+The machine's own name (`build-1.example.com` on `BUILD-1`) is covered by the computer account's `HOST` name and needs nothing. The Gateway's
+Kerberos accounts, whose keytabs the containers use for connections, take no part in this sign-in.
+
+### What a service sees
+
+The front adds a header, `X-DbDataKit-Front`, to each request it forwards. The header names the client's address and port, the name the client
+asked for and, after a Windows sign-in, the person. It is signed with a key the host derives from the service's own key
+([The key of each service](#the-key-of-each-service)), and it is good for two minutes.
+
+Each service checks the header before anything else on its listeners:
+
+- The signature checks: the service takes the client's address from the header, so its records name the person's machine. The identity home's
+  log line of each sign-in ends with that address: `... signed in at the identity home through windows from 10.20.1.15.`
+  The Gateway's Flight SQL records each caller with that address, and counts failed sign-ins by it, so one person's wrong passwords do not lock
+  out everyone behind the front.
+- The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
+  it. A program on the machine that reaches a service's port directly cannot sign anyone in.
+
+The service asks the front for a Windows sign-in with the header `X-DbDataKit-Front-Challenge: windows` on a `401` answer. The front answers the
+browser with its own Negotiate challenge in its place, and the browser never sees that header.
+
+### The firewall
+
+The host makes one inbound rule in the Windows firewall for each of the front's ports when it starts the front, named `DbDataKit front <port>`
+(`DbDataKit front 7820`), and `dbdatakit service uninstall` deletes them.
+
+## On Windows, in the VM keeper's VM
+
+On a Windows machine, such as a Windows VM on VMware ESXi, the host service runs the suite in a Linux VM on the machine's Hyper-V, which the VM
+keeper makes and runs ([The VM keeper](vm-keeper.md)). The host in the VM is the Linux host this page describes: it starts the containers, keeps
+the master key (sealed to the VM's virtual TPM with `master_key: tpm`), and joins the services to the console. The host on Windows is the Windows
+service `DbDataKit`. It starts the VM when Windows starts, serves [the front](#the-windows-front) on the machine's addresses, passes your
+commands to the host in the VM, and shuts the VM down when the service stops.
+
+Windows needs the Hyper-V role, and a Windows VM needs nested virtualization from its hypervisor (on ESXi, "Expose hardware assisted
+virtualization to the guest OS"). Run every command below as an administrator.
+
+### The two settings files
+
+The host on Windows reads `C:\ProgramData\DbDataKit\host.yaml` unless `--settings` names another file. With `platform: vm` it takes only these
+settings:
+
+```yaml
+schema: host/1
+platform: vm                            # the services run in the VM keeper's VM
+folders: C:\ProgramData\DbDataKit       # the host's folder; the VM is in its subfolder vm (the default)
+front:                                  # the names the front answers on, each with its certificate of the machine's store
+  - name: suite.example.com
+    certificate: CN=suite.example.com
+```
+
+Everything else is a setting of the host in the VM: its services and their images, its state database, `master_key`, `releases`, the console
+it joins. You write those into a second `host.yaml`, which goes into the VM when it is made. A line of them in the Windows file stops the host,
+naming the line: ``C:\ProgramData\DbDataKit\host.yaml: `services` (line 3) is a setting of the host in the VM, and `platform` is vm``.
+
+### Install
+
+`dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
+Windows service and starts it:
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
+Made the VM dbdatakit in C:\ProgramData\DbDataKit\vm: fedora-coreos 45.20261118.3.1, 4 CPUs, 8192 MiB, a data disk of 100 GiB, the host's release 2026.12.20.0900.
+Registered and started the service DbDataKit, writing to the Application event log as DbDataKit. `dbdatakit status` shows the services once they run.
+```
+
+The install:
+
+- gives the host's folder to SYSTEM and the Administrators group alone, since it holds the VM's disks and the key of the keeper's channel;
+- makes the VM, unless the folder has one already: an install again keeps the VM and its data, and refuses the options of a new one;
+- registers the service to start with Windows, as LocalSystem, which drives Hyper-V, binds the certificates in HTTP.sys and keeps the firewall
+  rules, and registers the event-log source `DbDataKit`.
+
+`dbdatakit service uninstall` stops and removes the service, the front's firewall rules and its certificate bindings. It keeps the VM and its data
+in the host's folder.
+
+### What the service does
+
+When the service starts, it:
+
+1. starts the VM, unless it runs already;
+2. asks the host in the VM, through the keeper's channel, which services it runs, which ports they publish, and the keys of the front's header
+   (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
+   VM starts, for up to five minutes;
+3. starts the front on each published port, forwarding to the same port at the VM's address on the keeper's network, and makes the ports'
+   firewall rules and certificate bindings.
+
+While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front, and it binds a
+renewed certificate within an hour.
+
+When the service stops, it stops the front, asks the guest to shut down and gives it two minutes, then turns the VM off. If Hyper-V has not
+turned the VM off after three minutes, the service stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what
+Hyper-V reports of the VM, and points at Hyper-V's own logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of
+Windows ends that state.
+
+The service writes what it does to the Application event log under the source `DbDataKit`:
+
+```
+PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit' } -MaxEvents 5 | Format-Table TimeCreated, Message -Wrap
+```
+
+### Commands
+
+On Windows, `dbdatakit` runs `service`, `serve`, `check` and `status` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
+every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
+`secret` and the console's commands.
+
+```
+PS> dbdatakit status
+vm         dbdatakit, running, fedora-coreos 45.20261118.3.1, in C:\ProgramData\DbDataKit\vm
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+PS> dbdatakit logs gateway --lines 20
+```
+
+A command that asks for a passphrase or a password asks it here, without echo, and passes it to the host in the VM on its standard input:
+`key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
+token may be given on the command line.
+
+The services in the VM are upgraded, rolled back and their upgrade kept from the console ([Upgrade from the console](#upgrade-from-the-console)):
+the host in the VM fetches the release from its `releases` address. `dbdatakit upgrade` is refused on Windows, since the host in the VM upgrades
+on the command line only with its own service stopped. So keep the state database in a container the host in the VM starts.
 
 ## The host folders
 
@@ -1324,9 +1509,78 @@ Every `watch_seconds`, the host looks at each container:
   well again.
 - It is gone (someone removed it): the host makes it again from the settings.
 
-Each start, stop and replacement is written to the host's output, which goes to the journal when systemd runs the host service. The image's own
-health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or `unhealthy`). The host
-restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+The image's own health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or
+`unhealthy`). The host restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
+
+## The host's record
+
+The host writes each container's start, stop, restart after a crash and change of image to its record, each entry at a level:
+
+| What happened | Level | Example |
+| --- | --- | --- |
+| The host started a service's container | information | `The host started the runner (ghcr.io/example/dbdatakit-runner@sha256:9c1e…) in the container dbdatakit-runner.` |
+| The settings name another image, and the host replaced the container | information | `The host replaces the runner's container dbdatakit-runner: the settings changed (image ghcr.io/example/dbdatakit-runner@sha256:e4d2…).` |
+| A container stopped, and the host starts it again | warning | `The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.` |
+| A container could not be started | error | `The host could not start the runner: ...` |
+| The host stopped the containers for an upgrade or a rollback | information | `The host stops the runner's container dbdatakit-runner.` |
+
+Where the record goes:
+
+- **On Linux under systemd**, in the journal of the unit `dbdatakit`, with each entry's level as its priority:
+
+  ```
+  $ journalctl -u dbdatakit -p warning --since today
+  Dec 20 09:14:02 srv-1 dbdatakit[812]: DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.
+  ```
+
+- **On Windows**, in the Application event log under the source `DbDataKit`. The service writes its own entries (the VM's start and shutdown,
+  the front), and follows the journal of the host in the VM through the keeper's channel and writes each of its entries there at its level, under
+  the category `DbDataKit.Host.Vm`. When the service started the VM, it writes the VM's entries from its boot; when the VM ran already, the entries
+  from then on. When the channel ends, the service follows the journal again 30 seconds later from the last entry it wrote.
+
+  ```
+  PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit'; Level = 3 } -MaxEvents 10 | Format-Table TimeCreated, Message -Wrap
+  ```
+
+- **Elsewhere**, such as a host started by hand, on its standard output.
+
+`dbdatakit logs <service>` prints the last lines of a service's own output (100 unless `--lines` says), and `dbdatakit logs state` those of the
+state container. On Windows it is passed to the host in the VM.
+
+## The configuration report
+
+`dbdatakit config show` prints the host's report of the machine and of each service: the report the host API's call `config` gives the console,
+which its Restore page shows on its Bootstrap tab ([The host API](#the-host-api)). The host reads it from `host.yaml` on the machine, so it answers
+while the console is down. `config show <service>` prints the machine and that service, and `--json` prints the report as the call answers it.
+
+```
+$ sudo dbdatakit config show runner
+machine
+  settings file           /etc/dbdatakit/host.yaml
+  platform                /var/run/docker.sock
+  folders                 /etc/dbdatakit
+  master key              /etc/dbdatakit/host-keys
+  master key protection   file
+  master key rotated      (none)
+  network                 relay
+  egress image            (none)
+  runtime image           ghcr.io/example/dbdatakit-runtime@sha256:7d3e...
+  state engine            postgres
+  state connection        (none)
+  state container         ghcr.io/example/postgres@sha256:41aa...
+  way back folder         /etc/dbdatakit/rollback
+  trusted commits         (none)
+runner
+  image                   ghcr.io/example/dbdatakit-runner@sha256:9c1e...
+  host folder             /etc/dbdatakit/runner
+  mounted at              /data
+  volume                  dbdatakit-runner
+  volume mounted at       /volume
+  published ports         (none)
+  outbound                (none)
+```
+
+On Windows, `config show` is passed to the host in the VM and reports its settings.
 
 ## The host API
 
@@ -1702,9 +1956,10 @@ undoes the import.
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
+- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows with the services on wslc.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's event-log entries, and its configuration, backup and log commands.
+- **Planned:** the host's backup command, as part of the suite's one backup set.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
 - **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

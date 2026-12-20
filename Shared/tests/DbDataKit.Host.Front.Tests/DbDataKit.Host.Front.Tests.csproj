@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Windows-only tests are guarded at runtime with Assert.Skip -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Apache.Arrow.Flight.AspNetCore" />
+    <PackageReference Include="Apache.Arrow.Flight.Sql" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <ProjectReference Include="..\..\src\DbDataKit.Host.Front\DbDataKit.Host.Front.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Hosting\DbDataKit.Hosting.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Identity\DbDataKit.Identity.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

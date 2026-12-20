@@ -57,7 +57,9 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private static readonly string Usage =
-        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.DefaultPath})\n" +
+        $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.MachineDefaultPath})\n" +
+        "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, or the state container's: state)\n" +
+        "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit key rotate [--settings <file>]\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
@@ -84,6 +86,9 @@ public static partial class HostProgram
             return args.Length == 0 ? 2 : 0;
         }
         var command = args[0];
+        // on Windows the host runs its services in the VM keeper's VM: it runs serve, status, check and service itself and passes the rest to the
+        // host in the VM; the keeper's own commands are the same on both systems
+        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging);
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
@@ -91,10 +96,43 @@ public static partial class HostProgram
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
         if (command == "vm") return await VmAsync(args, output, error, stop);
         if (command == "channel") return await ChannelAsync(args, error, stop);
+        if (command == "config") return await ConfigAsync(args, output, error);
+        if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
-        if (command == "key")
+        string? logsOf = null;
+        var logLines = HostApi.DefaultLogLines;
+        if (command == "logs")
+        {
+            if (args.Length < 2 || args[1].StartsWith('-'))
+            {
+                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))} or {HostStateServer.Service}. {Usage}");
+                return 2;
+            }
+            logsOf = args[1];
+            first = 2;
+            if (args.Length > 3 && args[2] == "--lines")
+            {
+                if (!int.TryParse(args[3], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out logLines) || logLines is < 1 or > HostApi.MaxLogLines)
+                {
+                    await error.WriteLineAsync($"dbdatakit: --lines is a whole number from 1 to {HostApi.MaxLogLines}, not '{args[3]}'.");
+                    return 2;
+                }
+                first = 4;
+            }
+        }
+        else if (command == "front")
+        {
+            if (args.Length < 2 || args[1] != "show")
+            {
+                await error.WriteLineAsync("dbdatakit: front takes show, which the host on Windows asks the host in its VM for.");
+                return 2;
+            }
+            command = "front show";
+            first = 2;
+        }
+        else if (command == "key")
         {
             if (args.Length > 1 && args[1] == "rotate")
             {
@@ -113,7 +151,7 @@ public static partial class HostProgram
                 first = 3;
             }
         }
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         for (var i = first; i < args.Length; i++)
         {
             if (args[i] != "--settings" || i + 1 == args.Length)
@@ -140,6 +178,7 @@ public static partial class HostProgram
             return 1;
         }
         if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
+        if (command == "front show") return await FrontShowAsync(settings, path, output, error);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -170,8 +209,19 @@ public static partial class HostProgram
 
         if (command == "key rotate") return await RotateAsync(settings, path, output, error, stop, logging);
 
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var loggers = logging ?? ownLogging!;
+        if (logsOf is not null)
+        {
+            var text = await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).LogsAsync(logsOf, logLines, stop);
+            if (text is null)
+            {
+                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]))}.");
+                return 1;
+            }
+            await output.WriteAsync(text);
+            return 0;
+        }
         if (command == "status")
         {
             var platform = new DockerServiceContainers(docker);
@@ -314,7 +364,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
             return 2;
         }
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? images = null;
         var stateDatabase = HostInstall.StateContainerEngine;
         var commits = new List<string>();
@@ -396,7 +446,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: state takes logins, grants, password or reset. {Usage}");
             return 2;
         }
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? named = null, admin = null;
         for (var i = 2; i < args.Length; i++)
         {
@@ -585,7 +635,7 @@ public static partial class HostProgram
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
             return $"no container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.";
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = master.OtherServiceKey };
@@ -603,6 +653,28 @@ public static partial class HostProgram
     }
 
     /// <summary>
+    /// <c>front show</c>: what the host's front on Windows needs of this host, as one line of JSON (<see cref="HostFrontPlan"/>): each service, the
+    /// ports it publishes, and the key the front signs its header for it with, and the second key while a rotation of the master key is unfinished.
+    /// The host on Windows asks for it through the VM keeper's channel, which only the machine's administrators reach.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    private static async Task<int> FrontShowAsync(HostSettings settings, string path, TextWriter output, TextWriter error)
+    {
+        var master = HostMasterKey.For(settings, path);
+        try
+        {
+            master.Ensure();
+            await output.WriteLineAsync(HostFrontPlan.Of(settings, master.ServiceKey, master.OtherServiceKey).ToJson());
+            return 0;
+        }
+        catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
     /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
     /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input. At a terminal, a <c>secret</c> command that asks for a value
     /// is asked here, without echo, and the answer is piped in, since the console's container has no terminal; any other command gets nothing on its
@@ -610,7 +682,7 @@ public static partial class HostProgram
     /// </summary>
     private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         var words = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
@@ -705,7 +777,7 @@ public static partial class HostProgram
         try
         {
             // the machine's further trusted commits, from the settings file named or the default one when it is there
-            var settingsFile = settingsPath ?? HostSettingsFile.DefaultPath;
+            var settingsFile = settingsPath ?? HostSettingsFile.MachineDefaultPath;
             if (settingsPath is not null || File.Exists(settingsFile)) trust = trust.For(HostSettingsFile.Load(settingsFile));
             var bundle = Path.Combine(folder, ReleaseTrust.BundleFile);
             var attested = ReleaseAttestation.Verify(bundle, trust);
@@ -752,7 +824,7 @@ public static partial class HostProgram
     private static async Task<int> UpgradeAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var verb = args.Length > 1 && args[1] is "rollback" or "finish" ? args[1] : "";
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         string? images = null, admin = null;
         for (var i = verb.Length == 0 ? 1 : 2; i < args.Length; i++)
         {
@@ -796,7 +868,7 @@ public static partial class HostProgram
             await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
             return 1;
         }
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
         var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
         try
         {
@@ -913,7 +985,7 @@ public static partial class HostProgram
     {
         var master = HostMasterKey.For(settings, path);
         using var docker = new DockerApi(settings.Platform);
-        using var ownLogging = logging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Warning)) : null;
+        using var ownLogging = logging is null ? OwnLogging(LogLevel.Warning) : null;
         var loggers = logging ?? ownLogging!;
         // one rotation at a time: beside the key's folder, as the key ring keeps its own lock
         FileStream gate;

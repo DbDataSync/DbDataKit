@@ -43,7 +43,7 @@ low priority, an open design with its concepts and no tasks).
 
 **What.** Where certificates live once the services run in containers under the host service (`planning/plans/CONTAINERS/DIRECTION.md`):
 
-- **On Windows, user-facing certificates are the front's.** The host service's Windows front (CTRHOST-8) serves each address's certificate from the
+- **On Windows, user-facing certificates are the front's.** The host service's Windows front (`docs/host-service.md`, "The Windows front") serves each address's certificate from the
   machine's certificate store through HTTP.sys. A machine enrolled with AD CS autoenrollment gets and renews its certificate with no code of the
   suite's; the front only names the certificate (by template or subject) and picks up the renewed one. The enroller below then serves the cases
   autoenrollment does not: a template that needs a request, a name the machine's own account cannot request.

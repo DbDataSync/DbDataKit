@@ -202,7 +202,9 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                 });
         });
         var app = builder.Build();
-        // forwarded headers are applied once, here, before the routing by host name below: every module sees the browser's name, scheme and address
+        // the Windows front's header first, so the client's address is the one it names; then forwarded headers, applied once, here, before the
+        // routing by host name below: every module sees the browser's name, scheme and address
+        app.UseHostFront();
         app.UseTrustedProxies(ForwardedHeadersPolicy.Parse(current.Public.TrustedProxies));
         app.Run(async context =>
         {

@@ -12,6 +12,10 @@ A machine can run the suite this way when its administrator wants the services' 
 machine's system cannot run the host service itself. On a Linux machine that runs Docker or Podman, the host service installed directly
 ([host-service.md](host-service.md#install-it-on-linux)) needs no VM.
 
+On Windows, the host service runs the keeper's VM itself: the Windows service `DbDataKit` makes the VM at its install, starts it with Windows,
+passes the host's commands into it and shuts it down when it stops ([host-service.md](host-service.md#on-windows-in-the-vm-keepers-vm)). Its VM
+is in `C:\ProgramData\DbDataKit\vm`, where `dbdatakit vm ... --folder C:\ProgramData\DbDataKit\vm` reaches it too.
+
 ## The operating system images
 
 The keeper's system is Fedora CoreOS, from the stable stream (`fedora-coreos` in its commands). The same system runs under QEMU and under Hyper-V,

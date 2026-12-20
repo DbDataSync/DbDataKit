@@ -18,7 +18,7 @@ public static partial class HostProgram
     private static async Task<int> JoinAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
         string? console = null, thumbprintText = null, token = null, machine = null;
-        var path = HostSettingsFile.DefaultPath;
+        var path = HostSettingsFile.MachineDefaultPath;
         for (var i = 1; i < args.Length; i++)
         {
             if (i + 1 == args.Length || args[i] is not ("--console" or "--console-thumbprint" or "--token" or "--machine" or "--settings"))

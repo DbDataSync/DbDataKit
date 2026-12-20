@@ -172,6 +172,7 @@ WINDOWS_PROJECTS = [
     "Config", "Config.Yaml", "Config.Hosting",
     "Hosting.Children", "Runner.Limits", "Runner.TaskHost",
     "Update.Service", "Update.Updater",
+    "Host.Front",  # the host's Windows front: HTTP.sys, Windows sign-in, the machine's certificates and firewall
     "VmKeeper",  # the VM keeper: its Ignition configuration and seed disk are what its Hyper-V backend boots, which only Windows runs
 ]
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [

@@ -7,7 +7,10 @@ namespace DbDataKit.Host;
 /// folder, and the services this machine runs with their images.
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
-/// <param name="Platform">The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's.</param>
+/// <param name="Platform">
+/// The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's; or, on Windows, <see cref="VmPlatform"/>: the services
+/// run in the VM keeper's VM, whose own host names them.
+/// </param>
 /// <param name="Folders">The folder that holds each service's host folder, <c>&lt;Folders&gt;/&lt;service&gt;</c>, mounted at <c>/data</c>.</param>
 /// <param name="Services">The services this machine runs, in their start order.</param>
 public sealed record HostSettings(string Platform, string Folders, IReadOnlyList<HostedService> Services)
@@ -27,6 +30,19 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// neither takes the other's containers.
     /// </summary>
     public string Prefix { get; init; } = DefaultPrefix;
+
+    /// <summary>
+    /// The platform of a Windows host whose services run in the VM keeper's VM (<c>platform: vm</c>), kept in <c>&lt;Folders&gt;\vm</c>: the Linux host
+    /// inside starts them, and the Windows host starts and stops the VM, serves its front and passes its commands to the host inside.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    public const string VmPlatform = "vm";
+
+    /// <summary>Whether the services run in the VM keeper's VM (<see cref="VmPlatform"/>).</summary>
+    public bool OnVm => Platform == VmPlatform;
+
+    /// <summary>The folder of the VM keeper's VM when the services run in it, <c>&lt;Folders&gt;\vm</c>.</summary>
+    public string VmFolder => Path.Combine(Folders, "vm");
 
     /// <summary>The prefix of a host whose settings name none.</summary>
     public const string DefaultPrefix = "dbdatakit";
@@ -92,7 +108,25 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// Design: docs/host-service.md#signed-releases
     /// </summary>
     public IReadOnlyList<string> TrustedReleaseCommits { get; init; } = [];
+
+    /// <summary>
+    /// The names the Windows front answers on, each with its certificate from the machine's store (the section <c>front:</c>); empty when the file
+    /// names none, as on Linux, where the platform publishes the services' ports on the machine's addresses itself.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    public IReadOnlyList<HostFrontName> Front { get; init; } = [];
 }
+
+/// <summary>
+/// A name the Windows front answers on and the certificate it serves for that name, from the machine's certificate store (<c>LocalMachine\My</c>).
+/// Design: docs/host-service.md#the-windows-front
+/// </summary>
+/// <param name="Name">The DNS name clients use, such as <c>suite.example.com</c>.</param>
+/// <param name="Certificate">
+/// The certificate: its thumbprint (40 hex digits), or its subject (<c>CN=suite.example.com</c>), in which case the newest certificate of that subject
+/// that is valid now and has its private key is served, so a certificate the machine renews (AD CS autoenrollment) is picked up.
+/// </param>
+public sealed record HostFrontName(string Name, string Certificate);
 
 /// <summary>
 /// The console on another machine that this machine's services join: its address, the thumbprint of its certificate, which every call to it pins,

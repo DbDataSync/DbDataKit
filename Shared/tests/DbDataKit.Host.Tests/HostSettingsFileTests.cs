@@ -288,4 +288,54 @@ public sealed class HostSettingsFileTests
         Assert.Contains("`services.runner.outbound` (line 5) is no longer read",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n"));
     }
+
+    [Fact]
+    public void The_front_names_each_name_it_answers_on_with_its_certificate_and_a_wrong_entry_is_refused_naming_the_line()
+    {
+        Assert.Empty(Read($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n").Front);
+        var settings = Read($"""
+            schema: host/1
+            front:
+              - name: Suite.Example.com
+                certificate: CN=suite.example.com
+              - name: build-1.example.com
+                certificate: 0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC
+            services:
+              gateway:
+                image: {Digest}
+            """);
+        Assert.Equal([new HostFrontName("suite.example.com", "CN=suite.example.com"), new HostFrontName("build-1.example.com", "0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC")], settings.Front);
+
+        Assert.Contains("`front` (line 2) must be a list of the names the front answers on",
+            Refusal($"schema: host/1\nfront: suite.example.com\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.certificate` is missing in the entry at line 3",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.name` (line 3) is '10.0.0.5', which is not a DNS name",
+            Refusal($"schema: host/1\nfront:\n  - name: 10.0.0.5\n    certificate: CN=x\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.certificate` (line 4) is 'suite.pfx'; name the certificate of the machine's store by its thumbprint",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\n    certificate: suite.pfx\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front` names SUITE.example.com twice (line 4)",
+            Refusal($"schema: host/1\nfront:\n  - {{ name: suite.example.com, certificate: CN=a }}\n  - name: SUITE.example.com\n    certificate: CN=b\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`front.port` (line 5) is not a setting of the host service",
+            Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\n    certificate: CN=a\n    port: 443\nservices:\n  runner:\n    image: {Digest}\n"));
+    }
+
+    [Fact]
+    public void On_the_VM_the_Windows_host_takes_its_folders_and_front_only_and_refuses_the_inner_host_s_settings_naming_the_line()
+    {
+        var settings = Read("schema: host/1\nplatform: vm\nfront:\n  - name: suite.example.com\n    certificate: CN=suite.example.com\n");
+        Assert.True(settings.OnVm);
+        Assert.Equal(HostSettingsFile.WindowsDefaultFolders, settings.Folders);
+        Assert.Empty(settings.Services);
+        Assert.Equal([new HostFrontName("suite.example.com", "CN=suite.example.com")], settings.Front);
+
+        settings = Read("schema: host/1\nplatform: vm\nfolders: D:\\DbDataKit\nwatch_seconds: 10\n");
+        Assert.Equal(@"D:\DbDataKit", settings.Folders);
+        Assert.Equal(10, settings.WatchSeconds);
+
+        Assert.Contains("`services` (line 3) is a setting of the host in the VM, and `platform` is vm",
+            Refusal($"schema: host/1\nplatform: vm\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`folders` must be an absolute Windows folder, like C:\\ProgramData\\DbDataKit",
+            Refusal("schema: host/1\nplatform: vm\nfolders: /etc/dbdatakit\n"));
+    }
 }
