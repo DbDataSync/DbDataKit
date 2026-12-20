@@ -209,7 +209,7 @@ try {
     Set-Content -Path (Join-Path $work 'extra.ign') -Value $extra -Encoding utf8NoBOM
 
     & $Program vm create --folder $vm --os $os --os-version $from --image $fromImage --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
+        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib $(if ($env:DBDATAKIT_TEST_VM_PROBE_MIB) { $env:DBDATAKIT_TEST_VM_PROBE_MIB } else { 6144 }) --data-gib 20
     $status = Keeper status
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value

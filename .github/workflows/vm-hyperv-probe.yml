@@ -24,11 +24,14 @@ jobs:
       matrix:
         include:
           - attempt: 1
-            probe: "cat /proc/cmdline; sudo dmesg -n 8; lsmod | grep -i -e vsock -e hv_"
+            mib: "2048"
+            probe: "echo small"
           - attempt: 2
-            probe: "sudo dmesg -n 8; sudo systemctl stop dbdatakit-channel sshd-vsock.socket; sudo modprobe -r hv_sock; lsmod | grep -i -e vsock -e hv_; echo removed"
+            mib: ""
+            probe: "sudo systemctl --no-block halt; sleep 40; echo halted"
           - attempt: 3
-            probe: "sudo dmesg -n 8; sudo systemctl stop dbdatakit docker docker.socket containerd; echo stopped"
+            mib: ""
+            probe: "sudo systemctl stop dbdatakit docker docker.socket containerd; echo stopped"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -52,6 +55,7 @@ jobs:
         shell: pwsh
         env:
           DBDATAKIT_TEST_VM_PROBE: ${{ matrix.probe }}
+          DBDATAKIT_TEST_VM_PROBE_MIB: ${{ matrix.mib }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
