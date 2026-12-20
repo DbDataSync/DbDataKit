@@ -444,3 +444,7 @@ finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 if ($stopFailed) { throw 'the VM could not be turned off at the end of the check' }
+# A query that Hyper-V never answered is still running on a thread job, and PowerShell waits for those at its end; the check has passed, so it
+# ends the process
+[Console]::Out.Flush()
+[Environment]::Exit(0)
