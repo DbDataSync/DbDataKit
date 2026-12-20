@@ -244,19 +244,20 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// Stops the VM within <see cref="VmStopLimit"/>: the guest is asked to shut down and given <see cref="VmStopGrace"/>, then turned off. A Hyper-V that
-    /// does not turn the VM off in that time leaves it as it is, and the log says so and what Hyper-V reports of it.
+    /// Stops the VM within <see cref="VmStopLimit"/>: the guest is asked to shut down and given <see cref="VmStopGrace"/>, then turned off once Hyper-V
+    /// has lost its heartbeat. A guest that still runs is left running (Windows shuts it down with itself), and a Hyper-V that does not turn the VM off
+    /// in that time leaves it as it is; the log says so and what Hyper-V reports of it.
     /// </summary>
     [SupportedOSPlatform("windows")]
     private static async Task StopVmAsync(VmKeeper keeper, IVirtualMachines platform, VirtualMachine machine, string name, ILogger log)
     {
-        var stopping = keeper.StopAsync(VmStopGrace, CancellationToken.None);
+        var stopping = keeper.StopAsync(VmStopGrace, force: false, CancellationToken.None);
         try
         {
             if (await Task.WhenAny(stopping, Task.Delay(VmStopLimit)) == stopping)
             {
-                var clean = await stopping;
-                log.LogInformation(clean ? "The VM {Name} shut down." : "The VM {Name} did not shut down within {Grace} and was turned off.", name, VmStopGrace);
+                var stopped = await stopping;
+                log.LogInformation(stopped == VmStopped.ShutDown ? "The VM {Name} shut down." : "The VM {Name} shut down and was turned off, since it was not off {Grace} later.", name, VmStopGrace);
                 return;
             }
             log.LogError("Hyper-V did not turn the VM {Name} off within {Limit} of the host's request to shut it down. The host stops and leaves the VM as Hyper-V has it; " +
@@ -264,8 +265,8 @@ public static partial class HostProgram
         }
         catch (VmKeeperException e)
         {
-            log.LogError(e, "Hyper-V did not turn the VM {Name} off after the host asked its guest to shut down. The host stops and leaves the VM as Hyper-V has it; " +
-                "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and a restart of Windows ends it.", name);
+            log.LogError(e, "The VM {Name} did not stop when the host asked its guest to shut down: {Reason} The host stops and leaves the VM as it is; " +
+                "Hyper-V's own event logs (Microsoft-Windows-Hyper-V-Worker-Admin, -VMMS-Admin) say more, and Windows shuts the VM down with itself.", name, e.Message);
         }
         var running = platform.IsRunningAsync(machine, CancellationToken.None);
         log.LogError("Hyper-V reports the VM {Name} as {State}.", name,

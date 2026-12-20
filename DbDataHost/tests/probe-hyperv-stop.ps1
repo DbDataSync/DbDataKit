@@ -9,7 +9,9 @@ A stop is:
   - clean: `dbdatakit vm stop` said the VM shut down, and Hyper-V says it is off;
   - hang: the guest's journal on the serial console reached the end of its shutdown, and Hyper-V did not turn the VM off (it refused the turn-off
     with 32775, or does not say the VM is off); the probe then waits up to $OffWithin seconds for Hyper-V to say it is off, and records how long;
-  - turned off: the guest did not shut down within the keeper's grace and the keeper turned it off;
+  - turned off: the guest shut down and the VM was not off after the keeper's grace, so the keeper turned it off (the probe itself in the
+    poweroff variants); a guest still running is never turned off, by the keeper or the probe;
+  - refused: the guest still ran after the keeper's grace, and the keeper left it running;
   - other: anything else, with what the keeper said.
 
 Every stop is made with the variant's setting. A VM whose stop hung is not turned off for many minutes, so the setting cannot wait for a first
@@ -213,7 +215,8 @@ $OffWithin = 300    # how long a hang is followed until Hyper-V says the VM is o
 
 $OffByItself = 120   # how long the guest-poweroff variants wait for Hyper-V to turn the VM off by itself, the keeper's grace
 
-# The guest powers itself off; the probe waits for Hyper-V to say the VM is off, and turns it off itself when Hyper-V has not
+# The guest powers itself off; the probe waits for Hyper-V to say the VM is off, and turns it off itself when Hyper-V has not and the guest was
+# seen down (its SSH port closed, or its console reached the end of its shutdown)
 function PowerOffOnce([int]$number, [string]$settings, [bool]$ready) {
     $from = ConsoleLength
     $began = Clock
@@ -228,7 +231,14 @@ function PowerOffOnce([int]$number, [string]$settings, [bool]$ready) {
     $said = ''
     $outcome = if ($off) { 'off by itself' } else { $null }
     $returned = $null
-    if (-not $off) {
+    if (-not $off -and -not $guestDown) {
+        # a guest that still runs is never turned off: that would be a power cut of its disks; the VM is followed like a hang
+        $outcome = 'other'
+        $said = 'the guest was not seen down, so the probe did not turn the VM off'
+        while (-not (VmOff) -and ((Clock) - $began) -lt ($OffByItself + 200 + $OffWithin)) { Start-Sleep -Seconds 10 }
+        if (VmOff) { $off = (Clock) - $began }
+    }
+    elseif (-not $off) {
         try { Bounded 200 { param($n) Stop-VM -Name $n -TurnOff -Force -ErrorAction Stop } @($hyperVName) | Out-Null }
         catch { $said = $_.Exception.Message }
         $returned = (Clock) - $began
@@ -305,6 +315,7 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $outcome = if ($off -and -not $stuck -and $process.ExitCode -eq 0 -and $said -match 'is shut down') { 'clean' }
         elseif ($guestDown -and (-not $off -or $said -match '32775')) { 'hang' }
         elseif ($off -and $said -match 'was turned off') { 'turned off' }
+        elseif ($said -match 'did not turn it off') { 'refused' }
         else { 'other' }
     if (-not $off) {
         while (((Clock) - $began) -lt ($StopWithin + $OffWithin)) {

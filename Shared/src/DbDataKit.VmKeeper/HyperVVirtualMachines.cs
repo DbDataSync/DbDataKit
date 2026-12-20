@@ -74,35 +74,40 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         RequestState(vm, Running, $"starting {name}");
     }, ct);
 
-    public Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct) => Task.Run(async () =>
+    public Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
     {
         var name = HyperVLayout.ElementName(machine);
-        if (Find(name) is not { } vm || State(vm) == Off) return true;
-        var shutdown = vm.GetRelated("Msvm_ShutdownComponent").Cast<ManagementObject>().FirstOrDefault();
-        if (shutdown is not null)
+        if (Find(name) is not { } vm || State(vm) == Off) return;
+        if (vm.GetRelated("Msvm_ShutdownComponent").Cast<ManagementObject>().FirstOrDefault() is not { } shutdown) return;
+        try
         {
-            try
+            // the shutdown's job ends only when the guest is off, so the keeper does not wait on it: the keeper's grace bounds the wait
+            Invoke(shutdown, "InitiateShutdown", p =>
             {
-                // the shutdown's job ends only when the guest is off, so the keeper does not wait on it: the grace below bounds the wait
-                Invoke(shutdown, "InitiateShutdown", p =>
-                {
-                    p["Force"] = false;
-                    p["Reason"] = "The VM keeper stops the VM.";
-                }, $"asking {name} to shut down", waitForJob: false);
-            }
-            catch (VmKeeperException)
-            {
-                // a guest whose shutdown service does not answer yet is turned off below; the wait shows whether it went
-            }
+                p["Force"] = false;
+                p["Reason"] = "The VM keeper stops the VM.";
+            }, $"asking {name} to shut down", waitForJob: false);
         }
-        var deadline = DateTime.UtcNow + grace;
-        while (DateTime.UtcNow < deadline)
+        catch (VmKeeperException)
         {
-            if (Find(name) is not { } now || State(now) == Off) return true;
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            // a guest whose shutdown service does not answer yet is left to the keeper's wait, which shows whether it went
         }
-        if (Find(name) is { } still && State(still) != Off) RequestState(still, Off, $"turning {name} off");
-        return false;
+    }, ct);
+
+    // the guest's heartbeat stops when its integration services end, late in its shutdown; Hyper-V's states between running and off do not say
+    // whether the guest is still writing
+    public Task<bool> GuestDownAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
+    {
+        if (Find(HyperVLayout.ElementName(machine)) is not { } vm || State(vm) == Off) return true;
+        var heartbeat = vm.GetRelated("Msvm_HeartbeatComponent").Cast<ManagementObject>().FirstOrDefault();
+        if (heartbeat?["OperationalStatus"] is not ushort[] { Length: > 0 } status) return false;
+        return status[0] is HeartbeatNoContact or HeartbeatLostCommunication;
+    }, ct);
+
+    public Task TurnOffAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
+    {
+        var name = HyperVLayout.ElementName(machine);
+        if (Find(name) is { } vm && State(vm) != Off) RequestState(vm, Off, $"turning {name} off");
     }, ct);
 
     public Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct) =>
@@ -115,6 +120,9 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
     private const string VirtualHardDisk = "Microsoft:Hyper-V:Virtual Hard Disk";
     private const ushort Running = 2;
     private const ushort Off = 3;
+    // the heartbeat's OperationalStatus once the guest's integration services stopped answering
+    private const ushort HeartbeatNoContact = 12;
+    private const ushort HeartbeatLostCommunication = 13;
 
     // The VM is defined once and kept: its virtual TPM's state, which holds what the guest sealed to it, lives with the definition.
     private ManagementObject Define(VirtualMachine machine, string name, string address)

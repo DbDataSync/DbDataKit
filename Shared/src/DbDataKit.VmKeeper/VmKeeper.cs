@@ -48,6 +48,19 @@ public sealed record VmRecord
 /// <summary>A release of the operating system and the system disk that boots it.</summary>
 public sealed record VmSystem([property: JsonPropertyName("version")] string Version, [property: JsonPropertyName("disk")] string Disk);
 
+/// <summary>How a stop ended.</summary>
+public enum VmStopped
+{
+    /// <summary>The guest shut down and the VM went off.</summary>
+    ShutDown,
+
+    /// <summary>The guest shut down and the platform did not turn the VM off within the grace, so the keeper did.</summary>
+    TurnedOffAfterShutdown,
+
+    /// <summary>The guest still ran and the keeper turned the VM off, as it was told to.</summary>
+    TurnedOff,
+}
+
 /// <summary>
 /// Keeps one VM in a folder of its own: makes its disks and its Ignition configuration, starts and stops it, upgrades it to another pinned release of
 /// its operating system by booting a fresh system disk on that release's image while the data disk stays, goes back to the system disk of before, and
@@ -119,8 +132,39 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     /// <summary>Starts the VM.</summary>
     public async Task StartAsync(CancellationToken ct) => await platform.StartAsync(Machine(Read()), ct);
 
-    /// <summary>Shuts the VM down, turning it off after <paramref name="grace"/>; false when it had to be turned off.</summary>
-    public Task<bool> StopAsync(TimeSpan grace, CancellationToken ct) => platform.StopAsync(Machine(Read()), grace, ct);
+    /// <summary>
+    /// Shuts the VM down: asks the guest to shut down and waits up to <paramref name="grace"/> for the VM to be off. A VM still not off then is turned
+    /// off when the platform sees its guest down, or with <paramref name="force"/>, as pulling its power would; otherwise the VM is left running and
+    /// the stop is refused, since turning off a guest that still runs can lose what it had not written to its disks.
+    /// Design: docs/vm-keeper.md#stopping-the-vm
+    /// </summary>
+    public Task<VmStopped> StopAsync(TimeSpan grace, bool force, CancellationToken ct) => StopAsync(Machine(Read()), grace, force, ct);
+
+    private async Task<VmStopped> StopAsync(VirtualMachine machine, TimeSpan grace, bool force, CancellationToken ct)
+    {
+        if (!await platform.IsRunningAsync(machine, ct)) return VmStopped.ShutDown;
+        await platform.RequestShutdownAsync(machine, ct);
+        var deadline = DateTime.UtcNow + grace;
+        while (true)
+        {
+            if (!await platform.IsRunningAsync(machine, ct)) return VmStopped.ShutDown;
+            if (DateTime.UtcNow >= deadline) break;
+            await Task.Delay(PollInterval, ct);
+        }
+        if (await platform.GuestDownAsync(machine, ct))
+        {
+            await platform.TurnOffAsync(machine, ct);
+            return VmStopped.TurnedOffAfterShutdown;
+        }
+        if (!force)
+            throw new VmKeeperException($"The guest of the VM {machine.Name} did not shut down within {grace.TotalSeconds:0} s and still runs, so the keeper did not turn it off. " +
+                "Look at its console for what holds the shutdown, and stop it again; `dbdatakit vm stop --force` turns it off as pulling its power would, which loses what the guest had not written to its disks.");
+        await platform.TurnOffAsync(machine, ct);
+        return VmStopped.TurnedOff;
+    }
+
+    // how often a stop looks whether the VM is off
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
     /// <summary>The record and whether the VM runs.</summary>
     public async Task<(VmRecord Record, bool Running)> StatusAsync(CancellationToken ct)
@@ -142,7 +186,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var image = OsImages.Find(images, record.Os, version, platform.ImagePlatform);
         var baseImage = await KeepImageAsync(image, imageFile, ct);
         var machine = Machine(record);
-        await platform.StopAsync(machine, grace, ct);
+        await StopAsync(machine, grace, force: false, ct);
 
         var system = new VmSystem(version, $"system-{version}.{platform.DiskExtension}");
         var disk = Path.Combine(Folder, system.Disk);
@@ -164,7 +208,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var record = Read();
         var previous = record.Previous ?? throw new VmKeeperException($"The VM {record.Name} has no system disk of before an upgrade to go back to.");
         if (!File.Exists(Path.Combine(Folder, previous.Disk))) throw new VmKeeperException($"{Path.Combine(Folder, previous.Disk)}, the system disk of {record.Os} {previous.Version}, is not there.");
-        await platform.StopAsync(Machine(record), grace, ct);
+        await StopAsync(Machine(record), grace, force: false, ct);
         var back = record with { System = previous, Previous = null };
         Write(back);
         File.Delete(Path.Combine(Folder, record.System.Disk));

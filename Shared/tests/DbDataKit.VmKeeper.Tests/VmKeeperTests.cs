@@ -156,6 +156,42 @@ public sealed class VmKeeperTests : IDisposable
         foreach (var os in OsSystems.All) Assert.True(OsImages.All.Count(i => i.Os == os) >= 2, $"{os} has fewer than two pinned releases");
     }
 
+    [Fact]
+    public async Task A_stop_turns_the_VM_off_only_once_the_guest_is_down_or_when_forced()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, platform, images) = Keeper();
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel);
+
+        await keeper.StartAsync(Cancel);
+        Assert.Equal(VmStopped.ShutDown, await keeper.StopAsync(TimeSpan.Zero, force: false, Cancel));
+        Assert.DoesNotContain(platform.Calls, c => c.Kind == "turn off");
+
+        // the guest shut down and the VM is not off after the grace: the keeper turns it off
+        platform.Answer = "shuts down";
+        await keeper.StartAsync(Cancel);
+        Assert.Equal(VmStopped.TurnedOffAfterShutdown, await keeper.StopAsync(TimeSpan.Zero, force: false, Cancel));
+        Assert.Equal(("turn off", "suite", "guest down"), platform.Calls.Last());
+
+        // the guest still runs: the keeper leaves it running and says how to turn it off
+        platform.Answer = "keeps running";
+        await keeper.StartAsync(Cancel);
+        var refused = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.StopAsync(TimeSpan.Zero, force: false, Cancel));
+        Assert.Contains("did not shut down within 0 s and still runs, so the keeper did not turn it off", refused.Message);
+        Assert.Contains("`dbdatakit vm stop --force`", refused.Message);
+        Assert.True(platform.Running);
+        Assert.Equal("shutdown", platform.Calls.Last().Kind);
+
+        // an upgrade never forces it
+        await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeAsync("2", images["2"].File, TimeSpan.Zero, Cancel));
+        Assert.True(platform.Running);
+        Assert.Equal("1", keeper.Read().System.Version);
+
+        Assert.Equal(VmStopped.TurnedOff, await keeper.StopAsync(TimeSpan.Zero, force: true, Cancel));
+        Assert.Equal(("turn off", "suite", "guest running"), platform.Calls.Last());
+        Assert.False(platform.Running);
+    }
+
     private sealed class FakePlatform : IVirtualMachines
     {
         public List<(string Kind, string A, string B)> Calls { get; } = [];
@@ -192,10 +228,26 @@ public sealed class VmKeeperTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct)
+        // how the guest answers a request to shut down: it goes off, it shuts down while the platform does not turn the VM off, or it keeps running
+        public string Answer { get; set; } = "goes off";
+
+        public bool GuestDown { get; private set; }
+
+        public Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct)
         {
+            Calls.Add(("shutdown", machine.Name, ""));
+            if (Answer == "goes off") Running = false;
+            GuestDown = Answer is "goes off" or "shuts down";
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> GuestDownAsync(VirtualMachine machine, CancellationToken ct) => Task.FromResult(GuestDown);
+
+        public Task TurnOffAsync(VirtualMachine machine, CancellationToken ct)
+        {
+            Calls.Add(("turn off", machine.Name, GuestDown ? "guest down" : "guest running"));
             Running = false;
-            return Task.FromResult(true);
+            return Task.CompletedTask;
         }
 
         public Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct) => Task.FromResult(Running);

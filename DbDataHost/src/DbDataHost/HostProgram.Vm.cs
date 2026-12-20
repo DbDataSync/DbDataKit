@@ -12,7 +12,8 @@ public static partial class HostProgram
         "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> [--release-file <file>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
-        "       dbdatakit vm start|stop|status --folder <dir> [--accel kvm|tcg]\n" +
+        "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
+        "       dbdatakit vm stop --folder <dir> [--force] [--accel kvm|tcg]\n" +
         "       dbdatakit vm upgrade --folder <dir> --os-version <version> --image <file> [--accel kvm|tcg]\n" +
         "       dbdatakit vm rollback --folder <dir> [--accel kvm|tcg]\n" +
         "       dbdatakit vm run --folder <dir> [--wait <seconds>] [--accel kvm|tcg] -- <dbdatakit command>...";
@@ -42,12 +43,18 @@ public static partial class HostProgram
         string[] words = [];
         string[] singles = ["--folder", .. VmCreateSingles, "--accel", "--wait"];
         string[] repeated = VmCreateRepeated;
+        var force = false;
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--" && action == "run")
             {
                 words = args[(i + 1)..];
                 break;
+            }
+            if (args[i] == "--force" && action == "stop" && !force)
+            {
+                force = true;
+                continue;
             }
             if (i + 1 < args.Length && singles.Contains(args[i]) && !single.ContainsKey(args[i])) single[args[i]] = args[++i];
             else if (i + 1 < args.Length && repeated.Contains(args[i])) (many.TryGetValue(args[i], out var list) ? list : many[args[i]] = []).Add(args[++i]);
@@ -87,8 +94,14 @@ public static partial class HostProgram
                     return 0;
                 case "stop":
                 {
-                    var clean = await keeper.StopAsync(ShutdownGrace, stop);
-                    await output.WriteLineAsync(clean ? $"The VM {keeper.Read().Name} is shut down." : $"The VM {keeper.Read().Name} did not shut down within {ShutdownGrace.TotalMinutes} minutes and was turned off.");
+                    var stopped = await keeper.StopAsync(ShutdownGrace, force, stop);
+                    var name = keeper.Read().Name;
+                    await output.WriteLineAsync(stopped switch
+                    {
+                        VmStopped.ShutDown => $"The VM {name} is shut down.",
+                        VmStopped.TurnedOffAfterShutdown => $"The VM {name} shut down, and was turned off since it was not off {ShutdownGrace.TotalMinutes} minutes later.",
+                        _ => $"The VM {name} did not shut down within {ShutdownGrace.TotalMinutes} minutes and was turned off, as --force asks.",
+                    });
                     return 0;
                 }
                 case "status":

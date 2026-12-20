@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace DbDataKit.VmKeeper;
@@ -110,23 +111,36 @@ public sealed class QemuVirtualMachines : IVirtualMachines
     /// <summary>A value inside a QEMU option list, where a comma separates options and a doubled comma is a comma.</summary>
     private static string Value(string text) => text.Replace(",", ",,", StringComparison.Ordinal);
 
-    public async Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct)
+    public async Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct)
     {
-        if (!await IsRunningAsync(machine, ct)) return true;
         try
         {
             await QmpAsync(machine, "system_powerdown", ct);
         }
         catch (Exception e) when (e is IOException or SocketException or VmKeeperException)
         {
-            // a machine whose monitor does not answer is turned off below; the wait shows whether it went
+            // a machine whose monitor does not answer is left to the keeper's wait, which shows whether it went
         }
-        var deadline = DateTime.UtcNow + grace;
-        while (DateTime.UtcNow < deadline)
+    }
+
+    // QEMU ends when its guest powers off; a guest that powered off with QEMU still there, or that panicked, is down
+    public async Task<bool> GuestDownAsync(VirtualMachine machine, CancellationToken ct)
+    {
+        if (!await IsRunningAsync(machine, ct)) return true;
+        try
         {
-            if (!await IsRunningAsync(machine, ct)) return true;
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            var status = (await QmpAsync(machine, "query-status", ct))?["status"]?.GetValue<string>();
+            return status is "shutdown" or "guest-panicked";
         }
+        catch (Exception e) when (e is IOException or SocketException or VmKeeperException or InvalidOperationException or JsonException)
+        {
+            // a monitor that does not answer says nothing of the guest
+            return false;
+        }
+    }
+
+    public async Task TurnOffAsync(VirtualMachine machine, CancellationToken ct)
+    {
         if (Pid(machine) is { } pid)
         {
             try
@@ -140,7 +154,6 @@ public sealed class QemuVirtualMachines : IVirtualMachines
                 // it ended between the last look and the kill
             }
         }
-        return false;
     }
 
     public Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct) => Task.FromResult(Pid(machine) is not null);
@@ -167,7 +180,8 @@ public sealed class QemuVirtualMachines : IVirtualMachines
     }
 
     // one QMP command on the VM's monitor: the greeting, the capabilities handshake, then the command
-    private static async Task QmpAsync(VirtualMachine machine, string command, CancellationToken ct)
+    // runs one QMP command and returns its answer's "return"
+    private static async Task<JsonNode?> QmpAsync(VirtualMachine machine, string command, CancellationToken ct)
     {
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         await socket.ConnectAsync(new UnixDomainSocketEndPoint(Path.Combine(machine.Folder, "qmp.sock")), ct);
@@ -175,6 +189,7 @@ public sealed class QemuVirtualMachines : IVirtualMachines
         using var reader = new StreamReader(stream, Encoding.UTF8);
         await using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
         await reader.ReadLineAsync(ct);
+        JsonNode? result = null;
         foreach (var execute in new[] { "qmp_capabilities", command })
         {
             await writer.WriteLineAsync(new JsonObject { ["execute"] = execute }.ToJsonString());
@@ -183,9 +198,14 @@ public sealed class QemuVirtualMachines : IVirtualMachines
                 var line = await reader.ReadLineAsync(ct) ?? throw new VmKeeperException($"The QMP socket of {machine.Name} closed before it answered {execute}.");
                 var answer = JsonNode.Parse(line);
                 if (answer?["error"] is { } error) throw new VmKeeperException($"QEMU refused {execute} for {machine.Name}: {error.ToJsonString()}");
-                if (answer?["return"] is not null) break;
+                if (answer?["return"] is { } returned)
+                {
+                    result = returned;
+                    break;
+                }
             }
         }
+        return result;
     }
 
     private static bool CanOpen(string device)
