@@ -58,6 +58,8 @@ $variants = [ordered]@{
     # guest boots, and a guest can be left with a connection on its channel port that the host no longer holds
     'channel-after-ssh'   = @{ What = 'the channel used only after the guest answers on SSH (no Hyper-V socket tried while it boots)'; Boot = 'ssh' }
     'no-channel'          = @{ What = 'no Hyper-V socket at all: the boot and the services seen over SSH'; Boot = 'ssh'; NoChannel = $true }
+    # the keeper's connections as they are, but the stop waits until the guest holds none of them established any more
+    'channel-settled'     = @{ What = 'the stop waits until the guest has no Hyper-V socket established'; Settle = $true }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
 }
 foreach ($key in $integration.Keys) { $variants["$key-flipped"] = @{ What = "the integration service $($integration[$key]) turned the other way" } }
@@ -258,6 +260,16 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     # the Hyper-V sockets the guest has open or listening as the stop begins; the keeper's own connections each end with their command
     $vsock = try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { "unread: $($_.Exception.Message)" }
     Write-Host "the guest's vsock sockets before stop $number`: $vsock"
+    if ($variants[$Variant].ContainsKey('Settle')) {
+        $settled = $null
+        for ($waited = 0; $waited -lt 120; $waited += 2) {
+            $open = try { @(Guest 'sudo ss -Hn --vsock state established 2>&1').Count } catch { -1 }
+            if ($open -eq 0) { $settled = $waited; break }
+            Start-Sleep -Seconds 2
+        }
+        $how = if ($null -ne $settled) { "vm stop once the guest held no Hyper-V socket ($settled s)" } else { 'vm stop with a Hyper-V socket still established after 120 s' }
+        $vsock = "$vsock; at the stop: $(try { ((Guest 'sudo ss -a --vsock 2>&1') -join ' / ') } catch { 'unread' })"
+    }
     if ($variants[$Variant].ContainsKey('Before')) {
         $how = "$($variants[$Variant].What) in the guest, then vm stop"
         $said = try { (Guest $variants[$Variant].Before) -join ' / ' } catch { $_.Exception.Message }

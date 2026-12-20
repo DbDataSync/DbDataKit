@@ -18,11 +18,11 @@ on:
       attempts:
         description: "The jobs of each variant, as a JSON list of numbers."
         type: string
-        default: '[1,2,3,4]'
+        default: '[1,2,3,4,5,6]'
       variants:
         description: "The variants (DbDataHost/tests/probe-hyperv-stop.ps1), as a JSON list."
         type: string
-        default: '["baseline","channel-after-ssh","no-channel"]'
+        default: '["channel-settled"]'
 
 permissions:
   contents: read
@@ -81,8 +81,8 @@ jobs:
       # the runners are shared with every pull request's jobs
       max-parallel: 8
       matrix:
-        attempt: ${{ fromJSON(inputs.attempts || '[1,2,3,4]') }}
-        variant: ${{ fromJSON(inputs.variants || '["baseline","channel-after-ssh","no-channel"]') }}
+        attempt: ${{ fromJSON(inputs.attempts || '[1,2,3,4,5,6]') }}
+        variant: ${{ fromJSON(inputs.variants || '["channel-settled"]') }}
     defaults:
       run:
         shell: pwsh
