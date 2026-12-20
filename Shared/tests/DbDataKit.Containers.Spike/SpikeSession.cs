@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
-using DbDataKit.Sandbox;
 using DbDataKit.Sandbox.Wslc;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -726,23 +725,6 @@ public sealed class SpikeSession : BackgroundService
             }
             var steps = WslcLinearStop.Run(linear.Session, [.. containers.Select(c => (c.Key, c.Value, (Action?)null))], [], null, log);
             log.LogInformation("The session's linear stop: {Steps}", string.Join("; ", steps));
-            running = null;
-            return;
-        }
-        // With the file clean-stop.on in the data folder the session ends in the order the host service uses (SessionStop); without it the
-        // session is released, not ended, so that the lab can compare how often each hangs.
-        if (File.Exists(Path.Combine(settings.Data, "clean-stop.on")) && running is { IsLeft: false } ending)
-        {
-            ending.OnPurpose = true;
-            var plan = new SessionStopPlan
-            {
-                CloseStreams = () => { },
-                Containers = [.. containers.Select(c => new ContainerEnd(c.Key, () => c.Value.Stop(Signal.SIGTERM, TimeSpan.FromSeconds(5)), () => c.Value.Delete(DeleteContainerOption.Force)))],
-                Terminate = () => ending.Session.Terminate(),
-                Release = () => ending.Session.Dispose(),
-            };
-            var result = await SessionStop.RunAsync(plan, log, cancel);
-            log.LogInformation("The session's clean stop: {Steps}; left: {Left}.", result.Summary, result.Left);
             running = null;
             return;
         }

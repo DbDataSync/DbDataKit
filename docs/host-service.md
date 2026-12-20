@@ -1980,38 +1980,72 @@ At its start the host runs `wsl.exe --version` as a process with a 30-second lim
 installed WSL is the tested one: nothing is said. It is a later one: the host starts, and writes a warning that the suite was not run on it. It is
 an earlier one, or `wsl.exe` is missing or does not answer: the host does not start the session, and says so with the install script's name.
 
-### Calls into wslc have a time limit
+### One owner calls wslc, one call at a time
 
-wslc calls can fail to return. The session's `Terminate` does not return in some runs (see [After a crash](#after-a-crash)), a start can wait
-for good while an earlier session holds its disk, and on a hosted runner a call sometimes waited until the runner stopped answering. Every call
-the host makes into wslc therefore runs on a thread of its own with a time limit (`PlatformCalls`). A call that does not return in time throws
-`PlatformCallTimeoutException`, and its thread stays blocked in wslc as a background thread, so the host goes on. What the call was working on is
-treated as left behind: a session whose end did not return is never called again.
+The code that calls wslc is straight-line. One class, `WslcSessionOwner`, owns the session, its containers and the handlers and streams on them.
+Every call into wslc is a request on one queue, and one loop takes the requests in order and runs each to its end. Nothing calls wslc from a thread of its
+own, and no call is abandoned when it takes long: wslc's error after a long wait says why it failed, and the session a call left behind keeps its disk
+open until Windows restarts. A watchdog reads only the name and start time of the call in progress; every 30 seconds it logs that the call has been
+running for so long, and it tells the console that the host is blocked. It never calls wslc.
 
-Commands of wslc itself (`wslc.exe`, `wsl.exe`) run as processes with a time limit and are ended with their children when it passes
-(`WslcCommand`). wslc's command line opens its own connection to WSL, so a hang there stops that process only.
+Commands of wslc itself (`wslc.exe`, `wsl.exe`) run as processes with a time limit, and are ended with their children when it passes (`WslcCommand`).
+A hang there stops that process only.
 
 ### The order of a clean stop
 
-The host ends a session in this order (`SessionStop`), for the host service's own stop and for the sandbox launcher's:
+The owner ends a session in this order (`WslcLinearStop`; the sandbox launcher's stop uses the same steps):
 
-1. Remove the event handlers on every open container and process, and close the streams of every process (standard input, output and error,
-   and the relays' streams).
-2. Stop each container with `SIGTERM` and five seconds, so a service finishes its writes to the state database. The containers stop together.
-3. Delete the containers. Networks and volumes stay.
-4. `Terminate` the session, then release it. Each runs on a thread of its own with a time limit, and the release is skipped when `Terminate` did
-   not return.
+1. Remove the event handlers on every open container and process.
+2. Stop each relay's channel from writing, then close its streams (standard input, output and error of each process), then dispose the channel. A
+   Close frame is therefore never written into a closed pipe.
+3. Stop each container with `SIGTERM` and five seconds, so a service finishes its writes to the state database.
+4. Delete the containers. Networks and volumes stay.
+5. `Terminate` the session, then release it.
 
-The whole stop has a limit of 25 seconds, so that a Windows service ends inside the service manager's wait: a service that does not stop in time is
-ended by the service manager, which leaves what a crash leaves. A step before the session's end that does not return makes the host skip the steps
-that call into the session and go straight to `Terminate`. Every step is logged with its time, and an error in a step is logged and does not stop the
-next one.
+Every step is logged with its time and, when it fails, wslc's error with its HRESULT and message, and a failing step does not stop the next one. In the
+lab the first four steps took 0.3 to 0.6 s each and `Terminate` 0.6 to 1.3 s when it returned.
 
-TBD-STOP-COUNTS
+### What the lab measured
 
-### After a crash
+Windows Server 2025 under KVM (`testenv/windows-domain`), `srv1` restarted before each attempt. A session is "stuck" when the next process's session
+does not start within 120 seconds, with `0x800700B7` (the name exists) or `0x80070020` (the disk is in use), and only a restart of Windows frees it.
 
-TBD-CRASH
+| What ran before the stop | Stop | wslc 3.1.0, stuck |
+| --- | --- | --- |
+| nothing | today's (the session released, not ended) | 0 of 5 |
+| nothing | linear | 0 of 5 |
+| 1 or 10 concurrent downloads | today's | 0 of 3 |
+| 50 concurrent downloads of 16 MiB, half through the front and half straight | today's | 7 of 7 |
+| the same | linear | 7 of 7 |
+| the same, the front's upstream connections closed first | linear | 7 of 7 |
+| the same, straight from the published port only | today's | 2 of 3 |
+| the SDK loaded an image after the session started | today's | 4 of 5 |
+| the same | linear | 3 of 5 |
+
+With wslc's own command line and stock software, no code of the suite: `wslc load` of an image then `wslc system session terminate` did not return in 180
+seconds 5 of 5 times on 3.1.0 (once 900 s), 5 of 5 on 3.0.5, and 2 of 3 in a later run on 3.1.0; the same without the load returned in 0.7 s 3 of 3. A guest
+`sync`, a listing, a wait of 2, 30 or 120 seconds, Windows Defender exclusions for the session's storage, and Defender's real-time protection off did not
+change it. 50 concurrent `curl.exe` downloads from `python -m http.server` in a container left the end not returning 3 of 7 times on 3.1.0.
+
+So the hang is in wslc and the host's own code does not cause it: the order of the stop, running the stop on another thread or not, and the front's
+connections made no difference. A host that avoids the two triggers (loading an image into a session that is in use, many concurrent connections to a
+published port) avoids most of the hangs; the rest are for the next section.
+
+### If a session will not start
+
+The host reads the error of the start (its HRESULT and message are in the host's log) and retries with a wait that doubles from 5 seconds to a minute
+(`SessionStart`). A session whose name or disk is still held answers `0x800700B7` or `0x80070020`. After six attempts the host writes that Windows must be
+restarted, tells the console, and tries once every ten minutes in case someone freed it. The host never restarts Windows.
+
+What frees a held session:
+
+- A restart of Windows: 9 of 9 times (and the only thing that did).
+- Nothing else worked in 9 of 9 stuck states: `wslc system session terminate` run as the service's account or as an administrator (it returns 0 and frees
+  nothing), `hcsdiag` (it does not return), ending the VM worker `vmwp.exe` (Windows says there is no running instance) or the session's
+  `wslcsession.exe`, stopping `WSLService` and ending its process (it restarts, the disk stays held), stopping `vmcompute` (it stays stopping), and
+  starting the session under another name over the same storage (the disk is held).
+
+Because each of those stops other WSL work on the machine and none worked, the host tries none of them but the first.
 
 ### Memory
 
