@@ -241,6 +241,9 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
 A change Hyper-V has not finished after 3 minutes stops the command with a message that names the change and Hyper-V's job.
+When Hyper-V refuses to turn the VM off because it is still between running and off (`RequestStateChange returned 32775`), the command
+stops with that message and the VM is left as Hyper-V has it. Hyper-V nested in another VM, as on GitHub's Windows runners, does this often after
+the guest has shut down, and takes minutes to finish; run the command again once `Get-VM` shows the VM `Off`.
 
 Hyper-V starts the VM again when Windows boots if it ran when Windows shut down, before anyone signs in, and shuts it down with Windows. No program
 of the keeper needs to run for that.
