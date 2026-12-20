@@ -58,6 +58,8 @@ $variants = [ordered]@{
     # guest boots, and a guest can be left with a connection on its channel port that the host no longer holds
     'channel-after-ssh'   = @{ What = 'the channel used only after the guest answers on SSH (no Hyper-V socket tried while it boots)'; Boot = 'ssh' }
     'no-channel'          = @{ What = 'no Hyper-V socket at all: the boot and the services seen over SSH'; Boot = 'ssh'; NoChannel = $true }
+    # a single Hyper-V socket in the whole boot: one `vm run` once the guest listens, and the services seen over SSH
+    'one-run'             = @{ What = 'one vm run once the guest answers on SSH; the services seen over SSH'; Boot = 'ssh'; ReadyOverSsh = $true }
     # the keeper's connections as they are, but the stop waits until the guest holds none of them established any more
     'channel-settled'     = @{ What = 'the stop waits until the guest has no Hyper-V socket established'; Settle = $true }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
@@ -189,7 +191,7 @@ function ApplyVariant([string]$name) {
 # The services are up when the console lists the Gateway and the Runner as ready; the probe stops the VM either way, and records which
 function ServicesReady {
     for ($i = 0; $i -lt 90; $i++) {
-        $listed = if ($variants[$Variant].ContainsKey('NoChannel')) {
+        $listed = if ($variants[$Variant].ContainsKey('NoChannel') -or $variants[$Variant].ContainsKey('ReadyOverSsh')) {
             try { (Guest 'sudo /opt/dbdatakit/dbdatakit instance list --format json 2>/dev/null') -join "`n" } catch { '' }
         }
         else { try { (& $Program vm run --folder $vm --wait 5 -- instance list --format json 2>$null) -join "`n" } catch { '' } }
