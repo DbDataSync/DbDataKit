@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Host.Front</RootNamespace>
+    <Description>The host service's Windows front: serves the services' web endpoints through HTTP.sys on the machine's addresses with the certificates of the machine's store, signs people in with Windows (Negotiate), and forwards each request to its service's container with a header signed with the service's key; and the Windows firewall rules of its ports.</Description>
+    <IsPackable>true</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The targeting packs come from NuGet, not from the SDK's packs folder: a source-built SDK (Ubuntu's dotnet packages) ships the ASP.NET Core
+         reference assembly of HTTP.sys without its types, so the front would not compile there. -->
+    <NetCoreTargetingPackRoot>$(MSBuildThisFileDirectory)obj/no-targeting-packs</NetCoreTargetingPackRoot>
+    <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- the forwarding of each request to its container: HTTP/1.1, HTTP/2, WebSockets and gRPC -->
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <!-- the signed header each service checks -->
+    <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Host.Front.Tests" />
+  </ItemGroup>
+</Project>

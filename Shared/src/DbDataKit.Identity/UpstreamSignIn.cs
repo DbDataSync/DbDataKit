@@ -29,12 +29,17 @@ public sealed record EntraUpstream(string Authority, string ClientId, string? Cl
 
 /// <summary>
 /// Signing in at the home with the person's Windows account (Negotiate: Kerberos, or NTLM on a Windows host; on Linux, Kerberos only, with
-/// <see cref="Linux"/>). The account's SID is the credential, its user principal name the account key, and its groups (SIDs and their
-/// <c>DOMAIN\group</c> names) are what the home's Windows group mappings match.
+/// <see cref="Linux"/>; or at the host service's Windows front, with <see cref="Front"/>). The account's SID is the credential, its user principal
+/// name the account key, and its groups (SIDs and their <c>DOMAIN\group</c> names) are what the home's Windows group mappings match.
 /// </summary>
 /// <param name="Label">The button on the home's sign-in page.</param>
-/// <param name="Linux">On Linux: the Kerberos account whose keytab accepts people's tickets, and the directory their groups are read from. Required there.</param>
-public sealed record WindowsUpstream(string Label = "Sign in with Windows", WindowsSignInOnLinux? Linux = null);
+/// <param name="Linux">On Linux: the Kerberos account whose keytab accepts people's tickets, and the directory their groups are read from. Required there, unless <paramref name="Front"/>.</param>
+/// <param name="Front">
+/// The person signs in at the host service's Windows front, which forwards the account in its signed header: the home takes the account the header
+/// names and asks the front for a Windows sign-in when it names none. A request that did not come through the front is refused.
+/// Design: docs/host-service.md#the-windows-front
+/// </param>
+public sealed record WindowsUpstream(string Label = "Sign in with Windows", WindowsSignInOnLinux? Linux = null, bool Front = false);
 
 /// <summary>
 /// A person's Windows account as a sign-in found it: the negotiated identity on Windows, the directory's entry on Linux, and (with the Windows front)
@@ -103,7 +108,11 @@ public static class UpstreamSignIn
                 return Finish(context, options, log, ExternalSignIns.FromOpenId(ExternalSources.Entra, signedIn.Identity, entra.TrustEmail), SafeReturn(signedIn.ReturnUrl, options));
             });
         }
-        if (options.Windows is { Linux: { } linux })
+        if (options.Windows is { Front: true })
+        {
+            app.MapGet(WindowsPath, (HttpContext context, string? returnUrl) => SignInAtFront(context, options, log, returnUrl)).AllowAnonymous();
+        }
+        else if (options.Windows is { Linux: { } linux })
         {
             // the browser's token was read before the Negotiate handler took it (UseWindowsTokenCheck)
             app.MapGet(WindowsPath, (HttpContext context, string? returnUrl) => SignInOnLinuxAsync(context, options, log, linux, returnUrl)).AllowAnonymous();
@@ -117,6 +126,24 @@ public static class UpstreamSignIn
                     : Refused(options, log, "Windows did not say who you are."))
                 .RequireAuthorization(new AuthorizationPolicyBuilder(NegotiateDefaults.AuthenticationScheme).RequireAuthenticatedUser().Build());
         }
+    }
+
+    /// <summary>
+    /// The Windows sign-in at the host service's Windows front: a request whose front header names the person signs them in; one the front forwarded
+    /// with no account is answered with the front's challenge, which the front turns into its own Negotiate (the browser never sees the marker); and
+    /// one that did not come through the front is refused, since only the front's header is believed.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    private static IResult SignInAtFront(HttpContext context, IdentityHomeOptions options, ILogger log, string? returnUrl)
+    {
+        if (context.Features.Get<DbDataKit.Secrets.Store.HostFrontRequest>() is not { } front)
+            return Refused(options, log, "Windows sign-in here goes through the host service's Windows front, and this request did not come through it. Open the home at the address the front answers on.");
+        if (front.Claims.Account is not { } account)
+        {
+            context.Response.Headers[DbDataKit.Secrets.Store.HostFrontHeader.ChallengeName] = DbDataKit.Secrets.Store.HostFrontHeader.ChallengeWindows;
+            return Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+        return Finish(context, options, log, new WindowsAccount(account.Sid, account.Name, account.Upn, account.Groups).ToExternal(), SafeReturn(returnUrl, options));
     }
 
     /// <summary>
@@ -212,7 +239,7 @@ public static class UpstreamSignIn
         {
             HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = context.Request.IsHttps, Expires = session.ExpiresAtUtc, Path = "/",
         });
-        log.LogInformation("{User} signed in at the identity home through {Source}.", user.Id, identity.Source);
+        log.LogInformation("{User} signed in at the identity home through {Source} from {Client}.", user.Id, identity.Source, context.Connection.RemoteIpAddress);
         return Results.Redirect(options.SignInUrl + (returnUrl is null ? "" : "?returnUrl=" + Uri.EscapeDataString(returnUrl)));
     }
 

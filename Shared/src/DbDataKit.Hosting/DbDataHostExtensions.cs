@@ -94,10 +94,11 @@ public static class DbDataHostExtensions
         _ => null,
     };
 
-    /// <summary>Forwarded headers (only if configured), request timeouts, concurrency limit, drain.</summary>
+    /// <summary>The Windows front's header (<see cref="HostFront"/>), forwarded headers (only if configured), request timeouts, concurrency limit, drain.</summary>
     public static IApplicationBuilder UseDbDataPipeline(this IApplicationBuilder app)
     {
         var options = app.ApplicationServices.GetRequiredService<DbDataHostOptions>();
+        app.UseHostFront();
         if (options.Telemetry.Enabled) DbDataKit.Telemetry.RequestTelemetry.UseRequestTelemetry(app, options.Product);
         if (options.ForwardedHeaders.Enabled)
         {
