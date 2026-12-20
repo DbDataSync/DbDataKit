@@ -63,7 +63,10 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     /// <summary>The VM's folder.</summary>
     public string Folder { get; } = Path.GetFullPath(folder);
 
-    private string RecordFile => Path.Combine(Folder, "vm.json");
+    /// <summary>The name of the keeper's record in a VM's folder.</summary>
+    public const string RecordFileName = "vm.json";
+
+    private string RecordFile => Path.Combine(Folder, RecordFileName);
     private string KeyFile => Path.Combine(Folder, "channel.key");
     private string IgnitionFile => Path.Combine(Folder, "ignition.json");
     private string DataDisk => Path.Combine(Folder, "data." + platform.DiskExtension);

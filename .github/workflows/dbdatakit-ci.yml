@@ -607,3 +607,42 @@ jobs:
           path: ${{ runner.temp }}/vm-check-diagnostics
           retention-days: 7
           if-no-files-found: ignore
+
+  # The host service on Windows with its services in the keeper's VM (DbDataHost/tests/check-windows-host.ps1): `dbdatakit service install` makes the
+  # VM and registers the Windows service, which starts the VM and serves the front on the runner; the check asks the host's commands on Windows
+  # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store, reads
+  # the service's event log, stops the service, which shuts the VM down, and uninstalls it. A stop that ends in the runners' Hyper-V hang after the
+  # guest's shutdown warns and passes; any other failure fails.
+  windows-host-hyperv:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      # restored only: vm-hyperv saves the folder with both pinned releases, and this check fetches the first
+      - name: Restore the pinned images of the system
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/os-images/downloads
+          key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: The host for Windows
+        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
+      - name: The Windows service runs the suite in the keeper's VM and serves its web addresses through the front
+        run: |
+          $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
+          $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
+          ./DbDataHost/tests/check-windows-host.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
+            (Join-Path $in 'images.tar') `
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

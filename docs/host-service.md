@@ -331,6 +331,7 @@ dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]  
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
 dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
+dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 ```
 
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
@@ -837,8 +838,107 @@ browser with its own Negotiate challenge in its place, and the browser never see
 
 ### The firewall
 
-The host's install on Windows makes one inbound rule in the Windows firewall for each of the front's ports, named `DbDataKit front <port>`
-(`DbDataKit front 7820`), and the host's removal deletes them.
+The host makes one inbound rule in the Windows firewall for each of the front's ports when it starts the front, named `DbDataKit front <port>`
+(`DbDataKit front 7820`), and `dbdatakit service uninstall` deletes them.
+
+## On Windows, in the VM keeper's VM
+
+On a Windows machine, such as a Windows VM on VMware ESXi, the host service runs the suite in a Linux VM on the machine's Hyper-V, which the VM
+keeper makes and runs ([The VM keeper](vm-keeper.md)). The host in the VM is the Linux host this page describes: it starts the containers, keeps
+the master key (sealed to the VM's virtual TPM with `master_key: tpm`), and joins the services to the console. The host on Windows is the Windows
+service `DbDataKit`. It starts the VM when Windows starts, serves [the front](#the-windows-front) on the machine's addresses, passes your
+commands to the host in the VM, and shuts the VM down when the service stops.
+
+Windows needs the Hyper-V role, and a Windows VM needs nested virtualization from its hypervisor (on ESXi, "Expose hardware assisted
+virtualization to the guest OS"). Run every command below as an administrator.
+
+### The two settings files
+
+The host on Windows reads `C:\ProgramData\DbDataKit\host.yaml` unless `--settings` names another file. With `platform: vm` it takes only these
+settings:
+
+```yaml
+schema: host/1
+platform: vm                            # the services run in the VM keeper's VM
+folders: C:\ProgramData\DbDataKit       # the host's folder; the VM is in its subfolder vm (the default)
+front:                                  # the names the front answers on, each with its certificate of the machine's store
+  - name: suite.example.com
+    certificate: CN=suite.example.com
+```
+
+Everything else is a setting of the host in the VM: its services and their images, its state database, `master_key`, `releases`, the console
+it joins. You write those into a second `host.yaml`, which goes into the VM when it is made. A line of them in the Windows file stops the host,
+naming the line: ``C:\ProgramData\DbDataKit\host.yaml: `services` (line 3) is a setting of the host in the VM, and `platform` is vm``.
+
+### Install
+
+`dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
+Windows service and starts it:
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
+Made the VM dbdatakit in C:\ProgramData\DbDataKit\vm: fedora-coreos 45.20261118.3.1, 4 CPUs, 8192 MiB, a data disk of 100 GiB, the host's release 2026.12.20.0900.
+Registered and started the service DbDataKit, writing to the Application event log as DbDataKit. `dbdatakit status` shows the services once they run.
+```
+
+The install:
+
+- gives the host's folder to SYSTEM and the Administrators group alone, since it holds the VM's disks and the key of the keeper's channel;
+- makes the VM, unless the folder has one already: an install again keeps the VM and its data, and refuses the options of a new one;
+- registers the service to start with Windows, as LocalSystem, which drives Hyper-V, binds the certificates in HTTP.sys and keeps the firewall
+  rules, and registers the event-log source `DbDataKit`.
+
+`dbdatakit service uninstall` stops and removes the service, the front's firewall rules and its certificate bindings. It keeps the VM and its data
+in the host's folder.
+
+### What the service does
+
+When the service starts, it:
+
+1. starts the VM, unless it runs already;
+2. asks the host in the VM, through the keeper's channel, which services it runs, which ports they publish, and the keys of the front's header
+   (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
+   VM starts, for up to five minutes;
+3. starts the front on each published port, forwarding to the same port at the VM's address on the keeper's network, and makes the ports'
+   firewall rules and certificate bindings.
+
+While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front, and it binds a
+renewed certificate within an hour.
+
+When the service stops, it stops the front, asks the guest to shut down and gives it two minutes, then turns the VM off. If Hyper-V has not
+turned the VM off after three minutes, the service stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what
+Hyper-V reports of the VM, and points at Hyper-V's own logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of
+Windows ends that state.
+
+The service writes what it does to the Application event log under the source `DbDataKit`:
+
+```
+PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'DbDataKit' } -MaxEvents 5 | Format-Table TimeCreated, Message -Wrap
+```
+
+### Commands
+
+On Windows, `dbdatakit` runs `service`, `serve`, `check` and `status` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
+every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `join`, `key`, `state`,
+`secret` and the console's commands.
+
+```
+PS> dbdatakit status
+vm         dbdatakit, running, fedora-coreos 45.20261118.3.1, in C:\ProgramData\DbDataKit\vm
+console    running, healthy
+gateway    running, healthy
+runner     running, healthy
+PS> dbdatakit logs gateway --lines 20
+```
+
+A command that asks for a passphrase or a password asks it here, without echo, and passes it to the host in the VM on its standard input:
+`key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
+token may be given on the command line.
+
+The services in the VM are upgraded, rolled back and their upgrade kept from the console ([Upgrade from the console](#upgrade-from-the-console)):
+the host in the VM fetches the release from its `releases` address. `dbdatakit upgrade` is refused on Windows, since the host in the VM upgrades
+on the command line only with its own service stopped. So keep the state database in a container the host in the VM starts.
 
 ## The host folders
 
@@ -1786,11 +1886,10 @@ undoes the import.
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
-- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows, with the services on wslc or in the VM keeper's VM, and
-  its install makes the front's firewall rules there.
+- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows with the services on wslc.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
-- **Planned:** the host's event-log entries, and its configuration, backup and log commands.
+- **Planned:** the host's event-log entries of each container, and its configuration and backup commands.
 - **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
 - **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
