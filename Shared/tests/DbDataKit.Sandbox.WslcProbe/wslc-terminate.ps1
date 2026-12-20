@@ -6,7 +6,7 @@ with Terminate, bounded at 60 s (TerminateProbe.cs). When Terminate did not retu
 session's machine (hcsdiag list), asks it to end the machine (hcsdiag kill, bounded), and records whether the machine went and whether the
 session's disks were released. It writes one JSON file with the machine (runner-machine.ps1) and every cycle.
 
-  pwsh Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-terminate.ps1 -Probe <wslc-probe.exe> -Variant <idle|running|stopped-first|guest-poweroff> `
+  pwsh Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-terminate.ps1 -Probe <wslc-probe.exe> -Variant <idle|running|stopped-first|guest-poweroff|plan9-nat> `
     -Cycles <n> -Results <file.json>
 #>
 param(
@@ -23,7 +23,14 @@ Set-StrictMode -Version Latest
 $root = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) 'wslc-terminate'
 New-Item -ItemType Directory -Force -Path $root, (Split-Path $Results) | Out-Null
 $hcsdiag = Join-Path $env:SystemRoot 'System32\hcsdiag.exe'
-$record = [ordered]@{ variant = $Variant; machine = (Get-RunnerMachine); cycles = @(); ended = $null }
+$record = [ordered]@{ variant = $Variant; machine = (Get-RunnerMachine); cycles = @(); ended = $null; settings = $null }
+# wslc's own settings: plan9-nat asks for Plan 9 file shares and NAT networking, which keep WSL's device host (wsldevicehost) from loading
+$settingsFile = Join-Path $env:LOCALAPPDATA 'wslc\settings.yaml'
+if ($Variant -eq 'plan9-nat') {
+    New-Item -ItemType Directory -Force -Path (Split-Path $settingsFile) | Out-Null
+    Set-Content -Path $settingsFile -Value @('hostFileShareMode: plan9', 'networkingMode: nat') -Encoding utf8NoBOM
+}
+$record.settings = if (Test-Path $settingsFile) { (Get-Content $settingsFile) -join '; ' } else { 'none' }
 function Save { $record | ConvertTo-Json -Depth 6 | Set-Content -Path $Results -Encoding utf8NoBOM }
 Save
 Write-Host ($record.machine | ConvertTo-Json)
@@ -35,7 +42,8 @@ function Run([string]$file, [string[]]$arguments, [int]$seconds) {
     $null = $process.Handle
     $ended = $process.WaitForExit($seconds * 1000)
     if (-not $ended) { try { $process.Kill($true) } catch { } }
-    $text = ([string](Get-Content $out -Raw -ErrorAction SilentlyContinue) + [string](Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)).Trim()
+    # a file a command wrote nothing to reads as no value at all, which a cast to a string does not turn into an empty one
+    $text = "$(Get-Content $out -Raw -ErrorAction SilentlyContinue)$(Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)".Trim()
     [ordered]@{ ended = $ended; code = if ($ended) { $process.ExitCode } else { $null }; text = $text }
 }
 # the state hcsdiag gives a compute system: the line after its id, or the line that names it
@@ -68,6 +76,7 @@ for ($n = 1; $n -le $Cycles; $n++) {
     $cycle.terminateMs = if ($seen -and $seen.PSObject.Properties['terminateMs']) { $seen.terminateMs } else { $null }
     $ids = if ($seen -and $seen.PSObject.Properties['computeSystems']) { @($seen.computeSystems) } else { @() }
     $cycle.computeSystems = $ids
+    $cycle.deviceHost = if ($seen -and $seen.PSObject.Properties['deviceHost']) { $seen.deviceHost } else { $null }
     if (-not $run.ended) { $cycle.terminate = 'probe did not end' }
     if ($cycle.terminate -in 'hung', 'probe did not end') {
         $list = (Run $hcsdiag @('list') 20).text

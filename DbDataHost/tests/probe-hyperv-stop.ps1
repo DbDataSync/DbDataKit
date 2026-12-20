@@ -273,7 +273,8 @@ function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $stuck = -not $process.HasExited
     if ($stuck) { $process.Kill($true); $process.WaitForExit(10 * 1000) | Out-Null }
     $returned = (Clock) - $began
-    $said = ([string](Get-Content $out -Raw -ErrorAction SilentlyContinue) + [string](Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)).Trim()
+    # a file the keeper wrote nothing to reads as no value at all, which a cast to a string does not turn into an empty one
+    $said = "$(Get-Content $out -Raw -ErrorAction SilentlyContinue)$(Get-Content "$out.err" -Raw -ErrorAction SilentlyContinue)".Trim()
     $text = ConsoleSince $from
     if (-not $guestDown -and (GuestDownSince $from)) { $guestDown = $returned }
     $off = if (VmOff) { $returned } else { $null }

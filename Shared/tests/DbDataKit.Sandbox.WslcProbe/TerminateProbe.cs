@@ -10,7 +10,10 @@ using Microsoft.WSL.Containers;
 ///   idle: a container runs and exits, then Terminate;
 ///   running: a container is still running at Terminate;
 ///   stopped-first: a container is started, stopped and deleted, then Terminate;
-///   guest-poweroff: a privileged container powers the session's VM off (sysrq o), then Terminate.
+///   guest-poweroff: a privileged container powers the session's VM off (sysrq o), then Terminate;
+///   plan9-nat: as idle, with wslc's settings.yaml asking for Plan 9 file shares and NAT networking (wslc-terminate.ps1 writes it), which
+///   keeps WSL's device host (wsldevicehost.dll, in a dllhost.exe) from loading.
+/// Each cycle records whether a dllhost.exe holds wsldevicehost.dll while the session runs.
 /// </summary>
 static class TerminateProbe
 {
@@ -40,6 +43,7 @@ static class TerminateProbe
             switch (variant)
             {
                 case "idle":
+                case "plan9-nat":
                     await Bounded("container", () => RunToEnd(session, new ContainerSettings(Image) { InitProcess = Process("true") }));
                     break;
                 case "running":
@@ -67,8 +71,9 @@ static class TerminateProbe
                     result["afterPoweroff"] = ComputeSystemsText();
                     break;
                 default:
-                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first or guest-poweroff");
+                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first, guest-poweroff or plan9-nat");
             }
+            result["deviceHost"] = DeviceHosts();
             var watch = Stopwatch.StartNew();
             Save();
             var terminate = Task.Run(() => session.Terminate());
@@ -102,6 +107,25 @@ static class TerminateProbe
             Save();
             return 1;
         }
+    }
+
+    /// <summary>The dllhost.exe processes that hold WSL's device host (wsldevicehost.dll), as "id" each; "none" when there is none.</summary>
+    static string DeviceHosts()
+    {
+        var found = new List<string>();
+        foreach (var host in System.Diagnostics.Process.GetProcessesByName("dllhost"))
+        {
+            try
+            {
+                if (host.Modules.Cast<ProcessModule>().Any(m => m.ModuleName.Equals("wsldevicehost.dll", StringComparison.OrdinalIgnoreCase)))
+                    found.Add(host.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                found.Add($"{host.Id} unread ({e.Message})");
+            }
+        }
+        return found.Count == 0 ? "none" : "dllhost " + string.Join(", ", found);
     }
 
     static ProcessSettings Process(params string[] commandLine) => new() { CommandLine = commandLine.ToList(), OutputMode = ProcessOutputMode.Event };

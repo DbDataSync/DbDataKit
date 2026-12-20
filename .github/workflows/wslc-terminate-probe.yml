@@ -23,7 +23,7 @@ on:
       variants:
         description: "The variants (TerminateProbe.cs), as a JSON list."
         type: string
-        default: '["idle","running","stopped-first","guest-poweroff"]'
+        default: '["idle","running","stopped-first","guest-poweroff","plan9-nat"]'
 
 permissions:
   contents: read
@@ -35,9 +35,11 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # the runners are shared with every pull request's jobs
+      max-parallel: 5
       matrix:
         attempt: ${{ fromJSON(inputs.attempts || '[1,2,3]') }}
-        variant: ${{ fromJSON(inputs.variants || '["idle","running","stopped-first","guest-poweroff"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["idle","running","stopped-first","guest-poweroff","plan9-nat"]') }}
     defaults:
       run:
         shell: pwsh
@@ -80,11 +82,11 @@ jobs:
         run: |
           $records = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'wslc') -Filter '*.json' | Sort-Object Name | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json })
           function Count($cycles, $what) { @($cycles | Where-Object terminate -eq $what).Count }
-          $rows = @('| Variant | Jobs | Cycles | Clean | Hung | Other | Terminate ms (clean) |', '| --- | --- | --- | --- | --- | --- | --- |')
+          $rows = @('| Variant | Jobs | Cycles | Clean | Hung | Other | Terminate ms (clean) | wsldevicehost loaded |', '| --- | --- | --- | --- | --- | --- | --- | --- |')
           foreach ($group in $records | Group-Object variant | Sort-Object Name) {
             $cycles = @($group.Group | ForEach-Object { $_.cycles })
             $ms = (@($cycles | Where-Object terminate -eq clean | ForEach-Object terminateMs) -join ', ')
-            $rows += "| $($group.Name) | $($group.Count) | $($cycles.Count) | $(Count $cycles clean) | $(@($cycles | Where-Object { $_.terminate -in 'hung', 'probe did not end' }).Count) | $(@($cycles | Where-Object { $_.terminate -notin 'clean', 'hung', 'probe did not end' }).Count) | $ms |"
+            $rows += "| $($group.Name) | $($group.Count) | $($cycles.Count) | $(Count $cycles clean) | $(@($cycles | Where-Object { $_.terminate -in 'hung', 'probe did not end' }).Count) | $(@($cycles | Where-Object { $_.terminate -notin 'clean', 'hung', 'probe did not end' }).Count) | $ms | $(@($cycles | Where-Object { $_.PSObject.Properties['deviceHost'] -and $_.deviceHost -and $_.deviceHost -ne 'none' }).Count) of $(@($cycles | Where-Object { $_.PSObject.Properties['deviceHost'] -and $_.deviceHost }).Count) |"
           }
           $machines = @('| Runner image | Windows | Azure size | Azure host | Processor | VBS / HVCI | Cycles | Clean | Hung | Variants |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
           foreach ($group in $records | Group-Object { $m = $_.machine; "| $($m.image) | $($m.windows) | $($m.azure) | $($m.host) | $($m.cpu) | $($m.vbs) / $($m.hvci)" } | Sort-Object Name) {
