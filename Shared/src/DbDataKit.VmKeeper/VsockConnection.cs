@@ -59,7 +59,6 @@ public sealed class VsockListener : IDisposable
     private const uint AnyContext = 0xFFFFFFFF;
     private const int Interrupted = 4;
     private const int ConnectionAborted = 103;
-    private const int WouldBlock = 11;
     private const int PollMilliseconds = 250;
     private int descriptor;
 
@@ -102,11 +101,13 @@ public sealed class VsockListener : IDisposable
             }
             // a descriptor closed by Dispose while the poll ran
             if ((poll.ReturnedEvents & VsockNative.PollInvalid) != 0 || descriptor < 0) throw new ObjectDisposedException(nameof(VsockListener));
-            var fd = VsockNative.Accept(listening, 0, 0, VsockNative.SockCloexec | VsockNative.SockNonblock);
+            // a blocking accept: its flags are the new connection's, and the stream reads and writes blocking; after a poll that saw a
+            // connection waiting it returns at once
+            var fd = VsockNative.Accept(listening, 0, 0, VsockNative.SockCloexec);
             if (fd >= 0) return new VsockStream(fd);
             var error = Marshal.GetLastPInvokeError();
-            // interrupted, a connection that went away before it was taken, or none left to take: wait for the next
-            if (error is Interrupted or ConnectionAborted or WouldBlock) continue;
+            // interrupted, or a connection that went away before it was taken: wait for the next
+            if (error is Interrupted or ConnectionAborted) continue;
             if (descriptor < 0) throw new ObjectDisposedException(nameof(VsockListener));
             throw new IOException($"Accepting a connection of the channel failed (error {error}).");
         }
@@ -128,7 +129,6 @@ internal static partial class VsockNative
     public const int AfVsock = 40;
     public const int SockStream = 1;
     public const int SockCloexec = 0x80000;
-    public const int SockNonblock = 0x800;
     public const short PollIn = 0x1;
     public const short PollInvalid = 0x20;
     public const int ShutWrite = 1;
