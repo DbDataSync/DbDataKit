@@ -59,7 +59,10 @@ $variants = [ordered]@{
     'channel-after-ssh'   = @{ What = 'the channel used only after the guest answers on SSH (no Hyper-V socket tried while it boots)'; Boot = 'ssh' }
     'no-channel'          = @{ What = 'no Hyper-V socket at all: the boot and the services seen over SSH'; Boot = 'ssh'; NoChannel = $true }
     # a single Hyper-V socket in the whole boot: one `vm run` once the guest listens, and the services seen over SSH
-    'one-run'             = @{ What = 'one vm run once the guest answers on SSH; the services seen over SSH'; Boot = 'ssh'; ReadyOverSsh = $true }
+    'one-run'             = @{ What = 'one vm run once the guest answers on SSH; the services seen over SSH'; Boot = 'ssh'; ReadyOverSsh = $true; Runs = 1 }
+    # more Hyper-V sockets, one after another, each a whole `vm run`
+    'runs-5'              = @{ What = 'five vm runs once the guest answers on SSH; the services seen over SSH'; Boot = 'ssh'; ReadyOverSsh = $true; Runs = 5 }
+    'runs-30'             = @{ What = 'thirty vm runs once the guest answers on SSH; the services seen over SSH'; Boot = 'ssh'; ReadyOverSsh = $true; Runs = 30 }
     # the keeper's connections as they are, but the stop waits until the guest holds none of them established any more
     'channel-settled'     = @{ What = 'the stop waits until the guest has no Hyper-V socket established'; Settle = $true }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
@@ -385,7 +388,12 @@ try {
             while (-not ($(try { Guest 'systemctl is-active dbdatakit-channel.service 2>/dev/null' } catch { '' }) -eq 'active')) {
                 if ((Clock) -gt $deadline) { throw 'the guest''s channel was not active within 300 s' }; Start-Sleep -Seconds 2
             }
-            if (-not $variants[$Variant].ContainsKey('NoChannel')) { & $Program vm run --folder $vm -- --help | Out-Null }
+            # the unit is active as its program starts, a moment before the program listens on vsock port 7870
+            while (-not ("$(try { Guest 'sudo ss -Hln --vsock 2>/dev/null' } catch { '' })" -match ':7870\b')) {
+                if ((Clock) -gt $deadline) { throw 'the guest''s channel did not listen within 300 s' }; Start-Sleep -Seconds 1
+            }
+            $runs = if ($variants[$Variant].ContainsKey('Runs')) { $variants[$Variant].Runs } else { 1 }
+            if (-not $variants[$Variant].ContainsKey('NoChannel')) { for ($r = 0; $r -lt $runs; $r++) { & $Program vm run --folder $vm -- --help | Out-Null } }
         }
         else { & $Program vm run --folder $vm --wait 300 -- --help | Out-Null }
         $booted = (Clock) - $mark
