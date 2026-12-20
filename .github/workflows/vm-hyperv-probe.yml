@@ -22,16 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - attempt: 1
-            mib: "2048"
-            probe: "echo small"
-          - attempt: 2
-            mib: ""
-            probe: "sudo systemctl --no-block halt; sleep 40; echo halted"
-          - attempt: 3
-            mib: ""
-            probe: "sudo systemctl stop dbdatakit docker docker.socket containerd; echo stopped"
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -53,9 +44,6 @@ jobs:
         run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
       - name: The check
         shell: pwsh
-        env:
-          DBDATAKIT_TEST_VM_PROBE: ${{ matrix.probe }}
-          DBDATAKIT_TEST_VM_PROBE_MIB: ${{ matrix.mib }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName

@@ -71,6 +71,43 @@ function KeeperWithin([int]$seconds) {
     if ($process.ExitCode -ne 0) { throw "dbdatakit $($words -join ' ') failed with exit code $($process.ExitCode)" }
 }
 
+# Hyper-V on the CI runners, which are themselves VMs, often does not finish turning a VM off once its guest has shut down: the VM stays in a
+# state between running and off for many minutes, refuses to be turned off (32775, a state that does not allow it), and Get-VM stops answering.
+# The check then ends the VM's worker process, which turns it off at once, says so as a warning, and runs the keeper's command again; the
+# guest had finished its shutdown, so nothing is lost. Any other failure, and a second one, fails the check.
+$vmId = $null
+$forced = [Collections.Generic.List[string]]::new()
+function VmOff {
+    $query = Start-ThreadJob -ArgumentList $vmId -ScriptBlock {
+        param($id)
+        (Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "Name = '$id'").EnabledState
+    }
+    if (-not (Wait-Job $query -Timeout 20)) { Remove-Job $query -Force; return $false }
+    $state = Receive-Job $query
+    Remove-Job $query -Force
+    return ($state -eq 3)
+}
+function ForceOff([string]$when) {
+    $workers = @(Get-CimInstance Win32_Process -Filter "Name = 'vmwp.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape($vmId) })
+    if ($workers.Count -eq 0) { throw "the VM is not off $when, and Hyper-V has no worker process for it" }
+    $workers | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+    $forced.Add($when)
+    Write-Host "::warning::Hyper-V did not turn the VM off $when; the check ended the VM's worker process ($($workers.ProcessId -join ', ')) to turn it off"
+    $deadline = (Clock) + 120
+    while ((Clock) -lt $deadline) { if (VmOff) { return }; Start-Sleep -Seconds 5 }
+    throw "the VM was not off 120 s after the check ended its worker process ($when)"
+}
+# A keeper command that stops the VM: when it fails with the VM still not off, the VM is forced off as above and the command runs once more
+function KeeperChange([int]$seconds) {
+    try { KeeperWithin $seconds @args }
+    catch {
+        if ((-not $vmId) -or (VmOff)) { throw }
+        Write-Host "dbdatakit vm $($args[0]) failed with the VM not off: $($_.Exception.Message)"
+        ForceOff "during vm $($args[0])"
+        KeeperWithin $seconds @args
+    }
+}
+
 # The serial console is a named pipe Hyper-V serves while the VM runs; a job copies it to a file, connecting again after each restart of the VM
 $consoleLog = Join-Path $work 'console.log'
 $consoleJob = $null
@@ -169,6 +206,7 @@ function Dump {
     foreach ($name in 'dbdatakit-console', 'dbdatakit-runner', 'dbdatakit-gateway') { Write-Host "--- $name"; Guest "sudo docker logs --tail 40 $name" 2>&1 | Write-Host }
 }
 
+$stopFailed = $false
 try {
     $mark = Clock
     $fromImage = (& python -I (Join-Path $repo 'DbDataHost/tests/fetch_os_image.py') $os $from $OsImages hyperv | Select-Object -Last 1)
@@ -209,7 +247,7 @@ try {
     Set-Content -Path (Join-Path $work 'extra.ign') -Value $extra -Encoding utf8NoBOM
 
     & $Program vm create --folder $vm --os $os --os-version $from --image $fromImage --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib $(if ($env:DBDATAKIT_TEST_VM_PROBE_MIB) { $env:DBDATAKIT_TEST_VM_PROBE_MIB } else { 6144 }) --data-gib 20
+        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
     $status = Keeper status
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value
@@ -257,6 +295,7 @@ try {
     $took.boot = (Clock) - $mark
     # Hyper-V starts the VM again when Windows boots, with nobody signed in, if it ran at the shutdown; its virtual TPM is on
     $defined = Get-VM -Name $hyperVName
+    $script:vmId = $defined.Id.ToString()
     if ($defined.AutomaticStartAction -ne 'StartIfRunning') { throw "Hyper-V's VM $hyperVName starts at boot as $($defined.AutomaticStartAction), not StartIfRunning" }
     if (-not (Get-VMSecurity -VM $defined).TpmEnabled) { throw "Hyper-V's VM $hyperVName has no virtual TPM" }
     # Secure Boot checked the boot loader with the template of Microsoft's UEFI certificate authority, and the guest booted under it
@@ -303,16 +342,15 @@ tasks:
         Write-Host "$when the services kept their data: they are joined with no new request, and the Runner lists its earlier runs and ran the task again"
     }
 
-    if ($env:DBDATAKIT_TEST_VM_PROBE) { Write-Host '--- probe'; Guest $env:DBDATAKIT_TEST_VM_PROBE }
     $mark = Clock
-    KeeperWithin 300 upgrade --os-version $to --image $toImage
+    KeeperChange 300 upgrade --os-version $to --image $toImage
     Booted
     $took.upgrade = (Clock) - $mark
     if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
     Kept "after the upgrade to $to" 2
 
     $mark = Clock
-    KeeperWithin 300 rollback
+    KeeperChange 300 rollback
     Booted
     $took.rollback = (Clock) - $mark
     if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
@@ -324,11 +362,13 @@ tasks:
 
     $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.boot) s | $($took.services) s | $($took.task) s | $($took.upgrade) s | $($took.rollback) s |"
     Write-Host "fetch, boot, services, task, upgrade, rollback: $summary"
+    $forcedNote = if ($forced.Count) { "Hyper-V did not turn the VM off $($forced -join ', '); the check forced it off (the times include that wait)." } else { 'Hyper-V turned the VM off at each shutdown.' }
+    Write-Host $forcedNote
     if ($env:GITHUB_STEP_SUMMARY) {
         @(
             "### The suite in a VM on Hyper-V ($os $from, upgraded to $to and rolled back)", '',
             '| System | Fetch the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |',
-            '| --- | --- | --- | --- | --- | --- | --- |', $summary
+            '| --- | --- | --- | --- | --- | --- | --- |', $summary, '', $forcedNote
         ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }
@@ -342,7 +382,10 @@ finally {
     if (Test-Path (Join-Path $vm 'vm.json')) {
         $mark = Clock
         & $Program vm stop --folder $vm 2>&1 | Write-Host
-        Write-Host "the VM stopped in $((Clock) - $mark) s"
+        Write-Host "vm stop ended after $((Clock) - $mark) s"
+        if ($vmId -and -not (VmOff)) {
+            try { ForceOff 'at vm stop at the end of the check' } catch { Write-Host "::error::$($_.Exception.Message)"; $stopFailed = $true }
+        }
     }
     if ($consoleJob) {
         $consoleStop.Cancel()
@@ -355,3 +398,4 @@ finally {
     }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
+if ($stopFailed) { throw 'the VM could not be turned off at the end of the check' }
