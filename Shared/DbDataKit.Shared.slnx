@@ -54,6 +54,7 @@
     <Project Path="src/DbDataKit.Hosting.Local/DbDataKit.Hosting.Local.csproj" />
     <Project Path="src/DbDataKit.Hosting.Startup/DbDataKit.Hosting.Startup.csproj" />
     <Project Path="src/DbDataKit.Host/DbDataKit.Host.csproj" />
+    <Project Path="src/DbDataKit.Host.Front/DbDataKit.Host.Front.csproj" />
     <Project Path="src/DbDataKit.VmKeeper/DbDataKit.VmKeeper.csproj" />
     <Project Path="src/DbDataKit.Hosting.Systemd/DbDataKit.Hosting.Systemd.csproj" />
     <Project Path="src/DbDataKit.Hosting.WindowsService/DbDataKit.Hosting.WindowsService.csproj" />
@@ -236,6 +237,7 @@
     <Project Path="tests/DbDataKit.Hosting.Local.Tests/DbDataKit.Hosting.Local.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.TestChild/DbDataKit.Hosting.Startup.TestChild.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.Tests/DbDataKit.Hosting.Startup.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Host.Front.Tests/DbDataKit.Host.Front.Tests.csproj" />
     <Project Path="tests/DbDataKit.Host.Tests/DbDataKit.Host.Tests.csproj" />
     <Project Path="tests/DbDataKit.Host.TestRelay/DbDataKit.Host.TestRelay.csproj" />
     <Project Path="tests/DbDataKit.VmKeeper.Tests/DbDataKit.VmKeeper.Tests.csproj" />

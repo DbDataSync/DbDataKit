@@ -55,9 +55,6 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Needs from other subjects
 
-- CTRHOST-8: the front's signed Windows identity (UPN and group SIDs) is turned into a `WindowsAccount`
-  (`Shared/src/DbDataKit.Identity/UpstreamSignIn.cs`) and signed in through `WindowsAccount.ToExternal()`, the path the home's Windows sign-in on
-  Windows and on Linux both use.
 - TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
   that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
 - CTRHOST-2: the host service on Windows gives a service the machine's domain, which the Kerberos accounts card then fills in; today the

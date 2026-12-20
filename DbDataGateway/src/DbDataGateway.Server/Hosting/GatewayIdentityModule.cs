@@ -95,7 +95,7 @@ public sealed class GatewayIdentityModule(
         var entra = current.Identity.Entra is { Authority: { Length: > 0 } authority } e
             ? new EntraUpstream(authority, e.ClientId!, secrets.ResolveSecret(SecretsRuntime.EntraSecretKey, e.ClientSecret), e.TrustEmail)
             : null;
-        var windows = current.Identity.Windows.Enabled ? new WindowsUpstream(Linux: LinuxWindowsSignIn(current)) : null;
+        var windows = current.Identity.Windows.Enabled ? WindowsSignIn(current) : null;
         // what the approved manifest of an app instance allows: with it the home makes the instance's access token (plan 26 AP19)
         builder.Services.AddSingleton<DbDataKit.Identity.IAppGrants>(new DbDataKit.Apps.AppInstanceGrants(new DbDataKit.Apps.AppInstanceStore(new DbDataKit.State.DefinitionStore(state)), new DbDataKit.Apps.AppApprovalStore(new DbDataKit.State.DefinitionStore(state))));
         // no first-run invitation: people come to the home by the invitations a console (or `identity invite` here) makes, and what they may do is assigned at the home
@@ -119,12 +119,24 @@ public sealed class GatewayIdentityModule(
             entra is null ? "" : ", through Entra ID", windows is null ? "" : ", with Windows");
     }
 
-    /// <summary>On Linux, the Windows sign-in with the Gateway's Kerberos account <c>identity.windows.kerberosAccount</c>; null on Windows, where the service's own account takes the tickets.</summary>
-    private DbDataKit.Identity.WindowsSignInOnLinux? LinuxWindowsSignIn(GatewayOptions current)
+    /// <summary>
+    /// The home's Windows sign-in: on Windows, with the service's own account; on Linux, with the Gateway's Kerberos account
+    /// <c>identity.windows.kerberosAccount</c>, or, in a container a host service started with no such account, at the host service's Windows front,
+    /// which signs the person in and names them in its signed header.
+    /// Design: docs/host-service.md#the-windows-front
+    /// </summary>
+    private WindowsUpstream WindowsSignIn(GatewayOptions current)
     {
-        if (OperatingSystem.IsWindows()) return null;
+        if (OperatingSystem.IsWindows()) return new WindowsUpstream();
+        if (current.Identity.Windows.KerberosAccount is null && DbDataKit.Hosting.HostFrontKeys.Host is not null) return new WindowsUpstream(Front: true);
+        return new WindowsUpstream(Linux: LinuxWindowsSignIn(current));
+    }
+
+    /// <summary>On Linux, the Windows sign-in with the Gateway's Kerberos account <c>identity.windows.kerberosAccount</c>.</summary>
+    private DbDataKit.Identity.WindowsSignInOnLinux LinuxWindowsSignIn(GatewayOptions current)
+    {
         var account = current.Identity.Windows.KerberosAccount
-            ?? throw new InvalidOperationException("identity.windows.kerberosAccount is not set: on Linux the identity home's Windows sign-in takes tickets with one of the Gateway's Kerberos accounts.");
+            ?? throw new InvalidOperationException("identity.windows.kerberosAccount is not set: on Linux the identity home's Windows sign-in takes tickets with one of the Gateway's Kerberos accounts, or, in a container of the host service, comes through the host service's Windows front.");
         var accounts = kerberos ?? throw new InvalidOperationException("The Gateway's Kerberos accounts were not given to the identity module.");
         return new DbDataKit.Identity.WindowsSignInOnLinux(account, accounts.ProcessSource(), current.Identity.Windows.Ldap);
     }

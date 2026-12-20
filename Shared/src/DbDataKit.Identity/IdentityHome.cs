@@ -90,9 +90,10 @@ public static class IdentityHome
             services.AddSingleton(new DbDataKit.Web.Auth.BootstrapInviteLocation(firstRun, options.Prefix.Length > 0 ? options.Issuer : null));
             services.AddHostedService<DbDataKit.Web.Auth.BootstrapInvite>();
         }
-        if (options.Windows is { Linux: null } && !OperatingSystem.IsWindows())
-            throw new InvalidOperationException("The identity home's Windows sign-in on Linux takes people's tickets with a Kerberos account and reads their groups from the domain's directory: give it WindowsUpstream.Linux.");
-        if (options.Windows is not null) authentication.AddNegotiate(negotiate => negotiate.Events = UpstreamSignIn.RefuseFailedNegotiation(options));
+        if (options.Windows is { Linux: null, Front: false } && !OperatingSystem.IsWindows())
+            throw new InvalidOperationException("The identity home's Windows sign-in on Linux takes people's tickets with a Kerberos account and reads their groups from the domain's directory, or the account the host service's Windows front signed: give it WindowsUpstream.Linux or WindowsUpstream.Front.");
+        // at the front, the front negotiates and the home takes the account its signed header names
+        if (options.Windows is { Front: false }) authentication.AddNegotiate(negotiate => negotiate.Events = UpstreamSignIn.RefuseFailedNegotiation(options));
         UpstreamSignIn.Register(services, options);
         services.AddSingleton(sp => new AccessTokens(options.State(sp), sp.GetRequiredService<IUserAccounts>(), options.Tokens, sp.GetService<TimeProvider>()));
         // a user name and a personal access token, for clients that can send nothing else (the session handler tries it on Authorization: Basic)

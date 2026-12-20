@@ -37,6 +37,9 @@ namespace DbDataKit.Host;
 ///   address: https://console.example.com:7800
 ///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
 ///   machine: runner-1.example.com         # where the console calls this machine's services
+/// front:                                  # Windows: the names the front answers on, each with its certificate of the machine's store
+///   - name: suite.example.com
+///     certificate: CN=suite.example.com   # or the certificate's thumbprint (40 hex digits)
 /// </code>
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
@@ -51,11 +54,15 @@ public static partial class HostSettingsFile
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey];
     private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
 
     /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
     public const string ConsoleKey = "console";
+
+    /// <summary>The section that names the Windows front's names and certificates (<see cref="HostFrontName"/>).</summary>
+    public const string FrontKey = "front";
+    private static readonly string[] FrontNameKeys = ["name", "certificate"];
     private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
@@ -181,7 +188,7 @@ public static partial class HostSettingsFile
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
-            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console,
+            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source),
         };
     }
 
@@ -230,6 +237,34 @@ public static partial class HostSettingsFile
         if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
             throw new HostSettingsException($"{source}: `{ConsoleKey}.machine` (line {section.Get("machine")!.Line}) is '{machine}', which is not a host name or an address.");
         return new HostConsole(new Uri(new Uri(address).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
+    }
+
+    // the front: section, a list of names with the certificate each is served with
+    private static List<HostFrontName> Front(YamlMapping root, string source)
+    {
+        if (root.Get(FrontKey) is not { } node) return [];
+        if (node is not YamlSequence { Items.Count: > 0 } list)
+            throw new HostSettingsException($"{source}: `{FrontKey}` (line {node.Line}) must be a list of the names the front answers on, like `- {{ name: suite.example.com, certificate: CN=suite.example.com }}`.");
+        var names = new List<HostFrontName>();
+        foreach (var item in list.Items)
+        {
+            if (item is not YamlMapping entry)
+                throw new HostSettingsException($"{source}: `{FrontKey}` (line {item.Line}) lists mappings of name and certificate, like `- {{ name: suite.example.com, certificate: CN=suite.example.com }}`.");
+            Known(entry, FrontNameKeys, source, FrontKey + ".");
+            string Required(string key) => entry.Get(key) is { } value ? Text(value, source, $"{FrontKey}.{key}")
+                : throw new HostSettingsException($"{source}: `{FrontKey}.{key}` is missing in the entry at line {item.Line}; each name the front answers on has its certificate.");
+            var name = Required("name");
+            if (Uri.CheckHostName(name) != UriHostNameType.Dns)
+                throw new HostSettingsException($"{source}: `{FrontKey}.name` (line {entry.Get("name")!.Line}) is '{name}', which is not a DNS name; clients reach the front by name, and the certificate is chosen by it.");
+            var certificate = Required("certificate");
+            if (!CertificateName().IsMatch(certificate))
+                throw new HostSettingsException($"{source}: `{FrontKey}.certificate` (line {entry.Get("certificate")!.Line}) is '{certificate}'; name the certificate of the machine's store by its thumbprint " +
+                    "(40 hex digits) or its subject (CN=...).");
+            if (names.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) is not null)
+                throw new HostSettingsException($"{source}: `{FrontKey}` names {name} twice (line {entry.Get("name")!.Line}).");
+            names.Add(new HostFrontName(name.ToLowerInvariant(), certificate));
+        }
+        return names;
     }
 
     // the state: section: the engine and a connection to the server and the database. A password is never written in this file, and each service
@@ -362,6 +397,10 @@ public static partial class HostSettingsFile
             ? value
             : throw new HostSettingsException($"{source}: `{key}` (line {node.Line}) must be a whole number from {min} to {max}, not '{text}'.");
     }
+
+    // a certificate of the machine's store: its thumbprint, or its subject
+    [GeneratedRegex("^([0-9A-Fa-f]{40}|CN=.+)$")]
+    private static partial Regex CertificateName();
 
     [GeneratedRegex("^[a-z][a-z0-9]{0,23}$")]
     private static partial Regex PrefixPattern();

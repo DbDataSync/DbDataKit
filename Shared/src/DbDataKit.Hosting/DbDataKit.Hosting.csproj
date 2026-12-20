@@ -10,5 +10,7 @@
     <ProjectReference Include="..\DbDataKit.Telemetry\DbDataKit.Telemetry.csproj" />
     <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Abstractions\DbDataKit.Hosting.Abstractions.csproj" />
+    <!-- the header of the host service's Windows front, checked with the key the service asks its host for -->
+    <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
   </ItemGroup>
 </Project>

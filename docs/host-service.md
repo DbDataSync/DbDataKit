@@ -756,6 +756,90 @@ runtime-deps Alpine image:
 Check 4 decides whether the gateway network can be built on wslc as it is on Docker. Checks 3 and 5 decide what the host has to set up inside the
 sidecar and the services that Docker sets up on Linux.
 
+## The Windows front
+
+On Windows, other machines reach the services through the host's front. The front is a web server in the host service that answers on the
+machine's addresses through HTTP.sys, the web server built into Windows. It forwards each request to the service's listener on the container
+platform, and it signs people in with their Windows account when a service asks for it.
+
+The front answers on each port the settings file publishes (`services.<name>.publish`), at the same number. Each port is one listener of a
+service:
+
+| Service | Port | Listener | How the front serves it |
+| --- | --- | --- | --- |
+| console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
+| gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
+| gateway | 7822 | the management API | passed through |
+| runner | 7840 | the management API | passed through |
+| workspace | 7860 | the management API | passed through |
+
+The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
+service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
+
+A published port that is not in this table stops the host's start with a message naming the port.
+
+### Names and certificates
+
+The section `front:` of the settings file lists the names clients use to reach the machine, each with the certificate the front serves for it.
+The certificates come from the machine's certificate store (`LocalMachine\My`):
+
+```yaml
+front:
+  - name: suite.example.com
+    certificate: CN=suite.example.com          # the newest valid certificate of this subject
+  - name: build-1.example.com
+    certificate: 0A0E20D12B84B081FB737FDDB92D8D205EDCE9AC   # or one certificate, by its thumbprint
+```
+
+- A certificate named by its subject is the newest certificate of that subject that is valid now and has its private key. A certificate the
+  machine renews, such as one from Active Directory Certificate Services autoenrollment, is served without a change to the file.
+- A certificate named by its thumbprint is that certificate until you change the file.
+- A client that names one of the names gets that name's certificate. A client that connects by IP address, or names no name, gets the first
+  name's certificate.
+
+The front binds each certificate to each port it serves through HTTP.sys (`netsh http show sslcert` lists them under the application id
+`{6d1f2c3a-7b9e-4c41-9a55-0d6b0a7f7800}`).
+
+### Signing in with Windows
+
+A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
+negotiates with the front: Kerberos in a domain, and NTLM where the browser falls back to it. The front then tells the identity home who the person
+is, with their user principal name and the SIDs of their groups, and the home gives them a session as it does after any Windows sign-in.
+
+HTTP.sys checks the person's Kerberos ticket with the machine's own account. Each name the front answers on, other than the machine's own name,
+needs its `HTTP/<name>` service principal name on the machine's computer account:
+
+```
+setspn -S HTTP/suite.example.com BUILD-1$
+```
+
+The machine's own name (`build-1.example.com` on `BUILD-1`) is covered by the computer account's `HOST` name and needs nothing. The Gateway's
+Kerberos accounts, whose keytabs the containers use for connections, take no part in this sign-in.
+
+### What a service sees
+
+The front adds a header, `X-DbDataKit-Front`, to each request it forwards. The header names the client's address and port, the name the client
+asked for and, after a Windows sign-in, the person. It is signed with a key the host derives from the service's own key
+([The key of each service](#the-key-of-each-service)), and it is good for two minutes.
+
+Each service checks the header before anything else on its listeners:
+
+- The signature checks: the service takes the client's address from the header, so its records name the person's machine. The identity home's
+  log line of each sign-in ends with that address: `... signed in at the identity home through windows from 10.20.1.15.`
+  The Gateway's Flight SQL records each caller with that address, and counts failed sign-ins by it, so one person's wrong passwords do not lock
+  out everyone behind the front.
+- The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
+  it. A program on the machine that reaches a service's port directly cannot sign anyone in.
+
+The service asks the front for a Windows sign-in with the header `X-DbDataKit-Front-Challenge: windows` on a `401` answer. The front answers the
+browser with its own Negotiate challenge in its place, and the browser never sees that header.
+
+### The firewall
+
+The host's install on Windows makes one inbound rule in the Windows firewall for each of the front's ports, named `DbDataKit front <port>`
+(`DbDataKit front 7820`), and the host's removal deletes them.
+
 ## The host folders
 
 Each service has a folder on the machine, `/etc/dbdatakit/<service>/`, mounted at `/data` in its container. It holds the service's settings file,
@@ -1702,6 +1786,8 @@ undoes the import.
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
+- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows, with the services on wslc or in the VM keeper's VM, and
+  its install makes the front's firewall rules there.
 - **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
