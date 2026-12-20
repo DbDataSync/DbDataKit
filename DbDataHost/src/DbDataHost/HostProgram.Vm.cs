@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using DbDataKit.VmKeeper;
 
@@ -10,7 +12,8 @@ public static partial class HostProgram
         "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> [--release-file <file>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
-        "       dbdatakit vm start|stop|status --folder <dir> [--accel kvm|tcg]\n" +
+        "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
+        "       dbdatakit vm stop --folder <dir> [--force] [--accel kvm|tcg]\n" +
         "       dbdatakit vm upgrade --folder <dir> --os-version <version> --image <file> [--accel kvm|tcg]\n" +
         "       dbdatakit vm rollback --folder <dir> [--accel kvm|tcg]\n" +
         "       dbdatakit vm run --folder <dir> [--wait <seconds>] [--accel kvm|tcg] -- <dbdatakit command>...";
@@ -40,12 +43,18 @@ public static partial class HostProgram
         string[] words = [];
         string[] singles = ["--folder", .. VmCreateSingles, "--accel", "--wait"];
         string[] repeated = VmCreateRepeated;
+        var force = false;
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--" && action == "run")
             {
                 words = args[(i + 1)..];
                 break;
+            }
+            if (args[i] == "--force" && action == "stop" && !force)
+            {
+                force = true;
+                continue;
             }
             if (i + 1 < args.Length && singles.Contains(args[i]) && !single.ContainsKey(args[i])) single[args[i]] = args[++i];
             else if (i + 1 < args.Length && repeated.Contains(args[i])) (many.TryGetValue(args[i], out var list) ? list : many[args[i]] = []).Add(args[++i]);
@@ -85,8 +94,14 @@ public static partial class HostProgram
                     return 0;
                 case "stop":
                 {
-                    var clean = await keeper.StopAsync(ShutdownGrace, stop);
-                    await output.WriteLineAsync(clean ? $"The VM {keeper.Read().Name} is shut down." : $"The VM {keeper.Read().Name} did not shut down within {ShutdownGrace.TotalMinutes} minutes and was turned off.");
+                    var stopped = await keeper.StopAsync(ShutdownGrace, force, stop);
+                    var name = keeper.Read().Name;
+                    await output.WriteLineAsync(stopped switch
+                    {
+                        VmStopped.ShutDown => $"The VM {name} is shut down.",
+                        VmStopped.TurnedOffAfterShutdown => $"The VM {name} shut down, and was turned off since it was not off {ShutdownGrace.TotalMinutes} minutes later.",
+                        _ => $"The VM {name} did not shut down within {ShutdownGrace.TotalMinutes} minutes and was turned off, as --force asks.",
+                    });
                     return 0;
                 }
                 case "status":
@@ -165,15 +180,25 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>dbdatakit channel listen</c>, inside a VM the keeper keeps: listens on vsock at the channel's port and serves each command the keeper sends by
-    /// running this program with the command's words (<c>dbdatakit-channel.service</c> runs it). It stops when the service stops.
+    /// <c>dbdatakit channel listen [--tcp-from &lt;address&gt;]</c>, inside a VM the keeper keeps: listens at the channel's port, on vsock, or on TCP
+    /// taking connections from the keeper's address alone, and serves each command the keeper sends by running this program with the command's words
+    /// (<c>dbdatakit-channel.service</c> runs it). It stops when the service stops.
     /// Design: docs/vm-keeper.md#the-channel
     /// </summary>
     private static async Task<int> ChannelAsync(string[] args, TextWriter error, CancellationToken stop)
     {
-        if (args is not ["channel", "listen"])
+        IPAddress? from = null;
+        if (args is ["channel", "listen", TcpChannelListener.FromOption, var address])
         {
-            await error.WriteLineAsync("dbdatakit: channel takes listen, which the unit dbdatakit-channel.service runs inside a VM the keeper keeps.");
+            if (!IPAddress.TryParse(address, out from) || from.AddressFamily != AddressFamily.InterNetwork)
+            {
+                await error.WriteLineAsync($"dbdatakit: {TcpChannelListener.FromOption} takes the keeper's IPv4 address, not '{address}'.");
+                return 2;
+            }
+        }
+        else if (args is not ["channel", "listen"])
+        {
+            await error.WriteLineAsync($"dbdatakit: channel takes listen [{TcpChannelListener.FromOption} <address>], which the unit dbdatakit-channel.service runs inside a VM the keeper keeps.");
             return 2;
         }
         if (!OperatingSystem.IsLinux())
@@ -191,10 +216,21 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: the channel's key {GuestLayout.ChannelKeyFile} cannot be read: {e.Message}");
             return 1;
         }
-        VsockListener listener;
+        IDisposable listener;
+        Func<CancellationToken, Task<Stream>> accept;
+        string where;
         try
         {
-            listener = new VsockListener(GuestLayout.ChannelPort);
+            if (from is not null)
+            {
+                var tcp = new TcpChannelListener(from, GuestLayout.ChannelPort, error);
+                (listener, accept, where) = (tcp, tcp.AcceptAsync, $"TCP port {GuestLayout.ChannelPort}, from {from} alone");
+            }
+            else
+            {
+                var vsock = new VsockListener(GuestLayout.ChannelPort);
+                (listener, accept, where) = (vsock, vsock.AcceptAsync, $"vsock port {GuestLayout.ChannelPort}");
+            }
         }
         catch (VmKeeperException e)
         {
@@ -204,8 +240,8 @@ public static partial class HostProgram
         using (listener)
         using (stop.Register(listener.Dispose))
         {
-            await error.WriteLineAsync($"The keeper's channel listens on vsock port {GuestLayout.ChannelPort}.");
-            await GuestChannel.ListenAsync(listener.AcceptAsync, key, Environment.ProcessPath ?? GuestLayout.Program, error, stop);
+            await error.WriteLineAsync($"The keeper's channel listens on {where}.");
+            await GuestChannel.ListenAsync(accept, key, Environment.ProcessPath ?? GuestLayout.Program, error, stop);
         }
         return 0;
     }

@@ -336,6 +336,37 @@ into its session when it starts.
 When the launcher starts, it removes the containers and run folders an earlier launcher left behind, then runs a probe container. A probe that
 fails stops the start; the Application event log says why, under the source `dbdatakit-sandbox`.
 
+#### When a session does not end
+
+When the launcher stops, it removes the runs' containers and ends its session, waiting up to 60 seconds. On GitHub's `windows-2025` runners,
+which are themselves VMs, wslc's end of a session sometimes did not return. The session's VM then stays, its storage folder stays in use, and
+WSLService cannot stop. Only a restart of Windows has been seen to end it. So a session that has not ended after 60 seconds is left, and the
+launcher stops anyway, logging:
+
+```
+The wslc session 'dbdatakit-sandbox' did not end within 00:01:00; the launcher stops and leaves it, with its storage folder in use until Windows restarts.
+```
+
+The next launcher cannot start a session in that storage folder (`0x80070020 The process cannot access the file because it is being used by
+another process`) until Windows restarts. Restart Windows, then start the service.
+
+A probe of ending sessions on those runners did not see the hang again: in 114 sessions started and ended one after another, every end returned.
+
+| What ran in the session before its end | Sessions | Ended | Did not end | Time to end |
+| --- | --- | --- | --- | --- |
+| nothing | 15 | 15 | 0 | 0.3 s |
+| a running container | 15 | 15 | 0 | 10.3 s |
+| a container stopped first | 15 | 15 | 0 | 0.3 s |
+| a privileged container that powered the guest off | 15 | 15 | 0 | 10.4 s |
+| nothing, with wslc's `settings.yaml` (`%LOCALAPPDATA%\wslc`) set to `plan9` file sharing and `nat` networking | 15 | 15 | 0 | 0.3 s |
+| 20 containers with a writable and a read-only folder shared, and an 8 MB file written | 15 | 15 | 0 | 0.3 s |
+| the same, on the bridged network | 15 | 15 | 0 | 0.3 s |
+| the same work for 8 minutes | 9 | 9 | 0 | 0.4 s |
+
+The runners were Windows Server 2025 build 26100.34034 on AMD EPYC 7763, 9V74 and 9V45 and Intel Xeon 6973P-C processors, with
+virtualization-based security running and memory integrity off. That `settings.yaml` does not reach a session the wslc SDK makes: its device
+host (`wsldevicehost.dll`, in a `dllhost.exe`) was loaded in every session, `plan9` and `nat` included.
+
 ### The run's one channel on Windows
 
 A task the Runner runs in the sandbox talks to the Runner over a Unix socket. On Linux the Runner listens on `runner.sock` in the run's folder,

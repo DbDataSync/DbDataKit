@@ -89,7 +89,6 @@ public sealed class HyperVLayoutTests : IDisposable
         Assert.Equal(HyperVLayout.Mac(machine), HyperVLayout.Mac(Machine()));
         Assert.NotEqual(HyperVLayout.Mac(machine), HyperVLayout.Mac(Machine(7)));
         Assert.Equal(@"\\.\pipe\dbdatakit-dbdatakit-12345678-console", HyperVLayout.ConsolePipe(machine));
-        Assert.Equal(Guid.Parse("00000400-facb-11e6-bd58-64006a7986d3"), HyperVLayout.ServiceId(1024));
     }
 
     [Fact]
@@ -113,12 +112,14 @@ public sealed class HyperVLayoutTests : IDisposable
         var connectionFile = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>().EndsWith(".nmconnection", StringComparison.Ordinal))!;
         Assert.Equal(0x180, connectionFile["mode"]!.GetValue<int>());
         Assert.Contains("TTYPath=/dev/ttyS0\n", FileText("/etc/systemd/journald.conf.d/dbdatakit-console.conf"));
-        Assert.Equal("hv_sock\n", FileText("/etc/modules-load.d/dbdatakit.conf"));
-        Assert.Contains("blacklist vmw_vsock_vmci_transport\n", FileText("/etc/modprobe.d/dbdatakit-vsock.conf"));
+        // the channel runs over TCP from the host's address on the keeper's network: the guest loads no Hyper-V socket module for it
+        Assert.DoesNotContain(config["storage"]!["files"]!.AsArray(), f => f!["path"]!.GetValue<string>().StartsWith("/etc/modules-load.d/", StringComparison.Ordinal));
         Assert.Contains("mkfs.ext4 -q -L dbdatakit-data /dev/disk/dbdatakit/data", FileText(GuestLayout.FormatScript));
         Assert.Contains("/dev/disk/dbdatakit/seed", FileText(GuestLayout.SeedScript));
 
         var units = config["systemd"]!["units"]!.AsArray().Select(u => u!.AsObject()).ToList();
+        var channel = units.Single(u => u["name"]!.GetValue<string>() == Ignition.ChannelUnit)["contents"]!.GetValue<string>();
+        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen --tcp-from 10.78.70.1\n", channel);
         var format = units.Single(u => u["name"]!.GetValue<string>() == Ignition.FormatUnit)["contents"]!.GetValue<string>();
         Assert.Contains("Before=var-lib-dbdatakit.mount", format);
         var mount = units.Single(u => u["name"]!.GetValue<string>() == "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>();

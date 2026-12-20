@@ -82,7 +82,7 @@ public sealed class IgnitionTests
         Assert.Contains("After=dbdatakit-seed.service", dropin);
         Assert.Contains("ConditionPathExists=/etc/dbdatakit/host.yaml", dropin);
         var channel = UnitOf(config, "dbdatakit-channel.service")["contents"]!.GetValue<string>();
-        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen", channel);
+        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen\n", channel);
         Assert.Contains("Restart=always", channel);
         Assert.Equal(Convert.ToBase64String(Key), FileText(config, GuestLayout.ChannelKeyFile));
         var key = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>() == GuestLayout.ChannelKeyFile)!;

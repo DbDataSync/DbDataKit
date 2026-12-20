@@ -183,7 +183,8 @@ public static class Ignition
             ConditionPathExists={HostSettingsFile.DefaultPath}
             """));
         units.Add(host);
-        // the host program listens on vsock itself: Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket
+        // the host program listens itself: Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket, and over TCP the
+        // program checks where each connection comes from
         units.Add(Unit(ChannelUnit, $"""
             [Unit]
             Description=DbDataKit: the keeper's channel to the host service
@@ -191,7 +192,7 @@ public static class Ignition
             After=dbdatakit-seed.service
 
             [Service]
-            ExecStart={GuestLayout.Program} channel listen
+            ExecStart={GuestLayout.Program} channel listen{(guest.ChannelFrom is { } from ? $" {TcpChannelListener.FromOption} {from}" : "")}
             Restart=always
             RestartSec=2
 

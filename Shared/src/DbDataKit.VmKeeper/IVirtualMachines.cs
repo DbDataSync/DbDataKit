@@ -51,10 +51,19 @@ public interface IVirtualMachines
     Task StartAsync(VirtualMachine machine, CancellationToken ct);
 
     /// <summary>
-    /// Asks the guest to shut down (ACPI power button), waits up to <paramref name="grace"/>, then turns the machine off. Returns false when the
-    /// machine had to be turned off.
+    /// Asks the guest of <paramref name="machine"/> to shut down (QEMU's ACPI power button, Hyper-V's shutdown service). A guest that cannot be asked
+    /// is left to the keeper's wait, which shows whether it went.
     /// </summary>
-    Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct);
+    Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct);
+
+    /// <summary>
+    /// Whether the platform sees that the guest of <paramref name="machine"/>, which is not off yet, has shut down: QEMU says the guest powered off or
+    /// panicked, or Hyper-V has lost the guest's heartbeat.
+    /// </summary>
+    Task<bool> GuestDownAsync(VirtualMachine machine, CancellationToken ct);
+
+    /// <summary>Turns <paramref name="machine"/> off at once, as pulling its power would.</summary>
+    Task TurnOffAsync(VirtualMachine machine, CancellationToken ct);
 
     /// <summary>Whether <paramref name="machine"/> runs.</summary>
     Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct);

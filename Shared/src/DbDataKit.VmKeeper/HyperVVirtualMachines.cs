@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Management;
 using System.Runtime.Versioning;
-using Microsoft.Win32;
 
 namespace DbDataKit.VmKeeper;
 
@@ -17,8 +16,6 @@ namespace DbDataKit.VmKeeper;
 [SupportedOSPlatform("windows")]
 public sealed class HyperVVirtualMachines : IVirtualMachines
 {
-    private const string GuestCommunicationServices = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Virtualization\GuestCommunicationServices";
-
     private readonly IReadOnlyList<string>? dns;
     private readonly Lazy<ManagementScope> virtualization = new(() => Connect(@"\\.\root\virtualization\v2"));
     private readonly Lazy<ManagementScope> networking = new(() => Connect(@"\\.\root\StandardCimv2"));
@@ -73,54 +70,59 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         vm ??= Define(machine, name, address);
         Configure(vm, machine, name);
         SetIgnition(vm, File.ReadAllText(machine.IgnitionFile));
-        RegisterChannel(GuestLayout.ChannelPort);
         Publish(machine, address);
         RequestState(vm, Running, $"starting {name}");
     }, ct);
 
-    public Task<bool> StopAsync(VirtualMachine machine, TimeSpan grace, CancellationToken ct) => Task.Run(async () =>
+    public Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
     {
         var name = HyperVLayout.ElementName(machine);
-        if (Find(name) is not { } vm || State(vm) == Off) return true;
-        var shutdown = vm.GetRelated("Msvm_ShutdownComponent").Cast<ManagementObject>().FirstOrDefault();
-        if (shutdown is not null)
+        if (Find(name) is not { } vm || State(vm) == Off) return;
+        if (vm.GetRelated("Msvm_ShutdownComponent").Cast<ManagementObject>().FirstOrDefault() is not { } shutdown) return;
+        try
         {
-            try
+            // the shutdown's job ends only when the guest is off, so the keeper does not wait on it: the keeper's grace bounds the wait
+            Invoke(shutdown, "InitiateShutdown", p =>
             {
-                // the shutdown's job ends only when the guest is off, so the keeper does not wait on it: the grace below bounds the wait
-                Invoke(shutdown, "InitiateShutdown", p =>
-                {
-                    p["Force"] = false;
-                    p["Reason"] = "The VM keeper stops the VM.";
-                }, $"asking {name} to shut down", waitForJob: false);
-            }
-            catch (VmKeeperException)
-            {
-                // a guest whose shutdown service does not answer yet is turned off below; the wait shows whether it went
-            }
+                p["Force"] = false;
+                p["Reason"] = "The VM keeper stops the VM.";
+            }, $"asking {name} to shut down", waitForJob: false);
         }
-        var deadline = DateTime.UtcNow + grace;
-        while (DateTime.UtcNow < deadline)
+        catch (VmKeeperException)
         {
-            if (Find(name) is not { } now || State(now) == Off) return true;
-            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            // a guest whose shutdown service does not answer yet is left to the keeper's wait, which shows whether it went
         }
-        if (Find(name) is { } still && State(still) != Off) RequestState(still, Off, $"turning {name} off");
-        return false;
+    }, ct);
+
+    // the guest's heartbeat stops when its integration services end, late in its shutdown; Hyper-V's states between running and off do not say
+    // whether the guest is still writing
+    public Task<bool> GuestDownAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
+    {
+        if (Find(HyperVLayout.ElementName(machine)) is not { } vm || State(vm) == Off) return true;
+        var heartbeat = vm.GetRelated("Msvm_HeartbeatComponent").Cast<ManagementObject>().FirstOrDefault();
+        if (heartbeat?["OperationalStatus"] is not ushort[] { Length: > 0 } status) return false;
+        return status[0] is HeartbeatNoContact or HeartbeatLostCommunication;
+    }, ct);
+
+    public Task TurnOffAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
+    {
+        var name = HyperVLayout.ElementName(machine);
+        if (Find(name) is { } vm && State(vm) != Off) RequestState(vm, Off, $"turning {name} off");
     }, ct);
 
     public Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct) =>
         Task.Run(() => Find(HyperVLayout.ElementName(machine)) is { } vm && State(vm) != Off, ct);
 
-    public IGuestConnector Channel(VirtualMachine machine, uint port) => new HyperVSocketConnector(() =>
-        Find(HyperVLayout.ElementName(machine)) is { } vm ? Guid.Parse((string)vm["Name"]) : throw new VmKeeperException($"Hyper-V has no VM {HyperVLayout.ElementName(machine)}: start it with `dbdatakit vm start`."),
-        HyperVLayout.ServiceId(port), port);
+    public IGuestConnector Channel(VirtualMachine machine, uint port) => new TcpGuestConnector(HyperVLayout.AddressOf(machine), port);
 
     private const string ScsiController = "Microsoft:Hyper-V:Synthetic SCSI Controller";
     private const string DiskDrive = "Microsoft:Hyper-V:Synthetic Disk Drive";
     private const string VirtualHardDisk = "Microsoft:Hyper-V:Virtual Hard Disk";
     private const ushort Running = 2;
     private const ushort Off = 3;
+    // the heartbeat's OperationalStatus once the guest's integration services stopped answering
+    private const ushort HeartbeatNoContact = 12;
+    private const ushort HeartbeatLostCommunication = 13;
 
     // The VM is defined once and kept: its virtual TPM's state, which holds what the guest sealed to it, lives with the definition.
     private ManagementObject Define(VirtualMachine machine, string name, string address)
@@ -328,15 +330,6 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
             p["TargetSystem"] = vm.Path.Path;
             p["DataItems"] = items;
         }, $"giving {name} its Ignition configuration");
-    }
-
-    // Windows lets a host connect to a guest's Hyper-V socket service only when the service id is registered
-    private static void RegisterChannel(uint port)
-    {
-        using var services = Registry.LocalMachine.OpenSubKey(GuestCommunicationServices, writable: true)
-            ?? throw new VmKeeperException($@"HKLM\{GuestCommunicationServices} is not there: Hyper-V is not installed on this machine.");
-        using var service = services.CreateSubKey(HyperVLayout.ServiceId(port).ToString("D"));
-        service.SetValue("ElementName", $"DbDataKit VM keeper channel (vsock port {port})");
     }
 
     private void CheckAddressFree(string name, string address)

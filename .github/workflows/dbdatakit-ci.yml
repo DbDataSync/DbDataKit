@@ -565,7 +565,8 @@ jobs:
 
   # The same check on Windows (DbDataHost/tests/check-vm.ps1): the keeper's Windows build boots Fedora CoreOS's pinned Hyper-V image under a
   # differencing VHDX on the runner's Hyper-V (the windows-2025 image has the role on), with Secure Boot on, the Ignition config in the VM's key-value
-  # pairs and a virtual TPM the host seals its master key to; the commands reach the guest over a Hyper-V socket, and the check reaches it at its address on the keeper's switch.
+  # pairs and a virtual TPM the host seals its master key to; the commands reach the guest over TCP on the keeper's switch, where the check reaches it too.
+  # A stop that ends in the nested Hyper-V hang (docs/vm-keeper.md) fails the check like any other failure.
   # Like the other Windows legs it runs on a pull request only when Windows-sensitive code changed (scripts/affected.py), the keeper's among it.
   vm-hyperv:
     needs: [changes, vm-inputs]
@@ -611,8 +612,8 @@ jobs:
   # The host service on Windows with its services in the keeper's VM (DbDataHost/tests/check-windows-host.ps1): `dbdatakit service install` makes the
   # VM and registers the Windows service, which starts the VM and serves the front on the runner; the check asks the host's commands on Windows
   # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store, reads
-  # the service's event log, stops the service, which shuts the VM down, and uninstalls it. A stop that ends in the runners' Hyper-V hang after the
-  # guest's shutdown warns and passes; any other failure fails.
+  # the service's event log, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested
+  # Hyper-V hang (docs/vm-keeper.md) included.
   windows-host-hyperv:
     needs: [changes, vm-inputs]
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}

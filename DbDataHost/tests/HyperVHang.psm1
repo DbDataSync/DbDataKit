@@ -3,9 +3,10 @@
 What the checks on Hyper-V (check-vm.ps1, check-windows-host.ps1) share about the keeper's VM: the ids of the images it loads, its serial console
 copied to a file, and the hang of Hyper-V on the CI runners after a guest shut down.
 
-Hyper-V on the CI runners, which are themselves VMs, often does not finish turning a VM off once its guest has shut down: the VM stays in a state
-between running and off for many minutes, refuses to be turned off (32775, a state that does not allow it), and Get-VM stops answering. Ending the
-VM's worker process does not turn it off either. A check knows that hang by all of its signs, and only by them: the guest's journal on the serial
+Hyper-V on the CI runners, which are themselves VMs, did not finish turning a VM off once its guest had shut down after Hyper-V sockets had been
+opened to it: the VM stayed in a state between running and off for many minutes, refused to be turned off (32775, a state that does not allow it),
+and Get-VM stopped answering. Ending the VM's worker process did not turn it off either. The keeper's channel runs over TCP under Hyper-V for that
+reason, and the checks fail when the hang comes back. A check knows that hang by all of its signs, and only by them: the guest's journal on the serial
 console reached the end of its shutdown since the stop began, and Hyper-V then refused the turn-off with 32775 or does not say the VM is off.
 docs/ci-lessons.md has the details.
 #>

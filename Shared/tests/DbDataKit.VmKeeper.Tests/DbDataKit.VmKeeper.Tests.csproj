@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.VmKeeper\DbDataKit.VmKeeper.csproj" />
   </ItemGroup>
 </Project>
