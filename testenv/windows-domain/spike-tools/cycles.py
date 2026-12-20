@@ -66,7 +66,7 @@ def requests():
         code += "foreach ($u in 'http://localhost:18480/svc-a/bytes?mb=%d','http://127.0.0.1:18490/bytes?mb=%d') { try { $s=[Diagnostics.Stopwatch]::StartNew(); Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 280 -OutFile C:\\lab\\big.bin; $r += ('' + $s.ElapsedMilliseconds + ' ms') } catch { $r += $_.Exception.Message } }; Remove-Item C:\\lab\\big.bin -EA SilentlyContinue; " % (heavy, heavy)
     return ps(code + "$r -join ','", 320, 1).strip()[:300]
 
-LOG = "Get-Content %slogs\\service.log -Tail 120 | Select-String \"session started|linear stop|clean stop|did not start|did not return\" | select -Last 3 | %% { $_.Line.Substring(0,[Math]::Min(1200,$_.Line.Length)) }" % D
+LOG = "Get-Content %slogs\\service.log -Tail 120 | Select-String \"session started|Connections into|linear stop|clean stop|did not start|did not return|Dispose returned\" | select -Last 4 | %% { $_.Line.Substring(0,[Math]::Min(1200,$_.Line.Length)) }" % D
 
 for run in range(1, runs + 1):
     rec = {'label': label, 'variant': variant, 'heavy_mb': heavy, 'run': run, 'start': time.strftime('%FT%T'), 'cycles': []}
