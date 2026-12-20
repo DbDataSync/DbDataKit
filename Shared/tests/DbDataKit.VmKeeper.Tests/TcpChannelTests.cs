@@ -62,12 +62,7 @@ public sealed class TcpChannelTests
     [Fact]
     public async Task A_guest_that_does_not_listen_does_not_answer()
     {
-        int port;
-        using (var free = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
-        {
-            free.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            port = ((IPEndPoint)free.LocalEndPoint!).Port;
-        }
+        using var nothing = DbDataKit.Testing.TestPorts.Unanswered(out var port);   // nothing listens there
         var refused = await Assert.ThrowsAsync<VmKeeperException>(() => new TcpGuestConnector("127.0.0.1", (uint)port).ConnectAsync(Cancel));
         Assert.Contains($"The VM's channel (127.0.0.1, TCP port {port}) does not answer", refused.Message);
     }

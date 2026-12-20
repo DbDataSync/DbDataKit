@@ -404,3 +404,63 @@ Upgrading the host's own release inside the VM is the host's command, as on any 
 - `vm upgrade` to the release the VM runs already, or to an image of another system.
 - `vm rollback` with no kept system disk.
 - A folder whose `vm.json` is of another schema than `vm/1`, naming both.
+
+## What a Windows VM needs from its machine
+
+The keeper's VM on Windows runs on Hyper-V. On a Windows machine that is itself a VM, as on VMware ESXi, Hyper-V runs nested, and the machine's
+hypervisor must expose hardware virtualization to it (on ESXi, "Expose hardware assisted virtualization to the guest OS").
+
+Hyper-V nested in a VM has one known failure: after the guest shuts down, Hyper-V leaves the VM between running and off for 3 to 10 minutes,
+refuses to turn it off (`RequestStateChange returned 32775`), and `Get-VM` stops answering. On GitHub's `windows-2025` runners it happened once
+Hyper-V sockets had been opened to the guest, and more often the more were opened. The keeper's channel runs over TCP under Hyper-V for that
+reason ([The channel](#the-channel)), and its stops are clean there.
+
+Stops on the runners, by how many channel connections the guest had since it booted:
+
+| Channel | Connections in the boot | Stops | Clean | Hung |
+| --- | --- | --- | --- | --- |
+| Hyper-V socket | none (the services checked over SSH) | 32 | 32 | 0 |
+| Hyper-V socket | 1 | 20 | 19 | 1 |
+| Hyper-V socket | 5 | 11 | 3 | 8 |
+| Hyper-V socket | 30 | 8 | 0 | 8 |
+| Hyper-V socket | a `vm run` every 2 s until the services were ready | 13 | 3 | 10 |
+| TCP | 30 | 32 | 32 | 0 |
+| TCP | a `vm run` every 2 s until the services were ready | 32 | 32 | 0 |
+
+Waiting until the guest held no Hyper-V socket open before the stop did not help (6 stops, 6 hung), nor did stopping the guest's listener first
+(7 stops, 6 hung). Every setting below was tried with Hyper-V sockets in use, one at a time, and none of them stopped the hang:
+
+| Setting changed from the keeper's | Stops | Clean | Hung |
+| --- | --- | --- | --- |
+| none | 13 | 3 | 10 |
+| the virtual TPM off | 4 | 1 | 3 |
+| Secure Boot off | 3 | 0 | 3 |
+| automatic checkpoints on | 3 | 0 | 3 |
+| the automatic stop action set to turn off | 3 | 0 | 3 |
+| heartbeat service off | 3 | 0 | 3 |
+| guest service interface off | 3 | 0 | 3 |
+| time synchronization off | 4 | 1 | 3 |
+| key-value pair exchange off (once running) | 4 | 1 | 2 |
+| volume shadow copy service off | 5 | 3 | 2 |
+| shutdown service off (the guest powers itself off) | 7 | 0 | 4 |
+| the guest's kernel with `console=ttyS0` | 3 | 0 | 3 |
+| the guest's kernel with `reboot=acpi` | 3 | 0 | 3 |
+| the guest powers itself off, and Hyper-V is left to turn the VM off | 3 | 0 | 3 |
+
+With the shutdown service off, 3 of the 7 stops ended with the keeper turning the VM off after its grace, and the turn-off worked. With
+`console=ttyS0` the serial console stops in the middle of systemd's shutdown, before the kernel's last line, so it does not show whether the
+kernel reached its power-off.
+
+Every runner was image `win25-vs2026 20261213.340.1`, Windows Server 2025 Datacenter build 26100.34034, with virtualization-based security running,
+memory integrity off and the root scheduler, on Azure sizes D4ads and D4ds v5 to v7. The processors were AMD EPYC 7763, 9V74 and 9V45 and Intel
+Xeon Platinum 8573C and 8370C; both vendors hung over Hyper-V sockets, and the 64 TCP stops ran on 16 runners of both vendors. Turning virtualization-based security off and Windows Server 2022 with the Hyper-V role need a
+restart, which the runners do not allow, so they were not tried. The runs: [1](https://github.com/DbDataSync/DbDataKit/actions/runs/50595412701),
+[2](https://github.com/DbDataSync/DbDataKit/actions/runs/50598363553), [3](https://github.com/DbDataSync/DbDataKit/actions/runs/50604151107),
+[4](https://github.com/DbDataSync/DbDataKit/actions/runs/50609318371), [5](https://github.com/DbDataSync/DbDataKit/actions/runs/50614384491),
+[6](https://github.com/DbDataSync/DbDataKit/actions/runs/50617518868), [7](https://github.com/DbDataSync/DbDataKit/actions/runs/50619973035),
+[8](https://github.com/DbDataSync/DbDataKit/actions/runs/50621023764), [9](https://github.com/DbDataSync/DbDataKit/actions/runs/50623233779),
+and over TCP [10](https://github.com/DbDataSync/DbDataKit/actions/runs/50626794079) and
+[11](https://github.com/DbDataSync/DbDataKit/actions/runs/50627288652).
+
+A VM left in that state is turned off only once its guest has shut down ([Stopping the VM](#stopping-the-vm)), so its disks are as a clean
+shutdown leaves them. Turning off a guest that still runs would be a power cut, which `vm stop --force` does only when asked.
