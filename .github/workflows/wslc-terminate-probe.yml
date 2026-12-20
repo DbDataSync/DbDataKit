@@ -23,7 +23,7 @@ on:
       variants:
         description: "The variants (TerminateProbe.cs), as a JSON list."
         type: string
-        default: '["idle","running","stopped-first","guest-poweroff","plan9-nat"]'
+        default: '["shares","shares-bridged"]'
 
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
       max-parallel: 5
       matrix:
         attempt: ${{ fromJSON(inputs.attempts || '[1,2,3]') }}
-        variant: ${{ fromJSON(inputs.variants || '["idle","running","stopped-first","guest-poweroff","plan9-nat"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["shares","shares-bridged"]') }}
     defaults:
       run:
         shell: pwsh

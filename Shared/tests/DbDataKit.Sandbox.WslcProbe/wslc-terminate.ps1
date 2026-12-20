@@ -6,7 +6,7 @@ with Terminate, bounded at 60 s (TerminateProbe.cs). When Terminate did not retu
 session's machine (hcsdiag list), asks it to end the machine (hcsdiag kill, bounded), and records whether the machine went and whether the
 session's disks were released. It writes one JSON file with the machine (runner-machine.ps1) and every cycle.
 
-  pwsh Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-terminate.ps1 -Probe <wslc-probe.exe> -Variant <idle|running|stopped-first|guest-poweroff|plan9-nat> `
+  pwsh Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-terminate.ps1 -Probe <wslc-probe.exe> -Variant <idle|running|stopped-first|guest-poweroff|plan9-nat|shares|shares-bridged> `
     -Cycles <n> -Results <file.json>
 #>
 param(

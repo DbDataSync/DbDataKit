@@ -12,7 +12,10 @@ using Microsoft.WSL.Containers;
 ///   stopped-first: a container is started, stopped and deleted, then Terminate;
 ///   guest-poweroff: a privileged container powers the session's VM off (sysrq o), then Terminate;
 ///   plan9-nat: as idle, with wslc's settings.yaml asking for Plan 9 file shares and NAT networking (wslc-terminate.ps1 writes it), which
-///   keeps WSL's device host (wsldevicehost.dll, in a dllhost.exe) from loading.
+///   keeps WSL's device host (wsldevicehost.dll, in a dllhost.exe) from loading for the wslc command;
+///   shares: twenty containers as the sandbox launcher runs them, each with a folder of the host writable at /work and one read-only at
+///   /shared, writing and reading a file of 8 MB in them, with no network;
+///   shares-bridged: the same, on wslc's bridged network, each container also fetching a page.
 /// Each cycle records whether a dllhost.exe holds wsldevicehost.dll while the session runs.
 /// </summary>
 static class TerminateProbe
@@ -46,6 +49,25 @@ static class TerminateProbe
                 case "plan9-nat":
                     await Bounded("container", () => RunToEnd(session, new ContainerSettings(Image) { InitProcess = Process("true") }));
                     break;
+                case "shares":
+                case "shares-bridged":
+                    var work = Path.Combine(root, $"work-{number}");
+                    var shared = Path.Combine(root, $"shared-{number}");
+                    Directory.CreateDirectory(work);
+                    Directory.CreateDirectory(shared);
+                    File.WriteAllBytes(Path.Combine(shared, "in.bin"), new byte[8 << 20]);
+                    var fetch = variant == "shares-bridged" ? "; wget -T 5 -q -O /dev/null http://mcr.microsoft.com/ ; echo fetched $?" : "";
+                    for (var i = 0; i < 20; i++)
+                    {
+                        var settings = new ContainerSettings(Image)
+                        {
+                            InitProcess = Process("sh", "-c", $"cat /shared/in.bin > /work/out-{i}.bin && md5sum /work/out-{i}.bin{fetch}"),
+                            Volumes = new List<ContainerVolume> { new(work, "/work", false), new(shared, "/shared", true) },
+                            NetworkingMode = variant == "shares-bridged" ? ContainerNetworkingMode.Bridged : ContainerNetworkingMode.None,
+                        };
+                        await Bounded($"container {i}", () => RunToEnd(session, settings));
+                    }
+                    break;
                 case "running":
                     left = session.CreateContainer(new ContainerSettings(Image) { InitProcess = Process("sleep", "600") });
                     await Bounded("container", () => left.Start());
@@ -71,7 +93,7 @@ static class TerminateProbe
                     result["afterPoweroff"] = ComputeSystemsText();
                     break;
                 default:
-                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first, guest-poweroff or plan9-nat");
+                    throw new ArgumentException($"the variant {variant} is not idle, running, stopped-first, guest-poweroff, plan9-nat, shares or shares-bridged");
             }
             result["deviceHost"] = DeviceHosts();
             var watch = Stopwatch.StartNew();
