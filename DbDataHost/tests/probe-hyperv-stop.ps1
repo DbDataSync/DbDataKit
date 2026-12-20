@@ -54,6 +54,10 @@ $variants = [ordered]@{
     # no Hyper-V socket open at the teardown: the guest's channel listener stopped before the stop, and the module unloaded as well
     'guest-channel-stopped' = @{ What = 'the guest''s channel listener stopped before the stop (no Hyper-V socket listens)'; Before = 'for u in dbdatakit-channel.service sshd-vsock.socket; do sudo systemctl stop $u 2>&1; done; sudo ss -a --vsock 2>&1; true' }
     'guest-hv-sock-unloaded' = @{ What = 'the channel listener stopped and hv_sock unloaded before the stop'; Before = 'for u in dbdatakit-channel.service sshd-vsock.socket; do sudo systemctl stop $u 2>&1; done; sudo modprobe -r vsock_diag hv_sock vsock_loopback vsock 2>&1; lsmod | grep -E "vsock|hv_sock"; true' }
+    # Hyper-V sockets opened only once the guest listens, or never: the keeper's `vm run --wait` tries the channel every two seconds while the
+    # guest boots, and a guest can be left with a connection on its channel port that the host no longer holds
+    'channel-after-ssh'   = @{ What = 'the channel used only after the guest answers on SSH (no Hyper-V socket tried while it boots)'; Boot = 'ssh' }
+    'no-channel'          = @{ What = 'no Hyper-V socket at all: the boot and the services seen over SSH'; Boot = 'ssh'; NoChannel = $true }
     'guest-poweroff-no-shutdown-service' = @{ What = 'the integration service Shutdown off; the guest powers itself off, then Stop-VM -TurnOff'; PowerOff = $true; Flip = 'Shutdown' }
 }
 foreach ($key in $integration.Keys) { $variants["$key-flipped"] = @{ What = "the integration service $($integration[$key]) turned the other way" } }
@@ -183,7 +187,10 @@ function ApplyVariant([string]$name) {
 # The services are up when the console lists the Gateway and the Runner as ready; the probe stops the VM either way, and records which
 function ServicesReady {
     for ($i = 0; $i -lt 90; $i++) {
-        $listed = try { (& $Program vm run --folder $vm --wait 5 -- instance list --format json 2>$null) -join "`n" } catch { '' }
+        $listed = if ($variants[$Variant].ContainsKey('NoChannel')) {
+            try { (Guest 'sudo /opt/dbdatakit/dbdatakit instance list --format json 2>/dev/null') -join "`n" } catch { '' }
+        }
+        else { try { (& $Program vm run --folder $vm --wait 5 -- instance list --format json 2>$null) -join "`n" } catch { '' } }
         try {
             $ready = @((ConvertFrom-Json $listed).data.instances | Where-Object { $_.ready } | ForEach-Object { if ($_.url -match '^https://([a-z]+):') { $Matches[1] } })
             if ($ready -contains 'gateway' -and $ready -contains 'runner') { return $true }
@@ -357,7 +364,16 @@ try {
         $mark = Clock
         Bounded 180 { param($n) Start-VM -Name $n } @($hyperVName)
         $consoleJob = Start-Console $consolePipe
-        & $Program vm run --folder $vm --wait 300 -- --help | Out-Null
+        if ($variants[$Variant].ContainsKey('Boot')) {
+            $deadline = (Clock) + 300
+            while (-not (GuestAnswers)) { if ((Clock) -gt $deadline) { throw 'the guest did not answer on SSH within 300 s' }; Start-Sleep -Seconds 2 }
+            # sshd answers before Ignition's first boot is done; the guest's channel unit is up once the boot is
+            while (-not ((try { Guest 'systemctl is-active dbdatakit-channel.service 2>/dev/null' } catch { '' }) -eq 'active')) {
+                if ((Clock) -gt $deadline) { throw 'the guest''s channel was not active within 300 s' }; Start-Sleep -Seconds 2
+            }
+            if (-not $variants[$Variant].ContainsKey('NoChannel')) { & $Program vm run --folder $vm -- --help | Out-Null }
+        }
+        else { & $Program vm run --folder $vm --wait 300 -- --help | Out-Null }
         $booted = (Clock) - $mark
         $ready = ServicesReady
         if ($number -eq 1 -or $kernel) {

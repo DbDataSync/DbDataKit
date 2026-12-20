@@ -22,7 +22,7 @@ on:
       variants:
         description: "The variants (DbDataHost/tests/probe-hyperv-stop.ps1), as a JSON list."
         type: string
-        default: '["guest-channel-stopped","guest-hv-sock-unloaded"]'
+        default: '["baseline","channel-after-ssh","no-channel"]'
 
 permissions:
   contents: read
@@ -82,7 +82,7 @@ jobs:
       max-parallel: 8
       matrix:
         attempt: ${{ fromJSON(inputs.attempts || '[1,2,3,4]') }}
-        variant: ${{ fromJSON(inputs.variants || '["guest-channel-stopped","guest-hv-sock-unloaded"]') }}
+        variant: ${{ fromJSON(inputs.variants || '["baseline","channel-after-ssh","no-channel"]') }}
     defaults:
       run:
         shell: pwsh
