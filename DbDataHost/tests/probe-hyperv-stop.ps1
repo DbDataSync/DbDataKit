@@ -12,9 +12,10 @@ A stop is:
   - turned off: the guest did not shut down within the keeper's grace and the keeper turned it off;
   - other: anything else, with what the keeper said.
 
-The first stop of a run is made with the keeper's settings, unless the variant is set in the guest from its first boot (a kernel argument). The
-variant's setting is then applied with the VM off, and each later start is Hyper-V's own (Start-VM), since `dbdatakit vm start` turns the
-virtual TPM on again.
+Every stop is made with the variant's setting. A VM whose stop hung is not turned off for many minutes, so the setting cannot wait for a first
+stop: the probe has `dbdatakit vm start` define and configure the VM and stop before it starts it, by publishing a port on the loopback address,
+which the keeper refuses only after the VM is defined (HyperVVirtualMachines.Publish). The probe then applies the setting with the VM off and
+starts it with Hyper-V's own Start-VM, also at each later start, since `dbdatakit vm start` turns the virtual TPM on again.
 
 Run as an administrator of a machine with the Hyper-V role:
   pwsh DbDataHost/tests/probe-hyperv-stop.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
@@ -199,9 +200,11 @@ function ApplyVariant([string]$name) {
             'auto-checkpoints' { Set-VM -Name $name -AutomaticCheckpointsEnabled (-not (Get-VM -Name $name).AutomaticCheckpointsEnabled) }
             'stop-action-turnoff' { Set-VM -Name $name -AutomaticStopAction TurnOff }
         }
-        if ($flip) {
+        # Ignition reads the VM's configuration from the key-value pairs at the first boot, so that service is turned off once the guest runs
+        if ($flip -and -not ($flip -eq 'Key-Value Pair Exchange' -and (Get-VM -Name $name).State -eq 'Off')) {
             $service = Get-VMIntegrationService -VMName $name -Name $flip
-            if ($service.Enabled) { Disable-VMIntegrationService -VMName $name -Name $flip } else { Enable-VMIntegrationService -VMName $name -Name $flip }
+            if ($service.Enabled) { Disable-VMIntegrationService -VMName $name -Name $flip }
+            elseif ($flip -ne 'Key-Value Pair Exchange') { Enable-VMIntegrationService -VMName $name -Name $flip }
         }
     } @($name, $Variant, $flip)
 }
@@ -221,7 +224,7 @@ function ServicesReady {
 }
 
 $StopWithin = 330   # the keeper's grace of 120 s, its turn-off and the 3 minutes it gives Hyper-V's job
-$OffWithin = 900    # how long a hang is followed until Hyper-V says the VM is off
+$OffWithin = 300    # how long a hang is followed until Hyper-V says the VM is off; in the first runs none was off after 18 minutes
 
 function StopOnce([int]$number, [string]$settings, [bool]$ready) {
     $from = ConsoleLength
@@ -307,21 +310,25 @@ try {
     Set-Content -Path (Join-Path $work 'extra.ign') -Value ($extra | ConvertTo-Json -Depth 6 -Compress) -Encoding utf8NoBOM
 
     & $Program vm create --folder $vm --os $os --os-version $version --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
+        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 --publish 7999
     $status = & $Program vm status --folder $vm
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value
     $hyperVName = $consolePipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', ''
 
+    # the keeper defines the VM and refuses the loopback port before it starts it (see above)
+    $PSNativeCommandUseErrorActionPreference = $false
+    $said = (& $Program vm start --folder $vm 2>&1 | Out-String)
+    $PSNativeCommandUseErrorActionPreference = $true
+    if ($said -notmatch 'does not forward the loopback address') { throw "vm start did not stop at the loopback port: $said" }
+    $script:vmId = (Bounded 60 { param($n) (Get-VM -Name $n).Id.ToString() } @($hyperVName))
+    if (-not (VmOff)) { throw "the VM $hyperVName runs after vm start was refused" }
+    if (-not $kernel -and $Variant -ne 'baseline') { ApplyVariant $hyperVName }
     $consoleJob = $null
     for ($number = 1; $number -le $Stops; $number++) {
         $mark = Clock
-        if ($number -eq 1) {
-            & $Program vm start --folder $vm
-            $consoleJob = Start-Console $consolePipe
-            $script:vmId = (Bounded 60 { param($n) (Get-VM -Name $n).Id.ToString() } @($hyperVName))
-        }
-        else { Bounded 180 { param($n) Start-VM -Name $n } @($hyperVName) }
+        Bounded 180 { param($n) Start-VM -Name $n } @($hyperVName)
+        if (-not $consoleJob) { $consoleJob = Start-Console $consolePipe }
         & $Program vm run --folder $vm --wait 300 -- --help | Out-Null
         $booted = (Clock) - $mark
         $ready = ServicesReady
@@ -330,6 +337,7 @@ try {
             Write-Host "the guest's kernel arguments: $cmdline"
             if ($kernel -and $cmdline -notmatch [regex]::Escape($kernel)) { throw "the guest's kernel arguments do not hold $kernel`: $cmdline" }
         }
+        if ($Variant -eq 'kvp-flipped') { ApplyVariant $hyperVName }
         $now = Settings $hyperVName
         Write-Host "start $number booted in $booted s; services $(if ($ready) { 'ready' } else { 'not ready' }) after $((Clock) - $mark) s"
         if (-not (StopOnce $number $now $ready)) {
@@ -337,7 +345,6 @@ try {
             Save
             break
         }
-        if ($number -eq 1 -and -not $kernel -and $Variant -ne 'baseline') { ApplyVariant $hyperVName }
     }
 }
 catch {

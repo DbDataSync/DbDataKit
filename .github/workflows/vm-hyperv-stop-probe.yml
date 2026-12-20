@@ -14,7 +14,7 @@ on:
       stops:
         description: "How many stops each job makes."
         type: string
-        default: '4'
+        default: '3'
 
 permissions:
   contents: read
@@ -66,11 +66,12 @@ jobs:
   stop:
     needs: inputs
     runs-on: windows-2025
-    # a hang is followed for up to 15 minutes, so a job of four stops that all hang takes about an hour and a half
-    timeout-minutes: 120
+    # a hang ends the job's stops after five minutes; a job whose three stops are clean takes about half an hour
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        attempt: [1, 2]
         variant:
           - baseline
           - no-tpm
@@ -109,14 +110,14 @@ jobs:
           $in = Join-Path $env:RUNNER_TEMP 'probe-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/probe-hyperv-stop.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'images.tar') '${{ matrix.variant }}' ([int]'${{ inputs.stops || '4' }}') `
-            (Join-Path $env:RUNNER_TEMP 'probe-results/${{ matrix.variant }}.json') `
+            (Join-Path $in 'images.tar') '${{ matrix.variant }}' ([int]'${{ inputs.stops || '3' }}') `
+            (Join-Path $env:RUNNER_TEMP 'probe-results/${{ matrix.variant }}-${{ matrix.attempt }}.json') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
       - name: The stops' results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stops-${{ matrix.variant }}
+          name: stops-${{ matrix.variant }}-${{ matrix.attempt }}
           path: ${{ runner.temp }}/probe-results
           retention-days: 30
           if-no-files-found: ignore
@@ -135,49 +136,38 @@ jobs:
       - name: One table of every stop
         shell: pwsh
         run: |
-          $rows = @('| Variant | Settings changed | Stops | Clean | Hang | Turned off | Other | Off after (s) | Kernel''s last line | Processor | VBS / HVCI | Windows |',
-                    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
-          $detail = @('| Variant | Stop | Outcome | Guest down (s) | Keeper returned (s) | Off (s) | Kernel''s last line | Services ready | Azure host |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
-          foreach ($file in Get-ChildItem (Join-Path $env:RUNNER_TEMP 'probe') -Filter '*.json' | Sort-Object Name) {
-            $r = Get-Content $file.FullName -Raw | ConvertFrom-Json
-            # the first stop of a variant applied after it is made with the keeper's settings, and counts as the baseline's
-            $after = @($r.stops | Where-Object { $r.variant -in 'baseline', 'console-ttys0', 'reboot-acpi' -or $_.number -gt 1 })
-            $count = { param($o) @($after | Where-Object outcome -eq $o).Count }
-            $offs = (@($after | Where-Object { $_.outcome -eq 'hang' -and $_.off } | ForEach-Object off) -join ', ')
-            $kernel = (@($after | ForEach-Object kernel | Sort-Object -Unique) -join '; ')
-            $m = $r.machine
-            $rows += "| $($r.variant) | $($r.what) | $($after.Count) | $(& $count clean) | $(& $count hang) | $(& $count 'turned off') | $(& $count other) | $offs | $kernel | $($m.cpu) | $($m.vbs) / $($m.hvci) | $($m.windows) |"
-            foreach ($s in $r.stops) {
-              $detail += "| $($r.variant) | $($s.number) | $($s.outcome) | $($s.guestDown) | $($s.keeperReturned) | $($s.off) | $($s.kernel) | $($s.services) | $($m.host) |"
-            }
-            if ($r.ended) { $detail += "| $($r.variant) | ended | $($r.ended) | | | | | | |" }
+          $records = @(Get-ChildItem (Join-Path $env:RUNNER_TEMP 'probe') -Filter '*.json' | Sort-Object Name | ForEach-Object { Get-Content $_.FullName -Raw | ConvertFrom-Json })
+          function Count($stops, $outcome) { @($stops | Where-Object outcome -eq $outcome).Count }
+          # by setting: every stop of every job of the variant
+          $rows = @('| Variant | Setting changed | Jobs | Stops | Clean | Hang | Turned off | Other | Off after a hang (s) | Kernel''s last line |',
+                    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+          foreach ($group in $records | Group-Object variant | Sort-Object Name) {
+            $stops = @($group.Group | ForEach-Object { $_.stops })
+            $offs = (@($stops | Where-Object { $_.outcome -eq 'hang' -and $_.off } | ForEach-Object off) -join ', ')
+            $kernel = (@($stops | ForEach-Object kernel | Sort-Object -Unique) -join '; ')
+            $rows += "| $($group.Name) | $($group.Group[0].what) | $($group.Count) | $($stops.Count) | $(Count $stops clean) | $(Count $stops hang) | $(Count $stops 'turned off') | $(Count $stops other) | $offs | $kernel |"
           }
-          # the first stops of the variants whose setting is applied after it, all made with the keeper's settings
-          $firsts = @(foreach ($file in Get-ChildItem (Join-Path $env:RUNNER_TEMP 'probe') -Filter '*.json') {
-            $r = Get-Content $file.FullName -Raw | ConvertFrom-Json
-            if ($r.variant -notin 'baseline', 'console-ttys0', 'reboot-acpi') { @($r.stops | Where-Object number -eq 1) }
-          })
-          $rows += "| baseline (the first stop of each other variant) | none | $($firsts.Count) | $(@($firsts | Where-Object outcome -eq clean).Count) | $(@($firsts | Where-Object outcome -eq hang).Count) | $(@($firsts | Where-Object outcome -eq 'turned off').Count) | $(@($firsts | Where-Object outcome -eq other).Count) | $((@($firsts | Where-Object { $_.outcome -eq 'hang' -and $_.off } | ForEach-Object off) -join ', ')) | $((@($firsts | ForEach-Object kernel | Sort-Object -Unique) -join '; ')) | | | |"
-          # every stop with the machine it ran on, grouped by the runner's image and build, the Azure host under it, the hypervisor and the
-          # processor, so a hang that follows a machine shows apart from one that follows a setting
-          $byMachine = @{}
-          foreach ($file in Get-ChildItem (Join-Path $env:RUNNER_TEMP 'probe') -Filter '*.json') {
-            $r = Get-Content $file.FullName -Raw | ConvertFrom-Json
-            $m = $r.machine
-            $key = "| $($m.image) | $($m.windows) | $($m.host) | $($m.hypervisor) | $($m.cpu) | $($m.vbs) / $($m.hvci)"
-            if (-not $byMachine.ContainsKey($key)) { $byMachine[$key] = [System.Collections.Generic.List[object]]::new() }
-            foreach ($s in $r.stops) { $byMachine[$key].Add([pscustomobject]@{ variant = $r.variant; outcome = $s.outcome; first = ($s.number -eq 1 -and $r.variant -notin 'console-ttys0', 'reboot-acpi') }) }
-          }
-          $machines = @('| Runner image | Windows | Azure host | Hypervisor (CPUID 0x40000002) | Processor | VBS / HVCI | Stops | Hang | Clean | Hangs with the keeper''s settings | Variants |',
+          # by machine: the runner's image and build, the Azure host under it, the hypervisor and the processor, so a hang that follows a
+          # machine shows apart from one that follows a setting
+          $machines = @('| Runner image | Windows | Azure size | Azure host | Hypervisor (CPUID 0x40000002) | Processor | VBS / HVCI | Stops | Clean | Hang | Variants |',
                         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
-          foreach ($key in $byMachine.Keys | Sort-Object) {
-            $all = $byMachine[$key]
-            $plain = @($all | Where-Object { $_.first -or $_.variant -eq 'baseline' })
-            $machines += "$key | $($all.Count) | $(@($all | Where-Object outcome -eq hang).Count) | $(@($all | Where-Object outcome -eq clean).Count) | $(@($plain | Where-Object outcome -eq hang).Count) of $($plain.Count) | $((@($all | ForEach-Object variant | Sort-Object -Unique)) -join ', ') |"
+          foreach ($group in $records | Group-Object { $m = $_.machine; "| $($m.image) | $($m.windows) | $($m.azure) | $($m.host) | $($m.hypervisor) | $($m.cpu) | $($m.vbs) / $($m.hvci)" } | Sort-Object Name) {
+            $stops = @($group.Group | ForEach-Object { $_.stops })
+            $machines += "$($group.Name) | $($stops.Count) | $(Count $stops clean) | $(Count $stops hang) | $((@($group.Group | ForEach-Object variant | Sort-Object -Unique)) -join ', ') |"
           }
-          $text = @('### What makes Hyper-V''s nested stop hang', '', 'Each variant''s stops after its setting was applied:', '') + $rows + @('', '### By machine', '') + $machines + @('', '### Every stop', '') + $detail
+          $detail = @('| Variant | Stop | Outcome | Guest down (s) | Keeper returned (s) | Off (s) | Kernel''s last line | Services ready | Processor | Azure host |',
+                      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+          foreach ($r in $records) {
+            foreach ($s in $r.stops) {
+              $detail += "| $($r.variant) | $($s.number) | $($s.outcome) | $($s.guestDown) | $($s.keeperReturned) | $($s.off) | $($s.kernel) | $($s.services) | $($r.machine.cpu) | $($r.machine.host) |"
+            }
+            if ($r.ended) { $detail += "| $($r.variant) | ended | $($r.ended) | | | | | | | |" }
+          }
+          $text = @('### What makes Hyper-V''s nested stop hang', '', $env:RUN_URL, '', '#### By setting', '') + $rows + @('', '#### By machine', '') + $machines + @('', '#### Every stop', '') + $detail
           $text | Add-Content -Path $env:GITHUB_STEP_SUMMARY
           $text | Set-Content -Path (Join-Path $env:RUNNER_TEMP 'probe-table.md')
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - uses: actions/upload-artifact@v7
         with:
           name: probe-table
