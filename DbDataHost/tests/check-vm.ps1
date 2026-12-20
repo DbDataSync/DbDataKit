@@ -82,29 +82,24 @@ function KeeperWithin([int]$seconds) {
     if ($process.ExitCode -ne 0) { throw "dbdatakit $($words -join ' ') failed with exit code $($process.ExitCode)" }
 }
 
-# Hyper-V on the CI runners often does not turn a VM off once its guest has shut down (HyperVHang.psm1). The check then warns, leaves out the
-# steps that need the VM off again, and passes: everything up to the stop was checked.
+# Hyper-V nested in a VM, as on the CI runners, did not turn a VM off after its guest shut down once Hyper-V sockets had been opened to it
+# (HyperVHang.psm1); the keeper's channel runs over TCP under Hyper-V for that reason. A stop that ends in that hang again fails the check, naming
+# the hang, and leaves the VM as Hyper-V has it: a second stop would wait for the same hang, and the runner is discarded.
 Import-Module (Join-Path $PSScriptRoot 'HyperVHang.psm1')
 $vmId = $null
 $hyperVHang = $null
 function VmOff { Test-VmOff $vmId }
 function ConsoleLength { Get-ConsoleLength $consoleLog }
 function IsHyperVHang([long]$from, [string]$said) { Test-HyperVHang $vmId $consoleLog $from $said }
-function ReportHyperVHang([string]$when) {
-    $script:hyperVHang = $when
-    Dump
-    Write-Host ("::warning::Hyper-V did not turn the VM off $when after the guest had shut down (the runner's nested Hyper-V hang, CTRHOST-29); " +
-        "$(if ($when -like '*rollback*') { 'the rollback was' } else { 'the upgrade and the rollback were' }) not checked on Hyper-V in this run. " +
-        'Everything before the stop passed.')
-}
-# A keeper command that stops the VM. Only the hang above is let through, with $hyperVHang set; any other failure fails the check.
+# A keeper command that stops the VM. The hang above fails it with its own message; any other failure fails it as it is.
 function KeeperChange([int]$seconds) {
     $from = ConsoleLength
     try { KeeperWithin $seconds @args }
     catch {
         if (-not (IsHyperVHang $from $keeperSaid)) { throw }
-        Write-Host "dbdatakit vm $($args[0]) failed: $($_.Exception.Message)"
-        ReportHyperVHang "during vm $($args[0])"
+        $script:hyperVHang = "during vm $($args[0])"
+        throw ("Hyper-V did not turn the VM off during vm $($args[0]) after the guest had shut down (the nested Hyper-V hang of " +
+            "docs/vm-keeper.md, ""What a Windows VM needs from its machine""): $($_.Exception.Message)")
     }
 }
 
@@ -312,25 +307,21 @@ tasks:
 
     $mark = Clock
     KeeperChange 300 upgrade --os-version $to --image $toImage
-    if (-not $hyperVHang) {
-        Booted
-        $took.upgrade = (Clock) - $mark
-        if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
-        Kept "after the upgrade to $to" 2
+    Booted
+    $took.upgrade = (Clock) - $mark
+    if ((SystemVersion) -ne $to) { throw "after the upgrade the guest runs $(SystemVersion), not $to" }
+    Kept "after the upgrade to $to" 2
 
-        $mark = Clock
-        KeeperChange 300 rollback
-        if (-not $hyperVHang) {
-            Booted
-            $took.rollback = (Clock) - $mark
-            if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
-            Kept "after the rollback to $from" 3
-            # the rollback boots the system disk the upgrade shut down, so its journal's previous boot ends with the upgrade's shutdown
-            Write-Host '--- the end of the guest''s boot before the upgrade, with its shutdown'
-            Guest 'sudo journalctl -b -1 --no-pager -o short-monotonic | tail -n 150' | Write-Host
-            Keeper status
-        }
-    }
+    $mark = Clock
+    KeeperChange 300 rollback
+    Booted
+    $took.rollback = (Clock) - $mark
+    if ((SystemVersion) -ne $from) { throw "after the rollback the guest runs $(SystemVersion), not $from" }
+    Kept "after the rollback to $from" 3
+    # the rollback boots the system disk the upgrade shut down, so its journal's previous boot ends with the upgrade's shutdown
+    Write-Host '--- the end of the guest''s boot before the upgrade, with its shutdown'
+    Guest 'sudo journalctl -b -1 --no-pager -o short-monotonic | tail -n 150' | Write-Host
+    Keeper status
 
     function Took([string]$part) { if ($took.Contains($part)) { "$($took[$part]) s" } else { 'not checked' } }
     $summary = "| $os on Hyper-V | $(Took fetch) | $(Took boot) | $(Took services) | $(Took task) | $(Took upgrade) | $(Took rollback) |"
@@ -340,7 +331,7 @@ tasks:
             "### The suite in a VM on Hyper-V ($os $from, upgraded to $to and rolled back)", '',
             '| System | Fetch the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |',
             '| --- | --- | --- | --- | --- | --- | --- |', $summary
-        ) + @(if ($hyperVHang) { '', "Hyper-V did not turn the VM off $hyperVHang after the guest had shut down (CTRHOST-29); the steps after it were not checked." }) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+        ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }
 catch {
@@ -362,10 +353,11 @@ finally {
         Write-Host "vm stop ended after $((Clock) - $mark) s"
         if ($vmId -and -not (VmOff)) {
             if (IsHyperVHang $from $said) {
-                Write-Host ('::warning::Hyper-V did not turn the VM off at vm stop at the end of the check after the guest had shut down ' +
-                    "(the runner's nested Hyper-V hang, CTRHOST-29); every step before it was checked.")
+                Write-Host ('::error::Hyper-V did not turn the VM off at vm stop at the end of the check after the guest had shut down ' +
+                    '(the nested Hyper-V hang of docs/vm-keeper.md, "What a Windows VM needs from its machine")')
             }
-            else { Write-Host '::error::vm stop at the end of the check left the VM running'; $stopFailed = $true }
+            else { Write-Host '::error::vm stop at the end of the check left the VM running' }
+            $stopFailed = $true
         }
     }
     if ($consoleJob) {

@@ -15,8 +15,8 @@ one archive, the host's Linux release packaged and the host's Windows program pu
 The archive is `docker save` of the five images. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
 
-Hyper-V on the CI runners often does not turn the VM off once its guest has shut down (HyperVHang.psm1): when the service's stop ends in that hang,
-the check warns and passes, since everything before the stop was checked. Every other failure fails it.
+A stop that ends in the hang of Hyper-V nested in a VM (HyperVHang.psm1: the guest shut down, and Hyper-V does not turn the VM off) fails the
+check with a message naming it, like any other failure.
 #>
 param(
     [Parameter(Mandatory, Position = 0)][string]$Program,
@@ -117,7 +117,6 @@ function Dump {
     }
 }
 
-$hang = $false
 try {
     $mark = Clock
     $image = (& python -I (Join-Path $repo 'DbDataHost/tests/fetch_os_image.py') $os $from $OsImages hyperv | Select-Object -Last 1)
@@ -218,7 +217,7 @@ try {
     }
     Write-Host 'dbdatakit status, logs and config show answered through the channel, and the service wrote its start and the host in the VM''s to the Application event log'
 
-    # the service's stop shuts the VM down; the service bounds its wait for Hyper-V, so the stop ends even in the runners' hang
+    # the service's stop shuts the VM down; the service bounds its wait for Hyper-V, so the stop ends even in the nested Hyper-V hang
     $mark = Clock
     $fromLength = Get-ConsoleLength $consoleLog
     $stopping = Start-ThreadJob -ArgumentList $service -ScriptBlock { param($s) Stop-Service -Name $s -ErrorAction Stop }
@@ -232,10 +231,8 @@ try {
         Write-Host "the service stopped in $($took.stop) s and the VM is off"
     }
     elseif (Test-HyperVHang $vmId $consoleLog $fromLength ($record -join "`n")) {
-        $hang = $true
-        Dump
-        Write-Host ("::warning::Hyper-V did not turn the VM off when the service DbDataKit stopped, after the guest had shut down (the runner's nested " +
-            "Hyper-V hang, CTRHOST-29). The service stopped within its bound and reported it; everything before the stop passed.")
+        throw ("Hyper-V did not turn the VM off when the service DbDataKit stopped, after the guest had shut down (the nested Hyper-V hang of " +
+            "docs/vm-keeper.md, ""What a Windows VM needs from its machine""): $($record -join ' | ')")
     }
     else { throw "the service $service stopped and the VM is not off: $($record -join ' | ')" }
 
@@ -251,7 +248,7 @@ try {
         @(
             "### The host service on Windows, with its services in the keeper's VM ($os $from)", '',
             '| System | Fetch the image | Install (the VM made) | Services joined | Service stop |', '| --- | --- | --- | --- | --- |', $summary
-        ) + @(if ($hang) { '', 'Hyper-V did not turn the VM off when the service stopped (CTRHOST-29).' }) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+        ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }
 catch {
