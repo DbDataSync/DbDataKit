@@ -1,0 +1,46 @@
+---
+# The Analysis Services test accounts and the database roles that give them their rights. Both roles of the playbook read this list: ssas_identity
+# makes each group and its user, and ssas writes it to C:\lab\ssas\roles.json for the scripts that deploy the roles (Reset-Model.ps1) and check them
+# (Test-Roles.ps1). `expect` is what the check requires of that user's connection:
+#   rows        reads the model's Budget rows
+#   west-only   reads only the rows of the West region (row-level security)
+#   process     reads, and may process (refresh) the model, which a read-only source must refuse
+#   write       is an administrator of the database, which a read-only source must refuse
+#   refused     cannot read the model at all
+# `permission` is the TMSL modelPermission of the database role; a user whose `role` is empty has no database role.
+ssas_roles:
+  - role: reader
+    group: ssas-readers
+    user: ssas-reader
+    permission: read
+    expect: rows
+  - role: rls
+    group: ssas-rls
+    user: ssas-rls-user
+    permission: read
+    filter_table: Budget
+    filter: '[Region] = "West"'
+    expect: west-only
+  - role: processor
+    group: ssas-processors
+    user: ssas-processor
+    permission: readRefresh
+    expect: process
+  - role: dbadmin
+    group: ssas-dbadmins
+    user: ssas-dbadmin
+    permission: administrator
+    expect: write
+  - role: ""
+    group: ""
+    user: ssas-norole
+    permission: ""
+    expect: refused
+# The server's administrators: a domain group and the user the semantic suite runs as. BUILTIN\Administrators and the domain's Domain Admins are
+# administrators too (setup adds them), so the lab's Administrator can run the reset.
+ssas_server_admin_group: ssas-admins
+ssas_server_admin_user: ssas-admin
+# Where the accounts are made: the domain's Users container.
+ssas_identity_path: "CN=Users,{{ lab_domain.split('.') | map('regex_replace', '^', 'DC=') | join(',') }}"
+# The database the conformance model deploys as (the model's own name).
+ssas_database: qis_budget
