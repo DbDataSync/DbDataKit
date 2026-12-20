@@ -59,6 +59,12 @@ public sealed class SystemdUnitOptions
     /// <summary>Extra absolute paths the service may write (ProtectSystem=strict makes the rest read-only).</summary>
     public IReadOnlyList<string> ReadWritePaths { get; init; } = [];
 
+    /// <summary>
+    /// Device nodes the service opens, such as the TPM's <c>/dev/tpmrm0</c>: each is bound into the private <c>/dev</c> that PrivateDevices gives
+    /// the service (skipped on a machine without it) and allowed for reading and writing; every other device stays out of reach.
+    /// </summary>
+    public IReadOnlyList<string> Devices { get; init; } = [];
+
     /// <summary>Secrets delivered as credentials: id to absolute source path. The service reads $CREDENTIALS_DIRECTORY/id.</summary>
     public IReadOnlyDictionary<string, string> LoadCredentials { get; init; } = new Dictionary<string, string>();
 
@@ -156,7 +162,7 @@ public static class SystemdUnitGenerator
 
         Line("");
         var h = o.Hardening;
-        if (h != SystemdHardening.None || o.ReadWritePaths.Count > 0)
+        if (h != SystemdHardening.None || o.ReadWritePaths.Count > 0 || o.Devices.Count > 0)
         {
             Line("# Hardening");
             void Flag(SystemdHardening flag, string key, string value)
@@ -184,6 +190,11 @@ public static class SystemdUnitGenerator
             }
 
             Opt("ReadWritePaths", o.ReadWritePaths);
+            foreach (var device in o.Devices)
+            {
+                Kv("BindPaths", "-" + device);
+                Kv("DeviceAllow", device + " rw");
+            }
             Line("");
         }
 
@@ -203,6 +214,13 @@ public static class SystemdUnitGenerator
         if (!o.ExecStart.TrimStart('"').StartsWith('/')) throw new ArgumentException("ExecStart must start with an absolute path.");
         if (!o.DynamicUser && string.IsNullOrWhiteSpace(o.User)) throw new ArgumentException("A dedicated user is required when DynamicUser is false.");
         if (o.User is not null) Check(o.User, nameof(o.User));
+        foreach (var d in o.Devices)
+        {
+            Check(d, "device");
+            if (!d.StartsWith("/dev/", StringComparison.Ordinal) || d.Contains("..", StringComparison.Ordinal))
+                throw new ArgumentException($"'{d}' is not a device node under /dev.");
+        }
+
         foreach (var p in o.ReadWritePaths.Concat(o.LoadCredentials.Values))
         {
             Check(p, "path");

@@ -5,13 +5,14 @@
 # package on the Runner, upgrades the operating system to the next pinned release, checks that the services kept their data and still run a
 # sandboxed task, rolls back to the first release and checks it again. It prints the time of each part, and adds it to the job's summary.
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images built, the host's release packaged and the sample package published:
-#   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <os> <a folder for the OS images> <the sample package's folder> \
+#   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> \
 #     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-# <os> is flatcar or fedora-coreos; the check boots the first release pinned for it and upgrades to the second
+# The check boots the first release of Fedora CoreOS pinned for QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
-[[ $# -ge 6 ]] || { sed -n '2,12p' "$0" >&2; exit 2; }
-program=$(readlink -f "$1") release=$(readlink -f "$2") os=$3 os_images=$4 package=$(readlink -f "$5"); shift 5
+[[ $# -ge 5 ]] || { sed -n '2,12p' "$0" >&2; exit 2; }
+program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4"); shift 4
+os=fedora-coreos
 here=$(cd "$(dirname "$0")" && pwd)
 
 work=$(mktemp -d "${RUNNER_TEMP:-/tmp}/dbdatakit-vm-check.XXXXXX")
@@ -45,7 +46,7 @@ for needed in console gateway runner runtime state; do
 done
 
 # the two pinned releases of the system: the first boots, the second is the upgrade
-mapfile -t versions < <(python3 -I -c 'import json,sys; print("\n".join(i["version"] for i in json.load(open(sys.argv[1]))["images"] if i["os"] == sys.argv[2]))' \
+mapfile -t versions < <(python3 -I -c 'import json,sys; print("\n".join(i["version"] for i in json.load(open(sys.argv[1]))["images"] if i["os"] == sys.argv[2] and i["platform"] == "qemu"))' \
   "$here/../../Shared/src/DbDataKit.VmKeeper/os-images.json" "$os")
 [[ ${#versions[@]} -ge 2 ]] || { echo "$os has fewer than two pinned releases" >&2; exit 2; }
 from=${versions[0]} to=${versions[1]}
@@ -61,20 +62,17 @@ mark=$(clock)
 docker save -o "$work/images.tar" "${images[console]}" "${images[gateway]}" "${images[runner]}" "${images[runtime]}" "${images[state]}"
 took[save]=$(( $(clock) - mark ))
 
-# An image's id is the one the guest's Docker gives it when it loads the archive, and the two image stores give different ids: Docker's own store
-# (Flatcar's Docker 28) names an image by the digest of its config, containerd's store (Fedora CoreOS's Docker 29) by the digest of its manifest or
-# index, as this machine's Docker does when it keeps its images in containerd too. The config's digest is read from the archive's manifest.json.
-tar -xOf "$work/images.tar" manifest.json > "$work/manifest.json"
+# An image's id is the one the guest's Docker gives it when it loads the archive: Fedora CoreOS's Docker keeps its images in containerd's store,
+# which names an image by the digest of the manifest or index the archive's OCI index.json names for its tag, whatever store this machine's Docker uses
+tar -xOf "$work/images.tar" index.json > "$work/index.json"
 id_of() {
-  case $os in
-    flatcar)
-      python3 -I -c 'import json,sys
+  python3 -I -c 'import json,sys
 name = sys.argv[2] if ":" in sys.argv[2].rsplit("/", 1)[-1] else sys.argv[2] + ":latest"
-found = [e["Config"].rsplit("/", 1)[-1] for e in json.load(open(sys.argv[1])) if name in (e.get("RepoTags") or [])]
-if len(found) != 1: sys.exit(f"the archive names {name} {len(found)} times, not once")
-print("sha256:" + found[0].removesuffix(".json"))' "$work/manifest.json" "${images[$1]}" ;;
-    *) docker image inspect --format '{{.Id}}' "${images[$1]}" ;;
-  esac
+first = name.split("/")[0]
+full = name if "/" in name and ("." in first or ":" in first) else ("docker.io/" + name if "/" in name else "docker.io/library/" + name)
+found = [m["digest"] for m in json.load(open(sys.argv[1]))["manifests"] if (m.get("annotations") or {}).get("io.containerd.image.name") == full]
+if len(found) != 1: sys.exit(f"the archive index.json names {full} {len(found)} times, not once")
+print(found[0])' "$work/index.json" "${images[$1]}"
 }
 
 # the host's settings inside: the three services and the state container from the images on the seed disk, by their ids, with the runtime image of
@@ -131,8 +129,8 @@ sandboxed_run() {
   echo "$runs"; echo "the Runner does not list $expected succeeded runs of the sandboxed task within three minutes"; return 1
 }
 
-# the release the guest booted: Flatcar's VERSION_ID is its release, Fedora CoreOS's is its major version and IMAGE_VERSION the release
-system_version() { guest sh -c '. /etc/os-release && echo "${IMAGE_VERSION:-$VERSION_ID}"'; }
+# the release the guest booted: Fedora CoreOS's VERSION_ID is its major version and IMAGE_VERSION the release
+system_version() { guest sh -c '. /etc/os-release && echo "$IMAGE_VERSION"'; }
 
 mark=$(clock)
 "$program" vm start --folder "$vm"

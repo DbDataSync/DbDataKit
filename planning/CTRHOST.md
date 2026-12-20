@@ -41,10 +41,11 @@ is its event-log source. In the docs and planning it is "the host service". The 
   Sigstore attestation `release.sigstore.json` against the suite's release workflow (`ReleaseAttestation`, `docs/host-service.md`, "Signed releases"). `docs/ui-editors.md` has the row `host-settings`; the
   front's addresses and certificates join it with CTRHOST-8.
 - The VM keeper `dbdatakit vm` (library `Shared/src/DbDataKit.VmKeeper`, `docs/vm-keeper.md`) runs the unchanged Linux host in a VM on Linux
-  with KVM and QEMU: Flatcar Container Linux or Fedora CoreOS from the vendor's pinned image under a qcow2 overlay, a data disk of its own, the
-  machine set up by Ignition, the host's commands over vsock with a key, and an upgrade and rollback of the system that keep the data disk. The
-  virtualization is one interface (`IVirtualMachines`) with the QEMU class; CI's job `vm` proves it on both systems. The findings, and what the
-  Windows pass must check, are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
+  with KVM and QEMU and on Windows with Hyper-V: Fedora CoreOS from the vendor's pinned image under an overlay (qcow2, or a differencing VHDX), a
+  data disk of its own, the machine set up by Ignition, the host's commands over vsock (a Hyper-V socket on Windows) with a key, and an upgrade
+  and rollback of the system that keep the data disk. On Hyper-V the VM boots with Secure Boot on, starts with Windows, and the host seals its
+  master key to the VM's virtual TPM. The virtualization is one interface (`IVirtualMachines`) with a QEMU class and a Hyper-V class; CI's jobs
+  `vm` and `vm-hyperv` prove it. The findings are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
   service grows from it.
@@ -64,7 +65,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | CTRHOST-6 | The event log and `logs`: the host writes each container's start, stop, crash and image change to its event-log source (the journal on Linux), and `dbdatakit logs <service>` prints a service's output. `dbdatakit config show <service>` prints, on the machine, the same report of the host's and the service's settings that the console's Restore page shows on its Bootstrap tab, from the one definition of that report (`HostConfigReport` in `DbDataKit.Host`, which the host API's call `config` answers), so it works while the console is down; backing up a service's host folder is part of the one backup set (BACKUPRESTORE-1) | CTRHOST-2 | S | a test of `logs` and of `config show` (its output matches the report the console reads), and a test that a crashed container's entry is written |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
-| CTRHOST-28 | The Windows pass of the VM spike (owner, 2026-12-19): the Hyper-V backend of `IVirtualMachines` through Hyper-V's WMI API (`root\virtualization\v2`), the vendor's VHDX as the parent of a differencing disk, the VM started at boot with nobody signed in, the `AF_HYPERV` side of the channel, Windows NAT for outbound and a NAT mapping per published port (and whether the client's address arrives), the master key under DPAPI handed to the Linux host at boot; and whether GitHub's Windows runners can turn on the Hyper-V role, which decides whether these checks run in CI or in the lab. The findings go into `planning/plans/CONTAINERS/VM-SPIKE.md`, beside the Linux pass's | none | M | the checks run in the lab or CI and their results are in `planning/plans/CONTAINERS/VM-SPIKE.md`; checked by hand where the role cannot be turned on in CI |
+| CTRHOST-29 | **A VM that Hyper-V does not turn off on the CI runners.** On GitHub's `windows-2025` runners (Azure VMs running Hyper-V nested), Hyper-V often does not finish turning the keeper's VM off once its guest has shut down: the guest's journal reaches `Shutting down.` within seconds of the keeper's request, then the VM stays between running and off for 3 to 10 minutes, a turn-off is refused with 32775 (a state that does not allow it), and `Get-VM` stops answering. Probes on 2026-12-20 found it in 12 of 14 shutdowns, with 2 GiB or 6 GiB of memory, with Docker and the host service stopped first or not, and when the guest only halted and the keeper turned it off; both shutdowns that finished did so at once, and the check then passed in full (upgrade, rollback, data kept, the vTPM key). Ending the VM's worker process (`vmwp.exe`) does not turn it off either: Hyper-V still refuses 2 minutes later. The CI check (`DbDataHost/tests/check-vm.ps1`, `IsHyperVHang`) knows this hang only by its signs: the guest's journal on the serial console reached the end of its shutdown after the stop began (`Stopped target sysinit.target`, `Reached target shutdown.target` or `final.target`, or `Shutting down.`; the journal often stops before its last line reaches the console), and Hyper-V then refused the turn-off with 32775 or did not say the VM was off. It then prints the diagnostics, warns in an annotation naming this task that the upgrade and the rollback were not checked on Hyper-V in that run, leaves them out, and passes; every other failure fails the job, and the KVM job `vm` checks the upgrade and the rollback in full. So until this is solved, most runs of `vm-hyperv` check create, start, the channel, the run, Secure Boot and the vTPM key, but not the upgrade or the rollback. Left: find whether it happens on Hyper-V that is not nested (the lab), and if it does, what the keeper does about it (the vTPM's teardown, the integration services, or the firmware are the next suspects). A turn-off the keeper forced and a guest that only halted hung the same way, which points at Hyper-V's teardown of the VM rather than an ACPI power-off it missed. Two more checks in the lab: (1) read the guest's serial console for the kernel's own last line, `reboot: Power down` (or `System halted` for a halt), which tells whether the kernel reached power-off before Hyper-V stalled; the journal cannot show it, since it ends at `Shutting down.`, and the kernel writes to the serial console only with `console=ttyS0` among its arguments, which the image does not set, so the variant adds it through Ignition's `kernelArguments`; (2) the kernel option `reboot=acpi`, set the same way (never through grub), as one more variant. Why not now: it needs the owner's lab, a Windows machine with Hyper-V on hardware; on the nested runners the probes found no change in the guest that avoids it | none | S | the lab's runs of `check-vm.ps1` on Hyper-V on hardware are written into `docs/vm-keeper.md`, with the count of shutdowns the check forced (checked by hand in the lab, since the runners are nested) |
 
 ## Open designs
 
@@ -89,19 +90,22 @@ Windows machine can run the suite in a Linux VM of its own on Hyper-V, with thre
 VM, the unchanged Linux host `dbdatakit` inside it, and the same containers as on any Linux machine. Inside the VM everything is the Linux suite:
 the images, the host API, the sandbox (gVisor included), the egress gateway with CoreDNS and Kerberos with keytabs.
 
-- The operating system is Flatcar Container Linux or Fedora CoreOS, read-only and published by its vendor for Hyper-V. The Windows program uses the
+- The operating system is Fedora CoreOS, read-only and published by its vendor for Hyper-V (`docs/vm-keeper.md`, "The operating system
+  images", says why it is not Flatcar). The Windows program uses the
   vendor's VHDX read-only as the parent of a differencing disk, sets the machine up with an Ignition file at its first boot, and upgrades by swapping
   in the next release's image, so the suite never packages or patches a distribution. A data VHDX of our own holds `/var/lib/docker` and
   `/var/lib/dbdatakit`, and is what a backup copies.
-- The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, keeps the
-  master key under DPAPI and hands it to the Linux host at boot, and passes `dbdatakit` commands to the Linux host over a Hyper-V socket (vsock in
+- The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, gives the
+  VM a virtual TPM to which the Linux host seals its master key (`docs/vm-keeper.md`, "The master key on Hyper-V"), and passes `dbdatakit` commands to the Linux host over a Hyper-V socket (vsock in
   the VM).
 - On a developer's machine or a CI runner, the same program can run the Linux host in a WSL distribution instead of a VM, with no Hyper-V role:
   a vendor's WSL image with Docker, set up by our script, for development and testing only.
 - The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the
   Windows host drives the containers itself through the relay.
 
-On Linux with KVM it works on both systems (`docs/vm-keeper.md`, `planning/plans/CONTAINERS/VM-SPIKE.md`); CTRHOST-28 tries it on Windows.
+The VM keeper is built on Linux with KVM and on Windows with Hyper-V (`docs/vm-keeper.md`, `planning/plans/CONTAINERS/VM-SPIKE.md`). The VM
+needs no Windows service: Hyper-V starts it when Windows boots, and the host opens its master key from the VM's TPM. The WSL variant for
+development machines is not built.
 
 ### Podman machine as the fallback on Windows
 
@@ -117,8 +121,6 @@ ships and patches no Linux distribution of its own.
 The host could start SQL Server as its state database, as it starts PostgreSQL (`state: { engine: sqlserver, image: ... }`, chosen at install with `--state-database sqlserver`). SQL Server has no administrator sign-in over a local socket without a password, and its image takes the `sa` password from a variable at its first start, which the host never uses; the host would set `sa`'s password another way (on standard input through `mssql-conf` before the first start, or derived from the master key), keep it or derive it again, and run `sqlcmd` with it. The image is about 1.5 GB. Not needed for the first release; until then SQL Server is an external server whose logins the administrator makes with `dbdatakit state grants`.
 
 ## Proposed decisions
-
-None.
 
 ## Needs from other subjects
 

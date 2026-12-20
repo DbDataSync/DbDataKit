@@ -58,6 +58,9 @@ public static class GuestLayout
     /// <summary>The script that installs the seed disk's release.</summary>
     public const string SeedScript = KeeperFolder + "/seed";
 
+    /// <summary>The script that makes the data disk's file system where Ignition cannot (<see cref="Ignition.FormatUnit"/>).</summary>
+    public const string FormatScript = KeeperFolder + "/format";
+
     /// <summary>The release the seed disk last installed, on the data disk.</summary>
     public const string SeedVersionFile = DataMount + "/seed-version";
 

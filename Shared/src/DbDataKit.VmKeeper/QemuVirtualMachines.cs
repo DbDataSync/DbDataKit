@@ -36,6 +36,24 @@ public sealed class QemuVirtualMachines : IVirtualMachines
 
     public string Platform => "qemu-" + accelerator;
 
+    public string ImagePlatform => OsImagePlatforms.Qemu;
+
+    public string DiskExtension => "qcow2";
+
+    // QEMU attaches the archive as a raw disk
+    public string SeedDiskOf(string archive) => archive;
+
+    public void MakeSeedDisk(string archive) { }
+
+    public GuestPlatform Guest(VirtualMachine machine) => GuestPlatform.Virtio;
+
+    public string? Address(VirtualMachine machine) => null;
+
+    public string Console(VirtualMachine machine) => Path.Combine(machine.Folder, ConsoleFile);
+
+    // the serial console's file in the VM's folder, appended to at each boot
+    private const string ConsoleFile = "console.log";
+
     public Task CreateDiskAsync(string path, int sizeGib, CancellationToken ct) =>
         RunAsync(qemuImg, ["create", "-q", "-f", "qcow2", path, sizeGib.ToString(CultureInfo.InvariantCulture) + "G"], ct);
 
@@ -69,7 +87,7 @@ public sealed class QemuVirtualMachines : IVirtualMachines
             "-daemonize", "-pidfile", Path.Combine(machine.Folder, "qemu.pid"),
             "-qmp", $"unix:{Value(Path.Combine(machine.Folder, "qmp.sock"))},server=on,wait=off",
             // Appended, so the boots before an upgrade or a rollback stay readable after it.
-            "-chardev", $"file,id=serial0,path={Value(Path.Combine(machine.Folder, "console.log"))},append=on",
+            "-chardev", $"file,id=serial0,path={Value(Console(machine))},append=on",
             "-serial", "chardev:serial0",
             "-drive", $"if=none,id=system,file={Value(machine.SystemDisk)},format=qcow2,discard=unmap",
             "-device", "virtio-blk-pci,drive=system,serial=dbdatakit-system,bootindex=1",

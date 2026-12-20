@@ -13,7 +13,7 @@ public sealed class IgnitionTests
 {
     private static readonly byte[] Key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
 
-    private static JsonNode Config(string os = OsSystems.Flatcar, string? extra = null) => JsonNode.Parse(Ignition.Write("dbdatakit", os, Key, extra))!;
+    private static JsonNode Config(string os = OsSystems.FedoraCoreOs, string? extra = null) => JsonNode.Parse(Ignition.Write("dbdatakit", os, Key, extra))!;
 
     private static JsonObject UnitOf(JsonNode config, string name) =>
         config["systemd"]!["units"]!.AsArray().Select(u => u!.AsObject()).Single(u => u["name"]!.GetValue<string>() == name);
@@ -39,7 +39,7 @@ public sealed class IgnitionTests
         Assert.Contains("Where=/var/lib/dbdatakit", UnitOf(config, "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>());
         Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/containerd /var/lib/dbdatakit/etc /var/lib/dbdatakit/opt\n",
             UnitOf(config, Ignition.FoldersUnit)["contents"]!.GetValue<string>());
-        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("containerd", "/var/lib/containerd", "var-lib-containerd.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/opt/dbdatakit", "opt-dbdatakit.mount") })
+        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("containerd", "/var/lib/containerd", "var-lib-containerd.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/var/opt/dbdatakit", "var-opt-dbdatakit.mount") })
         {
             var contents = UnitOf(config, unit)["contents"]!.GetValue<string>();
             Assert.Contains($"What=/var/lib/dbdatakit/{folder}\n", contents);
@@ -50,9 +50,9 @@ public sealed class IgnitionTests
     }
 
     [Fact]
-    public void On_fedora_coreos_the_program_folder_is_mounted_where_the_opt_link_leads_and_the_units_wait_for_that_mount()
+    public void The_program_folder_is_mounted_where_the_opt_link_leads_and_the_units_wait_for_that_mount()
     {
-        var config = Config(OsSystems.FedoraCoreOs);
+        var config = Config();
         Assert.Contains("Where=/var/opt/dbdatakit\n", UnitOf(config, "var-opt-dbdatakit.mount")["contents"]!.GetValue<string>());
         Assert.DoesNotContain(config["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == "opt-dbdatakit.mount");
         Assert.Contains("RequiresMountsFor=/var/lib/dbdatakit /var/opt/dbdatakit /etc/dbdatakit", UnitOf(config, "dbdatakit-seed.service")["contents"]!.GetValue<string>());
@@ -61,14 +61,13 @@ public sealed class IgnitionTests
     }
 
     [Fact]
-    public void On_fedora_coreos_the_data_disks_folders_get_their_selinux_labels_once_before_docker_and_the_seed()
+    public void The_data_disks_folders_get_their_selinux_labels_once_before_docker_and_the_seed()
     {
-        var labels = UnitOf(Config(OsSystems.FedoraCoreOs), Ignition.LabelsUnit)["contents"]!.GetValue<string>();
+        var labels = UnitOf(Config(), Ignition.LabelsUnit)["contents"]!.GetValue<string>();
         Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /var/lib/containerd/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
         Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
         Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
-        Assert.DoesNotContain(Config()["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == Ignition.LabelsUnit);
-        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScriptText);
+        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
     }
 
     [Fact]
@@ -88,18 +87,13 @@ public sealed class IgnitionTests
         Assert.Equal(Convert.ToBase64String(Key), FileText(config, GuestLayout.ChannelKeyFile));
         var key = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>() == GuestLayout.ChannelKeyFile)!;
         Assert.Equal(0x180, key["mode"]!.GetValue<int>());
-        Assert.Equal(Ignition.SeedScriptText, FileText(config, GuestLayout.SeedScript));
+        Assert.Equal(Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice), FileText(config, GuestLayout.SeedScript));
         Assert.Equal("dbdatakit\n", FileText(config, "/etc/hostname"));
     }
 
-    [Theory]
-    [InlineData(OsSystems.Flatcar, "update-engine.service,locksmithd.service")]
-    [InlineData(OsSystems.FedoraCoreOs, "zincati.service")]
-    public void The_systems_own_updates_are_masked_since_the_keeper_upgrades_by_swapping_the_image(string os, string units)
-    {
-        var config = Config(os);
-        foreach (var unit in units.Split(',')) Assert.True(UnitOf(config, unit)["mask"]!.GetValue<bool>());
-    }
+    [Fact]
+    public void The_systems_own_updates_are_masked_since_the_keeper_upgrades_by_swapping_the_image() =>
+        Assert.True(UnitOf(Config(), "zincati.service")["mask"]!.GetValue<bool>());
 
     [Fact]
     public void An_administrators_configuration_of_ignition_3_is_merged_in_and_another_is_refused_naming_its_version()
@@ -116,7 +110,8 @@ public sealed class IgnitionTests
     public void A_system_the_keeper_does_not_know_is_refused_naming_the_ones_it_does()
     {
         var refused = Assert.Throws<VmKeeperException>(() => Config("ubuntu"));
-        Assert.Contains("flatcar and fedora-coreos", refused.Message);
+        Assert.Contains("it boots fedora-coreos", refused.Message);
+        Assert.Throws<VmKeeperException>(() => Config("flatcar"));
     }
 
     [Theory]

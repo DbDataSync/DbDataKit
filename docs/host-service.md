@@ -40,8 +40,8 @@ $ cat images.json
 ## Install it on Linux
 
 `install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
-to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system such
-as Flatcar Container Linux, which has none.
+to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system
+that has none.
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -96,8 +96,9 @@ The install does these things:
    and the services and the console answers its health check. The host then joins the Gateway, the Runner and the Workspace to the console.
 
 The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
-are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. systemd
-waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. It sees a
+private `/dev` with the basic nodes (`/dev/null` and the like) and one device of the machine, the TPM's resource manager `/dev/tpmrm0`, which `master_key: tpm` seals the master key with
+([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). systemd waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
 
 The install does not start the unit in these cases, and prints the command that starts it instead:
 

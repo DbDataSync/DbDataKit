@@ -59,6 +59,7 @@ public sealed class VsockListener : IDisposable
     private const uint AnyContext = 0xFFFFFFFF;
     private const int Interrupted = 4;
     private const int ConnectionAborted = 103;
+    private const int PollMilliseconds = 250;
     private int descriptor;
 
     /// <summary>Listens on <paramref name="port"/> for any context id; a port in use, or a system without vsock, is refused with the error number.</summary>
@@ -76,13 +77,32 @@ public sealed class VsockListener : IDisposable
         descriptor = fd;
     }
 
-    /// <summary>The next connection, as a stream over both directions; <see cref="Dispose"/> ends a wait with an <see cref="ObjectDisposedException"/>.</summary>
+    /// <summary>
+    /// The next connection, as a stream over both directions; <see cref="Dispose"/> ends a wait with an <see cref="ObjectDisposedException"/>.
+    /// The wait polls the socket a few times a second: Linux's vsock ends a blocked accept neither at a shutdown nor at a close of the listening
+    /// socket, so a listener that only blocked in accept never stopped, and held the guest's shutdown until systemd killed it.
+    /// </summary>
     public Task<Stream> AcceptAsync(CancellationToken ct) => Task.Run<Stream>(() =>
     {
         while (true)
         {
             var listening = descriptor;
             if (listening < 0) throw new ObjectDisposedException(nameof(VsockListener));
+            ct.ThrowIfCancellationRequested();
+            var poll = new VsockNative.PollDescriptor { Descriptor = listening, Events = VsockNative.PollIn };
+            var ready = VsockNative.Poll(ref poll, 1, PollMilliseconds);
+            if (ready == 0) continue;
+            if (ready < 0)
+            {
+                var pollError = Marshal.GetLastPInvokeError();
+                if (pollError == Interrupted) continue;
+                if (descriptor < 0) throw new ObjectDisposedException(nameof(VsockListener));
+                throw new IOException($"Waiting for a connection of the channel failed (error {pollError}).");
+            }
+            // a descriptor closed by Dispose while the poll ran
+            if ((poll.ReturnedEvents & VsockNative.PollInvalid) != 0 || descriptor < 0) throw new ObjectDisposedException(nameof(VsockListener));
+            // a blocking accept: its flags are the new connection's, and the stream reads and writes blocking; after a poll that saw a
+            // connection waiting it returns at once
             var fd = VsockNative.Accept(listening, 0, 0, VsockNative.SockCloexec);
             if (fd >= 0) return new VsockStream(fd);
             var error = Marshal.GetLastPInvokeError();
@@ -97,8 +117,7 @@ public sealed class VsockListener : IDisposable
     {
         var fd = Interlocked.Exchange(ref descriptor, -1);
         if (fd < 0) return;
-        // shutdown ends an accept that waits on another thread; close alone does not
-        VsockNative.Shutdown(fd, VsockNative.ShutBoth);
+        // the wait in AcceptAsync sees the descriptor gone at its next poll
         VsockNative.Close(fd);
     }
 }
@@ -110,6 +129,8 @@ internal static partial class VsockNative
     public const int AfVsock = 40;
     public const int SockStream = 1;
     public const int SockCloexec = 0x80000;
+    public const short PollIn = 0x1;
+    public const short PollInvalid = 0x20;
     public const int ShutWrite = 1;
     public const int ShutBoth = 2;
 
@@ -134,6 +155,17 @@ internal static partial class VsockNative
 
     [LibraryImport("libc", EntryPoint = "listen", SetLastError = true)]
     public static partial int Listen(int fd, int backlog);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PollDescriptor
+    {
+        public int Descriptor;
+        public short Events;
+        public short ReturnedEvents;
+    }
+
+    [LibraryImport("libc", EntryPoint = "poll", SetLastError = true)]
+    public static partial int Poll(ref PollDescriptor descriptor, nuint count, int timeoutMilliseconds);
 
     [LibraryImport("libc", EntryPoint = "accept4", SetLastError = true)]
     public static partial int Accept(int fd, nint address, nint length, int flags);

@@ -628,7 +628,9 @@ public sealed class HostProgramTests : IDisposable
         Assert.True(code == 0, error);
         Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory, "dbdatakit")} serve --settings {path}\n", unit);
         foreach (var line in new[] { "Type=notify", "User=root", $"ReadWritePaths={root}/services", "TimeoutStartSec=900", "ProtectSystem=strict",
-                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket" })
+                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket",
+                     // the private /dev keeps the TPM, which `master_key: tpm` seals with
+                     "PrivateDevices=yes", "BindPaths=-/dev/tpmrm0", "DeviceAllow=/dev/tpmrm0 rw" })
             Assert.Contains(line + "\n", unit);
 
         // before the install wrote the settings, the unit names the default folder

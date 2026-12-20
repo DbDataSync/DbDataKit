@@ -8,8 +8,35 @@ namespace DbDataKit.VmKeeper;
 /// </summary>
 public interface IVirtualMachines
 {
-    /// <summary>The platform's name, as status prints it (<c>qemu-kvm</c>).</summary>
+    /// <summary>The platform's name, as status prints it (<c>qemu-kvm</c>, <c>hyperv</c>).</summary>
     string Platform { get; }
+
+    /// <summary>The vendors' platform whose images it boots (<see cref="OsImagePlatforms"/>).</summary>
+    string ImagePlatform { get; }
+
+    /// <summary>The extension of the disks it makes (<c>qcow2</c>, <c>vhdx</c>).</summary>
+    string DiskExtension { get; }
+
+    /// <summary>
+    /// The seed disk the platform attaches for the archive <paramref name="archive"/> the keeper wrote (<see cref="SeedDisk"/>): the archive itself where
+    /// the platform attaches a raw file, a disk file of the platform's format beside it otherwise.
+    /// </summary>
+    string SeedDiskOf(string archive);
+
+    /// <summary>Makes the seed disk <see cref="SeedDiskOf"/> names from the archive, which it may take over.</summary>
+    void MakeSeedDisk(string archive);
+
+    /// <summary>How the guest of <paramref name="machine"/> finds its disks and reaches the network on this platform, for its Ignition configuration.</summary>
+    GuestPlatform Guest(VirtualMachine machine);
+
+    /// <summary>
+    /// The address this machine reaches the guest of <paramref name="machine"/> at, when the platform gives it one of its own; null where the guest is
+    /// reached only through the ports forwarded to it.
+    /// </summary>
+    string? Address(VirtualMachine machine);
+
+    /// <summary>Where the guest's serial console of <paramref name="machine"/> can be read: a file the platform writes, or a named pipe it serves.</summary>
+    string Console(VirtualMachine machine);
 
     /// <summary>Makes an empty disk of <paramref name="sizeGib"/> GiB at <paramref name="path"/>, which takes space only as the guest writes it.</summary>
     Task CreateDiskAsync(string path, int sizeGib, CancellationToken ct);

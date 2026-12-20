@@ -2,24 +2,6 @@
   "about": "The operating system images the VM keeper boots, each a vendor's published image pinned by version and by the SHA-256 of the file the keeper uses as the read-only backing file of a VM's disk (for a compressed download, also the SHA-256 of the download). The keeper refuses a file whose hash differs. Design: docs/vm-keeper.md#the-operating-system-images",
   "images": [
     {
-      "os": "flatcar",
-      "version": "4757.2.5",
-      "platform": "qemu",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.5/flatcar_production_qemu_image.img",
-      "sha256": "4cfd71084246a21f5d45fc1afd6f0fe5d4c4588466e02decbb192441a0097722",
-      "compression": null,
-      "download_sha256": null
-    },
-    {
-      "os": "flatcar",
-      "version": "4757.2.6",
-      "platform": "qemu",
-      "url": "https://stable.release.flatcar-linux.net/amd64-usr/4757.2.6/flatcar_production_qemu_image.img",
-      "sha256": "fb4d14d0ed5b36b81763aff59d8769ea7a78eea9c40b216524a08d60c7de885b",
-      "compression": null,
-      "download_sha256": null
-    },
-    {
       "os": "fedora-coreos",
       "version": "45.20261118.3.1",
       "platform": "qemu",
@@ -36,6 +18,24 @@
       "sha256": "3250cf405f63c97d4ed50a74e4e8611baddb89b7636f85aed63e37bd1c3bf8d7",
       "compression": "xz",
       "download_sha256": "69e7760943dcdb6c2dc8054632475c533cf15149b4cc9cad5505cad69ee3fbb1"
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261118.3.1",
+      "platform": "hyperv",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261118.3.1/x86_64/fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx.zip",
+      "sha256": "26a818a91f30d92947110dc5f699cb04e6f60ed2c653846560ba568e53b98c25",
+      "compression": "zip",
+      "download_sha256": "5d179d5d3f8f6d769dfdfa4b375ee5d5fb1e825848856588e8a32c3f75ed7e57"
+    },
+    {
+      "os": "fedora-coreos",
+      "version": "45.20261201.3.2",
+      "platform": "hyperv",
+      "url": "https://builds.coreos.fedoraproject.org/prod/streams/stable/builds/45.20261201.3.2/x86_64/fedora-coreos-45.20261201.3.2-hyperv.x86_64.vhdx.zip",
+      "sha256": "5de5fe9f93b4edc356e96a8a86b298ee8b616585659ff10b4a3b04e03cfda99a",
+      "compression": "zip",
+      "download_sha256": "c54f580fbc4e08422b083e0fdbc8baeb8bbaebfb41901f574dc275eb60ec83ae"
     }
   ]
 }

@@ -458,22 +458,13 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh --stop \
             --host "$RUNNER_TEMP/host/dbdatakit"
 
-  # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md), on KVM and QEMU: the keeper boots the vendor's pinned image of the
-  # system under a qcow2 overlay, with a data disk, a seed disk that carries the host's release and the images built here, and the Ignition config
-  # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them; the Runner runs
-  # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
-  # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
-  # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
-  # keyed on their pins. The leg boots Flatcar, the keeper's system; Fedora CoreOS is covered by the keeper's unit tests (docs/vm-keeper.md).
-  vm:
+  # What the two VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL in one `docker save`
+  # archive, the host service's Linux release and the sample package, built once and handed to both as an artifact kept for a day.
+  vm-inputs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [flatcar]
     defaults:
       run:
         working-directory: .
@@ -493,6 +484,48 @@ jobs:
         with:
           name: images-base
           dockerfile: dist/images/Dockerfile.base
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
+        run: |
+          docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
+          for image in console gateway runner; do
+            docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
+          done
+          docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
+          docker pull postgres:17
+      - name: The images, the host's release and the sample package
+        run: |
+          out="$RUNNER_TEMP/vm-inputs"
+          mkdir -p "$out"
+          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17
+          DbDataHost/scripts/package.sh "$(date -u +%Y.%-m.%-d.%H%M)" "$out/release"
+          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+          retention-days: 1
+          compression-level: 1
+
+  # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md), on KVM and QEMU: the keeper boots the vendor's pinned image of the
+  # system under a qcow2 overlay, with a data disk, a seed disk that carries the host's release and the images of vm-inputs, and the Ignition config
+  # it writes. The Linux host service inside starts the console, the Gateway and the Runner on its state container and joins them; the Runner runs
+  # a task of the sample package in the sandbox; the keeper upgrades the system to the next pinned release with the services' data kept, and rolls
+  # back (DbDataHost/tests/check-vm.sh). The host's commands reach the guest over the keeper's channel on vsock. The runner's /dev/kvm and
+  # /dev/vhost-vsock are opened to the job's user by udev rules. The pinned images are kept in the Actions cache as their vendors publish them,
+  # keyed on their pins. The leg boots Fedora CoreOS, the keeper's system on Linux and on Windows.
+  vm:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
       # QEMU and qemu-img run the VM on the runner
       - uses: ./.github/actions/apt-cache
         with:
@@ -501,6 +534,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
       - name: Open KVM and vhost-vsock to the job's user
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm-for-ci.rules
@@ -514,23 +551,59 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/os-images/downloads
-          key: vm-os-images-${{ matrix.os }}-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
-      - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
+          key: vm-os-images-fedora-coreos-qemu-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: The images of vm-inputs, and the keeper
         run: |
-          docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
-          for image in console gateway runner; do
-            docker build -f "dist/images/Dockerfile.$image" -t "dbdatakit-$image:dev" dist/images
-          done
-          docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
-          docker pull postgres:17
-      - name: The host's release, the keeper and the sample package
-        run: |
-          version="$(date -u +%Y.%-m.%-d.%H%M)"
-          DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
-          echo "HOST_RELEASE=$RUNNER_TEMP/host-release/dbdatakit-v$version-linux-x64.zip" >> "$GITHUB_ENV"
+          docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
+          rm "$RUNNER_TEMP/vm-inputs/images.tar"
+          echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
-          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$RUNNER_TEMP/sample"
       - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
-          DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" ${{ matrix.os }} "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/sample" \
+          DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+
+  # The same check on Windows (DbDataHost/tests/check-vm.ps1): the keeper's Windows build boots Fedora CoreOS's pinned Hyper-V image under a
+  # differencing VHDX on the runner's Hyper-V (the windows-2025 image has the role on), with Secure Boot on, the Ignition config in the VM's key-value
+  # pairs and a virtual TPM the host seals its master key to; the commands reach the guest over a Hyper-V socket, and the check reaches it at its address on the keeper's switch.
+  # Like the other Windows legs it runs on a pull request only when Windows-sensitive code changed (scripts/affected.py), the keeper's among it.
+  vm-hyperv:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      - name: Restore the pinned images of the system
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/os-images/downloads
+          key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: The keeper for Windows
+        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
+      - name: The suite runs in a VM on Hyper-V, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
+        run: |
+          $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
+          $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
+          ./DbDataHost/tests/check-vm.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
+            (Join-Path $in 'sample') (Join-Path $in 'images.tar') `
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+      - name: What Hyper-V showed of the VM when the check failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vm-hyperv-diagnostics
+          path: ${{ runner.temp }}/vm-check-diagnostics
+          retention-days: 7
+          if-no-files-found: ignore

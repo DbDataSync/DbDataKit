@@ -5,7 +5,7 @@ namespace DbDataKit.VmKeeper;
 
 /// <summary>
 /// The seed disk: a tar archive the keeper writes and attaches read only, which the guest reads as a disk with <c>tar</c>
-/// (<see cref="Ignition.SeedScriptText"/>). It carries, in this order: <c>version</c> (the release's version, first, so the guest reads it without
+/// (<see cref="Ignition.SeedScript"/>). It carries, in this order: <c>version</c> (the release's version, first, so the guest reads it without
 /// reading the rest), <c>program/</c> (the host's release zip unpacked, with the files of the release beside it in <c>program/release/</c>),
 /// <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole sectors, so the archive is
 /// padded with zeros to a whole MiB, which tar reads as the end of the archive.

@@ -26,6 +26,9 @@ public static partial class HostInstall
     /// </summary>
     public static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(15);
 
+    /// <summary>The TPM's resource manager, the one device the host's unit lets it open.</summary>
+    public const string TpmDevice = "/dev/tpmrm0";
+
     /// <summary>
     /// The host service's unit. The host runs as root, as access to the container platform's socket amounts to, and may write only the folder of
     /// the services' host folders and its master key (<see cref="HostSettings.Folders"/>). It keeps the capabilities that make each host folder for
@@ -40,6 +43,8 @@ public static partial class HostInstall
         User = "root",
         Capabilities = ["CAP_CHOWN", "CAP_FOWNER", "CAP_DAC_OVERRIDE"],
         ReadWritePaths = [folders],
+        // the TPM's resource manager, which `master_key: tpm` seals the master key with (systemd-creds runs as the host's child)
+        Devices = [TpmDevice],
         After = ["network-online.target", "docker.service", "podman.socket"],
         Wants = ["network-online.target", "docker.service"],
         TimeoutStartSec = StartTimeout,
