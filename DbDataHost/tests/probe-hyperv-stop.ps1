@@ -368,7 +368,7 @@ try {
             $deadline = (Clock) + 300
             while (-not (GuestAnswers)) { if ((Clock) -gt $deadline) { throw 'the guest did not answer on SSH within 300 s' }; Start-Sleep -Seconds 2 }
             # sshd answers before Ignition's first boot is done; the guest's channel unit is up once the boot is
-            while (-not ((try { Guest 'systemctl is-active dbdatakit-channel.service 2>/dev/null' } catch { '' }) -eq 'active')) {
+            while (-not ($(try { Guest 'systemctl is-active dbdatakit-channel.service 2>/dev/null' } catch { '' }) -eq 'active')) {
                 if ((Clock) -gt $deadline) { throw 'the guest''s channel was not active within 300 s' }; Start-Sleep -Seconds 2
             }
             if (-not $variants[$Variant].ContainsKey('NoChannel')) { & $Program vm run --folder $vm -- --help | Out-Null }
