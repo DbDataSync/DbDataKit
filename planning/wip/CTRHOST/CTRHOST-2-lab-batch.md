@@ -69,10 +69,17 @@ CI checks these on a runner with no domain. In the lab, on `srv1` (a domain memb
 
 Runs from the Runner's container on Windows with wslc, as its row in `planning/CTRSANDBOX.md` says.
 
+## 5. ODBCPROXY-7: Analysis Services in the lab
+
+As its row in `planning/ODBCPROXY.md` (on `dev`) says, on its own branch `backup/odbcproxy-7` from `dev`: a fourth VM, `ssas1`, built by the lab's
+Ansible, with SSAS Tabular under a domain account, CI's conformance model reset to a known state before each run, and domain groups in each role
+the suite needs. The host has about 10 GB to spare with `dc1` and `srv1` running, so `ssas1` gets 4 GB; if that does not fit beside the keeper's
+VM on `srv1`, run them at different times and say so in the README. Once the semantic suite passes against it from `srv1`, ODBCPROXY-5 (SSAS
+through the proxy) can be checked there too.
+
 ## Not for the lab
 
 - The open proposals CTRHOST-P59 to P64 wait for the owner; build nothing that depends on a different answer.
-- ODBCPROXY-5 (SSAS) needs an SSAS instance the lab does not have; leave it.
 
 ## Report to the owner
 
