@@ -319,4 +319,23 @@ public sealed class HostSettingsFileTests
         Assert.Contains("`front.port` (line 5) is not a setting of the host service",
             Refusal($"schema: host/1\nfront:\n  - name: suite.example.com\n    certificate: CN=a\n    port: 443\nservices:\n  runner:\n    image: {Digest}\n"));
     }
+
+    [Fact]
+    public void On_the_VM_the_Windows_host_takes_its_folders_and_front_only_and_refuses_the_inner_host_s_settings_naming_the_line()
+    {
+        var settings = Read("schema: host/1\nplatform: vm\nfront:\n  - name: suite.example.com\n    certificate: CN=suite.example.com\n");
+        Assert.True(settings.OnVm);
+        Assert.Equal(HostSettingsFile.WindowsDefaultFolders, settings.Folders);
+        Assert.Empty(settings.Services);
+        Assert.Equal([new HostFrontName("suite.example.com", "CN=suite.example.com")], settings.Front);
+
+        settings = Read("schema: host/1\nplatform: vm\nfolders: D:\\DbDataKit\nwatch_seconds: 10\n");
+        Assert.Equal(@"D:\DbDataKit", settings.Folders);
+        Assert.Equal(10, settings.WatchSeconds);
+
+        Assert.Contains("`services` (line 3) is a setting of the host in the VM, and `platform` is vm",
+            Refusal($"schema: host/1\nplatform: vm\nservices:\n  runner:\n    image: {Digest}\n"));
+        Assert.Contains("`folders` must be an absolute Windows folder, like C:\\ProgramData\\DbDataKit",
+            Refusal("schema: host/1\nplatform: vm\nfolders: /etc/dbdatakit\n"));
+    }
 }

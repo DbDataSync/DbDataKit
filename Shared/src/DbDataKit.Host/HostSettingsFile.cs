@@ -111,9 +111,15 @@ public static partial class HostSettingsFile
                 ? $"{source}: `schema` is missing; the file starts with `schema: {Schema}`."
                 : $"{source}: the file is `{schema}`, and this host reads `{Schema}`.");
         var platform = Optional(root, "platform", source) ?? DockerApi.DockerSocket;
-        var folders = Optional(root, "folders", source) ?? (platform == HostSettings.VmPlatform ? WindowsDefaultFolders : DefaultFolders);
+        if (platform == HostSettings.VmPlatform)
+        {
+            // a Windows folder: the file is read on Windows, and its tests read it on any machine
+            var windowsFolders = Optional(root, "folders", source) ?? WindowsDefaultFolders;
+            if (!WindowsFolder().IsMatch(windowsFolders)) throw new HostSettingsException($"{source}: `folders` must be an absolute Windows folder, like {WindowsDefaultFolders}.");
+            return OnVm(root, source, windowsFolders);
+        }
+        var folders = Optional(root, "folders", source) ?? DefaultFolders;
         if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
-        if (platform == HostSettings.VmPlatform) return OnVm(root, source, folders);
         if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}, or {HostSettings.VmPlatform}.");
 
         if (root.Get("services") is not YamlMapping servicesNode || servicesNode.Entries.Count == 0)
@@ -252,6 +258,9 @@ public static partial class HostSettingsFile
 
     // the keys a Windows host whose services run in the VM keeper's VM takes: the host inside reads the services, the state and the rest from its own file
     private static readonly string[] VmKeys = ["schema", "platform", "folders", "watch_seconds", FrontKey];
+
+    [GeneratedRegex(@"^[A-Za-z]:\\[^:*?""<>|]*$")]
+    private static partial Regex WindowsFolder();
 
     private static HostSettings OnVm(YamlMapping root, string source, string folders)
     {

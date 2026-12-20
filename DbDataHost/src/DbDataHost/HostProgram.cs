@@ -649,12 +649,6 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
-    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input. At a terminal, a <c>secret</c> command that asks for a value
-    /// is asked here, without echo, and the answer is piped in, since the console's container has no terminal; any other command gets nothing on its
-    /// standard input. The answer's text is printed, cleaned, and its exit code returned.
-    /// </summary>
-    /// <summary>
     /// <c>front show</c>: what the host's front on Windows needs of this host, as one line of JSON (<see cref="HostFrontPlan"/>): each service, the
     /// ports it publishes, and the key the front signs its header for it with, and the second key while a rotation of the master key is unfinished.
     /// The host on Windows asks for it through the VM keeper's channel, which only the machine's administrators reach.
@@ -676,6 +670,12 @@ public static partial class HostProgram
         }
     }
 
+    /// <summary>
+    /// A command that is not the host's own: the console of this machine answers it. The words are passed on as they were typed, without the host's
+    /// <c>--settings &lt;file&gt;</c>, with what was piped into this command on the console's standard input. At a terminal, a <c>secret</c> command that asks for a value
+    /// is asked here, without echo, and the answer is piped in, since the console's container has no terminal; any other command gets nothing on its
+    /// standard input. The answer's text is printed, cleaned, and its exit code returned.
+    /// </summary>
     private static async Task<int> ConsoleAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop)
     {
         var path = HostSettingsFile.MachineDefaultPath;
