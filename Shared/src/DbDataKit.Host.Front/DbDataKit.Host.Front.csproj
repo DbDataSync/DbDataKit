@@ -15,6 +15,8 @@
     <PackageReference Include="Yarp.ReverseProxy" />
     <!-- the signed header each service checks -->
     <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />
+    <!-- the host's settings: the names the front answers on, the services and the ports they publish -->
+    <ProjectReference Include="..\DbDataKit.Host\DbDataKit.Host.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Host.Front.Tests" />
   </ItemGroup>
 </Project>

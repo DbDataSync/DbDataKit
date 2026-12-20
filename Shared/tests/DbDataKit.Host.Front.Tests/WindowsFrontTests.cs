@@ -139,7 +139,6 @@ public sealed class WindowsFrontTests : IAsyncLifetime
     [Fact]
     public async Task A_request_to_the_homes_own_port_without_a_valid_header_signs_nobody_in()
     {
-        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows only: the front's Windows sign-in"); return; }
         await StartHomeAsync();
         using var direct = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = true }) { BaseAddress = new Uri($"http://127.0.0.1:{_homePort}") };
 
@@ -147,16 +146,32 @@ public sealed class WindowsFrontTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, none.StatusCode);
         Assert.Null(SessionCookie(none));
 
-        // a header a program on the machine made up, naming the account the tests run as
-        var me = WindowsIdentity.GetCurrent();
-        var forged = HostFrontHeader.Sign(new FrontClaims("10.0.0.5", 1, "localhost", new FrontAccount(me.User!.Value, me.Name, null, []), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
+        // a header a program on the machine made up, naming an account, signed with a key that is not the service's
+        const string sid = "S-1-5-21-1-2-3-1001";
+        var forged = HostFrontHeader.Sign(new FrontClaims("10.0.0.5", 1, "localhost", new FrontAccount(sid, @"CLEARWATER\ada", null, []), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()),
             HostFrontHeader.KeyFrom(RandomNumberGenerator.GetBytes(32)));
         using var request = new HttpRequestMessage(HttpMethod.Get, UpstreamSignIn.WindowsPath);
         request.Headers.TryAddWithoutValidation(HostFrontHeader.Name, forged);
         var refused = await direct.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Null(SessionCookie(refused));
-        Assert.Null(new IdentityUserStore(_database).FindByCredential(CredentialMethods.Windows, me.User!.Value));
+        Assert.Null(new IdentityUserStore(_database).FindByCredential(CredentialMethods.Windows, sid));
+    }
+
+    [Fact]
+    public async Task Through_a_front_that_signs_nobody_in_the_windows_sign_in_asks_for_the_account_and_the_browser_never_sees_the_marker()
+    {
+        await StartHomeAsync();
+        var port = TestPorts.Free();
+        _front = WindowsFront.Build(new FrontOptions { Routes = [new FrontRoute("gateway", "public", port, new Uri($"http://127.0.0.1:{_homePort}/"))], Key = _ => _key, HttpSys = false, Tls = false });
+        await _front.StartAsync();
+
+        using var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+        var asked = await browser.GetAsync(UpstreamSignIn.WindowsPath, TestContext.Current.CancellationToken);
+        // the home took the front's header and asked for the account; a front on Kestrel has no Windows sign-in to answer with, so the 401 passes on
+        Assert.Equal(HttpStatusCode.Unauthorized, asked.StatusCode);
+        Assert.False(asked.Headers.Contains(HostFrontHeader.ChallengeName));
+        Assert.Null(SessionCookie(asked));
     }
 
     [Fact]
@@ -169,7 +184,7 @@ public sealed class WindowsFrontTests : IAsyncLifetime
         using var certificate = MachineCertificate("CN=" + name, name);
         try
         {
-            FrontCertificates.Bind([new FrontName("localhost", "CN=" + name)], [port], DateTimeOffset.UtcNow);
+            FrontCertificates.Bind([new HostFrontName("localhost", "CN=" + name)], [port], DateTimeOffset.UtcNow);
             await StartFrontAsync(tls: true, new FrontRoute("gateway", "flight", port, new Uri($"http://127.0.0.1:{service.FlightPort}/"), Grpc: true));
             var served = new List<string>();
             var handler = new SocketsHttpHandler
@@ -189,7 +204,7 @@ public sealed class WindowsFrontTests : IAsyncLifetime
         }
         finally
         {
-            FrontCertificates.Unbind([new FrontName("localhost", "CN=" + name)], [port]);
+            FrontCertificates.Unbind([new HostFrontName("localhost", "CN=" + name)], [port]);
             using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
             store.Open(OpenFlags.ReadWrite);
             store.Remove(certificate);

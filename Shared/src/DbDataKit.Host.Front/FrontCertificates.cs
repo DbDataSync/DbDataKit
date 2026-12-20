@@ -6,16 +6,6 @@ using System.Text.RegularExpressions;
 namespace DbDataKit.Host.Front;
 
 /// <summary>
-/// A name the front answers on and the certificate it serves for that name, from the machine's certificate store (<c>LocalMachine\My</c>).
-/// </summary>
-/// <param name="Name">The DNS name clients use, such as <c>suite.example.com</c>.</param>
-/// <param name="Certificate">
-/// The certificate: its thumbprint (40 hex digits), or its subject (<c>CN=suite.example.com</c>), in which case the newest certificate of that subject
-/// that is valid now and has its private key is served, so a certificate the machine renews (AD CS autoenrollment) is picked up.
-/// </param>
-public sealed record FrontName(string Name, string Certificate);
-
-/// <summary>
 /// The certificates HTTP.sys serves on the front's ports: for each name a binding of <c>name:port</c> (Server Name Indication), and for a client that
 /// names none, or an IP address, a binding of each port on every address with the first name's certificate. The front binds them at its start and
 /// again when a certificate named by its subject is renewed.
@@ -49,7 +39,7 @@ public static partial class FrontCertificates
     /// Binds each name's certificate on each port, and the first name's on each port for clients that name none. Returns the thumbprints it bound, by
     /// name, so the caller can bind again when one changes.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> Bind(IReadOnlyList<FrontName> names, IReadOnlyList<int> ports, DateTimeOffset now)
+    public static IReadOnlyDictionary<string, string> Bind(IReadOnlyList<HostFrontName> names, IReadOnlyList<int> ports, DateTimeOffset now)
     {
         if (names.Count == 0) throw new FrontException("The front answers on at least one name with its certificate.");
         var bound = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +53,7 @@ public static partial class FrontCertificates
     }
 
     /// <summary>Removes the bindings <see cref="Bind"/> made for <paramref name="names"/> on <paramref name="ports"/>.</summary>
-    public static void Unbind(IReadOnlyList<FrontName> names, IReadOnlyList<int> ports)
+    public static void Unbind(IReadOnlyList<HostFrontName> names, IReadOnlyList<int> ports)
     {
         foreach (var port in ports)
         {
