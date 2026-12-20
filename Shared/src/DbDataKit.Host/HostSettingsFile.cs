@@ -37,6 +37,7 @@ namespace DbDataKit.Host;
 ///   address: https://console.example.com:7800
 ///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
 ///   machine: runner-1.example.com         # where the console calls this machine's services
+/// # on Windows, with the services in the VM keeper's VM: `platform: vm`, `folders`, `front` and `watch_seconds` only; the VM's host names the rest
 /// front:                                  # Windows: the names the front answers on, each with its certificate of the machine's store
 ///   - name: suite.example.com
 ///     certificate: CN=suite.example.com   # or the certificate's thumbprint (40 hex digits)
@@ -53,6 +54,15 @@ public static partial class HostSettingsFile
 
     /// <summary>The folder of the services' host folders unless the file names another.</summary>
     public const string DefaultFolders = "/etc/dbdatakit";
+
+    /// <summary>Where the host on Windows reads its settings unless told otherwise.</summary>
+    public const string WindowsDefaultPath = @"C:\ProgramData\DbDataKit\host.yaml";
+
+    /// <summary>The host's folder on Windows, which holds the VM keeper's VM (<c>vm</c>), unless the file names another.</summary>
+    public const string WindowsDefaultFolders = @"C:\ProgramData\DbDataKit";
+
+    /// <summary>Where the host of this machine reads its settings unless told otherwise: <see cref="WindowsDefaultPath"/> on Windows, <see cref="DefaultPath"/> elsewhere.</summary>
+    public static string MachineDefaultPath => OperatingSystem.IsWindows() ? WindowsDefaultPath : DefaultPath;
 
     private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey];
     private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
@@ -100,10 +110,11 @@ public static partial class HostSettingsFile
             throw new HostSettingsException(schema is null
                 ? $"{source}: `schema` is missing; the file starts with `schema: {Schema}`."
                 : $"{source}: the file is `{schema}`, and this host reads `{Schema}`.");
-        var folders = Optional(root, "folders", source) ?? DefaultFolders;
-        if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
         var platform = Optional(root, "platform", source) ?? DockerApi.DockerSocket;
-        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}.");
+        var folders = Optional(root, "folders", source) ?? (platform == HostSettings.VmPlatform ? WindowsDefaultFolders : DefaultFolders);
+        if (!Path.IsPathRooted(folders)) throw new HostSettingsException($"{source}: `folders` must be an absolute folder, like {DefaultFolders}.");
+        if (platform == HostSettings.VmPlatform) return OnVm(root, source, folders);
+        if (!Path.IsPathRooted(platform)) throw new HostSettingsException($"{source}: `platform` must be the absolute path of the platform's socket, like {DockerApi.DockerSocket}, or {HostSettings.VmPlatform}.");
 
         if (root.Get("services") is not YamlMapping servicesNode || servicesNode.Entries.Count == 0)
             throw new HostSettingsException($"{source}: `services` lists the services this machine runs, each with its image, like `runner: {{ image: <image>@sha256:<digest> }}`.");
@@ -237,6 +248,18 @@ public static partial class HostSettingsFile
         if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
             throw new HostSettingsException($"{source}: `{ConsoleKey}.machine` (line {section.Get("machine")!.Line}) is '{machine}', which is not a host name or an address.");
         return new HostConsole(new Uri(new Uri(address).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
+    }
+
+    // the keys a Windows host whose services run in the VM keeper's VM takes: the host inside reads the services, the state and the rest from its own file
+    private static readonly string[] VmKeys = ["schema", "platform", "folders", "watch_seconds", FrontKey];
+
+    private static HostSettings OnVm(YamlMapping root, string source, string folders)
+    {
+        foreach (var entry in root.Entries.Where(e => !VmKeys.Contains(e.Key.Value, StringComparer.Ordinal)))
+            throw new HostSettingsException($"{source}: `{entry.Key.Value}` (line {entry.Key.Line}) is a setting of the host in the VM, and `platform` is {HostSettings.VmPlatform}: " +
+                $"the host in the VM reads it from its own host.yaml (the file given to `dbdatakit vm create --host-settings`). Here the host takes {string.Join(", ", VmKeys)}.");
+        var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;
+        return new HostSettings(HostSettings.VmPlatform, folders, []) { WatchSeconds = watch, Front = Front(root, source) };
     }
 
     // the front: section, a list of names with the certificate each is served with

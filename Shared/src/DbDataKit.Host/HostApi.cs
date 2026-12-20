@@ -28,6 +28,9 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
     /// <summary>The most lines of output one <c>logs</c> call gives.</summary>
     public const int MaxLogLines = 1000;
 
+    /// <summary>The lines of output a <c>logs</c> call gives when it names no count.</summary>
+    public const int DefaultLogLines = 100;
+
     /// <summary>
     /// The versions of the host API this host answers, oldest first: <see cref="HostApiProtocol.PreviousVersion"/> and <see cref="HostApiProtocol.Version"/>.
     /// A host given only the previous version answers as the host of the release before did, calls and refusals alike, which is how an image is tested
@@ -243,7 +246,7 @@ public sealed class HostApi(Func<string, byte[]> serviceKey, ILogger? log = null
             log.LogWarning("The {Service}'s container asked the host for the {Asked}'s output; the host refused it.", service, asked);
             return Refuse(service, $"the endpoint of the {service}'s container gives the {service}'s own output only, never the {asked}'s");
         }
-        var lines = request["lines"] is JsonValue l && l.TryGetValue<int>(out var n) ? n : 100;
+        var lines = request["lines"] is JsonValue l && l.TryGetValue<int>(out var n) ? n : DefaultLogLines;
         if (lines is < 1 or > MaxLogLines) return Refuse(service, $"'lines' is from 1 to {MaxLogLines}, and the request names {lines}");
         if (Logs is null) return new JsonObject { ["unavailable"] = "The host service gives no output here." };
         var text = await Logs(service, lines, cancel) ?? "";

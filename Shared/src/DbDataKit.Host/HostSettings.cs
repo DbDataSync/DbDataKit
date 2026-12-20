@@ -7,7 +7,10 @@ namespace DbDataKit.Host;
 /// folder, and the services this machine runs with their images.
 /// Design: docs/host-service.md#the-settings-file
 /// </summary>
-/// <param name="Platform">The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's.</param>
+/// <param name="Platform">
+/// The container platform's socket: Docker's (<c>/var/run/docker.sock</c>) or rootful Podman's; or, on Windows, <see cref="VmPlatform"/>: the services
+/// run in the VM keeper's VM, whose own host names them.
+/// </param>
 /// <param name="Folders">The folder that holds each service's host folder, <c>&lt;Folders&gt;/&lt;service&gt;</c>, mounted at <c>/data</c>.</param>
 /// <param name="Services">The services this machine runs, in their start order.</param>
 public sealed record HostSettings(string Platform, string Folders, IReadOnlyList<HostedService> Services)
@@ -27,6 +30,19 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// neither takes the other's containers.
     /// </summary>
     public string Prefix { get; init; } = DefaultPrefix;
+
+    /// <summary>
+    /// The platform of a Windows host whose services run in the VM keeper's VM (<c>platform: vm</c>), kept in <c>&lt;Folders&gt;\vm</c>: the Linux host
+    /// inside starts them, and the Windows host starts and stops the VM, serves its front and passes its commands to the host inside.
+    /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
+    /// </summary>
+    public const string VmPlatform = "vm";
+
+    /// <summary>Whether the services run in the VM keeper's VM (<see cref="VmPlatform"/>).</summary>
+    public bool OnVm => Platform == VmPlatform;
+
+    /// <summary>The folder of the VM keeper's VM when the services run in it, <c>&lt;Folders&gt;\vm</c>.</summary>
+    public string VmFolder => Path.Combine(Folders, "vm");
 
     /// <summary>The prefix of a host whose settings name none.</summary>
     public const string DefaultPrefix = "dbdatakit";

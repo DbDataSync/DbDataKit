@@ -38,8 +38,8 @@ public static partial class HostProgram
         var single = new Dictionary<string, string>(StringComparer.Ordinal);
         var many = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         string[] words = [];
-        string[] singles = ["--folder", "--os", "--os-version", "--image", "--release", "--host-settings", "--ignition", "--name", "--cpus", "--memory-mib", "--data-gib", "--accel", "--wait"];
-        string[] repeated = ["--release-file", "--load-images", "--publish"];
+        string[] singles = ["--folder", .. VmCreateSingles, "--accel", "--wait"];
+        string[] repeated = VmCreateRepeated;
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--" && action == "run")
@@ -60,10 +60,6 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: vm {action} needs --folder, the VM's folder.\n{VmUsage}");
             return 2;
         }
-        List<string> Many(string option) => many.TryGetValue(option, out var list) ? list : [];
-        int Number(string option, int fallback) => single.TryGetValue(option, out var text)
-            ? int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new VmKeeperException($"{option} is a whole number above 0, not '{text}'.")
-            : fallback;
         try
         {
             IVirtualMachines platform;
@@ -79,22 +75,7 @@ public static partial class HostProgram
             {
                 case "create":
                 {
-                    foreach (var needed in new[] { "--os", "--os-version", "--image", "--release" })
-                        if (!single.ContainsKey(needed)) throw new VmKeeperException($"vm create needs {needed}.");
-                    var zip = single["--release"];
-                    var version = ReleaseZipName().Match(Path.GetFileName(zip)) is { Success: true } match
-                        ? match.Groups[1].Value
-                        : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
-                    var create = new VmCreate(single.GetValueOrDefault("--name", "dbdatakit"), single["--os"], single["--os-version"], single["--image"],
-                        new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file")), single.GetValueOrDefault("--host-settings"), Many("--load-images"),
-                        single.GetValueOrDefault("--ignition"))
-                    {
-                        Cpus = Number("--cpus", 2),
-                        MemoryMib = Number("--memory-mib", 4096),
-                        DataGib = Number("--data-gib", 40),
-                        Ports = Many("--publish").Select(PortForward.Parse).ToList(),
-                    };
-                    var record = await keeper.CreateAsync(create, stop);
+                    var record = await keeper.CreateAsync(VmCreateOf("vm create", single, many), stop);
                     await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}. Start it with `dbdatakit vm start --folder {folder}`.");
                     return 0;
                 }
@@ -138,7 +119,7 @@ public static partial class HostProgram
                 default:
                 {
                     if (words.Length == 0) throw new VmKeeperException("vm run needs the command to pass after --.");
-                    var wait = TimeSpan.FromSeconds(single.ContainsKey("--wait") ? Number("--wait", 1) : 0);
+                    var wait = TimeSpan.FromSeconds(single.ContainsKey("--wait") ? Number(single, "--wait", 1) : 0);
                     await output.FlushAsync(stop);
                     await using var standardOutput = Console.OpenStandardOutput();
                     await using var standardError = Console.OpenStandardError();
@@ -152,6 +133,35 @@ public static partial class HostProgram
             await error.WriteLineAsync(e.Message);
             return 1;
         }
+    }
+
+    // the options that make a VM, which `vm create` and, on Windows, `service install` take
+    private static readonly string[] VmCreateSingles = ["--os", "--os-version", "--image", "--release", "--host-settings", "--ignition", "--name", "--cpus", "--memory-mib", "--data-gib"];
+    private static readonly string[] VmCreateRepeated = ["--release-file", "--load-images", "--publish"];
+
+    private static int Number(IReadOnlyDictionary<string, string> single, string option, int fallback) => single.TryGetValue(option, out var text)
+        ? int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new VmKeeperException($"{option} is a whole number above 0, not '{text}'.")
+        : fallback;
+
+    /// <summary>The VM <paramref name="command"/> makes from its options; a missing one is refused naming it.</summary>
+    private static VmCreate VmCreateOf(string command, IReadOnlyDictionary<string, string> single, IReadOnlyDictionary<string, List<string>> many)
+    {
+        List<string> Many(string option) => many.TryGetValue(option, out var list) ? list : [];
+        foreach (var needed in new[] { "--os", "--os-version", "--image", "--release" })
+            if (!single.ContainsKey(needed)) throw new VmKeeperException($"{command} needs {needed}.");
+        var zip = single["--release"];
+        var version = ReleaseZipName().Match(Path.GetFileName(zip)) is { Success: true } match
+            ? match.Groups[1].Value
+            : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
+        return new VmCreate(single.GetValueOrDefault("--name", "dbdatakit"), single["--os"], single["--os-version"], single["--image"],
+            new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file")), single.GetValueOrDefault("--host-settings"), Many("--load-images"),
+            single.GetValueOrDefault("--ignition"))
+        {
+            Cpus = Number(single, "--cpus", 2),
+            MemoryMib = Number(single, "--memory-mib", 4096),
+            DataGib = Number(single, "--data-gib", 40),
+            Ports = Many("--publish").Select(PortForward.Parse).ToList(),
+        };
     }
 
     /// <summary>
