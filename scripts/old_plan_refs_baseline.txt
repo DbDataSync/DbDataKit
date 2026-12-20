@@ -437,7 +437,7 @@ DbDataKit/src/DbDataKit.Server/ConsoleBuildAgent.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleCli.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsoleConnections.cs: 4
-DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 11
+DbDataKit/src/DbDataKit.Server/ConsoleDelivery.cs: 10
 DbDataKit/src/DbDataKit.Server/ConsoleEvaluation.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleHost.cs: 41
 DbDataKit/src/DbDataKit.Server/ConsoleInstances.cs: 3
@@ -663,7 +663,6 @@ DbDataRunner/src/DbDataRunner.Server/RunnerCli.cs: 5
 DbDataRunner/src/DbDataRunner.Server/RunnerConnectTest.cs: 3
 DbDataRunner/src/DbDataRunner.Server/RunnerDataChanges.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerEngine.cs: 1
-DbDataRunner/src/DbDataRunner.Server/RunnerLabelVerbs.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLineageNoun.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSecretStore.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerServer.cs: 17
@@ -1274,7 +1273,7 @@ Shared/src/DbDataKit.Runner.Api/RunnerBindingTestApi.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerConnectionCopyApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerConnectionService.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerConnections.cs: 3
-Shared/src/DbDataKit.Runner.Api/RunnerGroupApi.cs: 3
+Shared/src/DbDataKit.Runner.Api/RunnerGroupApi.cs: 2
 Shared/src/DbDataKit.Runner.Api/RunnerGroupSecrets.cs: 1
 Shared/src/DbDataKit.Runner.Api/RunnerLineageApi.cs: 4
 Shared/src/DbDataKit.Runner.Api/RunnerOperatorApi.cs: 1
@@ -1546,7 +1545,6 @@ Shared/src/DbDataKit.State/Definitions/DefinitionSignatures.cs: 4
 Shared/src/DbDataKit.State/Definitions/DefinitionsModule.cs: 10
 Shared/src/DbDataKit.State/Definitions/InstanceStatusStore.cs: 2
 Shared/src/DbDataKit.State/Definitions/PublishArtifacts.cs: 1
-Shared/src/DbDataKit.State/Delivery/AlertStore.cs: 3
 Shared/src/DbDataKit.State/Delivery/DeliveryModule.cs: 12
 Shared/src/DbDataKit.State/Delivery/SubscriptionStore.cs: 1
 Shared/src/DbDataKit.State/EngineFeatures.cs: 3
