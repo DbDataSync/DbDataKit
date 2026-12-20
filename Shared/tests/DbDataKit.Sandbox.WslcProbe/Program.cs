@@ -15,12 +15,15 @@ using Microsoft.WSL.Containers;
 //
 // launcher <root> <image> <image file>: the sandbox launcher itself on wslc, serving a pipe of its own (LauncherProbe).
 // client <root> <launcher folder>: the same runs sent to the launcher installed as the Windows service DbDataSandbox.
+// terminate <root> <variant> <n>: one start and end of a session, for wslc-terminate.ps1 (TerminateProbe).
 //
 // It writes what it saw to <root>\out\<mode>-<account>.txt, a line at a time, and ends with "result: pass" or "result: fail ...". The same
 // program runs from a console and as a Windows service (the job registers it under the accounts it checks).
 var mode = args.Length > 0 ? args[0] : "probe";
 if (mode == "launcher") return await LauncherProbe.LauncherAsync(args[1], args[2], args[3]) ? 0 : 1;
 if (mode == "client") return await LauncherProbe.ClientAsync(args[1], args[2]) ? 0 : 1;
+// a Terminate that did not return is still running on its thread, so the process ends without waiting for it
+if (mode == "terminate") Environment.Exit(await TerminateProbe.RunAsync(args[1], args[2], int.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture)));
 var root = args.Length > 1 ? args[1] : @"C:\wslcprobe";
 // "folder" keeps the session's storage in <root>\store-<account>; "profile" keeps it under the account's local application data.
 var storageKind = args.Length > 2 ? args[2] : "folder";
