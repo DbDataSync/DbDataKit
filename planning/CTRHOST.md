@@ -64,7 +64,7 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   front, runs `status` and `logs`, reads the event log, stops and uninstalls it; a stop that ends in CTRHOST-29's hang warns.
 - The VM keeper `dbdatakit vm` (library `Shared/src/DbDataKit.VmKeeper`, `docs/vm-keeper.md`) runs the unchanged Linux host in a VM on Linux
   with KVM and QEMU and on Windows with Hyper-V: Fedora CoreOS from the vendor's pinned image under an overlay (qcow2, or a differencing VHDX), a
-  data disk of its own, the machine set up by Ignition, the host's commands over vsock (a Hyper-V socket on Windows) with a key, and an upgrade
+  data disk of its own, the machine set up by Ignition, the host's commands over vsock (TCP on the keeper's network on Windows) with a key, and an upgrade
   and rollback of the system that keep the data disk. On Hyper-V the VM boots with Secure Boot on, starts with Windows, and the host seals its
   master key to the VM's virtual TPM. The virtualization is one interface (`IVirtualMachines`) with a QEMU class and a Hyper-V class; CI's jobs
   `vm` and `vm-hyperv` prove it. The findings are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
@@ -119,8 +119,8 @@ the images, the host API, the sandbox (gVisor included), the egress gateway with
   in the next release's image, so the suite never packages or patches a distribution. A data VHDX of our own holds `/var/lib/docker` and
   `/var/lib/dbdatakit`, and is what a backup copies.
 - The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, gives the
-  VM a virtual TPM to which the Linux host seals its master key (`docs/vm-keeper.md`, "The master key on Hyper-V"), and passes `dbdatakit` commands to the Linux host over a Hyper-V socket (vsock in
-  the VM).
+  VM a virtual TPM to which the Linux host seals its master key (`docs/vm-keeper.md`, "The master key on Hyper-V"), and passes `dbdatakit` commands to the Linux host over TCP on the keeper's
+  network (`docs/vm-keeper.md`, "The channel").
 - On a developer's machine or a CI runner, the same program can run the Linux host in a WSL distribution instead of a VM, with no Hyper-V role:
   a vendor's WSL image with Docker, set up by our script, for development and testing only.
 - The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the

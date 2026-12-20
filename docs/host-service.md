@@ -907,10 +907,11 @@ When the service starts, it:
 While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front, and it binds a
 renewed certificate within an hour.
 
-When the service stops, it stops the front, asks the guest to shut down and gives it two minutes, then turns the VM off. If Hyper-V has not
-turned the VM off after three minutes, the service stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what
-Hyper-V reports of the VM, and points at Hyper-V's own logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of
-Windows ends that state.
+When the service stops, it stops the front, asks the guest to shut down and gives it two minutes. A VM still not off then is turned off once
+its guest has shut down; a guest that still runs is left running, since turning it off would be a power cut of its disks, and Hyper-V shuts it
+down with Windows ([Stopping the VM](vm-keeper.md#stopping-the-vm)). If Hyper-V has not turned the VM off after three minutes, the service
+stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what Hyper-V reports of the VM, and points at Hyper-V's own
+logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of Windows ends that state.
 
 The service writes what it does to the Application event log under the source `DbDataKit`:
 

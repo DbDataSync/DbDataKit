@@ -21,13 +21,12 @@ is in `C:\ProgramData\DbDataKit\vm`, where `dbdatakit vm ... --folder C:\Program
 The keeper's system is Fedora CoreOS, from the stable stream (`fedora-coreos` in its commands). The same system runs under QEMU and under Hyper-V,
 so one system is tested and shipped. It is the system because:
 
-- its kernel has Hyper-V sockets (`hv_sock`), so the keeper's channel reaches the host in the VM on Hyper-V as it does over vsock under QEMU;
 - Microsoft's UEFI certificate authority signs its boot loader (Fedora's shim), so the VM boots with Secure Boot on under Hyper-V
   ([Secure Boot](#secure-boot));
 - it enforces SELinux in the guest, a second wall between the containers and the system.
 
-Flatcar Container Linux is not used, because its kernel is built without Hyper-V sockets (`CONFIG_HYPERV_VSOCKETS` is not set on its stable, beta
-or alpha channel): the guest cannot answer a Hyper-V socket, and the keeper's commands time out on Hyper-V.
+Flatcar Container Linux is not used. Its kernel is built without Hyper-V sockets (`CONFIG_HYPERV_VSOCKETS` is not set on its stable, beta or
+alpha channel), which the keeper's channel needed under Hyper-V before it ran over TCP there ([The channel](#the-channel)).
 
 Each image is pinned by its version, its platform and the SHA-256 of the file in `Shared/src/DbDataKit.VmKeeper/os-images.json`, which is built
 into the program. For a compressed download the file also pins the SHA-256 of the download.
@@ -101,9 +100,8 @@ Ignition runs at the first boot of each new system disk, so after an upgrade it 
 The configuration:
 
 - names the VM's host name;
-- under Hyper-V, writes the udev rule that names the disks, a NetworkManager connection with the network's settings (the VM's address, the
-  gateway and the machine's DNS servers), and loads the kernel's module for Hyper-V sockets (`hv_sock`) with the modules of the other vsock
-  transports blocked, since the guest uses the first transport that loads;
+- under Hyper-V, writes the udev rule that names the disks and a NetworkManager connection with the network's settings (the VM's address, the
+  gateway and the machine's DNS servers);
 - makes the data disk's file system if it has none: under QEMU Ignition makes it, and under Hyper-V `dbdatakit-format.service` does, before the
   disk is mounted, since the disk's name comes from a udev rule Ignition writes into the new system. A unit of its own mounts it, makes its four
   folders and mounts them. Ignition itself never
@@ -115,7 +113,8 @@ The configuration:
 - adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;
 - adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
   service once `/etc/dbdatakit/host.yaml` exists;
-- adds `dbdatakit-channel.service`, the channel's listener ([The channel](#the-channel));
+- adds `dbdatakit-channel.service`, the channel's listener, on vsock under QEMU and on TCP from the machine's address under Hyper-V
+  ([The channel](#the-channel));
 - masks the system's own updates (`zincati`), since the keeper upgrades the system by
   giving it a new image.
 
@@ -163,12 +162,26 @@ journal says `The host does not pull sha256:...`.
 
 ## The channel
 
-The host's commands reach the guest over vsock, a socket between the machine and its VM that needs no network. In the guest,
-`dbdatakit-channel.service` runs `dbdatakit channel listen`, which listens on vsock port 7870 and serves each connection on its own. The host's
-program listens itself because Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket. It stops within a quarter of a second of SIGTERM, so a
-shutdown of the guest does not wait for it. `dbdatakit vm run -- <words>`
-connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root, the way an administrator runs it with `sudo` on a Linux
-machine:
+The host's commands reach the guest over a connection only the keeper's machine opens:
+
+- Under QEMU, the connection is vsock, a socket between the machine and its VM that needs no network.
+- Under Hyper-V, the connection is TCP to the VM's address on the keeper's network (`10.78.70.<n>`, [The network](#the-network)), from the
+  machine's address on it, `10.78.70.1`. Hyper-V sockets, Hyper-V's vsock, are not used: Hyper-V nested in another VM did not turn the VM off
+  after its guest shut down once Hyper-V sockets had been opened to it, and more often the more were opened
+  ([What a Windows VM needs from its machine](#what-a-windows-vm-needs-from-its-machine)).
+
+In the guest, `dbdatakit-channel.service` runs `dbdatakit channel listen`, which listens on port 7870 (vsock, or TCP with
+`--tcp-from 10.78.70.1` under Hyper-V) and serves each connection on its own. The host's program listens itself because Fedora CoreOS's SELinux
+policy does not let systemd listen on a vsock socket. It stops within a quarter of a second of SIGTERM, so a shutdown of the guest does not wait for
+it. Over TCP it closes every connection that does not come from `10.78.70.1`, so the containers in the VM and the other VMs on the keeper's
+network cannot reach it:
+
+```
+The keeper's channel closed a connection from 172.17.0.4: it takes connections from 10.78.70.1 alone.
+```
+
+`dbdatakit vm run -- <words>` connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root, the way an administrator
+runs it with `sudo` on a Linux machine:
 
 ```
 $ dbdatakit vm run --folder ~/vm -- instance list
@@ -183,9 +196,9 @@ its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
 
 Every request carries the channel's key: 32 random bytes the keeper makes with the VM, keeps in its folder (mode 0600, in a folder only its owner
 reads) and gives the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). On Linux any local user of the machine can open a vsock
-connection to the VM, and the guest runs the host's commands as root, so without the key every user of the machine would be root in the VM and
-could export the services' keys. With it, whoever can run the host's commands is whoever can read the VM's folder, who can read its disks anyway.
-On Windows the same key protects the Hyper-V socket, whatever Hyper-V's own access rules allow. The guest refuses a request whose key differs and
+connection to the VM, and on Windows any local user can open a TCP connection to the VM's address. The guest runs the host's commands as root,
+so without the key every user of the machine would be root in the VM and could export the services' keys. With it, whoever can run the host's
+commands is whoever can read the VM's folder, who can read its disks anyway. The guest refuses a request whose key differs and
 runs nothing:
 
 ```
@@ -203,16 +216,15 @@ class:
 
 - `QemuVirtualMachines` (Linux): QEMU with KVM, qcow2 disks, the user network with forwarded ports, and `vhost-vsock-pci` for the channel. The
   keeper's side of the channel is `VsockConnector`, a socket of the address family `AF_VSOCK` to the VM's context id.
-- `HyperVVirtualMachines` (Windows): Hyper-V through its WMI API (`root\virtualization\v2`), VHDX disks, an internal switch behind Windows NAT,
-  and a Hyper-V socket for the channel. The keeper's side of the channel is `HyperVSocketConnector`, a socket of the address family `AF_HYPERV` to
-  the VM's id and the service id of port 7870 (`00001ebe-facb-11e6-bd58-64006a7986d3`). The guest's side is the same `dbdatakit channel listen`
-  on vsock port 7870, which Linux serves over Hyper-V sockets once `hv_sock` is loaded.
+- `HyperVVirtualMachines` (Windows): Hyper-V through its WMI API (`root\virtualization\v2`), VHDX disks, and an internal switch behind
+  Windows NAT, which also carries the channel. The keeper's side of the channel is `TcpGuestConnector`, a TCP connection to the VM's address and
+  port 7870. The guest's side is `dbdatakit channel listen --tcp-from 10.78.70.1` (`TcpChannelListener`).
 
 ### KVM and QEMU on Linux
 
 QEMU runs the VM as a q35 machine with the host's CPU. It runs in the background with its process id in `qemu.pid` and its monitor on the socket
-`qmp.sock` in the VM's folder. `dbdatakit vm stop` asks the guest to shut down through the monitor and turns the VM off when it has not stopped
-after two minutes. The serial console's output is appended to `console.log`, so the boots before an upgrade or a rollback stay readable after it.
+`qmp.sock` in the VM's folder. `dbdatakit vm stop` asks the guest to shut down through the monitor's ACPI power button
+([Stopping the VM](#stopping-the-vm)). The serial console's output is appended to `console.log`, so the boots before an upgrade or a rollback stay readable after it.
 
 The user running the keeper needs to open `/dev/kvm` and `/dev/vhost-vsock` and to have QEMU's programs (`qemu-system-x86_64` and `qemu-img`)
 on the PATH. `dbdatakit vm start` says which device it cannot open:
@@ -245,9 +257,11 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
 A change Hyper-V has not finished after 3 minutes stops the command with a message that names the change and Hyper-V's job.
-When Hyper-V refuses to turn the VM off because it is still between running and off (`RequestStateChange returned 32775`), the command
-stops with that message and the VM is left as Hyper-V has it. Hyper-V nested in another VM, as on GitHub's Windows runners, does this often after
-the guest has shut down, and takes minutes to finish; run the command again once `Get-VM` shows the VM `Off`.
+`dbdatakit vm stop` asks the guest to shut down through Hyper-V's shutdown service ([Stopping the VM](#stopping-the-vm)). When Hyper-V refuses
+to turn the VM off because it is still between running and off (`RequestStateChange returned 32775`), the command stops with that message and the
+VM is left as Hyper-V has it; run the command again once `Get-VM` shows the VM `Off`. Hyper-V nested in another VM did this after the guest had
+shut down when Hyper-V sockets had been opened to the VM, which the keeper no longer does
+([What a Windows VM needs from its machine](#what-a-windows-vm-needs-from-its-machine)).
 
 Hyper-V starts the VM again when Windows boots if it ran when Windows shut down, before anyone signs in, and shuts it down with Windows. No program
 of the keeper needs to run for that.
@@ -335,6 +349,41 @@ dbdatakit vm create --folder ~/vm --os fedora-coreos --os-version 45.20261118.3.
 dbdatakit vm start --folder ~/vm
 dbdatakit vm run --folder ~/vm --wait 300 -- status
 ```
+
+### Stopping the VM
+
+`dbdatakit vm stop` asks the guest to shut down and waits two minutes for the VM to be off. What happens then depends on the guest:
+
+- The VM is off: the guest shut down, unmounting its file systems first.
+
+  ```
+  The VM dbdatakit is shut down.
+  ```
+
+- The guest shut down, and the VM is still not off: the keeper turns it off. QEMU says the guest powered off, or Hyper-V has lost the guest's
+  heartbeat, which stops late in the guest's shutdown. The guest's file systems are unmounted by then, so the disks are as a clean shutdown leaves
+  them.
+
+  ```
+  The VM dbdatakit shut down, and was turned off since it was not off 2 minutes later.
+  ```
+
+- The guest still runs: the keeper leaves the VM running and the command fails. Turning the VM off would be a power cut: what the guest had not
+  written to its disks is lost. The data disk's file system recovers from its journal at the next boot, and a database in a container may lose its
+  last writes. Read the guest's console for what holds its shutdown, then stop it again. `--force` turns it off anyway:
+
+  ```
+  > dbdatakit vm stop --folder C:\vm
+  The guest of the VM dbdatakit did not shut down within 120 s and still runs, so the keeper did not turn it off. Look at its console for what holds
+  the shutdown, and stop it again; `dbdatakit vm stop --force` turns it off as pulling its power would, which loses what the guest had not written
+  to its disks.
+  > dbdatakit vm stop --folder C:\vm --force
+  The VM dbdatakit did not shut down within 2 minutes and was turned off, as --force asks.
+  ```
+
+`vm upgrade` and `vm rollback` stop the VM the same way and never force it: a guest that still runs stops the command before the system disk is
+changed. The Windows service `DbDataKit` never forces it either. When the guest still runs as the service stops, the service leaves the VM running
+and logs why, and Hyper-V shuts the VM down with Windows.
 
 ### Upgrading and rolling back the system
 
