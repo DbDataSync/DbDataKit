@@ -16,6 +16,7 @@
 #   spike ZIP          copy the spike package to the spike's machines and fill in its settings
 #   start [VM...]      start the VMs (domain controllers first); stop shuts them all down (domain controllers last)
 #   ssas-reset         put the Analysis Services instance on ssas1 back to CI's conformance model and the lab's roles
+#   ssas-check         sign in to Analysis Services as each test user from the ssas_client machine and check what each role gives
 #   status             the VMs, their addresses and snapshots
 #   console VM         open the VM's screen (virt-viewer)
 #   credentials        print the passwords file
@@ -69,7 +70,7 @@ parse_vms() {
         IFS=',' read -r -a list <<< "$features"
         for feature in "${list[@]}"; do
             case "$feature" in
-                -|spike_identity|wsl|sql_server|iis_windows_auth|spike|spike_remote|ssas) ;;
+                -|spike_identity|wsl|sql_server|iis_windows_auth|spike|spike_remote|ssas|ssas_client) ;;
                 *) die "lab.conf, VMS: $name has the feature '$feature', which the playbook does not know" ;;
             esac
         done
@@ -670,7 +671,7 @@ EOF
     for name in "${VM_NAMES[@]}"; do
         printf '        %s:\n          ansible_host: "%s"\n          lab_image: "%s"\n' "$name" "$(vm_ip "$name")" "${VM_IMAGE[$name]}"
     done
-    for group in domain_controller domain_member spike_identity wsl sql_server iis_windows_auth spike spike_remote ssas; do
+    for group in domain_controller domain_member spike_identity wsl sql_server iis_windows_auth spike spike_remote ssas ssas_client; do
         local members=()
         for name in $(vms_in_start_order); do
             if [[ "${VM_ROLE[$name]}" == "$group" ]] || vm_has_feature "$name" "$group"; then members+=("$name"); fi
@@ -698,6 +699,9 @@ provision() { run_ansible ansible-playbook "$HERE/ansible/site.yml" "$@"; }
 
 # Puts the Analysis Services instance back to CI's conformance model and the lab's roles (ansible/ssas-reset.yml).
 ssas_reset() { run_ansible ansible-playbook "$HERE/ansible/ssas-reset.yml" "$@"; }
+
+# Signs in to Analysis Services as each test user from the machine with the feature ssas_client and checks what each role gives (ansible/ssas-check.yml).
+ssas_check() { run_ansible ansible-playbook "$HERE/ansible/ssas-check.yml" "$@"; }
 
 spike() {
     local zip="${1:-}"
@@ -767,7 +771,7 @@ esac
 load_settings
 
 case "$command" in
-    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible|ssas-reset) start_log "$command" "$@" ;;
+    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible|ssas-reset|ssas-check) start_log "$command" "$@" ;;
 esac
 
 case "$command" in
@@ -782,6 +786,7 @@ case "$command" in
     up) image --missing; create; provision; snapshot clean; say "The lab is built:"; status ;;
     spike) spike "$@" ;;
     ssas-reset) ssas_reset "$@" ;;
+    ssas-check) ssas_check "$@" ;;
     start) start "$@" ;;
     stop) stop ;;
     status) status ;;

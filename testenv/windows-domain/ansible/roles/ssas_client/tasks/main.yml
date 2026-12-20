@@ -1,0 +1,42 @@
+---
+# Puts what a machine needs to query the lab's Analysis Services as the test users in C:\lab\ssas: the scripts and ADOMD.NET (the copy that came with
+# Analysis Services on the SSAS VM). The role does not change the machine's configuration.
+- name: Make the folder for ADOMD.NET
+  ansible.windows.win_file:
+    path: "{{ ssas_work_dir }}\\adomd"
+    state: directory
+
+- name: Find ADOMD.NET on the SSAS VM
+  ansible.windows.win_powershell:
+    error_action: stop
+    script: |
+      $dll = foreach ($root in "$env:windir\Microsoft.NET\assembly\GAC_MSIL", 'C:\Program Files\Microsoft SQL Server') {
+        Get-ChildItem $root -Recurse -Filter Microsoft.AnalysisServices.AdomdClient.dll -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+      }
+      $dll = $dll | Select-Object -First 1
+      if (-not $dll) { throw 'Microsoft.AnalysisServices.AdomdClient.dll is in neither the assembly cache nor the SQL Server folders.' }
+      $Ansible.Result = @{ path = $dll.FullName }
+      $Ansible.Changed = $false
+  delegate_to: "{{ groups['ssas'][0] }}"
+  register: ssas_adomd
+
+- name: Fetch ADOMD.NET to this machine
+  ansible.builtin.fetch:
+    src: "{{ ssas_adomd.result.path }}"
+    dest: /tmp/lab-adomd/Microsoft.AnalysisServices.AdomdClient.dll
+    flat: true
+  delegate_to: "{{ groups['ssas'][0] }}"
+
+- name: Copy ADOMD.NET
+  ansible.windows.win_copy:
+    src: /tmp/lab-adomd/Microsoft.AnalysisServices.AdomdClient.dll
+    dest: "{{ ssas_work_dir }}\\adomd\\Microsoft.AnalysisServices.AdomdClient.dll"
+
+- name: Copy the scripts
+  ansible.windows.win_copy:
+    src: "{{ item }}"
+    dest: "{{ ssas_work_dir }}\\{{ item }}"
+  loop:
+    - Invoke-AsDomainUser.ps1
+    - Check-Connection.ps1
+    - Test-Roles.ps1

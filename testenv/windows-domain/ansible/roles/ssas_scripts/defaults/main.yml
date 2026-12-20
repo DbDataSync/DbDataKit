@@ -1,0 +1,3 @@
+---
+# Where the lab's Analysis Services scripts and the files they read are kept on a machine.
+ssas_work_dir: C:\lab\ssas

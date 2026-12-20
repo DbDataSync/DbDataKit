@@ -2,7 +2,6 @@
 # SQL Server 2022 Developer edition's full media and its SHA-256, from lab.conf (SSAS_ISO_URL, SSAS_ISO_SHA256), so the version is defined once.
 ssas_iso_url: "{{ lab_ssas_iso_url }}"
 ssas_iso_sha256: "{{ lab_ssas_iso_sha256 }}"
-ssas_work_dir: C:\lab\ssas
 # The default instance of Analysis Services: its service, and the port it listens on.
 ssas_service_name: MSSQLServerOLAPService
 ssas_port: 2383
