@@ -1,48 +1,49 @@
 # Testing the suite on a Windows test server
 
-How to install every DbDataKit service on one Windows machine with one command, then check that each one does its main job. Use a test
+How to run every DbDataKit service on one Windows machine under the host service, then check that each one does its main job. Use a test
 machine, not a live install. Each check in step 4 is pass or fail. If one fails, write down what happened: it becomes a new row of open
 work, and the rest of the checks still count.
 
-**What CI already proves.** The suite release runs `dist/tests/suite-scoop-e2e.ps1` on a Windows runner (`suite-install-windows` in
-`suite-release.yml`). It installs `dbdatakit-full` with Scoop, starts all four services, waits until each answers its health
-check and the console lists it as paired and ready, then repeats the install, updates and uninstalls. Steps 1 to 3 below are that, by hand.
-Step 4 is what CI does not check yet: that each service does its main job.
+On Windows the host service is the Windows service `DbDataKit`. It runs the suite in a Linux VM on the machine's Hyper-V, which the VM keeper
+makes, and the host in the VM starts the four services' containers and joins them to the console
+([host-service.md](host-service.md#on-windows-in-the-vm-keepers-vm)).
+
+**What CI already proves.** `DbDataHost/tests/check-vm.ps1` boots the keeper's VM on Hyper-V on a Windows runner, starts the console, the Gateway
+and the Runner in it, runs a sandboxed task, upgrades the VM's system, rolls it back and checks the services kept their data. Steps 1 to 3 below
+are the same install by hand. Step 4 is what CI does not check yet: that each service does its main job.
 
 ## 0. What you need
 
-- Windows with an elevated PowerShell (a global Scoop install registers services).
-- The **.NET 10 runtime with ASP.NET Core** for every account, in `C:\Program Files\dotnet`. The Microsoft installer for ".NET 10 Hosting Bundle" or
-  "ASP.NET Core Runtime 10" does this. The services do not read a per-user install.
-- [Scoop](https://scoop.sh).
+- Windows with the Hyper-V role, and an elevated PowerShell. A Windows VM needs nested virtualization from its hypervisor (on ESXi, "Expose
+  hardware assisted virtualization to the guest OS").
+- The host's Windows program, published from a checkout into `C:\host`:
+  `dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained -o C:\host`.
+- The host's Linux release, `dbdatakit-v<version>-linux-x64.zip`, and its `images.json`, from the suite release under test.
+- The pinned Hyper-V image of Fedora CoreOS, which `python -I DbDataHost\tests\fetch_os_image.py fedora-coreos <version> C:\os-images hyperv` downloads and checks
+  ([vm-keeper.md](vm-keeper.md#the-operating-system-images)).
+- A settings file for the host in the VM, `vm-host.yaml`, naming the four services' images from `images.json` and a state container
+  ([host-service.md](host-service.md#the-settings-file)).
 - A SQL Server the machine can reach (Express or Developer is enough), with a login that can create a database. Step 4 uses it.
 - A browser that can register a passkey (Windows Hello, a security key or a phone).
 
 ## 1. Install
 
 ```powershell
-scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-full/dist-beta/dbdatakit-full.json
+cd C:\host
+.\dbdatakit service install --os fedora-coreos --os-version <the pinned version> --image C:\os-images\fedora-coreos-<version>-hyperv.vhdx `
+  --release .\dbdatakit-v<version>-linux-x64.zip --host-settings .\vm-host.yaml --cpus 4 --memory-mib 8192 --data-gib 100
 ```
 
-Use `dist` instead of `dist-beta` for the newest stable release, and `dist-snapshot` for the newest snapshot.
+It makes the VM, registers the Windows service `DbDataKit` and starts it. The host in the VM pulls the images, starts the state database and the
+services, and joins the Gateway, the Runner and the Workspace to the console; this takes some minutes.
 
-When it returns:
-
-- every service is registered, running and paired with the console: `DbDataKit` (the console), `DbDataGateway`, `DbDataRunner` and
-  `DbDataWorkspace`;
-- the console's address and a **setup link** for the first administrator are printed. The link is also in
-  `C:\ProgramData\DbDataKit\server\FIRST-RUN.txt`.
-
-The services run from a copy of the programs in `C:\ProgramData\DbDataKit\bin\<version>`, and keep their data in a folder each under
-`C:\ProgramData\DbDataKit`. Open a **new** terminal afterwards so the programs and `DBDATAKIT_DATA` are on the path.
-
-**Pass:** the command ends without an error and prints the setup link.
+**Pass:** `dbdatakit status` lists the VM as running and the console, the Gateway, the Runner and the Workspace as `running, healthy`.
 
 ## 2. Sign in
 
 Open the setup link (`https://localhost:7800/invite#<code>`) in a browser on the machine and register a passkey: you are the first administrator. The
-browser warns about the certificate, because the console made a self-signed one. Accept it for `localhost`. The link works once and ends after 24 hours;
-`dbdatakit-console setup link` makes a new one.
+browser warns about the certificate, because the console made a self-signed one. Accept it for `localhost`. The link works once and ends after 24 hours.
+Make it with `dbdatakit setup link --url https://localhost:7800`, which the host passes to the console in the VM. <!-- retired-name-ok: the host's pass-through -->
 
 To open the console from another machine, use the machine's name instead of `localhost` both in that command and in the browser.
 
@@ -51,13 +52,14 @@ To open the console from another machine, use the machine's name instead of `loc
 ## 3. Check the servers
 
 ```powershell
-dbdatakit-console instance list
-Get-Service DbDataKit, DbDataGateway, DbDataRunner, DbDataWorkspace
+dbdatakit status
 ```
+
+`dbdatakit instance list`, which the host passes to the console, lists the servers the console knows. <!-- retired-name-ok: the host's pass-through -->
 
 In the console, open **All servers** (under **Servers** in the navigation). **Setup** (under **Settings**) lists the first steps and ticks each one off by what the console actually has.
 
-**Pass:** the three servers are listed as answering, with the same version, and all four services are `Running`.
+**Pass:** the three servers are listed as answering, with the same version, and all four services are `running, healthy`.
 
 ## 4. One task per service
 
@@ -78,8 +80,8 @@ Each task below names where its full description lives. The console's **Docs** h
 
 | # | Service | Task | Pass when | Details |
 | --- | --- | --- | --- | --- |
-| 4.3 | Gateway | Add `demo` as a `sqlserver` data source (the Gateway's **Data sources** screen, or `server.yaml` as the Gateway README describes) open to everyone for this test (`everyone: true`; a source that names no group and is not open is refused), make a service account and token (`dbdatakit-gateway identity service-account-add --name me`, then `identity token-create --account me --name test`), and query it | `dbdatakit-gateway query run --insecure --user <account> --datasource demo --sql "SELECT count(*) FROM dbo.orders"`, with the token typed when it asks, prints 5 | `DbDataGateway/README.md` ("Quick start", "Data sources") |
-| 4.5 | Workspace | `dbdatakit-workspace project create hello --kind app`, then open the Workspace from **Servers** and edit, commit and merge a file of a workspace of `hello` | the commit is on the project's main branch | `DbDataWorkspace/README.md` |
+| 4.3 | Gateway | Add `demo` as a `sqlserver` data source (the Gateway's **Data sources** screen, or `server.yaml` as the Gateway README describes) open to everyone for this test (`everyone: true`; a source that names no group and is not open is refused), make a service account and a token for it on the Gateway's identity home screens, and query it | `dbdatakit-gateway query run --insecure --address <the Gateway's Flight address> --user <account> --datasource demo --sql "SELECT count(*) FROM dbo.orders"`, run from a checkout's build with the token typed when it asks, prints 5 | `DbDataGateway/README.md` ("Quick start", "Data sources") |
+| 4.5 | Workspace | Open the Workspace from **Servers**, make a project `hello` of kind **app**, and edit, commit and merge a file of a workspace of `hello` | the commit is on the project's main branch | `DbDataWorkspace/README.md` |
 | 4.6 | Runner | Open the Runner from **Servers** and look at its packages, channels and runs | the Runner's pages open and say what it serves (none yet) | `DbDataRunner/README.md` |
 
 ### 4b. Build and Sync authored in the Workspace
@@ -104,16 +106,17 @@ What these tasks leave out, on purpose:
   Editing, committing and merging work without them.
 - **Sign-in with Windows accounts or Entra** is not part of this test.
 
-## 5. Update and remove
+## 5. Upgrade and remove
+
+Upgrade the services from the console's **Servers** page to a newer release ([host-service.md](host-service.md#upgrade-from-the-console)), then
+remove the Windows service:
 
 ```powershell
-scoop update -g dbdatakit-full      # when a newer release is published: same data and pairings, new programs
-scoop uninstall -g dbdatakit-full   # removes the services, the pairings and the programs; keeps C:\ProgramData\DbDataKit
+dbdatakit service uninstall   # stops and removes the service, the front's firewall rules and its certificate bindings; keeps the VM and its data
 ```
 
-**Pass:** after an update, step 3 passes again with the new version; after an uninstall, no DbDataKit service is left.
+**Pass:** after an upgrade, step 3 passes again with the new version; after an uninstall, `Get-Service DbDataKit` finds no service.
 
 ## 7. Known gaps
 
-- The installers are not signed: Windows shows "Unknown publisher" and SmartScreen may warn.
-- Step 4 is checked by hand; CI checks steps 1 to 3 and step 5.
+- Step 4 is checked by hand; CI checks steps 1 and 3.

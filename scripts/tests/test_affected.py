@@ -43,7 +43,6 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(suites["store"]["run"])
         self.assertFalse(any(legs["windows"] for legs in suites.values()))
         self.assertFalse(suites["dist"]["run"])
-        self.assertNotIn("dist-msi", suites)
 
     def test_documentation_and_planning_select_tier_1_only(self):
         result = affected.affected(REPO, ["docs/ci-lessons.md", "planning/CI.md", "DbDataKit/docs/order.txt", "Shared/README.md",
@@ -81,13 +80,10 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertTrue(runner["dotnet"] and runner["engines"] and runner["own"])
         self.assertEqual({"repo", "runner"}, runs(result))
 
-    def test_the_msi_files_run_the_distribution_files_and_no_msi_install_test(self):
-        # the MSI install tests (dist-msi-ci.yml) run only when started by hand
-        self.assertNotIn("dist-msi", affected.SUITES)
-        result = affected.affected(REPO, ["dist/msi.py", "dist/tests/msi-e2e.ps1"])
-        self.assertEqual({"repo", "dist"}, runs(result))
+    def test_a_distribution_test_script_runs_the_distribution_files_with_their_windows_leg(self):
+        result = affected.affected(REPO, ["dist/tests/odbc-proxy-scoop-e2e.ps1"])
+        self.assertIn("dist", runs(result))
         self.assertTrue(result["suites"]["dist"]["windows"])
-        self.assertEqual({"repo"}, runs(affected.affected(REPO, [".github/workflows/dist-msi-ci.yml"])))
 
     def test_the_host_service_runs_the_console_s_image_job_and_its_own_suite(self):
         for path in ("DbDataHost/tests/check-images.sh", "Shared/src/DbDataKit.Host/ServiceJoins.cs", "Shared/src/DbDataKit.VmKeeper/os-images.json"):
@@ -151,22 +147,22 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(affected.affected(REPO, [other], changed_lines={other: ["// a comment"]})["suites"]["sandbox-wslc"]["run"])
 
     def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
-        path = ".github/workflows/dbdatarunner-ci.yml"
+        path = ".github/workflows/dbdatagateway-ci.yml"
         with open(os.path.join(REPO, path), encoding="utf-8") as f:
             rows = f.read().split("\n")
         windows_job = next(i for i, row in enumerate(rows) if row == "  windows:") + 1
-        linux_job = next(i for i, row in enumerate(rows) if row == "  test:") + 1
+        linux_job = next(i for i, row in enumerate(rows) if row == "  linux:") + 1
 
         def change(at):
             lines = affected.ChangedLines({path: ["      - run: echo changed"]})
             lines.at[path] = [at + 3]
             return affected.affected(REPO, [path], changed_lines=lines)
 
-        self.assertTrue(change(windows_job)["suites"]["runner"]["windows"])
+        self.assertTrue(change(windows_job)["suites"]["gateway"]["windows"])
         self.assertFalse(change(windows_job)["suites"]["sync"]["windows"])
-        self.assertFalse(change(linux_job)["suites"]["runner"]["windows"])
+        self.assertFalse(change(linux_job)["suites"]["gateway"]["windows"])
         # with no line numbers, the whole workflow counts
-        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["runner"]["windows"])
+        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["gateway"]["windows"])
 
     def test_a_workflow_with_no_windows_job_runs_no_windows_leg(self):
         path = ".github/workflows/pull-request.yml"
@@ -226,7 +222,7 @@ class RulesTests(unittest.TestCase):
         "DbDataSync/Directory.Build.props": "<Project />\n",
         "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"$(DbDataKitRoot)src\\DbDataKit.A\\DbDataKit.A.csproj\" />\n"
                                                                              "  </ItemGroup>\n</Project>\n",
-        "DbDataGateway/build/package.ps1": "",
+        "DbDataGateway/src/DbDataGateway.Worker/Worker.cs": "",
         # an imported file holds a reference
         "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj": "<Project>\n  <Import Project=\"..\\..\\..\\DbDataSandbox\\beside.targets\" />\n</Project>\n",
         "DbDataSandbox/beside.targets": "<Project>\n  <PropertyGroup>\n    <_Sandbox>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_Sandbox>\n"
@@ -290,7 +286,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(["admin", "shell", "visuals"], self.run_on("Shared/web/package-lock.json")["web"])
 
     def test_a_windows_file_runs_the_windows_legs_of_its_suite(self):
-        result = self.run_on("DbDataGateway/build/package.ps1")
+        result = self.run_on("DbDataGateway/src/DbDataGateway.Worker/Worker.cs")
         gateway = result["suites"]["gateway"]
         self.assertTrue(gateway["run"] and gateway["windows"] and gateway["engines"])
 
@@ -310,13 +306,13 @@ class RulesTests(unittest.TestCase):
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
         with open(os.path.join(self.root, "Shared/src/DbDataKit.A/A.cs"), "w", encoding="utf-8") as f:
             f.write("class A { bool W => OperatingSystem.IsWindows(); }\n")
-        os.remove(os.path.join(self.root, "DbDataGateway/build/package.ps1"))
+        os.remove(os.path.join(self.root, "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"))
         run_git(repo, "add", "-A")
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "change")
         lines = affected.changed_lines_of("HEAD~1", "HEAD", cwd=self.root, env=clean_env())
         self.assertEqual(["class A { bool W => OperatingSystem.IsWindows(); }"], lines["Shared/src/DbDataKit.A/A.cs"])
         self.assertIn(1, lines.at["Shared/src/DbDataKit.A/A.cs"])
-        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/build/package.ps1"], changed_lines=lines)
+        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"], changed_lines=lines)
         self.assertTrue(result["suites"]["gateway"]["windows"])
 
     def test_a_file_of_a_suite_outside_its_projects_selects_that_suite(self):

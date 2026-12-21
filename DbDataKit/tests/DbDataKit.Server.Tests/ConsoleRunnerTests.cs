@@ -17,10 +17,6 @@ namespace DbDataKit.Server.Tests;
 /// The console and a runner (plan 28a R19), against a fake runner: the product kind, the roles a signed-in person holds there (the runner's own check decides, from the token the relay signs), and the relay's allowlist, which passes the documented management
 /// calls and nothing else of a runner's API (not the publisher's uploads and publishes, not a webhook, not a setting).
 /// </summary>
-// The relay to a fake runner over HTTP behaves the same on both systems, and its 250 tests run one after another for 9 minutes on a Windows
-// runner: a pull request runs them on Linux only, the full run on both.
-// Design: docs/ci-lessons.md#how-long-a-pull-requests-jobs-may-take
-[Trait("Category", "FullRunOnWindows")]
 public sealed class ConsoleRunnerTests : IAsyncLifetime
 {
     private readonly ConsoleRunnerRelay rig = new();
@@ -255,7 +251,6 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
 /// The relay's table, row by row, and the calls that are not rows: each test asks the one console and fake runner of the class
 /// (<see cref="ConsoleRunnerRelay"/>), paired again with the ceiling it needs, and reads only what the runner recorded during the test.
 /// </summary>
-[Trait("Category", "FullRunOnWindows")]
 public sealed class ConsoleRunnerRouteTests : IClassFixture<ConsoleRunnerRelay>
 {
     private readonly ConsoleRunnerRelay rig;

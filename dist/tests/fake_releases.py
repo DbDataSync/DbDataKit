@@ -1,4 +1,4 @@
-"""Serves a folder of release packages the way GitHub's releases API lists them, for an install test on a machine (dist/tests/suite-systemd-e2e.sh).
+"""Serves a folder of release packages the way GitHub's releases API lists them, for an install test on a machine (DbDataHost/tests/check-install.sh).
 
   python3 -I dist/tests/fake_releases.py --packages <folder> --version <v> --repo <owner/repo> --port <p>
 

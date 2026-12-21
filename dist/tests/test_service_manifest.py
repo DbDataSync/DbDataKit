@@ -54,14 +54,12 @@ class ServiceManifestTests(unittest.TestCase):
             # the data root is shared with the other products: an uninstall leaves it
             self.assertNotIn("SetEnvironmentVariable('DBDATAKIT_DATA', $null", undo)
 
-    def test_each_program_has_an_install_ps1_for_its_own_zip(self):
-        for x, rid in (("x64", "win-x64"), ("x32", "win-x86")):
+    def test_each_program_installs_with_scoop_alone(self):
+        # install.ps1 registers no service, so a program that runs as one has none: its Scoop manifest registers it
+        for x in ("x64", "x32"):
             r, _ = self.bind(REPO_ROOT / f"DbDataOdbcProxy/dist-{x}.json")
             self.assertEqual(r.returncode, 0, r.stderr)
-            ps1 = (self.tmp / f"dbdatakit-proxy-{x}" / "install.ps1").read_text(encoding="utf-8")
-            self.assertIn(f"Rid = '{rid}'", ps1)
-            self.assertIn(f"Exe = 'dbdatakit-proxy-{x}.exe'", ps1)
-            self.assertIn(f"ServiceName = 'DbDataOdbcProxy{x[1:]}'", ps1)
+            self.assertEqual(sorted(f.name for f in (self.tmp / f"dbdatakit-proxy-{x}").iterdir()), [f"dbdatakit-proxy-{x}.json"])
 
     def test_the_install_is_global_elevated_and_runs_a_copy_with_a_firewall_rule_for_trusted_networks_only(self):
         _, m = self.bind(REPO_ROOT / "DbDataOdbcProxy/dist-x64.json")

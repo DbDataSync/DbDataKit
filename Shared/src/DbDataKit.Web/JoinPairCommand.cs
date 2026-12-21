@@ -9,8 +9,9 @@ public sealed record ServiceRestartResult(bool Registered, string? Problem = nul
 /// <summary>What a product tells the <c>pair</c> command about itself.</summary>
 /// <param name="Program">The program as typed (<c>dbdatakit-runner</c>).</param>
 /// <param name="DataFolder">The server's data folder for these arguments (<c>--repo</c>, else the program's default).</param>
-/// <param name="Restart">Restarts the server's registered service, or says none is registered.</param>
-public sealed record PairCommandOptions(string Program, Func<CliArgs, string> DataFolder, Func<CancellationToken, Task<ServiceRestartResult>> Restart)
+/// <param name="Restart">Restarts the server's registered service, or says none is registered; null for a program that is never registered as a service of
+/// its own (the suite's services, which run in containers under the host service, and run as processes from a checkout).</param>
+public sealed record PairCommandOptions(string Program, Func<CliArgs, string> DataFolder, Func<CancellationToken, Task<ServiceRestartResult>>? Restart = null)
 {
     /// <summary>How long the command waits for the restarted service to join before it says where to look.</summary>
     public TimeSpan JoinWait { get; init; } = TimeSpan.FromSeconds(90);
@@ -98,7 +99,7 @@ public static class JoinPairCommand
             await context.Out.WriteLineAsync($"Did not restart the service (--no-restart). Start the server to join: {options.Program} server run{repo}");
             return CliExit.Ok;
         }
-        var restart = await options.Restart(context.Cancellation);
+        var restart = options.Restart is null ? new ServiceRestartResult(false) : await options.Restart(context.Cancellation);
         if (!restart.Registered)
         {
             await context.Out.WriteLineAsync($"No {options.Program} service is registered on this machine. Start the server to join: {options.Program} server run{repo}");

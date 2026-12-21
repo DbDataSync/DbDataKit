@@ -24,10 +24,6 @@ inputs:
   sha:
     description: The released commit, used as the target when a fixed release is first created.
     required: true
-  msi:
-    description: The product's Windows installer, if the release has one. Also published as <product>.msi in the channel's fixed release.
-    required: false
-    default: ''
 
 runs:
   using: composite
@@ -41,7 +37,6 @@ runs:
         PRERELEASE: ${{ inputs.prerelease }}
         SUMS: ${{ inputs.sums }}
         SHA: ${{ inputs.sha }}
-        MSI: ${{ inputs.msi }}
       run: |
         set -euo pipefail
 
@@ -69,20 +64,18 @@ runs:
         gh release upload "$PRODUCT/v$VERSION" "${attach[@]}" --clobber
 
         # One fixed release per channel whose assets are replaced, so the URLs never change. It is a prerelease so it stays out of the way of the real ones:
-        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist/{install.ps1,install.sh,<product>.json,<product>.msi}     stable
-        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist-beta/{<product>.json,<product>.msi}                       newest beta
-        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist-snapshot/{<product>.json,<product>.msi}                   newest snapshot
+        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist/{install.ps1,install.sh,<product>.json}     stable
+        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist-beta/<product>.json                       newest beta
+        #   https://github.com/$GITHUB_REPOSITORY/releases/download/<product>/dist-snapshot/<product>.json                   newest snapshot
         if ! gh release view "$fixed" > /dev/null 2>&1; then
           gh release create "$fixed" --target "$SHA" --prerelease --latest=false \
             --title "$PRODUCT install files ($kind)" \
-            --notes "The Scoop manifest and installer for the newest $kind $PRODUCT release, replaced by each one. See dist/README.md."
+            --notes "The install files for the newest $kind $PRODUCT release, replaced by each one. See dist/README.md."
         fi
-        [ -z "$MSI" ] || cp "$MSI" "$out/$PRODUCT.msi"
         if [ "$channel" = stable ]; then
           gh release upload "$fixed" "$out"/* --clobber
         else
           # install.ps1 and install.sh find the newest STABLE release, so a beta or snapshot channel does not carry them: install one by version.
-          files=("$out/$PRODUCT.json")
-          [ -f "$out/$PRODUCT.msi" ] && files+=("$out/$PRODUCT.msi")
-          gh release upload "$fixed" "${files[@]}" --clobber
+          # a product with no Windows platform has no manifest, and its beta or snapshot channel has nothing to carry
+          if [ -f "$out/$PRODUCT.json" ]; then gh release upload "$fixed" "$out/$PRODUCT.json" --clobber; fi
         fi

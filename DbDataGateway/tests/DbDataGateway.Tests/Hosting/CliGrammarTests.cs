@@ -38,7 +38,6 @@ public sealed class CliGrammarTests
 
             Commands:
               server     The long-running process
-              service    Registration of 'server run' with Windows or systemd
               pair       Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
               cert       The server's TLS certificate
               secret     The encrypted secret store, secret references and protected values
@@ -62,10 +61,16 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
-    public async Task Service_check_is_a_verb_of_service()
+    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
     {
-        var help = await Run("service", "help");
-        Assert.Contains("service check [--name N]", help.Out);
+        foreach (var verb in new[] { "install", "uninstall", "status", "unit" })
+        {
+            var refused = await Run("service", verb);
+            Assert.Equal(CliExit.Usage, refused.Exit);
+            Assert.Equal($"dbdatakit-gateway: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}\n", refused.Error);
+        }
+        Assert.Contains("dbdatakit service install", DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal);
+        Assert.DoesNotContain((await Run("help")).Out.Split('\n'), line => line.StartsWith("  service ", StringComparison.Ordinal));
     }
 
     [Fact]

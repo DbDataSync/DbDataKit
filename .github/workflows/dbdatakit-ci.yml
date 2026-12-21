@@ -36,18 +36,11 @@ jobs:
       suite: console
       paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/images/|dist/install\.sh|dist/dist\.py|dist/release_images\.py|dist/tests/fake_releases\.py|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
 
-  # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
+  # The host, its sign-in and its command line, on Linux: the console runs in a Linux container under the host service, so it has no Windows run.
   test:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
-        exclude:
-          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -56,31 +49,22 @@ jobs:
           product: DbDataKit
           global-json: DbDataKit/global.json
       - run: dotnet build DbDataKit.slnf -c Release
-      # Every test of a host keeps its state in a database of its own (DbDataKit.Testing.State): on Linux in PostgreSQL, which is always up, with the state tests' SQL Server
-      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed; on Windows, which has no containers, in the runner image's PostgreSQL (the step after it).
+      # Every test of a host keeps its state in a database of its own (DbDataKit.Testing.State): in PostgreSQL, which is always up, with the state tests' SQL Server
+      # rows (ConsoleStateEngineTests, the state verbs) joining it when the engines changed.
       - name: Start the state engine (and SQL Server)
-        if: ${{ runner.os == 'Linux' }}
         working-directory: .
         env:
           DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
           testenv/testenv.sh up state ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      # A Windows runner has no container for PostgreSQL or SQL Server, and a service's state is on one of them: there the tests keep their state in
-      # the runner image's own PostgreSQL (Shared/src/DbDataKit.Testing.State).
-      - name: Start the state engine (Windows, the image's PostgreSQL)
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/windows-postgres
-      # On Windows only the test classes marked Category=WindowsSensitive run (access lists, the Windows service, the settings files); Linux runs the
-      # whole suite (docs/ci-lessons.md, "How long a pull request's jobs may take"). Every Windows test is listed with its time as it ends, so a run stopped at the
-      # job's limit still says where the time went (the report needs the end).
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && '--show-test-results all --filter-trait "Category=WindowsSensitive"' || '' }}
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: console-test-${{ matrix.os }}
+          name: console-test-ubuntu-latest
 
   # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them (the Build and Sync servers' tests went with them,
   # plan 33 SC23); a SQL Server and a PostgreSQL from testenv/ are up for that job.

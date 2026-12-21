@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using DbDataGateway.Server.Configuration;
-using DbDataKit.Hosting.WindowsService;
 
 namespace DbDataGateway.Server.Hosting;
 
@@ -8,7 +7,7 @@ namespace DbDataGateway.Server.Hosting;
 /// The clean break of the rename DbDataProxy to DbDataGateway (plan 20, O14). The new program does not read what the old one wrote under the old names and does not accept the old names as aliases: it
 /// stops, once, with one message per leftover that names the old name, the new one and what to do. A message names the file or variable it found. Nothing is migrated silently and nothing is accepted in both spellings.
 /// What it looks for: <c>--Proxy:</c> command-line settings (the environment variables of the old product are refused by <c>SuiteEnvironment</c>, which every command runs first), the old default data directory when the new one has no settings, a <c>config/proxy</c> folder, <c>extensions.proxy</c>
-/// in a connection file, and (on Windows, at <c>service install</c>) the service registered as <c>dbdataproxy</c>. Secret names are not looked for: every secret name of the suite changed again (plan 33 SC31c, <c>dbdatakit:&lt;service&gt;:...</c>), and a store written under an earlier name simply no longer finds its secrets.
+/// in a connection file. Secret names are not looked for: every secret name of the suite changed again (plan 33 SC31c, <c>dbdatakit:&lt;service&gt;:...</c>), and a store written under an earlier name simply no longer finds its secrets.
 /// </summary>
 public static class RenamedFrom
 {
@@ -58,20 +57,6 @@ public static class RenamedFrom
         }
 
         return problems;
-    }
-
-    /// <summary>The message for a service still registered under the old name, or null. Used by <c>service install</c> on Windows.</summary>
-    public static string? OldService(IServiceControlManager scm)
-    {
-        try
-        {
-            if (scm.GetConfig(OldProgram) is null) return null;
-        }
-        catch (ServiceControlException)
-        {
-            return null;
-        }
-        return $"{Why}The Windows service '{OldProgram}' is still installed. Remove it with the old program ('{OldProgram} service uninstall'), then install this one ('{GatewayHost.RegistrationName}'); it does not take over the old service.";
     }
 
     private static bool SamePath(string a, string b) =>

@@ -30,7 +30,7 @@ _ALL = re.compile(r"IReadOnlyList<SuiteService>\s+All\s*\{\s*get;\s*\}\s*=\s*\[(
 def load(root=ROOT):
     """The services in start order: [{key, product, program, windowsName, account, displayName, description, dataFolder, startOrder, member}]; `product` is the
     product's id, `program` the program, its systemd unit, its Linux user and its release name; the two are one name (`dbdatakit-gateway`). `member` is
-    true for the four services of the suite (`SuiteServices.All`), which the dbdatakit-full package installs, and false for the ODBC proxy's programs."""
+    true for the four services of the suite (`SuiteServices.All`), which the host service runs in containers, and false for the ODBC proxy's programs."""
     path = pathlib.Path(root) / TABLE
     try:
         text = path.read_text(encoding="utf-8")
@@ -63,12 +63,12 @@ def load(root=ROOT):
 
 
 def members(root=ROOT):
-    """The four services of the suite (`SuiteServices.All`) in start order: the members of the dbdatakit-full package."""
+    """The four services of the suite (`SuiteServices.All`) in start order: the services the host service runs in containers."""
     return [s for s in load(root) if s["member"]]
 
 
 def by_release(root=ROOT):
-    """The services by their release name, as dist/suite.json and a dist.json name it (`dbdatakit-gateway`): the program's name, which is also the
+    """The services by their release name, as a dist.json names it (`dbdatakit-gateway`): the program's name, which is also the
     release tag's prefix (`dbdatakit-gateway/v<version>`), the zips' prefix and the install folder."""
     return {s["program"]: s for s in load(root)}
 

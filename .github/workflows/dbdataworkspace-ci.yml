@@ -36,19 +36,12 @@ jobs:
       suite: workspace
       paths: '^(DbDataWorkspace/|DbDataBuild/|DbDataSandbox/|Shared/|DbDataGateway/tests/DbDataGateway\.Tests/Support/AppStoreSupport\.cs|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataworkspace-|_)|actions/setup-product))'
 
-  # The server, its pairing and its command line run on both systems; the Windows service registration is only exercised here against fakes. Each test of a
-  # server keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State); on Windows that is the runner image's PostgreSQL.
+  # The server and its command line, on Linux: the Workspace runs in a Linux container under the host service, so it has no Windows run. Each test of a
+  # server keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State).
   test:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
-        exclude:
-          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -58,29 +51,20 @@ jobs:
           global-json: DbDataWorkspace/global.json
           duckdb: 'true'   # the server makes a store draft's sample rows in DuckDB and runs Build's engine, both in its own process
       - name: Start the state engine
-        if: runner.os == 'Linux'
         working-directory: .
         env:
           DBDATAKIT_TEST_STATE_ENGINE: postgres   # the state engine of this job's tests: testenv starts it and requires it (Shared/src/DbDataKit.Testing.State)
         run: |
           testenv/testenv.sh up state
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      # A Windows runner has no container for PostgreSQL or SQL Server, and a service's state is on one of them: there the tests keep their state in
-      # the runner image's own PostgreSQL (Shared/src/DbDataKit.Testing.State).
-      - name: Start the state engine (Windows, the image's PostgreSQL)
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/windows-postgres
       # The build, preview and publish tests (plan 22a GP35b) build the app template with the pinned Bun from the vendored package store, in a network namespace: Node, `npm ci`,
-      # Bun and user namespaces are needed, and the tests fail rather than skip without them (Linux only; the Windows job skips them).
+      # Bun and user namespaces are needed, and the tests fail rather than skip without them.
       - uses: actions/setup-node@v7
-        if: runner.os == 'Linux'
         with:
           node-version: 24
       # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
       - uses: ./.github/actions/bun-cache
-        if: runner.os == 'Linux'
       - name: Fetch the pinned Bun, install the web workspace's packages and allow user namespaces
-        if: runner.os == 'Linux'
         working-directory: .
         run: |
           scripts/fetch-bun.sh
@@ -91,16 +75,13 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # The Build project kind runs Build's engine in the server's process: the polyglot library goes beside it, and the DuckDB engine (setup-product fetches it)
       - uses: ./.github/actions/native-cache
-      # bash on every runner: under Windows' default pwsh a .sh step hands the file to Windows and fetches nothing (docs/ci-lessons.md)
       - name: Fetch the polyglot library Build's engine loads
         working-directory: DbDataBuild
-        shell: bash
         run: scripts/fetch-native.sh
       - run: dotnet build DbDataWorkspace.slnf -c Release
       - name: The test program carries the polyglot library
-        shell: bash
         run: |
-          case "$RUNNER_OS" in Windows) f=win-x64/native/polyglot_sql_ffi.dll ;; *) f=linux-x64/native/libpolyglot_sql_ffi.so ;; esac
+          f=linux-x64/native/libpolyglot_sql_ffi.so
           test -f "tests/DbDataWorkspace.Tests/bin/Release/net10.0/runtimes/$f" || { echo "the polyglot library is missing from the test program's runtimes/$f" >&2; exit 1; }
       - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
@@ -108,7 +89,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: workspace-test-${{ matrix.os }}
+          name: workspace-test-ubuntu-latest
 
   # The state module and the server over a real PostgreSQL and a real SQL Server (plan 22a, GP31): the same suite with both test engines up, so the tests that skip without one run (and fail, not skip, if one is missing).
   engines:
@@ -131,7 +112,7 @@ jobs:
           testenv/testenv.sh up state mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # The build, preview and publish tests (plan 22a GP35b) build the app template with the pinned Bun from the vendored package store, in a network namespace: Node, `npm ci`,
-      # Bun and user namespaces are needed, and the tests fail rather than skip without them (Linux only; the Windows job skips them).
+      # Bun and user namespaces are needed, and the tests fail rather than skip without them.
       - uses: actions/setup-node@v7
         with:
           node-version: 24

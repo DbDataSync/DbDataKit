@@ -82,7 +82,7 @@ public static class ConsoleSetupMembers
     /// Writes a join request for each member that needs one, and returns the files written. A member needs one when the console made no token for it yet
     /// (its first start with the member listed) or when its last token ended unused (a member that did not start in time gets a new request at the
     /// console's next start, replacing the one that ended). A member whose token is waiting or was spent (it joined) gets none, and neither does one whose
-    /// token a person cancelled on the Add a server screen. The token has the administrator ceiling, as <c>setup single-server</c> gives, and is audited
+    /// token a person cancelled on the Add a server screen. The token has the administrator ceiling and is audited
     /// as <see cref="ConsoleJoins.InviteVerb"/> by the console itself.
     /// </summary>
     /// <param name="console">The address the members reach the console at.</param>

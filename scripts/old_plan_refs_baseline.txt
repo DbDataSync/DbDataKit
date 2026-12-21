@@ -1,14 +1,12 @@
 # References to the deleted plans and their row ids that scripts/check_old_plan_refs.py tolerates, one `path: count` per line: the files that held
 # them when the check was added. A file not listed may hold none. The list only shrinks: a file with fewer references than its count is a warning,
 # and `python3 -I scripts/check_old_plan_refs.py --shrink-baseline` lowers the counts and deletes the lines at zero.
-.github/actions/publish-suite-dist/action.yml: 1
 .github/workflows/_shared.yml: 2
 .github/workflows/dbdatabuild-ci.yml: 1
 .github/workflows/dbdatabuild-release.yml: 2
 .github/workflows/dbdatagateway-ci.yml: 2
 .github/workflows/dbdatagateway-release.yml: 3
 .github/workflows/dbdatakit-ci.yml: 15
-.github/workflows/dbdatarunner-ci.yml: 2
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
 .github/workflows/dbdatastore-release.yml: 2
@@ -17,10 +15,9 @@
 .github/workflows/dbdatasync-release.yml: 3
 .github/workflows/dbdataworkspace-ci.yml: 3
 .github/workflows/dbdataworkspace-release.yml: 1
-.github/workflows/dist-msi-ci.yml: 2
 .github/workflows/repo-checks.yml: 4
 .github/workflows/shared-ci.yml: 3
-.github/workflows/suite-release.yml: 7
+.github/workflows/suite-release.yml: 3
 CLAUDE.md: 10
 DbDataBuild/DESIGN.md: 37
 DbDataBuild/README.md: 2
@@ -654,7 +651,7 @@ DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-gateway-access.spec.ts: 3
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-inventory-runner.spec.ts: 2
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-connections.spec.ts: 1
 DbDataKit/tests/DbDataKit.Server.Web.Tests/tests/x-outside-report-catalog.spec.ts: 1
-DbDataRunner/CLAUDE.md: 5
+DbDataRunner/CLAUDE.md: 4
 DbDataRunner/README.md: 39
 DbDataRunner/scripts/package.sh: 1
 DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj: 9
@@ -666,7 +663,6 @@ DbDataRunner/src/DbDataRunner.Server/RunnerEngine.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerLineageNoun.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSecretStore.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerServer.cs: 17
-DbDataRunner/src/DbDataRunner.Server/RunnerService.cs: 1
 DbDataRunner/src/DbDataRunner.Server/RunnerSettings.cs: 9
 DbDataRunner/src/DbDataRunner.Server/RunnerState.cs: 4
 DbDataRunner/src/DbDataRunner.Server/RunnerWebhooks.cs: 2
@@ -702,7 +698,6 @@ DbDataRunner/tests/DbDataRunner.Tests/SuiteEnvironmentRefusalTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/TaskWorkAndCheckpointApiTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/WebhookTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/help.snapshot.txt: 3
-DbDataRunner/tools/service-e2e.ps1: 2
 DbDataStore/README.md: 13
 DbDataStore/dist.json: 1
 DbDataStore/scripts/package.sh: 1
@@ -2553,19 +2548,12 @@ Shared/web/workspace/src/syncSchemas.ts: 1
 Shared/web/workspace/src/useLiveCheck.ts: 2
 bun.pin: 1
 chromium.pin: 1
-dist/README.md: 12
-dist/dist.py: 7
+dist/README.md: 1
+dist/dist.py: 1
 dist/export/Dockerfile: 1
 dist/export_component.py: 1
-dist/msi.py: 3
-dist/suite-scripts.ps1: 4
-dist/tests/msi-announce-e2e.ps1: 1
-dist/tests/msi-pairing-e2e.ps1: 1
-dist/tests/suite-scoop-e2e.ps1: 1
-dist/tests/test_dist.py: 8
+dist/tests/test_dist.py: 4
 dist/tests/test_export_component.py: 1
-dist/tests/test_msi.py: 1
-dist/tests/test_suite.py: 5
 docs/agent-tools.md: 29
 docs/agents/context-window.md: 1
 docs/agents/context.md: 2
@@ -2595,7 +2583,6 @@ docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 2
 docs/serving-layer.md: 68
 docs/suite-data-flow.md: 4
-docs/suite-single-server-install.md: 1
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 139
 docs/ui-editors.md: 318
