@@ -92,6 +92,72 @@ internal static class Client
         return records.All(r => r.Passed) ? 0 : 1;
     }
 
+    /// <summary>
+    /// One piece of the S15 and S17 traffic on its own, for the lab's search for what makes the session's end hang:
+    /// <c>client piece --name P [--mb N] [--hold SECONDS]</c>, where P is s15-front, s15-direct, s15-forged, dl-front-http, dl-front-h2, dl-direct,
+    /// grpc-front, grpc-direct, abort-front, abort-direct, many (50 concurrent downloads) or keepalive. With <c>--hold</c> the process then waits, its
+    /// connections open, so the session's end happens while they are.
+    /// </summary>
+    public static async Task<int> PieceAsync(Options options)
+    {
+        var name = options.Get("name") ?? "";
+        var mb = options.Int("mb", name.StartsWith("many", StringComparison.Ordinal) ? 16 : 256);
+        var e = new Endpoints { Server = "localhost", FrontHttp = 18480, FrontHttps = 18443, Direct = 18490, DirectH2c = 18491 };
+        var handler = new Handler();
+        using var client = handler.Make(signIn: false);
+        async Task AbortAsync(string url)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            var buffer = new byte[1 << 16];
+            long total = 0;
+            while (total < (8 << 20) && await stream.ReadAsync(buffer) is var n and > 0) total += n;
+            // leaves without reading the rest: the response and the connection are dropped mid-transfer
+        }
+        switch (name)
+        {
+            case "s15-front":
+                Console.WriteLine(S(await GetJsonAsync(client, $"{e.FrontHttpUrl}/svc-a/echo"), "front.signed"));
+                Console.WriteLine(S(await GetJsonAsync(client, $"{e.FrontHttpUrl}/svc-a/echo", "v1.e30.AAAA"), "front.signed"));
+                break;
+            case "s15-direct": Console.WriteLine(S(await GetJsonAsync(client, $"{e.DirectUrl}/echo"), "front.signed")); break;
+            case "s15-forged": Console.WriteLine(S(await GetJsonAsync(client, $"{e.DirectUrl}/echo", "v1.e30.AAAA"), "front.refusal")); break;
+            case "dl-front-http": Console.WriteLine(await DownloadAsync(client, $"{e.FrontHttpUrl}/svc-a/bytes?mb={mb}", HttpVersion.Version11)); break;
+            case "dl-front-h2": Console.WriteLine(await DownloadAsync(client, $"{e.FrontHttpsUrl}/svc-a/bytes?mb={mb}", HttpVersion.Version20)); break;
+            case "dl-direct": Console.WriteLine(await DownloadAsync(client, $"{e.DirectUrl}/bytes?mb={mb}", HttpVersion.Version11)); break;
+            case "grpc-front": Console.WriteLine(await StreamAsync(client, $"{e.FrontHttpsUrl}/spike.Stream/Pull", 2000, 16384)); break;
+            case "grpc-direct": Console.WriteLine(await StreamAsync(client, $"{e.DirectH2cUrl}/spike.Stream/Pull", 2000, 16384)); break;
+            case "abort-front": await AbortAsync($"{e.FrontHttpUrl}/svc-a/bytes?mb={mb}"); break;
+            case "abort-direct": await AbortAsync($"{e.DirectUrl}/bytes?mb={mb}"); break;
+            case "many":
+            case "many-front":
+            case "many-direct":
+            case "many-h2":
+                // N downloads at once, each on a connection of its own (HTTP/1.1), through the front, straight from the published port, or both
+                var count = options.Int("count", 50);
+                await Task.WhenAll(Enumerable.Range(0, count).Select(async i =>
+                {
+                    using var own = new Handler().Make(signIn: false);
+                    var viaFront = name == "many-front" || name == "many-h2" || (name == "many" && i % 2 == 0);
+                    var url = name == "many-h2" ? $"{e.FrontHttpsUrl}/svc-a/bytes?mb={mb}" : viaFront ? $"{e.FrontHttpUrl}/svc-a/bytes?mb={mb}" : $"{e.DirectUrl}/bytes?mb={mb}";
+                    await DownloadAsync(own, url, name == "many-h2" ? HttpVersion.Version20 : HttpVersion.Version11);
+                }));
+                Console.WriteLine($"{count} downloads of {mb} MiB");
+                break;
+            case "keepalive": Console.WriteLine(S(await GetJsonAsync(client, $"{e.FrontHttpUrl}/svc-a/echo"), "front.signed")); break;
+            default: Console.Error.WriteLine("no piece " + name); return 2;
+        }
+        var hold = options.Int("hold", 0);
+        if (hold > 0)
+        {
+            Console.WriteLine($"holding {hold} s");
+            // on purpose: the lab holds the connections open while the session ends, for as long as it asks
+            await Task.Delay(TimeSpan.FromSeconds(hold));
+        }
+        return 0;
+    }
+
     public static async Task<int> NegotiateAsync(Options options)
     {
         var record = await Guard(new CheckRecord("S21", "remote", CheckTitles.Of("S21")), async r =>

@@ -65,6 +65,8 @@ COPY DbDataBuild/matrix DbDataBuild/matrix
 COPY DbDataBuild/templates DbDataBuild/templates
 COPY licenses licenses
 COPY LICENSE LICENSE
+# the sandbox library embeds dist/wsl.json (the WSL release the Windows launcher installs)
+COPY dist/wsl.json dist/wsl.json
 COPY dist/images/build-programs.sh dist/images/build-programs.sh
 # Each program in a folder of its own, framework-dependent for linux-x64, and the licences; the web apps and Bun come from the stages above.
 RUN DUCKDB_RELEASE_BASE=file:///duckdb-archives POLYGLOT_RELEASE_BASE=file:///native-archives dist/images/build-programs.sh --part programs /

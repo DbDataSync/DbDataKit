@@ -329,6 +329,8 @@ function Invoke-Run($s) {
         Say '-- stop the service process at once (Stop-Process -Force); the service manager starts it again after 5 seconds'
         $watch.Restart()
         Stop-Process -Id $after.pid -Force
+        # a lab run that tries remedies of its own (testenv/windows-domain/spike-tools/remedy.py) takes over once the process is killed
+        if ($env:SPIKE_S04_STOP_AFTER_KILL) { Say '-- killed; the lab takes over'; Set-Content 'C:\lab\s04-killed.txt' "$($after.pid)"; throw 'S04: stopped after the kill, as asked' }
         $m = [ordered]@{ 'Restart-Service until the service was ready again, ms' = $restartMs }
         # A killed process's session can keep its name, and the new process cannot start a session until it is free: what frees it is
         # measured in turn (a minute, then wsl --shutdown, then a restart of WSLService).

@@ -39,6 +39,9 @@ public static class Front
 {
     public const string ServiceName = "DbDataKitSpike";
 
+    /// <summary>Closes the front's connections to the containers' published ports; set once the front is built.</summary>
+    public static Action? Drain { get; private set; }
+
     public static WebApplication Build(SpikeSettings settings, bool asService)
     {
         var key = FrontKey(settings);
@@ -105,6 +108,9 @@ public static class Front
             .RequireAuthorization();
         control.Map(app);
         app.MapReverseProxy();
+        // draining the front's connections to the published ports: the proxy's configuration is emptied, which makes it close its upstream clients
+        var proxyConfig = app.Services.GetRequiredService<Yarp.ReverseProxy.Configuration.InMemoryConfigProvider>();
+        Drain = () => proxyConfig.Update([], []);
         return app;
     }
 

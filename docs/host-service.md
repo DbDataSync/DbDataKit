@@ -2030,6 +2030,151 @@ characters. The file is the secret store's key backup
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
 undoes the import.
 
+## The host on Windows (wslc)
+
+The default way to run the suite on Windows is the keeper's VM ([On Windows, in the VM keeper's VM](#on-windows-in-the-vm-keepers-vm)). The services'
+containers can instead run in one wslc session, which this section describes: the host handles what wslc does badly. The host program for wslc is not
+built. This section describes the parts built for it (the libraries `DbDataKit.Sandbox`, `DbDataKit.Sandbox.Wslc` and `DbDataKit.Host`, and the script
+`dist/wsl-install.ps1`) and what the lab found on Windows Server 2025 with wslc 3.0.5 and 3.1.0 (`testenv/windows-domain/`).
+
+### Installing WSL
+
+`dist/wsl.json` names the WSL release the suite is tested on: its version, the MSI's file name and address, and the MSI's SHA-256. It is the one
+place the version is written. The tested release is 3.0.5, the stable one; GitHub's `windows-2025` runners have it, so CI tests what the install puts on a machine. A newer release, a pre-release included, is adopted by changing `wsl.json` after the suite has been run on it. The install script `dist/wsl-install.ps1` and the host's start-up check both read it.
+
+The script, run from an elevated prompt (Scoop's install runs it):
+
+1. Turns on the Windows features `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform`. They are off on a fresh Windows Server 2025, and
+   with them off `wsl.exe` is a stub that answers "not installed" to every command.
+2. Downloads the MSI from the address in `wsl.json` and checks its SHA-256. A file with another hash is not installed. It then installs the MSI,
+   unless the installed WSL already has the tested version. A newer WSL is replaced too.
+3. Exits with 3010 and a warning when Windows has to restart, and with 0 otherwise. It never restarts Windows.
+
+The script uses neither `wsl --install` nor winget: on Windows Server 2025 the first finds the stub and the second cannot open its package index
+(`0x8a15000f`).
+
+At its start the host runs `wsl.exe --version` as a process with a 30-second limit (`WslStartCheck`) and compares the answer with `wsl.json`. The
+installed WSL is the tested one: nothing is said. It is a later one: the host starts, and writes a warning that the suite was not run on it. It is
+an earlier one, or `wsl.exe` is missing or does not answer: the host does not start the session, and says so with the install script's name.
+
+### One owner calls wslc, one call at a time
+
+The code that calls wslc is straight-line. One class, `WslcSessionOwner`, owns the session, its containers and the handlers and streams on them.
+Every call into wslc is a request on one queue, and one loop takes the requests in order and runs each to its end. Nothing calls wslc from a thread of its
+own, and no call is abandoned when it takes long: wslc's error after a long wait says why it failed, and the session a call left behind keeps its disk
+open until Windows restarts. A watchdog reads only the name and start time of the call in progress; every 30 seconds it logs that the call has been
+running for so long, and it tells the console that the host is blocked. It never calls wslc.
+
+Commands of wslc itself (`wslc.exe`, `wsl.exe`) run as processes with a time limit, and are ended with their children when it passes (`WslcCommand`).
+A hang there stops that process only.
+
+### The order of a clean stop
+
+The owner ends a session in this order (`WslcLinearStop`; the sandbox launcher's stop uses the same steps):
+
+1. Remove the event handlers on every open container and process.
+2. Stop each relay's channel from writing, then close its streams (standard input, output and error of each process), then dispose the channel. A
+   Close frame is therefore never written into a closed pipe.
+3. Stop each container with `SIGTERM` and five seconds, so a service finishes its writes to the state database.
+4. Delete the containers. Networks and volumes stay.
+5. `Terminate` the session, then release it.
+
+Every step is logged with its time and, when it fails, wslc's error with its HRESULT and message, and a failing step does not stop the next one. In the
+lab the first four steps took 0.3 to 0.6 s each and `Terminate` 0.6 to 1.3 s when it returned.
+
+### What the lab measured
+
+Windows Server 2025 under KVM (`testenv/windows-domain`), `srv1` restarted before each attempt. A session is "stuck" when the next process's session
+does not start within 120 seconds, with `0x800700B7` (the name exists) or `0x80070020` (the disk is in use), and only a restart of Windows frees it.
+
+| What ran before the stop | Stop | wslc 3.1.0, stuck | wslc 3.0.5, stuck |
+| --- | --- | --- | --- |
+| nothing | today's (the session released, not ended) | 0 of 5 | 0 of 5 |
+| nothing | linear | 0 of 5 | 0 of 5 |
+| 1 or 10 concurrent downloads | today's | 0 of 3 | not run |
+| 50 concurrent downloads of 16 MiB, half through the front and half straight | today's | 7 of 7 | 4 of 5 |
+| the same | linear | 7 of 7 | 5 of 5 |
+| the same, the front's upstream connections closed first | linear | 7 of 7 | not run |
+| the same, straight from the published port only | today's | 2 of 3 | not run |
+| the SDK loaded an image after the session started | today's | 4 of 5 | 3 of 5 |
+| the same | linear | 3 of 5 | 5 of 5 |
+
+The standard cycle, which the host repeats at every restart of its process (start the session, start the two containers, one request through each,
+stop gracefully, start again), ended 30 of 30 cycles on 3.0.5 with each stop, taking 15 to 21 s per cycle, and 50 of 50 cycles with each of four
+stops on 3.1.0 in an earlier run. At the stop the host process had one established connection into the session's published ports in those cycles,
+none in the runs that loaded an image, and 25 established and 25 closing (TimeWait) in the 50-download runs that did not end.
+
+With wslc's own command line and stock software, no code of the suite: `wslc load` of an image then `wslc system session terminate` did not return in 180
+seconds 5 of 5 times on 3.1.0 (once 900 s), 5 of 5 on 3.0.5, and 2 of 3 in a later run on 3.1.0; the same without the load returned in 0.7 s 3 of 3. A guest
+`sync`, a listing, a wait of 2, 30 or 120 seconds, Windows Defender exclusions for the session's storage, and Defender's real-time protection off did not
+change it. 50 concurrent `curl.exe` downloads from `python -m http.server` in a container left the end not returning 3 of 7 times on 3.1.0.
+
+So the hang is in wslc and the host's own code does not cause it: the order of the stop, running the stop on another thread or not, and the front's
+connections made no difference. Nothing the host can do avoids the two triggers, an image load into a session that is in use and many concurrent
+connections to a published port. What exists is detection of the state and the message below.
+
+### A persistent session
+
+wslc's session manager takes two flags the public SDK never passes: `Persistent` (the session stays after its last reference is released) and
+`OpenExisting` (open the session when its name is in use). Called through wslc's compatibility COM interface (`dbdatakit-spike session-flags`, which
+needs `CoSetProxyBlanket` at the impersonation level first), on 3.1.0:
+
+- A session made with `Persistent` stayed listed after its creator process was killed (3 of 3), and a new process reopened it with
+  `Persistent|OpenExisting` in 2 to 3 ms (10 of 10).
+- Every call into a session made that way answered `E_FAIL` (`0x80004005`, "Unspecified error") after about 2.5 seconds, from our own client and from
+  `wslc --session <name> images` alike, with the VM running. Larger storage (256 GB), 4 GB of memory and a 120-second boot timeout changed nothing, so
+  what a usable session needs from its creator is not known.
+- The SDK's `Session` cannot adopt a session made another way, so a host that joined such a session would call the compatibility interface for every
+  container, volume, network and process call.
+
+Nothing in the suite uses persistent sessions.
+
+### If a session will not start
+
+The host reads the error of the start and retries with a wait that doubles from 5 seconds to a minute (`SessionStart`). A session whose name or disk is
+still held answers `0x800700B7` or `0x80070020`. After six attempts the host writes this one message to its log, and tries once every ten minutes in
+case someone freed the session:
+
+```
+The wslc session 'dbdatakit' did not start: 0x800700B7 Cannot create a file when that file already exists. The session that ran before it is still held: its virtual machine and its storage stay in use, and WSLService cannot stop. Windows must be restarted; then start the service. The host stopped retrying in a tight loop and tries again every 10 minutes. It does not restart Windows itself.
+```
+
+The text is defined once (`SessionRestartNotice`). Showing it on the console and in the event log is not built yet. The host never restarts Windows.
+
+What frees a held session:
+
+- A restart of Windows: 9 of 9 times (and the only thing that did).
+- Nothing else worked in 9 of 9 stuck states: `wslc system session terminate` run as the service's account or as an administrator (it returns 0 and frees
+  nothing), `hcsdiag` (it does not return), ending the VM worker `vmwp.exe` (Windows says there is no running instance) or the session's
+  `wslcsession.exe`, stopping `WSLService` and ending its process (it restarts, the disk stays held), stopping `vmcompute` (it stays stopping), and
+  starting the session under another name over the same storage (the disk is held).
+
+Because each of those stops other WSL work on the machine and none worked, the host tries none of them but the first.
+
+### Memory
+
+wslc limits the memory of the whole session and never of a container. A container that uses more than the session has fills it, and every object of
+the session then fails with `0x80010108`. In the lab a container held 5 GiB in a 4 GiB session without being stopped (2 of 2 runs on each version);
+the session survived.
+
+The host reads each container's memory in use through the platform (`IContainerMemory`) every watch. When the containers together use more than 90
+percent of the session's memory in three looks in a row, the host stops the container that uses the most; the watch then starts it again like any
+container that stopped (see [Watching the containers](#watching-the-containers)). A single look over the limit restarts nothing.
+
+### Published ports
+
+A port a container publishes in wslc listens on the host's loopback (`127.0.0.1`) only. Other machines reach a service through the Windows front
+([the planned front](#planned-changes)), and the host never puts a port proxy (`netsh interface portproxy`) on a published port: with a proxy on a
+published port the session does not start (`0x8007271D`), and every attempt leaves a `wslcsession` process behind (24 after 15 minutes in the lab).
+
+### Host folders and volumes
+
+A host folder mounted into a container is slow for many small files: 500 files of 1 KiB took 1.4 seconds to write in a host folder and 0.1 second on
+a volume. The host keeps a service's files with many small files, its database and its caches, on a volume made with
+`WslcCreateSessionVhdVolume`, owned by the image's user, and uses a host folder only for the files Windows has to see, such as the settings file.
+Inside the container a host folder shows as owned by root with mode 777, and what the container writes there is owned on Windows by the service's
+account.
+
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
