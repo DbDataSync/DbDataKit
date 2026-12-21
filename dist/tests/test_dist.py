@@ -34,7 +34,6 @@ META = {
     "preserve": ["settings.json"],
     "requiresDotnet": "10.0",
     "requiresVcRuntime": True,
-    "service": {"name": "WidgetSvc", "register": "service install"},
     "notes": "Read the manual; it's short.",
 }
 
@@ -163,19 +162,13 @@ REPO_ROOT = DIST.parent
 
 
 class ShippedGlobalEnvTests(unittest.TestCase):
-    """The folders a global Scoop install points the products at are the ones the products default to for a service, so the two cannot drift (plan 33 SC31):
-    every manifest sets the one machine variable DBDATAKIT_DATA, and each service's folder is <that>\\<its name> by the one reader (SuiteEnvironment)."""
+    """The folders the products default to: each service's folder is <the data root>\\<its name> by the one reader (SuiteEnvironment)."""
 
-    SHARED = [{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}]
     # product folder -> the service name its folder has under the root
     SERVICES = {"DbDataKit": "server", "DbDataRunner": "runner", "DbDataWorkspace": "workspace"}   # no Store, Build or Sync service since plan 33 SC23
 
     def meta(self, path):
         return json.loads((REPO_ROOT / path).read_text(encoding="utf-8"))
-
-    def test_every_manifest_that_sets_a_variable_sets_the_one_shared_root(self):
-        for folder in self.SERVICES:
-            self.assertEqual(self.meta(f"{folder}/dist.json")["globalEnv"], self.SHARED, folder)
 
     def test_the_root_and_the_services_folder_are_what_the_source_reads_and_registers(self):
         engines = (REPO_ROOT / "Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs").read_text(encoding="utf-8")
@@ -187,16 +180,10 @@ class ShippedGlobalEnvTests(unittest.TestCase):
         for service in list(self.SERVICES.values()) + ["gateway", "build", "store", "sync"]:   # store, sync: the folders the dbdatastore and dbdatasync command lines default to
             self.assertIn(f'"{service}"', listed)
 
-    def test_each_service_registers_the_folder_the_shared_reader_gives_it(self):
+    def test_each_service_names_the_folder_the_shared_reader_gives_it(self):
         for folder, service in (("DbDataKit", "server"), ("DbDataRunner", "runner"), ("DbDataWorkspace", "workspace")):
             program = folder[6:]
-            if folder == "DbDataKit":
-                path, settings, home = f"{folder}/src/DbDataKit.Server/ConsoleService.cs", "ConsoleSettings", f"{folder}/src/DbDataKit.Server/ConsoleSettings.cs"
-            else:
-                path, settings, home = f"{folder}/src/{folder}.Server/{program}Service.cs", f"{program}Settings", f"{folder}/src/{folder}.Server/{program}Settings.cs"
-            text = (REPO_ROOT / path).read_text(encoding="utf-8")
-            self.assertIn(f"SuiteEnvironment.ResolveServiceFolder({settings}.ServiceName)", text, path)
-            self.assertNotIn("CommonApplicationData", text, path)
+            home = f"{folder}/src/DbDataKit.Server/ConsoleSettings.cs" if folder == "DbDataKit" else f"{folder}/src/{folder}.Server/{program}Settings.cs"
             self.assertIn(f'ServiceName = "{service}"', (REPO_ROOT / home).read_text(encoding="utf-8"), home)
 
     def test_build_is_a_command_line_with_no_service_and_no_installer(self):
@@ -219,8 +206,6 @@ class ShippedGlobalEnvTests(unittest.TestCase):
     def test_the_gateway_default_is_the_machine_folder_of_the_shared_reader(self):
         host = (REPO_ROOT / "DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs").read_text(encoding="utf-8")
         self.assertIn('SuiteEnvironment.ResolveServiceFolder("gateway")', host)
-        notes = self.meta("DbDataGateway/dist.json")["notes"]
-        self.assertIn("%ProgramData%\\DbDataKit\\gateway\\config", notes)
 
     def test_no_manifest_names_a_variable_of_an_earlier_release(self):
         old = ("DBDATAKIT_CONSOLE_DIR", "DBDATARUNNER_SERVER_DIR", "DBDATASTORE_SERVER_DIR", "DBDATAWORKSPACE_SERVER_DIR", "DBDATABUILD_SERVER_DIR", "DbDataSync__App__RepoRoot")
@@ -318,27 +303,11 @@ class BindTests(DistTestCase):
         self.assertIn("Product = 'widget'", (out / "install.ps1").read_text().replace('"', "'"))
         self.assertIn("RequiresVcRuntime = $true", (out / "install.ps1").read_text())
 
-    def test_the_announce_flag_is_bound(self):
+    def test_a_product_with_a_windows_service_has_no_install_ps1(self):
         out = self.fresh()
-        bind(out, meta=dict(META, announces=True))
-        self.assertIn("ANNOUNCES=1", (out / "install.sh").read_text())
-        self.assertIn("Announces = $true", (out / "install.ps1").read_text())
-        out2 = self.fresh()
-        bind(out2)
-        self.assertIn("ANNOUNCES=0", (out2 / "install.sh").read_text())
-        self.assertIn("Announces = $false", (out2 / "install.ps1").read_text())
-
-    def test_a_service_is_bound_so_install_sh_makes_its_user_and_unit(self):
-        out = self.fresh()
-        bind(out)
-        self.assertIn("SERVICE=1", (out / "install.sh").read_text())
-        out2 = self.fresh()
-        bind(out2, meta={k: v for k, v in META.items() if k != "service"})
-        self.assertIn("SERVICE=0", (out2 / "install.sh").read_text())
-        # the system user, its group and the unit (dist/tests/suite-systemd-e2e.sh runs it on systemd)
-        template = (DIST / "install.sh").read_text()
-        for word in ("useradd --system --gid \"$GROUP\"", "GROUP=dbdatakit", "\"$INSTALL_DIR/$EXE\" service unit", "is up to date"):
-            self.assertIn(word, template)
+        bind(out, meta=dict(META, service={"name": "WidgetSvc", "register": "service install", "unregister": "service uninstall"}))
+        self.assertTrue((out / "install.sh").exists())
+        self.assertFalse((out / "install.ps1").exists())
 
     @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
     def test_unbound_templates_refuse_to_run(self):
@@ -501,7 +470,6 @@ class HostServiceInstallTests(DistTestCase):
         sh = (out / "install.sh").read_text()
         self.assertIn("PRODUCT='dbdatakit'", sh)   # retired-name-ok: the host service's product
         self.assertIn("HOST_SERVICE=1", sh)
-        self.assertIn("SERVICE=0", sh)
         self.assertIn("HOST_SERVICE=0", (self.tmp / "install.sh").read_text())
 
     def test_the_dry_run_names_the_release_s_images(self):
@@ -613,82 +581,16 @@ class BashInstallerTests(DistTestCase):
         return subprocess.run(["bash", str(self.tmp / "install.sh"), "--api-base", self.gh.base, *args],
                               capture_output=True, text=True, env=env)
 
-    def test_the_announce_address_is_named_for_a_product_that_announces_and_ignored_for_one_that_does_not(self):
-        announcing = self.fresh()
-        bind(announcing, meta=dict(META, announces=True))
-        env = {**os.environ, "HOME": str(announcing), "XDG_DATA_HOME": str(announcing / "data")}
-        r = subprocess.run(["bash", str(announcing / "install.sh"), "--api-base", self.gh.base, "--announce-url", "http://console:8481"], capture_output=True, text=True, env=env)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("DBDATAKIT_ANNOUNCE_URL=http://console:8481", r.stdout)
-        r = self.run_sh(self.fresh(), "--announce-url", "http://console:8481")      # the widget of the shared bind does not announce
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("does not announce", r.stderr)
-        self.assertNotIn("DBDATAKIT_ANNOUNCE_URL", r.stdout)
-
-    def announcing_install(self, *extra):
-        home = self.fresh()
-        out = self.fresh()
-        bind(out, meta=dict(META, announces=True))
-        env = {**os.environ, "HOME": str(home), "XDG_DATA_HOME": str(home / "data")}
-        r = subprocess.run(["bash", str(out / "install.sh"), "--api-base", self.gh.base, *extra], capture_output=True, text=True, env=env)
-        return home, r
-
-    def test_the_announce_address_becomes_a_systemd_drop_in_for_the_products_unit(self):
-        # a fake systemd directory stands for /etc/systemd/system (the real one needs root and --system); nothing asks systemd to reload
-        systemd = self.fresh() / "etc-systemd-system"
-        home, r = self.announcing_install("--announce-url", "http://console:8481", "--systemd-dir", str(systemd))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        dropin = systemd / "widget.service.d" / "announce.conf"
-        lines = dropin.read_text().splitlines()
-        self.assertEqual(lines[1:], ["[Service]", 'Environment="DBDATAKIT_ANNOUNCE_URL=http://console:8481"'])
-        self.assertTrue(lines[0].startswith("# Written by install.sh --announce-url"))
-        self.assertEqual(dropin.stat().st_mode & 0o777, 0o644)
-        self.assertIn(str(dropin), r.stdout)
-        self.assertNotIn("systemctl", r.stderr)
-        # installing again with another address replaces the file (one line, not two)
-        home, r = self.announcing_install("--announce-url", "https://console.example:8481", "--systemd-dir", str(systemd))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(dropin.read_text().count("DBDATAKIT_ANNOUNCE_URL"), 1)
-        self.assertIn("https://console.example:8481", dropin.read_text())
-
-    def test_the_bundle_token_file_goes_into_the_drop_in_and_is_refused_without_an_announce_address_or_with_syntax(self):
-        # plan 23a FQ18: the token file's path (never the token) is what a server of the single-machine bundle is given
-        systemd = self.fresh() / "etc-systemd-system"
-        home, r = self.announcing_install("--announce-url", "http://127.0.0.1:8481", "--bundle-token-file", "/var/lib/dbdatakit/server/bundle.token", "--systemd-dir", str(systemd))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        lines = (systemd / "widget.service.d" / "announce.conf").read_text().splitlines()
-        self.assertEqual(lines[1:], ["[Service]", 'Environment="DBDATAKIT_ANNOUNCE_URL=http://127.0.0.1:8481"', 'Environment="DBDATAKIT_BUNDLE_TOKEN_FILE=/var/lib/dbdatakit/server/bundle.token"'])
-        self.assertIn("pairs with the service by itself", r.stdout)
-        for args, words in ((("--bundle-token-file", "/x/bundle.token"), "goes with --announce-url"),
-                            (("--announce-url", "http://c:1", "--bundle-token-file", "relative.token"), "absolute path"),
-                            (("--announce-url", "http://c:1", "--bundle-token-file", "/x/a b"), "must not contain")):
-            home, r = self.announcing_install(*args)
-            self.assertNotEqual(r.returncode, 0)
+    def test_the_removed_options_are_refused_naming_what_replaces_them(self):
+        for args, words in ((("--announce-url", "http://console:8481"), "Add a server page"),
+                            (("--bundle-token-file", "/x/bundle.token"), "Add a server page"),
+                            (("--sandbox-gvisor",), "host service (dbdatakit) starts the sandboxed runs")):
+            home = self.fresh()
+            r = self.run_sh(home, *args)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn(f"{args[0]} was removed", r.stderr)
             self.assertIn(words, r.stderr)
-
-    def test_without_a_system_install_or_a_directory_nothing_is_written_and_the_line_is_printed(self):
-        systemd = self.fresh() / "etc-systemd-system"
-        home, r = self.announcing_install("--announce-url", "http://console:8481")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Environment=DBDATAKIT_ANNOUNCE_URL=http://console:8481", r.stdout)
-        self.assertIn("--system", r.stdout)
-        self.assertFalse(systemd.exists())
-
-    def test_a_product_that_does_not_announce_gets_no_drop_in(self):
-        systemd = self.fresh() / "etc-systemd-system"
-        r = self.run_sh(self.fresh(), "--announce-url", "http://console:8481", "--systemd-dir", str(systemd))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("does not announce", r.stderr)
-        self.assertFalse(systemd.exists())
-
-    def test_an_announce_address_that_is_not_plain_http_or_has_unit_syntax_is_refused_before_anything_is_installed(self):
-        for bad in ("console:8481", "ftp://console", "http://", "http://console 8481", 'http://con"sole', "http://console/%n", "http://console/$x", "http://console\\x"):
-            systemd = self.fresh() / "etc-systemd-system"
-            home, r = self.announcing_install("--announce-url", bad, "--systemd-dir", str(systemd))
-            self.assertNotEqual(r.returncode, 0, bad)
-            self.assertIn("--announce-url", r.stderr, bad)
-            self.assertFalse(systemd.exists(), bad)
-            self.assertFalse((home / "data" / "widget").exists(), bad)
+            self.assertFalse((home / "data" / "widget").exists(), args)
 
     def test_latest_is_the_newest_stable_release_of_this_product(self):
         r = self.run_sh(self.fresh(), "--dry-run")
@@ -810,8 +712,8 @@ class ServiceImageTests(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
 class ShippedGatewayTests(unittest.TestCase):
-    """The Gateway ships a win-x64 zip (self-contained, MSI and Scoop) and a linux-x64 zip (framework-dependent, install.sh; plan 33 SC01, SC02): its real
-    dist.json is bound and installed from a fake release that has both zips, the way a two-platform dist.json is."""
+    """The Gateway ships a linux-x64 zip (framework-dependent, install.sh) and no Windows zip: on Windows the host service runs the suite in the VM
+    keeper's VM. Its real dist.json is bound and installed from a fake release."""
 
     PRODUCT = "dbdatakit-gateway"
     VERSION = "2026.11.11.1200"
@@ -821,7 +723,7 @@ class ShippedGatewayTests(unittest.TestCase):
         cls.meta = json.loads((REPO_ROOT / "DbDataGateway" / "dist.json").read_text(encoding="utf-8"))
         cls.tmp = pathlib.Path(tempfile.mkdtemp(prefix="dist-gateway-"))
         cls.gh = FakeGitHub()
-        cls.gh.add_release(cls.PRODUCT, cls.VERSION, exe_payload=b"#!/bin/sh\n", platforms=cls.meta["platforms"])
+        cls.gh.add_release(cls.PRODUCT, cls.VERSION, exe_payload=b"#!/bin/sh\n", platforms=cls.meta["platforms"], rids=tuple(cls.meta["platforms"]))
         cls.bound = cls.tmp / "bound"
         cls.bound.mkdir()
         sums = "".join(f"{'ab' * 32}  {cls.PRODUCT}-v{cls.VERSION}-{rid}.zip\n" for rid in cls.meta["platforms"])
@@ -832,28 +734,23 @@ class ShippedGatewayTests(unittest.TestCase):
         cls.gh.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def test_it_lists_both_platforms_and_the_linux_zip_needs_the_runtime(self):
-        self.assertEqual(sorted(self.meta["platforms"]), ["linux-x64", "win-x64"])
+    def test_it_lists_the_linux_platform_only_and_the_zip_needs_the_runtime(self):
+        self.assertEqual(sorted(self.meta["platforms"]), ["linux-x64"])
         self.assertEqual(self.meta["platforms"]["linux-x64"]["exe"], "dbdatakit-gateway")
-        self.assertNotIn("requiresDotnet", self.meta)   # the Windows zip is self-contained: no .NET check in its MSI or install.ps1
         self.assertEqual(self.meta["platforms"]["linux-x64"]["requiresDotnet"], "10.0")
 
-    def test_scoop_and_the_powershell_installer_stay_windows(self):
-        manifest = json.loads((self.bound / f"{self.PRODUCT}.json").read_text())
-        url = manifest["architecture"]["64bit"]["url"]
-        self.assertTrue(url.endswith(f"{self.PRODUCT}-v{self.VERSION}-win-x64.zip"), url)
-        self.assertEqual(manifest["bin"], "dbdatakit-gateway.exe")
-        self.assertNotIn("linux", json.dumps(manifest))
-        ps1 = (self.bound / "install.ps1").read_text().replace('"', "'")
-        self.assertIn("Exe = 'dbdatakit-gateway.exe'", ps1)
-        self.assertIn("RequiresDotnet = ''", ps1)
+    def test_there_is_no_scoop_manifest_and_no_powershell_installer(self):
+        self.assertTrue((self.bound / "install.sh").exists())
+        self.assertFalse((self.bound / f"{self.PRODUCT}.json").exists())
+        self.assertFalse((self.bound / "install.ps1").exists())
 
-    def test_the_shell_installer_takes_only_the_linux_zip(self):
+    def test_the_shell_installer_takes_the_linux_zip(self):
         sh = (self.bound / "install.sh").read_text()
         self.assertIn("PLATFORMS='linux-x64=dbdatakit-gateway'", sh)
         self.assertIn("REQUIRES_DOTNET='10.0'", sh)
 
-    def test_install_sh_installs_the_linux_zip_and_not_the_windows_one(self):
+    @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
+    def test_install_sh_installs_the_linux_zip(self):
         home = pathlib.Path(tempfile.mkdtemp(prefix="home-", dir=self.tmp))
         out = pathlib.Path(tempfile.mkdtemp(prefix="bound-", dir=self.tmp))
         bind(out, meta=self.meta)
@@ -861,15 +758,12 @@ class ShippedGatewayTests(unittest.TestCase):
         r = subprocess.run(["bash", str(out / "install.sh"), "--api-base", self.gh.base, "--dry-run"], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(f"{self.PRODUCT}-v{self.VERSION}-linux-x64.zip", r.stdout)
-        self.assertNotIn("win-x64", r.stdout)
         r = subprocess.run(["bash", str(out / "install.sh"), "--api-base", self.gh.base], capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         target = home / "data" / self.PRODUCT
         self.assertTrue(os.access(target / "dbdatakit-gateway", os.X_OK))     # the product's folder holds the program
         self.assertEqual(os.readlink(home / ".local" / "bin" / "dbdatakit-gateway"), str(target / "dbdatakit-gateway"))
-        self.assertFalse((target / "dbdatakit-gateway.exe").exists())
-        self.assertIn("/var/lib/dbdatakit/gateway", r.stdout)             # the notes: where the data lives on Linux, and the unit
-        self.assertIn("service unit", r.stdout)
+        self.assertIn("host service", r.stdout)                            # the notes: the suite's services run under the host service
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
@@ -972,63 +866,19 @@ class Win32InstallerTests(unittest.TestCase):
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
-class ServiceTests(DistTestCase):
-    """install.ps1's Windows service handling, with Get/Stop/Start-Service replaced by functions that write a log, and IsWindows forced on."""
+class RemovedPowerShellOptionsTests(DistTestCase):
+    """install.ps1 registers no Windows service and sets no announcement: the options that did are refused with what replaces them, before anything is fetched."""
 
-    def run_install(self, status, *, install_dir=None, preseed=None):
-        work = self.fresh()
-        target = install_dir or work / "inst"
-        if preseed is not None:
-            target.mkdir(parents=True)
-            (target / "widget.exe").write_bytes(preseed)
-        log = work / "service.log"
-        wrapper = work / "wrapper.ps1"
-        wrapper.write_text(f"""$ErrorActionPreference = 'Stop'
-Set-Variable -Name IsWindows -Value $true -Force -Scope Global
-if (-not $env:SystemRoot) {{ $env:SystemRoot = '{work}' }}
-$log = '{log}'
-$exe = '{target / "widget.exe"}'
-function Content {{ if (Test-Path $exe) {{ (Get-Content $exe -Raw).Trim() }} else {{ 'none' }} }}
-function Get-Service {{
-  [CmdletBinding()] param([string]$Name)
-  if ('{status}' -eq 'none') {{ return }}
-  $o = [pscustomobject]@{{ Name = $Name; Status = '{status}' }}
-  $o | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {{ param($s, $t) }}
-  $o
-}}
-function Stop-Service {{ [CmdletBinding()] param([Parameter(Position = 0)][string]$Name) "stop $Name $(Content)" | Add-Content $log }}
-function Start-Service {{ [CmdletBinding()] param([Parameter(Position = 0)][string]$Name) "start $Name $(Content)" | Add-Content $log }}
-& '{self.tmp / "install.ps1"}' -ApiBase '{self.gh.base}' -InstallDir '{target}' -NoPath -Version 2026.2.2.0200
-""", encoding="utf-8")
+    def test_the_removed_options_are_refused_naming_what_replaces_them(self):
         env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
-        r = subprocess.run([PWSH, "-NoProfile", "-File", str(wrapper)], capture_output=True, text=True, env=env)
-        lines = log.read_text().splitlines() if log.exists() else []
-        return r, lines, target
-
-    def test_a_running_service_is_stopped_before_the_files_change_and_started_after(self):
-        r, lines, target = self.run_install("Running", preseed=b"old")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(lines, ["stop WidgetSvc old", "start WidgetSvc stable-new"])
-        self.assertEqual((target / "widget.exe").read_bytes(), b"stable-new")
-
-    def test_a_stopped_service_is_left_stopped(self):
-        r, lines, _ = self.run_install("Stopped", preseed=b"old")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(lines, [])
-
-    def test_no_service_means_nothing_to_stop_or_start(self):
-        r, lines, target = self.run_install("none")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(lines, [])
-        self.assertEqual((target / "widget.exe").read_bytes(), b"stable-new")
-
-    def test_a_failed_copy_starts_the_service_again(self):
-        blocker = self.fresh() / "blocker"
-        blocker.write_text("a file where a directory is needed")
-        r, lines, _ = self.run_install("Running", install_dir=blocker / "inst")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual([l.split()[0] for l in lines], ["stop", "start"])
-        self.assertIn("starting the service again", r.stdout + r.stderr)
+        for args, words in ((["-InstallService"], "dbdatakit service install"), (["-AnnounceUrl", "http://console:7801"], "Add a server page")):
+            target = self.fresh() / "inst"
+            r = subprocess.run([PWSH, "-NoProfile", "-File", str(self.tmp / "install.ps1"), "-ApiBase", self.gh.base, "-InstallDir", str(target), "-NoPath", *args],
+                               capture_output=True, text=True, env=env)
+            self.assertNotEqual(r.returncode, 0, args)
+            self.assertIn(f"{args[0]} was removed", r.stdout + r.stderr)
+            self.assertIn(words, r.stdout + r.stderr)
+            self.assertFalse(target.exists(), args)
 
 
 if __name__ == "__main__":
