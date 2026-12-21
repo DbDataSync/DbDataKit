@@ -23,7 +23,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 - **The workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
   the repository checks and the planning checks, all called by the workflow **Pull request**, which runs on every pull request into `dev` and every push to `dev` and starts only the suites the change
-  affects (tiers 1 and 2); tier 3 on `test` runs them all. The MSI install tests (`dist-msi-ci.yml`) run only when started by hand. There are also release workflows and branch cleanup.
+  affects (tiers 1 and 2); tier 3 on `test` runs them all. There are also release workflows and branch cleanup.
 - **Tiers 1 and 2 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
   legs from the projects' references.
 - **Change detection by hand-kept path lists on a push.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide:
@@ -36,7 +36,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
   commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
   a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
-- **Windows legs** run on every push in five workflows: the Gateway, Runner, Sync, Shared and `dist`. On a pull request they
+- **Windows legs** run on every push in four workflows: the Gateway (its 32-bit worker's tests), Sync, Shared and `dist`. On a pull request they
   run only when a Windows-sensitive change reaches the suite (`docs/ci-lessons.md`, "Windows legs on a pull request").
 - **Flakes:** `docs/ci-flakes.md` is the tracked list, and the reviewer reruns a job only for a failure it names; the promotion run's report
   marks each retried test by whether the list names it and lists the entries without a merged fix. The workflow **Test loop** runs one test N
@@ -64,7 +64,7 @@ These run in a few minutes. A pull request that changes only docs or planning ru
   - the unit tests on Linux, with state on SQLite;
   - the vitest suites of the web packages;
   - the engine tests (SQL Server, PostgreSQL) of the projects whose own files changed, not of the projects that only depend on them.
-- **Windows:** runs on a pull request only when a changed project is Windows-specific (Windows hosting, the MSI, the 32-bit ODBC worker).
+- **Windows:** runs on a pull request only when a changed project is Windows-specific (Windows hosting, the 32-bit ODBC worker).
 - **Browser stories:** run when a web package or the console changed.
 - **A full run on request:** the `ci:full` label runs tier 3 on that pull request.
 
@@ -76,7 +76,7 @@ console), the console's web build, and the browser stories. No .NET project buil
 - every .NET suite on Linux and Windows;
 - every engine, including the previous release of each state engine;
 - every browser story;
-- the installers: the MSI, the Scoop and install scripts, the compose quickstart;
+- the installers: the Scoop and install scripts, and the host service's install;
 - Build's conformance suite;
 - the connection conformance suites of SANDBOX's connectors, with their test-server containers;
 - the sandbox backends and the hostile-job tests (SANDBOX);
@@ -116,9 +116,10 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 ## The plan CONTAINERS
 
 The plan CONTAINERS (`planning/plans/CONTAINERS/DIRECTION.md`) has removed SQLite as a service's state engine (the Runner story's flaky write into a SQLite `state.db` went with it: it now
-writes its row into the Runner's PostgreSQL state) and the Windows runs of the four services' suites and the MSI jobs
-(CTRIMAGE-5). When CTRIMAGE-5 lands, the work here that serves only them goes with it: the Windows and SQLite groups of CI-45 and the open design "Windows legs for projects with Windows-only code paths"; about 30 of the
-58 rows of `docs/ci-flakes.md` name Windows or SQLite. Until then they stay as they are. The wslc jobs of `sandbox-wslc.yml` (the probe under a service account,
+writes its row into the Runner's PostgreSQL state), the Windows runs of the console's, the Runner's and the Workspace's suites, the Gateway's
+Windows suite but for its 32-bit worker's tests, and the MSI jobs. The work here that served only them, the Windows and SQLite groups of CI-45 and the
+open design "Windows legs for projects with Windows-only code paths", has nothing left to fix in those suites; about 30 of the 58 rows of
+`docs/ci-flakes.md` name Windows or SQLite. They stay until the owner says which of them go. The wslc jobs of `sandbox-wslc.yml` (the probe under a service account,
 the launcher check and the spike) matter more, since wslc becomes the production path on Windows.
 
 ## Tasks

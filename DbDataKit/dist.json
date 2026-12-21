@@ -5,24 +5,10 @@
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataKit",
   "license": "MIT",
   "platforms": {
-    "win-x64": {
-      "exe": "dbdatakit-console.exe"
-    },
     "linux-x64": {
       "exe": "dbdatakit-console"
     }
   },
-  "windowsScope": "machine",
-  "globalEnv": [
-    { "name": "DBDATAKIT_DATA", "programData": "DbDataKit" }
-  ],
-  "service": {
-    "register": "service install",
-    "unregister": "service uninstall"
-  },
   "requiresDotnet": "10.0",
-  "notes": "Settings and data (the users, sessions, certificate) live in the console's data directory, away from the program files. The state database is on SQL Server or PostgreSQL and is named before the first start: dbdatakit-console state init --topology service --engine postgres --connection <connection> (or --topology group|install). Start it with: dbdatakit-console server run. Pair a server with it: run 'server pair' on the server, then dbdatakit-console instance add <url> --code <code>.",
-  "msi": {
-    "upgradeCode": "6D1F8B34-9E2A-4C57-B0A6-4E3C7D95A218"
-  }
+  "notes": "The program of the console, as its image carries it. The suite runs in containers under the host service (dbdatakit; docs/host-service.md), which installs and starts the console's image: this zip installs no service. To run it by hand, name its state database first (dbdatakit-console state init --topology service --engine postgres --connection <connection>), then: dbdatakit-console server run."
 }

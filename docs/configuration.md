@@ -119,13 +119,13 @@ The proxy keeps no database. Its data folder holds `server.yaml` (its instance i
 `server-settings.json` (the consoles it joined), `tls.pfx` and `tls.cer`, and `secrets\`, whose key is kept under DPAPI for the machine
 ([odbc-proxy.md](odbc-proxy.md#its-folder)). Nothing backs it up; a lost proxy is installed and joined again.
 
-### A service installed without the host
+### A service run as a process
 
-A service installed by the MSI, Scoop or `install.sh --system` finds its state database in two variables, `DBDATAKIT_STATE_<SERVICE>_ENGINE` and
-`DBDATAKIT_STATE_<SERVICE>_CONNECTION`: machine variables on Windows, `/etc/<program>/state.env` on Linux
-([install.md](install.md#the-state-database-of-a-service-installed-on-its-own)). The connection names the password as
-`secret:dbdatakit:server:state:host`, which the administrator stores with `<program> secret set`. Its data folder and volume are one folder:
-`%ProgramData%\DbDataKit\<service>` or `/var/lib/dbdatakit/<service>`.
+A service run as a process from its program, outside the host service, as `scripts/dev-instance.sh` and the tests run it, finds its state database
+in two variables of the process, `DBDATAKIT_STATE_<SERVICE>_ENGINE` and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, or in the `state:` section of its
+settings file ([install.md](install.md#the-state-database-of-a-service-run-as-a-process)). The connection names the password as
+`secret:dbdatakit:server:state:host`, which `<program> secret set` stores in the service's own store. Its data folder and volume are one folder,
+the one `--repo` or `DBDATAKIT_DATA_<SERVICE>` names.
 
 ### What a part reads before it reaches its state or the console
 
@@ -167,12 +167,12 @@ A service started from a checkout, the development instance and a test run each 
 ### Skipping the folder permissions check
 
 
-`--skip-folder-permissions-check` (on `server run`, `service install` and `dbdatakit-console setup single-server`, which record it in the registered service's
+`--skip-folder-permissions-check` (on `server run`, and on the ODBC proxy's `service install`, which records it in the registered service's
 settings), and the setting `startup.skip_folder_permissions_check: true`, let the folder step accept a folder whose owner or
 access list is not the strict one. Use it to run a service from a checkout, for the development instance (`scripts/dev-instance.sh`) and in tests,
 whose folders are temporary folders an install did not make. A service the host service runs in a container never needs it: the host makes and
 checks each service's host folder itself, with no switch to skip it ([host-service.md](host-service.md#the-host-folders)). The switch is accepted
-everywhere, under a service manager too, and it is always visible: a warning at every start, a line in `service check`, and the server named on the
+everywhere, under a service manager too, and it is always visible: a warning at every start, a line in the ODBC proxy's `service check`, and the server named on the
 console's Bindings page.
 
 The setting goes in the server's own settings file: `settings.yaml` in the console's folder, `config/server.yaml` in the Gateway's, `server.yaml` in
@@ -187,7 +187,8 @@ Where a skipped check shows:
 
 - At every start: a warning on standard error that names the switch and what the check would have found. A Windows service also writes it to the
   Application event log, as a warning.
-- `service check`: the line `startup.folder-permissions` names the service and the switch (the registered command line, or the setting and its file).
+- The ODBC proxy's `service check`: the line `startup.folder-permissions` names the service and the switch (the registered command line, or the
+  setting and its file).
 - The console's Bindings page, under "Posture choices": a line names every server that skips the check, the console included. Each server reports it in
   the `loosened` list of its `/version` answer.
 
@@ -199,7 +200,8 @@ Example: a developer starts a Runner on a folder every account can write to.
 ```
 $ dbdatakit-runner server run --repo ~/work/runner-a
 The start failed at the folder step: The folder '/home/ada/work/runner-a' is owned by ada, and the service runs as ada. Every account on the machine
-can write to it (mode 0777). `dbdatakit-console setup single-server` sets the folder up. To start on the folder as it is (a test's folder, a checkout), give
+can write to it (mode 0777). The install sets the folder up: the host service (dbdatakit) for the suite's services, `service install` for the ODBC
+proxy. To start on the folder as it is (a test's folder, a checkout), give
 `server run` --skip-folder-permissions-check or set startup.skip_folder_permissions_check: true in /home/ada/work/runner-a/server.yaml. The full reason
 is in /home/ada/work/runner-a/logs/startup-failure-dbdatakit-runner.txt.
 

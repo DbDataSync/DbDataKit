@@ -5,25 +5,10 @@
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataWorkspace",
   "license": "MIT",
   "platforms": {
-    "win-x64": {
-      "exe": "dbdatakit-workspace.exe"
-    },
     "linux-x64": {
       "exe": "dbdatakit-workspace"
     }
   },
-  "windowsScope": "machine",
-  "announces": true,
-  "globalEnv": [
-    { "name": "DBDATAKIT_DATA", "programData": "DbDataKit" }
-  ],
-  "service": {
-    "register": "service install",
-    "unregister": "service uninstall"
-  },
   "requiresDotnet": "10.0",
-  "notes": "The state, projects and workspaces live in the server's data directory, away from the program files. The state database is on SQL Server or PostgreSQL and is named before the first start: dbdatakit-workspace state init --topology service --engine postgres --connection <connection> (or --topology group|install). Start it with: dbdatakit-workspace server run. Pair a console with it: dbdatakit-workspace server pair --max-role admin. This package carries the pinned Bun in bun/ beside the program, and builds refuse any other Bun unless its SHA-256 is listed in apps.allowedBunSha256 in server.yaml. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps; it still creates projects and workspaces, edits, commits and merges. See the apps: section of the Workspace README.",
-  "msi": {
-    "upgradeCode": "01887CA2-7BD5-48F6-AC09-F04F5DC0191A"
-  }
+  "notes": "The program of the Workspace, as its image carries it, with the pinned Bun in bun/ beside it; builds refuse any other Bun unless its SHA-256 is listed in apps.allowedBunSha256 in server.yaml. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps. The suite runs in containers under the host service (dbdatakit; docs/host-service.md), which installs, starts and joins the Workspace's image: this zip installs no service. To run it by hand, name its state database first (dbdatakit-workspace state init --topology service --engine postgres --connection <connection>), then: dbdatakit-workspace server run."
 }

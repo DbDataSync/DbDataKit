@@ -29,7 +29,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: odbcproxy
-      paths: '^(DbDataOdbcProxy/|Shared/|DbDataKit/src/|dist/(dist\.py|suite-scripts\.ps1|service-scripts\.ps1|tests/odbc-proxy-scoop-e2e\.ps1)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataodbcproxy-|_)|actions/(setup-product|windows-postgres)))'
+      paths: '^(DbDataOdbcProxy/|Shared/|DbDataKit/src/|dist/(dist\.py|service-scripts\.ps1|tests/odbc-proxy-scoop-e2e\.ps1)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataodbcproxy-|_)|actions/(setup-product|windows-postgres)))'
 
   # The proxy's host, its join with a console, its Flight listener and its registration (DbDataOdbcProxy.Tests).
   test:

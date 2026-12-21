@@ -31,7 +31,7 @@ RETIRED = [
     (r"\bdbdatasync(?:\.exe)?\s+config\s+(cert|secret|library|driver)\b", "dbdatasync <cert|secret|library|driver> ... (no longer under config)"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+(?:hash-password|secret\s+hash)\b", "a home token: dbdatakit-gateway identity service-account-add / token-create (Gateway has no users of its own to hash a password for)"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+protect-secret\b", "dbdatakit-gateway secret protect"),
-    (r"\bdbdatakit-gateway(?:\.exe)?\s+(install|uninstall)\b", "dbdatakit-gateway service install|uninstall"),
+    (r"\bdbdatakit-gateway(?:\.exe)?\s+(install|uninstall)\b", "the host service, which runs the Gateway (dbdatakit service install on Windows, install.sh on Linux)"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatakit-gateway query run"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+--healthcheck\b", "dbdatakit-gateway health check"),
     (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatakit-gateway.exe / dbdatagateway-worker.exe (lower case)"),

@@ -1,125 +1,61 @@
 # Install, startup and pairing
 
-How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. On Linux the host service runs them as
-containers ([host-service.md](host-service.md)). On Windows each is installed as a Windows service of its own: the MSI, `install.ps1
--InstallService` or Scoop's `dbdatakit-full`, then `dbdatakit-console setup single-server`
-([suite-single-server-install.md](suite-single-server-install.md) has the steps). [dist/README.md](../dist/README.md) lists every package. Where a
-part is still planned, its section says so.
+How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. The host service, `dbdatakit`, runs them
+as containers from their images: on Linux on Docker or Podman, on Windows in the VM keeper's VM ([host-service.md](host-service.md)). Installing the
+host service is the one way to install them. [dist/README.md](../dist/README.md) lists every package. Where a part is still planned, its section says
+so.
 
-Each file of a service is created and used by the service's own account. On a Windows client an object an elevated administrator creates is owned
-by that user, on Windows Server by the Administrators group; a service that then opens it as `NT SERVICE\<name>` fails (git refuses a repository "not
-owned by current user", a key file carries an unexpected grant). So the install creates only the top folder, and the service creates everything in
-it at its first start: the owner and the grants are then the same on a client and on Server.
+Each file of a service is created and used by the service's own account. The host service makes only the service's host folder, owned by the
+service's image account, and the service creates everything in it at its first start.
 
-Every program of the suite needs the .NET 10 runtime installed on the machine; the four services need ASP.NET Core with it.
+The images carry the .NET runtime. A service's program run outside its image, as `scripts/dev-instance.sh` runs the four, needs the .NET 10 runtime
+with ASP.NET Core.
 
 What an administrator sets up and checks so that each service's files stay its own is in [install-hardening.md](install-hardening.md).
 
 ## A service owns its data
 
-The install only registers the service and creates its top folder with its access list. Everything inside (subfolders, keys, certificate, state, the
-configuration repository, logs) is created at first start by the service's own account. An admin command that needs a service's data goes through the
-service's local API (a named pipe or Unix socket); opening the files directly is a recovery mode, allowed only while the service is stopped.
-
-On Windows, `service install` (which the MSI, `install.ps1 -InstallService` and the `dbdatakit-full` Scoop package run) creates the top folder, gives
-it the Administrators group as owner and grants the service's account Modify on it, with inheritance from the parent cut. Without the explicit owner,
-a Windows client would make the administrator who ran the install the owner, and Windows Server the Administrators group. The `logs` folder beside the
-top folders is made by the first service that starts ("Logs and the startup-failure file").
-
-Example: right after `dbdatakit-gateway service install`, `C:\ProgramData\DbDataKit\gateway` is empty and owned by `BUILTIN\Administrators`. At its first
-start the Gateway writes `config\server.yaml` (only `schemaVersion: 2`), its keys, its certificate and its state there, each owned by
-`NT SERVICE\DbDataGateway`.
-
-On Linux, `install.sh --system` makes a system user for the service, named as its program (`dbdatakit-gateway`), in the group `dbdatakit`, and writes the
-service's unit to `/etc/systemd/system/<program>.service`. The unit runs as that user. At each start systemd makes the service's data folder
-(`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatakit-gateway`), owned by that user with mode
-`0700`. The install itself makes nothing under `/var/lib/dbdatakit` or `/var/log/dbdatakit`. Running `install.sh --system` again changes no user,
-group or unit that is already right.
-
-```
-$ sudo ./install.sh --system
-Installing DbDataGateway 2026.11.21.1200 to /opt/dbdatakit-gateway
-Made the system group dbdatakit.
-Made the system user dbdatakit-gateway in the group dbdatakit.
-Wrote the unit /etc/systemd/system/dbdatakit-gateway.service: the service runs as dbdatakit-gateway.
-```
+The host service makes only the service's host folder, owned by the service's image account with mode 0700, and mounts it at `/data` ("The
+services in containers on Linux" below). Everything inside (subfolders, keys, certificate, state, the configuration repository, logs) is created at
+first start by the service's own account. An admin command that needs a service's data goes through the service's local API (a Unix socket in its
+volume); opening the files directly is a recovery mode, allowed only while the service is stopped.
 
 An administrator's command that needs a service's secret store opens the store's files itself, whether the service runs or not, so it runs as the
-account that owns them: an elevated prompt on Windows, the service's user on Linux, or inside the service's container with `docker exec` under the
-host service. Example: `sudo -u dbdatakit-gateway dbdatakit-gateway secret set dbdatakit:gateway:datasource:erp:password` stores the value in the
-Gateway's store, and the Gateway reads it the next time it resolves the reference.
+account that owns them: inside the service's container with `docker exec`. Example: `sudo docker exec dbdatakit-gateway dbdatakit-gateway secret set
+dbdatakit:gateway:datasource:erp:password` stores the value in the Gateway's store, and the Gateway reads it the next time it resolves the reference.
 
-## The state database of a service installed on its own
+## The state database of a service run as a process
 
-A service installed by the MSI, `install.ps1 -InstallService`, Scoop's `dbdatakit-full`, `install.sh --system` or `dbdatakit-console setup
-single-server` keeps its state on SQL Server or PostgreSQL. It stops at its first start until a database is named for it, with a message that names
-the settings to set. `dbdatakit-full` and `setup single-server` start the services they register, so name the databases before you run them.
+A service run as a process from its program, outside the host service, keeps its state on SQL Server or PostgreSQL too. `scripts/dev-instance.sh`
+and the tests run the services this way. The service stops at its first start until a database is named for it, with a message that names the
+settings to set. Name it in one of two ways:
 
-Make an empty database for each service on your database server, with a login that may create tables in it. Then, for each service:
+- Two variables of the process: `DBDATAKIT_STATE_<SERVICE>_ENGINE` (`postgres` or `sqlserver`) and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`, where
+  `<SERVICE>` is `SERVER` for the console, `GATEWAY`, `RUNNER` or `WORKSPACE`.
+- The `state:` section of the service's settings file in its data folder, or `--state-engine` and `--state-connection` on the console's
+  `server run`.
 
-1. Name the engine and the connection where the service reads them at every start. The connection names the login's password as
-   `secret:dbdatakit:server:state:host`, never the password itself.
-   - On Windows, in two machine variables: `DBDATAKIT_STATE_<SERVICE>_ENGINE` (`postgres` or `sqlserver`) and `DBDATAKIT_STATE_<SERVICE>_CONNECTION`,
-     where `<SERVICE>` is `SERVER` for the console, `GATEWAY`, `RUNNER` or `WORKSPACE`.
-   - On Linux with `install.sh --system`, in the same two variables in `/etc/<program>/state.env`, which the unit reads through a drop-in.
-   - With the host service on Linux, the host's settings name one database for every service ([The services in containers on
-     Linux](#the-services-in-containers-on-linux)).
-2. Store the password once in the service's own secret store, with `<program> secret set dbdatakit:server:state:host`, run as the account that owns
-   the service's folder: an elevated prompt on Windows, the service's user on Linux. The store's key ring is opened only by that account, so a
-   password stored by another account is a password the service cannot read.
-
-On Windows, for the Runner, in an elevated PowerShell:
+The connection names the login's password as a secret reference, such as `secret:dbdatakit:server:state:host`, and `<program> secret set` stores
+the password once in the service's own secret store, run as the account that runs the service:
 
 ```
-[Environment]::SetEnvironmentVariable('DBDATAKIT_STATE_RUNNER_ENGINE', 'postgres', 'Machine')
-[Environment]::SetEnvironmentVariable('DBDATAKIT_STATE_RUNNER_CONNECTION', 'Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=secret:dbdatakit:server:state:host', 'Machine')
-$env:DBDATAKIT_DATA = "$env:ProgramData\DbDataKit"
-dbdatakit-runner secret set dbdatakit:server:state:host
+$ export DBDATAKIT_DATA_RUNNER=~/runner-dev
+$ export DBDATAKIT_STATE_RUNNER_ENGINE=postgres
+$ export DBDATAKIT_STATE_RUNNER_CONNECTION='Host=localhost;Database=runner;Username=runner;Password=secret:dbdatakit:server:state:host'
+$ dbdatakit-runner secret set dbdatakit:server:state:host
+$ dbdatakit-runner server run
 ```
 
-`secret set` asks for the password and stores it in `%ProgramData%\DbDataKit\runner\secrets`, where the Runner's service reads it. Set
-`DBDATAKIT_DATA` first in a terminal that does not have it yet: without it, the command writes to another folder than the service reads. Any copy of
-the program of the same release writes the same store. Before `dbdatakit-full` installs the programs, run `secret set` from the release's zip
-extracted to a folder of your own. Every user on the machine can read a machine variable, which is why the password stays in the store.
+`DBDATAKIT_DATA_RUNNER` names the Runner's data folder for both commands, so `secret set` writes the store that `server run` reads.
 
-Do not name the Gateway's database with `dbdatakit-gateway state init` before the Gateway's first start on Windows. That command writes the
-`state:` section into `config\server.yaml` as the administrator, and the Gateway then cannot write its configuration in a folder another
-account owns.
-
-On Linux, for the Runner, after `install.sh --system` and before the Runner's first start:
+`secret set` asks for the password without echo, twice. A script pipes it in instead. A command run as another account than the folder's owner stops
+when it needs the service's store, and names the account to run it as:
 
 ```
-$ sudo install -d -m 0755 /etc/dbdatakit-runner /etc/systemd/system/dbdatakit-runner.service.d
-$ sudo sh -c 'umask 077; cat > /etc/dbdatakit-runner/state.env' <<'ENV'
-DBDATAKIT_STATE_RUNNER_ENGINE="postgres"
-DBDATAKIT_STATE_RUNNER_CONNECTION="Host=db.example.com;Database=dbdatakit_runner;Username=dbdatakit_runner;Password=secret:dbdatakit:server:state:host"
-ENV
-$ printf '[Service]\nEnvironmentFile=/etc/dbdatakit-runner/state.env\n' | sudo tee /etc/systemd/system/dbdatakit-runner.service.d/state.conf
-$ sudo systemctl daemon-reload
-$ sudo install -d -o dbdatakit-runner -g dbdatakit -m 0700 /var/lib/dbdatakit/runner
-$ sudo -u dbdatakit-runner env DBDATAKIT_DATA=/var/lib/dbdatakit /opt/dbdatakit-runner/dbdatakit-runner secret set dbdatakit:server:state:host
-```
-
-The folder `/var/lib/dbdatakit/runner` is the one systemd gives the unit at its start. Make it first, owned by the service's user, so that `secret
-set` can make the store in it. `secret set` asks for the password without echo, twice. A script pipes it in instead.
-
-A command run as root against a service's folder stops when it needs that service's store, and names the account to run it as:
-
-```
-$ sudo dbdatakit-console setup link
-The secret key file '/var/lib/dbdatakit/server/secrets/keys/active' is owned by dbdatakit-console, and this command runs as root. The key folder
-'/var/lib/dbdatakit/server/secrets/keys' is dbdatakit-console's, and a key ring is opened only by the account that owns it. Run the command as
-dbdatakit-console, for example with: sudo -u dbdatakit-console <the command>.
-```
-
-`setup single-server` runs as root, because it registers and starts the services. It makes each server's join token in the console's state and names
-the console's certificate in the join request. The state's password and the certificate's password are both in the console's store, so on Linux it
-runs that step as the account that owns the console's folder: it runs the console's own
-`setup invite <server> --format json` with `runuser -u dbdatakit-console`, and writes the join request it returns into the server's folder. Run the
-setup with the console's `state.env` read first, so the console's command finds its database:
-
-```
-$ sudo sh -c 'set -a; . /etc/dbdatakit-console/state.env; set +a; exec /opt/dbdatakit-console/dbdatakit-console setup single-server'
+$ sudo dbdatakit-console setup link --repo /home/ana/console-dev
+The secret key file '/home/ana/console-dev/secrets/keys/active' is owned by ana, and this command runs as root. The key folder
+'/home/ana/console-dev/secrets/keys' is ana's, and a key ring is opened only by the account that owns it. Run the command as
+ana, for example with: sudo -u ana <the command>.
 ```
 
 ## The data folder and the volume
@@ -138,7 +74,7 @@ everything else the service writes for itself.
   Workspace's projects and git workspaces, the Runner's package cache, its runs' scratch folders and the socket its tasks talk to, and the caches.
 
 When `DBDATAKIT_VOLUME_<SERVICE>` is not set, the volume is the data folder itself, so a service run as a process keeps everything in one folder.
-`scripts/dev-instance.sh`, the tests and an install with a service registered for Windows or systemd work this way. A command run beside the
+`scripts/dev-instance.sh` and the tests work this way. A command run beside the
 service, such as `dbdatakit-console user invite`, reads the same variables as the service and finds the same files.
 
 Each service's image sets both variables: the data folder is `/data` and the volume is `/volume`. Run the image with a folder of the host on
@@ -309,13 +245,13 @@ The host makes each service's login and stores its password, and `install.sh` in
 
 ## One startup sequence
 
-Every server's `server run` (as a service or not) runs the same steps before it serves anything, from one shared library, on Windows and Linux: settle the
+Every server's `server run` (in its container or not) runs the same steps before it serves anything, from one shared library, on Windows and Linux: settle the
 folder and its permissions, then keys, then the certificate, then the state and its migrations, then bind the ports, then join the console. A failure in a
 step looks the same in every product, and a fix reaches all four. The library is `Shared/src/DbDataKit.Hosting.Startup`; the join it ends with lives in `DbDataKit.Web`. The library reads one table, `SuiteServices` (each service's name, account, description, program, data and log folders, port sub-block and start order), the only place a service's name is spelled.
 
 | Step | What it does | What a failure says |
 | --- | --- | --- |
-| folder | the top folder exists and its owner and access list are as the install set them (or `--skip-folder-permissions-check` says otherwise); creates the subfolders it needs | the folder, its owner, the account the service runs as, and that `dbdatakit-console setup single-server` sets it up |
+| folder | the top folder exists and its owner and access list are as the install set them (or `--skip-folder-permissions-check` says otherwise); creates the subfolders it needs | the folder, its owner, the account the service runs as, and that the install sets the folder up (the host service for the suite's services, `service install` for the ODBC proxy) |
 | keys | opens or makes the key ring and secret store as itself | the key file and which grant is unexpected |
 | certificate | opens or makes its certificate | the file and the account |
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
@@ -329,41 +265,43 @@ ports and with the key the join handed over, and an instance of a group serves t
 The console lists the Gateway a few seconds before its listeners answer, between the join and the start of the listeners, and retries its first
 calls to it.
 
-The `logs` subfolder and the failure file come before the first step. A step that fails writes the failure file and the process exits non-zero (the
-service manager records the failure); `service check` and `setup single-server` print the file.
+The `logs` subfolder and the failure file come before the first step. A step that fails writes the failure file and the process exits non-zero; the
+host service records the container's exit and `dbdatakit status` shows the service as stopped.
 
-Example: the Gateway's service starts on a folder an administrator's account made before this design. It stops at the folder step, and
-`C:\ProgramData\DbDataKit\logs\startup-failure-dbdatakit-gateway.txt` names the folder, its owner, the account `NT SERVICE\DbDataGateway`, and that
-`dbdatakit-console setup single-server` sets it up; `services.msc` shows a failed start, and `setup single-server` prints the same file.
+Example: the Runner's host folder `/etc/dbdatakit/runner` holds a `server.yaml` that root wrote. The Runner stops at the folder step, and
+`/etc/dbdatakit/runner/logs/dbdatakit-runner/startup-failure-dbdatakit-runner.txt` names the folder, its owner, the account the Runner runs as, and that the install
+sets the folder up.
 
 ## Logs and the startup-failure file
 
-Logs are in one place: `C:\ProgramData\DbDataKit\logs\<program>\` (Linux `/var/log/dbdatakit/<program>/`). A failed start is reported in
-`C:\ProgramData\DbDataKit\logs\startup-failure-<program>.txt`: at each start the service writes "starting since <time>, step: <step>, not finished",
-rewritten as each step begins ("starting since 2026-11-17T09:12:03Z, step: certificate, not finished"), so a crash says how far it got; it deletes the
-file when startup succeeds; when startup fails it writes the full reason (the account, the folders, the exception chain, hints such as Windows' excluded
-port ranges). No file means a clean start; a leftover "not finished" line means a crash the service could not report. The first service to start creates `logs` with the protection below; each
-service account creates and owns only its own subfolder and its own failure file; no service reads another's. Installers and `setup` print the file, so
-"Cannot start service" always comes with its reason.
+A service writes its logs and its startup-failure file under its data folder. A failed start is reported in `startup-failure-<program>.txt`: at
+each start the service writes "starting since <time>, step: <step>, not finished", rewritten as each step begins ("starting since
+2026-11-17T09:12:03Z, step: certificate, not finished"), so a crash says how far it got; it deletes the file when startup succeeds; when startup
+fails it writes the full reason (the account, the folders, the exception chain, hints such as Windows' excluded port ranges). No file means a clean
+start; a leftover "not finished" line means a crash the service could not report. Each service account creates and owns only its own subfolder and
+its own failure file; no service reads another's.
 
 Where a server keeps its logs and its failure file depends on its data folder:
 
-- The data folder is the service's folder of an install (`C:\ProgramData\DbDataKit\runner`, Linux `/var/lib/dbdatakit/runner`): the shared
-  `logs` folder above (Linux `/var/log/dbdatakit`).
+- The data folder is a service's folder of the machine's `logs` root, as the ODBC proxy's is (`C:\ProgramData\DbDataKit\proxy-x64`): the shared
+  `logs` folder beside it (`C:\ProgramData\DbDataKit\logs\<program>\`).
 - The data folder has the service's folder name under another root (`D:\suite\runner`): a `logs` folder beside it (`D:\suite\logs`).
-- Any other data folder, such as a run from a terminal on a folder of its own or a test's folder: a `logs` folder inside it. Such a run never writes
-  to the machine's logs folder.
+- Any other data folder, such as a service's host folder mounted at `/data`, a run from a terminal on a folder of its own or a test's folder: a
+  `logs` folder inside it. Such a run never writes to the machine's logs folder.
 
 Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at the ports step, it writes
 `C:\dev\runner-dev\logs\startup-failure-dbdatakit-runner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
 `/home/ana/runner-dev/logs/dbdatakit-runner/startup-failure-dbdatakit-runner.txt`.
 
-`<program>` in these names is the service's program (`dbdatakit-gateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+`<program>` in these names is the service's program (`dbdatakit-gateway`). On Windows the shared `logs` folder gives Administrators and SYSTEM full
+control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it
+creates there and nothing else. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in
+the event log.
 
 ## Program names
 
 Each of the four services has a program of its own. The program's name is what a person types and the name of its file. Its releases carry the
-same name: the release tag, the zips and MSIs, the image and the install folder. It is also the service's product id: what the server reports on
+same name: the release tag, the zip and the image. It is also the service's product id: what the server reports on
 `/version`, what it joins the console with, and what the console and the state databases key it by.
 
 | Service | Program, release name and product id |
@@ -379,18 +317,12 @@ service of its own and does not join the console. Its release is tagged `dbdatak
 
 The Gateway's names, as an example:
 
-- The program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux.
-- A release is tagged `dbdatakit-gateway/v<version>`. Its zips are `dbdatakit-gateway-v<version>-win-x64.zip` and
-  `dbdatakit-gateway-v<version>-linux-x64.zip`, and its MSI is `dbdatakit-gateway-v<version>-win-x64.msi`.
-- The image is `ghcr.io/<owner>/dbdatakit-gateway`.
-- `install.sh --system` installs it in `/opt/dbdatakit-gateway`. The MSI and `install.ps1` install it in `%ProgramFiles%\dbdatakit-gateway`.
-- On Linux the systemd unit is `dbdatakit-gateway.service`, it runs as the user `dbdatakit-gateway`, and its startup-failure file is
-  `/var/log/dbdatakit/dbdatakit-gateway/startup-failure-dbdatakit-gateway.txt`.
-- The Windows service is `DbDataGateway`.
+- The program is `dbdatakit-gateway`.
+- A release is tagged `dbdatakit-gateway/v<version>`. Its zip is `dbdatakit-gateway-v<version>-linux-x64.zip`.
+- The image is `ghcr.io/<owner>/dbdatakit-gateway`, and the host service names its container `dbdatakit-gateway`.
 - The server reports the product `dbdatakit-gateway` on `/version` and when it joins the console. `dbdatakit-console instance list` shows that product.
 
-Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatakit-gateway` shows the service that runs
-`/opt/dbdatakit-gateway/dbdatakit-gateway server run`.
+Example: `sudo docker exec dbdatakit-gateway dbdatakit-gateway health check` asks the Gateway in its container whether it answers.
 
 `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's product id and program. `scripts/check_program_names.py`
 fails when a document, a script or the code still types an old program name with one of its commands, names an old program's file, or names an old
@@ -400,34 +332,21 @@ run under it with `docker build` or `docker run`. A product id in quotes, such a
 
 ## Service names, accounts and descriptions
 
-The Windows services are exactly `DbDataKit`, `DbDataGateway`, `DbDataRunner` and `DbDataWorkspace`, each running as `NT SERVICE\<that name>`. Their
-descriptions:
+Each of the four services has a name and a description in the suite's table of services:
 
 - `DbDataKit`: "DbDataKit console: sign-in, users and management of the Gateway, Runner and Workspace servers."
 - `DbDataGateway`: "DbDataKit gateway: serves data, semantic models, master data, apps, dashboards and reports to people, applications and agents."
 - `DbDataRunner`: "DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks) on schedule or on demand."
 - `DbDataWorkspace`: "DbDataKit workspace: where people and agents author, test and publish apps, data models, replications and master data."
 
-The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`):
+The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`). Each runs as
+`NT SERVICE\<its name>`, and `services.msc` lists it under that name:
 
 - `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
 - `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
 
-Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
-
-On Linux each service has a system user named as its program (`dbdatakit-gateway`) in the group `dbdatakit`, made by `install.sh --system`. Its
-systemd unit is named as the program too (`dbdatakit-runner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
-status dbdatakit-runner` shows `dbdatakit-runner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
-on schedule or on demand.`
-
-Each server's `service install` registers its Windows service under that name and account, with that description. The names and descriptions are
-written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`), and the MSI, `install.ps1` and the `dbdatakit-full` Scoop
-package take the service names from there too. Example: `sc qdescription DbDataRunner` prints the runner's description above, and `dbdatakit-gateway service install` registers `DbDataGateway`
-running as `NT SERVICE\DbDataGateway`.
-
-Windows compares service names without case, and makes a virtual account's SID from the upper-case name. A Gateway registered as `dbdatagateway` by an <!-- retired-name-ok -->
-earlier release is therefore the same service, and `NT SERVICE\DbDataGateway` is the account it already runs as: its key files and folders stay readable
-to it.
+The names and descriptions are written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`), and the proxy's Scoop
+packages take the service names from there too. Example: `sc qdescription DbDataOdbcProxy64` prints the 64-bit proxy's description above.
 
 ## Ports
 
@@ -694,7 +613,9 @@ The command lines do not send a package or an app to a Runner or a Gateway; the 
 
 On one machine, `install.sh --system` installs the host service, writes `/etc/dbdatakit/host.yaml` with the console, the Gateway, the Runner and the
 Workspace, and starts them. The host joins the Gateway, the Runner and the Workspace to the console beside them with nothing typed, and `dbdatakit
-status` shows each service's health ([host-service.md](host-service.md#install-it-on-linux)).
+status` shows each service's health ([host-service.md](host-service.md#install-it-on-linux)). On Windows, `dbdatakit service install` makes the
+VM keeper's VM and registers the Windows service `DbDataKit`, which runs the same services in that VM
+([host-service.md](host-service.md#on-windows-in-the-vm-keepers-vm)).
 
 To run services on another machine, install the host service there with `host.yaml` naming those services and no console, then join the machine
 to the console with a token the console makes for it ([Pairing](#pairing)).
@@ -738,8 +659,19 @@ The console's **Add a server** screen (in the Servers group of the navigation, f
   screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
 - **Joined.** Once the machine has joined, its token leaves the list, and each of its services is listed under All servers once it has joined.
 
-The screen and `setup invite <server>` also make a command for one server installed as a Windows service of its own, such as the ODBC
-proxy ([odbc-proxy.md](odbc-proxy.md#joining-it-to-a-console), [suite-single-server-install.md](suite-single-server-install.md)).
+The screen and `setup invite <server>` also make a command for one server installed as a Windows service of its own, the ODBC proxy
+([odbc-proxy.md](odbc-proxy.md#joining-it-to-a-console)). The command is the program's `pair`, which writes the join request into the server's data
+folder and restarts its service; the service joins at its start. A service of the suite run as a process from a checkout joins the same way:
+`pair` with `--no-restart` writes the request, and the server joins at its next `server run`. `scripts/dev-instance.sh start` joins its services
+this way:
+
+```
+$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
+Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
+Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
+```
+
+`pair` refuses to run in a container the host service started, since the host joins its services.
 
 Example: Ana opens Add a server, chooses "A machine's services", ticks Runner with the group `eu`, Gateway and Workspace, keeps admin and presses Make the
 command. On the other machine she runs the command as root, with the token in it. The host service restarts, the Runner and the Gateway join at their start, the token
@@ -780,37 +712,10 @@ the console (`'store' is not a server that joins the console`), a folder that is
 The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
 itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section.
 
-## Scoop
-
-Scoop installs no service by itself: the services are registered against Scoop's `current` folder, which Scoop repoints on update, and no program files
-are copied. `post_install` (and the manifest's notes) print the next commands: `dbdatakit-console setup single-server`, and how to update. On an uninstall
-`pre_uninstall` stops the services and prints the `sc.exe delete` commands that remove them. No other service command is run by the Scoop scripts: what
-runs as an elevated script inside another program cannot be tested like our own code, so the script stays this small.
-
-**Updating.** Scoop refuses to update an app while a process runs from its folder ("Running process detected, skip updating"), and it does so **before
-any hook runs**; that refusal is why the package once copied the programs to `%ProgramData%\DbDataKit\bin\<version>` and ran the services from the copy.
-Copying the programs is not an option, so an update is three commands:
-
-```
-dbdatakit-console setup single-server --stop     # or Stop-Service on each service
-scoop update -g dbdatakit-full
-dbdatakit-console setup single-server
-```
-
-Whether it can become one command depends on two facts about Scoop:
-
-- **Which `pre_uninstall` runs.** During `scoop update` the hook that runs is the one in the **installed** version's manifest, not the new one's. A new
-  manifest alone therefore cannot show what an update does: the check installs a version N whose manifest carries the hook, then updates to N+1.
-- **The running-process check.** Scoop looks for processes running from the app's folder before it runs the hooks, unless Scoop's setting
-  `ignore_running_processes` is set.
-
-If both allow it, `pre_uninstall` stops the services itself and an update is `scoop update` followed by `dbdatakit-console setup single-server`; otherwise
-stopping the services stays the user's first step. What the check found, against the Scoop version CI installs, is recorded in `docs/ci-lessons.md`.
-
 ## Commands named `check`
 
-`service check` checks a service's registration, settings and folder permissions, and prints the startup-failure file of the last start; `health check`
-asks whether a running service answers. A command that checks something is named `check`, as `cert check` and `config check` are.
+The ODBC proxy's `service check` checks its registration, settings and folder permissions, and prints the startup-failure file of the last start;
+`health check` asks whether a running service answers. A command that checks something is named `check`, as `cert check` and `config check` are.
 `scripts/check_docs_commands.py` fails when a tracked file (a command, a type, a test, a doc or a plan) uses the earlier name of `service check`
 again; CI runs it in `repo-checks.yml`.
 
@@ -821,22 +726,13 @@ page), a server that announces itself to a console's `--announce-listen` port, a
 ports are gone: nothing listens on them.
 
 **Planned.** The code pairing, the announcement and the bundle are being removed. Installs made before this design will then be set up again:
-existing pairings, data folders made by the administrator's account, and clients set to the old ports. Nothing will be silent: each thing an old
-install leaves behind will be found by someone, who says what they found and what to do. None of these messages is built yet.
+existing pairings and clients set to the old ports. Nothing will be silent: each thing an old install leaves behind will be found by someone, who says what they found and what to do. None of these messages is built yet.
 
 | What is found | Who will say it | What it will say |
 | --- | --- | --- |
-| a file inside a service's top folder, other than `join-request.yaml`, owned by another account than the service (the old install made it) | the service, at the folder step | the file, its owner, and: stop the service, move the folder aside, run `dbdatakit-console setup single-server` (an install made before this design is set up again) |
-| `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning), `service check`; the pairing is not used | the console and the command that pairs it again |
-| `instances.yaml` with entries paired the old way | `dbdatakit-console setup single-server` (it removes them, naming each, and pairs this machine's services again), the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
-| a service registered as `dbdatagateway` | `setup single-server` (it stops and removes it, registers `DbDataGateway` on the same folder, and says so) | both names <!-- retired-name-ok --> |
-| services registered from `%ProgramData%\DbDataKit\bin\<version>` | `setup single-server` (it registers them against the program folder and removes the copy, saying so) | the old and the new path |
+| `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning); the pairing is not used | the console and the command that pairs it again |
+| `instances.yaml` with entries paired the old way | the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
 | `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it (as the console refuses the removed `runner:` section) |
 | `DBDATAKIT_ANNOUNCE_URL` set | the service, a warning at every start | the variable, that it is not read, and how to remove it |
-| a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes and `docs/suite-single-server-install.md` list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
+| a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
-
-Example, once it is built: an administrator upgrades a machine whose Gateway was registered as `dbdatagateway` from `%ProgramData%\DbDataKit\bin\<version>` and paired by <!-- retired-name-ok -->
-a code. `dbdatakit-console setup single-server` says it removed `dbdatagateway` and registered `DbDataGateway` on the same folder, registered it against the
-program folder and removed the copy, and removed the old `instances.yaml` entry and joined the Gateway again; the Gateway's folder step then names any file
-the old install's administrator made and says to move the folder aside and run `setup single-server` again.

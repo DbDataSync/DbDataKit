@@ -523,5 +523,41 @@ restart, which the runners do not allow, so they were not tried. The runs: [1](h
 and over TCP [10](https://github.com/DbDataSync/DbDataKit/actions/runs/50626794079) and
 [11](https://github.com/DbDataSync/DbDataKit/actions/runs/50627288652).
 
+### The test-domain lab
+
+The lab (`testenv/windows-domain`) runs `check-vm.ps1` on a Windows VM that is itself under KVM. Environment: a KVM host with an AMD Ryzen 9 5900X
+(nested virtualization on), `srv1` as Windows Server 2025 Standard, build 26100.32230, 6 vCPUs and 14 GiB, BIOS (no UEFI), no TPM, no Secure Boot,
+libvirt's `host-passthrough` CPU and a short list of Hyper-V enlightenments, the Hyper-V role on. Windows reports virtualization-based security as
+status 2 ("Running") with no security service configured or running, as on the runners (virtualization-based security running, memory integrity
+off); it stays 2 with the registry keys for virtualization-based security, memory integrity and Credential Guard set to 0 and after a restart,
+because the hypervisor itself is what the status reports. The keeper's VM had 2 vCPUs and 4096 MiB; `srv1` never had less than 6.4 GiB free while
+it ran.
+
+| Channel | Connections in the boot | Stops | Clean | Hung |
+| --- | --- | --- | --- | --- |
+| TCP, in the lab | the channel's own (a `vm run` every 2 s until the services were ready) | 42 | 42 | 0 |
+
+That is 14 runs of `check-vm.ps1` in a row (a first run checked by hand, 3 more, then 10 of a longer loop, ended during its 11th run), each with
+a stop at the upgrade, at the rollback and at its end, with no restart of `srv1` between them. A run took 805 to 917 s; the guest booted to its
+channel in 167 to 180 s and the services joined 64 to 71 s later; the stop of a running VM took 26 to 34 s at the end of each run. The check
+found no hang and no second cause with no Hyper-V socket in use. The first run on `srv1` failed before any stop, because the check granted its ssh
+key to `Administrator` and the account is `LAB\Administrator`; it now grants the account with its domain.
+
+`wslc` 3.0.5 on the same machine, in the same state: `wslc load` of a Python image took 7 to 8 s, and `wslc system session terminate` did not
+return within 420 s in 5 of 5 attempts, with `srv1` restarted before each. The Hyper-V stop and the `wslc` terminate are therefore different:
+the keeper's stop is clean here, and the `wslc` terminate hangs in the lab as it does on the runners.
+
+What to ask for in a Windows VM that runs the keeper's VM, from these runs:
+
+- Windows Server 2025 (build 26100). Server 2022 was not tried.
+- Nested virtualization exposed to the Windows VM and the Hyper-V role installed: in libvirt `host-passthrough` with the host's `nested=1`; on
+  ESXi, "Expose hardware assisted virtualization to the guest OS" (`vhv.enable`). The ESXi setting was not tried.
+- Virtualization-based security as the runners have it: status 2 with no service running. Memory integrity and Credential Guard on were not tried.
+- The keeper's channel over TCP, not Hyper-V sockets (the table above); the stop then ended cleanly here.
+
+Not tried: the old Hyper-V socket channel in the lab (the probe's `no-channel` and `runs-30` variants), the integration services of the VM switched
+off one at a time, libvirt's `<hyperv mode='passthrough'/>`, UEFI with a virtual TPM and virtualization-based security on, Windows Server 2022,
+VMware Workstation, and VMware ESXi.
+
 A VM left in that state is turned off only once its guest has shut down ([Stopping the VM](#stopping-the-vm)), so its disks are as a clean
 shutdown leaves them. Turning off a guest that still runs would be a power cut, which `vm stop --force` does only when asked.

@@ -1,4 +1,3 @@
-using DbDataKit.Hosting.WindowsService;
 using DbDataGateway.Server.Hosting;
 
 namespace DbDataGateway.Tests.Hosting;
@@ -64,17 +63,5 @@ public sealed class RenamedFromTests : IDisposable
         Assert.Contains("erp.yaml", all);
         Assert.Contains("extensions: proxy:", all);
         Assert.Contains("extensions: gateway:", all);
-    }
-
-    [Fact]
-    public void A_service_registered_under_the_old_name_stops_install()
-    {
-        var scm = new InMemoryServiceControlManager();
-        Assert.Null(RenamedFrom.OldService(scm));
-        scm.Create(new ServiceInstallSpec { Name = "dbdataproxy", BinaryPath = @"C:\old\dbdataproxy.exe", EventLogSource = "dbdataproxy" }, null);
-        var message = RenamedFrom.OldService(scm);
-        Assert.NotNull(message);
-        Assert.Contains("dbdataproxy", message);
-        Assert.Contains("install this one ('DbDataGateway')", message);
     }
 }

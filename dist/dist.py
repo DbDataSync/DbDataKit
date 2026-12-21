@@ -7,14 +7,12 @@ products live in <Product>/dist.json; this script turns the generic templates in
 
     dist.py bind --meta DbDataBuild/dist.json --version 2026.10.19.1200 --sums SHA256SUMS --out out/
 
-writes out/<product>.json (Scoop), out/install.ps1 and out/install.sh (each only if the product has a platform it applies to). With no
---version/--sums (the installers only), the Scoop manifest is skipped: a manifest pins one release.
+writes out/<product>.json (Scoop), out/install.ps1 and out/install.sh (each only if the product has a platform it applies to; a product
+that registers a Windows service installs with Scoop alone, so it has no install.ps1). With no --version/--sums (the installers only), the Scoop
+manifest is skipped: a manifest pins one release.
 
-    dist.py bind --suite dist/suite.json --version 2026.10.19.1200 --sums out/*/SHA256SUMS --out out/
-
-writes out/dbdatakit-full.json, one Scoop manifest for every member product of a suite release (plan 33 section 6a): the members' zips as
-`url`/`hash` lists, one `extract_to` folder and one `bin` alias each. Its post_install registers and pairs the services, its pre_uninstall removes them (dist/suite-scripts.ps1).
-`--sums` takes one SHA256SUMS per member, or one file that covers all of them.
+The suite's four services (the console, the Gateway, the Runner and the Workspace) run in containers under the host service: their dist.json
+names no service and no Windows platform, and one that does is refused (docs/host-service.md).
 """
 import argparse
 import base64
@@ -46,13 +44,23 @@ suite_services = _suite_services()
 
 
 def service_of(meta, path, services=None):
-    """The meta's `service` with its Windows `name`: for a service of the suite the name is the table's (SuiteServices.cs), and a dist.json that
-    spells another one is refused; any other product names its own service."""
+    """The meta's `service` with its Windows `name`. A service of the suite runs in a container under the host service, so its dist.json names no
+    service and no Windows platform; the ODBC proxy's programs take their name from the suite's table (SuiteServices.cs), and a dist.json that spells
+    another one is refused; any other product names its own service."""
+    services = suite_services.by_release() if services is None else services
+    suite = services.get(meta["product"])
+    if suite and suite["member"]:
+        for key in ("service", "announces", "msi"):
+            if key in meta:
+                raise SystemExit(f"{path}: '{key}' is not a setting of {meta['product']}: the suite's services run in containers under the host service "
+                                 "(docs/host-service.md), with no Windows service, systemd unit, MSI or announcement of their own")
+        windows = [rid for rid in meta["platforms"] if rid.startswith("win-")]
+        if windows:
+            raise SystemExit(f"{path}: {meta['product']} has no Windows platform ({', '.join(windows)}): on Windows the host service runs the suite in the VM keeper's VM (docs/host-service.md)")
+        return
     service = meta.get("service")
     if not service:
         return
-    services = suite_services.by_release() if services is None else services
-    suite = services.get(meta["product"])
     if suite:
         if service.get("name") not in (None, suite["windowsName"]):
             raise SystemExit(f"{path}: service.name '{service['name']}' is not the suite's name for {meta['product']}, '{suite['windowsName']}' "
@@ -209,85 +217,8 @@ def scoop_manifest(meta, version, repo, sums, base_url=None):
     return manifest
 
 
-SUITE_PRODUCT = "dbdatakit-full"
-
-
-def load_suite(path, root):
-    """The members in start order: [(meta, folder)]. A member's dist.json that is missing, or has no win-x64 platform, is an error naming it."""
-    suite = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    members = []
-    seen = set()
-    for m in suite.get("members") or []:
-        product, rel, folder = m.get("product"), m.get("meta"), m.get("folder")
-        if not (product and rel and folder):
-            raise SystemExit(f"{path}: every member needs 'product', 'meta' and 'folder' ({m})")
-        if folder in seen or not re.fullmatch(r"[a-z][a-z0-9]*", folder):
-            raise SystemExit(f"{path}: folder '{folder}' of {product} is repeated or not a lowercase name")
-        seen.add(folder)
-        meta_path = pathlib.Path(root) / rel
-        if not meta_path.is_file():
-            raise SystemExit(f"suite member {product}: {rel} does not exist")
-        meta = load_meta(meta_path)
-        if meta["product"] != product:
-            raise SystemExit(f"suite member {product}: {rel} describes '{meta['product']}'")
-        if "win-x64" not in meta["platforms"]:
-            raise SystemExit(f"suite member {product} has no win-x64 platform in {rel}")
-        members.append((meta, folder))
-    if not members:
-        raise SystemExit(f"{path}: no members")
-    return members
-
-
-def _alias(meta):
-    return meta["platforms"]["win-x64"]["exe"].removesuffix(".exe")
-
-
-# The ceiling a console administrator may use on each server (plans 13 W12, 28a R19): what the pairing allows, never what anyone holds.
-_PAIR_ROLES = {"dbdatakit-workspace": "viewer,operator,author,admin"}
-_PAIR_ROLES_DEFAULT = "viewer,operator,admin"
-# The address a console pairs with, as each product's README gives its default listen address (the Gateway's is its management API, on by default and on this machine only, plan 33 D15; on a machine with no other Gateway its first start takes 7822, the third port of its block after the public and Flight SQL listeners).
-# A product not listed has no default this file can name, so the notes stay generic for it and the install script leaves it unpaired.
-_MANAGEMENT_ADDRESS = {
-    "dbdatakit-console": "https://localhost:7800",
-    "dbdatakit-gateway": "https://localhost:7822",
-    "dbdatakit-runner": "https://127.0.0.1:7840",
-    "dbdatakit-workspace": "https://127.0.0.1:7860",
-}
-
-
-def suite_notes(members):
-    """What the install does, and the commands by hand that finish or repeat each step (the scripts name the failing member and stop, so an administrator can run the rest)."""
-    lines = [
-        "A global install (scoop install -g, from an elevated prompt) registers each member's service, starts the console, pairs every other member with it (a single-use code, made and used by the install and never stored) and starts them. A per-user install is refused.",
-        "Updating (scoop update) stops the services, replaces the files and starts them again; nothing is registered or paired twice. Uninstalling (scoop uninstall -g) removes the pairings and the services; settings and data stay under %ProgramData%\\DbDataKit.",
-        "Use one install route per machine: do not mix it with a product's own MSI, install.ps1 or Scoop manifest (they share the program folders and the service names); the install is refused when a member's service comes from another folder.",
-        "If a step failed, the commands are, in an elevated prompt and in this order:",
-    ]
-    n = 0
-    for meta, _ in members:
-        service = meta.get("service")
-        if service:
-            n += 1
-            register = service["register"].replace("{name}", service["name"])
-            lines.append(f"{n}. {_alias(meta)} {register}")
-    console = _alias(members[0][0])
-    n += 1
-    lines.append(f"{n}. Start the console: {console} server run (or start its service).")
-    for meta, _ in members[1:]:
-        n += 1
-        address = _MANAGEMENT_ADDRESS.get(meta["product"])
-        target = address or "<https address of that server>"
-        note = " (its default management address; change it with the server's own setting and give that address instead)" if address else ""
-        lines.append(
-            f"{n}. Pair {_alias(meta)}: run '{_alias(meta)} server pair --max-role {_PAIR_ROLES.get(meta['product'], _PAIR_ROLES_DEFAULT)}' (it prints a single-use code), then "
-            f"'{console} instance add {target} --code <code> --name {meta['product']}'{note}."
-        )
-    lines.append("The first administrator opens the setup link the console wrote to %ProgramData%\\DbDataKit\\server\\FIRST-RUN.txt; 'dbdatakit-console setup link' on the machine prints a new one.")
-    return "\n".join(lines)
-
-
-def _suite_regions(file="suite-scripts.ps1"):
-    """A scripts file (suite-scripts.ps1, service-scripts.ps1) cut into its regions: {name: [lines]}; the lines outside every region are the 'bound' block, which this file writes."""
+def _script_regions(file="service-scripts.ps1"):
+    """A scripts file (service-scripts.ps1) cut into its regions: {name: [lines]}; the lines outside every region are the 'bound' block, which this file writes."""
     regions, current = {}, None
     for line in (HERE / file).read_text(encoding="utf-8").splitlines():
         if line.startswith("#region "):
@@ -304,36 +235,6 @@ def _code_lines(lines):
     return [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
 
 
-def _suite_bound(members, env):
-    lines = ["$Members = @("]
-    for meta, folder in members:
-        service = meta.get("service") or {}
-        roles = _PAIR_ROLES.get(meta["product"], _PAIR_ROLES_DEFAULT)
-        lines.append("  @{ " + "; ".join([
-            f"Product = {_ps(meta['product'])}",
-            f"Folder = {_ps(folder)}",
-            f"Exe = {_ps(meta['platforms']['win-x64']['exe'])}",
-            f"Service = {_ps(service.get('name', ''))}",
-            f"Register = {_ps(service.get('register', '').replace('{name}', service.get('name', '')))}",
-            f"Unregister = {_ps(service.get('unregister', '').replace('{name}', service.get('name', '')))}",
-            f"Roles = {_ps(roles)}",
-            f"Address = {_ps(_MANAGEMENT_ADDRESS.get(meta['product'], ''))}",
-        ]) + " }")
-    lines.append(")")
-    lines.append("$MachineVars = @(" + ", ".join(f"@{{ Name = {_ps(e['name'])}; Folder = {_ps(e['programData'])} }}" for e in env) + ")")
-    return lines
-
-
-def suite_scripts(members, env):
-    """(post_install, pre_uninstall) as the lines of the manifest's two scripts (plan 33 SC12, SC13)."""
-    regions = _suite_regions()
-    bound = _suite_bound(members, env)
-    common = bound + _code_lines(regions["helpers"]) + _code_lines(regions["common"])
-    post = common + _code_lines(regions["post_install_check"]) + (_global_env_set(env) if env else []) + _code_lines(regions["post_install"])
-    undo = common + _code_lines(regions["pre_uninstall"]) + (_global_env_unset(env) if env else [])
-    return post, undo
-
-
 def service_scripts(meta, rid, env):
     """(post_install, pre_uninstall) of a product's own manifest that registers its service (`scoopService`, dist/service-scripts.ps1): a global, elevated
     install only; the program is copied under %ProgramData%, registered with its `service.register` command, given an inbound firewall rule for the
@@ -345,8 +246,8 @@ def service_scripts(meta, rid, env):
         raise SystemExit(f"{meta['product']}: scoopService needs windowsScope 'machine' (a service belongs to the machine)")
     if not meta.get("joinProduct"):
         raise SystemExit(f"{meta['product']}: scoopService needs joinProduct, the name the console's setup invite takes for it")
-    regions = _suite_regions("service-scripts.ps1")
-    helpers = _code_lines(_suite_regions()["helpers"])
+    regions = _script_regions()
+    helpers = _code_lines(regions["helpers"])
     bound = [
         f"$Product = {_ps(meta['product'])}",
         f"$Exe = {_ps(meta['platforms'][rid]['exe'])}",
@@ -364,64 +265,6 @@ def service_scripts(meta, rid, env):
     return post, undo
 
 
-def suite_manifest(members, version, repo, sums, base_url=None):
-    """One manifest for all members: url, hash, extract_to and bin are lists in member order, and two scripts (suite-scripts.ps1): `post_install` registers each member's
-    service, starts the console, pairs and starts the others (a global install only, refused when a member's service comes from another folder), and `pre_uninstall`
-    unpairs and unregisters on a real uninstall and only stops the services on an update. The machine variables of every member's `globalEnv` are set between the checks and
-    the install, and removed (all but the shared data root) on uninstall."""
-    urls, hashes, folders, bins = [], [], [], []
-    missing = []
-    for meta, folder in members:
-        name = zip_name(meta["product"], version, "win-x64")
-        if name not in sums:
-            missing.append(f"{meta['product']} ({name})")
-            continue
-        urls.append(_release_url(meta, version, name, repo, base_url))
-        hashes.append(sums[name])
-        folders.append(folder)
-        bins.append([f"{folder}\\{meta['platforms']['win-x64']['exe']}", _alias(meta)])
-    if missing:
-        raise SystemExit("SHA256SUMS does not list the win-x64 zip of suite member " + ", ".join(missing))
-    if not members[0][0].get("service"):
-        raise SystemExit(f"suite member {members[0][0]['product']} is the console (the first member) and must register a service")
-    env = _distinct_env([e for m, _ in members for e in (m.get("globalEnv") or [])])
-    if env:
-        _check_global_env(env)
-    post, undo = suite_scripts(members, env)
-    manifest = {
-        "version": version,
-        "description": "DbDataKit, every member product on one server: " + ", ".join(m["product"] for m, _ in members) + ". Registers each service and pairs it with the console.",
-        "homepage": members[0][0]["homepage"],
-        "license": members[0][0]["license"],
-        "architecture": {"64bit": {"url": urls, "hash": hashes}},
-        "extract_to": folders,
-        "bin": bins,
-        "notes": suite_notes(members),
-        "post_install": post,
-        "pre_uninstall": undo,
-    }
-    if env:
-        manifest["notes"] += "\n" + _global_env_notes(env) + " Open a new terminal to see it, so the commands above read the folders the services use."
-    if any(m.get("requiresVcRuntime") for m, _ in members):
-        manifest["suggest"] = {"Visual C++ Redistributable": ["extras/vcredist2022"]}
-    return manifest
-
-
-def bind_suite(args):
-    if not (args.version and args.sums):
-        raise SystemExit("--suite needs --version and --sums")
-    members = load_suite(args.suite, args.root)
-    sums = {}
-    for path in args.sums:
-        sums.update(parse_sums(pathlib.Path(path).read_text(encoding="utf-8")))
-    manifest = suite_manifest(members, args.version, args.repo, sums, args.base_url)
-    out = pathlib.Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    target = out / f"{SUITE_PRODUCT}.json"
-    target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
-    print(f"bound {SUITE_PRODUCT}: {target.name} ({len(members)} members)")
-
-
 def _replace_block(template, begin_comment, body):
     """Swaps everything between the BEGIN and END marker lines (the markers stay)."""
     lines = template.splitlines()
@@ -435,7 +278,6 @@ def _ps(value):
 
 
 def bind_ps1(template, meta, repo):
-    service = meta.get("service") or {}
     rid = _windows_platform(meta)
     body = "\n".join([
         "$Bound = @{",
@@ -446,11 +288,8 @@ def bind_ps1(template, meta, repo):
         f"  Exe = {_ps(meta['platforms'][rid]['exe'])}",
         f"  WindowsScope = {_ps(meta.get('windowsScope', 'user'))}",
         f"  Preserve = @({', '.join(_ps(p) for p in meta.get('preserve', []))})",
-        f"  ServiceName = {_ps(service.get('name', ''))}",
-        f"  ServiceRegister = {_ps(service.get('register', ''))}",
         f"  RequiresDotnet = {_ps(meta.get('requiresDotnet', ''))}",
         f"  RequiresVcRuntime = ${'true' if meta.get('requiresVcRuntime') else 'false'}",
-        f"  Announces = ${'true' if meta.get('announces') else 'false'}",
         f"  ExportComponent = ${'true' if meta.get('exportComponent') else 'false'}",
         f"  Notes = {_ps(meta.get('notes', ''))}",
         "}",
@@ -527,9 +366,7 @@ def bind_sh(template, meta, repo, trust=RELEASE_TRUST):
         f"PRESERVE={_sh(' '.join(meta.get('preserve', [])))}",
         f"REQUIRES_DOTNET={_sh(meta.get('requiresDotnet') or next((p['requiresDotnet'] for p in unix.values() if p.get('requiresDotnet')), ''))}",
         f"NOTES={_sh(meta.get('notes', ''))}",
-        f"ANNOUNCES={'1' if meta.get('announces') else '0'}",
         f"EXPORT_COMPONENT={'1' if meta.get('exportComponent') else '0'}",
-        f"SERVICE={'1' if meta.get('service') else '0'}",
         f"HOST_SERVICE={'1' if meta.get('hostService') else '0'}",
         # the host service's release is attested: install.sh checks the zip and images.json against this trust before it copies anything
         *(release_trust_lines(trust) if meta.get("hostService") else []),
@@ -538,10 +375,8 @@ def bind_sh(template, meta, repo, trust=RELEASE_TRUST):
 
 
 def bind(args):
-    if args.suite:
-        return bind_suite(args)
     if not args.meta:
-        raise SystemExit("--meta (or --suite) is required")
+        raise SystemExit("--meta is required")
     meta = load_meta(args.meta)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -557,7 +392,8 @@ def bind(args):
             target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
             written.append(target.name)
 
-    if _windows_platform(meta):
+    # a product that registers a Windows service (the ODBC proxy) installs with Scoop alone, whose scripts register it (service-scripts.ps1)
+    if _windows_platform(meta) and not meta.get("service"):
         text = bind_ps1((HERE / "install.ps1").read_text(encoding="utf-8"), meta, args.repo)
         (out / "install.ps1").write_text(text, encoding="utf-8", newline="\n")
         written.append("install.ps1")
@@ -575,11 +411,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     b = sub.add_parser("bind", help="write a product's Scoop manifest and installers")
-    b.add_argument("--meta", help="path to <Product>/dist.json")
-    b.add_argument("--suite", help="path to dist/suite.json: bind the suite manifest dbdatakit-full.json instead of one product")
-    b.add_argument("--root", default=str(HERE.parent), help="with --suite: the folder the members' dist.json paths are relative to (the repository root)")
+    b.add_argument("--meta", required=True, help="path to <Product>/dist.json")
     b.add_argument("--version", help="the release version (no leading v); needed for the Scoop manifest")
-    b.add_argument("--sums", nargs="+", help="the release's SHA256SUMS; needed with --version (with --suite, one per member or one for all)")
+    b.add_argument("--sums", nargs=1, help="the release's SHA256SUMS; needed with --version")
     b.add_argument("--repo", default=DEFAULT_REPO)
     b.add_argument("--trust", default=str(RELEASE_TRUST), help="the host service's release trust (release-trust/1) install.sh checks a release against; a test binds its own")
     b.add_argument("--base-url", help="serve the zips from <base-url>/<product>/v<version>/<zip> instead of the GitHub releases (the Windows install tests serve them from that machine)")

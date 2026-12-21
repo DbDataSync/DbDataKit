@@ -5,7 +5,7 @@ The runner: it schedules and runs the tasks of published packages, each in a pro
 ```
 dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840]
 dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]
-dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
+dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-runner server clients | unpair <client> [--repo <server directory>]
 dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
 dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
@@ -36,7 +36,6 @@ dbdatakit-runner state test [--engine sqlserver|postgres] [--repo <server direct
 dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <server directory>]
 dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07)
 dbdatakit-runner secret set|list|delete|...   # the runner's own secret store (the shared secret verbs): the password of its state login, `dbdatakit:server:state:<name>`
-dbdatakit-runner service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
 dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 ```
@@ -519,15 +518,15 @@ What `DbDataKit.Jobs` leaves to a person is answered on the runner's task screen
 
 ## No runner in the console
 
-The console embeds no copy of the engine (plan 35 I2): a single-machine install has a DbDataRunner beside it (`dbdatakit-full`), every package runs on a Runner, and the console's own housekeeping (retention and a snapshot of its state) runs in the console's process on the shared `StateHousekeeping`, as this server's does in this process (`Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"; the runs are recorded as `state-retention` and `state-backup` under the service `dbdatakit-runner`, apart from the tasks' runs).
+The console embeds no copy of the engine (plan 35 I2): the host service runs a DbDataRunner beside it on one machine, every package runs on a Runner, and the console's own housekeeping (retention and a snapshot of its state) runs in the console's process on the shared `StateHousekeeping`, as this server's does in this process (`Shared/src/DbDataKit.State.Engines/README.md`, "Housekeeping"; the runs are recorded as `state-retention` and `state-backup` under the service `dbdatakit-runner`, apart from the tasks' runs).
 
 ## What the process does
 
 At start it listens on the socket its tasks use, registers an instance in the `runner` module with what the machine can enforce, marks the runs a dead process left behind as interrupted, and starts the scheduler on the channels it serves. It renews its registration every 30 seconds (the lease is 90 seconds; both are settings). At stop (Ctrl+C, SIGTERM, the service manager's stop) it cancels the running tasks and gives them their grace period (30 seconds, then the process tree is killed), puts their work items back in the queue, marks the instance gone and closes the socket: no run is left running.
 
-## In a service
+## Under the host service
 
-`dbdatakit-runner service install` registers `server run` with Windows (as `NT SERVICE\DbDataRunner`, the low-privilege account every task then runs as) or prints a hardened systemd unit with `service unit`; its directory is then `%ProgramData%\DbDataKit\runner` (`/var/lib/dbdatakit/runner` for the Linux unit). `dbdatakit-runner server pair --max-role admin` makes the code a console pairs with.
+The host service (`dbdatakit`, `docs/host-service.md`) runs the Runner in a Linux container of its own, as the container's own account, with its directory in the container's data volume, and joins it to the console. The Runner registers no service with Windows or systemd itself: the noun `service` stops with a message that names the host service. Run from a checkout, `dbdatakit-runner server run --repo <folder>` is the same server as a process (`scripts/dev-instance.sh`).
 
 ## Groups, labels and routing
 

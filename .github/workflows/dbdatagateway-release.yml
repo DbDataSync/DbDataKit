@@ -6,11 +6,10 @@ name: DbDataGateway release
 #   gh workflow run dbdatagateway-release.yml --ref main -f sha=<an older commit on main>
 #
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataGateway CI" run.
-# It packages the Windows zip (a Windows job: self-contained, with the 32-bit ODBC worker) and the linux-x64 zip (an Ubuntu job, DbDataGateway/scripts/package.sh:
-# framework-dependent like the Runner's, no worker), builds the Windows installer from the Windows zip (dbdatakit-gateway-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
-# builds the export component (dbdatakit-gateway-export-v<version>-<rid>.zip per platform, an optional asset the product downloads on request: dist/README.md),
-# tags the commit dbdatakit-gateway/v<version> and publishes a GitHub Release in THIS repository (both zips, msi, one SHA256SUMS, and the standard install.ps1 /
-# Scoop manifest, bound by .github/actions/publish-dist from DbDataGateway/dist.json). No branch is pushed or merged: a release is a tag and its
+# It packages the linux-x64 zip (DbDataGateway/scripts/package.sh: framework-dependent like the Runner's, no 32-bit worker; the Gateway has no Windows
+# package, since on Windows the host service runs the suite in the VM keeper's VM), builds the export component (dbdatakit-gateway-export-v<version>-linux-x64.zip,
+# an optional asset the product downloads on request: dist/README.md), tags the commit dbdatakit-gateway/v<version> and publishes a GitHub Release in THIS
+# repository (the zip, the export component, one SHA256SUMS, and the standard install.sh, bound by .github/actions/publish-dist from DbDataGateway/dist.json). No branch is pushed or merged: a release is a tag and its
 # assets. Built-in GITHUB_TOKEN only.
 #
 # The version is CalVer, YYYY.M.D.HHmm from the UTC clock, like every product.
@@ -76,9 +75,10 @@ defaults:
     working-directory: DbDataGateway
 
 jobs:
+  # The Linux zip: framework-dependent, the program files at the zip root, and no 32-bit worker (plan 33 SC01).
   package:
-    runs-on: windows-latest
-    # Observed: 3 minutes. The ceiling fails a hung build fast instead of after GitHub's six-hour default.
+    runs-on: ubuntu-latest
+    # The ceiling fails a hung build fast instead of after GitHub's six-hour default.
     timeout-minutes: 20
     outputs:
       sha: ${{ steps.guard.outputs.sha }}
@@ -89,7 +89,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # the commit, the green runs it needs and the version (docs/releases.md, "Cutting a release")
+      # the commit, the green runs it needs and the version (docs/releases.md, "Cutting a release"); it checks the commit out
       - id: guard
         uses: ./.github/actions/release-guard
         with:
@@ -108,33 +108,6 @@ jobs:
         with:
           global-json-file: DbDataGateway/global.json
 
-      - name: Package
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.guard.outputs.version }}
-        run: ./build/package.ps1 -Version $env:VERSION
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dbdatakit-gateway-package
-          path: DbDataGateway/artifacts/release/dbdatakit-gateway-v*.zip
-          if-no-files-found: error
-
-  # The Linux zip: one Ubuntu job, framework-dependent, the program files at the zip root, and no 32-bit worker (plan 33 SC01). It takes the commit and the version
-  # the Windows job picked, so both zips of a release are the same commit and version; the release job joins them under one SHA256SUMS.
-  package-linux:
-    needs: package
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.package.outputs.sha }}
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: DbDataGateway/global.json
-
       # The views runtime (apps-views/) is built from the web workspace by the publish.
       - uses: actions/setup-node@v7
         with:
@@ -147,12 +120,12 @@ jobs:
 
       - name: Package linux-x64
         env:
-          VERSION: ${{ needs.package.outputs.version }}
+          VERSION: ${{ steps.guard.outputs.version }}
         run: scripts/package.sh linux-x64 "$VERSION" "$PWD/artifacts/release"
 
       - name: Smoke test the linux-x64 zip
         env:
-          VERSION: ${{ needs.package.outputs.version }}
+          VERSION: ${{ steps.guard.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatakit-gateway-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
@@ -162,14 +135,13 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: dbdatakit-gateway-package-linux
+          name: dbdatakit-gateway-package
           path: DbDataGateway/artifacts/release/dbdatakit-gateway-v*.zip
           if-no-files-found: error
 
-  # The export component (plan 32 DBR16, owner decision 2026-11-12): the pinned Chromium, the bundled fonts and the print page, one zip per platform
-  # (dbdatakit-gateway-export-v<version>-<rid>.zip, about 420 MB installed), a release asset of its own beside the product zips. It is built on Ubuntu for both
-  # platforms (the fetch scripts download and hash-check either browser there; dist/export_component.py only copies, verifies and zips), and the release job's
-  # SHA256SUMS lists it. `dbdatakit-gateway export install` (and the console's button) downloads the zip for its platform and checks it against that file and the
+  # The export component (plan 32 DBR16, owner decision 2026-11-12): the pinned Chromium, the bundled fonts and the print page, one zip for linux-x64
+  # (dbdatakit-gateway-export-v<version>-<rid>.zip, about 420 MB installed), a release asset of its own beside the product zip (the fetch scripts download
+  # and hash-check the browser; dist/export_component.py only copies, verifies and zips), and the release job's SHA256SUMS lists it. `dbdatakit-gateway export install` (and the console's button) downloads the zip for its platform and checks it against that file and the
   # pins inside it. Untested until a release runs.
   package-export:
     needs: package
@@ -181,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [win-x64, linux-x64]
+        rid: [linux-x64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -217,10 +189,10 @@ jobs:
           path: artifacts-export/dbdatakit-gateway-export-v*.zip
           if-no-files-found: error
 
-  # Ubuntu, because the installer is built with wixl (apt) and the rest is shell. Nothing is tagged or published until the package and the
-  # installer both exist: a tag is a claim that this version shipped, so a failed run leaves nothing to clean up.
+  # Nothing is tagged or published until the package and the export component both exist: a tag is a claim that this version shipped, so a failed
+  # run leaves nothing to clean up.
   release:
-    needs: [package, package-linux, package-export]
+    needs: [package, package-export]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -233,20 +205,12 @@ jobs:
         with:
           ref: ${{ needs.package.outputs.sha }}
 
-      # Both zips, side by side in assets/: the Checksums step below covers them with one SHA256SUMS.
+      # The zips, side by side in assets/: the Checksums step below covers them with one SHA256SUMS.
       - uses: actions/download-artifact@v8
         with:
           pattern: dbdatakit-gateway-package*
           merge-multiple: true
           path: assets
-
-      - uses: ./.github/actions/build-msi
-        with:
-          product: dbdatakit-gateway
-          meta: DbDataGateway/dist.json
-          version: ${{ env.VERSION }}
-          zip: assets/dbdatakit-gateway-v${{ env.VERSION }}-win-x64.zip
-          out: assets
 
       - name: Checksums
         working-directory: assets
@@ -291,4 +255,3 @@ jobs:
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdatakit-gateway-v${{ env.VERSION }}-win-x64.msi

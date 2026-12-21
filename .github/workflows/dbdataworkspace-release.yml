@@ -6,11 +6,10 @@ name: DbDataWorkspace release
 #   gh workflow run dbdataworkspace-release.yml --ref main -f sha=<an older commit on main>
 #
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataWorkspace CI" run.
-# It packages the zips for win-x64 and linux-x64 (framework-dependent, so one Ubuntu job builds both; DbDataWorkspace/scripts/package.sh; each carries the
-# Bun of bun.pin in bun/, from the bun-cache action), builds the Windows installer from the
-# win-x64 one (dbdatakit-workspace-v<version>-win-x64.msi, dist/msi.py, on Ubuntu),
-# tags the commit dbdatakit-workspace/v<version> and publishes a GitHub Release in THIS repository (zip, msi, SHA256SUMS, and the standard install.ps1 /
-# Scoop manifest, bound by .github/actions/publish-dist from DbDataWorkspace/dist.json). No branch is pushed or merged: a release is a tag and its
+# It packages the linux-x64 zip (framework-dependent; DbDataWorkspace/scripts/package.sh; it carries the Bun of bun.pin in bun/, from the bun-cache action;
+# the Workspace has no Windows package, since on Windows the host service runs the suite in the VM keeper's VM), tags the commit
+# dbdatakit-workspace/v<version> and publishes a GitHub Release in THIS repository (zip, SHA256SUMS, and the standard install.sh, bound by
+# .github/actions/publish-dist from DbDataWorkspace/dist.json). No branch is pushed or merged: a release is a tag and its
 # assets. Built-in GITHUB_TOKEN only.
 #
 # The version is CalVer, YYYY.M.D.HHmm from the UTC clock, like every product.
@@ -116,39 +115,36 @@ jobs:
         with:
           global-json-file: DbDataWorkspace/global.json
 
-      # the Bun of bun.pin that each package carries (bun/), from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      # the Bun of bun.pin that the package carries (bun/), from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
       - uses: ./.github/actions/bun-cache
         with:
-          rids: linux-x64 win-x64
+          rids: linux-x64
 
-      # the DuckDB engine of duckdb.pin that each package carries beside the program, from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      # the DuckDB engine of duckdb.pin that the package carries beside the program, from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
       - uses: ./.github/actions/duckdb-cache
         with:
-          rids: linux-x64 win-x64
+          rids: linux-x64
 
-      # the polyglot library Build's engine loads, which each package carries beside the program for build projects, from the Actions cache
+      # the polyglot library Build's engine loads, which the package carries beside the program for build projects, from the Actions cache
       - uses: ./.github/actions/native-cache
         with:
-          rids: linux-x64 win-x64
+          rids: linux-x64
 
-      - name: Package win-x64 and linux-x64
+      - name: Package linux-x64
         env:
           VERSION: ${{ steps.guard.outputs.version }}
           RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
-          for rid in win-x64 linux-x64; do
-            scripts/package.sh "$rid" "$VERSION" "$PWD/artifacts/release" "$RUNTIME_IMAGE"
-          done
+          scripts/package.sh linux-x64 "$VERSION" "$PWD/artifacts/release" "$RUNTIME_IMAGE"
 
       - name: Smoke test the linux-x64 zip
         env:
           VERSION: ${{ steps.guard.outputs.version }}
           RUNTIME_IMAGE: ${{ inputs.runtime_image }}
         run: |
-          # the sandbox launcher of each zip names the runtime image the suite release pushed, when it was given one
+          # the sandbox launcher of the zip names the runtime image the suite release pushed, when it was given one
           if [ -n "$RUNTIME_IMAGE" ]; then
             unzip -p "artifacts/release/dbdatakit-workspace-v$VERSION-linux-x64.zip" sandbox/runtimes.yaml | grep -qxF "dotnet: $RUNTIME_IMAGE"
-            unzip -p "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" sandbox/runtimes.wslc.yaml | grep -qxF "dotnet: $RUNTIME_IMAGE"
           fi
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatakit-workspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
@@ -160,8 +156,6 @@ jobs:
           [ "$(sha256sum "$RUNNER_TEMP/zip-smoke/bun/bun" | cut -d' ' -f1)" = "$want" ]
           [ "$("$RUNNER_TEMP/zip-smoke/bun/bun" --version)" = "$(grep -E '^VERSION=' ../bun.pin | cut -d= -f2)" ]
           cmp ../bun.pin "$RUNNER_TEMP/zip-smoke/bun/bun.pin"
-          unzip -l "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" | grep -q ' bun/bun.exe$'
-          unzip -l "artifacts/release/dbdatakit-workspace-v$VERSION-win-x64.zip" | grep -q ' runtimes/win-x64/native/polyglot_sql_ffi.dll$'
 
       - uses: actions/upload-artifact@v7
         with:
@@ -169,8 +163,7 @@ jobs:
           path: DbDataWorkspace/artifacts/release/dbdatakit-workspace-v*.zip
           if-no-files-found: error
 
-  # Ubuntu, because the installer is built with wixl (apt) and the rest is shell. Nothing is tagged or published until the package and the
-  # installer both exist: a tag is a claim that this version shipped, so a failed run leaves nothing to clean up.
+  # Nothing is tagged or published until the package exists: a tag is a claim that this version shipped, so a failed run leaves nothing to clean up.
   release:
     needs: package
     runs-on: ubuntu-latest
@@ -189,14 +182,6 @@ jobs:
         with:
           name: dbdatakit-workspace-package
           path: assets
-
-      - uses: ./.github/actions/build-msi
-        with:
-          product: dbdatakit-workspace
-          meta: DbDataWorkspace/dist.json
-          version: ${{ env.VERSION }}
-          zip: assets/dbdatakit-workspace-v${{ env.VERSION }}-win-x64.zip
-          out: assets
 
       - name: Checksums
         working-directory: assets
@@ -241,4 +226,3 @@ jobs:
           prerelease: ${{ env.PRERELEASE }}
           sums: assets/SHA256SUMS
           sha: ${{ env.SHA }}
-          msi: assets/dbdatakit-workspace-v${{ env.VERSION }}-win-x64.msi
