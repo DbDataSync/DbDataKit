@@ -25,8 +25,13 @@
     <ProjectReference Include="..\DbDataKit.Secrets.Windows\DbDataKit.Secrets.Windows.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Host.Tests" />
   </ItemGroup>
+  <PropertyGroup>
+    <!-- a test build names another trust (an absolute path, DbDataHost/scripts/package.sh --release-trust): a test Sigstore's, whose releases only
+         that build accepts; every release of the suite is built with the suite's own -->
+    <ReleaseTrustFile Condition="'$(ReleaseTrustFile)' == ''">$(MSBuildThisFileDirectory)..\..\..\dist\release-trust.json</ReleaseTrustFile>
+  </PropertyGroup>
   <ItemGroup>
     <!-- who may sign a release and Sigstore's roots, the one file install.sh is bound with too -->
-    <EmbeddedResource Include="..\..\..\dist\release-trust.json" LogicalName="release-trust.json" Link="release-trust.json" />
+    <EmbeddedResource Include="$(ReleaseTrustFile)" LogicalName="release-trust.json" Link="release-trust.json" />
   </ItemGroup>
 </Project>
