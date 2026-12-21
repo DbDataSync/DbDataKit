@@ -242,6 +242,11 @@ fingerprints, the Runner serves the new certificate, and the Servers page shows 
 A join command names the console's certificate thumbprint. A command made before the console renewed its certificate names the old thumbprint and
 fails: make a new one on the Add a server screen.
 
+A machine's join command (`setup invite host`) for a console on Windows names the thumbprint of the certificate the machine's front serves for the
+console's address, since a host on another machine reaches the console through that front
+([host-service.md](host-service.md#joining-a-console-on-another-machine)). A command made before the front's certificate was renewed names the
+old thumbprint and fails the same way.
+
 ## The services in containers on Linux
 
 On Linux the host service, `dbdatakit`, runs the four services from their images on Docker or rootful Podman ([host-service.md](host-service.md)).

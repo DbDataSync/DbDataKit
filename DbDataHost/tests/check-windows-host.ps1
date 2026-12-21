@@ -7,14 +7,15 @@ commands (`status`, `logs`, `config show`, the console's `instance list`) on Win
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
 the Runner's own TLS. A second host, in the same VM with settings of its own, joins the console through the front with the console's join command,
 which names the thumbprint of the certificate the front serves. It reads the service's record in the Application event log, with the host in the VM's
-entries the service follows. Then, with the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (its program
-and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that joined.
+entries the service follows. With -Upgrade, and the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (its
+program and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that
+joined.
 It stops the service, which shuts the VM down, and uninstalls it, which removes the front's firewall rules.
 
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
 one archive, the host's Linux release packaged and the host's Windows program published:
   pwsh DbDataHost/tests/check-windows-host.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
-    -Second <the second release's zip> -SecondImages <its images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+    [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
 The archive is `docker save` of the five images. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
 the zip, signed by a test Sigstore whose trust its program is built with; its archive holds the Runner image its images.json names. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
@@ -27,8 +28,9 @@ param(
     [Parameter(Mandatory, Position = 1)][string]$Release,
     [Parameter(Mandatory, Position = 2)][string]$OsImages,
     [Parameter(Mandatory, Position = 3)][string]$Archive,
-    [Parameter(Mandatory)][string]$Second,
-    [Parameter(Mandatory)][string]$SecondImages,
+    [switch]$Upgrade,
+    [string]$Second,
+    [string]$SecondImages,
     [Parameter(ValueFromRemainingArguments)][string[]]$Named
 )
 $ErrorActionPreference = 'Stop'
@@ -42,9 +44,12 @@ if (-not (Test-Path $Program -PathType Leaf) -and (Test-Path "$Program.exe" -Pat
 $Program = (Resolve-Path $Program).Path
 $Release = (Resolve-Path $Release).Path
 $Archive = (Resolve-Path $Archive).Path
-$Second = (Resolve-Path $Second).Path
-$SecondImages = (Resolve-Path $SecondImages).Path
-$secondFiles = foreach ($file in 'images.json', 'SHA256SUMS', 'release.sigstore.json') { (Resolve-Path (Join-Path (Split-Path $Second) $file)).Path }
+if ($Upgrade) {
+    if (-not $Second -or -not $SecondImages) { throw '-Upgrade needs -Second and -SecondImages' }
+    $Second = (Resolve-Path $Second).Path
+    $SecondImages = (Resolve-Path $SecondImages).Path
+    $secondFiles = foreach ($file in 'images.json', 'SHA256SUMS', 'release.sigstore.json') { (Resolve-Path (Join-Path (Split-Path $Second) $file)).Path }
+}
 
 $images = @{}
 foreach ($given in $Named) { $at = $given.IndexOf('='); $images[$given.Substring(0, $at)] = $given.Substring($at + 1) }
@@ -292,38 +297,41 @@ try {
     }
     Write-Host 'dbdatakit status, logs and config show answered through the channel, and the service wrote its start and the host in the VM''s to the Application event log'
 
-    # the host in the VM moves to the second release and back with the service stopped; the services keep their data: the console lists the same
-    # instances and the machine that joined
-    $kept = Kept
-    $firstRelease = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
-    $secondRelease = ([regex]::Match((Split-Path $Second -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
-    $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
-    StopService
-    $mark = Clock
-    $upgrade = @('upgrade', '--release', $Second) + @($secondFiles | ForEach-Object { '--release-file', $_ }) + @('--load-images', $SecondImages)
-    $said = HostCommand 1800 @upgrade
-    $took.upgrade = (Clock) - $mark
-    if ($said -notmatch "Upgraded the host in the VM \S+ from release $([regex]::Escape($firstRelease)) to $([regex]::Escape($secondRelease))") { throw "the upgrade did not report the move to $($secondRelease): $said" }
-    Start-Service $service
-    $now = Kept
-    if ($now -ne $kept) { throw "after the upgrade the console lists $now, not $kept" }
-    $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
-    if ($runnerNow -notmatch '^docker\.io/library/dbdatakit-runner@sha256:' -or $runnerNow -eq $runnerBefore) { throw "after the upgrade the Runner runs $runnerNow, not the second release's image" }
-    $said = HostCommand 120 status
-    if ($said -notmatch "the host's release $([regex]::Escape($secondRelease))") { throw "dbdatakit status does not report the second release: $said" }
-    Write-Host "the host in the VM moved to release $secondRelease in $($took.upgrade) s, the Runner runs $runnerNow, and the console kept its data"
+    if ($Upgrade) {
+        # the host in the VM moves to the second release and back with the service stopped; the services keep their data: the console lists the same
+        # instances and the machine that joined
+        $kept = Kept
+        $firstRelease = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
+        $secondRelease = ([regex]::Match((Split-Path $Second -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
+        $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        StopService
+        $mark = Clock
+        $upgrade = @('upgrade', '--release', $Second) + @($secondFiles | ForEach-Object { '--release-file', $_ }) + @('--load-images', $SecondImages)
+        $said = HostCommand 1800 @upgrade
+        $took.upgrade = (Clock) - $mark
+        if ($said -notmatch "Upgraded the host in the VM \S+ from release $([regex]::Escape($firstRelease)) to $([regex]::Escape($secondRelease))") { throw "the upgrade did not report the move to $($secondRelease): $said" }
+        Start-Service $service
+        $now = Kept
+        if ($now -ne $kept) { throw "after the upgrade the console lists $now, not $kept" }
+        $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        if ($runnerNow -notmatch '^docker\.io/library/dbdatakit-runner@sha256:' -or $runnerNow -eq $runnerBefore) { throw "after the upgrade the Runner runs $runnerNow, not the second release's image" }
+        $said = HostCommand 120 status
+        if ($said -notmatch "the host's release $([regex]::Escape($secondRelease))") { throw "dbdatakit status does not report the second release: $said" }
+        Write-Host "the host in the VM moved to release $secondRelease in $($took.upgrade) s, the Runner runs $runnerNow, and the console kept its data"
 
-    StopService
-    $mark = Clock
-    $said = HostCommand 1800 upgrade rollback
-    $took.rollback = (Clock) - $mark
-    if ($said -notmatch "Rolled the host in the VM \S+ back from release $([regex]::Escape($secondRelease)) to $([regex]::Escape($firstRelease))") { throw "the rollback did not report the move back to $($firstRelease): $said" }
-    Start-Service $service
-    $now = Kept
-    if ($now -ne $kept) { throw "after the rollback the console lists $now, not $kept" }
-    $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
-    if ($runnerNow -ne $runnerBefore) { throw "after the rollback the Runner runs $runnerNow, not $runnerBefore" }
-    Write-Host "the host in the VM moved back to release $firstRelease in $($took.rollback) s, the Runner runs $runnerBefore again, and the console kept its data"
+        StopService
+        $mark = Clock
+        $said = HostCommand 1800 upgrade rollback
+        $took.rollback = (Clock) - $mark
+        if ($said -notmatch "Rolled the host in the VM \S+ back from release $([regex]::Escape($secondRelease)) to $([regex]::Escape($firstRelease))") { throw "the rollback did not report the move back to $($firstRelease): $said" }
+        Start-Service $service
+        $now = Kept
+        if ($now -ne $kept) { throw "after the rollback the console lists $now, not $kept" }
+        $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        if ($runnerNow -ne $runnerBefore) { throw "after the rollback the Runner runs $runnerNow, not $runnerBefore" }
+        Write-Host "the host in the VM moved back to release $firstRelease in $($took.rollback) s, the Runner runs $runnerBefore again, and the console kept its data"
+    }
+    else { $took.upgrade = 'not run'; $took.rollback = 'not run' }
 
     # the service's stop shuts the VM down; the service bounds its wait for Hyper-V, so the stop ends even in the nested Hyper-V hang
     $mark = Clock
@@ -337,7 +345,7 @@ try {
     if (-not (Test-Path (Join-Path $vm 'vm.json'))) { throw 'the uninstall removed the VM, which it keeps' }
     $installed = $false
 
-    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.upgrade) s | $($took.rollback) s | $($took.stop) s |"
+    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.upgrade)$(if ($Upgrade) { ' s' }) | $($took.rollback)$(if ($Upgrade) { ' s' }) | $($took.stop) s |"
     Write-Host "fetch, install, services, upgrade, rollback, stop: $summary"
     if ($env:GITHUB_STEP_SUMMARY) {
         @(

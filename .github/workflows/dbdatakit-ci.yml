@@ -464,7 +464,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: .
@@ -650,14 +650,14 @@ jobs:
   # VM and registers the Windows service, which starts the VM and serves the front on the runner; the check asks the host's commands on Windows
   # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store,
   # joins a second host (in the same VM, through the front) with the console's join command, which pins the front's certificate, reads the service's
-  # event log, moves the host in the VM to vm-inputs' second release and back (`dbdatakit upgrade --release`, `upgrade rollback`) with the services'
-  # data kept, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested Hyper-V hang
-  # (docs/vm-keeper.md) included.
+  # event log, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested Hyper-V hang
+  # (docs/vm-keeper.md) included. In the full run (and on a pull request labelled ci:full) it also moves the host in the VM to vm-inputs' second
+  # release and back (`dbdatakit upgrade --release`, `upgrade rollback`) with the services' data kept, which takes longer than a pull request's limit.
   windows-host-hyperv:
     needs: [changes, vm-inputs]
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     defaults:
       run:
         working-directory: .
@@ -680,10 +680,12 @@ jobs:
       - name: The host for Windows
         run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
       - name: The Windows service runs the suite in the keeper's VM and serves its web addresses through the front
+        env:
+          UPGRADE_CYCLE: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && 'true' || 'false' }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           $second = (Get-ChildItem (Join-Path $in 'release-second') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/check-windows-host.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'images.tar') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
+            (Join-Path $in 'images.tar') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

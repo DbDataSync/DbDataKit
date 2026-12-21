@@ -26,7 +26,7 @@
     <InternalsVisibleTo Include="DbDataKit.Host.Tests" />
   </ItemGroup>
   <PropertyGroup>
-    <!-- a test build names another trust (an absolute path, DbDataHost/scripts/package.sh --release-trust): a test Sigstore's, whose releases only
+    <!-- a test build names another trust (an absolute path, which DbDataHost/scripts/package.sh passes for its option release-trust): a test Sigstore's, whose releases only
          that build accepts; every release of the suite is built with the suite's own -->
     <ReleaseTrustFile Condition="'$(ReleaseTrustFile)' == ''">$(MSBuildThisFileDirectory)..\..\..\dist\release-trust.json</ReleaseTrustFile>
   </PropertyGroup>
