@@ -9,7 +9,7 @@ namespace DbDataKit.Host;
 /// at the service, starts it or gives its login a password, and leaves the service alone while another process holds it. So the watch never starts a
 /// service that a command stopped, and two processes never change one service's login and its store at the same time. The lock ends with the
 /// process that holds it, and the file stays.
-/// Design: docs/host-service.md#rotating-the-master-key
+/// Design: docs/host-service.md#commands-that-stop-a-service
 /// </summary>
 public static class ServiceLock
 {

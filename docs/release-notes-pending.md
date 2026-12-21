@@ -1177,6 +1177,14 @@ into the files under it and it could crash. The new files take effect at the pro
   rotation (`dbdatakit key export <file>`); an earlier export no longer opens the key rings. docs/host-service.md, "Rotating the master key".
 - **New: the secret verb `rewrap-keys`** writes every key of a service's key ring again under the ring's current protection. The host runs it in
   each service's container during a rotation. What to do: nothing.
+- **Fixed: a service's state login and the password in its store stay the same through `dbdatakit key rotate`.** The host service's watch
+  started a service the rotation had stopped and gave its login a new password, and the rotation stopped the service again before the password
+  reached its store, so the service could not open its state until `dbdatakit state reset <service>`. Now `key rotate` and the `state` commands
+  hold the lock file `/etc/dbdatakit/<service>.lock` while they work on a service, and the watch leaves that service alone until they finish. The
+  host also writes `dbdatakit:server:state:host-changing` into the store before it changes a login's password and deletes it once the login and the
+  store agree; a change cut short leaves it there, and the host makes the change again at the service's next start. What to do: nothing. A service
+  that cannot open its state after an earlier rotation still needs `dbdatakit state reset <service>` once. docs/host-service.md, "Commands that stop
+  a service".
 - **Changed: a join fails when the console's copy of a group's key and the group disagree.** A joining Runner or Gateway instance sends the key it
   holds and its group's check value. The console refuses the join, before the token is spent, when its copy does not open the group's state or the
   instance holds another key, and its copy stays as it is. The instance also checks the key it is handed and keeps nothing on a mismatch. A join no
