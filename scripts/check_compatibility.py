@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The compatibility check against the previous release (plan 24a UC07, QU9; the direction is plan 24 section 2.3).
 
-For each product of dist/suite.json this reads the **latest stable release** (the newest tag `<product>/v<year>.<m>.<d>.<hhmm>`, no `-beta`, no `-snapshot`)
+For each of the suite's four services (`SuiteServices.All` in `Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) this reads the **latest stable release** (the newest tag `<product>/v<year>.<m>.<d>.<hhmm>`, no `-beta`, no `-snapshot`)
 and what that release said about itself in its source: the compatibility generation of `Shared/src/DbDataKit.Web/SuiteCompatibility.cs` and the format
 registry `docs/formats.json`. It then builds the matrix of pairs the suite promises to work in, one row per contract and direction:
 
@@ -27,9 +27,12 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist"))
+import suite_services  # noqa: E402
+
 GENERATION_FILE = "Shared/src/DbDataKit.Web/SuiteCompatibility.cs"
 FORMATS_FILE = "docs/formats.json"
-SUITE_FILE = "dist/suite.json"
+SUITE_FILE = suite_services.TABLE.as_posix()
 GENERATION = re.compile(r"public const int Generation = (\d+);")
 STABLE = r"v(\d{4})\.(\d+)\.(\d+)\.(\d+)"
 # A product's names before its renames: its older tags are its releases too, so the first release under a new name is checked against the last one
@@ -69,8 +72,7 @@ def formats_of(text):
 
 
 def products(root):
-    with open(os.path.join(root, *SUITE_FILE.split("/")), encoding="utf-8") as f:
-        return [m["product"] for m in json.load(f)["members"]]
+    return [s["program"] for s in suite_services.members(root)]
 
 
 def git(root, *args):

@@ -11,25 +11,32 @@ itself. A caller can only fill in the fields listed under "A request".
 
 ## Install it
 
-The launcher ships with the Runner and the Workspace, in the folder `sandbox/` beside each program. The Linux install sets it up as a service of
-its own when it installs one of them with `--system`:
+Where the host service runs the Runner and the Workspace in containers, the host starts their runs itself and no launcher is installed
+([host-service.md](host-service.md#sandboxed-runs)). The launcher is for a Runner or a Workspace run as a process on a Linux machine. It ships with
+both, in the folder `sandbox/` beside each program, and its own `install` command sets it up as a service of its own, run as root, for the account
+the Runner or the Workspace runs as:
 
 ```
-curl -fsSL .../install.sh | sudo bash -s -- --system                    # Docker (or Podman) already installed
-curl -fsSL .../install.sh | sudo bash -s -- --system --sandbox-gvisor   # also gVisor, see "gVisor"
+sudo dotnet /opt/dbdatakit-runner/sandbox/dbdatakit-sandbox.dll install --serve ana   # Docker (or Podman) already installed
+sudo systemctl enable --now dbdatakit-sandbox
 ```
 
-What the install does:
+To run on gVisor ("gVisor" below), install it first and name its runtime:
 
-- Docker or rootful Podman answers on the machine: the install runs `dbdatakit-sandbox install --serve <the product's account>`. That command
-  copies the program to `/opt/dbdatakit-sandbox`, adds the account to the settings file `/etc/dbdatakit-sandbox/sandbox.yaml` (and makes the
+```
+sudo bash /opt/dbdatakit-runner/sandbox/install-gvisor.sh
+sudo dotnet /opt/dbdatakit-runner/sandbox/dbdatakit-sandbox.dll install --serve ana --runtime runsc
+```
+
+What `install` does:
+
+- It copies the program to `/opt/dbdatakit-sandbox`, adds the account to the settings file `/etc/dbdatakit-sandbox/sandbox.yaml` (and makes the
   file when it is missing), writes the release's runtimes into it, makes the launcher's folder `/var/lib/dbdatakit-sandbox` and writes the unit
-  `/etc/systemd/system/dbdatakit-sandbox.service`. The install then enables and restarts the service.
-- Neither Docker nor Podman answers: the install says so and sets nothing up. It never installs a container platform itself, since one
-  changes the machine for every other program on it. Install Docker or Podman and run the install again. What the Runner and the Workspace
-  then do with author code is under "When no sandbox answers".
+  `/etc/systemd/system/dbdatakit-sandbox.service`.
+- It never installs a container platform itself, since one changes the machine for every other program on it. Without Docker or Podman, what the
+  Runner and the Workspace do with author code is under "When no sandbox answers".
 
-Installing the Runner and then the Workspace on the same machine gives one launcher that serves both accounts. A later release runs the same
+Running `install` for the Runner's account and then the Workspace's gives one launcher that serves both accounts. A later release runs the same
 command again: it replaces the program in `/opt/dbdatakit-sandbox` and the release's runtime images, and keeps every other line of the settings
 file.
 
@@ -185,7 +192,7 @@ Each run gets a fresh container. Starting one through the launcher takes about 1
 ## gVisor
 
 With `runtime: runsc`, each container runs on gVisor's own kernel, so a bug in the host's kernel is harder to reach from a run.
-`--sandbox-gvisor` in the install, or `sandbox/install-gvisor.sh` on its own, installs gVisor's release named in `sandbox/gvisor.pin` to
+`sandbox/install-gvisor.sh` installs gVisor's release named in `sandbox/gvisor.pin` to
 `/opt/dbdatakit-sandbox/gvisor-<release>` after checking its sha512, and registers it with Docker as the runtime `runsc`. The registration
 uses the ptrace platform and turns gVisor's own network off. Where Docker drives cgroups through systemd, it also tells gVisor so. Docker restarts
 at the end, which stops the containers it runs. Podman is not registered by the script.
@@ -239,8 +246,8 @@ account, so the install creates no account and keeps no password. The launcher a
 
 ### Install it
 
-`install.ps1 -InstallService` sets the launcher up for the Runner or the Workspace when wslc is installed (`wsl --install --no-distribution`, then
-a restart). The same step by hand, as an administrator:
+The launcher is set up by hand, as an administrator, once wslc is installed (`wsl --install --no-distribution`, then a restart), from the
+`sandbox` folder of a build of the Runner or the Workspace:
 
 ```
 dotnet "C:\Program Files\dbdatakit-runner\sandbox\dbdatakit-sandbox.dll" install --serve "NT SERVICE\DbDataRunner"

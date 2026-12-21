@@ -1,6 +1,6 @@
 # Working in DbDataWorkspace
 
-The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, with plan 27 (more project kinds) and plan 26 (apps) to follow. It is a server on plan 13's shape (the same shape as DbDataStore and DbDataRunner): HTTPS with the shared pairing, announcement and token check, a management API, a state database, and the `server`, `service`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring` (GP30), because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
+The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, with plan 27 (more project kinds) and plan 26 (apps) to follow. It is a server on plan 13's shape (the same shape as DbDataStore and DbDataRunner): HTTPS with the shared pairing, announcement and token check, a management API, a state database, and the `server`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring` (GP30), because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
 
 | File | What |
 | --- | --- |
@@ -15,7 +15,6 @@ The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, wit
 | `WorkspacePreview.cs` | the read-only preview of a build: `GET` only, one document with its script and style inlined, a policy that leaves it no network, a sandbox |
 | `WorkspaceProjects.cs` | the projects (kept in the module), made or added, served to the authoring calls (`IAuthoringProjects`) |
 | `WorkspaceState.cs`, `WorkspaceSettings.cs`, `WorkspaceSecrets.cs` | the modules the state is built from and how it is opened; the directory and the listen address; the server's own secret store (the state connection's login), and the deletion of the publisher keys an earlier version kept there |
-| `WorkspaceService.cs` | the `service` noun |
 | `WorkspaceOutbound.cs` | the outbound list (`outbound:` in `server.yaml`, `DbDataKit.Outbound`): the server's one `OutboundGate`, and the refusals it writes to the management audit in the state |
 
 ## Rules

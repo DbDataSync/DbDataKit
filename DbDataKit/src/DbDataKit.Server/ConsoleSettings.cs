@@ -142,7 +142,7 @@ public static class ConsoleState
         var scope = Scope;
         // the password of a server engine is a secret reference: the console's store, then the environment. The store is opened only when a secret:
         // reference is resolved, so its key ring is read only by a command that connects with a password from it.
-        // Design: docs/install.md#the-state-database-of-a-service-installed-on-its-own
+        // Design: docs/install.md#the-state-database-of-a-service-run-as-a-process
         var secrets = new DbDataKit.Secrets.SecretResolverChain([
             new DbDataKit.Secrets.LazySecretProvider("console store", () => ConsoleSecrets.Open(directory, environment)),
             new DbDataKit.Secrets.EnvSecretProvider(environment)]);

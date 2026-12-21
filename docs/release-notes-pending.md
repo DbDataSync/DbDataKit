@@ -148,6 +148,28 @@ release moves the entries into its notes and empties this file.
   the host makes before it starts a service, its host folder's among them, with the reason the host gave when it did not start one. The console asks the host through its endpoint (`GET /api/host/services`, for a
   viewer or an administrator). A console that runs outside the host service says so in that section. What to do: nothing.
 
+## The four services install only through the host service
+
+- **Removed: the MSI of every product, and the single-server Scoop package `dbdatakit-full`.** The console, the Gateway, the Runner and the
+  Workspace run in containers under the host service, `dbdatakit`, on Linux (`install.sh --system`) and on Windows (`dbdatakit service install`,
+  which runs the suite in the VM keeper's VM). What to do: install the host service (docs/host-service.md). On a Windows machine installed with the
+  MSI or `dbdatakit-full`, uninstall it first (Add/Remove Programs, or `scoop uninstall -g dbdatakit-full`).
+- **Removed: the Windows zips and the Scoop manifests of the console, the Gateway, the Runner and the Workspace.** Each ships one linux-x64 zip,
+  which its image is built from and which `install.sh` installs for running the service as a process. The ODBC proxy keeps its Windows zips and its
+  Scoop packages. What to do: nothing, unless a script downloads a `-win-x64.zip` of one of the four; it runs them through the host service instead.
+- **Removed: the `service` noun of `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`, and
+  `dbdatakit-console setup single-server`.** None of the four registers a Windows service or a systemd unit any more; the host service is the one
+  service registered on the machine, and it joins the services to the console by itself. Each command stops with exit code 2 and a message that
+  names the host service. What to do: on a machine where one of the four was registered as a service, remove the registration with the release
+  you installed it with, or by hand (`sc.exe delete DbDataGateway`, `systemctl disable --now dbdatakit-gateway`), then install the host service.
+- **Removed: `install.ps1 -InstallService` and `-AnnounceUrl`, and `install.sh --announce-url`, `--bundle-token-file` and `--sandbox-gvisor`.** Each
+  stops the install with a message that names what replaces it: the host service, the ODBC proxy's Scoop package, the console's Add a server
+  page, and the host service's sandboxed runs. What to do: drop the option from your scripts.
+- **Changed: `pair` of the four services restarts nothing.** It writes the join request and says to start the server with `server run`; the server
+  joins at its next start. What to do: nothing.
+- **Removed: the Windows CI runs of the console's, the Runner's and the Workspace's suites.** The Gateway's Windows job runs only the tests of its
+  32-bit ODBC worker. What to do: nothing.
+
 ## Removed commands, servers and options are answered as unknown
 
 - **A command, option or server that was removed is answered as any unknown one, without a sentence about where its feature went.** `dbdatabuild server`, `service`, `health`, `state`, `secret`, `lineage`, `semantic publish` and `semantic rollback`, `dbdatasync server`, `dbdatastore server`, `service`, `health`, `state` and `secret`, `dbdatakit runner`, `dbdataworkspace publisher`, and `dbdatarunner package pair`, `package publish` and `package promote` say they are not a command or not a verb, with exit code 2. `dbdatasync package publish` refuses `--server` and `--code` as unknown options, `dbdatabuild project publish` refuses its former sending options the same way, and `dbdatagateway apps publish --to` prints its usage. The console refuses an announcement from a Build, Sync or Store server as a product it does not manage, and its Servers page no longer shows a note beside one still listed. What to do: remove such a server from the Servers page, and take the removed commands out of scripts; packages and apps reach a Runner or a Gateway through the console's deploy.

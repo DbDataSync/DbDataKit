@@ -18,20 +18,14 @@ Branching and releases are in [releases.md](releases.md).
   without TLS); `DbDataBuild/scripts/test-engines.sh` is gone.
 - **Per-product workflows** in `.github/workflows/`: `shared-ci.yml` (the shared libraries, once, on Linux and Windows, with SQL Server and
   PostgreSQL; a job on the N-1 engines for State and Scheduling; a DAX/SSAS job), `_shared.yml` (its reusable form, which runs the suite as two jobs on each system: the State, Scheduling and Runner tests, and the rest), `dbdatasync-ci.yml`
-  (Linux, Windows, `dotnet-integration` on six engines, Playwright), `dbdataproxy-ci.yml` (Linux with SQL Server and the ODBC driver,
-  Windows without an engine), `dbdatabuild-ci.yml` (unit on Linux and Windows, runtime package on Linux and Windows, conformance groups on
+  (Linux, Windows, `dotnet-integration` on six engines, Playwright), `dbdatagateway-ci.yml` (Linux with SQL Server and the ODBC driver;
+  on Windows the tests of its 32-bit worker), `dbdatabuild-ci.yml` (unit on Linux and Windows, runtime package on Linux and Windows, conformance groups on
   SQL Server and PostgreSQL), `dbdatakit-ci.yml`, `dbdatarunner-ci.yml` and `dbdatastore-ci.yml` (SQLite plus an engines job; Linux
   only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout, and every job a pull request
   runs stops within 20 minutes (`ci-lessons.md`, "How long a pull request's jobs may take"); superseded pull request runs are cancelled.
 - **Twice a day:** `promotion.yml` moves `test` to the newest commit of `dev` whose CI is green, runs every suite with every leg on `test`
   (Build's full conformance included), and fast-forwards `main` to that commit when they all pass (`ci-lessons.md`, "The promotion run"). `dbdatabuild-conformance-full.yml` is also called by `dbdatabuild-release.yml`,
   which `suite-release.yml` calls.
-- **The MSI install tests run only by hand.** `dist-msi-ci.yml` installs, upgrades and removes each product's MSI on a Windows runner and pairs
-  the console with a Runner. Nothing starts it automatically: Pull request and Promotion do not call it, and a pull request that changes an MSI file
-  prints no reminder. Distribution files still builds the MSIs and tests `dist/msi.py` on Linux. After a change to how an MSI is made or installed, start it on the branch with `gh workflow run dist-msi-ci.yml --ref <branch>`
-  (`ci-lessons.md`, "Workflow files").
-  Its Gateway package comes from the Gateway's newest stable release (`dbdatakit-gateway/v...`), since that package is built on Windows; until the
-  first release under that name exists, the job stops and says so.
 - **Playwright:** the console's suite (`DbDataKit.Server.Web.Tests`, 12 specs, which also walks Build and Proxy through the console) and Sync's
   (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) is not run in CI: no command starts Build's page. Specs run one at a time in the order of their file names.
 - **ODBC:** installed by steps in the workflows (`unixodbc`, `msodbcsql18`); `scripts/install-odbc.sh` does the same on a Debian or Ubuntu machine (a cloud session) and the workflows could call it.

@@ -12,7 +12,7 @@ public static class PlatformRid
         (OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux") + "-" + (System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64");
 }
 
-/// <summary>A file of a release (a zip, the MSI, <c>SHA256SUMS</c>).</summary>
+/// <summary>A file of a release (a zip, <c>SHA256SUMS</c>).</summary>
 public sealed record FeedAsset(string Name, Uri Url, long Size);
 
 /// <summary>One release of one product as the feed lists it: the tag <c>&lt;product&gt;/v&lt;version&gt;</c> of the suite's repository.</summary>

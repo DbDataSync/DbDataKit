@@ -13,7 +13,7 @@ file and the line, for any tracked text file that still uses an old program name
   * an old image name in a `docker build`, `run`, `create`, `pull`, `push` or `tag` command: `docker build -t dbdatagateway .`;
   * an old release name: a release tag (`dbdatagateway/v2026.12.1.100`, `"$product/v"` is not a hit), a zip or MSI
     (`dbdatarunner-v<version>-win-x64.zip`, `dbdatagateway-export-v...`), a dry run's artifact (`release-dbdataworkspace`), an image
-    (`ghcr.io/<owner>/dbdatagateway`, `ghcr.io/<owner>/dbdatakit`), the `product` of a `dist.json` or of `dist/suite.json`. The console's old
+    (`ghcr.io/<owner>/dbdatagateway`, `ghcr.io/<owner>/dbdatakit`), the `product` of a `dist.json`. The console's old
     release name `dbdatakit` names the host service's release now: its tag `dbdatakit/v<version>`, its zip and its artifact are not hits;
   * an old install folder: `/opt/dbdatagateway`, `/opt/dbdatakit/dbdatakit-console` (the console's), `/etc/dbdatarunner`,
     `/var/lib/dbdataworkspace`, `%ProgramFiles%\DbDataGateway`, `C:\Program Files\DbDataKit\dbdatakit-console`.
@@ -153,13 +153,13 @@ def patterns(root):
         found.append((re.compile(r"\b(?:spawn\w*|exec\w*|Process\.Start|ProcessStartInfo|FileName\s*=)\s*\(?\s*" + quoted), old, None))
         # an image built, run or pushed under the old name: `docker build -t <old> .`, `docker run -p 7821:7821 <old>`
         found.append((re.compile(r"\bdocker\s+(?:build|run|create|pull|push|tag)\b[^\n#]*\s" + name + r"(?::[\w.-]+)?(?=[\s\"'`]|$)"), old, None))
-        # the release names: the tag, the zips and MSIs, a dry run's artifact, the image, the product of a dist.json or dist/suite.json. The
+        # the release names: the tag, the zips and MSIs, a dry run's artifact, the image, the product of a dist.json. The
         # console's old release name `dbdatakit` is the host service's release now (its tag, zip and artifact), so only its image is a hit.
         if old != "dbdatakit":
             found.append((re.compile(RELEASE_BEFORE + name + r"/v" + VERSION_NEXT), old, None))
             found.append((re.compile(RELEASE_BEFORE + name + r"(?:-export)?-v" + VERSION_NEXT), old, None))
             found.append((re.compile(r"\brelease-" + name + r"(?![\w-])"), old, None))
-            found.append((re.compile(r'"product"\s*:\s*"' + name + '"'), old, ("dist.json", "suite.json")))
+            found.append((re.compile(r'"product"\s*:\s*"' + name + '"'), old, ("dist.json",)))
         found.append((re.compile(r"\bghcr\.io/[^/\s]+/" + name + r"(?![\w-])"), old, None))
     # the product ids: an old server id as a word of its own, or at the end of a name built from it (a test id such as
     # `upgrades-versions-<old>`), and the console's old id as a quoted product; the bare `dbdatakit` after a dash is the suite's name in

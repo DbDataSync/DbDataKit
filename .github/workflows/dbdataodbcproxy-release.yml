@@ -9,7 +9,7 @@ name: DbDataOdbcProxy release
 # (.github/actions/release-guard). The ODBC proxy is two programs, each released under its own name: dbdatakit-proxy-x64 (win-x64) and
 # dbdatakit-proxy-x32 (win-x86), both self-contained, packed on one Ubuntu job (DbDataOdbcProxy/scripts/package.sh). Each gets its tag
 # <program>/v<version> and a GitHub Release in THIS repository (its zip, SHA256SUMS, and the standard install.ps1 / Scoop manifest, bound by
-# .github/actions/publish-dist from DbDataOdbcProxy/dist-x64.json or dist-x32.json). No MSI: Scoop registers the service. No branch is pushed or
+# .github/actions/publish-dist from DbDataOdbcProxy/dist-x64.json or dist-x32.json). Scoop registers the service. No branch is pushed or
 # merged. Built-in GITHUB_TOKEN only.
 
 on:

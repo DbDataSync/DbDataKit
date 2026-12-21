@@ -21,6 +21,13 @@ def write(root, rel, text):
         f.write(text)
 
 
+def suite_cs(*programs):
+    """A table of the suite's services, as Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs declares it, with these programs as its members."""
+    entries = "".join(f'    public static SuiteService S{i} {{ get; }} = new("{p}", "{p}", "Service{i}", "A service", "s{i}", {i});\n' for i, p in enumerate(programs))
+    members = ", ".join(f"S{i}" for i in range(len(programs)))
+    return f"public static class SuiteServices {{\n{entries}    public static IReadOnlyList<SuiteService> All {{ get; }} = [{members}];\n}}\n"
+
+
 def generation_cs(n):
     return f"public static class SuiteCompatibility {{ public const int Generation = {n}; }}\n"
 
@@ -33,7 +40,7 @@ def current(generation=3, **formats):
     root = tempfile.mkdtemp()
     write(root, check.GENERATION_FILE, generation_cs(generation))
     write(root, check.FORMATS_FILE, formats_json(**(formats or {"model": (2, 1)})))
-    write(root, check.SUITE_FILE, json.dumps({"members": [{"product": CONSOLE}, {"product": GATEWAY}]}))
+    write(root, check.SUITE_FILE, suite_cs(CONSOLE, GATEWAY))
     return root
 
 

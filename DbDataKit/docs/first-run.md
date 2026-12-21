@@ -67,7 +67,7 @@ When the console and its back-ends (Sync, Build, the Gateway, the Store, a runne
 
 ```
 dbdatakit-console bundle init --members dbdatasync,dbdatabuild
-./install.sh --system --announce-url http://127.0.0.1:7801 --bundle-token-file /var/lib/dbdatakit/server/bundle.token   # each server on this machine
+DBDATAKIT_ANNOUNCE_URL=http://127.0.0.1:7801 DBDATAKIT_BUNDLE_TOKEN_FILE=/var/lib/dbdatakit/server/bundle.token dbdatakit-runner server run   # each server on this machine
 dbdatakit-console bundle show
 ```
 

@@ -78,47 +78,6 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
-    public void Setup_single_server_run_as_root_makes_the_join_token_as_the_console_s_account_and_reads_the_link_from_its_file()
-    {
-        // root on Linux runs setup single-server, and only the console's account opens the console's key ring: the token is made by the console's own
-        // `setup invite --format json`, run as that account, and the join request is written from the text it gives
-        _ = ConsoleHost.Certificate(directory);
-        File.WriteAllText(ConsoleState.SettingsFileIn(directory), "listen: https://127.0.0.1:7800\n");
-        var asked = new List<IReadOnlyList<string>>();
-        var account = new ConsoleCommandAccount("dbdatakit-console", arguments =>
-        {
-            asked.Add(arguments);
-            var (o, e) = (new StringWriter(), new StringWriter());
-            var exit = TestConsole.RunAsync([.. arguments], new CliContext(o, e, TextReader.Null)).GetAwaiter().GetResult();
-            return new ConsoleCommandResult(exit, o.ToString(), e.ToString());
-        });
-        var runnerFolder = Path.Combine(directory, "runner");
-        var console = new ConsoleSingleServer(directory, TestConsole.Environment(directory, System.Environment.GetEnvironmentVariable), account);
-
-        var path = console.WriteJoinRequest(new DbDataKit.Hosting.Cli.SetupMember(DbDataKit.Hosting.Startup.SuiteServices.Runner, "dbdatakit-runner", runnerFolder));
-        Assert.Equal(["setup", "invite", "runner", "--url", "https://127.0.0.1:7800", "--repo", directory, "--format", "json"], Assert.Single(asked));
-        var request = JoinRequestFile.Read(path)!;
-        Assert.Equal("https://127.0.0.1:7800", request.Console.GetLeftPart(UriPartial.Authority));
-        var record = new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Single();
-        Assert.Equal(JoinTokens.VerifierFor(request.Token), record.Verifier);
-        Assert.True(ServerRoles.Allows(record.Ceiling, ServerRole.Admin));
-
-        // the console deletes FIRST-RUN.txt when the first administrator signs up, so the file alone answers
-        Assert.Contains("wrote no setup link", console.FirstAdministrator());
-        File.WriteAllText(Path.Combine(directory, "FIRST-RUN.txt"), "Open https://127.0.0.1:7800/invite#abc once.\n");
-        Assert.Contains("Open this link once to create the first administrator. It works once and ends after its lifetime (it is also in", console.FirstAdministrator());
-        Assert.Single(asked);
-
-        // a refusal from the console's own command names the account and what it said, and leaves no request behind
-        var refusing = new ConsoleSingleServer(directory, TestConsole.Environment(directory, System.Environment.GetEnvironmentVariable),
-            new ConsoleCommandAccount("dbdatakit-console", _ => new ConsoleCommandResult(1, "{\"errors\": [\"No state engine is named for the console.\"]}", "")));
-        var workspaceFolder = Path.Combine(directory, "workspace");
-        var refused = Assert.Throws<InvalidOperationException>(() => refusing.WriteJoinRequest(new DbDataKit.Hosting.Cli.SetupMember(DbDataKit.Hosting.Startup.SuiteServices.Workspace, "dbdatakit-workspace", workspaceFolder)));
-        Assert.Contains($"made as dbdatakit-console, who owns {directory}, and that failed: No state engine is named for the console.", refused.Message);
-        Assert.False(File.Exists(ServerJoin.RequestPath(workspaceFolder)));
-    }
-
-    [Fact]
     public async Task A_command_whose_secret_key_it_may_not_open_ends_with_the_refusal_and_exit_code_1()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes");
@@ -133,26 +92,6 @@ public sealed class ConsoleJoinsTests : IDisposable
         var exit = await ConsoleCli.RunAsync(["secret", "list"], new CliContext(o, e, TextReader.Null), Environment);
         Assert.Equal(1, exit);
         Assert.Contains($"The secret key file '{key}' is readable or writable by others", e.ToString());
-    }
-
-    [Fact]
-    public void Setup_single_server_run_as_root_never_opens_the_console_s_store_for_its_certificate()
-    {
-        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes");
-        // the certificate's password is in the console's store, which root may not open: a store this process refuses (a key file others can read,
-        // the same refusal as a key another account owns) must not stop the join, which the console's own command makes
-        _ = ConsoleHost.Certificate(directory);
-        File.WriteAllText(ConsoleState.SettingsFileIn(directory), "listen: https://127.0.0.1:7800\n");
-        foreach (var key in Directory.EnumerateFiles(Path.Combine(directory, "secrets", "keys"), "*.key"))
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
-        Assert.Throws<DbDataKit.Secrets.Store.KeyPermissionException>(() => ConsoleHost.Certificate(directory));
-
-        var request = JoinRequestFile.From("https://127.0.0.1:7800", Thumbprints.Format(new string('a', 64)), JoinTokens.Mint(new JoinScope("gateway", ServerRole.Admin), "test").Token).Text();
-        var json = System.Text.Json.JsonSerializer.Serialize(new { data = new { request } });
-        var console = new ConsoleSingleServer(directory, TestConsole.Environment(directory, System.Environment.GetEnvironmentVariable),
-            new ConsoleCommandAccount("dbdatakit-console", _ => new ConsoleCommandResult(0, json, "")));
-        var path = console.WriteJoinRequest(new DbDataKit.Hosting.Cli.SetupMember(DbDataKit.Hosting.Startup.SuiteServices.Gateway, "dbdatakit-gateway", Path.Combine(directory, "gateway")));
-        Assert.Equal(request, File.ReadAllText(path));
     }
 
     [Fact]

@@ -45,12 +45,7 @@ public static class RunnerCli
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
             .With([.. PairingVerbs.Create(args => RunnerState.Pairing(DirectoryOf(args, environment), RunnerSettings.StateFrom(DirectoryOf(args, environment), environment), environment))]),
-        JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment),
-            async _ =>
-            {
-                var (registered, problem) = await ServiceRestarter.RestartAsync(RunnerService.RegistrationName, SuiteServices.Runner.Program);
-                return new ServiceRestartResult(registered, problem);
-            })),
+        JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment))),
         RunsNoun(environment),
         TasksNoun(environment),
         RunnerLabelVerbs.Create(environment),
@@ -63,11 +58,10 @@ public static class RunnerCli
         PackageNoun(environment),
         StateNoun(environment),
         SecretNoun(environment),
-        RunnerService.Noun(RunnerServiceEnvironment.Real()),
-        RunnerService.CertNoun(environment),
+        RunnerCert.CertNoun(environment),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(Path.Combine(Path.GetFullPath(repo ?? RunnerSettings.DefaultDirectory(environment)), "server.yaml"))),
-    ], RunnerServer.Version, () => SuiteEnvironment.OldNameProblem(environment));
+    ], RunnerServer.Version, () => SuiteEnvironment.OldNameProblem(environment), ContainerServiceCommands.All);
 
     /// <summary>
     /// The shared <c>secret</c> verbs over the runner's own store (<see cref="RunnerSecretStore"/>), in the folders the server itself uses: in a host's

@@ -127,12 +127,12 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Service_check_runs_the_checks()
+    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
     {
-        var output = new StringWriter();
-        await WorkspaceCli.Router().RunAsync(["service", "check"], new CliContext(output, new StringWriter(), TextReader.Null));
-        Assert.Contains("service.installed", output.ToString());
-        Assert.Contains("Check: ", output.ToString());
+        var error = new StringWriter();
+        var exit = await WorkspaceCli.Router().RunAsync(["service", "install"], new CliContext(new StringWriter(), error, TextReader.Null));
+        Assert.Equal(CliExit.Usage, exit);
+        Assert.Equal($"dbdatakit-workspace: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}", error.ToString().Trim());
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     {
         var help = new StringWriter();
         await WorkspaceCli.Router().RunAsync(["help"], new CliContext(help, new StringWriter(), TextReader.Null));
-        foreach (var noun in new[] { "server", "project", "workspace", "state", "service", "health" }) Assert.Contains(noun, help.ToString());
+        foreach (var noun in new[] { "server", "project", "workspace", "state", "health" }) Assert.Contains(noun, help.ToString());
 
         // a health check of a server that is not there is exit 1, and its JSON document is the shared one
         var document = new StringWriter();

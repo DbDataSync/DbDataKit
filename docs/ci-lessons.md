@@ -671,7 +671,6 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 3: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
-| **Installer (MSI) CI** (`dist-msi-ci.yml`) | by hand only | each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
 | **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
 | **DbDataOdbcProxy release** (`dbdataodbcproxy-release.yml`) | by hand on `main`; called by `suite-release.yml` (`docs/releases.md`) | the ODBC proxy's two programs, each released under its own tag with its zip, `install.ps1` and Scoop manifest |
@@ -827,29 +826,19 @@ reason:
 
 | Test | Windows job | Time on Windows | Why the pull request leaves it out |
 | --- | --- | --- | --- |
-| `DbDataKit.Server.Tests.ConsoleRunnerTests` (250 tests) | `kit / test (windows-latest)` | 9 minutes, one test after another | the console's relay to a fake runner over HTTP behaves the same on both systems |
-| `DbDataGateway.Tests.Config.ManagementTests` (246 tests) | `gateway / windows` | 4 minutes | the management API over HTTP |
-| `DbDataGateway.Tests.Flight.HandshakeRaceTests` | `gateway / windows` | 3 minutes, seconds on Linux | two Flight handshakes racing over the network |
 | `PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion` | `sync / dotnet-windows` | 6 minutes | it resolves and compiles a NuGet library; the class's other tests cover the Windows paths of a publish |
 | `RunMetricsStoreTests.TheAggregate_SeeksTheIndexRatherThanScanningTheTable` | `sync / dotnet-windows` | 5 minutes | it writes 2,000 runs one at a time to read a query plan that is the same on both systems |
 
 Jobs that are long even without those tests run as several jobs side by side, each with filters that together select the whole suite:
 
-- `runner / windows`: the Runner's server suite runs one test at a time (20 to 33 minutes on Windows), so it is three jobs by test class
-  (`servers-1`, `servers-2`, and `servers-3` for every class the first two do not name), and a fourth job (`host`) runs the shared Runner
-  suites, the publish and the service test. A new test class runs in `servers-3`; move it to another part when that part grows past 12 minutes.
 - `build / conformance`: the `apply` group runs one test at a time for about 17 minutes, so it is `apply-sqlserver` (its SQL Server cases) and
   `apply-rest`.
 - `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 - The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
-The console's suite (`kit / test`) runs whole on Linux only. Its Windows leg runs, in every run, the test classes marked
-`[Trait("Category", "WindowsSensitive")]` (`--filter-trait "Category=WindowsSensitive"`): those that test access lists, the Windows service,
-and the settings files with Windows paths in them (`grep -rn WindowsSensitive DbDataKit/tests` lists them). The rest of the suite tests HTTP
-and the state, which behave the same on both systems, and with the state on PostgreSQL the whole suite took more than the job's 20 minutes on
-Windows (10 minutes on SQLite). A new test that depends on the system marks its class where it is written. The `FullRunOnWindows` row of
-`ConsoleRunnerTests` above no longer applies to the console: its Windows leg does not run that class at all.
+The console's, the Workspace's and the Runner's suites run on Linux only, since those services run in Linux containers under the host service.
+The Gateway's Windows job runs only the test classes of its 32-bit ODBC worker (`WorkerTests`, `WorkerProcessHostTests`, `MetadataGoldenTests`).
 
 A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
 this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
@@ -1131,8 +1120,8 @@ What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with 
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
 Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files
 and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs every job. Tier 3
-leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks, the MSI install
-tests (`dist-msi-ci.yml`, "Workflow files") and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
+leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks
+and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
 tested against a real Analysis Services by tier 3; start that job by hand when it matters.
 
 When it runs:

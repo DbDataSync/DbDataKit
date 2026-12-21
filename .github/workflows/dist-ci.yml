@@ -30,16 +30,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/apt-cache
-        with:
-          name: msi-tools
-          packages: wixl msitools
       - run: python3 -I -m unittest discover -s dist/tests -v
         env:
           PWSH: pwsh
       - name: Every product's dist.json binds
         run: |
-          for meta in DbDataBuild DbDataSync DbDataGateway DbDataRunner DbDataStore DbDataWorkspace DbDataHost; do
+          for meta in DbDataKit DbDataBuild DbDataSync DbDataGateway DbDataRunner DbDataStore DbDataWorkspace DbDataHost; do
             python3 -I dist/dist.py bind --meta "$meta/dist.json" --out "$RUNNER_TEMP/$meta"
           done
           for x in x64 x32; do

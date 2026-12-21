@@ -25,8 +25,6 @@ PRERELEASE=0
 DRY_RUN=0
 SYSTEM=0
 NO_LINK=0
-ANNOUNCE_URL=
-BUNDLE_TOKEN_FILE=
 WITH_PDF_EXPORT=0
 EXPORT_SOURCE=''
 SYSTEMD_DIR=''
@@ -47,9 +45,7 @@ Usage: install.sh [options]
   --version <v>       install this version instead of the latest stable one
   --prerelease        let 'latest' pick a prerelease
   --dry-run           show what would be installed, change nothing
-  --system            install for all users (/opt, /usr/local/bin); needs root. For a service on Linux it also makes the system user the service runs as
-                      (named as the program, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<program>.service), which runs as that
-                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place.
+  --system            install for all users (/opt, /usr/local/bin); needs root. Running it again changes nothing that is already in place.
                       For the host service (dbdatakit) it writes /etc/dbdatakit/host.yaml from the release's images.json when there is none, and the unit
                       /etc/systemd/system/dbdatakit.service, which runs as root; with the state database postgres it then starts the unit
   --state-database <d>  for the host service, with --system: where the services keep their state. postgres (the default): a PostgreSQL container the
@@ -60,16 +56,10 @@ Usage: install.sh [options]
                       trusted_release_commits, so the host trusts the release's images too
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
-  --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
-                      unit named for the program (/etc/systemd/system/<program>.service.d/announce.conf); otherwise it prints the line the service needs
-  --bundle-token-file <f>  with --announce-url, for a console on this machine: the bundle token file (made by `dbdatakit-console bundle init`); the drop-in also sets
-                      DBDATAKIT_BUNDLE_TOKEN_FILE, and the console pairs with this server by itself when it announces. Give the service's account read access to the file (it is mode 600)
   --with-pdf-export   also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own; only for a product that has
                       one): runs '<program> export install' for this release after the install. Without it, run that command later, or use the console's button
   --export-source <s> with --with-pdf-export: where the release's files are, a folder (an offline copy) or an https address, instead of the release on GitHub
-  --systemd-dir <d>   where the drop-in goes instead of /etc/systemd/system (writes it without --system; systemd is not asked to reload)
-  --sandbox-gvisor    for a product that runs author code (the Runner, the Workspace), with --system: also install gVisor's pinned release and register it
-                      with Docker as the runtime runsc, which the sandbox launcher then uses. Restarts Docker, which stops the containers it runs
+  --systemd-dir <d>   for the host service: where its unit goes instead of /etc/systemd/system (systemd is not asked to reload)
   --repo <owner/repo> --api-base <url>
 USAGE
 }
@@ -82,8 +72,9 @@ while [ $# -gt 0 ]; do
     --system) SYSTEM=1; shift ;;
     --install-dir) [ $# -ge 2 ] || die "--install-dir needs a value"; INSTALL_DIR="$2"; shift 2 ;;
     --no-link) NO_LINK=1; shift ;;
-    --announce-url) [ $# -ge 2 ] || die "--announce-url needs a value"; ANNOUNCE_URL="$2"; shift 2 ;;
-    --bundle-token-file) [ $# -ge 2 ] || die "--bundle-token-file needs a value"; BUNDLE_TOKEN_FILE="$2"; shift 2 ;;
+    # removed with the services' own units: the suite's services run in containers under the host service (dbdatakit)
+    --announce-url|--bundle-token-file) die "$1 was removed: a server joins the console with the single-use command the console's Add a server page prints, and the host service (dbdatakit) joins the services it runs by itself (docs/host-service.md)." ;;
+    --sandbox-gvisor) die "--sandbox-gvisor was removed: the host service (dbdatakit) starts the sandboxed runs of the services it runs (docs/host-service.md, \"Sandboxed runs\")." ;;
     --with-pdf-export) WITH_PDF_EXPORT=1; shift ;;
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
     --systemd-dir) [ $# -ge 2 ] || die "--systemd-dir needs a value"; SYSTEMD_DIR="$2"; shift 2 ;;
@@ -92,7 +83,6 @@ while [ $# -gt 0 ]; do
       case "$2" in *[!0-9a-fA-F]*|'') die "--trust-release-commit is a full commit id (40 hex digits), not '$2'." ;; esac
       [ "${#2}" = 40 ] || die "--trust-release-commit is a full commit id (40 hex digits), not '$2'."
       TRUSTED_COMMITS="$TRUSTED_COMMITS $(printf '%s' "$2" | tr 'A-F' 'a-f')"; shift 2 ;;
-    --sandbox-gvisor) SANDBOX_GVISOR=1; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO="$2"; shift 2 ;;
     --api-base) [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -110,18 +100,6 @@ case "$STATE_DATABASE" in
 esac
 if [ "$STATE_DATABASE_GIVEN" = 1 ] && [ "${HOST_SERVICE:-0}" != 1 ]; then
   echo "Note: $DISPLAY_NAME keeps its state where its own settings say; --state-database is for the host service (dbdatakit) and is ignored." >&2
-fi
-
-if [ -n "$ANNOUNCE_URL" ]; then
-  # the address goes into a unit file: an http(s) address with nothing that systemd would read as syntax (white space, quotes, backslash, % and $)
-  case "$ANNOUNCE_URL" in http://?*|https://?*) ;; *) die "--announce-url is the console's http or https announce address, such as http://console:7801." ;; esac
-  case "$ANNOUNCE_URL" in *[[:space:]\"\'\\%\$]*) die "--announce-url must not contain white space, quotes, backslash, % or \$." ;; esac
-fi
-
-if [ -n "$BUNDLE_TOKEN_FILE" ]; then
-  [ -n "$ANNOUNCE_URL" ] || die "--bundle-token-file goes with --announce-url: the token is what the announcement carries to a console on this machine."
-  case "$BUNDLE_TOKEN_FILE" in /?*) ;; *) die "--bundle-token-file is the absolute path of the token file." ;; esac
-  case "$BUNDLE_TOKEN_FILE" in *[[:space:]\"\'\\%\$]*) die "--bundle-token-file must not contain white space, quotes, backslash, % or \$." ;; esac
 fi
 
 fetch() { # fetch <url> [outfile]
@@ -145,8 +123,6 @@ esac
 EXE=''
 for p in $PLATFORMS; do [ "${p%%=*}" = "$RID" ] && EXE="${p#*=}"; done
 [ -n "$EXE" ] || die "$DISPLAY_NAME has no $RID package"
-# The service's systemd unit, its system user and its logs folder are named as its program (dbdatakit-gateway).
-SERVICE_NAME="${EXE%.exe}"
 
 # --- Find the release ---
 TAG_PREFIX="$PRODUCT/v"
@@ -490,88 +466,4 @@ if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux 
   fi
 elif [ "${HOST_SERVICE:-0}" = 1 ]; then
   echo "Note: only a system install on Linux (--system, as root) sets up the host service; this one put the program in place only." >&2
-fi
-# --- The service's user and unit (Linux, --system) ---
-# Each service runs as a system user of its own, named as the program, in the group dbdatakit; the unit names that user, and systemd makes the service's
-# folders (/var/lib/dbdatakit/<folder>, /var/log/dbdatakit/<program>) for it at each start, so the service creates everything it keeps as itself.
-# Design: docs/install.md#a-service-owns-its-data
-if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
-  GROUP=dbdatakit
-  if ! getent group "$GROUP" >/dev/null 2>&1; then
-    groupadd --system "$GROUP" || die "the group $GROUP could not be made (groupadd)."
-    echo "Made the system group $GROUP."
-  fi
-  if ! id -u "$SERVICE_NAME" >/dev/null 2>&1; then
-    nologin=/usr/sbin/nologin; [ -x "$nologin" ] || nologin=/sbin/nologin; [ -x "$nologin" ] || nologin=/bin/false
-    useradd --system --gid "$GROUP" --no-create-home --home-dir /nonexistent --shell "$nologin" "$SERVICE_NAME" || die "the system user $SERVICE_NAME could not be made (useradd)."
-    echo "Made the system user $SERVICE_NAME in the group $GROUP."
-  elif ! id -nG "$SERVICE_NAME" | tr ' ' '\n' | grep -qx "$GROUP"; then
-    usermod -a -G "$GROUP" "$SERVICE_NAME" || die "the user $SERVICE_NAME could not be added to the group $GROUP (usermod)."
-    echo "Added the user $SERVICE_NAME to the group $GROUP."
-  fi
-  UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
-  UNIT="$UNIT_DIR/$SERVICE_NAME.service"
-  if unit_text="$("$INSTALL_DIR/$EXE" service unit 2>/dev/null)" && [ -n "$unit_text" ]; then
-    if [ -f "$UNIT" ] && [ "$(cat "$UNIT")" = "$unit_text" ]; then
-      echo "The unit $UNIT is up to date."
-    else
-      mkdir -p "$UNIT_DIR"
-      printf '%s\n' "$unit_text" > "$UNIT"
-      chmod 644 "$UNIT"
-      echo "Wrote the unit $UNIT: the service runs as $SERVICE_NAME."
-      if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-        systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the service." >&2
-      fi
-    fi
-    echo "Start the service with: systemctl enable --now $SERVICE_NAME"
-  else
-    echo "Note: '$INSTALL_DIR/$EXE service unit' did not run (is the .NET runtime installed?), so no unit was written. Write it later with: $EXE service unit > $UNIT" >&2
-  fi
-  # --- The sandbox launcher (a product that runs author code ships it in sandbox/) ---
-  # It runs author code in containers on Docker or rootful Podman, as a service of its own (dbdatakit-sandbox) that serves this product's user.
-  # Without a container platform it is not set up, and the product's runs of author code follow `sandbox.missing` in its server.yaml (refuse unless
-  # an administrator sets allow). Design: docs/sandbox.md
-  if [ -f "$INSTALL_DIR/sandbox/dbdatakit-sandbox.dll" ]; then
-    if { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } || [ -S /run/podman/podman.sock ]; then
-      sandbox_args=(install --serve "$SERVICE_NAME" --unit-dir "$UNIT_DIR")
-      if [ "${SANDBOX_GVISOR:-0}" = 1 ]; then
-        bash "$INSTALL_DIR/sandbox/install-gvisor.sh" || die "gVisor could not be installed (see the message above); the sandbox launcher was not set up."
-        sandbox_args+=(--runtime runsc)
-      fi
-      dotnet "$INSTALL_DIR/sandbox/dbdatakit-sandbox.dll" "${sandbox_args[@]}" || die "the sandbox launcher could not be set up (see the message above)."
-      if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-        systemctl daemon-reload || true
-        # restart, not only start: a new release replaces the program and its runtimes
-        { systemctl enable dbdatakit-sandbox && systemctl restart dbdatakit-sandbox; } ||
-          echo "Note: the sandbox launcher did not start; 'journalctl -u dbdatakit-sandbox' says why (its probe run names the runtime)." >&2
-      fi
-    else
-      echo "Note: neither Docker nor Podman answers on this machine, so the sandbox launcher was not set up. $DISPLAY_NAME refuses to run author code until it is, or until an administrator sets 'sandbox.missing: allow' in its server.yaml. Install Docker or Podman and run this install again." >&2
-    fi
-  fi
-fi
-if [ -n "$ANNOUNCE_URL" ]; then
-  if [ "$ANNOUNCES" != 1 ]; then
-    echo "Note: $DISPLAY_NAME does not announce itself to a console; --announce-url is ignored." >&2
-  elif [ "$SYSTEM" = 1 ] || [ -n "$SYSTEMD_DIR" ]; then
-    # The unit is named for the program (`<program> service unit` prints it); a drop-in is read whether the unit exists yet or not, and survives a new unit file.
-    DROPIN_ROOT="${SYSTEMD_DIR:-/etc/systemd/system}"
-    DROPIN_DIR="$DROPIN_ROOT/$SERVICE_NAME.service.d"
-    mkdir -p "$DROPIN_DIR"
-    {
-      echo "# Written by install.sh --announce-url: $DISPLAY_NAME announces itself to the console at this address and waits in 'dbdatakit-console instance pending' until an administrator confirms it."
-      echo "[Service]"
-      echo "Environment=\"DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL\""
-      [ -z "$BUNDLE_TOKEN_FILE" ] || echo "Environment=\"DBDATAKIT_BUNDLE_TOKEN_FILE=$BUNDLE_TOKEN_FILE\""
-    } > "$DROPIN_DIR/announce.conf"
-    chmod 644 "$DROPIN_DIR/announce.conf"
-    echo "Wrote $DROPIN_DIR/announce.conf: the $SERVICE_NAME service announces itself to the console at $ANNOUNCE_URL and then waits in 'dbdatakit-console instance pending'."
-    [ -z "$BUNDLE_TOKEN_FILE" ] || echo "It also holds the bundle token file $BUNDLE_TOKEN_FILE: a console on this machine with a bundle pairs with the service by itself (the service's account must be able to read that file)."
-    if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-      systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the service." >&2
-      echo "Restart the service if it is running: systemctl restart $SERVICE_NAME"
-    fi
-  else
-    echo "To announce to the console at $ANNOUNCE_URL (it then waits in 'dbdatakit-console instance pending'), run the server with DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL (in a systemd unit: Environment=DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL). A system install (--system, as root) writes that as a drop-in for the $SERVICE_NAME service."
-  fi
 fi

@@ -42,24 +42,23 @@ today. Each is marked:
 - **remove:** nothing replaces it.
 
 Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`RunnerTool`, or the Workspace in process),
-*Runner* (a task of a runtime package runs it in process), *install* (install scripts, MSI, Dockerfiles), *CI*, *tests*. A verb marked
+*Runner* (a task of a runtime package runs it in process), *install* (install scripts, Dockerfiles), *CI*, *tests*. A verb marked
 operation leaves its program once its operation is built (CLI-5), and the program then knows it no more than any other unknown verb: no sentence
 naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd like to remove any specific compatibility messages. We're trying to
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 120, operation 141, remove 53, of 314.
+Totals: keep 87, operation 141, remove 53, of 281.
 
-### dbdatakit (the console and the identity home): keep 24, operation 20, remove 22
+### dbdatakit (the console and the identity home): keep 15, operation 20, remove 22
 
 Keep:
 
-- `server run` [the service registration, Dockerfile, install, CI, tests].
-- `setup link`, `setup invite`, `setup single-server` [person, install, CI `suite-release.yml`, the single-server end-to-end scripts, tests].
-- `user invite` [Dockerfile, `suite-scripts.ps1`, person, tests]: how a container or a scripted install invites its
+- `server run` [Dockerfile, the development instance, CI, tests].
+- `setup link`, `setup invite` [person, the host service, tests].
+- `user invite` [Dockerfile, person, tests]: how a container or a scripted install invites its
   first people; the same act is also the users operation of AGENTTOOLS-7.
 - `state export|import|backup|restore|verify|move|show|test|grants|init` (10) [person, tests; `state move` by the console's state page].
-- `service install|uninstall|status|start|stop|restart|check|unit` (8) [person, the single-server tests, tests].
 - `health check` [Dockerfile `HEALTHCHECK`, person, tests].
 
 Operation:
@@ -74,21 +73,21 @@ Operation:
 
 Remove:
 
-- `bundle init`, `bundle show` [install `install.sh`, person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
+- `bundle init`, `bundle show` [person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
   as an unknown command; INSTALLER-20 deletes the bundle). A server joins by the command the console gives (`setup invite`).
-- `instance add`, `instance pending`, `instance confirm`, `instance reject` [install scripts and MSI, Dockerfile, person, tests]: joining by a code
+- `instance add`, `instance pending`, `instance confirm`, `instance reject` [Dockerfile, person, tests]: joining by a code
   and confirming an announced server leave with the old pairing (INSTALLER-19, INSTALLER-20).
 
-### dbdataworkspace: keep 32, operation 3, remove 3
+### dbdataworkspace: keep 24, operation 3, remove 3
 
 Keep:
 
-- `server run`, `pair` (2) [the service registration, person, tests]: `pair` is the join command the console gives.
+- `server run`, `pair` (2) [the host service, person, tests]: `pair` is the join command the console gives.
 - `project add` [person, tests]: hosts a git repository already on the machine, in place.
 - `state ...` (the same 10 verbs) [person, tests].
 - `secret set|list|delete|check|rotate-key|export|key-backup|key-restore|import|protect` (10) [person, tests]: the server's own store, for the
   bootstrap and recovery secrets it needs before it reaches the console (its state login, its TLS certificate's password).
-- `service ...` (8), `health check` [person, tests].
+- `health check` [person, tests].
 
 Operation:
 
@@ -98,12 +97,12 @@ Remove:
 
 - `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
 
-### dbdatarunner: keep 25, operation 20, remove 6
+### dbdatarunner: keep 17, operation 20, remove 6
 
 Keep:
 
-- `server run`, `pair` (2) [the service registration, person, tests; the console prints `pair`, the join command].
-- `state ...` (10), `service ...` (8), `cert show|ensure|check|renew` (4), `health check` [person, tests].
+- `server run`, `pair` (2) [the host service, person, tests; the console prints `pair`, the join command].
+- `state ...` (10), `cert show|ensure|check|renew` (4), `health check` [person, tests].
 
 Operation:
 
@@ -124,12 +123,12 @@ Remove:
 - `gateway add|list|remove` (3) [person, tests]: the Runner's code pairing with a Gateway; the Runner tells its linked Gateways over the link
   instead (TRUSTZONES-7, which deletes `GatewayNoun` and `GatewayPairings`).
 
-### dbdatagateway: keep 39, operation 41, remove 5
+### dbdatagateway: keep 31, operation 41, remove 5
 
 Keep:
 
-- `server run`, `pair` (2) [the service registration, Dockerfile, person, tests]: `pair` is the join command the console gives.
-- `service ...` (8), `cert show|ensure|check|renew` (4), `state ...` (10), `health check` [Dockerfile, person, tests].
+- `server run`, `pair` (2) [the host service, Dockerfile, person, tests]: `pair` is the join command the console gives.
+- `cert show|ensure|check|renew` (4), `state ...` (10), `health check` [Dockerfile, person, tests].
 - `secret set|list|delete|check|rotate-key|export|import|protect` (8) [person, tests]: the server's own store, for the bootstrap and recovery
   secrets it needs before it reaches the console (its state login, its TLS certificate's password).
 - `identity client-add`, `identity invite` [person, tests]: the first console and the first person of the home it serves.
