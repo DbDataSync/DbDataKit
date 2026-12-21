@@ -1,0 +1,65 @@
+---
+- name: Look for the Analysis Services service
+  ansible.windows.win_service_info:
+    name: "{{ ssas_service_name }}"
+  register: ssas_service
+
+- name: Install Analysis Services
+  when: not ssas_service.exists
+  block:
+    - name: Make the work folder
+      ansible.windows.win_file:
+        path: "{{ ssas_work_dir }}"
+        state: directory
+
+    - name: Download SQL Server Developer's media, checked against its SHA-256
+      ansible.windows.win_get_url:
+        url: "{{ ssas_iso_url }}"
+        dest: "{{ ssas_work_dir }}\\media.iso"
+        checksum: "{{ ssas_iso_sha256 }}"
+        checksum_algorithm: sha256
+        timeout: 1800
+
+    - name: Run setup for the Analysis Services feature
+      ansible.windows.win_powershell:
+        error_action: stop
+        parameters:
+          Iso: "{{ ssas_work_dir }}\\media.iso"
+          ServiceAccount: "{{ lab_netbios_name }}\\{{ ssas_service_account }}"
+          ServicePassword: "{{ ssas_service_account_password }}"
+          Administrators:
+            - BUILTIN\Administrators
+            - "{{ lab_netbios_name }}\\Domain Admins"
+            - "{{ lab_netbios_name }}\\{{ ssas_server_admin_group }}"
+          TimeoutSeconds: "{{ ssas_setup_timeout }}"
+        script: "{{ lookup('ansible.builtin.file', 'Install-Ssas.ps1') }}"
+      become: true
+      no_log: true
+      register: ssas_setup
+
+    - name: Restart after setup
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+      when: ssas_setup.result.exit_code == 3010
+
+- name: Let the network reach Analysis Services
+  community.windows.win_firewall_rule:
+    name: Lab Analysis Services
+    direction: in
+    action: allow
+    protocol: tcp
+    localport: "{{ ssas_port }}"
+    profiles:
+      - domain
+      - private
+      - public
+    enabled: true
+    state: present
+
+- name: Start the Analysis Services service
+  ansible.windows.win_service:
+    name: "{{ ssas_service_name }}"
+    state: started
+
+- name: Reset the model and the roles
+  ansible.builtin.include_tasks: reset.yml

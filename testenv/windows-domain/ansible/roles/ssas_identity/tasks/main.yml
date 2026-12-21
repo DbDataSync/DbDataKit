@@ -1,0 +1,67 @@
+---
+# Runs on the SSAS VM's inventory entry but changes the domain: every task is delegated to the first domain controller.
+- name: Make the Analysis Services service account, with AES keys only and the SPNs of its machine
+  microsoft.ad.user:
+    identity: "{{ ssas_service_account }}"
+    name: "{{ ssas_service_account }}"
+    sam_account_name: "{{ ssas_service_account }}"
+    upn: "{{ ssas_service_account }}@{{ lab_domain }}"
+    path: "{{ ssas_identity_path }}"
+    description: Runs Analysis Services on the test-domain lab's ssas VM (testenv/windows-domain)
+    password: "{{ ssas_service_account_password }}"
+    update_password: when_changed
+    password_never_expires: true
+    enabled: true
+    attributes:
+      set:
+        msDS-SupportedEncryptionTypes: 24
+    spn:
+      add:
+        - "MSOLAPSvc.3/{{ inventory_hostname }}.{{ lab_domain }}"
+        - "MSOLAPSvc.3/{{ inventory_hostname }}"
+    state: present
+  delegate_to: "{{ groups['domain_controller'][0] }}"
+
+- name: Make the test users
+  microsoft.ad.user:
+    identity: "{{ item }}"
+    name: "{{ item }}"
+    sam_account_name: "{{ item }}"
+    upn: "{{ item }}@{{ lab_domain }}"
+    path: "{{ ssas_identity_path }}"
+    description: A test user of the lab's Analysis Services (testenv/windows-domain)
+    password: "{{ ssas_user_password }}"
+    update_password: when_changed
+    password_never_expires: true
+    enabled: true
+    state: present
+  loop: "{{ ssas_roles | map(attribute='user') | list + (ssas_roles | map(attribute='also', default=[]) | flatten | list) + [ssas_server_admin_user] }}"
+  delegate_to: "{{ groups['domain_controller'][0] }}"
+
+- name: Make each role's group, with its user in it
+  microsoft.ad.group:
+    identity: "{{ item.group }}"
+    name: "{{ item.group }}"
+    sam_account_name: "{{ item.group }}"
+    path: "{{ ssas_identity_path }}"
+    scope: global
+    category: security
+    members:
+      add: "{{ [item.user] + (item.also | default([])) }}"
+    state: present
+  loop: "{{ ssas_roles | selectattr('group', 'ne', '') | list }}"
+  delegate_to: "{{ groups['domain_controller'][0] }}"
+
+- name: Make the server administrators' group, with its user in it
+  microsoft.ad.group:
+    identity: "{{ ssas_server_admin_group }}"
+    name: "{{ ssas_server_admin_group }}"
+    sam_account_name: "{{ ssas_server_admin_group }}"
+    path: "{{ ssas_identity_path }}"
+    scope: global
+    category: security
+    members:
+      add:
+        - "{{ ssas_server_admin_user }}"
+    state: present
+  delegate_to: "{{ groups['domain_controller'][0] }}"

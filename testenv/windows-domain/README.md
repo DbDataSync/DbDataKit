@@ -14,6 +14,7 @@ with the steps below.
 | --- | --- | --- | --- | --- |
 | `dc1` | Server Core | 2, 4 GB | 192.168.150.10 | The domain controller and DNS server of `lab.test`. It is also the spike's second machine, where an ordinary domain user signs in. |
 | `srv1` | Desktop Experience | 6, 16 GB | 192.168.150.20 | A domain member with WSL and wslc, SQL Server Express and IIS with Windows authentication. `spike.ps1` runs here. |
+| `ssas1` | Server Core | 2, 4 GB | 192.168.150.40 | A domain member with SQL Server Analysis Services (Tabular), added after the spike's lab. The semantic suite runs against it from `srv1`: "Analysis Services" below. |
 
 - The network `dbdatakit-lab` is 192.168.150.0/24 with NAT, so the VMs reach the internet through this machine. This machine is 192.168.150.1
   on it.
@@ -58,9 +59,14 @@ On a machine with 32 GB of memory:
 | `dc1` (Server Core) | 4 GB |
 | `srv1` (Desktop Experience) | 16 GB |
 | `cli1` (Server Core), when you add it | 2 GB |
+| `ssas1` (Server Core), when you add it | 4 GB |
 | Ubuntu, libvirt and your own programs | about 10 GB is left |
 
 - The two VMs take 20 GB, and with `cli1` 22 GB.
+- With `ssas1` the VMs take 24 GB (22 GB with `srv1` at 14 GB, as in "A machine with less disk or memory"), which leaves about 4 GB free on a 32 GB
+  machine. A VM that `srv1` starts inside itself (a nested one, such as a 4 GB VM of the host service's keeper) takes its memory from `srv1`'s, and that
+  memory comes out of this machine's. Run `ssas1` and such a VM at different times: `lab.sh stop ssas1` shuts `ssas1` down and `lab.sh start ssas1`
+  starts it again.
 - An image build takes 8 GB. `lab.sh up` builds the images before it starts the VMs. Build an image again only while the VMs are stopped.
 - `lab.sh preflight` checks that the memory available now covers the VMs and 2 GB more.
 
@@ -73,6 +79,88 @@ IIS checks (S14 and S20) need those servers on another machine. To run them agai
 lab's network. Then name `cli1.lab.test` and `http://cli1.lab.test/` in `SqlServer` and `IisUrl` of `C:\spike\spike.settings.psd1` on `srv1`, and run
 `.\spike.ps1 install` again: the service keeps the settings it was installed with. `lab.sh snapshot` replaces every VM's `clean` snapshot, so take
 `cli1`'s alone with `virsh -c qemu:///system snapshot-create-as cli1 clean`.
+
+## Analysis Services
+
+`ssas1` is a Server Core member server that runs SQL Server Analysis Services in Tabular mode, so the semantic suite can run against an instance that is
+in the domain: the service runs under a domain account, clients sign in with Kerberos, and each kind of user is a domain user in a domain group of its
+own. CI's job `semantic-ssas` installs Analysis Services on a fresh Windows runner as its local administrator and cannot test any of that. The suite runs
+from `srv1`, as a domain user.
+
+What the playbook builds on `ssas1` (the feature `ssas` in `lab.conf`):
+
+- Analysis Services of SQL Server 2022 Developer edition, from the full media named by `SSAS_ISO_URL` in `lab.conf` and checked against `SSAS_ISO_SHA256`,
+  with only the feature `AS`, as the default instance, in Tabular mode. The media is a 1.1 GB ISO, which `ssas1` downloads itself. Using the address
+  accepts the licence terms of the SQL Server Developer edition for the lab. The small SQL Server installers are not used, for the reason given under
+  "When something fails". Setup is stopped and its log shown when it runs longer than 40 minutes.
+- The service `MSSQLServerOLAPService` runs as `LAB\svc-ssas` (`SSAS_SERVICE_ACCOUNT`; its password is `ssas_service_account_password`). The account has the
+  SPNs `MSOLAPSvc.3/ssas1.lab.test` and `MSOLAPSvc.3/ssas1`, and the instance listens on port 2383.
+- The server's administrators are the local Administrators, `LAB\Domain Admins` and the group `LAB\ssas-admins`, which has the user `ssas-admin`.
+- The model is the file `Shared/tests/DbDataKit.Semantic.Tests/conformance/ssas/model.tmsl.json` of the checkout, deployed as the database `qis_budget` and
+  processed as the semantic suite deploys it, with the database roles below.
+
+The test users all have the password `ssas_user_password`. Each user is in one group, and the group is the member of one database role:
+
+| User | Group | Database role | What the user can do |
+| --- | --- | --- | --- |
+| `ssas-reader`, `ssas-proxy` | `ssas-readers` | `reader`, read | Reads every row. `ssas-proxy` is the account for the ODBC proxy on `srv1` to read the model with. |
+| `ssas-rls-user` | `ssas-rls` | `rls`, read | Reads the rows of the West region only (the filter `[Region] = "West"` on the table `Budget`). |
+| `ssas-processor` | `ssas-processors` | `processor`, read and process | Reads every row and may process the model. |
+| `ssas-dbadmin` | `ssas-dbadmins` | `dbadmin`, administrator | Reads every row and may process and change the database. |
+| `ssas-admin` | `ssas-admins` | none; a server administrator | May do everything, including deploying a database. The semantic suite runs as this user. |
+| `ssas-norole` | none | none | Is refused: the database does not exist for this user. |
+
+The groups, the users and the roles are one list, `ssas_roles` in `ansible/group_vars/all/ssas.yml`. The playbook makes the accounts from it, and the
+scripts read it from `C:\lab\ssas\roles.json`.
+
+Build `ssas1`, then take its snapshot alone (`lab.sh snapshot` replaces the snapshot of every VM):
+
+1. Add the line of `ssas1` and the settings `SSAS_ISO_URL`, `SSAS_ISO_SHA256` and `SSAS_SERVICE_ACCOUNT` from `testenv/windows-domain/lab.conf` to your copy of
+   `lab.conf`, and give `srv1` the feature `ssas_client`. Run `lab.sh init` once more: it adds the two new passwords to `secrets.yml` and keeps the others.
+2. Make the VM and run the playbook on it. `create ssas1` makes only that VM, so a `cli1` you keep shut down stays shut down:
+
+   ```
+   testenv/windows-domain/lab.sh create ssas1
+   testenv/windows-domain/lab.sh provision --limit ssas1
+   virsh -c qemu:///system snapshot-create-as ssas1 clean
+   ```
+
+   The playbook makes the accounts on `dc1`, joins `ssas1` to the domain, downloads the media, runs setup and ends with a reset. Setup takes about
+   15 minutes.
+
+Before each run of the semantic suite, put the instance back to the checkout's model and the lab's roles, then run the checks and the suite:
+
+```
+testenv/windows-domain/lab.sh ssas-reset
+testenv/windows-domain/lab.sh ssas-check
+testenv/windows-domain/lab.sh ssas-suite
+```
+
+- `ssas-reset` copies the checkout's model to `ssas1` and runs `Reset-Model.ps1` there. It deletes every database, deploys and processes the model, and adds
+  the roles. A run of the suite replaces the database with the same model, and the roles with it, so the reset is what brings them back.
+- `ssas-check` runs on `srv1`. It signs in to `ssas1` as each user in the table, with that user's credentials for the network: `Invoke-AsDomainUser.ps1` starts
+  a process the way `runas /netonly` does, so the user needs no right to sign in on `srv1`. It reads the `Budget` table, tries a processing command and tries to
+  create a role, and requires of each user what the table says. It also requires a ticket for `MSOLAPSvc.3/ssas1.lab.test` in the user's ticket cache
+  (`klist`), which shows the sign-in used Kerberos. It ends with a table:
+
+  ```
+  user           expect    connected rows refresh alter kerberos   ok
+  ssas-reader    rows           True   12   False False     True True
+  ssas-proxy     rows           True   12   False False     True True
+  ssas-rls-user  west-only      True    6   False False     True True
+  ssas-processor process        True   12    True False     True True
+  ssas-dbadmin   write          True   12    True  True     True True
+  ssas-norole    refused       False        False False     True True
+  ssas-admin     write          True   12    True  True     True True
+  ```
+
+- `ssas-suite` publishes `Shared/tests/DbDataKit.Semantic.Tests` for `win-x64` on this machine (it needs the .NET SDK, and downloads the pinned DuckDB engine for
+  Windows), packs it, copies it to `srv1` and runs it there as `ssas-admin` with `DBDATAKIT_TEST_SSAS=Data Source=ssas1.lab.test` and
+  `DBDATAKIT_TEST_REQUIRE_SSAS=true`, so a test that needs Analysis Services fails and is not skipped. `srv1` needs no .NET installed, because the published suite
+  carries its runtime. The suite's log and TRX file stay in `C:\lab\ssas-suite\results` on `srv1`. `ssas-suite --zip FILE` runs a suite packed earlier.
+
+The suite gives the same results as CI's job `semantic-ssas`: every test that needs Analysis Services passes, and the fixtures of the SQL Server and PostgreSQL
+engines are skipped because those engines are not set up on `srv1`.
 
 ## A machine with less disk or memory
 
@@ -287,7 +375,7 @@ What the lab leaves out, so those checks say `skipped` or are missing from `resu
 
 ## Passwords
 
-`lab.sh init` makes four passwords and keeps them in `~/.local/share/dbdatakit-lab/secrets.yml`, which only your account can read. The file is
+`lab.sh init` makes six passwords and keeps them in `~/.local/share/dbdatakit-lab/secrets.yml`, which only your account can read. The file is
 never in the repository. `lab.sh credentials` prints it.
 
 | Name in the file | What it is |
@@ -296,6 +384,8 @@ never in the repository. `lab.sh credentials` prints it.
 | `lab_safe_mode_password` | The directory services restore mode password of the domain controllers |
 | `spike_service_account_password` | `LAB\svc-dbdatakit` |
 | `spike_user_password` | `LAB\spike-user` |
+| `ssas_service_account_password` | `LAB\svc-ssas` |
+| `ssas_user_password` | Every test user of Analysis Services (`LAB\ssas-reader` and the others in "Analysis Services") |
 
 To choose the passwords yourself, run `lab.sh init --ask` before anything else has made the file; it asks for each one. The Administrator
 password is built into the Windows image, so a new one takes effect when the images are built again.
@@ -366,6 +456,7 @@ from restarting WSLService; move it aside before repeating S05.
 | `packer/guest/` | The scripts the image build runs inside Windows: the first sign-in, the virtio and QEMU guest tools, Windows Update, sysprep |
 | `ansible/site.yml` | Runs each role on the VMs whose role or feature names it |
 | `ansible/spike.yml` | Copies the spike package to the VMs with the features `spike` and `spike_remote` |
+| `ansible/ssas-reset.yml`, `ansible/ssas-check.yml`, `ansible/ssas-suite.yml` | The playbooks of `lab.sh ssas-reset`, `ssas-check` and `ssas-suite` |
 | `spike-tools/` | Python scripts that run a spike phase as a scheduled task on `srv1` (`spiketask.py`) and repeat one check with a restart of `srv1` before each run, recording whether it hung (`bench.py`, `summ.py`) |
 
 Each role of the playbook works on its own, so another playbook can use it on VMs made from the same image:
@@ -379,6 +470,10 @@ Each role of the playbook works on its own, so another playbook can use it on VM
 | `wsl` | Turns on the Windows features `Microsoft-Windows-Subsystem-Linux` and `VirtualMachinePlatform` and restarts when Windows asks, installs WSL from the MSI named in `wsl_msi` (the 3.0.5 x64 release of github.com/microsoft/WSL by default), restarts, and checks for WSL 3.0.5 or later and wslc |
 | `sql_server` | Installs SQL Server Express as the default instance, opens port 1433, makes the Windows logins, and registers SQL Server's SPNs when the service did not |
 | `iis_windows_auth` | Installs IIS and makes the default site sign people in with Windows authentication only |
+| `ssas_identity` | Makes the Analysis Services service account with its `MSOLAPSvc.3` SPNs, the test users and their groups (delegated to the domain controller) |
+| `ssas_scripts` | Puts the helper script and `roles.json` in `C:\lab\ssas`; the two roles below use it |
+| `ssas` | Downloads SQL Server Developer's media, installs Analysis Services under the service account, opens port 2383, and resets the model and the roles |
+| `ssas_client` | Puts ADOMD.NET and the scripts that sign in as the test users (`Check-Connection.ps1`, `Test-Roles.ps1`, `Run-Suite.ps1`) on the machine with the feature `ssas_client` |
 | `spike_package` | Unpacks the spike package and fills in its settings |
 
 ## When something fails
@@ -420,6 +515,12 @@ Failures and their fixes:
   `lab.conf`, and run `lab.sh provision` again. The small SQL Server installers (`SSEI`) are not used: when Microsoft stops supporting a
   version, it shows a message in a window that no one sees, and the playbook waits for it without end. `winget` cannot be used either: on
   Windows Server 2025 it fails opening its package index with `0x8a15000f`.
+- **Setup of Analysis Services fails or is stopped after 40 minutes.** The error shows the end of setup's `Summary.txt`; the whole log is in
+  `C:\Program Files\Microsoft SQL Server\160\Setup Bootstrap\Log` on `ssas1`. A download that fails the SHA-256 check means `SSAS_ISO_SHA256` and `SSAS_ISO_URL`
+  in `lab.conf` do not match. Run `lab.sh provision --limit ssas1` again after the fix; the media is downloaded again only when the file is missing or its
+  hash differs.
+- **`ssas-check` says a user got a different result than its role gives.** The message lists each user's result. Run `lab.sh ssas-reset` first: a run of the
+  suite replaces the database and with it the roles, and a database with no roles refuses every user but the administrators.
 - **`lab.sh create` or `start` says `Cannot access storage file '.../dc1.qcow2' (as uid:64055 ...): Permission denied`.** QEMU runs as the user
   `libvirt-qemu`, and it has to pass through every folder on the way to `POOL_PATH`. A folder that only you can enter, such as a mounted disk's
   top folder that is `drwx------`, stops it, whatever the pool folder allows. Give `libvirt-qemu` the right to pass through that one folder:
