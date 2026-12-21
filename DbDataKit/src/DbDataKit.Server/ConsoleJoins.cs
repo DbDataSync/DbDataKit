@@ -15,8 +15,10 @@ namespace DbDataKit.Server;
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>
 /// <param name="certificateFingerprint">The fingerprint of the certificate the console presents now; needed to make the command of a token (<see cref="Invite"/>).</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
+/// <param name="front">The certificates a front on the console's machine serves (the host on Windows): a command for an address the front serves
+/// names the front's certificate, and a join pinned to it is taken. Null: no front.</param>
 public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, Func<string>? certificateFingerprint = null,
-    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null)
+    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, ConsoleFront? front = null)
 {
     /// <summary>
     /// The servers that join the console by a token, in the order the Add a server screen offers them, with the name the screen shows for each and the
@@ -70,11 +72,13 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     /// <summary>
     /// Makes a token and the command that spends it, for a server that reaches the console at <paramref name="address"/>: what the Add a server screen
-    /// shows once. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
+    /// shows once. The command names the certificate the server is served at that address: the front's, when a front serves it, else the console's. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
     /// </summary>
     public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
     {
-        var fingerprint = certificateFingerprint?.Invoke() ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
+        var own = certificateFingerprint?.Invoke() ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
+        // a server that reaches the console through the front of the console's machine is served the front's certificate, and pins that one
+        var fingerprint = front?.FingerprintFor(address.Host) ?? own;
         var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
         return (minted, Command(scope.Product, address, minted.Token, fingerprint));
     }
@@ -104,7 +108,8 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     public async Task<JoinService> ServiceAsync(Func<string> certificateFingerprint, CancellationToken ct)
     {
         var identity = await Keys.GetOrCreateAsync(ct);
-        return new JoinService(identity, ConsoleInstances.ClientName, certificateFingerprint, Tokens, new HttpJoinCallback(), new JoinAudit(state), _clock, groups: Groups);
+        return new JoinService(identity, ConsoleInstances.ClientName, certificateFingerprint, Tokens, new HttpJoinCallback(), new JoinAudit(state), _clock, groups: Groups,
+            servedInFront: front is null ? null : () => [.. front.Served().Select(s => s.Fingerprint)]);
     }
 
     /// <summary>

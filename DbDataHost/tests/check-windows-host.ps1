@@ -209,8 +209,9 @@ try {
 
     $mark = Clock
     $installed = $true
+    # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
     HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
     $took.install = (Clock) - $mark
     $registered = Get-CimInstance Win32_Service -Filter "Name = '$service'"
     if ($registered.StartMode -ne 'Auto' -or $registered.StartName -ne 'LocalSystem') { throw "the service $service starts $($registered.StartMode) as $($registered.StartName), not Auto as LocalSystem" }

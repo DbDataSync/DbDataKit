@@ -187,4 +187,34 @@ public sealed class GuestChannelTests : IDisposable
         Assert.Contains("version 2 of the channel; this host speaks version 1", Encoding.UTF8.GetString(bytes, 5, bytes.Length - 5));
         Assert.Equal(2, await served);
     }
+
+    // the guest's answer as far as it came, then a connection that fails as a TCP connection whose peer stopped answering does
+    private sealed class DroppedStream(byte[] answered) : MemoryStream(answered)
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) { }
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) => ValueTask.CompletedTask;
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Task.CompletedTask;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            var n = await base.ReadAsync(buffer, ct);
+            return n > 0 ? n : throw new IOException("Unable to read data from the transport connection.", new SocketException((int)SocketError.TimedOut));
+        }
+    }
+
+    [Fact]
+    public async Task A_connection_that_fails_during_the_command_ends_it_with_a_message_and_the_output_that_came()
+    {
+        var frame = new byte[5 + 6];
+        frame[0] = GuestChannel.Out;
+        BinaryPrimitives.WriteInt32BigEndian(frame.AsSpan(1), 6);
+        Encoding.UTF8.GetBytes("joined").CopyTo(frame, 5);
+        var output = new MemoryStream();
+        var failed = await Assert.ThrowsAsync<VmKeeperException>(() =>
+            GuestChannel.RunAsync(new DroppedStream(frame), Key, ["status"], null, output, new MemoryStream(), null, Cancel));
+        Assert.StartsWith("The channel closed during the command, so its end and exit code are not known: Unable to read data", failed.Message);
+        Assert.IsType<IOException>(failed.InnerException);
+        Assert.Equal("joined", Encoding.UTF8.GetString(output.ToArray()));
+    }
 }

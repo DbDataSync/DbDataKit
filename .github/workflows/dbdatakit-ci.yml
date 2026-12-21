@@ -484,7 +484,14 @@ jobs:
           out="$RUNNER_TEMP/vm-inputs"
           mkdir -p "$out"
           docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17
-          DbDataHost/scripts/package.sh "$(date -u +%Y.%-m.%-d.%H%M)" "$out/release"
+          # a test Sigstore signs both releases; the keepers of the VM jobs are built with its trust (release-trust.json), so they accept them
+          python3 -I dist/tests/sign_release.py trust "$RUNNER_TEMP/sigstore"
+          cp "$RUNNER_TEMP/sigstore/trust.json" "$out/release-trust.json"
+          version=$(date -u +%Y.%-m.%-d.%H%M)
+          DbDataHost/scripts/package.sh "$version" "$out/release"
+          (cd "$out/release" && sha256sum -- * > SHA256SUMS)
+          python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$out/release/release.sigstore.json" --commit "$GITHUB_SHA" \
+            --file "$out/release/dbdatakit-v$version-linux-x64.zip" --file "$out/release/SHA256SUMS"
           dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
       # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version,
       # a Runner image of its own in an archive of its own, images.json naming each image by the digest the guest's Docker gives it when it loads
@@ -513,7 +520,6 @@ jobs:
           # the VM's settings name no Workspace and no egress sidecar, so the release's entries for them are never pulled
           workspace=docker.io/library/dbdatakit-workspace@sha256:$(printf 'workspace' | sha256sum | cut -d ' ' -f 1)
           egress=docker.io/library/dbdatakit-egress@sha256:$(printf 'egress' | sha256sum | cut -d ' ' -f 1)
-          python3 -I dist/tests/sign_release.py trust "$RUNNER_TEMP/sigstore"
           DbDataHost/scripts/package.sh "$version" "$second" --release-trust "$RUNNER_TEMP/sigstore/trust.json"
           python3 -I dist/release_images.py write --version "$version" --commit "$GITHUB_SHA" --out "$second/images.json" \
             console="$console" gateway="$gateway" runner="$runner" workspace="$workspace" runtime="$runtime" egress="$egress" state="$state"
@@ -578,7 +584,7 @@ jobs:
           docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
           rm "$RUNNER_TEMP/vm-inputs/images.tar"
           echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
-          dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host"
+          dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host" "-p:ReleaseTrustFile=$RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
@@ -613,7 +619,7 @@ jobs:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
       - name: The keeper for Windows
-        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
+        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host" "-p:ReleaseTrustFile=$env:RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The suite runs in a VM on Hyper-V, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
@@ -662,7 +668,7 @@ jobs:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
       - name: The host for Windows
-        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
+        run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host" "-p:ReleaseTrustFile=$env:RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The Windows service runs the suite in the keeper's VM and serves its web addresses through the front
         env:
           UPGRADE_CYCLE: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && 'true' || 'false' }}

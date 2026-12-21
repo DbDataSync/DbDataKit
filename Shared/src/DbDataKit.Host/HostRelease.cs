@@ -58,6 +58,45 @@ public static class HostRelease
         return release with { Attested = Digests(attested), ByListedCommit = attested.ByListedCommit };
     }
 
+    /// <summary>
+    /// Checks the host's release zip <paramref name="zip"/> and the release's <paramref name="files"/> before anything copies them, as
+    /// <c>install.sh</c> does: the attestation among the files (<see cref="ReleaseTrust.BundleFile"/>) checks against <paramref name="trust"/>, it names
+    /// the zip and every other file, and the release's <see cref="SumsFile"/> among the files lists each of them with its hash. A missing file, a file
+    /// the attestation does not name, or another hash fails naming the file. Returns what the attestation names.
+    /// Design: docs/host-service.md#signed-releases
+    /// </summary>
+    public static AttestedSubjects CheckFiles(string zip, IReadOnlyList<string> files, ReleaseTrust trust)
+    {
+        string? Given(string name) => files.FirstOrDefault(f => string.Equals(Path.GetFileName(f), name, StringComparison.Ordinal));
+        var bundle = Given(ReleaseTrust.BundleFile)
+            ?? throw new HostSettingsException($"{zip}: the release's attestation {ReleaseTrust.BundleFile} is not among its files, so nothing shows that {trust.Describe()} made the release; " +
+                $"give it with --release-file {ReleaseTrust.BundleFile}. Nothing was installed.");
+        var sums = Given(SumsFile)
+            ?? throw new HostSettingsException($"{zip}: the release's {SumsFile} is not among its files, so the zip cannot be checked; give it with --release-file {SumsFile}. Nothing was installed.");
+        foreach (var file in files.Prepend(zip))
+            if (!File.Exists(file)) throw new HostSettingsException($"{file} is not there. Nothing was installed.");
+        var attested = ReleaseAttestation.Verify(bundle, trust);
+        var listed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadAllLines(sums))
+        {
+            // sha256sum's lines: <64 hex> <space><space or *><file name>
+            var parts = line.Split(' ', 2, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2) listed[parts[1].TrimStart('*')] = parts[0].ToLowerInvariant();
+        }
+        foreach (var file in files.Where(f => f != bundle).Prepend(zip))
+        {
+            var hash = Hash(file);
+            if (!attested.Names(hash))
+                throw new HostSettingsException($"{file} has the SHA-256 {hash}, which the release's attestation {bundle} does not name: the file is not the one {trust.Describe()} made. Nothing was installed.");
+            if (file == sums) continue;
+            var name = Path.GetFileName(file);
+            if (!listed.TryGetValue(name, out var expected)) throw new HostSettingsException($"{sums} does not list {name}, so it cannot be checked. Nothing was installed.");
+            if (expected != hash)
+                throw new HostSettingsException($"{file} has the SHA-256 {hash}, and the release's {SumsFile} lists {expected}: the file is not the release's. Nothing was installed.");
+        }
+        return attested;
+    }
+
     /// <summary>The digests (<c>sha256:&lt;hex&gt;</c>) an attestation names.</summary>
     public static IReadOnlySet<string> Digests(AttestedSubjects attested) =>
         attested.Subjects.Where(s => s.Sha256 is not null).Select(s => "sha256:" + s.Sha256).ToHashSet(StringComparer.Ordinal);

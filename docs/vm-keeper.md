@@ -204,7 +204,10 @@ runner   https://runner:7840   dbdatakit-runner 0.9.0   ready
 
 The command's standard output, standard error and exit code come back over the connection; what is piped into `dbdatakit vm run` reaches the
 command's standard input. `--wait <seconds>` tries the connection again until the guest answers, so a script can start the VM and then wait for
-its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
+its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`. When the connection fails while the command runs, for example because the
+VM stopped, `dbdatakit vm run` exits with 1 and prints `The channel closed during the command, so its end and exit code are not known`, with
+the connection's error. The output that came before stays printed, and the command in the guest may have finished or not, so check its effect
+before running it again.
 
 Every request carries the channel's key: 32 random bytes the keeper makes with the VM, keeps in its folder (mode 0600, in a folder only its owner
 reads) and gives the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). On Linux any local user of the machine can open a vsock
@@ -360,7 +363,8 @@ An example, with the release and the images of a build:
 
 ```
 dbdatakit vm create --folder ~/vm --os fedora-coreos --os-version 45.20261118.3.1 --image ~/os-images/fedora-coreos-45.20261118.3.1-qemu.img \
-  --release dbdatakit-v0.9.0-linux-x64.zip --host-settings host.yaml --load-images images.tar --publish 7800
+  --release dbdatakit-v0.9.0-linux-x64.zip --release-file SHA256SUMS --release-file release.sigstore.json --host-settings host.yaml \
+  --load-images images.tar --publish 7800
 dbdatakit vm start --folder ~/vm
 dbdatakit vm run --folder ~/vm --wait 300 -- status
 ```
@@ -456,6 +460,11 @@ images reachable from the VM. It upgrades the services and leaves the host's pro
 
 - `vm create` in a folder that holds a VM already, a name that is not 1 to 63 lower-case letters, digits and dashes, a system it does not know or
   an image that is not pinned or whose hash differs.
+- `vm create`, `service install` on Windows and `upgrade --release` on Windows with a release that does not check as `install.sh` checks one
+  ([host-service.md](host-service.md#signed-releases)): `--release-file` gives the release's `SHA256SUMS` and `release.sigstore.json`, the
+  attestation checks against the trust built into the program (with the commits `trusted_release_commits` of the host settings lists), it names
+  the zip and every file given, and `SHA256SUMS` lists each with its hash. The keeper writes nothing before the release checks, for example:
+  `...linux-x64.zip: the release's attestation release.sigstore.json is not among its files, so nothing shows that ... made the release`.
 - `vm upgrade` to the release the VM runs already, or to an image of another system.
 - `vm rollback` with no kept system disk.
 - A folder whose `vm.json` is of another schema than `vm/1`, naming both.

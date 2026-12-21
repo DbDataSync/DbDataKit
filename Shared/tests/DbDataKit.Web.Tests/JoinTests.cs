@@ -335,6 +335,24 @@ public sealed class JoinServiceTests
     }
 
     [Fact]
+    public async Task A_join_pinned_to_the_certificate_a_front_serves_is_taken_and_the_callback_names_that_certificate()
+    {
+        const string front = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        var minted = Mint();
+        var callback = new Callback(null);
+        var service = new JoinService(_console, "Console A", () => ConsoleFingerprint, _tokens, callback, _audit, _clock, servedInFront: () => [front]);
+
+        var outcome = await service.JoinAsync(Request(minted.Token, signedFor: front), TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.Ok, outcome.Reason);
+        Assert.Equal(front, callback.Called!.ConsoleFingerprint);
+        // without the front, the same proof is one made for another console
+        var other = Mint();
+        var refused = await Service(new Callback(null)).JoinAsync(Request(other.Token, signedFor: front), TestContext.Current.CancellationToken);
+        Assert.Equal(403, refused.Status);
+    }
+
+    [Fact]
     public async Task A_server_too_far_apart_in_version_is_refused_before_the_token_is_touched()
     {
         var minted = Mint();

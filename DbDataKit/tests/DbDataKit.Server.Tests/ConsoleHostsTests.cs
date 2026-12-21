@@ -176,6 +176,20 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
     }
 
     [Fact]
+    public void A_pair_command_for_an_address_the_front_serves_names_the_front_s_certificate_and_one_for_another_console_the_console_s_own()
+    {
+        var state = app.Services.GetRequiredService<StateDatabase>();
+        var front = new string('f', 64);
+        var report = JsonNode.Parse("""{"machine":{"front":[{"name":"suite.example.com","thumbprint":"sha256:F"}]}}""".Replace("sha256:F", "sha256:" + front, StringComparison.Ordinal))!.AsObject();
+        var joins = new ConsoleJoins(state, certificateFingerprint: () => fingerprint, front: new ConsoleFront(() => report));
+
+        var (_, command) = joins.Invite(new JoinScope("runner", ServerRole.Admin), new Uri("https://suite.example.com:7800"), "ada", "Ada");
+        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(front)}", command);
+        var (_, own) = new ConsoleJoins(state, certificateFingerprint: () => fingerprint).Invite(new JoinScope("runner", ServerRole.Admin), new Uri("https://suite.example.com:7800"), "ada", "Ada");
+        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(fingerprint)}", own);
+    }
+
+    [Fact]
     public void The_front_names_the_certificate_it_serves_for_the_address_and_its_first_for_any_other_and_a_console_without_one_names_none()
     {
         var a = new string('a', 64);

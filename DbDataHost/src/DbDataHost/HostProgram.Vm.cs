@@ -12,7 +12,7 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private const string VmUsage =
-        "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> [--release-file <file>]...\n" +
+        "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file <file>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
         "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
@@ -28,7 +28,7 @@ public static partial class HostProgram
     /// Windows, and passes commands to it.
     /// Design: docs/vm-keeper.md#its-commands
     /// </summary>
-    private static async Task<int> VmAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> VmAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
         if (args.Length < 2 || args[1] is not ("create" or "start" or "stop" or "status" or "upgrade" or "rollback" or "run"))
         {
@@ -87,7 +87,7 @@ public static partial class HostProgram
             {
                 case "create":
                 {
-                    var record = await keeper.CreateAsync(VmCreateOf("vm create", single, many), stop);
+                    var record = await keeper.CreateAsync(VmCreateOf("vm create", single, many, trust), stop);
                     await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}. Start it with `dbdatakit vm start --folder {folder}`.");
                     return 0;
                 }
@@ -161,8 +161,11 @@ public static partial class HostProgram
         ? int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new VmKeeperException($"{option} is a whole number above 0, not '{text}'.")
         : fallback;
 
-    /// <summary>The VM <paramref name="command"/> makes from its options; a missing one is refused naming it.</summary>
-    private static VmCreate VmCreateOf(string command, IReadOnlyDictionary<string, string> single, IReadOnlyDictionary<string, List<string>> many)
+    /// <summary>
+    /// The VM <paramref name="command"/> makes from its options; a missing one is refused naming it, and a release whose files do not check against
+    /// <paramref name="trust"/> (with the commits the VM's host settings trust) is refused before anything is made.
+    /// </summary>
+    private static VmCreate VmCreateOf(string command, IReadOnlyDictionary<string, string> single, IReadOnlyDictionary<string, List<string>> many, ReleaseTrust trust)
     {
         List<string> Many(string option) => many.TryGetValue(option, out var list) ? list : [];
         foreach (var needed in new[] { "--os", "--os-version", "--image", "--release" })
@@ -171,8 +174,10 @@ public static partial class HostProgram
         var version = ReleaseZipName().Match(Path.GetFileName(zip)) is { Success: true } match
             ? match.Groups[1].Value
             : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file"));
+        CheckRelease(release, single.TryGetValue("--host-settings", out var hostSettings) ? Trusted(trust, hostSettings) : trust);
         return new VmCreate(single.GetValueOrDefault("--name", "dbdatakit"), single["--os"], single["--os-version"], single["--image"],
-            new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file")), single.GetValueOrDefault("--host-settings"), Many("--load-images"),
+            release, single.GetValueOrDefault("--host-settings"), Many("--load-images"),
             single.GetValueOrDefault("--ignition"))
         {
             Cpus = Number(single, "--cpus", 2),
@@ -180,6 +185,36 @@ public static partial class HostProgram
             DataGib = Number(single, "--data-gib", 40),
             Ports = Many("--publish").Select(PortForward.Parse).ToList(),
         };
+    }
+
+    /// <summary>
+    /// Checks the host's release zip and its files as <c>install.sh</c> checks them, before the keeper puts them on a seed disk: the attestation
+    /// names each, and the release's <c>SHA256SUMS</c> lists each with its hash.
+    /// Design: docs/vm-keeper.md#the-seed-disk
+    /// </summary>
+    private static void CheckRelease(DbDataKit.VmKeeper.HostRelease release, ReleaseTrust trust)
+    {
+        try
+        {
+            DbDataKit.Host.HostRelease.CheckFiles(release.Zip, release.Files, trust);
+        }
+        catch (HostSettingsException e)
+        {
+            throw new VmKeeperException(e.Message, e);
+        }
+    }
+
+    // the trust with the further commits the host settings at path trust (trusted_release_commits)
+    private static ReleaseTrust Trusted(ReleaseTrust trust, string path)
+    {
+        try
+        {
+            return trust.For(HostSettingsFile.Load(path));
+        }
+        catch (HostSettingsException e)
+        {
+            throw new VmKeeperException(e.Message, e);
+        }
     }
 
     /// <summary>

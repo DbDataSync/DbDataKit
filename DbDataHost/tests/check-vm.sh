@@ -99,8 +99,9 @@ guest() {
 }
 in_runner() { guest sudo docker exec -i dbdatakit-runner "$@"; }
 
+# the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
 "$program" vm create --folder "$vm" --os "$os" --os-version "$from" --image "$from_image" --release "$release" --host-settings "$work/host.yaml" \
-  --load-images "$work/images.tar" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
+  --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" --load-images "$work/images.tar" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
 rm -f "$work/images.tar"
 
 # The services are up when the console lists the Gateway and the Runner as ready; the host's commands reach the guest over the channel

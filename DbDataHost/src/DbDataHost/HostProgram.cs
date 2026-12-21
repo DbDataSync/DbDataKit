@@ -88,13 +88,13 @@ public static partial class HostProgram
         var command = args[0];
         // on Windows the host runs its services in the VM keeper's VM: it runs serve, status, check and service itself and passes the rest to the
         // host in the VM; the keeper's own commands are the same on both systems
-        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging);
+        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
-        if (command == "vm") return await VmAsync(args, output, error, stop);
+        if (command == "vm") return await VmAsync(args, output, error, stop, releaseTrust);
         if (command == "channel") return await ChannelAsync(args, error, stop);
         if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
         if (command == "config") return await ConfigAsync(args, output, error);
