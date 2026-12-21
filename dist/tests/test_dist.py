@@ -10,6 +10,7 @@ import http.server
 import io
 import json
 import os
+import re
 import pathlib
 import shutil
 import subprocess
@@ -876,9 +877,17 @@ class RemovedPowerShellOptionsTests(DistTestCase):
             r = subprocess.run([PWSH, "-NoProfile", "-File", str(self.tmp / "install.ps1"), "-ApiBase", self.gh.base, "-InstallDir", str(target), "-NoPath", *args],
                                capture_output=True, text=True, env=env)
             self.assertNotEqual(r.returncode, 0, args)
-            self.assertIn(f"{args[0]} was removed", r.stdout + r.stderr)
-            self.assertIn(words, r.stdout + r.stderr)
+            said = self.message(r.stdout + r.stderr)
+            self.assertIn(f"{args[0]} was removed", said)
+            self.assertIn(words, said)
             self.assertFalse(target.exists(), args)
+
+    @staticmethod
+    def message(output):
+        # PowerShell 7 prints an error in colour and wraps it to the console's width under a `|` border; the sentence is read as one line of text
+        plain = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", output)
+        lines = (re.sub(r"^\s*\|\s?", "", line) for line in plain.splitlines())
+        return re.sub(r"\s+", " ", " ".join(lines))
 
 
 if __name__ == "__main__":
