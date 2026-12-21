@@ -146,7 +146,7 @@ Every app build runs the same Bun program: the release of Bun (github.com/oven-s
 
 **Getting it onto the machine.**
 
-- **The Workspace.** Its release package carries the pinned Bun for its platform, in the folder `bun/` beside the program: `bun/bun` on Linux, `bun\bun.exe` on Windows, and a copy of `bun.pin`. The release job downloads the archive from the address in the pin and checks the archive and the program against the two SHA-256 values in the pin before it packs them. The install (`install.sh`, `install.ps1`, the MSI or Scoop) unpacks the package, so a Workspace builds apps with nothing more to set up. An upgrade replaces the folder with the Bun of the new release.
+- **The Workspace.** Its release package carries the pinned Bun for its platform, in the folder `bun/` beside the program: `bun/bun` and a copy of `bun.pin`. The release job downloads the archive from the address in the pin and checks the archive and the program against the two SHA-256 values in the pin before it packs them. The Workspace's image carries the package, and `install.sh` unpacks it for a Workspace run as a process, so a Workspace builds apps with nothing more to set up. An upgrade replaces the folder with the Bun of the new release.
 - **The Gateway's `apps build` and a checkout of the repository.** The Gateway's package does not include Bun. Fetch it once from a checkout:
 
 ```

@@ -22,10 +22,10 @@ On Windows, `dbdatakit service install` runs the suite in a Linux VM on the mach
 ## 2. Sign in
 
 The console has no user yet, so the first administrator comes in through a **setup link**: an address that works once and ends after 24 hours. Make
-it on the machine, with the address you will open the console at. `dbdatakit` passes a command it does not have to the console in its container:
+it on the machine, with the address you will open the console at, by running the console's program in its container:
 
 ```
-sudo dbdatakit setup link --url https://localhost:7800
+sudo docker exec dbdatakit-console dbdatakit-console setup link --url https://localhost:7800
 ```
 
 Open the link it prints (`https://localhost:7800/invite#<code>`) and register a passkey: you are the first administrator. Your browser warns about
@@ -33,7 +33,7 @@ the certificate (it is self-signed); accept it for `localhost`. If the link has 
 the old one stops working. Once someone has signed up there is no setup link to make; to let another person in, make an invitation:
 
 ```
-sudo dbdatakit user invite --role admin --email you@example.com --url https://localhost:7800
+sudo docker exec dbdatakit-console dbdatakit-console user invite --role admin --email you@example.com --url https://localhost:7800
 ```
 
 After you sign in, **Setup** (under **Settings** in the navigation on the left) lists the first steps (join the servers, add a connection, make a
@@ -45,7 +45,7 @@ In the web app open **Servers**: each service the host joined is listed as ready
 The same list from the command line:
 
 ```
-sudo dbdatakit instance list
+sudo docker exec dbdatakit-console dbdatakit-console instance list
 ```
 
 `sudo dbdatakit status` shows whether each service's container runs and its health.

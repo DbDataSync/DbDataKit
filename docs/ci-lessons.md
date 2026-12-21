@@ -671,7 +671,6 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 3: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
 | **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
-| **Installer (MSI) CI** (`dist-msi-ci.yml`) | by hand only | each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner |
 | **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
 | **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
 | **DbDataOdbcProxy release** (`dbdataodbcproxy-release.yml`) | by hand on `main`; called by `suite-release.yml` (`docs/releases.md`) | the ODBC proxy's two programs, each released under its own tag with its zip, `install.ps1` and Scoop manifest |
@@ -1121,8 +1120,8 @@ What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with 
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
 Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files
 and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs every job. Tier 3
-leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks, the MSI install
-tests (`dist-msi-ci.yml`, "Workflow files") and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
+leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks
+and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
 tested against a real Analysis Services by tier 3; start that job by hand when it matters.
 
 When it runs:

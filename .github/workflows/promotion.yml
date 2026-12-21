@@ -8,7 +8,7 @@ name: Promotion
 #   tier 3    a run on any other branch (`test`, or `main` before a stable release): every suite with every leg, on Linux and Windows: the
 #             repository checks, the planning check (scripts/premerge_no_wip.py), Shared CI with the previous state engines, every product's CI
 #             with its engines, Windows legs, web tests and browser stories, Build's slow engines and its full conformance run, the installers
-#             (Distribution files, Distribution MSI) and the Sandbox wslc check. Each suite is its own workflow, called with no selection, so it
+#             (Distribution files) and the Sandbox wslc check. Each suite is its own workflow, called with no selection, so it
 #             runs everything, as a push does.
 #   report    names the suites that did not pass and their failed jobs, and lists every test retried in the last week, from the retry reports
 #             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass, except when its only failed jobs are
