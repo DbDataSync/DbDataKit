@@ -12,7 +12,7 @@ namespace DbDataKit.Upgrade;
 ///     repo: DbDataSync/DbDataKit # the repository whose releases are read (default as shown)
 ///     channel: stable            # stable (default), beta or snapshot: the least stable release that is offered
 /// </code>
-/// A mirror folder is laid out as <c>&lt;product&gt;/v&lt;version&gt;/</c> with the release's files in it (the zips, the MSI and <c>SHA256SUMS</c>, as a release has them), or holds one <c>releases.json</c> (what
+/// A mirror folder is laid out as <c>&lt;product&gt;/v&lt;version&gt;/</c> with the release's files in it (the zips and <c>SHA256SUMS</c>, as a release has them), or holds one <c>releases.json</c> (what
 /// <c>GET /repos/&lt;repo&gt;/releases</c> of GitHub answers, saved) with the files beside it; a mirror address serves that <c>releases.json</c>.
 /// </summary>
 public sealed record UpgradeFeedSettings
