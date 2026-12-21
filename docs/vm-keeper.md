@@ -204,7 +204,10 @@ runner   https://runner:7840   dbdatakit-runner 0.9.0   ready
 
 The command's standard output, standard error and exit code come back over the connection; what is piped into `dbdatakit vm run` reaches the
 command's standard input. `--wait <seconds>` tries the connection again until the guest answers, so a script can start the VM and then wait for
-its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
+its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`. When the connection fails while the command runs, for example because the
+VM stopped, `dbdatakit vm run` exits with 1 and prints `The channel closed during the command, so its end and exit code are not known`, with
+the connection's error. The output that came before stays printed, and the command in the guest may have finished or not, so check its effect
+before running it again.
 
 Every request carries the channel's key: 32 random bytes the keeper makes with the VM, keeps in its folder (mode 0600, in a folder only its owner
 reads) and gives the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). On Linux any local user of the machine can open a vsock
