@@ -85,4 +85,16 @@ public sealed class SessionStartTests
             Quick, NullLogger.Instance, null, Cancel);
         Assert.Equal("started", session);
     }
+
+    [Fact]
+    public void The_notice_says_what_happened_why_what_to_do_and_what_the_host_did()
+    {
+        var error = new System.Runtime.InteropServices.COMException("Cannot create a file when that file already exists.", unchecked((int)0x800700B7));
+        var text = SessionRestartNotice.Text("dbdatakit", error, TimeSpan.FromMinutes(10));
+        Assert.Equal(
+            "The wslc session 'dbdatakit' did not start: 0x800700B7 Cannot create a file when that file already exists. " +
+            "The session that ran before it is still held: its virtual machine and its storage stay in use, and WSLService cannot stop. " +
+            "Windows must be restarted; then start the service. " +
+            "The host stopped retrying in a tight loop and tries again every 10 minutes. It does not restart Windows itself.", text);
+    }
 }

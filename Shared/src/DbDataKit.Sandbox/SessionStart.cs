@@ -114,7 +114,7 @@ public static class SessionStart
             if (attempt >= options.AttemptsBeforeRestartNeeded && !told)
             {
                 told = true;
-                var reason = $"The wslc session {name} cannot start and nothing freed it ({failure.Message.Trim()}). Windows must be restarted.";
+                var reason = SessionRestartNotice.Text(name, failure, options.SlowRetry);
                 log.LogCritical(failure, "{Reason}", reason);
                 restartNeeded?.Invoke(reason);
             }

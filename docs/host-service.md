@@ -1960,8 +1960,9 @@ undoes the import.
 
 ## The host on Windows (wslc)
 
-On Windows the services' containers run in one wslc session, and the host handles what wslc does badly. The host program for Windows is not built
-yet. This section describes the parts built for it (the libraries `DbDataKit.Sandbox`, `DbDataKit.Sandbox.Wslc` and `DbDataKit.Host`, and the script
+The default way to run the suite on Windows is the keeper's VM ([On Windows, in the VM keeper's VM](#on-windows-in-the-vm-keepers-vm)). The services'
+containers can instead run in one wslc session, which this section describes: the host handles what wslc does badly. The host program for wslc is not
+built. This section describes the parts built for it (the libraries `DbDataKit.Sandbox`, `DbDataKit.Sandbox.Wslc` and `DbDataKit.Host`, and the script
 `dist/wsl-install.ps1`) and what the lab found on Windows Server 2025 with wslc 3.0.5 and 3.1.0 (`testenv/windows-domain/`).
 
 ### Installing WSL
@@ -2037,14 +2038,36 @@ seconds 5 of 5 times on 3.1.0 (once 900 s), 5 of 5 on 3.0.5, and 2 of 3 in a lat
 change it. 50 concurrent `curl.exe` downloads from `python -m http.server` in a container left the end not returning 3 of 7 times on 3.1.0.
 
 So the hang is in wslc and the host's own code does not cause it: the order of the stop, running the stop on another thread or not, and the front's
-connections made no difference. A host that avoids the two triggers (loading an image into a session that is in use, many concurrent connections to a
-published port) avoids most of the hangs; the rest are for the next section.
+connections made no difference. Nothing the host can do avoids the two triggers, an image load into a session that is in use and many concurrent
+connections to a published port. What exists is detection of the state and the message below.
+
+### A persistent session
+
+wslc's session manager takes two flags the public SDK never passes: `Persistent` (the session stays after its last reference is released) and
+`OpenExisting` (open the session when its name is in use). Called through wslc's compatibility COM interface (`dbdatakit-spike session-flags`, which
+needs `CoSetProxyBlanket` at the impersonation level first), on 3.1.0:
+
+- A session made with `Persistent` stayed listed after its creator process was killed (3 of 3), and a new process reopened it with
+  `Persistent|OpenExisting` in 2 to 3 ms (10 of 10).
+- Every call into a session made that way answered `E_FAIL` (`0x80004005`, "Unspecified error") after about 2.5 seconds, from our own client and from
+  `wslc --session <name> images` alike, with the VM running. Larger storage (256 GB), 4 GB of memory and a 120-second boot timeout changed nothing, so
+  what a usable session needs from its creator is not known.
+- The SDK's `Session` cannot adopt a session made another way, so a host that joined such a session would call the compatibility interface for every
+  container, volume, network and process call.
+
+Nothing in the suite uses persistent sessions.
 
 ### If a session will not start
 
-The host reads the error of the start (its HRESULT and message are in the host's log) and retries with a wait that doubles from 5 seconds to a minute
-(`SessionStart`). A session whose name or disk is still held answers `0x800700B7` or `0x80070020`. After six attempts the host writes that Windows must be
-restarted, tells the console, and tries once every ten minutes in case someone freed it. The host never restarts Windows.
+The host reads the error of the start and retries with a wait that doubles from 5 seconds to a minute (`SessionStart`). A session whose name or disk is
+still held answers `0x800700B7` or `0x80070020`. After six attempts the host writes this one message to its log, and tries once every ten minutes in
+case someone freed the session:
+
+```
+The wslc session 'dbdatakit' did not start: 0x800700B7 Cannot create a file when that file already exists. The session that ran before it is still held: its virtual machine and its storage stay in use, and WSLService cannot stop. Windows must be restarted; then start the service. The host stopped retrying in a tight loop and tries again every 10 minutes. It does not restart Windows itself.
+```
+
+The text is defined once (`SessionRestartNotice`). Showing it on the console and in the event log is not built yet. The host never restarts Windows.
 
 What frees a held session:
 
