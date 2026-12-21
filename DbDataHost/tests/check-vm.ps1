@@ -204,8 +204,8 @@ try {
     # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
     & ssh-keygen -q -t ed25519 -N '' -f $sshKey
     $publicKey = (Get-Content "$sshKey.pub" -Raw).Trim()
-    # ssh refuses a key file that other accounts can read
-    & icacls $sshKey /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+    # ssh refuses a key file that other accounts can read; the account is named with its domain, so a domain account is the one granted
+    & icacls $sshKey /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F" | Out-Null
     $extra = @{ ignition = @{ version = '3.3.0' }; passwd = @{ users = @(@{ name = 'core'; sshAuthorizedKeys = @($publicKey) }) } } | ConvertTo-Json -Depth 6 -Compress
     Set-Content -Path (Join-Path $work 'extra.ign') -Value $extra -Encoding utf8NoBOM
 
