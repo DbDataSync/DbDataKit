@@ -10,19 +10,14 @@ How the suite is installed and hosted moves to the plan [CONTAINERS](plans/CONTA
 images replace the MSI, the per-service installs and the per-service Windows and systemd hosting. The tasks that served those paths left this subject
 for CONTAINERS: the Scoop scripts' rewrite (now CTRHOST-2), the Runner's MSI and Windows service (no replacement), images for the Runner and the
 Workspace (now `dist/images/Dockerfile.runner` and `Dockerfile.workspace`), and the clean-break rows about Windows registrations and folders,
-which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). "What exists today" still describes the Windows and systemd paths until CTRIMAGE-5 removes them.
+which left with the code they checked (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). The MSI, `dbdatakit-full`, the per-service installs and
+the per-service Windows and systemd hosting of the four services are gone; the host service runs them (`docs/host-service.md`).
 
 ## What exists today
 
-- `dbdatakit-full` (Scoop, `dist/suite-scripts.ps1`, `dist/suite.json`) copies the programs to `%ProgramData%\DbDataKit\bin\<version>`, runs each
-  member's `service install` elevated, pairs each member by `server pair` and `dbdatakit instance add --code`, and prints the setup link.
-- Services own their data (`docs/install.md`, "A service owns its data"): `service install` of the four servers (run by the MSIs, `install.ps1
-  -InstallService` and the Scoop package) creates only the top folder, owned by the Administrators group, with its access list; the Gateway writes its
-  starter `config/server.yaml` at its first start; a configuration repository git refuses for its owner stops the Gateway's start naming the folder, its
-  owner and the fix (no allow list). On Linux `install.sh --system` makes the service's system user (named as the program, group `dbdatakit`) and its
-  unit, which runs as that user with `StateDirectory=` and `LogsDirectory=dbdatakit/<program>` (mode 0700), and the failure file is
-  `/var/log/dbdatakit/<program>/startup-failure-<program>.txt`. The Scoop package starts each member before `server pair` writes in its folder.
-  `suite-install-windows` (both legs) and `suite-install-linux` (`dist/tests/suite-systemd-e2e.sh`) of a dry run check it.
+- Services own their data (`docs/install.md`, "A service owns its data"): under the host service each service's host folder is made and checked by the
+  host (`docs/host-service.md`, "The host folders"); the Gateway writes its starter `config/server.yaml` at its first start; a configuration
+  repository git refuses for its owner stops the Gateway's start naming the folder, its owner and the fix (no allow list).
 - The four servers' `server run` start through the startup library `Shared/src/DbDataKit.Hosting.Startup`: a failed start writes
   `startup-failure-<program>.txt` (an install's data folder: the shared `logs` folder beside it; any other data folder keeps them with its data) and the Application
   event log for a Windows service, says the step and the file on standard error, and exits non-zero; a port that cannot be bound fails the ports step
@@ -32,9 +27,6 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
   progress line, the full reason, deleted after a clean start; 0600 on Linux, its account, SYSTEM and Administrators on Windows), the service's own
   logs subfolder, `SharedLogsFolder` (the shared folder's protection) and `SuiteServices` (program, Windows name and account, description, data
   folder, start order, and the suite range and port sub-blocks).
-- The four servers' `service install` register `DbDataKit`, `DbDataGateway`, `DbDataRunner` and `DbDataWorkspace`, each as `NT SERVICE\<name>`, with
-  the description of `SuiteServices` (also in their systemd units); `dist.py` and `msi.py` read the names from the table (`dist/suite_services.py`),
-  and the Scoop e2e reads them back with `sc qc` and `sc qdescription` (`docs/install.md`, "Service names, accounts and descriptions").
 - Ports: the console, Runner and Workspace take their port from `--listen`, else the `listen:` line of their settings file, else the first free port of their sub-block of 7800 to 7899 (defaults 7800, 7840, 7860), which they write as that line once they listen on it (`ListenPorts` in the startup library; `docs/install.md`, "Ports"); the identity home on its own defaults to 7819; the Gateway's public, Flight SQL and management listeners take free ports of 7820 to 7839 and pin them as `listen` settings. `scripts/check_default_ports.py` checks the range, the sub-blocks, the defaults and Windows' default ports. A bare `health check` (`HealthNoun`) asks the address of the server's `listen:` line (`--repo`, or the default folder), else the default address. The console's and the Gateway's images and the compose files of `dist/compose` use the suite's ports (the console 7800, the Gateway's Flight SQL 7821 and management 7822), and both images' health checks are a bare `health check`.
 - Pairing by code, everywhere: `server pair` and `dbdatakit instance add --code` (`ConsoleCli.cs`); `dbdatagateway apps instance-save|list|rollback|approve --to --code`
   (`AppsCommand.cs`); `gateway add --code`
@@ -49,7 +41,7 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
   join token (a row of the `join_token` table of the console's `trust` state module, `StateJoinTokenStore`) and prints the server's command; the
   console's `POST /api/v1/join` is outside its sign-in (`ConsoleJoins`) and records a joined server in `instances.yaml` with its certificate pinned;
   `pair --host --token --console-thumbprint [--address] [--repo]` of the Gateway, Runner and Workspace (`JoinPairCommand`, a one-word command of the
-  shared router) writes the request and restarts the registered service; their join step (`ServerJoin`) joins while the listener answers the
+  shared router) writes the request (the service joins at its next start); their join step (`ServerJoin`) joins while the listener answers the
   callback, keeps the console as a paired client and its thumbprint in the group's settings (`JoinedConsoles`), and a refused join fails the start at
   the join step (`StartupStepException.JoinFailed`). The Servers suite joins a real Gateway, Runner and Workspace on SQLite, SQL Server and PostgreSQL
   (`JoinByTokenTests`).
@@ -57,19 +49,6 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
   `setup invite` through `POST /api/join-tokens` (the server, the role ceiling, a group, the minutes and the console's address, which starts as the
   browser's), shows the command once with Copy, and lists the waiting tokens (`GET /api/join-tokens`, never a value) with Cancel (`DELETE
   /api/join-tokens/<id>`, audited as `server.invite.cancel`). The story `join-by-command.spec.ts` joins a real Runner by the command it makes.
-- `dbdatakit setup single-server` registers, starts and joins every suite service installed beside `dbdatakit` (`SingleServerSetup` in
-  `DbDataKit.Hosting.Cli`, the console's half `ConsoleSingleServer`): it finds the programs in the folders next to the console's (named for the service, as
-  the zips and the Scoop package lay them out, or for the program, as `install.sh` does), registers each by calling the registration every
-  server's own `service install` and `service unit` now use (`SuiteServiceRegistration`), gives its top folder its owner and access list and its program
-  folder an access list only administrators can change, writes a join request with a single-use token,
-  starts it, waits for it to listen and to be listed by the console, prints `registered · started · listening · joined` per service and
-  the startup-failure file of one that fails, and ends with what is ready, what is not, the console's address and the setup link; a second run leaves
-  what is ready alone. On Windows it uses the service control manager (`WindowsSuiteServiceHost`), on Linux systemd
-  (`SystemdSuiteServiceHost`: the system user, the unit, enabled). `--skip-folder-permissions-check` goes on each registered command
-  line; `--stop` stops every suite service of the machine. Tested with fakes (`DbDataKit.Hosting.Cli.Tests`), with the real programs in the Servers suite
-  (`SingleServerSetupTests`), and in the suite dry run on Windows from the extracted zips (`suite-single-server-windows`,
-  `dist/tests/suite-single-server-e2e.ps1`) and on systemd (`suite-install-linux`, `dist/tests/suite-single-server-e2e.sh`); their first dry run
-  found two faults, both fixed (`docs/ci-lessons.md`, "Windows services"). The Scoop package does not call it.
 - The console's publisher key (`docs/install.md`, "The console's publisher key"): `ConsolePublisherKeyStore` keeps an Ed25519 key of the console's own in its
   secret store (`dbdatakit:server:identity:publisher-key`, apart from the key that signs its tokens); `ConsoleTrust` reads the kinds a
   server takes (`GET /api/v1/trust`, a new read of the shared `DefinitionsApi`, mapped on the Runner and served by the Gateway's management API) and adds the key for each kind that does not list it (`PUT /api/v1/trust/{kind}/keys`, labelled `dbdatakit console <console id>`), as
@@ -100,12 +79,12 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
 - The folder step of the four servers checks the data folder (`FolderPermissions` in the startup library) and fails
   naming the folder, its owner, what is wrong, the flag and the setting. `--skip-folder-permissions-check` on `server run` and
   `startup.skip_folder_permissions_check: true` in the server's settings file skip it, with a warning on standard error at every start (and the
-  Application event log for a Windows service); `service install --skip-folder-permissions-check` puts the flag on the registered command line
- ; `service check` has a line `startup.folder-permissions` naming the service and the switch; each server lists the skipped check in
-  `loosened` of its `/version` answer, and the console's Bindings page names each server that skips it under "Posture choices". `dbdatakit setup single-server` passes the flag on to the services it registers.
+  Application event log for the ODBC proxy's Windows service, whose `service install --skip-folder-permissions-check` puts the flag on the registered
+  command line and whose `service check` has a line `startup.folder-permissions`); each server lists the skipped check in
+  `loosened` of its `/version` answer, and the console's Bindings page names each server that skips it under "Posture choices".
   Whether this choice stays a setting of the machine or becomes a setting in the console's central configuration repository is settled by CONFIG's
   rule "What a state database may hold" and its open design "Bootstrap and per-machine values" (the switch is in `server.yaml`, a per-machine file).
-- `service check` checks a service's registration, account and folder permissions in every program and prints its startup-failure file; the verb's
+- `service check` checks the ODBC proxy's registration, account and folder permissions and prints its startup-failure file; the verb's
   earlier name is gone from every command, type, test, doc and plan, and `scripts/check_docs_commands.py` (`FORBIDDEN_WORDS`) fails when a tracked file
   uses it again.
 - Docker Compose joins through the join request (`docs/install.md`, "Docker Compose"): the console's `settings.yaml` lists its members under `setup.members`
@@ -128,7 +107,7 @@ which CTRIMAGE-5 removes with the code they check (`planning/plans/CONTAINERS/PH
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret` (for the bootstrap and recovery secrets a service needs before it reaches the console, such as its state login and its TLS certificate's password; every other secret is set, rotated and expired from the console, CONFIG), `cert`, `state`, `setup link`, `user invite` and the rest call the running service through its local channel; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (its socket is in the service's volume, docs/install.md, "The data folder and the volume") | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
-| INSTALLER-19 | Clean break messages for what leaves with the old pairing (`docs/install.md`, "Clean break"): `bundle.json` and `--announce-listen` (the console refuses to start), `DBDATAKIT_ANNOUNCE_URL` (a warning at every start), the old default ports (the release notes, `docs/suite-single-server-install.md` and the Servers page), a `server.yaml` listing a console paired the old way (a warning at start; the pairing not used), old `instances.yaml` entries (marked on the Servers page with the generated command), `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `bundle init` (answered as unknown commands, exit 2). The rows about Windows registrations, `bin\<version>` copies and folder owners go with CTRIMAGE-5 | AGENTTOOLS-9, PUBLISHING-2, CTRIMAGE-5 | S | one test per row: each finding gives its message, exit code or warning; the old-port row is checked by `check_docs_commands.py` and a test that the Servers page shows the reported address |
+| INSTALLER-19 | Clean break messages for what leaves with the old pairing (`docs/install.md`, "Clean break"): `bundle.json` and `--announce-listen` (the console refuses to start), `DBDATAKIT_ANNOUNCE_URL` (a warning at every start), the old default ports (the release notes and the Servers page), a `server.yaml` listing a console paired the old way (a warning at start; the pairing not used), old `instances.yaml` entries (marked on the Servers page with the generated command), `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `bundle init` (answered as unknown commands, exit 2). | AGENTTOOLS-9, PUBLISHING-2 | S | one test per row: each finding gives its message, exit code or warning; the old-port row is checked by `check_docs_commands.py` and a test that the Servers page shows the reported address |
 | INSTALLER-20 | Delete the old pairing and install code: `PairingCodes`, `pairing-codes.json`, the code verbs (`server pair|clients|unpair` on each server, `instance add|pending|confirm|reject` on the console), `PairingClient`'s code exchange, the announcement, the bundle (`bundle/1` leaves `docs/formats.json` and `docs/ui-editors.md`), the group join route, and the console's operations that pair by a code or the announcement (`server pair`, `server pending-list`, `server confirm`, `server reject`, and `server join`'s code input, in `ServerAreaOperations.cs`) with their tools on the console's `/mcp`. Voids: the Gateway pairing of the Store command line (`dbdatastore gateway add`, with PUBLISHING-2). With it: `DbDataKit/docs/scale-out.md` is rewritten for joins by token (state move, another Gateway instance, a server on another machine) | INSTALLER-19 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs; `check_formats.py` and `check_ui_editors.py` pass without `bundle`; `ConsoleScaleOutTests` follow the document's commands |
 | INSTALLER-28 | Serving groups upgrade rolling, draining first, by image under the host service (waits for the first stable release) | TESTING-5 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 

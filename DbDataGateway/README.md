@@ -11,10 +11,13 @@ Flight SQL client ──gRPC/TLS──▶ DbDataGateway (x64) ──▶ SQL Serv
                                       └─ loopback Flight ─▶ DbDataGateway.Worker (x86) ──▶ 32-bit ODBC drivers
 ```
 
-* .NET 10, Kestrel, runs as a Windows service (also systemd/Docker). Windows Server 2016+ is supported.
-  A linux-x64 zip (framework-dependent, needs the .NET 10 runtime) is released beside the Windows one. Analysis Services sources, Windows password sign-in (`Auth.Windows`) and `Bitness: x86` ODBC sources are Windows-only (no 32-bit worker in the Linux zip): a Linux server refuses a configuration that asks for them, naming the setting.
-  IIS is not used: gRPC over IIS needs HTTP/2 response trailers, which Windows Server 2016 IIS lacks.
-* Standalone: a self-contained single-file `dbdatakit-gateway.exe` that generates its own self-signed TLS certificate.
+* .NET 10, Kestrel. It runs in a Linux container under the host service (`dbdatakit`, [docs/host-service.md](../docs/host-service.md)), which
+  starts it and joins it to the console, on Linux and on Windows (in the VM keeper's VM). Its release is one linux-x64 zip (framework-dependent, needs
+  the .NET 10 runtime), which its image is built from. Analysis Services sources, Windows password sign-in (`Auth.Windows`) and `Bitness: x86` ODBC
+  sources are Windows-only (no 32-bit worker on Linux): a Linux server refuses a configuration that asks for them, naming the setting. The ODBC
+  proxy serves Windows-only and 32-bit ODBC drivers to it from a Windows machine ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
+* The 32-bit worker and the Analysis Services executor are built and tested on Windows from the checkout (`build/publish.ps1`).
+* It generates its own self-signed TLS certificate.
 
 ## Engines
 
@@ -37,7 +40,6 @@ cd artifacts/publish/win-x64
 ./dbdatakit-gateway.exe identity service-account-add --name me && ./dbdatakit-gateway.exe identity token-create --account me --name laptop   # a home user and its personal access token (shown once)
 # edit %ProgramData%\DbDataKit\gateway\config\server.yaml (see config.example\), then:
 ./dbdatakit-gateway.exe server run         # run in a console (there is no default command); --repo <folder> runs it on another data directory
-./dbdatakit-gateway.exe service install   # or register the Windows service (elevated prompt), then: dbdatakit-gateway service start
 ./dbdatakit-gateway.exe query run --insecure --user me --datasource erp --sql "SELECT 1"   # asks for the token: Password or token of me:
 ```
 
@@ -63,7 +65,7 @@ exits with (0 done, 1 the answer is no or it failed, 2 used wrongly). The schema
 
 ## PDF export component
 
-Exporting a dashboard or report to PDF needs a pinned Chromium, the bundled fonts and the print page (about 420 MB installed). They are a release asset of their own, `dbdatakit-gateway-export-v<version>-<rid>.zip`, not part of the product zips or the MSI:
+Exporting a dashboard or report to PDF needs a pinned Chromium, the bundled fonts and the print page (about 420 MB installed). They are a release asset of their own, `dbdatakit-gateway-export-v<version>-<rid>.zip`, not part of the product zips:
 
 ```
 dbdatakit-gateway export install [--version <release>] [--source <folder or https address>] [--dir <folder>] [--rid linux-x64|win-x64] [--force] [--repo <data directory>]
@@ -72,27 +74,13 @@ dbdatakit-gateway export status [--repo <data directory>]
 
 `install` downloads the zip for this platform from this release (or `--source`, a folder or an https address that holds the release's files, for a host with no internet; `DBDATAKIT_EXPORT_RELEASE_BASE` does the same), checks it against the release's `SHA256SUMS` and the pins inside it, installs it in the data directory's `export-component` folder and sets `views.export` in `server.yaml`; a changed byte is refused naming the file and nothing is installed. The program embeds the Chromium and font pins it was tested with, for a line only: `verified: the browser and fonts this program was tested with` when the component carries them, and a warning (`this component carries Chromium X (this program was tested with Y): installed as the release pins it`) when it carries others, which is installed all the same. On a host with no internet copy the release's `dbdatakit-gateway-export-v<version>-<rid>.zip` and `SHA256SUMS` into one folder and run `dbdatakit-gateway export install --source <folder>` (`dist/README.md`, "A host with no internet"). Restart the gateway afterwards. The console's **Server settings** screen has the same as a button ("PDF export component", administrators only, audited). See `docs/views.md`, "The export component".
 
-## Service, containers and health
+## Containers and health
 
-```
-dbdatakit-gateway service install [--name N] [--account A] [--data-dir PATH] [--dry-run]
-dbdatakit-gateway service uninstall|start|stop|restart|status|check [--name N]
-dbdatakit-gateway service unit [--name N] [--exec /opt/dbdatakit-gateway/dbdatakit-gateway]     # hardened systemd unit that runs "server run"
-```
-
-The service is registered through the Service Control Manager API (no `sc.exe`). By default it runs as the virtual account
-`NT SERVICE\DbDataGateway`, which has no password and no rights beyond what it is granted: read/execute on the install
-directory and modify on the data directory (the only places it needs). Use `--account DOMAIN\name$` for a group managed
-service account, or `--account DOMAIN\user` with a password. `--account LocalSystem` needs `--allow-localsystem`.
-With `--account DOMAIN\user`, `service install` asks for the account's password (`Password of CORP\svc-gateway:`) and reads it
-without echo; a script pipes it in instead. A password is never an argument, a variable or a file: `--password`, `--password-secret` and
-`--password-stdin` are refused, naming the option.
-`service check` checks the service settings and directory permissions. The service restarts after a crash (5 s, 5 s, 60 s;
-the counter resets after a day) and starts at boot. A start that fails ("Cannot start service") writes why to `startup-failure-dbdatakit-gateway.txt` in the
-shared logs folder (`%ProgramData%\DbDataKit\logs`), as every server of the suite does, and, as a service, to the Application event log (source
-`.NET Runtime`, event 1000): the step that failed, the account it ran as, the folders and the exception. A port that cannot be bound is named with
-Windows' excluded port ranges (`netsh int ipv4 show excludedportrange protocol=tcp`). `service check` prints the file. The next start that succeeds
-removes it ([docs/install.md](../docs/install.md), "Logs and the startup-failure file").
+The host service runs the Gateway in its container and restarts it after a crash; the Gateway registers no service with Windows or systemd itself,
+and the noun `service` stops with a message that names the host service. A start that fails writes why to
+`startup-failure-dbdatakit-gateway.txt` in the logs folder of its data directory: the step that failed, the account it ran as, the folders and the
+exception. `dbdatakit logs gateway` on the machine prints the container's output. The next start that succeeds removes the file
+([docs/install.md](../docs/install.md), "Logs and the startup-failure file").
 
 The gateway answers `GET /health`, `/health/live`, `/health/ready` and `/version` on its HTTP/2 listener, and on stop waits for
 running queries (`Gateway:Hosting:DrainSeconds`, default 30) before shutting down. `Gateway:Hosting:MaxConcurrentRequests`
@@ -133,40 +121,24 @@ this for you.
 ## Releases and installation
 
 DbDataGateway lives in the DbDataKit repository. Work happens on short feature branches and reaches `main` by pull request (rebase
-merge); `.github/workflows/dbdatagateway-ci.yml` runs on the pull request and again on `main`: the Windows and Linux suites, plus the package
-smoke test. A release is cut by dispatching `.github/workflows/dbdatagateway-release.yml` against `main` (or `-f sha=<commit>` for an older
-commit on it), which needs a green CI run for that exact commit. It builds with `build/package.ps1` and publishes a GitHub release in this
-repository containing `dbdatakit-gateway-v<version>-win-x64.zip`, `SHA256SUMS` and `install.ps1`, tagged `dbdatakit-gateway/v<version>`; it pushes no
+merge); `.github/workflows/dbdatagateway-ci.yml` runs on the pull request and again on `main`: the Linux suite, and on Windows the tests of the
+32-bit worker. A release is cut by dispatching `.github/workflows/dbdatagateway-release.yml` against `main` (or `-f sha=<commit>` for an older
+commit on it), which needs a green CI run for that exact commit. It builds with `scripts/package.sh` and publishes a GitHub release in this
+repository containing `dbdatakit-gateway-v<version>-linux-x64.zip`, its PDF export component, `SHA256SUMS` and `install.sh`, tagged `dbdatakit-gateway/v<version>`; it pushes no
 branch. The version is the UTC build time, `YYYY.M.D.HHmm` (for example `2026.10.17.1530`); a `-beta` suffix marks a prerelease. See
 `docs/releases.md` at the repository root.
 
 Releases of the other products are published in the same repository, so a DbDataGateway release is recognised by its
 `dbdatakit-gateway/v` tag. GitHub's own "latest release" is not used (it is one marker for the whole repository).
 
-**Installer.** Each release has `dbdatakit-gateway-v<version>-win-x64.msi` (the newest at
-<https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-gateway/dist/dbdatakit-gateway.msi>): copy it to the machine and double-click, or
-`msiexec /i dbdatakit-gateway-v<version>-win-x64.msi /qn`. It installs to `%ProgramFiles%\dbdatakit-gateway` and registers the `DbDataGateway` service, stopped
-(`INSTALLSERVICE=0` skips that). Install a newer one over it to upgrade: the service is stopped, the files replaced, the registration kept, the service
-started again. Add/Remove Programs removes it; settings and certificate in `%ProgramData%` stay. It is not signed yet, so Windows shows "Unknown publisher".
-Then configure and start it as below.
-
-To install or upgrade from a release with a script instead, run from an elevated PowerShell prompt (Windows PowerShell 5.1 or later). The install files are the
-repository's standard ones ([`dist/README.md`](../dist/README.md)) and these URLs never change:
-
-```powershell
-& ([scriptblock]::Create((irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-gateway/dist/install.ps1))) -InstallService
-```
-
-The script finds the newest stable DbDataGateway release, verifies the download against `SHA256SUMS`, installs to
-`%ProgramFiles%\dbdatakit-gateway` (`-InstallDir`), stops and restarts a running service around an upgrade (the settings are in
-`%ProgramData%`, so replacing the program files never touches them), and registers the service only with `-InstallService`. Also `-Version`, `-IncludePrerelease`, `-DryRun` (needs no
-elevation) and `-Repo`; Scoop works too: `scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-gateway/dist/dbdatakit-gateway.json`
-(registering the service is then `dbdatakit-gateway service install` from an elevated prompt).
+The host service installs the Gateway from the suite's images ([docs/host-service.md](../docs/host-service.md)). `install.sh` installs the zip for
+running the Gateway as a process ([`dist/README.md`](../dist/README.md)).
 
 ## Configuration
 
-Settings are YAML files in the `config` folder of the data directory: `%ProgramData%\DbDataKit\gateway\config` by default (`DBDATAKIT_DATA_GATEWAY`, `DBDATAKIT_DATA`, `Gateway:DataDirectory`,
-`--data-dir` on `service install`; on Linux `/var/lib/dbdatakit/gateway/config`):
+Settings are YAML files in the `config` folder of the data directory: `/data/config` in the Gateway's container, `%ProgramData%\DbDataKit\gateway\config` or
+`/var/lib/dbdatakit/gateway/config` for a process with no folder named (`DBDATAKIT_DATA_GATEWAY`, `DBDATAKIT_DATA`, `Gateway:DataDirectory` and
+`--repo` name another):
 
 ```
 config/
@@ -185,7 +157,7 @@ console sent to one of them through the group's state, keeping its own listen ad
 
 A data source is the same file a Sync or Build connection is (`schema: connection/1`): `engine` (`sqlserver`, `odbc`, `duckdb`, `postgres` or `flightsql`), `connection_string` (or `address` for SQL Server, or a whole-string `connection_string_secret`), the login as `auth: { mode: sql, user: ..., password_secret: env:NAME }` (a reference, never the password; a plaintext credential in the connection string is refused), `tls`, `timeouts: { command_s: ... }`, and what only the gateway has under `extensions.gateway` (`pass_through`, `bitness`, `classifier`, `allow_writes`, `metadata`, `allowed_directories`, the limits, `batch_size`, `compression`; snake_case keys). **`allow_writes` and `allowed_directories` are not part of any published definition** (plan 13c D19, owner decision of 2026-11-09, corrected the same day): a publishing client's definition that carries either is refused (403, naming the field and the line), and a publish replaces the whole file, so a data source a client publishes is read-only and reads no directories outside its database. Editing a published data source file on the gateway is not supported (the next publish overwrites it); nothing guards against it. A source that cannot write connects with the read login and one that can with the write login. A data source file of earlier releases (no `schema:`) is refused with a message naming it.
 
-`service install` creates `server.yaml` with only `schemaVersion: 2` if there is none. Defaults are in the code, not in a shipped file, and
+The first start creates `server.yaml` with only `schemaVersion: 2` if there is none. Defaults are in the code, not in a shipped file, and
 `config.example/` beside the executable has one example of each file with every option. Keys are camelCase in the files (matched ignoring case).
 Layers, lowest first: the files, `DBDATAKIT_` environment variables (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:9000`; the other `DBDATAKIT_*` variables of the suite, such as `DBDATAKIT_DATA`, are not under `Gateway` and are ignored here), the command line (`--Gateway:FlightSql:Listen=https://0.0.0.0:9000`).
 `DataDirectory` itself comes from the command line, the environment or the default, never from a file, since the files live in it. Data sources,
@@ -200,7 +172,7 @@ A console manages a gateway through an API on a listener of its own (`management
 The two are kept apart by the connection they arrive on, not by number: a management path on the Flight port is a 404, and the management port answers only its own paths and the shared `/health` and `/version`.
 
 * **Pairing** is the one every DbData server has: `dbdatakit-gateway server pair [--max-role ...]` prints a single-use code, a console pairs with it over https and pins this gateway's certificate, `server clients` lists the paired clients, `server unpair <client>` removes one, and `server id` prints the instance id a console lists the gateway under. The instance id, the paired clients and the codes that wait are kept in the group's state, so every instance of the group shares them ([docs/configuration.md](../docs/configuration.md#the-gateway)). `--repo` names the data directory.
-* **Joining the console**: `dbdatakit-gateway pair --host <console address> --token <token> --console-thumbprint sha256:<hex> [--repo <data directory>] [--no-restart]` is the command `dbdatakit-console setup invite gateway` prints. It writes `join-request.yaml` into the data directory and restarts the service (`--no-restart` leaves the installed service running, for a gateway you start yourself with `server run`); the gateway joins the console at its start, after its listeners are up. The console calls the gateway back on the management listener and pins its certificate there, so the management API must be on; a refused join stops the start, and the startup-failure file says what the console answered.
+* **Joining the console**: `dbdatakit-gateway pair --host <console address> --token <token> --console-thumbprint sha256:<hex> [--repo <data directory>] [--no-restart]` is the command `dbdatakit-console setup invite gateway` prints. It writes `join-request.yaml` into the data directory and says to start the gateway with `server run`; the gateway joins the console at its start, after its listeners are up. The console calls the gateway back on the management listener and pins its certificate there, so the management API must be on; a refused join stops the start, and the startup-failure file says what the console answered.
 * **Calls** carry the console's short-lived signed token (`X-DbData-Token`), and each call needs a role: `GET /api/v1/about` (viewer), `GET /api/v1/config` (admin: every effective setting with the file and line, environment variable or default it came from, secrets masked, and what the validator says) and `GET /api/v1/state` (viewer: the engine, the connection with secrets masked, the modules' versions in the registry against this binary, the migrations pending, where each setting came from and the other live instances) and `GET`/`POST /api/v1/state/maintenance` (viewer reads, admin sets `{"enabled": true, "reason": "..."}`: the server answers 503 with `Retry-After` and the reason to everything but these calls, the health endpoints and an administrator, and reports `idle` when what was in flight has finished; audited as `state.maintenance`, refusals too; nothing is persisted, a restart leaves maintenance). See `Shared/src/DbDataKit.State.Api/README.md`. `POST /api/v1/config/validate` (admin: `{"files": {"connections/erp.yaml": "..."}}` says whether the configuration would be valid with those files in place of the current ones; nothing is written). No answer contains a secret: a test writes a marker into every place a secret can be set and looks for it in every answer.
 * **Data sources** (admin): `GET /api/v1/data-sources` lists the files of `connections/` with their version (a hash of the text), `GET .../{name}` reads one, `PUT .../{name}` with `{"text": "schema: connection/1 ...", "expected_version": "<hash>" or null to create}` writes one, `DELETE .../{name}?expected_version=<hash>` removes one, `POST .../{name}/test` connects and runs `SELECT 1`. A write is validated with the rest of the configuration as it would be once written, and refused with the diagnostics (nothing is written) if that would make it invalid; a write based on a version that is not the current one is a 409 with the current version; a write is applied at once (no restart: the next query uses it), recorded with the person who made it for the console's configuration history, and noted in the management audit (who, which console, what, the outcome; never content), which is in the state database. A failed test answers with the failure kind and code, never the driver's text.
 * **Adopting a data source** (a person with the admin role): a data source made by hand, or by another client, is handed to a paired server client (the console) with `POST /api/v1/data-sources/{name}/adopt` (`{"client": "<client id>"}`), after which that client changes and removes it like one it made; `GET /api/v1/clients` (admin) lists the server clients that can take one over (id and name); a server client cannot be handed one this way, and a source with `extensions.gateway` is refused (409) unless the body says `"adopt": true` (the next publish by the client replaces the whole file with its definition, the file as it was is recorded first, and the answer lists `replaced_by_next_publish`). **A publishing client adopts a data source made by hand itself** (plan 13c D19) by publishing over it with `"adopt": true` (`PUT /api/v1/data-sources/{name}`, Build's Publish tab): without it the write is a 409 that says so; with it the definition replaces the file, the file as it was is recorded first, and the answer has `adopted`, `changes` (every field the definition added, changed or dropped, by dotted name; connection values are named, not repeated) (a file's `allow_writes` and `allowed_directories` are among the dropped). A data source another client manages is not adopted by anyone. The console's Data sources page and Build's Publish tab have a button for it.

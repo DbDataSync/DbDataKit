@@ -9,8 +9,10 @@
   the newest of those that is not a prerelease (GitHub's own "latest release" is one marker for the whole repository and is not used).
 
   The package is checked against the release's SHA256SUMS, the program files are replaced, and files the product lists as `preserve` in
-  its dist.json are kept (none today: every product keeps its settings in its data directory, such as the Gateway's config\server.yaml). A Windows service the product registers is stopped for the upgrade and started again.
-  Installing again is how you upgrade.
+  its dist.json are kept (none today). Installing again is how you upgrade.
+
+  It installs programs only, never a Windows service: the ODBC proxy, which runs as one, installs with Scoop (docs/odbc-proxy.md), and the
+  suite's services run under the host service (docs/host-service.md).
 .EXAMPLE
   # Latest stable release (the one-liner on the product's release page):
   irm https://github.com/DbDataSync/DbDataKit/releases/download/<product>/dist/install.ps1 | iex
@@ -29,10 +31,8 @@ param(
   [switch]$Machine,
   # Leave the user's PATH alone.
   [switch]$NoPath,
-  # Register the product's Windows service, for a product that has one. A service belongs in Program Files, so this implies -Machine.
+  # Removed: refused with what replaces them. The suite's services run under the host service, and no product installed by this script is a service.
   [switch]$InstallService,
-  # The console's announce address (http://console:7801): the server announces itself there and waits in `dbdatakit-console instance pending` to be confirmed. Sets DBDATAKIT_ANNOUNCE_URL
-  # for the machine (-Machine, elevated) or for the user; only for a product that announces.
   [string]$AnnounceUrl,
   # Also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own), for a product that has one: runs `<program> export install`
   # for this release after the install. -ExportSource is where the release's files are (a folder, for an offline copy, or an https address) instead of the release on GitHub.
@@ -53,7 +53,8 @@ $Bound = @{
 
 if (-not $Bound.Product) { throw 'This copy of install.ps1 is not bound to a product. Use the one attached to a release.' }
 $product = $Bound.Product
-if ($AnnounceUrl -and $AnnounceUrl -notmatch '^https?://\S+$') { throw "-AnnounceUrl must be an http or https address, such as http://console:7801 (got '$AnnounceUrl')." }
+if ($InstallService) { throw "-InstallService was removed: install.ps1 registers no Windows service. On Windows the host service (dbdatakit service install) runs the suite's services in the VM keeper's VM (docs/host-service.md); the ODBC proxy installs with Scoop (scoop install -g $product, docs/odbc-proxy.md)." }
+if ($AnnounceUrl) { throw "-AnnounceUrl was removed: a server joins the console with the single-use command the console's Add a server page prints (docs/install.md)." }
 if ($ExportSource -and -not $WithPdfExport) { throw '-ExportSource goes with -WithPdfExport.' }
 $display = $Bound.DisplayName
 if (-not $Repo) { $Repo = $Bound.Repo }
@@ -99,7 +100,7 @@ if ($DryRun) {
 }
 
 # --- Where, and with what rights ---
-$machineWide = $Machine -or $InstallService -or ($Bound.WindowsScope -eq 'machine')
+$machineWide = $Machine -or ($Bound.WindowsScope -eq 'machine')
 if (-not $InstallDir) {
   # the folder is named for the release, as the tag and the zips are (dbdatakit-gateway), on Linux too (/opt/dbdatakit-gateway)
   # a 32-bit program goes where Windows puts them, Program Files (x86), on a 64-bit machine
@@ -111,7 +112,7 @@ if ($onWindows) {
   if ($machineWide) {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-      throw 'Run this from an elevated (Administrator) prompt: it writes to Program Files and manages the service.'
+      throw 'Run this from an elevated (Administrator) prompt: it writes to Program Files.'
     }
   }
 }
@@ -137,67 +138,19 @@ try {
   $extracted = Join-Path $work 'files'
   Expand-Archive $zip -DestinationPath $extracted
 
-  # --- Stop the service while files are replaced ---
-  $service = $null
-  $wasRunning = $false
-  if ($onWindows -and $Bound.ServiceName) {
-    $service = Get-Service -Name $Bound.ServiceName -ErrorAction SilentlyContinue
-    $wasRunning = $service -and $service.Status -eq 'Running'
-    if ($wasRunning) { Write-Host 'Stopping service...'; Stop-Service $Bound.ServiceName; $service.WaitForStatus('Stopped', '00:00:30') }
-  }
-
   # --- Copy files, keeping the administrator's configuration ---
   $kept = @()
-  try {
-    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    Get-ChildItem $extracted -Recurse -File | ForEach-Object {
-      $relative = $_.FullName.Substring($extracted.Length).TrimStart('\', '/')
-      $destination = Join-Path $InstallDir $relative
-      if (($Bound.Preserve -contains $relative) -and (Test-Path $destination)) { $kept += $relative; return }
-      New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
-      Copy-Item $_.FullName $destination -Force
-    }
-  }
-  catch {
-    # The service was stopped for this; do not leave it down because the copy failed.
-    if ($wasRunning) {
-      Write-Warning 'The install failed; starting the service again.'
-      try { Start-Service $Bound.ServiceName } catch { Write-Warning "Could not start the service: $($_.Exception.Message)" }
-    }
-    throw
+  New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+  Get-ChildItem $extracted -Recurse -File | ForEach-Object {
+    $relative = $_.FullName.Substring($extracted.Length).TrimStart('\', '/')
+    $destination = Join-Path $InstallDir $relative
+    if (($Bound.Preserve -contains $relative) -and (Test-Path $destination)) { $kept += $relative; return }
+    New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+    Copy-Item $_.FullName $destination -Force
   }
   foreach ($k in $kept) { Write-Host "Kept your existing $k." }
 
-  # --- Service ---
   $exe = Join-Path $InstallDir $Bound.Exe
-  if ($onWindows -and $Bound.ServiceName -and $InstallService -and -not $service) {
-    $registerArgs = ($Bound.ServiceRegister -replace '\{name\}', $Bound.ServiceName) -split '\s+'
-    & $exe @registerArgs
-    if ($LASTEXITCODE) { throw 'Registering the Windows service failed.' }
-  }
-  # --- The sandbox launcher (a product that runs author code ships it in sandbox\) ---
-  # On Windows it runs author code in wslc containers, as the service DbDataSandbox under NT SERVICE\DbDataSandbox, serving this product's
-  # service account. wslc is for development and test installs; production runs on Linux. It is set up only with the product's service, and
-  # not started: it needs a runtime image for wslc in its settings first. Design: docs/sandbox.md#windows-wslc
-  $sandboxDll = Join-Path $InstallDir 'sandbox\dbdatakit-sandbox.dll'
-  if ($onWindows -and $Bound.ServiceName -and $InstallService -and (Test-Path $sandboxDll)) {
-    if (Get-Command wslc -ErrorAction SilentlyContinue) {
-      & dotnet $sandboxDll install --serve "NT SERVICE\$($Bound.ServiceName)"
-      if ($LASTEXITCODE) { Write-Warning "$display is installed, but its sandbox launcher was not set up (see the message above). $display refuses to run author code until it is, or until 'sandbox.missing: allow' is set in its server.yaml." }
-    } else {
-      Write-Warning "wslc is not installed, so the sandbox launcher was not set up. $display refuses to run author code until it is, or until 'sandbox.missing: allow' is set in its server.yaml. Install WSL ('wsl --install --no-distribution') and run this install again."
-    }
-  }
-  if ($AnnounceUrl) {
-    if (-not $Bound.Announces) { Write-Warning "$display does not announce itself to a console; -AnnounceUrl is ignored." }
-    else {
-      $scope = 'User'
-      if ($machineWide) { $scope = 'Machine' }
-      [Environment]::SetEnvironmentVariable('DBDATAKIT_ANNOUNCE_URL', $AnnounceUrl, $scope)
-      Write-Host "Set DBDATAKIT_ANNOUNCE_URL for the $($scope.ToLower()): the server announces itself to $AnnounceUrl and waits in 'dbdatakit-console instance pending' (confirm it with 'dbdatakit-console instance confirm')."
-    }
-  }
-  # The component is put in place before the service starts again, so the one restart picks up views.export.
   $exportFailed = $false
   if ($WithPdfExport) {
     if (-not $Bound.ExportComponent) { Write-Warning "$display has no PDF export component; -WithPdfExport is ignored." }
@@ -209,7 +162,6 @@ try {
       if ($LASTEXITCODE) { $exportFailed = $true; Write-Warning "$display is installed, but its PDF export was not (see the message above). Run '$($Bound.Exe) $($exportArgs -join ' ')' again when it can be reached, or use the console's Server settings." }
     }
   }
-  if ($wasRunning) { Write-Host 'Starting service...'; Start-Service $Bound.ServiceName }
 
   # --- PATH (a per-user install only: a machine-wide one is left to the administrator) ---
   if ($onWindows -and -not $NoPath -and -not $machineWide) {

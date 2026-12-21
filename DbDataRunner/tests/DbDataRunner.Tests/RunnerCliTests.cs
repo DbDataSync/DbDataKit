@@ -44,7 +44,7 @@ public sealed class RunnerCliTests : IDisposable
     {
         var text = new StringWriter();
         var router = RunnerCli.Router(_ => null);
-        foreach (var words in new[] { new[] { "help" }, ["server", "help"], ["runs", "help"], ["tasks", "help"], ["label", "help"], ["lineage", "help"], ["package", "help"], ["state", "help"], ["service", "help"], ["cert", "help"], ["health", "help"] })
+        foreach (var words in new[] { new[] { "help" }, ["server", "help"], ["runs", "help"], ["tasks", "help"], ["label", "help"], ["lineage", "help"], ["package", "help"], ["state", "help"], ["cert", "help"], ["health", "help"] })
         {
             var output = new StringWriter();
             router.RunAsync(words, new CliContext(output, TextWriter.Null, TextReader.Null)).GetAwaiter().GetResult();
@@ -113,18 +113,19 @@ public sealed class RunnerCliTests : IDisposable
 
         Assert.Equal(File.ReadAllText(file).ReplaceLineEndings("\n"), actual);
         // the shared nouns are there with their shared verbs, and the runner's own
-        foreach (var noun in new[] { "server", "runs", "tasks", "label", "lineage", "package", "state", "service", "cert", "health" }) Assert.Contains($"\n  {noun} ", actual);
-        foreach (var command in new[] { "server pair", "server clients", "server unpair", "package install", "tasks run", "tasks pause", "tasks resume", "label add", "label remove", "label list", "runs list", "state show", "state test", "state grants", "service unit", "cert ensure", "cert renew" })
+        foreach (var noun in new[] { "server", "runs", "tasks", "label", "lineage", "package", "state", "cert", "health" }) Assert.Contains($"\n  {noun} ", actual);
+        foreach (var command in new[] { "server pair", "server clients", "server unpair", "package install", "tasks run", "tasks pause", "tasks resume", "label add", "label remove", "label list", "runs list", "state show", "state test", "state grants", "cert ensure", "cert renew" })
             Assert.Contains($"  {command}", actual);
     }
 
     [Fact]
-    public async Task Service_check_runs_the_checks()
+    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
     {
-        var output = new StringWriter();
-        await RunnerCli.Router(_ => null).RunAsync(["service", "check"], new CliContext(output, new StringWriter(), TextReader.Null));
-        Assert.Contains("service.installed", output.ToString());
-        Assert.Contains("Check: ", output.ToString());
+        var error = new StringWriter();
+        var exit = await RunnerCli.Router(_ => null).RunAsync(["service", "check"], new CliContext(new StringWriter(), error, TextReader.Null));
+        Assert.Equal(CliExit.Usage, exit);
+        Assert.Equal($"dbdatakit-runner: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}", error.ToString().Trim());
+        Assert.Contains("host service (dbdatakit)", error.ToString());
     }
 
     [Fact]

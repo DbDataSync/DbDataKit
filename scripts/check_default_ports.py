@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The suite's listening ports: one range, a sub-block per service, no shared default and no Windows default port.
 
-The suite installs every server on one machine (`dbdatakit-full`), so each listener of each service needs a default of its own, and the defaults stay
+The host service can run every server on one machine, so each listener of each service needs a default of its own, and the defaults stay
 out of the ports Windows uses itself. The design is docs/install.md, "Ports". This reads
   * the suite range and the sub-blocks from the startup library's table of services (`SuiteServices.cs`, declarations
     `public static PortRange <Name>Ports { get; } = new(<first>, <last>);`, `Suite` being the whole range), and

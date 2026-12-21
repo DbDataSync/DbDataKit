@@ -1,27 +1,15 @@
 {
   "product": "dbdatakit-gateway",
   "displayName": "DbDataGateway",
-  "description": "An Apache Arrow Flight SQL gateway for relational databases: clients speak Flight SQL, the gateway runs their queries through ODBC or an ADO.NET provider and streams the results back compressed. Runs as a Windows service, or on Linux as a systemd service (the Linux zip needs the .NET 10 runtime (ASP.NET Core) and carries no 32-bit ODBC worker).",
+  "description": "An Apache Arrow Flight SQL gateway for relational databases: clients speak Flight SQL, the gateway runs their queries through ODBC or an ADO.NET provider and streams the results back compressed. Needs the .NET 10 runtime (ASP.NET Core).",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataGateway",
   "license": "MIT",
   "platforms": {
-    "win-x64": {
-      "exe": "dbdatakit-gateway.exe"
-    },
     "linux-x64": {
       "exe": "dbdatakit-gateway",
       "requiresDotnet": "10.0"
     }
   },
-  "windowsScope": "machine",
-  "announces": true,
   "exportComponent": true,
-  "service": {
-    "register": "service install --name {name}",
-    "unregister": "service uninstall --name {name}"
-  },
-  "notes": "Settings live in %ProgramData%\\DbDataKit\\gateway\\config (server.yaml, gateway/, connections/). The state database is on SQL Server or PostgreSQL and is named before the first start: dbdatakit-gateway state init --topology service --engine postgres --connection <connection> (or --topology group|install). Registering the Windows service needs an elevated prompt: dbdatakit-gateway service install. On Linux the data directory is /var/lib/dbdatakit/gateway; print a systemd unit with: dbdatakit-gateway service unit --exec <path to dbdatakit-gateway>. PDF export of dashboards and reports is a separate component (about 420 MB, a release asset): add it with 'dbdatakit-gateway export install' (or the installer option: install.sh --with-pdf-export, install.ps1 -WithPdfExport, msiexec ... ADDPDFEXPORT=1) or the Install button on the console's Server settings screen for this Gateway, then restart the service",
-  "msi": {
-    "upgradeCode": "B47E1D90-2A6C-4F83-8D15-C3E9A5B07F26"
-  }
+  "notes": "The program of the Gateway, as its image carries it. The suite runs in containers under the host service (dbdatakit; docs/host-service.md), which installs, starts and joins the Gateway's image: this zip installs no service. To run it by hand, name its state database first (dbdatakit-gateway state init --topology service --engine postgres --connection <connection>), then: dbdatakit-gateway server run. PDF export of dashboards and reports is a separate component (about 420 MB, a release asset): add it with 'dbdatakit-gateway export install' (or install.sh --with-pdf-export), or the Install button on the console's Server settings screen for this Gateway, then restart the Gateway."
 }

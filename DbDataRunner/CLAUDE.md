@@ -1,7 +1,7 @@
 # Working in DbDataRunner
 
 The runner host (`dbdatakit-runner`): its open work is [planning/RUNNER.md](../planning/RUNNER.md). It is a server on plan 13's shape (the same shape as DbDataStore): HTTPS with the shared pairing and token check, a management API, a state
-database, `server`, `service`, `cert`, `state` and `health` nouns from the shared libraries. What it adds is the runner itself. **The engine is a library**, `DbDataKit.Runner` (artifact cache, executor, scheduler loop), because the console hosts a copy
+database, `server`, `cert`, `state` and `health` nouns from the shared libraries. What it adds is the runner itself. **The engine is a library**, `DbDataKit.Runner` (artifact cache, executor, scheduler loop), because the console hosts a copy
 of it too (plan 28 section 6a): keep the engine there and only the host here. Do not copy shared code into this product.
 
 | File | What |
@@ -22,7 +22,7 @@ of it too (plan 28 section 6a): keep the engine there and only the host here. Do
 | `RunnerState.cs`, `RunnerSettings.cs` | the modules the state is built from and how it is opened; the directory, the listen address, the channels |
 | `RunnerTaskHost.cs` (in `DbDataKit.Runner`) | finds the task host beside the program |
 | `RunnerMetadataApi.cs` (in `DbDataKit.Runner.Api`), `BuiltInPackages.cs` (in `DbDataKit.Runner`), `DbDataKit.Runner.Metadata` | the built-in package `dbdatakit-metadata` (`discover`, `describe`): its route, its manifest, its jobs; the server's targets publish it into `builtin/dbdatakit-metadata/` beside the program |
-| `RunnerService.cs` | the `service` and `cert` nouns |
+| `RunnerCert.cs` | the `cert` noun |
 
 ## Rules
 
@@ -41,4 +41,4 @@ From this folder: `dotnet build`, then `dotnet test --project tests/DbDataRunner
 - The tests start real servers and real task processes, each with its state in a database of its own on the run's engine (`DBDATAKIT_TEST_STATE_ENGINE`: `postgres` by default, or `mssql`; `Shared/src/DbDataKit.Testing.State`). Start the engines with `testenv/testenv.sh up mssql postgres`, then `eval "$(testenv/testenv.sh env dbdatakit)"`; `DBDATAKIT_TEST_REQUIRE_POSTGRES=true` / `DBDATAKIT_TEST_REQUIRE_SQLSERVER=true` make a missing engine a failure, not a skip.
 - The sample package is `Shared/tests/DbDataKit.Runner.TestPackage`, published once per run by `dotnet publish --no-build`; `DBDATAKIT_TEST_PUBLISHED_PACKAGE` names a directory published beforehand, and `DBDATAKIT_TEST_ARTIFACTS_PATH` the artifacts path of a build made with `--artifacts-path` (a machine whose disk is small builds elsewhere).
 - The tests run the server from the build output of the server's own project (`server-output.txt` in the test output says where), so they use the task host the build put beside it.
-- **Windows** (`windows` job of `dbdatarunner-ci.yml`, plan 28a R27a), with the state in the runner image's PostgreSQL (`.github/actions/windows-postgres`): the server tests, the shared libraries' runner suites, a publish of the program as it ships and a single-file publish (IL3000), and `tools/service-e2e.ps1` (the real Service Control Manager, the account `NT SERVICE\DbDataRunner`). It was written without a Windows machine; the first run is the proof, and what it finds is fixed at the root and added to `docs/ci-lessons.md`.
+- The runner runs in a Linux container under the host service (`docs/host-service.md`), so its suite runs on Linux only. The shared libraries' runner suites (`DbDataKit.Runner.*`) still run on Windows in the Shared suite's Windows jobs.

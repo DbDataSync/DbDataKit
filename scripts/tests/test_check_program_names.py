@@ -34,7 +34,7 @@ class CheckProgramNames(unittest.TestCase):
     def test_the_new_names_and_the_product_ids_pass(self):
         problems, warnings = self.run_check({
             "docs/a.md": "Run `dbdatakit-gateway server run`, then `dotnet dbdatakit-console.dll instance list`.\n",
-            "dist/suite.json": '{ "product": "dbdatakit-gateway", "folder": "gateway" }\n',
+            "DbDataGateway/dist.json": '{ "product": "dbdatakit-gateway", "folder": "gateway" }\n',
             "docs/b.md": "The release `dbdatakit-gateway/v2026.12.1` has `dbdatakit-gateway-v2026.12.1-win-x64.zip`, in `/opt/dbdatakit-gateway`.\n",
             "docs/c.md": f"The Gateway reports the product `dbdatakit-gateway`; `systemctl status dbdatakit-runner`; data in `/var/lib/{CONSOLE}/gateway`.\n",
             "scripts/c.sh": f"eval \"$(testenv/testenv.sh env {CONSOLE})\"\nscoop install {CONSOLE}-full\nnpm run build -w @{CONSOLE}/visuals\n",

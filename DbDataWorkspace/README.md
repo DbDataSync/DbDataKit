@@ -6,13 +6,12 @@ The server where people (and, later, agents) author projects in git workspaces (
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
 dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
-dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
+dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
 dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
 dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
 dbdatakit-workspace project list [--repo <server directory>]
 dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
-dbdatakit-workspace service install|uninstall|status|start|stop|restart|check|unit
 dbdatakit-workspace state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml: the database the server keeps its state in, on SQL Server or PostgreSQL
 dbdatakit-workspace state show [--offline] [--engine sqlserver|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
 dbdatakit-workspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix

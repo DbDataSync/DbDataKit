@@ -1,5 +1,5 @@
 # The scripts of a product's own Scoop manifest that registers its Windows service (a dist.json with "scoopService": true, such as the ODBC proxy's two
-# programs). dist/dist.py bind --meta binds the facts below, puts the helpers region of dist/suite-scripts.ps1 after them, cuts this file into the
+# programs). dist/dist.py bind --meta binds the facts below, cuts this file into the
 # manifest's `post_install` and `pre_uninstall` (comment and blank lines are dropped), and puts the machine variables of `globalEnv` between the checks
 # and the install. Scoop runs them with its own variables in scope: $dir (this version's folder), $global (scoop install -g), $cmd and $version.
 # The service runs from a copy of the program under %ProgramData%\DbDataKit\programs\<product>\<version>, never from Scoop's app folder, which Scoop
@@ -18,6 +18,35 @@ $FirewallRule = ''
 $FirewallName = ''
 $MachineVars = @()
 # <<< end bound
+
+#region helpers
+# Running a program, the file a service runs, stopping one.
+function Run([string]$program, [string[]]$arguments) {
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try { $text = (& $program @arguments 2>&1 | Out-String); $exitCode = $LASTEXITCODE } finally { $ErrorActionPreference = $old }
+  return [pscustomobject]@{ Code = $exitCode; Output = $text }
+}
+function ServicePath([string]$name) {
+  $found = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction SilentlyContinue
+  if (-not $found) { return $null }
+  $path = ([string]$found.PathName).Trim()
+  if ($path.StartsWith('"')) { return $path.Substring(1, $path.IndexOf('"', 1) - 1) }
+  return ($path -split ' ')[0]
+}
+function Stopped([string]$name) {
+  $running = Get-Service -Name $name -ErrorAction SilentlyContinue
+  if ($running -and $running.Status -ne 'Stopped') { Stop-Service -Name $name -Force -ErrorAction Stop; $running.WaitForStatus('Stopped', '00:01:00') }
+}
+function UnderFolder([string]$path, [string]$folder) { return ($path -and $path.StartsWith($folder.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) }
+# Scoop runs post_install with $dir naming its `current` junction: the version's name is Scoop's $version, else what the junction points at
+function VersionName() {
+  if ($version) { return [string]$version }
+  $item = Get-Item -LiteralPath $dir
+  if ($item.Target) { return (Split-Path ([string]($item.Target | Select-Object -First 1)) -Leaf) }
+  return (Split-Path $dir -Leaf)
+}
+#endregion
 
 #region common
 function Fail([string]$message) { throw "${Product}: $message" }

@@ -131,6 +131,11 @@ with a 32-bit child process, keep each install, update and join the same as for 
 
 Both builds carry their own .NET runtime, so the machine needs no .NET installed, 64-bit or 32-bit.
 
+The service manager lists each service under its service name, with this description:
+
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+
 ### Installing it
 
 Scoop installs each program from the manifest its release publishes, from an elevated prompt:
@@ -159,16 +164,7 @@ The install does the following for each program:
 join with the console stay. `scoop uninstall -g dbdatakit-proxy-x64` removes the service, its firewall rule and the copies of the program. The data
 folder stays, with the settings, the certificate and the paired consoles.
 
-Without Scoop, each release's `install.ps1` installs the program's zip, from an elevated prompt. It puts `dbdatakit-proxy-x64` in
-`%ProgramFiles%\dbdatakit-proxy-x64` and `dbdatakit-proxy-x32` in `%ProgramFiles(x86)%\dbdatakit-proxy-x32`, and `-InstallService` registers the
-service from there with the program's own `service install`. It adds no firewall rule; add one for the program, or install with Scoop:
-
-```
-irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit-proxy-x32/dist/install.ps1 -OutFile install.ps1
-.\install.ps1 -InstallService
-```
-
-Running it again installs the newest release over the program and restarts a running service.
+Scoop is the one way to install the proxy: a release has no `install.ps1` for it, since that script registers no service.
 
 The service runs `dbdatakit-proxy-x64 server run --repo %ProgramData%\DbDataKit\proxy-x64`. Run by hand, the same command serves from a folder
 of your choice, which is how the tests run it.
