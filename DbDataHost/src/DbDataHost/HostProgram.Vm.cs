@@ -2,7 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
+using DbDataKit.Host;
+using DbDataKit.Sandbox;
 using DbDataKit.VmKeeper;
+using Microsoft.Extensions.Logging;
 
 namespace DbDataHost;
 
@@ -242,6 +245,108 @@ public static partial class HostProgram
         {
             await error.WriteLineAsync($"The keeper's channel listens on {where}.");
             await GuestChannel.ListenAsync(accept, key, Environment.ProcessPath ?? GuestLayout.Program, error, stop);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>dbdatakit seed show [--json]</c> and <c>dbdatakit seed rollback [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>, inside a VM the keeper keeps.
+    /// <c>show</c> prints how the last seed the guest applied ended (<see cref="GuestSeed.Report"/>), and fails when it failed. <c>rollback</c>, run
+    /// while the seed holds the host service back, rolls the services back with the host's way back when there is one, and leaves the mark at which
+    /// the next boot puts the program of before back (<see cref="GuestSeed.Plan(string)"/>).
+    /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
+    /// </summary>
+    private static async Task<int> SeedAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    {
+        const string usage = "dbdatakit seed show [--json] | seed rollback [--admin <login>] [--settings <file>], which the keeper runs inside its VM";
+        if (!OperatingSystem.IsLinux())
+        {
+            await error.WriteLineAsync("dbdatakit: the seed is applied inside the keeper's Linux VM only.");
+            return 2;
+        }
+        var seed = new GuestSeed();
+        if (args is ["seed", "show", .. var shown] && shown is [] or ["--json"])
+        {
+            if (!File.Exists(GuestLayout.SeedScript))
+            {
+                await error.WriteLineAsync($"dbdatakit: this machine is not a VM the keeper keeps ({GuestLayout.SeedScript} is not there), so it has no seed.");
+                return 1;
+            }
+            var report = seed.Report();
+            if (shown is ["--json"]) await output.WriteLineAsync(report.ToJson());
+            else
+            {
+                await output.WriteAsync(report.Log);
+                await output.WriteLineAsync($"{"seed",-10} {report.Outcome}, release {report.Release ?? "(none)"} installed" +
+                    (report.Previous is { } kept ? $", the program of release {kept} kept for a rollback" : ""));
+            }
+            return report.Ok ? 0 : 1;
+        }
+        if (args is not ["seed", "rollback", ..])
+        {
+            await error.WriteLineAsync($"dbdatakit: seed takes show or rollback: {usage}.");
+            return 2;
+        }
+        var path = HostSettingsFile.MachineDefaultPath;
+        string? admin = null;
+        for (var i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
+            else if (args[i] == "--admin" && i + 1 < args.Length) admin = args[++i];
+            else
+            {
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of seed rollback: {usage}.");
+                return 2;
+            }
+        }
+        HostSettings settings;
+        try
+        {
+            settings = HostSettingsFile.Load(path);
+        }
+        catch (HostSettingsException e)
+        {
+            await error.WriteLineAsync(e.Message);
+            return 1;
+        }
+        var plan = seed.Plan(Path.Combine(settings.RollbackFolder, HostSettings.WayBackRecordName));
+        if (plan.Refusal is { } refused)
+        {
+            await error.WriteLineAsync($"dbdatakit: {refused}");
+            return 1;
+        }
+        if (plan.RollBackServices)
+        {
+            HostAdminLogin? login = null;
+            if (admin is not null && (login = await ReadAdminAsync(admin, input, error, stop)) is null) return 2;
+            using var docker = new DockerApi(settings.Platform);
+            if (!await docker.PingAsync(stop))
+            {
+                await error.WriteLineAsync($"No container platform answers on {settings.Platform}: the services cannot be rolled back.");
+                return 1;
+            }
+            using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
+            var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
+            try
+            {
+                var back = await upgrade.RollbackAsync(login, stop);
+                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then.");
+            }
+            catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException)
+            {
+                await error.WriteLineAsync($"dbdatakit: {e.Message}");
+                return 1;
+            }
+        }
+        if (plan.DropCopy)
+        {
+            await output.WriteLineAsync($"The seed's copy of the program of release {seed.PreviousRelease} is dropped: a later upgrade replaced the way back of the seed's upgrade, so the program stays as it is.");
+            seed.DropCopy();
+        }
+        if (plan.RestoreProgram)
+        {
+            seed.MarkRestore();
+            await output.WriteLineAsync($"The seed puts the program of release {seed.PreviousRelease} back at the VM's next boot, before the host service starts.");
         }
         return 0;
     }

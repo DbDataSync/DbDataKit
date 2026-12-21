@@ -486,6 +486,43 @@ jobs:
           docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17
           DbDataHost/scripts/package.sh "$(date -u +%Y.%-m.%-d.%H%M)" "$out/release"
           dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
+      # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version,
+      # a Runner image of its own in an archive of its own, images.json naming each image by the digest the guest's Docker gives it when it loads
+      # the archives (the digest the archive's index.json names for its tag), SHA256SUMS, and an attestation signed by a test Sigstore, whose trust
+      # this release's program is built with (package.sh --release-trust) so that its `upgrade --images` in the VM accepts the release
+      - name: A second release of the host, attested by a test Sigstore
+        run: |
+          out="$RUNNER_TEMP/vm-inputs"
+          second="$out/release-second"
+          mkdir -p "$second"
+          version=$(date -u -d '+2 minutes' +%Y.%-m.%-d.%H%M)
+          printf 'FROM dbdatakit-runner:dev\nLABEL org.dbdatakit.check=second-release\n' | docker build -t dbdatakit-runner:second -
+          docker save -o "$out/images-second.tar" dbdatakit-runner:second
+          digest() {
+            tar -xOf "$1" index.json | python3 -I -c 'import json,sys
+          full = "docker.io/library/" + sys.argv[1]
+          found = [m["digest"] for m in json.load(sys.stdin)["manifests"] if (m.get("annotations") or {}).get("io.containerd.image.name") == full]
+          if len(found) != 1: sys.exit(f"the archive index.json names {full} {len(found)} times, not once")
+          print(found[0])' "$2"
+          }
+          console=docker.io/library/dbdatakit-console@$(digest "$out/images.tar" dbdatakit-console:dev)
+          gateway=docker.io/library/dbdatakit-gateway@$(digest "$out/images.tar" dbdatakit-gateway:dev)
+          runner=docker.io/library/dbdatakit-runner@$(digest "$out/images-second.tar" dbdatakit-runner:second)
+          runtime=docker.io/library/dbdatakit-runtime@$(digest "$out/images.tar" dbdatakit-runtime:dev)
+          state=docker.io/library/postgres@$(digest "$out/images.tar" postgres:17)
+          # the VM's settings name no Workspace and no egress sidecar, so the release's entries for them are never pulled
+          workspace=docker.io/library/dbdatakit-workspace@sha256:$(printf 'workspace' | sha256sum | cut -d ' ' -f 1)
+          egress=docker.io/library/dbdatakit-egress@sha256:$(printf 'egress' | sha256sum | cut -d ' ' -f 1)
+          python3 -I dist/tests/sign_release.py trust "$RUNNER_TEMP/sigstore"
+          DbDataHost/scripts/package.sh "$version" "$second" --release-trust "$RUNNER_TEMP/sigstore/trust.json"
+          python3 -I dist/release_images.py write --version "$version" --commit "$GITHUB_SHA" --out "$second/images.json" \
+            console="$console" gateway="$gateway" runner="$runner" workspace="$workspace" runtime="$runtime" egress="$egress" state="$state"
+          (cd "$second" && sha256sum -- * > SHA256SUMS)
+          images=()
+          for image in "$console" "$gateway" "$runner" "$workspace" "$runtime" "$egress" "$state"; do images+=(--image "$image"); done
+          python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$second/release.sigstore.json" --commit "$GITHUB_SHA" \
+            --file "$second/dbdatakit-v$version-linux-x64.zip" --file "$second/images.json" --file "$second/SHA256SUMS" "${images[@]}"
+          ls -l "$second" "$out/images-second.tar"
       - uses: actions/upload-artifact@v7
         with:
           name: vm-inputs
@@ -595,14 +632,16 @@ jobs:
 
   # The host service on Windows with its services in the keeper's VM (DbDataHost/tests/check-windows-host.ps1): `dbdatakit service install` makes the
   # VM and registers the Windows service, which starts the VM and serves the front on the runner; the check asks the host's commands on Windows
-  # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store, reads
-  # the service's event log, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested
-  # Hyper-V hang (docs/vm-keeper.md) included.
+  # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store,
+  # joins a second host (in the same VM, through the front) with the console's join command, which pins the front's certificate, reads the service's
+  # event log, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested Hyper-V hang
+  # (docs/vm-keeper.md) included. In the full run (and on a pull request labelled ci:full) it also moves the host in the VM to vm-inputs' second
+  # release and back (`dbdatakit upgrade --release`, `upgrade rollback`) with the services' data kept, which takes longer than a pull request's limit.
   windows-host-hyperv:
     needs: [changes, vm-inputs]
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     defaults:
       run:
         working-directory: .
@@ -625,9 +664,12 @@ jobs:
       - name: The host for Windows
         run: dotnet publish DbDataHost/src/DbDataHost -c Release -r win-x64 --self-contained false -o "$env:RUNNER_TEMP/host"
       - name: The Windows service runs the suite in the keeper's VM and serves its web addresses through the front
+        env:
+          UPGRADE_CYCLE: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && 'true' || 'false' }}
         run: |
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
+          $second = (Get-ChildItem (Join-Path $in 'release-second') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           ./DbDataHost/tests/check-windows-host.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'images.tar') `
+            (Join-Path $in 'images.tar') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

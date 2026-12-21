@@ -66,4 +66,17 @@ public static class GuestLayout
 
     /// <summary>Written once the data disk's folders have their SELinux labels, on a system that enforces SELinux.</summary>
     public const string LabelsDoneFile = DataMount + "/selinux-labelled";
+
+    /// <summary>
+    /// The seed's own folder on the data disk: the id of the last seed applied (<c>applied</c>), how it ended (<c>outcome</c>) and its output
+    /// (<c>log</c>), the program of before an upgrade (<c>previous/</c>), and the mark a rollback leaves for the next boot (<c>restore</c>).
+    /// Design: docs/vm-keeper.md#the-seed-disk
+    /// </summary>
+    public const string SeedFolder = DataMount + "/seed";
+
+    /// <summary>While this file is there, the host service does not start: the seed writes it for one boot when the keeper asks to hold it back.</summary>
+    public const string HoldFile = "/run/dbdatakit-vm/hold";
+
+    /// <summary>The record of the way back an upgrade keeps in the VM, in the host's default folders.</summary>
+    public const string WayBackRecord = HostSettingsFile.DefaultFolders + "/" + HostSettings.RollbackFolderName + "/" + HostSettings.WayBackRecordName;
 }

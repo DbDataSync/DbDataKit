@@ -43,6 +43,12 @@ public sealed record VmRecord
     [JsonPropertyName("context_id")] public required uint ContextId { get; init; }
     [JsonPropertyName("ports")] public required IReadOnlyList<string> Ports { get; init; }
     [JsonPropertyName("release")] public required string Release { get; init; }
+
+    /// <summary>
+    /// The generation of the seed script the VM's Ignition configuration installed (<see cref="Ignition.SeedGeneration"/>); 0 in the record of a VM an
+    /// earlier keeper made, whose script does not upgrade the host's release.
+    /// </summary>
+    [JsonPropertyName("seed_script")] public int SeedScript { get; init; }
 }
 
 /// <summary>A release of the operating system and the system disk that boots it.</summary>
@@ -112,6 +118,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
             ContextId = ContextIdOf(Folder),
             Ports = create.Ports.Select(p => p.ToString()).ToList(),
             Release = create.Release.Version,
+            SeedScript = Ignition.SeedGeneration,
         };
 
         var key = RandomNumberGenerator.GetBytes(32);
@@ -214,6 +221,83 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         File.Delete(Path.Combine(Folder, record.System.Disk));
         await platform.StartAsync(Machine(back), ct);
         return back;
+    }
+
+    /// <summary>
+    /// How long the keeper waits for the guest's channel after a start that applies a seed: the seed loads its images and upgrades the services before
+    /// the channel listens.
+    /// </summary>
+    public static readonly TimeSpan SeedWait = TimeSpan.FromMinutes(45);
+
+    /// <summary>
+    /// Moves the host in the VM to <paramref name="release"/>: shuts the VM down (never forcing it), writes a new seed disk with the release and
+    /// <paramref name="imageArchives"/>, and starts the VM, whose seed installs the program, loads the images and upgrades the services to the
+    /// release's images with a way back before the host starts; then waits for the seed's report. The VM is left running. A VM an earlier keeper
+    /// made, or the release it runs, is refused before anything changes.
+    /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
+    /// </summary>
+    public async Task<(VmRecord Record, SeedReport Report)> UpgradeReleaseAsync(HostRelease release, IReadOnlyList<string> imageArchives, TimeSpan grace, CancellationToken ct)
+    {
+        var record = ReadForRelease();
+        if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
+        await StopAsync(Machine(record), grace, force: false, ct);
+        SeedDisk.Write(SeedArchive, release.Version, release.Zip, release.Files, null, imageArchives);
+        platform.MakeSeedDisk(SeedArchive);
+        await platform.StartAsync(Machine(record), ct);
+        var report = await SeedReportAsync(ct);
+        var now = record with { Release = report.Release ?? record.Release };
+        Write(now);
+        return (now, report);
+    }
+
+    /// <summary>
+    /// Goes back from the host's last release upgrade in the VM: shuts the VM down, writes a seed disk that holds the host service back for one boot,
+    /// starts the VM and runs <c>dbdatakit seed rollback</c> with <paramref name="options"/> through the channel, which rolls the services back with
+    /// the host's way back and leaves the mark for the program of before. Then it shuts the VM down and starts it again, and the seed puts that
+    /// program back before the host starts. A rollback the guest refuses changes nothing: the VM is shut down, and its next start runs the host as
+    /// before. The VM is left running after a rollback.
+    /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
+    /// </summary>
+    /// <returns>The record, the seed's report after the rollback (null when the guest refused it), and the exit code of the guest's rollback.</returns>
+    public async Task<(VmRecord Record, SeedReport? Report, int Code)> RollbackReleaseAsync(IReadOnlyList<string> options, Stream? input, Stream output, Stream error,
+        TimeSpan grace, CancellationToken ct)
+    {
+        var record = ReadForRelease();
+        await StopAsync(Machine(record), grace, force: false, ct);
+        SeedDisk.WriteHold(SeedArchive, record.Release);
+        platform.MakeSeedDisk(SeedArchive);
+        await platform.StartAsync(Machine(record), ct);
+        var code = await RunAsync(["seed", "rollback", .. options], input, output, error, SeedWait, ct);
+        await StopAsync(Machine(record), grace, force: false, ct);
+        if (code != 0) return (record, null, code);
+        await platform.StartAsync(Machine(record), ct);
+        var report = await SeedReportAsync(ct);
+        var now = record with { Release = report.Release ?? record.Release };
+        Write(now);
+        return (now, report, 0);
+    }
+
+    /// <summary>The guest's report of the last seed it applied (<c>dbdatakit seed show --json</c>), waiting for its channel as <see cref="SeedWait"/> says.</summary>
+    public async Task<SeedReport> SeedReportAsync(CancellationToken ct)
+    {
+        using var said = new MemoryStream();
+        using var problem = new MemoryStream();
+        var code = await RunAsync(["seed", "show", "--json"], null, said, problem, SeedWait, ct);
+        var text = Encoding.UTF8.GetString(said.ToArray());
+        if (text.Trim().Length == 0)
+            throw new VmKeeperException($"The host in the VM answered `seed show` with exit code {code} and no report: {Encoding.UTF8.GetString(problem.ToArray()).Trim()}");
+        return SeedReport.Parse(text);
+    }
+
+    // the record of a VM whose seed script upgrades the host's release
+    private VmRecord ReadForRelease()
+    {
+        var record = Read();
+        if (record.SeedScript < Ignition.SeedGeneration)
+            throw new VmKeeperException($"The VM {record.Name} in {Folder} was made by an earlier keeper, whose seed script does not upgrade the host's release, and the keeper does not change it. " +
+                "Make the VM again with this release: export the master key from the host in it (`dbdatakit key export <file>`), move the folder aside, make the VM " +
+                "(`dbdatakit service install` on Windows, `dbdatakit vm create` on Linux) and import the key (`dbdatakit key import <file>`). The services' state stays in the old VM.");
+        return record;
     }
 
     /// <summary>

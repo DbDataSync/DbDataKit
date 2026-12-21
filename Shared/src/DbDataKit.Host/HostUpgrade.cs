@@ -31,7 +31,7 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// <summary>The folder of the way back: the record and the copies of the host folders. Only root reaches it.</summary>
     public string Folder => settings.RollbackFolder;
 
-    private string RecordPath => Path.Combine(Folder, "rollback.json");
+    private string RecordPath => Path.Combine(Folder, HostSettings.WayBackRecordName);
 
     /// <summary>
     /// Whether the caller holds <see cref="HostLock"/> already: the host service, which runs an upgrade the console asked for with its watch paused

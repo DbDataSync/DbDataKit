@@ -906,10 +906,12 @@ When the service starts, it:
    (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
    VM starts, for up to five minutes;
 3. starts the front on each published port, forwarding to the same port at the VM's address on the keeper's network, and makes the ports'
-   firewall rules and certificate bindings.
+   firewall rules and certificate bindings;
+4. tells the host in the VM the SHA-256 thumbprint of the certificate the front serves for each name (`dbdatakit front served`), which the console
+   in the VM puts in its join commands ([Joining a console on another machine](#joining-a-console-on-another-machine)).
 
-While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front, and it binds a
-renewed certificate within an hour.
+While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front. It binds a renewed
+certificate within an hour, and tells the host in the VM its thumbprint.
 
 When the service stops, it stops the front, asks the guest to shut down and gives it two minutes. A VM still not off then is turned off once
 its guest has shut down; a guest that still runs is left running, since turning it off would be a power cut of its disks, and Hyper-V shuts it
@@ -925,13 +927,13 @@ PS> Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Db
 
 ### Commands
 
-On Windows, `dbdatakit` runs `service`, `serve`, `check` and `status` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
+On Windows, `dbdatakit` runs `service`, `serve`, `check`, `status` and `upgrade` itself, and [`vm`](vm-keeper.md#its-commands) as the keeper. It passes
 every other command to the host in the VM through the keeper's channel and prints its answer: `logs`, `config show`, `join`, `key`, `state`,
 `secret` and the console's commands.
 
 ```
 PS> dbdatakit status
-vm         dbdatakit, running, fedora-coreos 45.20261118.3.1, in C:\ProgramData\DbDataKit\vm
+vm         dbdatakit, running, fedora-coreos 45.20261118.3.1, the host's release 2026.12.20.0900, in C:\ProgramData\DbDataKit\vm
 console    running, healthy
 gateway    running, healthy
 runner     running, healthy
@@ -942,9 +944,62 @@ A command that asks for a passphrase or a password asks it here, without echo, a
 `key export` and `key import`, `state password`, `state logins --admin`, `join --token -` and the console's `secret` commands. A single-use join
 token may be given on the command line.
 
-The services in the VM are upgraded, rolled back and their upgrade kept from the console ([Upgrade from the console](#upgrade-from-the-console)):
-the host in the VM fetches the release from its `releases` address. `dbdatakit upgrade` is refused on Windows, since the host in the VM upgrades
-on the command line only with its own service stopped. So keep the state database in a container the host in the VM starts.
+### Upgrade the host in the VM
+
+There are two ways to upgrade the suite on Windows:
+
+- From the console ([Upgrade from the console](#upgrade-from-the-console)): the host in the VM fetches the release from its `releases` address and
+  upgrades the services' images. Its own program stays as it is. Use it when the VM reaches the releases address and the registry.
+- With `dbdatakit upgrade --release` on Windows: the host's program and the services' images move to a release whose files are on this machine.
+  The VM needs no access to the releases address or to a registry, since the image archives go in with the release. Use it to move the host's
+  program, or on a machine without that access.
+
+`dbdatakit upgrade --release` runs with the service stopped. It shuts the VM down, writes a new seed disk, and starts the VM, whose seed installs
+the new program and upgrades the services before the host starts, keeping the way back ([Upgrading the host's release](vm-keeper.md#upgrading-the-hosts-release)).
+It prints the seed's output and leaves the VM running; start the service again, and it serves the VM that runs:
+
+```
+PS> Stop-Service DbDataKit
+PS> dbdatakit upgrade --release .\dbdatakit-v2026.12.21.0900-linux-x64.zip --release-file .\images.json --release-file .\SHA256SUMS `
+      --release-file .\release.sigstore.json --load-images .\images.tar
+The VM dbdatakit shuts down, and starts again on a seed disk of release 2026.12.21.0900, which installs it before the host starts. This takes a few minutes.
+loading the images of images.tar
+keeping the host's program of release 2026.12.20.0900 for a rollback
+installing release 2026.12.21.0900 from the seed disk
+upgrading the services to the images of release 2026.12.21.0900
+...
+Upgraded the host in the VM dbdatakit from release 2026.12.20.0900 to 2026.12.21.0900, and its services to the release's images with a way back. `dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service DbDataKit
+PS> Start-Service DbDataKit
+```
+
+`images.json`, `SHA256SUMS` and `release.sigstore.json` are the release's files, which the new program in the VM checks as `upgrade --images` does on
+any machine ([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names; an image
+the VM holds already needs no archive.
+
+`dbdatakit upgrade rollback` goes back, also with the service stopped: the host in the VM rolls its services back with the way back, and the next
+boot puts the program of before back. For a state database on another server, `--admin <login>` names its administrator, and the command asks for
+the password. Keep the upgrade from the console's Bindings page ("What the host runs", Keep the upgrade); `dbdatakit upgrade finish` is refused on
+Windows and says so.
+
+```
+PS> Stop-Service DbDataKit
+PS> dbdatakit upgrade rollback
+The VM dbdatakit starts with its host service held back, and the host in it rolls back.
+...
+Rolled the host in the VM dbdatakit back from release 2026.12.21.0900 to 2026.12.20.0900. The VM runs; start the service: Start-Service DbDataKit
+PS> Start-Service DbDataKit
+```
+
+What the commands refuse:
+
+- The service runs: `the service DbDataKit runs; stop it first (Stop-Service DbDataKit), then run the command again.`
+- `--images`: on Windows, the release goes in with `--release` and its files.
+- The release the VM runs already, and a VM an earlier keeper made, which needs to be made again
+  ([What the keeper refuses](vm-keeper.md#what-the-keeper-refuses)).
+- A guest that does not shut down: the command stops before the seed disk changes, as `vm stop` without `--force` does.
+
+When the upgrade fails in the VM, the seed rolls back what it changed and the host starts on the release it had. The command prints the seed's
+output with the reason and exits with 1.
 
 ## The host folders
 
@@ -1076,7 +1131,9 @@ After that the host joins each service at its start, and a service added to `ser
 
    The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
    settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
-   systemd does not run the host service, start it with `dbdatakit serve`.
+   systemd does not run the host service, start it with `dbdatakit serve`. The command starts the host service again only when its unit reads the
+   settings the command changed: `join --settings /etc/dbdatakit-test/host.yaml` on a machine whose unit reads `/etc/dbdatakit/host.yaml` leaves
+   the unit's services running and says to start a host on the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
    at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
@@ -1095,6 +1152,14 @@ What the console refuses, with what `dbdatakit join` prints:
 - A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
   services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
 - A certificate other than the thumbprint: the command sends nothing and names both thumbprints.
+
+A console that runs on Windows, in the VM keeper's VM, is reached through [the Windows front](#the-windows-front), which serves the machine's
+certificate for the name the client asks for. The console's join command for a machine names that certificate's thumbprint: the one the front
+serves for the name in `--url`, or the front's first name's for another name or an address. The console reads them from the host's
+[configuration report](#the-configuration-report). It accepts a join pinned to its own certificate or to one the front serves.
+A machine that joined through the front keeps that thumbprint in its `console:` section. When the front serves a renewed certificate, that
+machine's requests for its services' tokens fail on the pinned thumbprint, and its host logs both thumbprints: forget the machine on the console,
+remove the `console:` section and run a new join command.
 
 The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
 `console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
@@ -1575,6 +1640,7 @@ machine
   state container         ghcr.io/example/postgres@sha256:41aa...
   way back folder         /etc/dbdatakit/rollback
   trusted commits         (none)
+  front certificates      (none)
 runner
   image                   ghcr.io/example/dbdatakit-runner@sha256:9c1e...
   host folder             /etc/dbdatakit/runner
@@ -1585,7 +1651,10 @@ runner
   outbound                (none)
 ```
 
-On Windows, `config show` is passed to the host in the VM and reports its settings.
+On Windows, `config show` is passed to the host in the VM and reports its settings. Its `front certificates` line lists each name the front
+on Windows answers on with the SHA-256 thumbprint of the certificate it serves there, such as `suite.example.com sha256:9b41…`. The host on
+Windows tells the host in the VM these when its front starts and when it binds a renewed certificate, and the host in the VM keeps them in
+`<folders>/front-certificates.json`. A machine without a front lists none.
 
 ## The host API
 

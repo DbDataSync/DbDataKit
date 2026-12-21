@@ -5,36 +5,44 @@ namespace DbDataKit.VmKeeper;
 
 /// <summary>
 /// The seed disk: a tar archive the keeper writes and attaches read only, which the guest reads as a disk with <c>tar</c>
-/// (<see cref="Ignition.SeedScript"/>). It carries, in this order: <c>version</c> (the release's version, first, so the guest reads it without
-/// reading the rest), <c>program/</c> (the host's release zip unpacked, with the files of the release beside it in <c>program/release/</c>),
-/// <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole sectors, so the archive is
-/// padded with zeros to a whole MiB, which tar reads as the end of the archive.
+/// (<see cref="Ignition.SeedScript"/>). Its first three entries are small, so the guest reads them without reading the rest: <c>version</c> (the
+/// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once) and <c>action</c> (<see cref="Install"/> or
+/// <see cref="Hold"/>). A seed that installs then carries <c>program/</c> (the host's release zip unpacked, with the files of the release beside it in
+/// <c>program/release/</c>), <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole
+/// sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the archive.
 /// Design: docs/vm-keeper.md#the-seed-disk
 /// </summary>
 public static class SeedDisk
 {
     private const int Padding = 1 << 20;
 
+    /// <summary>The action of a seed that installs its release, or upgrades to it over an installed one.</summary>
+    public const string Install = "install";
+
+    /// <summary>The action of a seed that holds the host service back for the boot that applies it, and installs nothing.</summary>
+    public const string Hold = "hold";
+
     /// <summary>
     /// Writes the seed disk <paramref name="path"/> from the host's release zip <paramref name="releaseZip"/> of release <paramref name="version"/>, the
     /// release's files <paramref name="releaseFiles"/> (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), the first settings
     /// <paramref name="hostSettings"/> and the image archives <paramref name="imageArchives"/>.
     /// </summary>
-    public static void Write(string path, string version, string releaseZip, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
+    /// <returns>The seed's id.</returns>
+    public static string Write(string path, string version, string releaseZip, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
     {
-        if (string.IsNullOrWhiteSpace(version) || version.Any(c => char.IsWhiteSpace(c) || c == '/'))
-            throw new VmKeeperException($"'{version}' is not a release version.");
+        CheckVersion(version);
         foreach (var file in releaseFiles.Append(releaseZip).Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]))
             if (!File.Exists(file)) throw new VmKeeperException($"{file} is not there.");
         var names = imageArchives.Select(Path.GetFileName).ToList();
         if (names.Distinct(StringComparer.Ordinal).Count() != names.Count) throw new VmKeeperException("Two image archives have the same file name.");
 
+        var id = NewId();
         var partial = path + ".writing";
         using (var stream = File.Create(partial))
         {
             using (var tar = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true))
             {
-                AddText(tar, "version", version + "\n");
+                AddHead(tar, version, id, Install);
                 AddFolder(tar, "program");
                 var program = false;
                 using (var zip = ZipFile.OpenRead(releaseZip))
@@ -76,10 +84,52 @@ public static class SeedDisk
                     AddFile(tar, "images/" + Path.GetFileName(archive), content, content.Length, 0x1A4);
                 }
             }
-            var pad = (Padding - stream.Length % Padding) % Padding;
-            stream.Write(new byte[pad]);
+            Pad(stream);
         }
         File.Move(partial, path, overwrite: true);
+        return id;
+    }
+
+    /// <summary>
+    /// Writes the seed disk <paramref name="path"/> that holds the host service back for one boot, for the VM whose installed release is
+    /// <paramref name="version"/>: the guest applies it once and installs nothing, so a rollback runs while no service does.
+    /// </summary>
+    /// <returns>The seed's id.</returns>
+    public static string WriteHold(string path, string version)
+    {
+        CheckVersion(version);
+        var id = NewId();
+        var partial = path + ".writing";
+        using (var stream = File.Create(partial))
+        {
+            using (var tar = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true))
+                AddHead(tar, version, id, Hold);
+            Pad(stream);
+        }
+        File.Move(partial, path, overwrite: true);
+        return id;
+    }
+
+    private static void CheckVersion(string version)
+    {
+        if (string.IsNullOrWhiteSpace(version) || version.Any(c => char.IsWhiteSpace(c) || c == '/'))
+            throw new VmKeeperException($"'{version}' is not a release version.");
+    }
+
+    // 128 random bits as hex: the guest compares it with the id of the seed it applied last
+    private static string NewId() => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
+    private static void AddHead(TarWriter tar, string version, string id, string action)
+    {
+        AddText(tar, "version", version + "\n");
+        AddText(tar, "id", id + "\n");
+        AddText(tar, "action", action + "\n");
+    }
+
+    private static void Pad(Stream stream)
+    {
+        var pad = (Padding - stream.Length % Padding) % Padding;
+        stream.Write(new byte[pad]);
     }
 
     private static void AddText(TarWriter tar, string name, string text)

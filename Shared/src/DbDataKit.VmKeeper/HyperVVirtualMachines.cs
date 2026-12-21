@@ -115,6 +115,8 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
 
     public IGuestConnector Channel(VirtualMachine machine, uint port) => new TcpGuestConnector(HyperVLayout.AddressOf(machine), port);
 
+    // the SCSI locations of the disks: the system disk at 0, the data disk at 1, the seed disk at 2
+    private const int SeedLocation = 2;
     private const string ScsiController = "Microsoft:Hyper-V:Synthetic SCSI Controller";
     private const string DiskDrive = "Microsoft:Hyper-V:Synthetic Disk Drive";
     private const string VirtualHardDisk = "Microsoft:Hyper-V:Virtual Hard Disk";
@@ -199,7 +201,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         settings.GetRelated("Msvm_SecuritySettingData").Cast<ManagementObject>().Single();
 
     // Each start sets what may differ from the definition: the size, the console's pipe, the disks at their SCSI locations (the system disk
-    // changes at each upgrade and rollback), and the virtual TPM when it is off.
+    // changes at each upgrade and rollback, the seed disk's file at each upgrade of the host's release), and the virtual TPM when it is off.
     private void Configure(ManagementObject vm, VirtualMachine machine, string name)
     {
         var scope = virtualization.Value;
@@ -218,7 +220,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         EnableTpm(settings, name);
 
         var wanted = new Dictionary<int, string> { [0] = machine.SystemDisk, [1] = machine.DataDisk };
-        if (machine.SeedDisk is not null) wanted[2] = machine.SeedDisk;
+        if (machine.SeedDisk is not null) wanted[SeedLocation] = machine.SeedDisk;
         var resources = Related(settings, "Msvm_ResourceAllocationSettingData").ToList();
         var controller = resources.Single(r => (string)r["ResourceSubType"] == ScsiController);
         var drives = resources.Where(r => (string)r["ResourceSubType"] == DiskDrive)
@@ -227,7 +229,9 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         foreach (var disk in Related(settings, "Msvm_StorageAllocationSettingData").Where(d => (string)d["ResourceSubType"] == VirtualHardDisk))
         {
             var drive = drives[(string)Get(scope, (string)disk["Parent"])["InstanceID"]];
-            if (!wanted.TryGetValue(drive.Location, out var path))
+            // the seed disk is attached afresh at each start: the keeper writes a new file at the same path for an upgrade or a rollback, and
+            // Hyper-V gives the VM's own account access to a disk's file only when it attaches it
+            if (!wanted.TryGetValue(drive.Location, out var path) || drive.Location == SeedLocation)
             {
                 Invoke(management, "RemoveResourceSettings", p => p["ResourceSettings"] = new[] { disk.Path.Path }, $"taking the disk at SCSI location {drive.Location} out of {name}");
                 continue;

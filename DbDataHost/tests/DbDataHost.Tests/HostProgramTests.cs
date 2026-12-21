@@ -673,7 +673,21 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await Run("front", "list");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: front takes show", error);
+        Assert.StartsWith("dbdatakit: front takes show or served", error);
+
+        // the certificates the front serves go into the configuration report, which the console reads to name them in its join commands
+        var thumbprint = "sha256:" + new string('a', 64);
+        (code, _, error) = await Run("front", "served", "Suite.Example.com=" + thumbprint, "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal([new HostFrontCertificate("suite.example.com", thumbprint)], HostFrontCertificates.Load(folders));
+        var (_, report, _) = await Run("config", "show", "--settings", path);
+        Assert.Contains($"suite.example.com {thumbprint}", report);
+        (code, _, error) = await Run("front", "served", "suite.example.com=sha1:abc", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("is not a name the front answers on and its certificate's thumbprint", error);
+        (code, _, error) = await Run("front", "served", "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Empty(HostFrontCertificates.Load(folders));
 
         (code, _, error) = await Run("logs", "--lines", "5");
         Assert.Equal(2, code);
@@ -681,6 +695,22 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("logs", "console", "--lines", "0");
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: --lines is a whole number from 1 to", error);
+    }
+
+    [Fact]
+    public async Task The_seed_commands_answer_only_in_the_keepers_vm_and_name_their_usage()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the seed is applied in the keeper's Linux VM");
+        Assert.SkipWhen(File.Exists(DbDataKit.VmKeeper.GuestLayout.SeedScript), "this machine is a VM the keeper keeps");
+        var (code, _, error) = await Run("seed", "show");
+        Assert.Equal(1, code);
+        Assert.Contains("is not a VM the keeper keeps", error);
+        (code, _, error) = await Run("seed", "list");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: seed takes show or rollback", error);
+        (code, _, error) = await Run("seed", "rollback", "--force");
+        Assert.Equal(2, code);
+        Assert.StartsWith("dbdatakit: '--force' is not an option of seed rollback", error);
     }
 
     [Fact]
@@ -710,5 +740,14 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: config takes show.", error);
     }
-}
 
+    [Fact]
+    public void Join_reads_which_settings_the_host_unit_runs_on_so_it_restarts_only_a_unit_on_the_settings_it_changed()
+    {
+        const string shown = "{ path=/usr/local/bin/dbdatakit ; argv[]=/usr/local/bin/dbdatakit serve --settings /etc/dbdatakit/host.yaml ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+        Assert.Equal("/etc/dbdatakit/host.yaml", HostProgram.UnitSettingsPath(shown));
+        Assert.Equal("/srv/host.yaml", HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve --settings /srv/host.yaml ; ignore_errors=no }"));
+        Assert.Equal(HostSettingsFile.DefaultPath, HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve ; ignore_errors=no }"));
+        Assert.Null(HostProgram.UnitSettingsPath(""));
+    }
+}
