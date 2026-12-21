@@ -31,6 +31,12 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
     /// <summary>The secret in each service's own store that holds its login's password, as the service's state connection refers to it.</summary>
     public const string PasswordSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordName;
 
+    /// <summary>
+    /// The secret the host writes into the service's store before it changes the login's password, and deletes once the login and
+    /// <see cref="PasswordSecret"/> hold the same password (<see cref="SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/>).
+    /// </summary>
+    public const string ChangingSecret = DbDataKit.Secrets.ServerOwnedSecrets.StatePasswordChangingName;
+
     /// <summary>The database's superuser in the container. It signs in only over the container's own socket, as the container's account (peer).</summary>
     public const string Superuser = PostgresDefaults.Superuser;
 
@@ -167,13 +173,17 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// Whether the login of <paramref name="service"/> is on the server and the service's store, in its running container
-    /// <paramref name="container"/>, holds its password: then the two were given the same password and nothing needs to change.
+    /// <paramref name="container"/>, holds its password with no change of it left unfinished (<see cref="ChangingSecret"/>): then the two were given
+    /// the same password and nothing needs to change.
     /// </summary>
     public static async Task<bool> HasLoginAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
     {
         if (!await logins.ExistsAsync(LoginOf(service), cancel)) return false;
+        // one listing shows both names, as the mark's name starts with the password's
         var listed = await platform.ExecAsync(container, [service.Service.Program, "secret", "list", PasswordSecret], cancel);
-        return listed.ExitCode == 0 && listed.Stdout.Split('\n').Any(line => line.Split(' ', 2)[0].Trim() == PasswordSecret);
+        if (listed.ExitCode != 0) return false;
+        var names = listed.Stdout.Split('\n').Select(line => line.Split(' ', 2)[0].Trim()).ToHashSet(StringComparer.Ordinal);
+        return names.Contains(PasswordSecret) && !names.Contains(ChangingSecret);
     }
 
     /// <summary>
@@ -185,13 +195,21 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
 
     /// <summary>
     /// Gives the login of <paramref name="service"/> a new password and stores it in the service's own store, in the container
-    /// <paramref name="container"/> that runs the service's program: the login is made first when it is missing (and may make its schemas), its
-    /// password set, then the password stored. The login and the store then hold the same password, whatever each held before. Returns the step
-    /// that failed, if one did. The password is kept nowhere else.
+    /// <paramref name="container"/> that runs the service's program. The login and the store are two writes that cannot be made at once, so the
+    /// host first writes the mark <see cref="ChangingSecret"/> into the store, then sets the password on the login (making the login, which may make
+    /// its schemas, when it is missing), stores the password, and deletes the mark. A step that fails or is cut short (the container stopped, the
+    /// host stopped) leaves the mark, and <see cref="HasLoginAsync"/> then says the two do not match, so the next look makes the change again with a
+    /// new password; a mark that could not be written changes nothing on the login. Returns the step that failed, if one did. The password is kept
+    /// nowhere else.
+    /// Design: docs/host-service.md#a-state-container-the-host-starts
     /// </summary>
     public static async Task<(bool Ok, string? Problem)> SetPasswordAsync(IServiceContainers platform, IStateLogins logins, HostedService service, string container, CancellationToken cancel)
     {
         var login = LoginOf(service);
+        var program = service.Service.Program;
+        var marked = await platform.ExecAsync(container, [program, "secret", "set", ChangingSecret], Encoding.UTF8.GetBytes($"the host gives {login} a new password\n"), cancel);
+        if (marked.ExitCode != 0)
+            return (false, $"the host could not write to the {service.Name}'s store, so the login {login} keeps its password: `{program} secret set` exited with {marked.ExitCode}: {Output(marked)}");
         var password = NewPassword();
         try
         {
@@ -202,7 +220,10 @@ public sealed class HostStateServer(HostSettings settings, IServiceContainers pl
             return (false, $"the login {login} could not be given its password: {e.Message}");
         }
         var (ok, problem) = await StorePasswordAsync(platform, container, service, password, cancel);
-        return ok ? (true, null) : (false, $"the login {login} has its new password, and the host could not store its password in the {service.Name}'s store: {problem}");
+        if (!ok) return (false, $"the login {login} has its new password, and the host could not store its password in the {service.Name}'s store: {problem}");
+        var cleared = await platform.ExecAsync(container, [program, "secret", "delete", ChangingSecret], cancel);
+        return cleared.ExitCode == 0 ? (true, null)
+            : (false, $"the login {login} and the {service.Name}'s store have the new password, and the host could not delete {ChangingSecret}, so it gives the login a new password again: `{program} secret delete` exited with {cleared.ExitCode}: {Output(cleared)}");
     }
 
     /// <summary>

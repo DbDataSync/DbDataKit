@@ -129,7 +129,16 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)
+        {
+            // a command that stopped the service on purpose (a rotation of the master key, a reset of its login) starts it again itself
+            using var held = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel);
+            if (held is null)
+            {
+                statuses.Add(new ServiceStatus(service.Name, null, null, null, $"another dbdatakit command works on it (it holds {ServiceLock.PathOf(settings.Folders, service.Name)}); the watch looks at it again"));
+                continue;
+            }
             statuses.Add(await StartServiceAsync(service, waitForConsole: true, cancel));
+        }
         // the sidecar learns the services' addresses for the ports they publish once they run
         if (egressContainer is not null) egressApplied = await egress!.ApplyAsync(egressContainer, cancel);
         return statuses;
@@ -226,6 +235,14 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         var overfull = await MemoryLookAsync(cancel);
         foreach (var service in settings.Services)
         {
+            // a service another process holds is being worked on by a command that stopped it on purpose and starts it again itself
+            using var held = ServiceLock.TryTake(settings.Folders, service.Name);
+            if (held is null)
+            {
+                log.LogInformation("Another dbdatakit command works on the {Service} (it holds {Lock}); the host leaves it alone until that command ends.",
+                    service.Name, ServiceLock.PathOf(settings.Folders, service.Name));
+                continue;
+            }
             var found = await platform.FindAsync(ContainerName(service), cancel);
             var now = clock.GetUtcNow();
             if (found is { State: ServiceContainerState.Running } && found.Id == overfull)
@@ -503,6 +520,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     public async Task<string?> ResetStateLoginAsync(HostedService service, CancellationToken cancel, IStateLogins? server = null)
     {
+        using var held = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel);
+        if (held is null) return Busy(service);
         IStateLogins logins;
         if (server is not null) logins = server;
         else
@@ -522,37 +541,34 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// <summary>
     /// Makes sure the login of <paramref name="service"/> is on the external state server and its password is in the service's own store, through
     /// an administrator's login (<paramref name="server"/>). A login that is there, with its password in the store of the running service, is kept
-    /// (<see cref="StateLoginStep.Kept"/>). Otherwise the host makes a new password, sets it on the login (making the login when it is missing), and
-    /// stores it as <see cref="StoreStatePasswordAsync"/> does: in the running service, which waits for it at its state step, or through a container
-    /// of its image. Nothing changes on the server while the service has no container yet, since its store would have nowhere to take the password.
+    /// (<see cref="StateLoginStep.Kept"/>). Otherwise the host gives the login a new password and stores it, as
+    /// <see cref="HostStateServer.SetPasswordAsync(IServiceContainers, IStateLogins, HostedService, string, CancellationToken)"/> does (making the login
+    /// when it is missing): in the running service, which waits for it at its state step, or through a container of its image. Nothing changes on
+    /// the server while the service has no container yet, since its store would have nowhere to take the password.
     /// Design: docs/host-service.md#an-external-server
     /// </summary>
     public async Task<(StateLoginStep Step, string? Problem)> MakeStateLoginAsync(HostedService service, IStateLogins server, CancellationToken cancel)
     {
+        using var held = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel);
+        if (held is null) return (StateLoginStep.Failed, Busy(service));
         var found = await platform.FindAsync(ContainerName(service), cancel);
         if (found is null || found.Host != settings.Prefix)
             return (StateLoginStep.Failed, $"the {service.Name} has no container of this host yet; start the host service first, then make the logins.");
+        string? problem;
         try
         {
             if (found.State == ServiceContainerState.Running && await HostStateServer.HasLoginAsync(platform, server, service, found.Id, cancel)) return (StateLoginStep.Kept, null);
+            // in the running service, which waits for it at its state step, or through a container of its image
+            problem = found.State == ServiceContainerState.Running
+                ? (await HostStateServer.SetPasswordAsync(platform, server, service, found.Id, cancel)).Problem
+                : await ThroughOwnContainerAsync(service, async helper => (await HostStateServer.SetPasswordAsync(platform, server, service, helper, cancel)).Problem, cancel);
         }
         catch (InvalidOperationException e)
         {
-            return (StateLoginStep.Failed, e.Message);
+            problem = e.Message;
         }
-        var login = HostStateServer.LoginOf(service);
-        var password = HostStateServer.NewPassword();
-        try
-        {
-            await server.SetPasswordAsync(login, password, cancel);
-        }
-        catch (InvalidOperationException e)
-        {
-            return (StateLoginStep.Failed, $"the login {login} could not be given its password: {e.Message}");
-        }
-        if (await StoreStatePasswordAsync(service, password, cancel) is { } problem)
-            return (StateLoginStep.Failed, $"the login {login} has its new password, and the host could not store it in the {service.Name}'s store: {problem} Make the login again.");
-        log.LogInformation("The host made the {Service}'s login {Login} on the state server and stored its password in the {Service}'s own store.", service.Name, login, service.Name);
+        if (problem is not null) return (StateLoginStep.Failed, $"{problem} Make the login again.");
+        log.LogInformation("The host made the {Service}'s login {Login} on the state server and stored its password in the {Service}'s own store.", service.Name, HostStateServer.LoginOf(service), service.Name);
         return (StateLoginStep.Made, null);
     }
 
@@ -565,6 +581,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     public async Task<string?> StoreStatePasswordAsync(HostedService service, string password, CancellationToken cancel)
     {
+        using var held = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel);
+        if (held is null) return Busy(service);
         var found = await platform.FindAsync(ContainerName(service), cancel);
         if (found is { State: ServiceContainerState.Running } && found.Host == settings.Prefix)
             return (await HostStateServer.StorePasswordAsync(platform, found.Id, service, password, cancel)).Problem;
@@ -578,8 +596,11 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// new process asks for its keys after the record says its ring is under the new master key. Returns null once rewrapped, or why it is not.
     /// Design: docs/host-service.md#rotating-the-master-key
     /// </summary>
-    public Task<string?> RewrapKeysAsync(HostedService service, Action rewrapped, CancellationToken cancel) =>
-        ThroughOwnContainerAsync(service, async helper =>
+    public async Task<string?> RewrapKeysAsync(HostedService service, Action rewrapped, CancellationToken cancel)
+    {
+        using var held = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel);
+        if (held is null) return Busy(service);
+        return await ThroughOwnContainerAsync(service, async helper =>
         {
             var result = await platform.ExecAsync(helper, [service.Service.Program, "secret", "rewrap-keys"], cancel);
             if (result.ExitCode != 0)
@@ -587,13 +608,19 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             rewrapped();
             return null;
         }, cancel);
+    }
+
+    // why a command did not work on a service whose lock another process kept for longer than the wait
+    private string Busy(HostedService service) =>
+        $"the host service, or another dbdatakit command, works on the {service.Name} and kept {ServiceLock.PathOf(settings.Folders, service.Name)} for {ServiceLock.Wait.TotalMinutes:0} minutes; run the command again.";
 
     /// <summary>Whether <paramref name="service"/> has a container of this host, running or not.</summary>
     public async Task<bool> HasContainerAsync(HostedService service, CancellationToken cancel) =>
         await platform.FindAsync(ContainerName(service), cancel) is { } found && found.Host == settings.Prefix;
 
     // stops the service, runs `store` with a container of the service's image that runs nothing of it (`dbdatakit-runner-state-reset`: the
-    // service's host folder, volume and endpoint, no network), removes that container and starts the service; returns why it did not store
+    // service's host folder, volume and endpoint, no network), removes that container and starts the service; returns why it did not store. The
+    // caller holds the service's lock (ServiceLock), so the host service's watch does not start the service meanwhile
     private async Task<string?> ThroughOwnContainerAsync(HostedService service, Func<string, Task<string?>> store, CancellationToken cancel)
     {
         if (OperatingSystem.IsWindows()) return "this host runs services on Linux only.";
