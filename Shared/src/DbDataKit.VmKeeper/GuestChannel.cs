@@ -39,8 +39,8 @@ public static class GuestChannel
 
     /// <summary>
     /// Runs <paramref name="args"/> on the guest through <paramref name="connection"/>: sends the request and <paramref name="input"/> (none when null),
-    /// copies the command's output to <paramref name="output"/> and <paramref name="error"/>, and returns its exit code. A refusal or an answer cut short
-    /// throws a <see cref="VmKeeperException"/> with the reason.
+    /// copies the command's output to <paramref name="output"/> and <paramref name="error"/>, and returns its exit code. A refusal, an answer cut short
+    /// or a connection that fails during the command throws a <see cref="VmKeeperException"/> with the reason.
     /// </summary>
     public static async Task<int> RunAsync(Stream connection, byte[] key, IReadOnlyList<string> args, Stream? input, Stream output, Stream error, Action? endInput, CancellationToken ct)
     {
@@ -49,9 +49,16 @@ public static class GuestChannel
         if (body.Length > MaxRequest) throw new VmKeeperException($"The command is longer than the channel's {MaxRequest} bytes.");
         var length = new byte[4];
         BinaryPrimitives.WriteInt32BigEndian(length, body.Length);
-        await connection.WriteAsync(length, ct);
-        await connection.WriteAsync(body, ct);
-        await connection.FlushAsync(ct);
+        try
+        {
+            await connection.WriteAsync(length, ct);
+            await connection.WriteAsync(body, ct);
+            await connection.FlushAsync(ct);
+        }
+        catch (IOException e)
+        {
+            throw new VmKeeperException($"The channel closed before the command started: {e.Message}", e);
+        }
         // the input goes while the answer comes, so a command that prints before it reads does not wait on a full buffer
         var sending = Task.Run(async () =>
         {
@@ -78,6 +85,11 @@ public static class GuestChannel
                     default: throw new VmKeeperException($"The channel sent a frame of kind {header[0]}, which is not one of its frames.");
                 }
             }
+        }
+        catch (IOException e)
+        {
+            // the connection failed while the command ran (the VM stopped, its network went away): the command's end is not known
+            throw new VmKeeperException($"The channel closed during the command, so its end and exit code are not known: {e.Message}", e);
         }
         finally
         {

@@ -109,6 +109,30 @@ public sealed class VmKeeperTests : IDisposable
         Assert.Contains("of the schema vm/9; this keeper reads vm/1", Assert.Throws<VmKeeperException>(keeper.Read).Message);
     }
 
+    [Fact]
+    public async Task A_vm_an_earlier_keeper_made_is_refused_a_release_upgrade_naming_how_to_make_it_again_and_the_release_it_runs_is_refused()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, platform, images) = Keeper();
+        var made = await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release(), null, [], null), Cancel);
+        Assert.Equal(Ignition.SeedGeneration, made.SeedScript);
+        Assert.Contains("runs release 7 already", (await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeReleaseAsync(Release(), [], TimeSpan.Zero, Cancel))).Message);
+
+        var file = Path.Combine(keeper.Folder, "vm.json");
+        var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        Assert.True(record.Remove("seed_script"));
+        File.WriteAllText(file, record.ToJsonString());
+        var release = new HostRelease("8", Release().Zip, []);
+        var refused = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeReleaseAsync(release, [], TimeSpan.Zero, Cancel));
+        Assert.Contains("made by an earlier keeper", refused.Message);
+        Assert.Contains("Make the VM again", refused.Message);
+        Assert.Contains("dbdatakit key export", refused.Message);
+        var rollback = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, TimeSpan.Zero, Cancel));
+        Assert.Contains("made by an earlier keeper", rollback.Message);
+        Assert.DoesNotContain(platform.Calls, c => c.Kind == "shutdown");
+        Assert.Equal("7", keeper.Read().Release);
+    }
+
     [Theory]
     [InlineData("7800", "127.0.0.1:7800:7800")]
     [InlineData("2222:22", "127.0.0.1:2222:22")]

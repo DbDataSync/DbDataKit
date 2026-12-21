@@ -204,13 +204,14 @@ try {
     # the check signs in to the guest over SSH to read the Runner's runs; the vendor's own user core gets the check's key by the extra Ignition config
     & ssh-keygen -q -t ed25519 -N '' -f $sshKey
     $publicKey = (Get-Content "$sshKey.pub" -Raw).Trim()
-    # ssh refuses a key file that other accounts can read
-    & icacls $sshKey /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+    # ssh refuses a key file that other accounts can read; the account is named with its domain, so a domain account is the one granted
+    & icacls $sshKey /inheritance:r /grant:r "$([Security.Principal.WindowsIdentity]::GetCurrent().Name):F" | Out-Null
     $extra = @{ ignition = @{ version = '3.3.0' }; passwd = @{ users = @(@{ name = 'core'; sshAuthorizedKeys = @($publicKey) }) } } | ConvertTo-Json -Depth 6 -Compress
     Set-Content -Path (Join-Path $work 'extra.ign') -Value $extra -Encoding utf8NoBOM
 
+    # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
     & $Program vm create --folder $vm --os $os --os-version $from --image $fromImage --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
+        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
     $status = Keeper status
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value

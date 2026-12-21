@@ -159,12 +159,61 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         Assert.Contains("joins no group", Assert.Throws<ArgumentException>(() => ConsoleHosts.Check([new HostGrant("workspace", "eu", ["admin"])])).Message);
     }
 
-    // a machine's join made with the token, as the host's program makes it
-    private HostJoinRequest Request(string token, string[] services)
+    [Fact]
+    public void A_join_pinned_to_the_certificate_the_front_of_the_consoles_machine_serves_is_accepted_when_the_front_serves_it()
+    {
+        var state = app.Services.GetRequiredService<StateDatabase>();
+        var hosts = new ConsoleHosts(state, new ConsoleJoins(state));
+        var front = new string('f', 64);
+        var minted = hosts.Mint([new HostGrant("runner", null, ["admin"])], "ada", "Ada", TimeSpan.FromMinutes(15));
+        var request = Request(minted.Token, ["runner"], front);
+
+        // a console without that front does not take a proof made over another certificate, and the token stays unspent
+        Assert.Equal(403, hosts.Join(request, fingerprint, "console-1", "console").Status);
+        Assert.Equal(403, hosts.Join(request, fingerprint, "console-1", "console", [new string('e', 64)]).Status);
+        var joined = hosts.Join(request, fingerprint, "console-1", "console", [front]);
+        Assert.True(joined.Status == 200, joined.Told);
+    }
+
+    [Fact]
+    public void A_pair_command_for_an_address_the_front_serves_names_the_front_s_certificate_and_one_for_another_console_the_console_s_own()
+    {
+        var state = app.Services.GetRequiredService<StateDatabase>();
+        var front = new string('f', 64);
+        var report = JsonNode.Parse("""{"machine":{"front":[{"name":"suite.example.com","thumbprint":"sha256:F"}]}}""".Replace("sha256:F", "sha256:" + front, StringComparison.Ordinal))!.AsObject();
+        var joins = new ConsoleJoins(state, certificateFingerprint: () => fingerprint, front: new ConsoleFront(() => report));
+
+        var (_, command) = joins.Invite(new JoinScope("runner", ServerRole.Admin), new Uri("https://suite.example.com:7800"), "ada", "Ada");
+        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(front)}", command);
+        var (_, own) = new ConsoleJoins(state, certificateFingerprint: () => fingerprint).Invite(new JoinScope("runner", ServerRole.Admin), new Uri("https://suite.example.com:7800"), "ada", "Ada");
+        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(fingerprint)}", own);
+    }
+
+    [Fact]
+    public void The_front_names_the_certificate_it_serves_for_the_address_and_its_first_for_any_other_and_a_console_without_one_names_none()
+    {
+        var a = new string('a', 64);
+        var b = new string('b', 64);
+        var report = JsonNode.Parse("""{"machine":{"front":[{"name":"suite.example.com","thumbprint":"sha256:A"},{"name":"other.example.com","thumbprint":"sha256:B"},{"name":"bad"}]}}"""
+            .Replace("sha256:A", "sha256:" + a, StringComparison.Ordinal).Replace("sha256:B", "sha256:" + b, StringComparison.Ordinal))!.AsObject();
+        var asked = 0;
+        var front = new ConsoleFront(() => { asked++; return report; });
+
+        Assert.Equal(b, front.FingerprintFor("OTHER.example.com"));
+        Assert.Equal(a, front.FingerprintFor("10.0.0.5"));
+        Assert.Equal([new FrontServed("suite.example.com", a), new FrontServed("other.example.com", b)], front.Served());
+        Assert.Equal(1, asked);
+        Assert.Null(new ConsoleFront(null).FingerprintFor("suite.example.com"));
+        Assert.Null(new ConsoleFront(() => throw new IOException("no host")).FingerprintFor("suite.example.com"));
+        Assert.Empty(ConsoleFront.Read(JsonNode.Parse("""{"machine":{"front":[]}}""")!.AsObject()));
+    }
+
+    // a machine's join made with the token, as the host's program makes it, pinned to the console's certificate unless another is given
+    private HostJoinRequest Request(string token, string[] services, string? pinned = null)
     {
         var tokenKey = JoinTokenText.KeyFor(token)!;
         var unsigned = new HostJoinRequest(Base64Url.Encode(tokenKey.PublicKey), null, "m1.example.com", Base64Url.Encode(ConsoleSigningKey.Generate().PublicKey),
             [.. services.Select(s => new HostJoinService(s, null))]);
-        return unsigned with { Proof = Base64Url.Encode(tokenKey.Sign(HostJoinProof.Join(fingerprint, unsigned))) };
+        return unsigned with { Proof = Base64Url.Encode(tokenKey.Sign(HostJoinProof.Join(pinned ?? fingerprint, unsigned))) };
     }
 }

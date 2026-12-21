@@ -345,19 +345,25 @@ fails stops the start; the Application event log says why, under the source `dbd
 
 #### When a session does not end
 
-When the launcher stops, it removes the runs' containers and ends its session, waiting up to 60 seconds. On GitHub's `windows-2025` runners,
-which are themselves VMs, wslc's end of a session sometimes did not return. The session's VM then stays, its storage folder stays in use, and
-WSLService cannot stop. Only a restart of Windows has been seen to end it. So a session that has not ended after 60 seconds is left, and the
-launcher stops anyway, logging:
+When the launcher stops, it ends its session in one fixed order, straight through on one thread, and waits for each call to return: the event
+handlers on the runs' containers are removed, the relays' channels stop writing and their streams close, each container is stopped with `SIGTERM` and
+five seconds and deleted, then the session is ended (`Terminate`) and released. Each step logs its time and, when it fails, wslc's error with its
+HRESULT and message. No call is given up on: a call that has not returned is not abandoned, because the session it would leave behind keeps its disk
+open until Windows restarts, and wslc's error after a long wait says why. The launcher's stop therefore lasts as long as the end of the session.
 
-```
-The wslc session 'dbdatakit-sandbox' did not end within 00:01:00; the launcher stops and leaves it, with its storage folder in use until Windows restarts.
-```
+In the lab (Windows Server 2025 under KVM, wslc 3.1.0) the end of a session did not return in these cases, and neither stop order, a guest `sync`,
+nor a wait of 2 minutes before it changed that (counts in [host-service.md](host-service.md#the-order-of-a-clean-stop)):
 
-The next launcher cannot start a session in that storage folder (`0x80070020 The process cannot access the file because it is being used by
-another process`) until Windows restarts. Restart Windows, then start the service.
+- after wslc loaded an image, the end did not return in 2 of 3 attempts (5 of 5 earlier), and one attempt did not return in 900 seconds;
+- after 50 concurrent downloads through a published port, the end did not return in 3 of 7 attempts with wslc's own command line, and the next
+  session of our own service could not start in 7 of 7.
 
-A probe of ending sessions on those runners did not see the hang again: in 114 sessions started and ended one after another, every end returned.
+The session's VM then stays, its storage folder stays in use, and WSLService cannot stop. Only a restart of Windows has been seen to end it. The next
+launcher cannot start a session in that storage folder (`0x80070020 The process cannot access the file because it is being used by another process`,
+or `0x800700B7` for the session's name) until Windows restarts. Restart Windows, then start the service.
+
+On GitHub's `windows-2025` runners, which are themselves VMs, a probe of ending sessions did not see the hang: in 114 sessions started and ended one
+after another, every end returned.
 
 | What ran in the session before its end | Sessions | Ended | Did not end | Time to end |
 | --- | --- | --- | --- | --- |

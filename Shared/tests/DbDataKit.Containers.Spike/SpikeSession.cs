@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
+using DbDataKit.Sandbox.Wslc;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.WSL.Containers;
@@ -378,6 +379,18 @@ public sealed class SpikeSession : BackgroundService
         SaveLeft();
     }
 
+    private int renamed;
+
+    /// <summary>
+    /// A lab probe: the service's next start of the session takes another name over the same storage folder (and so the same volumes), as a
+    /// recovery from a name a killed process's session keeps. Returns the name.
+    /// </summary>
+    public string TakeAnotherNameKeepingStorage()
+    {
+        SessionName = $"{settings.SessionName}-n{++renamed}";
+        return SessionName;
+    }
+
     /// <summary>Notes a wslc session the service started and could not end (its end did not return), for <c>status</c> and <c>spike.ps1 remove</c>.</summary>
     public void Leave(string what)
     {
@@ -697,7 +710,24 @@ public sealed class SpikeSession : BackgroundService
     public override async Task StopAsync(CancellationToken cancel)
     {
         await base.StopAsync(cancel);
-        // The session is released, not ended: whether its containers outlive this process is what a restart of the service shows.
+        LogConnections();
+        // linear-stop.on: the owner's straight-line stop (WslcLinearStop), no thread and no abandoned call; with drain-front.on too, the front's
+        // connections to the published ports are closed first. The time of each step is logged.
+        if (File.Exists(Path.Combine(settings.Data, "linear-stop.on")) && running is { IsLeft: false } linear)
+        {
+            linear.OnPurpose = true;
+            if (File.Exists(Path.Combine(settings.Data, "drain-front.on")))
+            {
+                Front.Drain?.Invoke();
+                // on purpose: the lab gives the proxy time to close the connections it dropped before the session ends
+                await Task.Delay(TimeSpan.FromSeconds(3), cancel);
+                log.LogInformation("The front's connections to the published ports were closed before the session's end.");
+            }
+            var steps = WslcLinearStop.Run(linear.Session, [.. containers.Select(c => (c.Key, c.Value, (Action?)null))], [], null, log);
+            log.LogInformation("The session's linear stop: {Steps}", string.Join("; ", steps));
+            running = null;
+            return;
+        }
         lock (gate)
         {
             foreach (var container in containers.Values) container.Dispose();
@@ -708,6 +738,22 @@ public sealed class SpikeSession : BackgroundService
                 EndWithin(current, "Dispose", "the service stopping");
             }
             running = null;
+        }
+    }
+
+    // how many TCP connections into the session's published ports this machine has open as the stop begins (the proxy's upstream pool, a client's)
+    private void LogConnections()
+    {
+        try
+        {
+            var ports = new HashSet<int> { settings.Ports.ServiceAHttp, settings.Ports.ServiceAH2c, settings.Ports.ServiceANegotiate, settings.Ports.ServiceBHttp };
+            var connections = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections()
+                .Where(c => ports.Contains(c.RemoteEndPoint.Port)).GroupBy(c => c.State).Select(g => $"{g.Key}={g.Count()}");
+            log.LogInformation("Connections into the session's published ports as the stop begins: {Connections}", string.Join(", ", connections).Length == 0 ? "none" : string.Join(", ", connections));
+        }
+        catch (Exception e) when (e is System.Net.NetworkInformation.NetworkInformationException or InvalidOperationException)
+        {
+            log.LogWarning(e, "The connections into the published ports could not be counted.");
         }
     }
 

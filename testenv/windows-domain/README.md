@@ -19,8 +19,13 @@ with the steps below.
 - The network `dbdatakit-lab` is 192.168.150.0/24 with NAT, so the VMs reach the internet through this machine. This machine is 192.168.150.1
   on it.
 - The domain is `lab.test` (NetBIOS name `LAB`). `dc1` takes its time from this machine, and every other VM takes it from `dc1`.
-- The VMs boot with BIOS and have no TPM, so virtualization-based security and Credential Guard are off on them. A difference that only shows
-  with Credential Guard on needs a server that has it.
+- The VMs boot with BIOS and have no TPM, so Credential Guard and memory integrity are off on them. Windows still reports
+  `VirtualizationBasedSecurityStatus` 2 ("Running") in a VM whose hypervisor is up (WSL and the Hyper-V role start one), with no security service
+  running; the status cannot be lowered while a hypervisor runs. A difference that only shows with Credential Guard on needs a server that has it.
+- `srv1` can run Hyper-V (`Install-WindowsFeature Hyper-V -IncludeManagementTools`, then a restart) because the VMs have `host-passthrough` and
+  the host's nested virtualization is on. The keeper's VM runs there (`docs/vm-keeper.md`, "What a Windows VM needs from its machine" has the
+  counts). `HYPERV_MODE` in `lab.conf` is the set of Hyper-V enlightenments libvirt gives the VMs: `custom` (the default, a short list) or
+  `passthrough` (everything QEMU and KVM offer); the lab's counts were made with `custom`.
 - `WINDOWS_UPDATES` in `lab.conf` chooses whether the image build installs every Windows update. With `true`, which is the default, an image
   build takes up to an hour longer. With `false` the images have the patches of the ISO and nothing newer.
 - SQL Server is the 2022 Express edition, from Microsoft's full package `SQLEXPR_x64_ENU.exe` (280 MB), which `srv1` downloads itself. Name

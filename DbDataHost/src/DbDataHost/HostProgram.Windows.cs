@@ -22,7 +22,7 @@ public static partial class HostProgram
     private static readonly TimeSpan CertificateInterval = TimeSpan.FromHours(1);
 
     /// <summary>The commands the host on Windows runs itself; every other command is passed to the host in the VM.</summary>
-    internal static readonly IReadOnlySet<string> WindowsOwnCommands = new HashSet<string>(StringComparer.Ordinal) { "serve", "check", "status", "service" };
+    internal static readonly IReadOnlySet<string> WindowsOwnCommands = new HashSet<string>(StringComparer.Ordinal) { "serve", "check", "status", "service", "upgrade" };
 
     /// <summary>
     /// The host on Windows, whose services run in the VM keeper's VM (<c>platform: vm</c>): <c>serve</c> starts the VM, serves the front and stops
@@ -31,7 +31,7 @@ public static partial class HostProgram
     /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var path = HostSettingsFile.MachineDefaultPath;
         var words = new List<string>();
@@ -66,7 +66,7 @@ public static partial class HostProgram
             switch (words[0])
             {
                 case "service":
-                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop);
+                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop, trust);
                 case "check":
                     keeper.Read();
                     await output.WriteLineAsync($"The settings in {path} are right, and the VM keeper's VM is in {settings.VmFolder}.");
@@ -74,7 +74,7 @@ public static partial class HostProgram
                 case "status":
                 {
                     var (record, running) = await keeper.StatusAsync(stop);
-                    await output.WriteLineAsync($"{"vm",-10} {record.Name}, {(running ? "running" : "stopped")}, {record.Os} {record.System.Version}, in {keeper.Folder}");
+                    await output.WriteLineAsync($"{"vm",-10} {record.Name}, {(running ? "running" : "stopped")}, {record.Os} {record.System.Version}, the host's release {record.Release}, in {keeper.Folder}");
                     if (!running) return 0;
                     return await PassAsync(keeper, ["status"], input, output, error, stop);
                 }
@@ -83,14 +83,9 @@ public static partial class HostProgram
                     using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
                     return await ServeOnVmAsync(settings, keeper, logging ?? ownLogging!, stop);
                 }
+                case "upgrade":
+                    return await WindowsUpgradeAsync(words, keeper, input, output, error, stop, trust.For(settings));
                 default:
-                    if (words[0] == "upgrade")
-                    {
-                        // the host in the VM upgrades only with its own service stopped, which the channel cannot do; the console's upgrade runs while it serves
-                        await error.WriteLineAsync("dbdatakit: on Windows the services in the VM are upgraded, rolled back and their upgrade kept from the console's Bindings page, " +
-                            "\"What the host runs\": the host in the VM fetches the release from its `releases` address and runs the same steps while it serves.");
-                        return 2;
-                    }
                     return await PassAsync(keeper, words, input, output, error, stop);
             }
         }
@@ -107,20 +102,8 @@ public static partial class HostProgram
     /// </summary>
     private static async Task<int> PassAsync(VmKeeper keeper, IReadOnlyList<string> words, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
-        Stream? piped = null;
-        if (input is null && !Console.IsInputRedirected && DbDataKit.Cli.HiddenInput.HasTerminal && SecretPrompt(words) is { } prompt)
-        {
-            var typed = DbDataKit.Cli.HiddenInput.Read(prompt.Ask);
-            if (string.IsNullOrEmpty(typed)) return 1;
-            if (prompt.Confirm && DbDataKit.Cli.HiddenInput.Read("Confirm: ") != typed)
-            {
-                await error.WriteLineAsync("dbdatakit: the two entries differ.");
-                return 1;
-            }
-            piped = new MemoryStream(Encoding.UTF8.GetBytes(typed + "\n"));
-        }
-        else if (input is not null) piped = new MemoryStream(Encoding.UTF8.GetBytes(await input.ReadToEndAsync(stop)));
-        else if (Console.IsInputRedirected) piped = Console.OpenStandardInput();
+        var (piped, asked) = await InputForAsync(words, input, error, stop);
+        if (!asked) return 1;
         await output.FlushAsync(stop);
         await error.FlushAsync(stop);
         await using var standardOutput = new WriterStream(output);
@@ -132,6 +115,143 @@ public static partial class HostProgram
         finally
         {
             if (piped is not null) await piped.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The standard input to pass with <paramref name="words"/>: the secret the command asks for, asked here without echo when this program has a
+    /// terminal, or what is piped in. False when the person typed nothing, or two entries that differ.
+    /// </summary>
+    private static async Task<(Stream? Piped, bool Asked)> InputForAsync(IReadOnlyList<string> words, TextReader? input, TextWriter error, CancellationToken stop)
+    {
+        if (input is null && !Console.IsInputRedirected && DbDataKit.Cli.HiddenInput.HasTerminal && SecretPrompt(words) is { } prompt)
+        {
+            var typed = DbDataKit.Cli.HiddenInput.Read(prompt.Ask);
+            if (string.IsNullOrEmpty(typed)) return (null, false);
+            if (prompt.Confirm && DbDataKit.Cli.HiddenInput.Read("Confirm: ") != typed)
+            {
+                await error.WriteLineAsync("dbdatakit: the two entries differ.");
+                return (null, false);
+            }
+            return (new MemoryStream(Encoding.UTF8.GetBytes(typed + "\n")), true);
+        }
+        if (input is not null) return (new MemoryStream(Encoding.UTF8.GetBytes(await input.ReadToEndAsync(stop))), true);
+        return (Console.IsInputRedirected ? Console.OpenStandardInput() : null, true);
+    }
+
+    private const string WindowsUpgradeUsage =
+        "Usage: dbdatakit upgrade --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file images.json] [--load-images <archive>]... [--settings <file>]\n" +
+        "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
+
+    /// <summary>
+    /// <c>upgrade</c> on Windows, with the service DbDataKit stopped: <c>upgrade --release</c> moves the host in the VM to a release through the VM's
+    /// seed disk (<see cref="VmKeeper.UpgradeReleaseAsync"/>), and <c>upgrade rollback</c> goes back from it (<see cref="VmKeeper.RollbackReleaseAsync"/>).
+    /// Each leaves the VM running with its host started, for the service's next start to serve.
+    /// Design: docs/host-service.md#upgrade-the-host-in-the-vm
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task<int> WindowsUpgradeAsync(List<string> words, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
+    {
+        var verb = words.Count > 1 && !words[1].StartsWith("--", StringComparison.Ordinal) ? words[1] : "";
+        if (verb is "finish")
+        {
+            await error.WriteLineAsync("dbdatakit: on Windows the upgrade is kept from the console's Bindings page, \"What the host runs\" (Keep the upgrade): " +
+                "the host in the VM drops its way back while it serves.");
+            return 2;
+        }
+        if (verb is not ("" or "rollback"))
+        {
+            await error.WriteLineAsync($"dbdatakit: upgrade takes --release, or rollback.\n{WindowsUpgradeUsage}");
+            return 2;
+        }
+        string? zip = null, admin = null;
+        var files = new List<string>();
+        var archives = new List<string>();
+        for (var i = verb.Length == 0 ? 1 : 2; i < words.Count; i++)
+        {
+            var value = i + 1 < words.Count ? words[i + 1] : null;
+            switch (words[i])
+            {
+                case "--release" when verb.Length == 0 && value is not null && zip is null: zip = value; i++; break;
+                case "--release-file" when verb.Length == 0 && value is not null: files.Add(value); i++; break;
+                case "--load-images" when verb.Length == 0 && value is not null: archives.Add(value); i++; break;
+                case "--admin" when verb == "rollback" && value is not null && admin is null: admin = value; i++; break;
+                case "--images" when verb.Length == 0:
+                    await error.WriteLineAsync("dbdatakit: on Windows, upgrade takes the host's release zip and its files, which the VM installs from its seed disk: " +
+                        $"--release dbdatakit-v<version>-linux-x64.zip --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json.\n{WindowsUpgradeUsage}");
+                    return 2;
+                default:
+                    await error.WriteLineAsync($"dbdatakit: '{words[i]}' is not an option of upgrade{(verb.Length == 0 ? "" : " " + verb)}, or it is given twice or without its value.\n{WindowsUpgradeUsage}");
+                    return 2;
+            }
+        }
+        if (verb.Length == 0 && zip is null)
+        {
+            await error.WriteLineAsync($"dbdatakit: upgrade needs --release, the host's release zip.\n{WindowsUpgradeUsage}");
+            return 2;
+        }
+        // the seed disk changes only while the VM is off, and the service would start the VM again: it is stopped first
+        var scm = new WindowsServiceControlManager();
+        if (scm.GetConfig(WindowsServiceName) is not null && scm.QueryStatus(WindowsServiceName).State != ServiceRunState.Stopped)
+        {
+            await error.WriteLineAsync($"dbdatakit: the service {WindowsServiceName} runs; stop it first (`Stop-Service {WindowsServiceName}`), then run the command again. " +
+                "The upgrade shuts the VM down, and the services stop until it has started them again.");
+            return 1;
+        }
+        var name = keeper.Read().Name;
+        if (verb == "rollback")
+        {
+            var options = admin is null ? new List<string>() : ["--admin", admin];
+            var (piped, asked) = await InputForAsync(["seed", "rollback", .. options], input, error, stop);
+            if (!asked) return 1;
+            await output.WriteLineAsync($"The VM {name} starts with its host service held back, and the host in it rolls back.");
+            await output.FlushAsync(stop);
+            await using var standardOutput = new WriterStream(output);
+            await using var standardError = new WriterStream(error);
+            var before = keeper.Read().Release;
+            try
+            {
+                var (record, report, code) = await keeper.RollbackReleaseAsync(options, piped, standardOutput, standardError, VmStopGrace, stop);
+                if (code != 0)
+                {
+                    await error.WriteLineAsync($"dbdatakit: the host in the VM {name} did not roll back, and nothing changed; the VM is shut down, and the service's next start runs release {before} as before.");
+                    return code;
+                }
+                await output.WriteAsync(report!.Log);
+                await output.WriteLineAsync(report.Ok
+                    ? $"Rolled the host in the VM {name} back from release {before} to {record.Release}. The VM runs; start the service: Start-Service {WindowsServiceName}"
+                    : $"The host in the VM {name} rolled its services back, and its program stays at release {record.Release}: the seed's output above says why. The VM runs; start the service: Start-Service {WindowsServiceName}");
+                return report.Ok ? 0 : 1;
+            }
+            finally
+            {
+                if (piped is not null) await piped.DisposeAsync();
+            }
+        }
+        var version = ReleaseZipName().Match(Path.GetFileName(zip!)) is { Success: true } match
+            ? match.Groups[1].Value
+            : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files);
+        CheckRelease(release, trust);
+        var from = keeper.Read().Release;
+        await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}, which installs it before the host starts. This takes a few minutes.");
+        await output.FlushAsync(stop);
+        var (upgraded, seed) = await keeper.UpgradeReleaseAsync(release, archives, VmStopGrace, stop);
+        await output.WriteAsync(seed.Log);
+        switch (seed.Outcome)
+        {
+            case "upgraded":
+                await output.WriteLineAsync($"Upgraded the host in the VM {name} from release {from} to {upgraded.Release}, and its services to the release's images with a way back. " +
+                    $"`dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service {WindowsServiceName}");
+                return 0;
+            case "installed":
+                await output.WriteLineAsync($"Installed release {upgraded.Release} of the host's program in the VM {name}; the services' images stay as they were (the seed's output above says why). " +
+                    $"`dbdatakit upgrade rollback` puts release {from} back. The VM runs; start the service: Start-Service {WindowsServiceName}");
+                return 0;
+            default:
+                await error.WriteLineAsync($"dbdatakit: the VM {name} did not move to release {version}, and its host runs release {upgraded.Release}: the seed's output above says why. " +
+                    $"The VM runs; start the service: Start-Service {WindowsServiceName}");
+                return 1;
         }
     }
 
@@ -186,6 +306,7 @@ public static partial class HostProgram
                 throw new FrontException($"The services publish {string.Join(", ", web)}, which the front serves over TLS, and the settings name no certificate: list the names the front answers on under `front:`.");
             FrontFirewall.Allow(routes.Select(r => r.Port));
             var bound = web.Count > 0 ? FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow) : new Dictionary<string, string>();
+            if (web.Count > 0) await TellServedAsync(keeper, settings, log, stop);
             var current = plan;
             var front = WindowsFront.Build(new FrontOptions { Routes = routes, Key = service => current.KeysOf(service)[0] }, logging);
             await front.StartAsync(stop);
@@ -214,6 +335,7 @@ public static partial class HostProgram
                             {
                                 bound = FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow);
                                 log.LogInformation("The front serves the renewed certificates: {Certificates}.", string.Join(", ", bound.Select(b => $"{b.Key} {b.Value}")));
+                                await TellServedAsync(keeper, settings, log, stop);
                             }
                         }
                         catch (FrontException e)
@@ -241,6 +363,35 @@ public static partial class HostProgram
             await StopVmAsync(keeper, platform, machine, record.Name, log);
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Tells the host in the VM the certificate the front serves for each of its names (<c>front served</c>), by the SHA-256 thumbprint a client
+    /// pins, so the console in the VM prints that thumbprint in the join commands it gives for this machine. A host in the VM that does not answer
+    /// keeps what it was told before, and the log says so; the front serves either way.
+    /// Design: docs/host-service.md#the-configuration-report
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task TellServedAsync(VmKeeper keeper, HostSettings settings, ILogger log, CancellationToken stop)
+    {
+        try
+        {
+            var words = new List<string> { "front", "served" };
+            foreach (var name in settings.Front)
+            {
+                using var certificate = FrontCertificates.Find(name.Certificate, DateTimeOffset.UtcNow);
+                words.Add($"{name.Name}={DbDataKit.Web.Trust.Thumbprints.Format(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate))}");
+            }
+            using var said = new MemoryStream();
+            using var problem = new MemoryStream();
+            var code = await keeper.RunAsync(words, null, said, problem, ChannelWait, stop);
+            if (code != 0)
+                log.LogWarning("The host in the VM answered `front served` with exit code {Code}: {Problem} The console there names the certificates it was told before in its join commands.", code, Encoding.UTF8.GetString(problem.ToArray()).Trim());
+        }
+        catch (Exception e) when (e is VmKeeperException or FrontException or IOException)
+        {
+            log.LogWarning(e, "The host could not tell the host in the VM which certificates the front serves; the console there names the ones it was told before in its join commands.");
+        }
     }
 
     /// <summary>
@@ -296,7 +447,7 @@ public static partial class HostProgram
     /// rules and certificate bindings, and keeps the VM with its data.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
         const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n       dbdatakit service uninstall [--settings <file>]";
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
@@ -338,7 +489,7 @@ public static partial class HostProgram
         }
         else
         {
-            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many), stop);
+            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many, trust), stop);
             await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
         }
         // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way

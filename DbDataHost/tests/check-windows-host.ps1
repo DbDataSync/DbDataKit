@@ -5,14 +5,19 @@ install` makes the VM, registers the Windows service DbDataKit and starts it; th
 console, the Gateway and the Runner from the images on the seed disk. The check reaches the suite the way a person on Windows does: the host's
 commands (`status`, `logs`, `config show`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
-the Runner's own TLS. It reads the service's record in the Application event log, with the host in the VM's entries the service follows, then stops the service, which shuts the VM down, and uninstalls it,
-which removes the front's firewall rules.
+the Runner's own TLS. A second host, in the same VM with settings of its own, joins the console through the front with the console's join command,
+which names the thumbprint of the certificate the front serves. It reads the service's record in the Application event log, with the host in the VM's
+entries the service follows. With -Upgrade, and the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (its
+program and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that
+joined.
+It stops the service, which shuts the VM down, and uninstalls it, which removes the front's firewall rules.
 
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
 one archive, the host's Linux release packaged and the host's Windows program published:
   pwsh DbDataHost/tests/check-windows-host.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
-    console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images. The check boots the first release of the system pinned for Hyper-V
+    [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+The archive is `docker save` of the five images. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
+the zip, signed by a test Sigstore whose trust its program is built with; its archive holds the Runner image its images.json names. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
 
 A stop that ends in the hang of Hyper-V nested in a VM (HyperVHang.psm1: the guest shut down, and Hyper-V does not turn the VM off) fails the
@@ -23,6 +28,9 @@ param(
     [Parameter(Mandatory, Position = 1)][string]$Release,
     [Parameter(Mandatory, Position = 2)][string]$OsImages,
     [Parameter(Mandatory, Position = 3)][string]$Archive,
+    [switch]$Upgrade,
+    [string]$Second,
+    [string]$SecondImages,
     [Parameter(ValueFromRemainingArguments)][string[]]$Named
 )
 $ErrorActionPreference = 'Stop'
@@ -36,6 +44,12 @@ if (-not (Test-Path $Program -PathType Leaf) -and (Test-Path "$Program.exe" -Pat
 $Program = (Resolve-Path $Program).Path
 $Release = (Resolve-Path $Release).Path
 $Archive = (Resolve-Path $Archive).Path
+if ($Upgrade) {
+    if (-not $Second -or -not $SecondImages) { throw '-Upgrade needs -Second and -SecondImages' }
+    $Second = (Resolve-Path $Second).Path
+    $SecondImages = (Resolve-Path $SecondImages).Path
+    $secondFiles = foreach ($file in 'images.json', 'SHA256SUMS', 'release.sigstore.json') { (Resolve-Path (Join-Path (Split-Path $Second) $file)).Path }
+}
 
 $images = @{}
 foreach ($given in $Named) { $at = $given.IndexOf('='); $images[$given.Substring(0, $at)] = $given.Substring($at + 1) }
@@ -102,6 +116,44 @@ function ServedCertificate([int]$port, [string]$serverName) {
     finally { $client.Dispose() }
 }
 
+# Stops the service, which shuts the VM down; fails naming the nested Hyper-V hang when the guest shut down and Hyper-V did not turn the VM off
+function StopService {
+    $fromLength = Get-ConsoleLength $consoleLog
+    $stopping = Start-ThreadJob -ArgumentList $service -ScriptBlock { param($s) Stop-Service -Name $s -ErrorAction Stop }
+    if (-not (Wait-Job $stopping -Timeout 300)) { throw "the service $service did not stop within 300 s" }
+    Receive-Job $stopping
+    Remove-Job $stopping
+    $record = Recorded
+    if (Test-VmOff $vmId) {
+        if (-not ($record -match 'The VM \S+ (shut down|did not shut down within)')) { throw "the service stopped and the VM is off, and the event log does not say so: $($record -join ' | ')" }
+        return
+    }
+    if (Test-HyperVHang $vmId $consoleLog $fromLength ($record -join "`n")) {
+        throw ("Hyper-V did not turn the VM off when the service DbDataKit stopped, after the guest had shut down (the nested Hyper-V hang of " +
+            "docs/vm-keeper.md, ""What a Windows VM needs from its machine""): $($record -join ' | ')")
+    }
+    throw "the service $service stopped and the VM is not off: $($record -join ' | ')"
+}
+
+# Waits until the console lists the Gateway and the Runner as ready; returns the console's list
+function WaitForServices([string]$when) {
+    $listed = ''
+    for ($i = 0; $i -lt 150; $i++) {
+        $listed = try { HostCommand 60 instance list --format json } catch { $_.Exception.Message }
+        $ready = try { @((ConvertFrom-Json $listed).data.instances | Where-Object { $_.ready } | ForEach-Object { if ($_.url -match '^https://([a-z]+):') { $Matches[1] } }) } catch { @() }
+        if ($ready -contains 'gateway' -and $ready -contains 'runner') { return (ConvertFrom-Json $listed) }
+        Start-Sleep -Seconds 2
+    }
+    throw "the Gateway and the Runner are not both listed as ready by the console $($when): $listed"
+}
+
+# The ids of the instances the console lists and of the machines that joined it, which the services' data keeps across an upgrade and its rollback
+function Kept {
+    $instances = (WaitForServices 'after the move').data.instances | ForEach-Object id | Sort-Object
+    $hosts = HostCommand 60 host list
+    return "instances $($instances -join ', '); machines $(if ($hosts -match 'joincheck\.test') { 'joincheck.test' } else { 'none' })"
+}
+
 function Dump {
     $PSNativeCommandUseErrorActionPreference = $false
     $ErrorActionPreference = 'Continue'
@@ -134,6 +186,21 @@ try {
     $inner += 'state:', '  engine: postgres', "  image: $(Get-ArchiveImageId $index $images.state)", 'master_key: tpm'
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $inner -Encoding utf8NoBOM
 
+    # a second host in the same VM, with settings and folders of its own, which joins the console the way a host on another machine does: through
+    # the front, at the name the front answers on, which the VM reaches at the keeper's switch address of this machine
+    $joinSettings = @('schema: host/1', 'prefix: ddk2', 'folders: /var/lib/dbdatakit-joincheck', 'state:', '  engine: postgres',
+        "  image: $(Get-ArchiveImageId $index $images.state)", 'services:', '  runner:', "    image: $(Get-ArchiveImageId $index $images.runner)") -join "`n"
+    $extra = @{
+        ignition = @{ version = '3.3.0' }
+        storage  = @{
+            directories = @(@{ path = '/var/lib/dbdatakit-joincheck'; mode = 448 })
+            files       = @(
+                @{ path = '/etc/dbdatakit-joincheck/host.yaml'; mode = 420; contents = @{ source = 'data:,' + [Uri]::EscapeDataString("$joinSettings`n") } },
+                @{ path = '/etc/hosts'; append = @(@{ source = 'data:,' + [Uri]::EscapeDataString("10.78.70.1 $name`n") }) })
+        }
+    }
+    $extra | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $work 'extra.ign') -Encoding utf8NoBOM
+
     # the machine's certificate for the name the front answers on, and the host's settings on Windows
     $certificate = New-SelfSignedCertificate -DnsName $name -CertStoreLocation Cert:\LocalMachine\My -NotAfter (Get-Date).AddDays(2)
     New-Item -ItemType Directory -Path $folders | Out-Null
@@ -142,8 +209,9 @@ try {
 
     $mark = Clock
     $installed = $true
+    # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
     HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --load-images $Archive --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
     $took.install = (Clock) - $mark
     $registered = Get-CimInstance Win32_Service -Filter "Name = '$service'"
     if ($registered.StartMode -ne 'Auto' -or $registered.StartName -ne 'LocalSystem') { throw "the service $service starts $($registered.StartMode) as $($registered.StartName), not Auto as LocalSystem" }
@@ -162,14 +230,7 @@ try {
     $vmId = (Get-VM -Name ($pipe -replace '^\\\\\.\\pipe\\', '' -replace '-console$', '')).Id.ToString()
 
     # the services are up when the console lists the Gateway and the Runner as ready, asked through the host on Windows
-    $listed = ''
-    for ($i = 0; $i -lt 150; $i++) {
-        $listed = try { HostCommand 60 instance list --format json } catch { $_.Exception.Message }
-        $ready = try { @((ConvertFrom-Json $listed).data.instances | Where-Object { $_.ready } | ForEach-Object { if ($_.url -match '^https://([a-z]+):') { $Matches[1] } }) } catch { @() }
-        if ($ready -contains 'gateway' -and $ready -contains 'runner') { break }
-        Start-Sleep -Seconds 2
-    }
-    if (-not ($ready -contains 'gateway' -and $ready -contains 'runner')) { throw "the Gateway and the Runner are not both listed as ready by the console: $listed" }
+    $null = WaitForServices 'after the install'
     $took.services = (Clock) - $mark
     Write-Host "the service started the VM, and the console, the Gateway and the Runner joined, in $($took.services) s"
 
@@ -195,6 +256,26 @@ try {
     }
     Write-Host "the front serves the console at ${name}:7800 with the machine's certificate, and passes 7840 through to the Runner"
 
+    # the console's join command for a machine that reaches it at the front's name names the certificate the front serves there, and a join
+    # pinned to it goes through the front; the host in the VM restarts after the join, so the check waits for the services again
+    $front = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant()
+    $invite = $null
+    for ($i = 0; $i -lt 30 -and -not $invite; $i++) {
+        $said = HostCommand 60 setup invite host runner --url "https://${name}:7800"
+        if ($said -match 'dbdatakit join --console (\S+) --token (\S+) --console-thumbprint (\S+)') {
+            if ($Matches[3] -eq $front) { $invite = $Matches } else { Start-Sleep -Seconds 2 }
+        }
+        else { throw "setup invite host printed no join command: $said" }
+    }
+    if (-not $invite) { throw "the console's join command names $($Matches[3]), not the thumbprint $front of the certificate the front serves for $name" }
+    $joined = HostCommand 300 vm run --folder $vm '--' join --console $invite[1] --token $invite[2] --console-thumbprint $invite[3] --machine joincheck.test `
+        --settings /etc/dbdatakit-joincheck/host.yaml
+    if ($joined -notmatch 'This machine joined the console') { throw "the join pinned to the front's certificate did not go through: $joined" }
+    $null = WaitForServices 'after the join'
+    $machines = HostCommand 60 host list
+    if ($machines -notmatch 'joincheck\.test') { throw "the console does not list the machine that joined through the front: $machines" }
+    Write-Host "the console's join command names the front's certificate $front, and a host joined through the front pinned to it"
+
     # the host's commands on Windows reach the host in the VM
     $said = HostCommand 120 status
     if ($said -notmatch '(?m)^vm\s+\S+, running,') { throw "dbdatakit status does not report the VM running: $said" }
@@ -217,24 +298,48 @@ try {
     }
     Write-Host 'dbdatakit status, logs and config show answered through the channel, and the service wrote its start and the host in the VM''s to the Application event log'
 
+    if ($Upgrade) {
+        # the host in the VM moves to the second release and back with the service stopped; the services keep their data: the console lists the same
+        # instances and the machine that joined
+        $kept = Kept
+        $firstRelease = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
+        $secondRelease = ([regex]::Match((Split-Path $Second -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
+        $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        StopService
+        $mark = Clock
+        # the words are written out: PowerShell binds a splatted word that starts with a dash as a parameter of the function
+        $said = HostCommand 1800 upgrade --release $Second --release-file $secondFiles[0] --release-file $secondFiles[1] --release-file $secondFiles[2] `
+            --load-images $SecondImages
+        $took.upgrade = (Clock) - $mark
+        if ($said -notmatch "Upgraded the host in the VM \S+ from release $([regex]::Escape($firstRelease)) to $([regex]::Escape($secondRelease))") { throw "the upgrade did not report the move to $($secondRelease): $said" }
+        Start-Service $service
+        $now = Kept
+        if ($now -ne $kept) { throw "after the upgrade the console lists $now, not $kept" }
+        $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        if ($runnerNow -notmatch '^docker\.io/library/dbdatakit-runner@sha256:' -or $runnerNow -eq $runnerBefore) { throw "after the upgrade the Runner runs $runnerNow, not the second release's image" }
+        $said = HostCommand 120 status
+        if ($said -notmatch "the host's release $([regex]::Escape($secondRelease))") { throw "dbdatakit status does not report the second release: $said" }
+        Write-Host "the host in the VM moved to release $secondRelease in $($took.upgrade) s, the Runner runs $runnerNow, and the console kept its data"
+
+        StopService
+        $mark = Clock
+        $said = HostCommand 1800 upgrade rollback
+        $took.rollback = (Clock) - $mark
+        if ($said -notmatch "Rolled the host in the VM \S+ back from release $([regex]::Escape($secondRelease)) to $([regex]::Escape($firstRelease))") { throw "the rollback did not report the move back to $($firstRelease): $said" }
+        Start-Service $service
+        $now = Kept
+        if ($now -ne $kept) { throw "after the rollback the console lists $now, not $kept" }
+        $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        if ($runnerNow -ne $runnerBefore) { throw "after the rollback the Runner runs $runnerNow, not $runnerBefore" }
+        Write-Host "the host in the VM moved back to release $firstRelease in $($took.rollback) s, the Runner runs $runnerBefore again, and the console kept its data"
+    }
+    else { $took.upgrade = 'not run'; $took.rollback = 'not run' }
+
     # the service's stop shuts the VM down; the service bounds its wait for Hyper-V, so the stop ends even in the nested Hyper-V hang
     $mark = Clock
-    $fromLength = Get-ConsoleLength $consoleLog
-    $stopping = Start-ThreadJob -ArgumentList $service -ScriptBlock { param($s) Stop-Service -Name $s -ErrorAction Stop }
-    if (-not (Wait-Job $stopping -Timeout 300)) { throw "the service $service did not stop within 300 s" }
-    Receive-Job $stopping
-    Remove-Job $stopping
+    StopService
     $took.stop = (Clock) - $mark
-    $record = Recorded
-    if (Test-VmOff $vmId) {
-        if (-not ($record -match 'The VM \S+ (shut down|did not shut down within)')) { throw "the service stopped and the VM is off, and the event log does not say so: $($record -join ' | ')" }
-        Write-Host "the service stopped in $($took.stop) s and the VM is off"
-    }
-    elseif (Test-HyperVHang $vmId $consoleLog $fromLength ($record -join "`n")) {
-        throw ("Hyper-V did not turn the VM off when the service DbDataKit stopped, after the guest had shut down (the nested Hyper-V hang of " +
-            "docs/vm-keeper.md, ""What a Windows VM needs from its machine""): $($record -join ' | ')")
-    }
-    else { throw "the service $service stopped and the VM is not off: $($record -join ' | ')" }
+    Write-Host "the service stopped in $($took.stop) s and the VM is off"
 
     HostCommand 600 service uninstall | Write-Host
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw "the service $service is still registered after the uninstall" }
@@ -242,12 +347,12 @@ try {
     if (-not (Test-Path (Join-Path $vm 'vm.json'))) { throw 'the uninstall removed the VM, which it keeps' }
     $installed = $false
 
-    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.stop) s |"
-    Write-Host "fetch, install, services, stop: $summary"
+    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.upgrade)$(if ($Upgrade) { ' s' }) | $($took.rollback)$(if ($Upgrade) { ' s' }) | $($took.stop) s |"
+    Write-Host "fetch, install, services, upgrade, rollback, stop: $summary"
     if ($env:GITHUB_STEP_SUMMARY) {
         @(
             "### The host service on Windows, with its services in the keeper's VM ($os $from)", '',
-            '| System | Fetch the image | Install (the VM made) | Services joined | Service stop |', '| --- | --- | --- | --- | --- |', $summary
+            '| System | Fetch the image | Install (the VM made) | Services joined | Release upgrade | Rollback | Service stop |', '| --- | --- | --- | --- | --- | --- | --- |', $summary
         ) | Add-Content -Path $env:GITHUB_STEP_SUMMARY
     }
 }

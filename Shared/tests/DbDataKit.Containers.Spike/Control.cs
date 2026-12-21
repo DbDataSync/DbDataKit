@@ -66,11 +66,71 @@ public sealed class Control(SpikeSettings settings, SpikeSession session, Checks
             else File.Delete(flag);
             return Results.Text($"soak {state}");
         });
+        // Runs a program as the service's account, with a time limit: what wslc's own command line sees of the session lives in the account's own COM
+        // server, so only a program the service starts shows what the service sees.
+        app.MapPost(Prefix + "/exec", async (HttpContext context) =>
+        {
+            var request = await JsonSerializer.DeserializeAsync<ExecRequest>(context.Request.Body, SpikeSettings.Json) ?? new ExecRequest();
+            return Results.Text(JsonSerializer.Serialize(await RunProgramAsync(request), SpikeSettings.Json), "application/json");
+        });
+        // loads an image file (its path in the body) into the session through the SDK, as the service does at its first start
+        app.MapPost(Prefix + "/load-image", async (HttpContext context) =>
+        {
+            var file = (await new StreamReader(context.Request.Body).ReadToEndAsync()).Trim();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            await session.Current.LoadImageAsync(file).AsTask();
+            return Results.Text($"loaded {file} in {timer.ElapsedMilliseconds} ms");
+        });
+        app.MapPost(Prefix + "/next-session", () => Results.Text(session.TakeAnotherNameKeepingStorage()));
         app.MapPost(Prefix + "/remove", () =>
         {
             session.RemoveEverything();
             return Results.Text("removed the containers, the volumes and the session");
         });
+    }
+
+    private sealed class ExecRequest
+    {
+        public string File { get; set; } = "";
+        public string[] Arguments { get; set; } = [];
+        public int TimeoutSeconds { get; set; } = 60;
+    }
+
+    private static async Task<object> RunProgramAsync(ExecRequest request)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(request.File)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in request.Arguments) start.ArgumentList.Add(argument);
+        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException($"{request.File} did not start.");
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(request.TimeoutSeconds));
+        var timedOut = false;
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            timedOut = true;
+            process.Kill(entireProcessTree: true);
+        }
+        var finished = timedOut ? await Task.WhenAny(Task.WhenAll(output, error), Task.Delay(2000)) : await Task.WhenAny(Task.WhenAll(output, error), Task.Delay(10000));
+        return new
+        {
+            user = Environment.UserName,
+            exitCode = timedOut ? (int?)null : process.ExitCode,
+            timedOut,
+            ms = timer.ElapsedMilliseconds,
+            stdout = output.IsCompletedSuccessfully ? output.Result : "",
+            stderr = error.IsCompletedSuccessfully ? error.Result : "",
+        };
     }
 
     private async Task<CheckRecord> RunAsync(string id, Dictionary<string, string> arguments)

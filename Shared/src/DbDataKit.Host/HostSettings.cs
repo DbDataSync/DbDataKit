@@ -69,7 +69,13 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     public string KeyFolder => Path.Combine(Folders, "host-keys");
 
     /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
-    public string RollbackFolder => Path.Combine(Folders, "rollback");
+    public string RollbackFolder => Path.Combine(Folders, RollbackFolderName);
+
+    /// <summary>The name of the way back's folder in <see cref="Folders"/>.</summary>
+    public const string RollbackFolderName = "rollback";
+
+    /// <summary>The name of the way back's record in <see cref="RollbackFolder"/> (<c>host-rollback/1</c>).</summary>
+    public const string WayBackRecordName = "rollback.json";
 
     /// <summary>The file of each service's outbound list as the console gave it, <c>&lt;Folders&gt;/egress-lists.json</c> (<see cref="EgressLists"/>). Only root reaches it.</summary>
     public string EgressListsPath => EgressLists.PathIn(Folders);

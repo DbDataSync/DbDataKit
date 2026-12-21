@@ -579,6 +579,8 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         report.Progress("3. the end of the run");
         // the run ends: its relay's input closes, the container and its volume go
         watch.Restart();
+        // the channel stops writing before the relay's input closes, so a Close frame is never written into a closed pipe
+        await channel.EndWritingAsync();
         await relay.Input.DisposeAsync();
         var relayEnd = await relay.WaitAsync(TimeSpan.FromSeconds(15));
         await containers.RemoveContainerAsync(Run);

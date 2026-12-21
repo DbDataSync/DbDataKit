@@ -88,14 +88,15 @@ public static partial class HostProgram
         var command = args[0];
         // on Windows the host runs its services in the VM keeper's VM: it runs serve, status, check and service itself and passes the rest to the
         // host in the VM; the keeper's own commands are the same on both systems
-        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging);
+        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command is "service" or "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
-        if (command == "vm") return await VmAsync(args, output, error, stop);
+        if (command == "vm") return await VmAsync(args, output, error, stop, releaseTrust);
         if (command == "channel") return await ChannelAsync(args, error, stop);
+        if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
@@ -103,6 +104,7 @@ public static partial class HostProgram
         string? keyFile = null;
         string? logsOf = null;
         var logLines = HostApi.DefaultLogLines;
+        var served = new List<HostFrontCertificate>();
         if (command == "logs")
         {
             if (args.Length < 2 || args[1].StartsWith('-'))
@@ -124,13 +126,25 @@ public static partial class HostProgram
         }
         else if (command == "front")
         {
-            if (args.Length < 2 || args[1] != "show")
+            if (args.Length < 2 || args[1] is not ("show" or "served"))
             {
-                await error.WriteLineAsync("dbdatakit: front takes show, which the host on Windows asks the host in its VM for.");
+                await error.WriteLineAsync("dbdatakit: front takes show or served, which the host on Windows asks of the host in its VM.");
                 return 2;
             }
-            command = "front show";
+            command = "front " + args[1];
             first = 2;
+            if (command == "front served")
+            {
+                try
+                {
+                    for (; first < args.Length && args[first] != "--settings"; first++) served.Add(HostFrontCertificates.Parse(args[first]));
+                }
+                catch (ArgumentException e)
+                {
+                    await error.WriteLineAsync($"dbdatakit: {e.Message}");
+                    return 2;
+                }
+            }
         }
         else if (command == "key")
         {
@@ -179,6 +193,7 @@ public static partial class HostProgram
         }
         if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
         if (command == "front show") return await FrontShowAsync(settings, path, output, error);
+        if (command == "front served") return await FrontServedAsync(settings, served, error);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -670,6 +685,27 @@ public static partial class HostProgram
         catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// <c>front served &lt;name&gt;=sha256:&lt;hex&gt;...</c>: the certificates the host's front on Windows serves, by the name each is served for, which
+    /// this host keeps in its folders and gives in its configuration report, so the console prints the thumbprint a client on another machine is
+    /// served in its join command. The host on Windows says it through the VM keeper's channel when its front starts and when it binds a renewed
+    /// certificate; the words replace what was said before.
+    /// Design: docs/host-service.md#the-configuration-report
+    /// </summary>
+    private static async Task<int> FrontServedAsync(HostSettings settings, IReadOnlyList<HostFrontCertificate> served, TextWriter error)
+    {
+        try
+        {
+            HostFrontCertificates.Save(settings.Folders, served);
+            return 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            await error.WriteLineAsync($"The front's certificates cannot be written to {HostFrontCertificates.PathIn(settings.Folders)}: {e.Message}");
             return 1;
         }
     }

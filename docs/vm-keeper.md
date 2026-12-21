@@ -110,9 +110,9 @@ The configuration:
 - adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
   gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
 - writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
-- adds `dbdatakit-seed.service`, which installs the release from the seed disk before the host starts;
+- adds `dbdatakit-seed.service`, which applies the seed disk before the host starts ([The seed disk](#the-seed-disk));
 - adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
-  service once `/etc/dbdatakit/host.yaml` exists;
+  service once `/etc/dbdatakit/host.yaml` exists, and does not start in a boot whose seed holds it back (`/run/dbdatakit-vm/hold`);
 - adds `dbdatakit-channel.service`, the channel's listener, on vsock under QEMU and on TCP from the machine's address under Hyper-V
   ([The channel](#the-channel));
 - masks the system's own updates (`zincati`), since the keeper upgrades the system by
@@ -134,17 +134,29 @@ guest reads the same bytes.
 It holds, in this order:
 
 - `version`: the host's release version;
+- `id`: a random id the keeper gives each seed disk it writes, so the guest applies a seed once;
+- `action`: `install`, or `hold` for a seed that holds the host service back for one boot and carries nothing else;
 - `program/`: the release zip's files, with `dbdatakit` executable;
 - `program/release/`: the files `--release-file` names, such as `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
 - `images/`: the image archives `--load-images` names, each made with `docker save`.
 
-At each boot `dbdatakit-seed.service` reads `version` first. When `/var/lib/dbdatakit/seed-version` holds the same version, the release is
-installed already and the service stops there. Otherwise it puts the program into `/opt/dbdatakit` (and gives it the SELinux labels of that
-folder when SELinux is on), loads each image archive with `docker load`,
-writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has
-none and the file does not exist yet), and records the version. An upgrade of the system therefore installs nothing again: the program, the
-images and the settings are on the data disk.
+At each boot `dbdatakit-seed.service` reads `version`, `id` and `action` first. When `/var/lib/dbdatakit/seed/applied` holds the seed's id, the seed
+was applied at an earlier boot and the service stops there. Otherwise it applies the seed:
+
+- `install` on a new VM: it puts the program into `/opt/dbdatakit` (and gives it the SELinux labels of that folder when SELinux is on), loads each
+  image archive with `docker load`, writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's
+  `images.json` when the seed has none), and records the version in `/var/lib/dbdatakit/seed-version`.
+- `install` of the release installed already: nothing changes.
+- `install` of another release over an installed one: it loads the image archives first, keeps a copy of the installed program, puts the new
+  program in place and runs `dbdatakit upgrade --images` with the release's `images.json` before the host starts
+  ([Upgrading the host's release](#upgrading-the-hosts-release)).
+- `hold`: it writes `/run/dbdatakit-vm/hold`, and the host service does not start in this boot. The keeper uses it to roll the host back while no
+  service runs.
+
+The service writes what it did into `/var/lib/dbdatakit/seed/`: `outcome` (such as `upgraded 0.9.1`), `log` (its own output) and `applied`.
+`dbdatakit seed show` in the VM prints them. An upgrade of the system installs nothing again, since the program, the images, the settings and the
+seed's record are on the data disk.
 
 The images the services run are named in `host.yaml` by their digests or ids, as on any machine. A digest (`<image>@sha256:<digest>`) names the
 same image everywhere. An id depends on where Docker keeps its images: Fedora CoreOS's Docker keeps them in containerd's store, which names an
@@ -192,7 +204,10 @@ runner   https://runner:7840   dbdatakit-runner 0.9.0   ready
 
 The command's standard output, standard error and exit code come back over the connection; what is piped into `dbdatakit vm run` reaches the
 command's standard input. `--wait <seconds>` tries the connection again until the guest answers, so a script can start the VM and then wait for
-its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`.
+its host: `dbdatakit vm run --folder ~/vm --wait 300 -- --help`. When the connection fails while the command runs, for example because the
+VM stopped, `dbdatakit vm run` exits with 1 and prints `The channel closed during the command, so its end and exit code are not known`, with
+the connection's error. The output that came before stays printed, and the command in the guest may have finished or not, so check its effect
+before running it again.
 
 Every request carries the channel's key: 32 random bytes the keeper makes with the VM, keeps in its folder (mode 0600, in a folder only its owner
 reads) and gives the guest through Ignition (`/etc/dbdatakit-vm/channel.key`, mode 0600). On Linux any local user of the machine can open a vsock
@@ -256,6 +271,9 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
+It takes the seed disk out and attaches it again at each start. An upgrade of the host's release writes a new `seed.vhd` at the same path, and
+Hyper-V gives the VM's own account access to a disk's file only when it attaches the disk, so a VM started on a file it was never given fails
+with `Account does not have permission to open attachment ... seed.vhd`.
 A change Hyper-V has not finished after 3 minutes stops the command with a message that names the change and Hyper-V's job.
 `dbdatakit vm stop` asks the guest to shut down through Hyper-V's shutdown service ([Stopping the VM](#stopping-the-vm)). When Hyper-V refuses
 to turn the VM off because it is still between running and off (`RequestStateChange returned 32775`), the command stops with that message and the
@@ -345,7 +363,8 @@ An example, with the release and the images of a build:
 
 ```
 dbdatakit vm create --folder ~/vm --os fedora-coreos --os-version 45.20261118.3.1 --image ~/os-images/fedora-coreos-45.20261118.3.1-qemu.img \
-  --release dbdatakit-v0.9.0-linux-x64.zip --host-settings host.yaml --load-images images.tar --publish 7800
+  --release dbdatakit-v0.9.0-linux-x64.zip --release-file SHA256SUMS --release-file release.sigstore.json --host-settings host.yaml \
+  --load-images images.tar --publish 7800
 dbdatakit vm start --folder ~/vm
 dbdatakit vm run --folder ~/vm --wait 300 -- status
 ```
@@ -394,16 +413,67 @@ databases. The system disk of before is kept as the way back. An older one kept 
 `dbdatakit vm rollback` shuts the VM down, starts it on the kept system disk and deletes the newer one. The kept disk is as it was when the VM shut
 down for the upgrade. The data disk is the same, so what the services wrote after the upgrade stays.
 
-Upgrading the host's own release inside the VM is the host's command, as on any machine ([host-service.md](host-service.md#upgrade-to-a-release)):
-`dbdatakit vm run --folder ~/vm -- upgrade --images images.json`, with the images reachable from the VM.
+### Upgrading the host's release
+
+On Windows, `dbdatakit upgrade --release` moves the host in the VM to a new release from its files on the machine, and `dbdatakit upgrade rollback`
+moves it back ([host-service.md](host-service.md#upgrade-the-host-in-the-vm) has the commands). The VM needs no access to the releases address or
+to a registry.
+
+The upgrade:
+
+1. The keeper shuts the VM down, without forcing it, and writes a new seed disk with the release zip, its files and the image archives.
+2. The keeper starts the VM. Before the host starts, the seed service loads the images, keeps a copy of the installed program in
+   `/var/lib/dbdatakit/seed/previous/`, puts the new program in place and runs the new program's `dbdatakit upgrade --images` with the release's
+   `images.json`. That upgrade checks the release's attestation and keeps the host's way back, as on any machine
+   ([host-service.md](host-service.md#upgrade-to-a-release)).
+3. The host starts on the new release. The keeper reads the seed's outcome through the channel (`dbdatakit seed show --json`) and records the
+   release in `vm.json`.
+
+When the image archives do not load, the seed service changes nothing and the host starts on the release it had. When `upgrade --images` fails,
+the seed service rolls back what that upgrade kept, puts the copy of the program back, and the host starts as it was. Either way the outcome is
+`failed`, and the command prints the seed's output with the reason.
+
+The rollback takes two boots:
+
+1. The keeper shuts the VM down, writes a seed disk that holds the host service back, and starts the VM.
+2. The keeper runs `dbdatakit seed rollback` through the channel. It rolls the services back with the host's way back
+   (`dbdatakit upgrade rollback`) and leaves a mark for the program of before.
+3. The keeper shuts the VM down and starts it again. Before the host starts, the seed service puts the copy of the program back, and the host
+   starts on the release of before.
+
+What `seed rollback` rolls back depends on what the guest keeps:
+
+- The way back of the seed's upgrade, and the copy of the program: both go back.
+- The copy of the program, and the seed's upgrade changed no image: only the program goes back.
+- A way back of a later upgrade (`dbdatakit upgrade --images` run in the VM after the seed's upgrade): the services roll back that upgrade, and the
+  copy of the program is dropped, since it may not run the images of before.
+- No way back, and the seed's upgrade had one: the upgrade was kept from the console, or replaced. Nothing changes, and the command says so.
+
+A rollback of the services needs the state database's administrator for a state database on another server: `dbdatakit upgrade rollback --admin
+<login>` asks for the password and passes it to the guest. An upgrade at boot cannot ask for it, so on such a VM the seed's upgrade fails and the
+host starts as it was; upgrade it with `dbdatakit vm run --folder <dir> -- upgrade --images ... --admin <login>` instead.
+
+On Linux, run the host's own command in the VM, as on any machine: `dbdatakit vm run --folder ~/vm -- upgrade --images images.json`, with the
+images reachable from the VM. It upgrades the services and leaves the host's program as it is.
 
 ### What the keeper refuses
 
 - `vm create` in a folder that holds a VM already, a name that is not 1 to 63 lower-case letters, digits and dashes, a system it does not know or
   an image that is not pinned or whose hash differs.
+- `vm create`, `service install` on Windows and `upgrade --release` on Windows with a release that does not check as `install.sh` checks one
+  ([host-service.md](host-service.md#signed-releases)): `--release-file` gives the release's `SHA256SUMS` and `release.sigstore.json`, the
+  attestation checks against the trust built into the program (with the commits `trusted_release_commits` of the host settings lists), it names
+  the zip and every file given, and `SHA256SUMS` lists each with its hash. The keeper writes nothing before the release checks, for example:
+  `...linux-x64.zip: the release's attestation release.sigstore.json is not among its files, so nothing shows that ... made the release`.
 - `vm upgrade` to the release the VM runs already, or to an image of another system.
 - `vm rollback` with no kept system disk.
 - A folder whose `vm.json` is of another schema than `vm/1`, naming both.
+- An upgrade of the host's release to the release the VM runs already.
+- An upgrade or rollback of the host's release in a VM an earlier keeper made. Ignition writes the seed script at the first boot of a system disk
+  only, so such a VM keeps a script that cannot upgrade the host. `vm.json` records the script's generation as `seed_script`. Make the VM again
+  with this release: export the master key from the host in it (`dbdatakit key export <file>`), move the VM's folder aside, make the VM
+  (`dbdatakit service install` on Windows, `dbdatakit vm create` on Linux) and import the key (`dbdatakit key import <file>`). The services'
+  state stays in the old VM's data disk.
 
 ## What a Windows VM needs from its machine
 
@@ -461,6 +531,42 @@ restart, which the runners do not allow, so they were not tried. The runs: [1](h
 [8](https://github.com/DbDataSync/DbDataKit/actions/runs/50621023764), [9](https://github.com/DbDataSync/DbDataKit/actions/runs/50623233779),
 and over TCP [10](https://github.com/DbDataSync/DbDataKit/actions/runs/50626794079) and
 [11](https://github.com/DbDataSync/DbDataKit/actions/runs/50627288652).
+
+### The test-domain lab
+
+The lab (`testenv/windows-domain`) runs `check-vm.ps1` on a Windows VM that is itself under KVM. Environment: a KVM host with an AMD Ryzen 9 5900X
+(nested virtualization on), `srv1` as Windows Server 2025 Standard, build 26100.32230, 6 vCPUs and 14 GiB, BIOS (no UEFI), no TPM, no Secure Boot,
+libvirt's `host-passthrough` CPU and a short list of Hyper-V enlightenments, the Hyper-V role on. Windows reports virtualization-based security as
+status 2 ("Running") with no security service configured or running, as on the runners (virtualization-based security running, memory integrity
+off); it stays 2 with the registry keys for virtualization-based security, memory integrity and Credential Guard set to 0 and after a restart,
+because the hypervisor itself is what the status reports. The keeper's VM had 2 vCPUs and 4096 MiB; `srv1` never had less than 6.4 GiB free while
+it ran.
+
+| Channel | Connections in the boot | Stops | Clean | Hung |
+| --- | --- | --- | --- | --- |
+| TCP, in the lab | the channel's own (a `vm run` every 2 s until the services were ready) | 42 | 42 | 0 |
+
+That is 14 runs of `check-vm.ps1` in a row (a first run checked by hand, 3 more, then 10 of a longer loop, ended during its 11th run), each with
+a stop at the upgrade, at the rollback and at its end, with no restart of `srv1` between them. A run took 805 to 917 s; the guest booted to its
+channel in 167 to 180 s and the services joined 64 to 71 s later; the stop of a running VM took 26 to 34 s at the end of each run. The check
+found no hang and no second cause with no Hyper-V socket in use. The first run on `srv1` failed before any stop, because the check granted its ssh
+key to `Administrator` and the account is `LAB\Administrator`; it now grants the account with its domain.
+
+`wslc` 3.0.5 on the same machine, in the same state: `wslc load` of a Python image took 7 to 8 s, and `wslc system session terminate` did not
+return within 420 s in 5 of 5 attempts, with `srv1` restarted before each. The Hyper-V stop and the `wslc` terminate are therefore different:
+the keeper's stop is clean here, and the `wslc` terminate hangs in the lab as it does on the runners.
+
+What to ask for in a Windows VM that runs the keeper's VM, from these runs:
+
+- Windows Server 2025 (build 26100). Server 2022 was not tried.
+- Nested virtualization exposed to the Windows VM and the Hyper-V role installed: in libvirt `host-passthrough` with the host's `nested=1`; on
+  ESXi, "Expose hardware assisted virtualization to the guest OS" (`vhv.enable`). The ESXi setting was not tried.
+- Virtualization-based security as the runners have it: status 2 with no service running. Memory integrity and Credential Guard on were not tried.
+- The keeper's channel over TCP, not Hyper-V sockets (the table above); the stop then ended cleanly here.
+
+Not tried: the old Hyper-V socket channel in the lab (the probe's `no-channel` and `runs-30` variants), the integration services of the VM switched
+off one at a time, libvirt's `<hyperv mode='passthrough'/>`, UEFI with a virtual TPM and virtualization-based security on, Windows Server 2022,
+VMware Workstation, and VMware ESXi.
 
 A VM left in that state is turned off only once its guest has shut down ([Stopping the VM](#stopping-the-vm)), so its disks are as a clean
 shutdown leaves them. Turning off a guest that still runs would be a power cut, which `vm stop --force` does only when asked.

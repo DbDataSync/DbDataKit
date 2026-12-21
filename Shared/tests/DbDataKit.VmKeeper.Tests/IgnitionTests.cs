@@ -67,7 +67,7 @@ public sealed class IgnitionTests
         Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /var/lib/containerd/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
         Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
         Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
-        Assert.Contains("selinuxenabled; then restorecon -R /opt/dbdatakit/", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
+        Assert.Contains("selinuxenabled; then restorecon -R \"$folder/\"; fi", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
     }
 
     [Fact]
@@ -81,6 +81,8 @@ public sealed class IgnitionTests
         var dropin = host["dropins"]!.AsArray().Single()!["contents"]!.GetValue<string>();
         Assert.Contains("After=dbdatakit-seed.service", dropin);
         Assert.Contains("ConditionPathExists=/etc/dbdatakit/host.yaml", dropin);
+        // a hold seed keeps the host's service back for the boot that applies it, while the channel serves a rollback
+        Assert.Contains($"ConditionPathExists=!{GuestLayout.HoldFile}", dropin);
         var channel = UnitOf(config, "dbdatakit-channel.service")["contents"]!.GetValue<string>();
         Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen\n", channel);
         Assert.Contains("Restart=always", channel);

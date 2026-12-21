@@ -11,6 +11,8 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 //                                         soak-off and remove
 //   client front --server NAME [--source local|remote] [--mb N] [--out DIR]
 //                                         the checks through the front and to the published ports (S15 to S18)
+//   session-flags create|open NAME STORAGE FLAGS [--hold] [--terminate]
+//                                         a lab probe of the session flags wslc's session manager takes (SessionFlagsProbe.cs)
 //   client negotiate --url URL [--out DIR]
 //                                         a sign-in to the container's Negotiate endpoint (S21)
 if (args.Length == 0)
@@ -31,8 +33,12 @@ switch (args[0])
         }
     case "control" when args.Length > 1:
         return await ControlClient.RunAsync(args[1], options);
+    case "session-flags":
+        return SessionFlagsProbe.Run(args);
     case "client" when args.Length > 1 && args[1] == "front":
         return await Client.FrontAsync(options);
+    case "client" when args.Length > 1 && args[1] == "piece":
+        return await Client.PieceAsync(options);
     case "client" when args.Length > 1 && args[1] == "negotiate":
         return await Client.NegotiateAsync(options);
     default:

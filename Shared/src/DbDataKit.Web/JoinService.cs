@@ -86,9 +86,12 @@ public interface IJoinCallback
 /// <param name="generation">The console's compatibility generation; tests replace it.</param>
 /// <param name="programVersion">The console's program version; the running program's by default.</param>
 /// <param name="groups">The console's groups: what a joining server is handed about its group, and whether it may join it; null hands nothing.</param>
+/// <param name="servedInFront">The fingerprints of the certificates a front on the console's machine serves for the console's addresses, read at each
+/// join: a server that reaches the console through the front pins one of them, and the console takes a proof made over it. Null: no front.</param>
 public sealed partial class JoinService(
     ConsoleIdentity console, string consoleName, Func<string> certificate, IJoinTokenStore tokens, IJoinCallback callback, IAuditLog audit,
-    TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null)
+    TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null,
+    Func<IReadOnlyList<string>>? servedInFront = null)
 {
     public const string AuditCommand = "server.join";
     private const string Unknown = "unknown";
@@ -118,8 +121,12 @@ public sealed partial class JoinService(
         const string NotAccepted = "The console did not accept the join. Make a new command on the console (dbdatakit-console setup invite) and run it on this machine.";
         if (record is null) return Refuse(403, "no join token has this verifier", NotAccepted, counts: false);
 
-        var ownFingerprint = certificate();
-        if (!ConsoleSigningKey.Verify(key, JoinProof.Request(ownFingerprint, request), Base64Url.Decode(request.Proof!)))
+        // the certificate the server pinned: the console's own, or one the front serves; the call back names the one the proof was made over
+        var own = certificate();
+        var proof = Base64Url.Decode(request.Proof!);
+        var ownFingerprint = (servedInFront?.Invoke() ?? []).Where(f => f != own).Prepend(own)
+            .FirstOrDefault(f => ConsoleSigningKey.Verify(key, JoinProof.Request(f, request), proof));
+        if (ownFingerprint is null)
             return Refuse(403, $"the proof does not match token {record.Id} (made for another console, or not made with the token)", NotAccepted, counts: true);
 
         switch (record.StateAt(now))

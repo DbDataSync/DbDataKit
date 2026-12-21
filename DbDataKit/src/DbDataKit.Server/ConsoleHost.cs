@@ -130,7 +130,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleInstances>();
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
-            () => PairingProof.CertificateFingerprint(management.Current!), sp.GetRequiredService<EncryptedFileSecretStore>()));
+            () => PairingProof.CertificateFingerprint(management.Current!), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<ConsoleFront>()));
         // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
         builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>()));
         // the renewal of every server's management certificate and of the console's own, over the links the old certificates authenticate
@@ -140,6 +140,7 @@ public static class ConsoleHost
         // state databases as connections of kind state, and the move of a server's state onto one (plan 29b, C06)
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(_ => ConsoleHostServices.FromEnvironment());   // what the host service runs, for the posture page
+        builder.Services.AddSingleton(_ => ConsoleFront.FromEnvironment());   // the certificates the host on Windows serves in front of the console, which joins pin
         // what restoring the suite depends on, for the restore screens: the console's own report and each server's, the last one of each kept in the volume
         builder.Services.AddSingleton(sp => new ConsoleRecovery(settings, certificate, sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ConsoleRelay>(),
             sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<StateDatabase>(), sp.GetService<TimeProvider>(), sp.GetService<ILogger<ConsoleRecovery>>())
@@ -331,7 +332,7 @@ public static class ConsoleHost
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous();
         // a machine's host service has no sign-in either, only the signature of the machine's token, then of its own key: the routes check them themselves
-        ConsoleHostJoinRoutes.Map(app, () => PairingProof.CertificateFingerprint(management.Current!));
+        ConsoleHostJoinRoutes.Map(app, () => PairingProof.CertificateFingerprint(management.Current!), () => [.. app.Services.GetRequiredService<ConsoleFront>().Served().Select(s => s.Fingerprint)]);
         app.MapRelay();
         app.MapFederation();
 
