@@ -2010,17 +2010,22 @@ lab the first four steps took 0.3 to 0.6 s each and `Terminate` 0.6 to 1.3 s whe
 Windows Server 2025 under KVM (`testenv/windows-domain`), `srv1` restarted before each attempt. A session is "stuck" when the next process's session
 does not start within 120 seconds, with `0x800700B7` (the name exists) or `0x80070020` (the disk is in use), and only a restart of Windows frees it.
 
-| What ran before the stop | Stop | wslc 3.1.0, stuck |
-| --- | --- | --- |
-| nothing | today's (the session released, not ended) | 0 of 5 |
-| nothing | linear | 0 of 5 |
-| 1 or 10 concurrent downloads | today's | 0 of 3 |
-| 50 concurrent downloads of 16 MiB, half through the front and half straight | today's | 7 of 7 |
-| the same | linear | 7 of 7 |
-| the same, the front's upstream connections closed first | linear | 7 of 7 |
-| the same, straight from the published port only | today's | 2 of 3 |
-| the SDK loaded an image after the session started | today's | 4 of 5 |
-| the same | linear | 3 of 5 |
+| What ran before the stop | Stop | wslc 3.1.0, stuck | wslc 3.0.5, stuck |
+| --- | --- | --- | --- |
+| nothing | today's (the session released, not ended) | 0 of 5 | 0 of 5 |
+| nothing | linear | 0 of 5 | 0 of 5 |
+| 1 or 10 concurrent downloads | today's | 0 of 3 | not run |
+| 50 concurrent downloads of 16 MiB, half through the front and half straight | today's | 7 of 7 | 4 of 5 |
+| the same | linear | 7 of 7 | 5 of 5 |
+| the same, the front's upstream connections closed first | linear | 7 of 7 | not run |
+| the same, straight from the published port only | today's | 2 of 3 | not run |
+| the SDK loaded an image after the session started | today's | 4 of 5 | 3 of 5 |
+| the same | linear | 3 of 5 | 5 of 5 |
+
+The standard cycle, which the host repeats at every restart of its process (start the session, start the two containers, one request through each,
+stop gracefully, start again), ended 30 of 30 cycles on 3.0.5 with each stop, taking 15 to 21 s per cycle, and 50 of 50 cycles with each of four
+stops on 3.1.0 in an earlier run. At the stop the host process had one established connection into the session's published ports in those cycles,
+none in the runs that loaded an image, and 25 established and 25 closing (TimeWait) in the 50-download runs that did not end.
 
 With wslc's own command line and stock software, no code of the suite: `wslc load` of an image then `wslc system session terminate` did not return in 180
 seconds 5 of 5 times on 3.1.0 (once 900 s), 5 of 5 on 3.0.5, and 2 of 3 in a later run on 3.1.0; the same without the load returned in 0.7 s 3 of 3. A guest
