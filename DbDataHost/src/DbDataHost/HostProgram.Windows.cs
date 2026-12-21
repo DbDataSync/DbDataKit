@@ -304,6 +304,7 @@ public static partial class HostProgram
                 throw new FrontException($"The services publish {string.Join(", ", web)}, which the front serves over TLS, and the settings name no certificate: list the names the front answers on under `front:`.");
             FrontFirewall.Allow(routes.Select(r => r.Port));
             var bound = web.Count > 0 ? FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow) : new Dictionary<string, string>();
+            if (web.Count > 0) await TellServedAsync(keeper, settings, log, stop);
             var current = plan;
             var front = WindowsFront.Build(new FrontOptions { Routes = routes, Key = service => current.KeysOf(service)[0] }, logging);
             await front.StartAsync(stop);
@@ -332,6 +333,7 @@ public static partial class HostProgram
                             {
                                 bound = FrontCertificates.Bind(settings.Front, web, DateTimeOffset.UtcNow);
                                 log.LogInformation("The front serves the renewed certificates: {Certificates}.", string.Join(", ", bound.Select(b => $"{b.Key} {b.Value}")));
+                                await TellServedAsync(keeper, settings, log, stop);
                             }
                         }
                         catch (FrontException e)
@@ -359,6 +361,35 @@ public static partial class HostProgram
             await StopVmAsync(keeper, platform, machine, record.Name, log);
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Tells the host in the VM the certificate the front serves for each of its names (<c>front served</c>), by the SHA-256 thumbprint a client
+    /// pins, so the console in the VM prints that thumbprint in the join commands it gives for this machine. A host in the VM that does not answer
+    /// keeps what it was told before, and the log says so; the front serves either way.
+    /// Design: docs/host-service.md#the-configuration-report
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static async Task TellServedAsync(VmKeeper keeper, HostSettings settings, ILogger log, CancellationToken stop)
+    {
+        try
+        {
+            var words = new List<string> { "front", "served" };
+            foreach (var name in settings.Front)
+            {
+                using var certificate = FrontCertificates.Find(name.Certificate, DateTimeOffset.UtcNow);
+                words.Add($"{name.Name}={DbDataKit.Web.Trust.Thumbprints.Format(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate))}");
+            }
+            using var said = new MemoryStream();
+            using var problem = new MemoryStream();
+            var code = await keeper.RunAsync(words, null, said, problem, ChannelWait, stop);
+            if (code != 0)
+                log.LogWarning("The host in the VM answered `front served` with exit code {Code}: {Problem} The console there names the certificates it was told before in its join commands.", code, Encoding.UTF8.GetString(problem.ToArray()).Trim());
+        }
+        catch (Exception e) when (e is VmKeeperException or FrontException or IOException)
+        {
+            log.LogWarning(e, "The host could not tell the host in the VM which certificates the front serves; the console there names the ones it was told before in its join commands.");
+        }
     }
 
     /// <summary>

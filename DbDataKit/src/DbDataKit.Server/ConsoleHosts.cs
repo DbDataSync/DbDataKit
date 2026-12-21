@@ -131,6 +131,9 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     public static string Command(Uri console, string token, string certificateFingerprint) =>
         $"sudo dbdatakit join --console {console.GetLeftPart(UriPartial.Authority)} --token {token} --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
 
+    // the certificates a host may have pinned: the console's own, then each its machine's front serves
+    private static IEnumerable<string> Pinned(string own, IReadOnlyList<string>? front) => front is null ? [own] : [own, .. front.Where(f => f != own)];
+
     /// <summary>The grants a machine's token names; null for a token that is not a machine's.</summary>
     public IReadOnlyList<HostGrant>? GrantsOf(string tokenId) => state.Retry(() =>
     {
@@ -172,9 +175,11 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// <summary>
     /// A machine's join: the token is found by its verifier and checked (proof, unused, not ended, not cancelled, made for a machine), every service the
     /// host names must be one the token names with the same group, and only then is the token spent and the machine recorded. A host that joins again
-    /// with the same key replaces its record. <paramref name="ownFingerprint"/> is the certificate the console presents now.
+    /// with the same key replaces its record. <paramref name="ownFingerprint"/> is the certificate the console presents now, and
+    /// <paramref name="frontFingerprints"/> the certificates the front of the console's machine serves (none without a front): the proof is made over
+    /// the one the host pinned.
     /// </summary>
-    public HostOutcome<HostJoinAnswer> Join(HostJoinRequest request, string ownFingerprint, string consoleId, string consoleName)
+    public HostOutcome<HostJoinAnswer> Join(HostJoinRequest request, string ownFingerprint, string consoleId, string consoleName, IReadOnlyList<string>? frontFingerprints = null)
     {
         var now = _clock.GetUtcNow();
         var key = request.TokenKey is { } k ? Base64Url.Decode(k) : null;
@@ -191,7 +196,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         if (JoinShape(request) is { } problem) return Refuse(400, "the request is not a machine's join: " + problem, "The request is not a machine's join: " + problem + ".", counts: false);
         const string NotAccepted = "The console did not accept the join. Make a new command on the console (dbdatakit-console setup invite host) and run it on this machine.";
         if (record is null) return Refuse(403, "no join token has this verifier", NotAccepted, counts: false);
-        if (!ConsoleSigningKey.Verify(key, HostJoinProof.Join(ownFingerprint, request), Base64Url.Decode(request.Proof!)))
+        if (!Pinned(ownFingerprint, frontFingerprints).Any(f => ConsoleSigningKey.Verify(key, HostJoinProof.Join(f, request), Base64Url.Decode(request.Proof!))))
             return Refuse(403, $"the proof does not match token {record.Id} (made for another console, or not made with the token)", NotAccepted, counts: true);
         if (TokenEnded(record, now) is { } ended) return Refuse(403, ended.Reason, ended.Told, counts: false);
         if (record.Product != Product)
@@ -227,9 +232,10 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
 
     /// <summary>
     /// A joined machine's request for a service's join token: the host is found by its key and its signature checked, the request must be recent, and the
-    /// service must be one its token named with the same group. A service whose instance the console lists already gets no token.
+    /// service must be one its token named with the same group. A service whose instance the console lists already gets no token. The signature is made
+    /// over the certificate the host pinned: <paramref name="ownFingerprint"/>, or one of <paramref name="frontFingerprints"/>.
     /// </summary>
-    public HostOutcome<HostTokenAnswer> Token(HostTokenRequest request, string ownFingerprint)
+    public HostOutcome<HostTokenAnswer> Token(HostTokenRequest request, string ownFingerprint, IReadOnlyList<string>? frontFingerprints = null)
     {
         var now = _clock.GetUtcNow();
         var host = request.PublicKey is { } k && Base64Url.Decode(k) is { Length: ConsoleSigningKey.PublicKeyLength } ? Find(k) : null;
@@ -245,7 +251,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         if (host is null)
             return Refuse(403, "no machine joined with this key", "The console does not know this machine: it was forgotten on the console, or it joined another console. " +
                 "Make a new command on the console (dbdatakit-console setup invite host) and run it on this machine.");
-        if (!ConsoleSigningKey.Verify(Base64Url.Decode(host.PublicKey), HostJoinProof.Token(ownFingerprint, request), Base64Url.Decode(request.Signature!)))
+        if (!Pinned(ownFingerprint, frontFingerprints).Any(f => ConsoleSigningKey.Verify(Base64Url.Decode(host.PublicKey), HostJoinProof.Token(f, request), Base64Url.Decode(request.Signature!))))
             return Refuse(403, "the signature does not match the machine's key, or was made for another console", "The console did not accept the request: its signature does not match this machine's key for this console.");
         var time = DateTimeOffset.Parse(request.Time!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         if ((now - time).Duration() > HostJoinProof.MaxSkew)
@@ -359,20 +365,21 @@ public static class ConsoleHostJoinRoutes
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <param name="app">The console's routes.</param>
-    /// <param name="certificate">The fingerprint of the certificate the console presents now, which the host pinned.</param>
-    public static void Map(Microsoft.AspNetCore.Builder.WebApplication app, Func<string> certificate)
+    /// <param name="certificate">The fingerprint of the certificate the console presents now, which a host that reaches it directly pinned.</param>
+    /// <param name="front">The fingerprints of the certificates the front of the console's machine serves, which a host that reaches it through the front pinned.</param>
+    public static void Map(Microsoft.AspNetCore.Builder.WebApplication app, Func<string> certificate, Func<IReadOnlyList<string>> front)
     {
         app.MapPost(HostJoinPaths.Join, async (HttpContext http) =>
         {
             if (await ReadAsync<HostJoinRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
             var identity = await http.RequestServices.GetRequiredService<ConsoleKeyStore>().GetOrCreateAsync(http.RequestAborted);
-            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Join(request, certificate(), identity.Id, ConsoleInstances.ClientName);
+            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Join(request, certificate(), identity.Id, ConsoleInstances.ClientName, front());
             return Answer(http, outcome, "A machine's join was refused");
         }).AllowAnonymous();
         app.MapPost(HostJoinPaths.Token, async (HttpContext http) =>
         {
             if (await ReadAsync<HostTokenRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
-            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Token(request, certificate());
+            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Token(request, certificate(), front());
             // the answer holds a token: no cache along the way keeps it
             http.Response.Headers.CacheControl = "no-store";
             return Answer(http, outcome, "A host's request for a service's join token was refused");
