@@ -17,8 +17,9 @@ namespace DbDataKit.VmKeeper;
 public sealed class HyperVVirtualMachines : IVirtualMachines
 {
     private readonly IReadOnlyList<string>? dns;
-    private readonly Lazy<ManagementScope> virtualization = new(() => Connect(@"\\.\root\virtualization\v2"));
-    private readonly Lazy<ManagementScope> networking = new(() => Connect(@"\\.\root\StandardCimv2"));
+    // a connection that failed (Hyper-V's service not up yet) is tried again at the next use, never kept as the answer
+    private readonly Lazy<ManagementScope> virtualization = new(() => Connect(@"\\.\root\virtualization\v2"), LazyThreadSafetyMode.PublicationOnly);
+    private readonly Lazy<ManagementScope> networking = new(() => Connect(@"\\.\root\StandardCimv2"), LazyThreadSafetyMode.PublicationOnly);
 
     /// <param name="dns">The DNS servers the guests use; the machine's own unless given.</param>
     public HyperVVirtualMachines(IReadOnlyList<string>? dns = null) => this.dns = dns;
@@ -63,6 +64,7 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
     {
         var name = HyperVLayout.ElementName(machine);
         var address = HyperVLayout.AddressOf(machine);
+        HostSystem();
         CheckAddressFree(name, address);
         EnsureNetwork();
         var vm = Find(name);
@@ -347,11 +349,16 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
 
     // The internal switch, the host's address on it and the NAT behind it, made once per machine; a NAT of another name stops the start, since Windows
     // keeps one NAT for the whole machine.
+    // Hyper-V's management service has no host system to answer with for some seconds after Windows starts, and the keeper's service starts with it
+    private ManagementObject HostSystem() => WaitFor.Value(
+        () => Query(virtualization.Value, "SELECT * FROM Msvm_ComputerSystem WHERE Caption = 'Hosting Computer System'").SingleOrDefault(),
+        "Hyper-V's management service (Hyper-V Virtual Machine Management)", TimeSpan.FromMinutes(3), TimeSpan.FromSeconds(2));
+
     private void EnsureNetwork()
     {
         if (Switch() is null)
         {
-            var host = Query(virtualization.Value, "SELECT * FROM Msvm_ComputerSystem WHERE Caption = 'Hosting Computer System'").Single();
+            var host = HostSystem();
             var switchSettings = NewInstance(virtualization.Value, "Msvm_VirtualEthernetSwitchSettingData");
             switchSettings["ElementName"] = HyperVLayout.SwitchName;
             var internalPort = Default("Microsoft:Hyper-V:Ethernet Connection");

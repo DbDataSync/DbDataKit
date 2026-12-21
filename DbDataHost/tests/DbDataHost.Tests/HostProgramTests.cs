@@ -657,6 +657,26 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public void The_Windows_service_starts_with_Windows_after_Hyper_V_s_management_service_and_is_restarted_by_the_service_manager()
+    {
+        var spec = HostProgram.KeeperServiceSpec(@"C:\Program Files\DbDataKit\dbdatakit.exe", underDotnet: false, ["serve", "--settings", @"C:\ProgramData\DbDataKit\host.yaml"]);
+        Assert.Equal(["vmms"], spec.Dependencies);
+        Assert.Equal(DbDataKit.Hosting.WindowsService.ServiceStartMode.Automatic, spec.StartMode);
+        Assert.NotEmpty(spec.Failure.RestartDelays);
+        Assert.Equal(["serve", "--settings", @"C:\ProgramData\DbDataKit\host.yaml"], spec.Arguments);
+    }
+
+    [Fact]
+    public async Task A_command_that_throws_ends_the_service_with_an_error_and_a_stop_ends_it_cleanly()
+    {
+        var log = new Microsoft.Extensions.Logging.Abstractions.NullLogger<HostProgramTests>();
+        Assert.Equal(0, await ServiceCommand.Run(() => Task.FromResult(0), log));
+        Assert.Equal(3, await ServiceCommand.Run(() => Task.FromResult(3), log));
+        Assert.Equal(1, await ServiceCommand.Run(() => throw new InvalidOperationException("Sequence contains no elements"), log));
+        Assert.Equal(0, await ServiceCommand.Run(() => throw new OperationCanceledException(), log));
+    }
+
+    [Fact]
     public async Task Front_show_gives_the_host_on_Windows_the_services_ports_and_header_keys_and_logs_names_the_service_to_print()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

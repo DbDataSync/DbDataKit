@@ -58,7 +58,7 @@ internal static class WindowsServiceHost
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             var log = logging.CreateLogger("dbdatakit");
-            var code = await HostProgram.RunAsync(args, new LogWriter(log, LogLevel.Information), new LogWriter(log, LogLevel.Error), stoppingToken, logging);
+            var code = await ServiceCommand.Run(() => HostProgram.RunAsync(args, new LogWriter(log, LogLevel.Information), new LogWriter(log, LogLevel.Error), stoppingToken, logging), log);
             // a host that could not start ends the service with an error, so the service manager's restarts apply
             Environment.ExitCode = code;
             life.StopApplication();
