@@ -267,7 +267,7 @@ try {
         else { throw "setup invite host printed no join command: $said" }
     }
     if (-not $invite) { throw "the console's join command names $($Matches[3]), not the thumbprint $front of the certificate the front serves for $name" }
-    $joined = HostCommand 300 vm run --folder $vm -- join --console $invite[1] --token $invite[2] --console-thumbprint $invite[3] --machine joincheck.test `
+    $joined = HostCommand 300 vm run --folder $vm '--' join --console $invite[1] --token $invite[2] --console-thumbprint $invite[3] --machine joincheck.test `
         --settings /etc/dbdatakit-joincheck/host.yaml
     if ($joined -notmatch 'This machine joined the console') { throw "the join pinned to the front's certificate did not go through: $joined" }
     $null = WaitForServices 'after the join'
