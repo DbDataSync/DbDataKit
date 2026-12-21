@@ -268,6 +268,9 @@ Enterprise). It makes a generation 2 VM named `dbdatakit-<name>-<id>`, the id de
 
 The keeper defines the VM at its first start and keeps the definition. At each start it sets what may have changed: the memory, the processors,
 the console, the disks (the system disk changes at each upgrade and rollback) and the Ignition configuration's key-value pairs.
+It takes the seed disk out and attaches it again at each start. An upgrade of the host's release writes a new `seed.vhd` at the same path, and
+Hyper-V gives the VM's own account access to a disk's file only when it attaches the disk, so a VM started on a file it was never given fails
+with `Account does not have permission to open attachment ... seed.vhd`.
 A change Hyper-V has not finished after 3 minutes stops the command with a message that names the change and Hyper-V's job.
 `dbdatakit vm stop` asks the guest to shut down through Hyper-V's shutdown service ([Stopping the VM](#stopping-the-vm)). When Hyper-V refuses
 to turn the VM off because it is still between running and off (`RequestStateChange returned 32775`), the command stops with that message and the
