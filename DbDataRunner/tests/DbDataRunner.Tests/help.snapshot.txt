@@ -14,7 +14,6 @@ Commands:
   package    Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
   state      The state database: where it is, whether it works, and the rights it needs
   secret     The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
-  service    Registration of 'server run' with Windows or systemd
   cert       The server's TLS certificate
   health     Is a running server answering
 
@@ -129,27 +128,6 @@ Verbs:
       Print the GRANT statements a login needs for the runner's modules (the login it runs as, or with --migrate the one that upgrades the database); run them as a database administrator [Offline only]
   state init --topology service|group|install --engine sqlserver|postgres --connection <connection with Password=secret:NAME or env:NAME> [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]
       Put the state in one of the three places: one database per service, one per group, or one for the whole install; writes the settings, and for a database prints (or with --apply creates) the schemas and the service's rights, then runs 'state test' [Target writes (DDL and/or data, as the plan states)]
-
-$ dbdatakit-runner service help
-dbdatakit-runner service: Registration of 'server run' with Windows or systemd
-
-Verbs:
-  service install [--account <account>] [--data-dir <path>] [--skip-folder-permissions-check] [--dry-run]
-      Register the service (again, to update it); needs elevation [Target writes (DDL and/or data, as the plan states)]
-  service uninstall
-      Remove the service registration; needs elevation [Target writes (DDL and/or data, as the plan states)]
-  service status
-      Whether the service is installed and running [Offline only]
-  service start
-      Start the service; needs elevation [Target writes (DDL and/or data, as the plan states)]
-  service stop
-      Stop the service; needs elevation [Target writes (DDL and/or data, as the plan states)]
-  service restart
-      Stop and start the service; needs elevation [Target writes (DDL and/or data, as the plan states)]
-  service check
-      Check the registration, the account and the directory permissions [Offline only]
-  service unit
-      Print a hardened systemd unit that runs 'server run' (Linux) [Offline only]
 
 $ dbdatakit-runner cert help
 dbdatakit-runner cert: The server's TLS certificate

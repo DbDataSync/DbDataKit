@@ -35,22 +35,16 @@ public static class WorkspaceCli
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
             .With([.. PairingVerbs.Create(args => WorkspaceState.Pairing(DirectoryOf(args, environment), environment))]),
-        JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment),
-            async _ =>
-            {
-                var (registered, problem) = await ServiceRestarter.RestartAsync(WorkspaceService.RegistrationName, SuiteServices.Workspace.Program);
-                return new ServiceRestartResult(registered, problem);
-            })),
+        JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment))),
         WorkspaceAdminCommand.Project(environment),
         WorkspaceAdminCommand.Workspace(environment),
         StateNoun(environment),
         OutboundNoun(environment),
         // the store is opened (and its key made on first use) only for the secret verbs
         .. invocation is ["secret", ..] ? new[] { SecretVerbs(invocation) } : Array.Empty<Noun>(),
-        WorkspaceService.Noun(WorkspaceServiceEnvironment.Real()),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(Path.Combine(Path.GetFullPath(repo ?? WorkspaceSettings.DefaultDirectory(environment)), "server.yaml"))),
-    ], WorkspaceServer.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
+    ], WorkspaceServer.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment), ContainerServiceCommands.All);
 
     /// <summary>
     /// The shared <c>secret</c> verbs over the server's own store (<c>dbdatakit-workspace secret set dbdatakit:server:state:&lt;name&gt;</c>, with <c>--repo</c> as for the pairing verbs), so a state connection a console names by secret reference can be resolved here (plan 29b, C06). The value of a

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Server;
 using DbDataKit.Cli;
+using DbDataKit.Hosting.Cli;
 using DbDataKit.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
@@ -31,7 +32,7 @@ public sealed class ConsoleCliTests : IDisposable
     {
         var help = await Run("help");
         Assert.Equal(0, help.Exit);
-        foreach (var noun in new[] { "server", "user", "service", "health" })
+        foreach (var noun in new[] { "server", "user", "health" })
             Assert.Contains(noun, help.Out);
     }
 
@@ -207,19 +208,18 @@ public sealed class ConsoleCliTests : IDisposable
     }
 
     [Fact]
-    public async Task Service_check_runs_the_checks()
+    public async Task The_removed_service_verbs_and_setup_single_server_are_refused_naming_the_host_service()
     {
-        var check = await Run("service", "check");
-        Assert.Contains("service.installed", check.Out);
-        Assert.Contains("Check: ", check.Out);
-    }
-
-    [Fact]
-    public async Task The_service_noun_prints_a_systemd_unit_that_runs_the_console()
-    {
-        var unit = await Run("service", "unit", "--name", "dbdatakit");
-        Assert.Equal(0, unit.Exit);
-        Assert.Contains("server run", unit.Out);
-        Assert.Contains("dbdatakit", unit.Out);
+        foreach (var (args, removed) in new[] { (new[] { "service", "check" }, ContainerServiceCommands.Service), (["service", "unit", "--name", "dbdatakit"], ContainerServiceCommands.Service),
+                     (["setup", "single-server"], ContainerServiceCommands.SingleServer), (["setup", "single-server", "--stop"], ContainerServiceCommands.SingleServer) })
+        {
+            var refused = await Run(args);
+            Assert.Equal(CliExit.Usage, refused.Exit);
+            Assert.Equal($"dbdatakit-console: {removed.Refusal}", refused.Err.Trim());
+            Assert.Contains("host service (dbdatakit)", refused.Err);
+        }
+        // the setup noun keeps its other verbs
+        Assert.DoesNotContain("single-server", (await Run("setup", "help")).Out);
+        Assert.Contains("setup invite", (await Run("setup", "help")).Out);
     }
 }

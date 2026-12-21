@@ -64,17 +64,23 @@ public sealed class NounRouter
     private readonly string _version;
     private readonly Noun[] _nouns;
     private readonly Func<string?>? _precondition;
+    private readonly RemovedCommand[] _removed;
 
     /// <param name="program">The program's name, for the help.</param>
     /// <param name="nouns">The nouns of the command line.</param>
     /// <param name="version">The tool version written in the JSON document.</param>
     /// <param name="precondition">Checked before any verb runs (not for help): a message means the command is refused with it and exit code 1. A product uses it to refuse the environment variables of an earlier release.</param>
-    public NounRouter(string program, IEnumerable<Noun> nouns, string version = "0", Func<string?>? precondition = null)
+    /// <param name="removed">Commands this program had and no longer has, each refused with what replaces it (exit code 2), beside the ones every command line refuses (<see cref="RemovedCommands"/>). None of them is in the help.</param>
+    public NounRouter(string program, IEnumerable<Noun> nouns, string version = "0", Func<string?>? precondition = null, IEnumerable<RemovedCommand>? removed = null)
     {
         _program = program;
         _version = version;
         _precondition = precondition;
         _nouns = [.. nouns];
+        _removed = [.. removed ?? []];
+        foreach (var gone in _removed)
+            if (_nouns.FirstOrDefault(n => n.Name == gone.Words[0]) is { } noun && (gone.Words.Count == 1 || noun.Verbs.Any(v => v.Name == gone.Words[1])))
+                throw new ArgumentException($"'{gone.Command}' is a command of {program} and is listed as removed.");
         foreach (var noun in _nouns)
             foreach (var verb in noun.Verbs)
             {
@@ -152,7 +158,7 @@ public sealed class NounRouter
             return args.Length == 0 ? CliExit.Usage : CliExit.Ok;
         }
 
-        if (RemovedCommands.RefusalOf(args) is { } removed)
+        if ((RemovedCommands.RefusalOf(args) ?? _removed.FirstOrDefault(r => r.Matches(args))?.Refusal) is { } removed)
         {
             await context.Error.WriteLineAsync($"{_program}: {removed}");
             return CliExit.Usage;

@@ -32,14 +32,8 @@ public static class Cli
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
         ServerNoun.Create(RunServerAsync).With([.. PairingVerbs.Create(PairingFilesOf).Select(WarnWhenManagementIsOff)]),
-        ServiceNoun(),
         DbDataKit.Web.Trust.JoinPairCommand.Create(new DbDataKit.Web.Trust.PairCommandOptions(Program,
-            args => args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : GatewayConfigFile.ResolveDataDirectory(),
-            async _ =>
-            {
-                var (registered, problem) = await DbDataKit.Hosting.Cli.ServiceRestarter.RestartAsync(GatewayHost.RegistrationName, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program);
-                return new DbDataKit.Web.Trust.ServiceRestartResult(registered, problem);
-            })),
+            args => args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : GatewayConfigFile.ResolveDataDirectory())),
         CertNoun(),
         SecretNoun(),
         IdentityCommand.Noun(),
@@ -54,7 +48,7 @@ public static class Cli
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage, environment),
         LineageCommand.Noun(),
         HealthNoun(),
-    ], GatewayHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
+    ], GatewayHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment), DbDataKit.Hosting.Cli.ContainerServiceCommands.All);
 
     /// <summary>
     /// Where the pairing verbs look: the gateway's <c>server.yaml</c> in the configuration folder of its data directory, and the pairing codes in the data directory itself (not in the folder a person keeps under version control).
@@ -328,24 +322,6 @@ public static class Cli
             });
         },
     });
-
-    // ---- service ----
-
-    private static Noun ServiceNoun() => new("service", "Registration of 'server run' with Windows or systemd",
-    [
-        Service("install", "Register the Windows service (run elevated); it runs as NT SERVICE\\<name> unless --account says otherwise", EffectClass.TargetWrites,
-            "[--name N] [--account A] [--data-dir PATH] [--skip-folder-permissions-check] [--dry-run]"),
-        Service("uninstall", "Stop and remove the service", EffectClass.TargetWrites, "[--name N]"),
-        Service("status", "Whether the service is installed and running", EffectClass.OfflineOnly, "[--name N]"),
-        Service("start", "Start the service", EffectClass.TargetWrites, "[--name N]"),
-        Service("stop", "Stop the service", EffectClass.TargetWrites, "[--name N]"),
-        Service("restart", "Stop and start the service", EffectClass.TargetWrites, "[--name N]"),
-        Service("check", "Check the registration, the account and the directory permissions", EffectClass.OfflineOnly, "[--name N]"),
-        Service("unit", "Print a hardened systemd unit that runs 'server run'", EffectClass.OfflineOnly, "[--name N] [--exec /path/to/dbdatakit-gateway]"),
-    ]);
-
-    private static Verb Service(string name, string summary, EffectClass effect, string usage) =>
-        new(name, summary, effect, usage, async (args, context) => await ServiceCli.RunAsync([name, .. args], ServiceCliEnvironment.Real(DbDataKit.Hosting.Cli.HostingNouns.ConsoleFor(context))), DataSchemas.None);
 
     // ---- cert ----
 
