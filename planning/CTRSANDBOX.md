@@ -26,7 +26,7 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CTRSANDBOX-3 | gVisor on Linux: when `runsc` is registered with Docker, the host uses it for runs (with `--host-uds=open`, SANDBOX-29's registration); when it is not, the host warns once at start | SANDBOX-29 | S | tests of both cases |
-| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay stays as the run's channel, carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes | CTRHOST-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
+| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay stays as the run's channel, carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes. Why not now: wslc is paused until Microsoft releases a more stable wslc; the keeper's VM is the default on Windows (owner, 2026-12-21) | CTRHOST-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
 
 ## Open designs
 

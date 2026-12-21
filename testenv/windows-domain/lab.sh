@@ -8,13 +8,17 @@
 #   host-time          let the lab take its time from this machine's chrony (asks for sudo)
 #   image [KIND...]    build the Windows image of each kind (core, desktop; default: the kinds the VMs use) and add it to the storage pool
 #   network            make and start the lab's libvirt network
-#   create             make the VMs from the images and start them
+#   create [VM...]     make the VMs from the images and start them (only the named ones when there are names)
 #   provision          run the playbook (ansible/site.yml) on the VMs
 #   snapshot [NAME]    shut the VMs down, snapshot each one (default name: clean), start them again
 #   revert [NAME]      put every VM back to the snapshot and start them
 #   up                 image, network, create, provision and snapshot, in that order
 #   spike ZIP          copy the spike package to the spike's machines and fill in its settings
-#   start | stop       start the VMs (domain controllers first) or shut them down (domain controllers last)
+#   start [VM...]      start the VMs (domain controllers first), or the named ones
+#   stop [VM...]       shut the VMs down (domain controllers last), or the named ones
+#   ssas-reset         put the Analysis Services instance on ssas1 back to CI's conformance model and the lab's roles
+#   ssas-suite [--zip F]  publish the semantic suite for Windows (or take F), and run it from the ssas_client machine against Analysis Services
+#   ssas-check         sign in to Analysis Services as each test user from the ssas_client machine and check what each role gives
 #   status             the VMs, their addresses and snapshots
 #   console VM         open the VM's screen (virt-viewer)
 #   credentials        print the passwords file
@@ -68,10 +72,13 @@ parse_vms() {
         IFS=',' read -r -a list <<< "$features"
         for feature in "${list[@]}"; do
             case "$feature" in
-                -|spike_identity|wsl|sql_server|iis_windows_auth|spike|spike_remote) ;;
+                -|spike_identity|wsl|sql_server|iis_windows_auth|spike|spike_remote|ssas|ssas_client) ;;
                 *) die "lab.conf, VMS: $name has the feature '$feature', which the playbook does not know" ;;
             esac
         done
+        if [[ ",$features," == *",ssas,"* ]]; then
+            [[ -n "${SSAS_ISO_URL:-}" && -n "${SSAS_ISO_SHA256:-}" ]] || die "lab.conf: $name has the feature ssas, so SSAS_ISO_URL and SSAS_ISO_SHA256 must be set; copy them from $HERE/lab.conf."
+        fi
         [[ "$role" == domain_controller ]] && controllers=$((controllers + 1))
         seen_addresses+="$address "
         VM_NAMES+=("$name")
@@ -238,10 +245,18 @@ lab_admin_password: "$admin"
 lab_safe_mode_password: "$safe_mode"
 spike_service_account_password: "$service"
 spike_user_password: "$user"
+ssas_service_account_password: "$(new_password)"
+ssas_user_password: "$(new_password)"
 EOF
         )
         say "Wrote the passwords: $LAB_DIR/secrets.yml (only you can read it)"
     fi
+    # A file made before the SSAS VM existed lacks its two passwords.
+    local added name
+    for name in ssas_service_account_password ssas_user_password; do
+        grep -q "^$name:" "$LAB_DIR/secrets.yml" || { printf '%s: "%s"\n' "$name" "$(new_password)" >> "$LAB_DIR/secrets.yml"; added+=" $name"; }
+    done
+    [[ -z "${added:-}" ]] || say "Added to the passwords:$added"
 
     if [[ ! -f "$VIRTIO_ISO" ]]; then
         say "Downloading the virtio drivers ISO from $VIRTIO_ISO_URL"
@@ -486,11 +501,18 @@ wait_for_winrm() {
     done
 }
 
+# The VMs named as arguments, or every VM of lab.conf when there are none; a name lab.conf does not have stops the command.
+chosen_vms() {
+    local name
+    for name in "$@"; do [[ -n "${VM_IMAGE[$name]:-}" ]] || die "lab.conf has no VM named '$name'"; done
+    if (( $# )); then printf '%s\n' "$@"; else printf '%s\n' "${VM_NAMES[@]}"; fi
+}
+
 create() {
     ensure_pool
     network
     local name kind volume disk_path file
-    for name in "${VM_NAMES[@]}"; do
+    for name in $(chosen_vms "$@"); do
         kind="${VM_IMAGE[$name]}"
         volume_exists "base-$kind.qcow2" || die "the $kind image is missing: lab.sh image $kind"
         if ! volume_exists "$name.qcow2"; then
@@ -512,12 +534,14 @@ create() {
         fi
     done
     write_inventory
-    start
+    start "$@"
 }
 
 start() {
-    local name
+    local name chosen
+    chosen=" $(chosen_vms "$@" | tr '\n' ' ') "
     for name in $(vms_in_start_order); do
+        [[ "$chosen" == *" $name "* ]] || continue
         vm_exists "$name" || die "$name is not defined: lab.sh create"
         [[ "$(vm_state "$name")" == running ]] || { say "Starting $name"; virsh_ start "$name" > /dev/null; }
         wait_for_winrm "$name"
@@ -536,7 +560,15 @@ shut_down() {
     done
 }
 
-stop() { local name; for name in $(vms_in_stop_order); do vm_exists "$name" && shut_down "$name"; done; return 0; }
+stop() {
+    local name chosen
+    chosen=" $(chosen_vms "$@" | tr '\n' ' ') "
+    for name in $(vms_in_stop_order); do
+        [[ "$chosen" == *" $name "* ]] || continue
+        vm_exists "$name" && shut_down "$name"
+    done
+    return 0
+}
 
 snapshot() {
     local snap="${1:-clean}" name
@@ -635,6 +667,9 @@ all:
     lab_time_source: "$time_source"
     lab_sql_server_package: "${SQL_SERVER_PACKAGE:-}"
     lab_sql_server_package_url: "${SQL_SERVER_PACKAGE_URL:-}"
+    lab_ssas_iso_url: "${SSAS_ISO_URL:-}"
+    lab_ssas_iso_sha256: "${SSAS_ISO_SHA256:-}"
+    ssas_service_account: "${SSAS_SERVICE_ACCOUNT:-svc-ssas}"
     spike_service_account: "$SPIKE_SERVICE_ACCOUNT"
     spike_spn_host: "$SPIKE_SPN_HOST"
     spike_test_user: "$SPIKE_TEST_USER"
@@ -646,7 +681,7 @@ EOF
     for name in "${VM_NAMES[@]}"; do
         printf '        %s:\n          ansible_host: "%s"\n          lab_image: "%s"\n' "$name" "$(vm_ip "$name")" "${VM_IMAGE[$name]}"
     done
-    for group in domain_controller domain_member spike_identity wsl sql_server iis_windows_auth spike spike_remote; do
+    for group in domain_controller domain_member spike_identity wsl sql_server iis_windows_auth spike spike_remote ssas ssas_client; do
         local members=()
         for name in $(vms_in_start_order); do
             if [[ "${VM_ROLE[$name]}" == "$group" ]] || vm_has_feature "$name" "$group"; then members+=("$name"); fi
@@ -671,6 +706,30 @@ run_ansible() {
 }
 
 provision() { run_ansible ansible-playbook "$HERE/ansible/site.yml" "$@"; }
+
+# Puts the Analysis Services instance back to CI's conformance model and the lab's roles (ansible/ssas-reset.yml).
+ssas_reset() { run_ansible ansible-playbook "$HERE/ansible/ssas-reset.yml" "$@"; }
+
+# Signs in to Analysis Services as each test user from the machine with the feature ssas_client and checks what each role gives (ansible/ssas-check.yml).
+ssas_check() { run_ansible ansible-playbook "$HERE/ansible/ssas-check.yml" "$@"; }
+
+# Publishes the semantic suite for Windows from this checkout (the DuckDB engine for win-x64 comes with it), packs it, and runs it from the machine with the
+# feature ssas_client against Analysis Services as the server administrator user (ansible/ssas-suite.yml). `--zip FILE` runs a suite packed earlier.
+ssas_suite() {
+    local zip="$LAB_DIR/build/ssas-suite.zip" repo
+    if [[ "${1:-}" == --zip ]]; then
+        zip="${2:-}"; [[ -f "$zip" ]] || die "--zip needs the suite's zip"; shift 2
+    else
+        repo="$(realpath "$HERE/../..")"
+        command -v dotnet > /dev/null || die "the .NET SDK is missing: this machine publishes the suite for Windows (README.md, \"Analysis Services\")"
+        mkdir -p "$LAB_DIR/build"
+        rm -rf "$LAB_DIR/build/ssas-suite" "$zip"
+        "$repo/scripts/fetch-duckdb.sh" win-x64
+        dotnet publish "$repo/Shared/tests/DbDataKit.Semantic.Tests" -r win-x64 --self-contained -c Release -o "$LAB_DIR/build/ssas-suite"
+        python3 -I -c 'import shutil, sys; shutil.make_archive(sys.argv[1], "zip", sys.argv[2])' "${zip%.zip}" "$LAB_DIR/build/ssas-suite"
+    fi
+    run_ansible ansible-playbook "$HERE/ansible/ssas-suite.yml" -e "ssas_suite_zip=$(realpath "$zip")" "$@"
+}
 
 spike() {
     local zip="${1:-}"
@@ -740,7 +799,7 @@ esac
 load_settings
 
 case "$command" in
-    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible) start_log "$command" "$@" ;;
+    preflight|image|network|create|provision|snapshot|revert|up|spike|start|stop|ansible|ssas-reset|ssas-check|ssas-suite) start_log "$command" "$@" ;;
 esac
 
 case "$command" in
@@ -748,14 +807,17 @@ case "$command" in
     host-time) host_time ;;
     image) image "$@" ;;
     network) ensure_pool; network ;;
-    create) create ;;
+    create) create "$@" ;;
     provision) provision "$@" ;;
     snapshot) snapshot "$@" ;;
     revert) revert "$@" ;;
     up) image --missing; create; provision; snapshot clean; say "The lab is built:"; status ;;
     spike) spike "$@" ;;
-    start) start ;;
-    stop) stop ;;
+    ssas-reset) ssas_reset "$@" ;;
+    ssas-check) ssas_check "$@" ;;
+    ssas-suite) ssas_suite "$@" ;;
+    start) start "$@" ;;
+    stop) stop "$@" ;;
     status) status ;;
     console) [[ -n "${1:-}" ]] || die "console needs a VM's name"; virt-viewer --connect "$LIBVIRT_URI" --attach "$1" ;;
     credentials) say "$LAB_DIR/secrets.yml:"; cat "$LAB_DIR/secrets.yml" ;;
