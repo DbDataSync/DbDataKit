@@ -807,6 +807,11 @@ front:
 The front binds each certificate to each port it serves through HTTP.sys (`netsh http show sslcert` lists them under the application id
 `{6d1f2c3a-7b9e-4c41-9a55-0d6b0a7f7800}`).
 
+The front looks at the store once an hour, counted from the start of the service. When a newer certificate of the subject is there, it binds it on
+every port and writes `The front serves the renewed certificates: srv1.lab.test 862CFB794D2DE2A06291727A2DB4108CE47071AF.` to the Application event
+log. Clients that connect after that get the new certificate. For example, with the service started at 08:03, a certificate made at 08:10 was
+served from 09:04, and one made at 09:08 from 10:04.
+
 ### Signing in with Windows
 
 A person signs in with Windows at the Gateway's identity home, `https://suite.example.com:7820/identity/upstream/windows`. The browser
@@ -835,7 +840,8 @@ identity:
 ```
 
 A Gateway in a container of the host service takes the sign-in from the front and needs no `kerberosAccount` and no `ldap`; the front reads the
-person's groups from Windows. The Gateway reads the setting when it starts, so restart it after the change. Before the restart,
+person's groups from Windows. The Gateway reads the setting when it starts, so run `Restart-Service DbDataKit` on Windows after the change: the
+VM shuts down and starts again, and the services are back about two minutes later. Before the restart,
 `/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
 and `NTLM`, and the Gateway's log says `Identity home on ...; sign-in with a passkey, with Windows.`
 
@@ -849,6 +855,10 @@ Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and 
 - The Gateway's log has `... signed in at the identity home through windows from 192.168.150.10.`: the address is the client's, not the front's.
 - The identity home makes the person Ana: the address `spike-user@lab.test` (the user principal name), the Windows credential with her SID, and her groups,
   each as its SID and as `lab\spike-users`, `lab\domain users` and so on, which `identity map-group --source windows` maps to roles.
+
+A client that reaches the front by its IP address has no `HTTP/` name to ask a ticket for, and falls back to NTLM. Calling
+`https://192.168.150.20:7820/identity/upstream/windows` signs Ana in as well: the 4624 event names the package `NTLM` and `NTLM V2`, the Gateway's
+log has the same line with her address, and the person is the same one.
 
 A client that cannot send a Kerberos token the front accepts gets `401` again. `curl.exe` on Windows (Schannel) is such a client: HTTP.sys refuses
 its token, and the front machine's Security log has event 4625 with status `0x80090346` (the channel bindings are wrong). .NET's `HttpWebRequest`
@@ -868,6 +878,13 @@ Each service checks the header before anything else on its listeners:
   out everyone behind the front.
 - The header is missing, or its signature or age is wrong: the service removes it, uses the connection's own address, and signs nobody in from
   it. A program on the machine that reaches a service's port directly cannot sign anyone in.
+
+A request that reaches a service's port without the front, such as `curl.exe -k https://10.78.70.70:7820/identity/upstream/windows` from the machine
+to the VM's address, is answered `403` with the sign-in page, and nobody is signed in. A made-up `X-DbDataKit-Front` header changes nothing.
+
+The front asks the host in the VM for the header's keys every minute. When the master key is rotated ([Rotating the master
+key](#rotating-the-master-key)), the host restarts each service in turn. The front answers `502` for a service while it restarts (about 30 seconds for
+the Gateway), and sign-ins work again as soon as the Gateway answers, with no sign-in refused for its header.
 
 The service asks the front for a Windows sign-in with the header `X-DbDataKit-Front-Challenge: windows` on a `401` answer. The front answers the
 browser with its own Negotiate challenge in its place, and the browser never sees that header.
@@ -930,9 +947,10 @@ in the host's folder.
 
 ### What the service does
 
-When the service starts, it:
+The service depends on Hyper-V's `vmms` service, so Windows starts it after Hyper-V's VM management. When the service starts, it:
 
-1. starts the VM, unless it runs already;
+1. starts the VM, unless it runs already (Windows starts a VM that ran when it shut down a few seconds into its own start; the service takes
+   that VM as started);
 2. asks the host in the VM, through the keeper's channel, which services it runs, which ports they publish, and the keys of the front's header
    (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
    VM starts, for up to five minutes;
@@ -947,6 +965,16 @@ its guest has shut down; a guest that still runs is left running, since turning 
 down with Windows ([Stopping the VM](vm-keeper.md#stopping-the-vm)). If Hyper-V has not turned the VM off after three minutes, the service
 stops anyway and leaves the VM as Hyper-V has it. Its event-log entry says so, with what Hyper-V reports of the VM, and points at Hyper-V's own
 logs (`Microsoft-Windows-Hyper-V-Worker-Admin` and `-VMMS-Admin`). A restart of Windows ends that state.
+
+A host that fails to start ends the service with an error, and Windows starts it again after 5 seconds, then 15, then 60. For example, if the VM
+cannot be started because Hyper-V refuses its settings, the event log has `Hyper-V refused setting the memory, processors and console of ... (32775).`
+and the service runs again 5 seconds later.
+
+On a restart of Windows the service starts with it. In the lab (a Windows Server 2025 VM with 14 GB under KVM, a keeper's VM of 4 CPUs and 4 GB), the
+service was running 5 seconds after Windows had started, the VM booted, and the console, the Gateway and the Runner were healthy about 2 minutes after
+the restart was issued, with nobody signed in to Windows. `Stop-Service DbDataKit` took 19 to 27 seconds: the guest shut itself down, its journal
+ends with `Journal stopped` and the next boot recovers nothing, and the event log says `The VM dbdatakit shut down.` `dbdatakit service uninstall`
+took 28 seconds.
 
 The service writes what it does to the Application event log under the source `DbDataKit`:
 
