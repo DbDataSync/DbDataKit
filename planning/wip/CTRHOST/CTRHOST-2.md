@@ -231,3 +231,11 @@ wslc 3.0.5 and needs a restart if a stuck session is left.
   feature `ssas_client`), my build deployed over its program folder, the spike service Automatic. Running `recipes.py s5 5 none/C load/C many@50/C` (3.0.5).
   To return to 3.1.0: install the MSI of dist/wsl.json (see wsl31.ps1 steps in this log) and restart. Defender settings: original (real-time on, no exclusions).
   No Windows feature changes were needed on srv1 so far.
+
+## srv1 RELEASED (lab batch part 1 finished)
+srv1: wslc 3.0.5 (from the `clean` snapshot), restarted just now, no VM running (vmwp 0). The spike service `DbDataKitSpike` is installed but Stopped and set to Disabled
+(`Set-Service DbDataKitSpike -StartupType Automatic` brings it back; `C:\spike\spike.ps1 remove` removes it); `C:\lab` holds python.tar and the lab scripts; wslc's default session holds
+the python image. Defender: real-time monitoring on, no exclusions (as found). No Windows feature was changed on srv1. A restart is not needed. Part 2 may use srv1.
+Counts of part 1 are in docs/host-service.md ("What the lab measured"): 3.0.5 control 0 / 5, SDK LoadImage 3 / 5 (today's) and 5 / 5 (linear), 50 concurrent downloads 4 / 5 and 5 / 5; plain
+cycles 30 / 30 with each stop. Not done: heavy traffic cycles (the 50-download runs are the heavy case), a Terminate with a 3-minute limit through the SDK (the linear stop has no limit;
+the CLI runs used 180 s and 900 s), part 1's recovery code beyond `SessionStart` (no new remedies by the owner's direction), the Windows host program, the Scoop install, the CI job.
