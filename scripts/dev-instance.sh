@@ -10,7 +10,7 @@
 #             inputs, and a prepare with nothing to do prints nothing. A failed step ends its service's steps; the other services are still built,
 #             and the exit code is 1.
 #   start     prepares the services, then starts each one that is not running, console first, as a process of its own from its build output
-#             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): SQLite state, and the port the
+#             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): its settings (its state is in PostgreSQL, below), and the port the
 #             service took from its block of the suite's ports and pinned in its settings. A service that has not joined this console joins it the way
 #             an install does: `dbdatakit-console setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
 #             and the service joins at its start; the console is started for that when it is not running. start waits until each service answers its
