@@ -43,6 +43,7 @@ load_settings() {
     [[ -f "$file" ]] || file="$HERE/lab.conf"
     # shellcheck source-path=SCRIPTDIR source=lab.conf
     source "$file"
+    HYPERV_MODE="${HYPERV_MODE:-custom}"
     SETTINGS_FILE="$file"
     GATEWAY="$NETWORK_PREFIX.1"
     parse_vms
@@ -398,6 +399,29 @@ network() {
 
 # ---------------------------------------------------------------------------------------------------------------------------------- VMs
 
+# The Hyper-V enlightenments libvirt gives a Windows guest: `passthrough` tells it every one QEMU and KVM offer, which a guest that runs Hyper-V
+# itself (srv1 with the Hyper-V role) wants; `custom` is the short list WSL and Windows need.
+hyperv_features() {
+    case "$HYPERV_MODE" in
+        passthrough) printf "    <hyperv mode='passthrough'/>" ;;
+        custom) cat <<HV
+    <hyperv mode='custom'>
+      <relaxed state='on'/>
+      <vapic state='on'/>
+      <spinlocks state='on' retries='8191'/>
+      <vpindex state='on'/>
+      <runtime state='on'/>
+      <synic state='on'/>
+      <stimer state='on'/>
+      <reset state='on'/>
+      <frequencies state='on'/>
+    </hyperv>
+HV
+            ;;
+        *) die "lab.conf: HYPERV_MODE is '$HYPERV_MODE'; it is custom or passthrough." ;;
+    esac
+}
+
 vm_xml() {
     local name="$1" disk_path="$2"
     cat <<EOF
@@ -415,17 +439,7 @@ vm_xml() {
   <features>
     <acpi/>
     <apic/>
-    <hyperv mode='custom'>
-      <relaxed state='on'/>
-      <vapic state='on'/>
-      <spinlocks state='on' retries='8191'/>
-      <vpindex state='on'/>
-      <runtime state='on'/>
-      <synic state='on'/>
-      <stimer state='on'/>
-      <reset state='on'/>
-      <frequencies state='on'/>
-    </hyperv>
+$(hyperv_features)
     <vmport state='off'/>
   </features>
   <cpu mode='${VM_CPU_MODE[$name]}' check='none'/>
