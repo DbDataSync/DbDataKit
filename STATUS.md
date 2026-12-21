@@ -1,14 +1,14 @@
 # Status
 
-Written 2026-12-20 20:44 UTC from `dev` at [5a843b5e0a](https://github.com/DbDataSync/DbDataKit/commit/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288) (committed 2026-12-20 20:44 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-21 03:42 UTC from `dev` at [5a843b5e0a](https://github.com/DbDataSync/DbDataKit/commit/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288) (committed 2026-12-20 20:44 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-246 open tasks in 46 subjects: 1 ready, 2 in progress, 101 blocked, 142 not started. 1 open proposed decisions.
+246 open tasks in 46 subjects: 1 ready, 3 in progress, 100 blocked, 142 not started. 1 open proposed decisions.
 
-New task rows, by where they come from: this week 37 (owner 31, follow-up 1, new work 4, unknown 1); last week 22 (owner 13, follow-up 1, new work 7, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
+New task rows, by where they come from: this week 0 (owner 0, follow-up 0, new work 0, unknown 0); last week 37 (owner 31, follow-up 1, new work 4, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
 ## Plans
 
@@ -29,7 +29,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | Subject | Index status | Open tasks | Ready | In progress | Blocked | Not started | Open proposals |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [CTRIMAGE](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CTRIMAGE.md) | active | 3 | 0 | 0 | 0 | 3 | 0 |
-| [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CTRHOST.md) | next | 6 | 0 | 1 | 1 | 4 | 1 |
+| [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CTRHOST.md) | next | 6 | 0 | 2 | 0 | 4 | 1 |
 | [CTRSANDBOX](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CTRSANDBOX.md) | queued | 2 | 0 | 0 | 2 | 0 | 0 |
 | [KERBEROS](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/KERBEROS.md) | queued | 0 | 0 | 0 | 0 | 0 | 0 |
 | [ODBCPROXY](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/ODBCPROXY.md) | queued | 3 | 1 | 0 | 0 | 2 | 0 |
@@ -74,35 +74,36 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [CONFIG](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CONFIG.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
 | [IDENTITY](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/IDENTITY.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
 | [CODEQUALITY](https://github.com/DbDataSync/DbDataKit/blob/5a843b5e0ae4a5eba9e30f61f833b6f08f2ab288/planning/CODEQUALITY.md) | needs review | 1 | 0 | 0 | 0 | 1 | 0 |
-| **Total** | | **246** | **1** | **2** | **101** | **142** | **1** |
+| **Total** | | **246** | **1** | **3** | **100** | **142** | **1** |
 
 ## Trend
 
 A task is opened on the day its row first appears in a subject and closed on the day it leaves it (merged, moved to another subject under a new id, or dropped). The rows of the first commit of `planning/` are the backlog it started with. Read from the first-parent history of `dev`, by the day each commit landed.
 
-From 2026-11-17, the first commit of `planning/`, to 2026-12-20: one point per day (UTC).
+From 2026-11-17, the first commit of `planning/`, to 2026-12-21: one point per day (UTC).
 
 ```mermaid
 xychart-beta
     title "Tasks opened (bars) and closed (line) per day"
-    x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04", "12-05", "12-06", "12-07", "12-08", "12-09", "12-10", "12-11", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17", "12-18", "12-19", "12-20"]
+    x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04", "12-05", "12-06", "12-07", "12-08", "12-09", "12-10", "12-11", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17", "12-18", "12-19", "12-20", "12-21"]
     y-axis "Tasks" 0 --> 106
-    bar [0, 61, 38, 13, 5, 2, 12, 14, 6, 9, 1, 106, 25, 18, 10, 17, 29, 12, 17, 40, 5, 0, 0, 9, 2, 2, 4, 4, 9, 14, 3, 2, 2, 5]
-    line [0, 14, 3, 2, 13, 8, 21, 4, 7, 17, 3, 92, 16, 17, 5, 24, 20, 19, 22, 19, 5, 0, 0, 16, 4, 7, 2, 4, 21, 8, 9, 9, 4, 4]
+    bar [0, 61, 38, 13, 5, 2, 12, 14, 6, 9, 1, 106, 25, 18, 10, 17, 29, 12, 17, 40, 5, 0, 0, 9, 2, 2, 4, 4, 9, 14, 3, 2, 2, 5, 0]
+    line [0, 14, 3, 2, 13, 8, 21, 4, 7, 17, 3, 92, 16, 17, 5, 24, 20, 19, 22, 19, 5, 0, 0, 16, 4, 7, 2, 4, 21, 8, 9, 9, 4, 4, 0]
 ```
 
 ```mermaid
 xychart-beta
     title "Open tasks at the end of each day"
-    x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04", "12-05", "12-06", "12-07", "12-08", "12-09", "12-10", "12-11", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17", "12-18", "12-19", "12-20"]
+    x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04", "12-05", "12-06", "12-07", "12-08", "12-09", "12-10", "12-11", "12-12", "12-13", "12-14", "12-15", "12-16", "12-17", "12-18", "12-19", "12-20", "12-21"]
     y-axis "Open tasks" 0 --> 278
-    line [169, 216, 251, 262, 254, 248, 239, 249, 248, 240, 238, 252, 261, 262, 267, 260, 269, 262, 257, 278, 278, 278, 278, 271, 269, 264, 266, 266, 254, 260, 254, 247, 245, 246]
+    line [169, 216, 251, 262, 254, 248, 239, 249, 248, 240, 238, 252, 261, 262, 267, 260, 269, 262, 257, 278, 278, 278, 278, 271, 269, 264, 266, 266, 254, 260, 254, 247, 245, 246, 246]
 ```
 
 <details><summary>The numbers</summary>
 
 | Day | Opened | Closed | Open at the end of the day |
 | --- | --- | --- | --- |
+| 2026-12-21 | 0 | 0 | 246 |
 | 2026-12-20 | 5 | 4 | 246 |
 | 2026-12-19 | 2 | 4 | 245 |
 | 2026-12-18 | 2 | 9 | 247 |
@@ -151,14 +152,15 @@ Each task row the first time it appears in a subject, by the commit that added i
 ```mermaid
 xychart-beta
     title "New task rows (bars) and follow-ups among them (line)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Rows" 0 --> 169
-    bar [123, 169, 130, 22, 37]
-    line [18, 48, 63, 14, 32]
+    bar [123, 169, 130, 22, 37, 0]
+    line [18, 48, 63, 14, 32, 0]
 ```
 
 | Week | New rows | Owner | Follow-up | New work | Unknown |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-21 | 0 | 0 | 0 | 0 | 0 |
 | 2026-12-14 | 37 | 31 | 1 | 4 | 1 |
 | 2026-12-07 | 22 | 13 | 1 | 7 | 1 |
 | 2026-11-30 | 130 | 57 | 6 | 49 | 18 |
@@ -172,14 +174,15 @@ Each proposal an owner's answer names (a commit "<ids>: answered by the owner: <
 ```mermaid
 xychart-beta
     title "Proposals answered (bars) and changed (line)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Proposals" 0 --> 307
-    bar [40, 59, 307, 90, 71]
-    line [21, 11, 54, 36, 8]
+    bar [40, 59, 307, 90, 71, 0]
+    line [21, 11, 54, 36, 8, 0]
 ```
 
 | Week | Answered | Confirmed | Changed | Unknown | Rate changed |
 | --- | --- | --- | --- | --- | --- |
+| 2026-12-21 | 0 | 0 | 0 | 0 | – |
 | 2026-12-14 | 71 | 49 | 8 | 14 | 14% |
 | 2026-12-07 | 90 | 48 | 36 | 6 | 43% |
 | 2026-11-30 | 307 | 203 | 54 | 50 | 21% |
@@ -193,13 +196,14 @@ Each merged pull request from a branch `work/*` (the reviewer's batches, into `d
 ```mermaid
 xychart-beta
     title "Hours from a review branch's first commit to its merge (median)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Hours" 0 --> 2.8
-    bar [2.8, 1.4, 1.0, 0.7, 0.8]
+    bar [2.8, 1.4, 1.0, 0.7, 0.8, 0]
 ```
 
 | Week | Reviews | Hours to merge (median) | CI rounds (mean) | Tasks per review (mean) |
 | --- | --- | --- | --- | --- |
+| 2026-12-21 | 0 | – | – | – |
 | 2026-12-14 | 6 | 0.8 | 1.7 | 1.3 |
 | 2026-12-07 | 14 | 0.7 | 2.1 | 1.8 |
 | 2026-11-30 | 79 | 1.0 | 2.9 | 1.8 |
@@ -213,13 +217,14 @@ Each Promotion run on `test` (on `next` before `test` existed) that moved `main`
 ```mermaid
 xychart-beta
     title "Hours a merge into dev waits for main (median)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Hours" 0 --> 6.3
-    bar [0, 0, 6.3, 1.4, 5.5]
+    bar [0, 0, 6.3, 1.4, 5.5, 0]
 ```
 
 | Week | Promotions | Wait in hours (median) | Failed runs |
 | --- | --- | --- | --- |
+| 2026-12-21 | 0 | – | 0 |
 | 2026-12-14 | 22 | 5.5 | 1 |
 | 2026-12-07 | 10 | 1.4 | 8 |
 | 2026-11-30 | 6 | 6.3 | 8 |
@@ -233,13 +238,14 @@ Each task, in the week `main` first held it: the days from the first commit whos
 ```mermaid
 xychart-beta
     title "Days from a task's first commit to main (median)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Days" 0 --> 1
-    bar [0.3, 0.1, 0.6, 0.2, 0.3]
+    bar [0.3, 0.1, 0.6, 0.2, 0.3, 0]
 ```
 
 | Week | Tasks on main | Lead time in days (median) |
 | --- | --- | --- |
+| 2026-12-21 | 0 | – |
 | 2026-12-14 | 65 | 0.3 |
 | 2026-12-07 | 32 | 0.2 |
 | 2026-11-30 | 119 | 0.6 |
@@ -253,19 +259,20 @@ From `docs/ci-flakes.md`: **found**, the entries added; **fixed**, the entries w
 ```mermaid
 xychart-beta
     title "Flaky tests found (bars) and fixed (line)"
-    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14"]
+    x-axis ["11-16", "11-23", "11-30", "12-07", "12-14", "12-21"]
     y-axis "Tests" 0 --> 42
-    bar [0, 18, 42, 5, 4]
-    line [0, 13, 16, 6, 2]
+    bar [0, 18, 42, 5, 4, 0]
+    line [0, 13, 16, 6, 2, 0]
 ```
 
 | Week | Found | Fixed | Days open (median) | Open at the end | Commits | Lines | Retried jobs | Reruns |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-21 | 0 | 0 | – | 30 | 0 | 0 | 0 | 0 |
 | 2026-12-14 | 4 | 2 | 7.1 | 30 | 6 | 801 | 163 | 0 |
 | 2026-12-07 | 5 | 6 | 1.0 | 27 | 0 | 0 | 31 | 5 |
 | 2026-11-30 | 42 | 16 | 1.4 | 28 | 0 | 0 | 83 | 15 |
 | 2026-11-23 | 18 | 13 | 0.9 | 5 | 0 | 0 | 0 | 12 |
-| 2026-11-16 | 0 | 0 | – | 0 | 0 | 0 | 0 | 8 |
+| 2026-11-16 | 0 | 0 | – | 0 | 0 | 0 | – | 8 |
 
 ### Changes of the working instructions
 
@@ -298,20 +305,20 @@ The newest, [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913f
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913ff204b088d406bd3ae0675dc9cea7f5e) | 2026-12-18 | Architecture and CLAUDE.md: sign-in through the identity home, as built | 2 | 110 → 9 | 50% → 100% | 263 → 14 | 23% → 11% | 33 → 0 | 0.8 → – | 2.3 → – | 2.2 → – | 2.2 → 6.7 | 10 → 1 | 126 → 15 | 0.2 → 0.4 | 38 → 1 | 16 → 0 | 801 → 0 | 132 → 88 |
 | [a915c091e](https://github.com/DbDataSync/DbDataKit/commit/a915c091e20f96db34b6dd32dd66afcda03cd52b) | 2026-12-16 | Rules: a worker merges its own ready task by its own pull request; the reviewer ... | 4 | 137 → 24 | 53% → 100% | 361 → 28 | 22% → 19% | 71 → 0 | 0.8 → – | 2.4 → – | 2.0 → – | 1.8 → 6.8 | 16 → 1 | 156 → 41 | 0.3 → 0.3 | 41 → 3 | 21 → 0 | 435 → 366 | 140 → 136 |
-| [89a358e67](https://github.com/DbDataSync/DbDataKit/commit/89a358e673e615f2a912c2b41eeb6a2d03d6b072) | 2026-12-15 | Architecture and CLAUDE.md: the ODBC proxy and console-started upgrades (approve... | 4 | 143 → 25 | 52% → 100% | 380 → 29 | 24% → 18% | 78 → 0 | 0.8 → – | 2.5 → – | 1.9 → – | 1.8 → 6.8 | 16 → 1 | 156 → 42 | 0.3 → 0.3 | 43 → 3 | 21 → 0 | 435 → 366 | 141 → 136 |
+| [89a358e67](https://github.com/DbDataSync/DbDataKit/commit/89a358e673e615f2a912c2b41eeb6a2d03d6b072) | 2026-12-15 | Architecture and CLAUDE.md: the ODBC proxy and console-started upgrades (approve... | 5 | 143 → 25 | 52% → 100% | 380 → 29 | 24% → 18% | 78 → 0 | 0.8 → – | 2.5 → – | 1.9 → – | 1.8 → 6.8 | 16 → 1 | 156 → 42 | 0.3 → 0.3 | 43 → 3 | 21 → 0 | 435 → 366 | 141 → 136 |
 | [d0c11979e](https://github.com/DbDataSync/DbDataKit/commit/d0c11979e820be1cd5e78f58caf988e0e78c77da) | 2026-12-15 | Branches: strict follow-up and wording checks; rule wording matches CLAUDE.md an... | 5 | 150 → 25 | 54% → 100% | 389 → 37 | 25% → 13% | 83 → 1 | 0.8 → 0.8 | 2.7 → 1.0 | 1.9 → 2.0 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 157 → 644 | 119 → 158 |
 | [22c6738fa](https://github.com/DbDataSync/DbDataKit/commit/22c6738faf526111ea5731ac50d2a31619360b5c) | 2026-12-15 | Rules: dev is the one working branch, test is under the full run, main is stable... | 5 | 150 → 25 | 54% → 100% | 389 → 37 | 25% → 13% | 83 → 1 | 0.8 → 0.8 | 2.7 → 1.0 | 1.9 → 2.0 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
 | [c913f0a19](https://github.com/DbDataSync/DbDataKit/commit/c913f0a19f85a3469b8677194ed8182f3882b727) | 2026-12-15 | Reviewer: a single ready branch goes into next by its own pull request; several ... | 5 | 152 → 25 | 55% → 100% | 394 → 38 | 25% → 13% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
 | [acc927808](https://github.com/DbDataSync/DbDataKit/commit/acc927808f1ece8afdee4f57a5daf218fdcfe569) | 2026-12-15 | Workers decide and build: the last lines that still spoke of reporting every def... | 5 | 152 → 25 | 55% → 100% | 398 → 38 | 26% → 13% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
 | [87ce1568c](https://github.com/DbDataSync/DbDataKit/commit/87ce1568c6ac1522777fffa8ce5b402303f98cf7) | 2026-12-15 | Workers decide and build what they recommend; only significant choices reach the... | 5 | 152 → 25 | 55% → 100% | 398 → 38 | 26% → 13% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
-| [a13da4815](https://github.com/DbDataSync/DbDataKit/commit/a13da4815a974b5ef27e1ee481b8b35f59e266b6) | 2026-12-15 | CONNECTIONS-P1 to P5: answered by the owner: as built | 5 | 152 → 25 | 55% → 100% | 393 → 43 | 26% → 11% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
-| [f7499c39e](https://github.com/DbDataSync/DbDataKit/commit/f7499c39ecfeb7a34ed90d4130ce3a5046a0bab3) | 2026-12-15 | CLOUDDEV-P27, P28: answered by the owner: (b) and (a) | 5 | 151 → 26 | 55% → 96% | 392 → 45 | 26% → 11% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
-| [cb747edb2](https://github.com/DbDataSync/DbDataKit/commit/cb747edb2f0a6f25c737dbdb8b187c430e5bb0dc) | 2026-12-14 | Code standards: each fact is defined once (docs/code-standards.md), with pointer... | 5 | 143 → 34 | 54% → 91% | 378 → 63 | 27% → 8% | 83 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.8 → 6.2 | 16 → 1 | 137 → 61 | 0.4 → 0.3 | 43 → 4 | 19 → 2 | 0 → 801 | 118 → 159 |
+| [a13da4815](https://github.com/DbDataSync/DbDataKit/commit/a13da4815a974b5ef27e1ee481b8b35f59e266b6) | 2026-12-15 | CONNECTIONS-P1 to P5: answered by the owner: as built | 6 | 152 → 25 | 55% → 100% | 393 → 43 | 26% → 11% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
+| [f7499c39e](https://github.com/DbDataSync/DbDataKit/commit/f7499c39ecfeb7a34ed90d4130ce3a5046a0bab3) | 2026-12-15 | CLOUDDEV-P27, P28: answered by the owner: (b) and (a) | 6 | 151 → 26 | 55% → 96% | 392 → 45 | 26% → 11% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 53 | 0.3 → 0.3 | 44 → 3 | 21 → 0 | 0 → 801 | 119 → 158 |
+| [cb747edb2](https://github.com/DbDataSync/DbDataKit/commit/cb747edb2f0a6f25c737dbdb8b187c430e5bb0dc) | 2026-12-14 | Code standards: each fact is defined once (docs/code-standards.md), with pointer... | 6 | 143 → 34 | 54% → 91% | 378 → 63 | 27% → 8% | 83 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.8 → 6.2 | 16 → 1 | 137 → 61 | 0.4 → 0.3 | 43 → 4 | 19 → 2 | 0 → 801 | 118 → 159 |
 | [17252de49](https://github.com/DbDataSync/DbDataKit/commit/17252de49241cc006a9a53048d7603086fbb3720) | 2026-12-14 | ROLES: the plan example names made-up task ids | 6 | 151 → 37 | 51% → 86% | 397 → 71 | 26% → 14% | 91 → 6 | 1.0 → 0.8 | 2.8 → 1.7 | 1.8 → 1.3 | 2.2 → 5.5 | 16 → 1 | 148 → 65 | 0.4 → 0.3 | 45 → 4 | 22 → 2 | 0 → 801 | 114 → 163 |
 | [d57e4ef4c](https://github.com/DbDataSync/DbDataKit/commit/d57e4ef4c0eb78b1e78e0cc8793b4a70c7cd3cfe) | 2026-12-13 | CTRHOST-12: CLAUDE.md names the host service and the sandbox launcher | 7 | 154 → 37 | 50% → 86% | 397 → 71 | 26% → 14% | 93 → 7 | 1.0 → 0.8 | 2.8 → 1.6 | 1.8 → 1.3 | 2.6 → 5.4 | 16 → 1 | 150 → 67 | 0.5 → 0.3 | 49 → 4 | 24 → 2 | 0 → 801 | 113 → 164 |
 | [759c31e2f](https://github.com/DbDataSync/DbDataKit/commit/759c31e2f8ff605570c1c7a636c09a60f58a2118) | 2026-12-12 | CTRIMAGE-P39: answered by the owner: keep it as built, and make the CLAUDE.md ch... | 8 | 269 → 42 | 30% → 88% | 379 → 109 | 21% → 34% | 96 → 11 | 1.1 → 0.8 | 2.8 → 1.6 | 1.8 → 1.3 | 3.3 → 5.0 | 15 → 2 | 158 → 75 | 0.4 → 0.3 | 59 → 4 | 30 → 2 | 0 → 801 | 111 → 166 |
-| [9741037da](https://github.com/DbDataSync/DbDataKit/commit/9741037da9c3caf899800293cedd541cacdac31b) | 2026-12-07 | CTRIMAGE-P19: answered by the owner: approved, apply the text to docs/architectu... | 13 | 298 → 59 | 37% → 78% | 364 → 157 | 22% → 32% | 104 → 20 | 1.1 → 0.8 | 3.1 → 2.0 | 1.8 → 1.6 | 6.3 → 4.2 | 8 → 9 | 186 → 97 | 0.2 → 0.2 | 60 → 9 | 29 → 8 | 0 → 801 | 83 → 194 |
-| [1a5edd281](https://github.com/DbDataSync/DbDataKit/commit/1a5edd281b4a7a4bee8a820fcc7f5bf374ffb10a) | 2026-12-06 | Planning CONTAINERS: the owner's approvals; CLAUDE.md's text for PostgreSQL in c... | 13 | 299 → 59 | 37% → 78% | 366 → 161 | 23% → 31% | 106 → 20 | 1.1 → 0.8 | 3.1 → 2.0 | 1.8 → 1.6 | 6.3 → 4.2 | 8 → 9 | 188 → 97 | 0.2 → 0.2 | 60 → 9 | 29 → 8 | 0 → 801 | 83 → 194 |
+| [9741037da](https://github.com/DbDataSync/DbDataKit/commit/9741037da9c3caf899800293cedd541cacdac31b) | 2026-12-07 | CTRIMAGE-P19: answered by the owner: approved, apply the text to docs/architectu... | 14 | 298 → 59 | 37% → 78% | 364 → 157 | 22% → 32% | 104 → 20 | 1.1 → 0.8 | 3.1 → 2.0 | 1.8 → 1.6 | 6.3 → 4.2 | 8 → 9 | 186 → 97 | 0.2 → 0.2 | 60 → 9 | 29 → 8 | 0 → 801 | 83 → 194 |
+| [1a5edd281](https://github.com/DbDataSync/DbDataKit/commit/1a5edd281b4a7a4bee8a820fcc7f5bf374ffb10a) | 2026-12-06 | Planning CONTAINERS: the owner's approvals; CLAUDE.md's text for PostgreSQL in c... | 14 | 299 → 59 | 37% → 78% | 366 → 161 | 23% → 31% | 106 → 20 | 1.1 → 0.8 | 3.1 → 2.0 | 1.8 → 1.6 | 6.3 → 4.2 | 8 → 9 | 188 → 97 | 0.2 → 0.2 | 60 → 9 | 29 → 8 | 0 → 801 | 83 → 194 |
 | [b4063b48e](https://github.com/DbDataSync/DbDataKit/commit/b4063b48ea0365eee972e299ffdb4db5a83f2f49) | 2026-12-05 | Workers build the option they recommend when it fits within the task, with four ... | 14 | 256 → 99 | 40% → 49% | 332 → 190 | 24% → 30% | 105 → 27 | 1.1 → 0.8 | 3.2 → 2.1 | 1.6 → 2.3 | 15.4 → 2.3 | 8 → 9 | 179 → 113 | 0.3 → 0.1 | 36 → 33 | 24 → 13 | 0 → 801 | 77 → 140 |
 | [e438835b7](https://github.com/DbDataSync/DbDataKit/commit/e438835b75ac22a3c693bb374f84026cbc0bf8f3) | 2026-12-05 | CLAUDE.md: the ODBC tests are named by their libraries, not "Kit" (approved by t... | 14 | 246 → 107 | 38% → 52% | 266 → 257 | 29% → 24% | 105 → 27 | 1.1 → 0.8 | 3.2 → 2.1 | 1.6 → 2.3 | 15.4 → 2.3 | 8 → 9 | 179 → 113 | 0.3 → 0.1 | 36 → 33 | 24 → 13 | 0 → 801 | 77 → 134 |
 | [a57f08b55](https://github.com/DbDataSync/DbDataKit/commit/a57f08b553285e3355f6f67dd17299135932a884) | 2026-12-03 | Planning: a separate process outside the architecture's list is the owner's deci... | 14 | 236 → 140 | 30% → 58% | 160 → 373 | 49% → 22% | 89 → 46 | 1.1 → 0.8 | 3.2 → 2.5 | 1.6 → 2.2 | – → 1.9 | 0 → 16 | 153 → 136 | 0.3 → 0.2 | 28 → 39 | 18 → 19 | 0 → 795 | 24 → 129 |
@@ -350,7 +357,7 @@ The newest, [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913f
 | [c9ce38985](https://github.com/DbDataSync/DbDataKit/commit/c9ce3898583fce83c52b344b69f44187f1ac8c59) | 2026-11-26 | CLAUDE.md, worker.md: the before-push checks include check_caught_exceptions.py ... | 14 | 164 → 272 | 34% → 29% | 77 → 375 | 72% → 21% | 30 → 96 | 2.0 → 1.1 | 3.8 → 2.8 | 2.1 → 1.8 | – → 6.1 | 0 → 15 | 81 → 158 | 0.1 → 0.4 | 0 → 63 | 0 → 30 | 0 → 0 | 0 → 110 |
 | [59d9ed00c](https://github.com/DbDataSync/DbDataKit/commit/59d9ed00cc1432557cf7b48b9a75d7bdde37ca0c) | 2026-11-26 | Error handling standard: docs/error-handling.md and a CLAUDE.md rule | 14 | 160 → 270 | 32% → 30% | 73 → 371 | 72% → 19% | 29 → 92 | 2.3 → 1.1 | 3.9 → 2.8 | 2.1 → 1.7 | – → 6.7 | 0 → 12 | 79 → 152 | 0.1 → 0.4 | 0 → 61 | 0 → 30 | 0 → 0 | 0 → 106 |
 | [3de99a4bb](https://github.com/DbDataSync/DbDataKit/commit/3de99a4bbba51f2e17a7008095ce0a0e3b720118) | 2026-11-26 | worker.md: read the safety-rule guidance; prod is a channel like any other | 14 | 159 → 268 | 33% → 30% | 70 → 347 | 71% → 21% | 27 → 91 | 1.7 → 1.1 | 3.9 → 2.9 | 2.1 → 1.8 | – → 10.1 | 0 → 10 | 72 → 154 | 0.1 → 0.4 | 0 → 60 | 0 → 29 | 0 → 0 | 0 → 93 |
-| [02362d4af](https://github.com/DbDataSync/DbDataKit/commit/02362d4aff9ee0f0d42f5de931d7ae886087e4af) | 2026-11-23 | ROLES.md: the Task rows example names no real task (owner: "Yes, change that exa... | 14 | 124 → 298 | 15% → 37% | 46 → 360 | 77% → 23% | 14 → 104 | 2.8 → 1.1 | 3.4 → 3.1 | 1.9 → 1.8 | – → 6.3 | 0 → 8 | 34 → 186 | 0.3 → 0.2 | 0 → 60 | 0 → 29 | 0 → 0 | 0 → 83 |
+| [02362d4af](https://github.com/DbDataSync/DbDataKit/commit/02362d4aff9ee0f0d42f5de931d7ae886087e4af) | 2026-11-23 | ROLES.md: the Task rows example names no real task (owner: "Yes, change that exa... | 14 | 124 → 298 | 15% → 37% | 46 → 360 | 77% → 23% | 14 → 104 | 2.8 → 1.1 | 3.4 → 3.1 | 1.9 → 1.8 | – → 6.3 | 0 → 8 | 34 → 186 | 0.3 → 0.2 | 0 → 60 | 0 → 29 | 0 → 0 | – → 83 |
 | [d619141e9](https://github.com/DbDataSync/DbDataKit/commit/d619141e93d1a9be9107461ed2d6c83282506ee0) | 2026-11-21 | Agents start in worktrees of their own, answered by the owner: roles change appr... | 14 | 121 → 246 | 15% → 38% | 31 → 268 | 86% → 29% | 6 → 105 | 3.5 → 1.1 | 2.2 → 3.2 | 2.5 → 1.6 | – → 15.4 | 0 → 8 | 18 → 179 | 0.2 → 0.3 | 0 → 36 | 0 → 24 | 0 → 0 | – → 77 |
 | [ae4de5dd3](https://github.com/DbDataSync/DbDataKit/commit/ae4de5dd33fc6dda9f555eb3bca56f96a41de6c4) | 2026-11-21 | Process: few branches, one per run of tasks, merge concurrent ones locally | 14 | 121 → 246 | 15% → 38% | 31 → 268 | 86% → 29% | 3 → 108 | 3.6 → 1.1 | 2.3 → 3.2 | 1.7 → 1.7 | – → 15.4 | 0 → 8 | 8 → 189 | 0.1 → 0.3 | 0 → 36 | 0 → 24 | 0 → 0 | – → 77 |
 | [a34b167ea](https://github.com/DbDataSync/DbDataKit/commit/a34b167ea17bbf3a01bdb79f1019c68d426b8604) | 2026-11-21 | Process: after an answer, act and report; ask the next question only when blocke... | 14 | 121 → 246 | 15% → 38% | 31 → 268 | 86% → 29% | 3 → 108 | 3.6 → 1.1 | 2.3 → 3.2 | 1.7 → 1.7 | – → 15.4 | 0 → 8 | 8 → 189 | 0.1 → 0.3 | 0 → 36 | 0 → 24 | 0 → 0 | – → 77 |
@@ -381,7 +388,7 @@ The newest, [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913f
 
 </details>
 
-GitHub API calls in this run: 169.
+GitHub API calls in this run: 164.
 
 ## Tests retried in the last 7 days
 
