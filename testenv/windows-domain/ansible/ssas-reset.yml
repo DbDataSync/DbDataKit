@@ -1,0 +1,10 @@
+---
+# Puts the Analysis Services instance back to CI's conformance model and the lab's roles. lab.sh ssas-reset runs it before each run of the semantic suite.
+- name: Reset Analysis Services
+  hosts: ssas
+  gather_facts: false
+  tasks:
+    - name: Reset the model and the roles
+      ansible.builtin.include_role:
+        name: ssas
+        tasks_from: reset

@@ -1,0 +1,16 @@
+---
+# What the scripts of the ssas and ssas_client roles share: their folder, the helpers they load and the roles file they read.
+- name: Make the scripts' folder
+  ansible.windows.win_file:
+    path: "{{ ssas_work_dir }}"
+    state: directory
+
+- name: Copy the helpers
+  ansible.windows.win_copy:
+    src: Common.ps1
+    dest: "{{ ssas_work_dir }}\\Common.ps1"
+
+- name: Write the roles the scripts read
+  ansible.windows.win_copy:
+    content: "{{ {'domain': lab_netbios_name, 'database': ssas_database, 'roles': ssas_roles, 'serverAdminUser': ssas_server_admin_user} | to_nice_json }}"
+    dest: "{{ ssas_work_dir }}\\roles.json"

@@ -1961,10 +1961,9 @@ undoes the import.
 ## Planned changes
 
 - **Planned:** a SQL Server container the host starts as the state database.
-- **Planned:** the host service starts [the Windows front](#the-windows-front) on Windows with the services on wslc.
-- **Planned:** the host service runs on Windows, on wslc. There the containers end when the host's session ends, so the host starts them again at
+- **Planned, once wslc is stable:** the host service runs on Windows on wslc as well as in the keeper's VM, with [the Windows front](#the-windows-front) in front of it. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process
   calls.
 - **Planned:** the host's backup command, as part of the suite's one backup set.
-- **Planned:** sandboxed runs on Windows, on wslc, through the host as on Linux; runs on gVisor where Docker has `runsc`.
-- **Planned:** the gateway network on rootful Podman, and on wslc once the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.
+- **Planned:** runs on gVisor where Docker has `runsc`. Sandboxed runs on Windows run in the keeper's VM, through its Linux host; on wslc they wait for a stable wslc.
+- **Planned:** the gateway network on rootful Podman, and on wslc once it is stable and the lab's checks ([On Windows (wslc)](#on-windows-wslc)) show how.

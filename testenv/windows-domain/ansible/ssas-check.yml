@@ -1,0 +1,24 @@
+---
+# Signs in to Analysis Services as each of the lab's test users from the machine with the feature ssas_client and checks what each role gives.
+# lab.sh ssas-check runs it. Run lab.sh ssas-reset first: the semantic suite replaces the database and with it the roles.
+- name: Check the Analysis Services roles
+  hosts: ssas_client
+  gather_facts: false
+  roles:
+    - ssas_client
+  tasks:
+    - name: Sign in as each test user
+      ansible.windows.win_powershell:
+        error_action: stop
+        parameters:
+          UserPassword: "{{ ssas_user_password }}"
+          Server: "{{ groups['ssas'][0] }}.{{ lab_domain }}"
+          Dir: "{{ ssas_work_dir }}"
+        script: "{{ lookup('ansible.builtin.file', 'roles/ssas_client/files/Test-Roles.ps1') }}"
+      become: true
+      no_log: true
+      register: ssas_roles_result
+
+    - name: Show what each user got
+      ansible.builtin.debug:
+        msg: "{{ ssas_roles_result.result.table.split('\n') }}"

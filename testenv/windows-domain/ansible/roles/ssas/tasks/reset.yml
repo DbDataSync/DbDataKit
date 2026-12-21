@@ -1,0 +1,20 @@
+---
+# Puts the instance back to a known state: the reset script and the checkout's conformance model are copied to the VM, every database is deleted, the
+# model is deployed and processed as CI deploys it, and the lab's roles (roles.json, written by ssas_scripts) are added to it.
+- name: Copy the reset script
+  ansible.windows.win_copy:
+    src: Reset-Model.ps1
+    dest: "{{ ssas_work_dir }}\\Reset-Model.ps1"
+
+- name: Copy CI's conformance model
+  ansible.windows.win_copy:
+    src: "{{ ssas_model_tmsl }}"
+    dest: "{{ ssas_work_dir }}\\model.tmsl.json"
+
+- name: Reset the model and the roles
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Dir: "{{ ssas_work_dir }}"
+    script: "{{ lookup('ansible.builtin.file', 'Reset-Model.ps1') }}"
+  become: true
