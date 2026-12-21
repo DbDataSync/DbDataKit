@@ -39,16 +39,13 @@ jobs:
       suite: gateway
       paths: '^(DbDataGateway/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatagateway-|_)|actions/(setup-product|apt-cache)))'
 
-  # The Windows service, DPAPI, ACLs, the 32-bit worker and the text ODBC driver only exist here, so this is the only job that
-  # exercises them; it also packages the release zip as a smoke test.
+  # The 32-bit ODBC worker and the text ODBC driver it reads only exist on Windows, so this job runs the worker's test classes there. The rest of the
+  # suite runs on Linux: the Gateway runs in a Linux container under the host service.
   windows:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
-    # Measured 2026-11-22: 12 to 17 minutes (the test step 9.4 to 12.7), and one run, whose test step took 15.7, was cancelled at the
-    # old 20-minute limit. The limit keeps about half again the slowest run, so a hung test still fails.
-    # Design: docs/ci-lessons.md#timing-two-core-runners
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       # A Windows runner has no container for PostgreSQL or SQL Server, and a Gateway's state is on one of them: the tests keep their state in the
@@ -63,15 +60,11 @@ jobs:
         shell: pwsh
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
-          # a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take"); Linux runs them
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }} 2>&1 | Tee-Object -FilePath gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 5 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" --filter-class DbDataGateway.Tests.Flight.WorkerTests --filter-class DbDataGateway.Tests.Data.WorkerProcessHostTests --filter-class DbDataGateway.Tests.Flight.MetadataGoldenTests 2>&1 | Tee-Object -FilePath gateway-tests.log
           $code = $LASTEXITCODE
           Write-Host '--- failed tests ---'
           Select-String -Path gateway-tests.log -Pattern 'failed.*DbDataGateway\.Tests' -Context 0,6 | ForEach-Object { Write-Host $_.Line; $_.Context.PostContext | ForEach-Object { Write-Host "    $_" } }
           exit $code
-      - name: Package (smoke test)
-        run: ./build/package.ps1 -Version 0.0.0-ci
-        shell: pwsh
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}

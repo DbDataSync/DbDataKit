@@ -43,7 +43,6 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(suites["store"]["run"])
         self.assertFalse(any(legs["windows"] for legs in suites.values()))
         self.assertFalse(suites["dist"]["run"])
-        self.assertNotIn("dist-msi", suites)
 
     def test_documentation_and_planning_select_tier_1_only(self):
         result = affected.affected(REPO, ["docs/ci-lessons.md", "planning/CI.md", "DbDataKit/docs/order.txt", "Shared/README.md",
@@ -81,13 +80,10 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertTrue(runner["dotnet"] and runner["engines"] and runner["own"])
         self.assertEqual({"repo", "runner"}, runs(result))
 
-    def test_the_msi_files_run_the_distribution_files_and_no_msi_install_test(self):
-        # the MSI install tests (dist-msi-ci.yml) run only when started by hand
-        self.assertNotIn("dist-msi", affected.SUITES)
-        result = affected.affected(REPO, ["dist/msi.py", "dist/tests/msi-e2e.ps1"])
-        self.assertEqual({"repo", "dist"}, runs(result))
+    def test_a_distribution_test_script_runs_the_distribution_files_with_their_windows_leg(self):
+        result = affected.affected(REPO, ["dist/tests/odbc-proxy-scoop-e2e.ps1"])
+        self.assertIn("dist", runs(result))
         self.assertTrue(result["suites"]["dist"]["windows"])
-        self.assertEqual({"repo"}, runs(affected.affected(REPO, [".github/workflows/dist-msi-ci.yml"])))
 
     def test_the_host_service_runs_the_console_s_image_job_and_its_own_suite(self):
         for path in ("DbDataHost/tests/check-images.sh", "Shared/src/DbDataKit.Host/ServiceJoins.cs", "Shared/src/DbDataKit.VmKeeper/os-images.json"):
@@ -151,22 +147,22 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertFalse(affected.affected(REPO, [other], changed_lines={other: ["// a comment"]})["suites"]["sandbox-wslc"]["run"])
 
     def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
-        path = ".github/workflows/dbdatarunner-ci.yml"
+        path = ".github/workflows/dbdatagateway-ci.yml"
         with open(os.path.join(REPO, path), encoding="utf-8") as f:
             rows = f.read().split("\n")
         windows_job = next(i for i, row in enumerate(rows) if row == "  windows:") + 1
-        linux_job = next(i for i, row in enumerate(rows) if row == "  test:") + 1
+        linux_job = next(i for i, row in enumerate(rows) if row == "  linux:") + 1
 
         def change(at):
             lines = affected.ChangedLines({path: ["      - run: echo changed"]})
             lines.at[path] = [at + 3]
             return affected.affected(REPO, [path], changed_lines=lines)
 
-        self.assertTrue(change(windows_job)["suites"]["runner"]["windows"])
+        self.assertTrue(change(windows_job)["suites"]["gateway"]["windows"])
         self.assertFalse(change(windows_job)["suites"]["sync"]["windows"])
-        self.assertFalse(change(linux_job)["suites"]["runner"]["windows"])
+        self.assertFalse(change(linux_job)["suites"]["gateway"]["windows"])
         # with no line numbers, the whole workflow counts
-        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["runner"]["windows"])
+        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["gateway"]["windows"])
 
     def test_a_workflow_with_no_windows_job_runs_no_windows_leg(self):
         path = ".github/workflows/pull-request.yml"

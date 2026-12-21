@@ -827,29 +827,19 @@ reason:
 
 | Test | Windows job | Time on Windows | Why the pull request leaves it out |
 | --- | --- | --- | --- |
-| `DbDataKit.Server.Tests.ConsoleRunnerTests` (250 tests) | `kit / test (windows-latest)` | 9 minutes, one test after another | the console's relay to a fake runner over HTTP behaves the same on both systems |
-| `DbDataGateway.Tests.Config.ManagementTests` (246 tests) | `gateway / windows` | 4 minutes | the management API over HTTP |
-| `DbDataGateway.Tests.Flight.HandshakeRaceTests` | `gateway / windows` | 3 minutes, seconds on Linux | two Flight handshakes racing over the network |
 | `PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion` | `sync / dotnet-windows` | 6 minutes | it resolves and compiles a NuGet library; the class's other tests cover the Windows paths of a publish |
 | `RunMetricsStoreTests.TheAggregate_SeeksTheIndexRatherThanScanningTheTable` | `sync / dotnet-windows` | 5 minutes | it writes 2,000 runs one at a time to read a query plan that is the same on both systems |
 
 Jobs that are long even without those tests run as several jobs side by side, each with filters that together select the whole suite:
 
-- `runner / windows`: the Runner's server suite runs one test at a time (20 to 33 minutes on Windows), so it is three jobs by test class
-  (`servers-1`, `servers-2`, and `servers-3` for every class the first two do not name), and a fourth job (`host`) runs the shared Runner
-  suites, the publish and the service test. A new test class runs in `servers-3`; move it to another part when that part grows past 12 minutes.
 - `build / conformance`: the `apply` group runs one test at a time for about 17 minutes, so it is `apply-sqlserver` (its SQL Server cases) and
   `apply-rest`.
 - `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 - The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
-The console's suite (`kit / test`) runs whole on Linux only. Its Windows leg runs, in every run, the test classes marked
-`[Trait("Category", "WindowsSensitive")]` (`--filter-trait "Category=WindowsSensitive"`): those that test access lists, the Windows service,
-and the settings files with Windows paths in them (`grep -rn WindowsSensitive DbDataKit/tests` lists them). The rest of the suite tests HTTP
-and the state, which behave the same on both systems, and with the state on PostgreSQL the whole suite took more than the job's 20 minutes on
-Windows (10 minutes on SQLite). A new test that depends on the system marks its class where it is written. The `FullRunOnWindows` row of
-`ConsoleRunnerTests` above no longer applies to the console: its Windows leg does not run that class at all.
+The console's, the Workspace's and the Runner's suites run on Linux only, since those services run in Linux containers under the host service.
+The Gateway's Windows job runs only the test classes of its 32-bit ODBC worker (`WorkerTests`, `WorkerProcessHostTests`, `MetadataGoldenTests`).
 
 A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
 this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two

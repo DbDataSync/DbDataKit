@@ -155,7 +155,7 @@ PATH_RULES = [
      {"console": ("dotnet", "own", "engines")}),
     (["dist/**", "**/dist.json", "DbDataOdbcProxy/dist-*.json"], {"dist": None}),
     # the proxy's Scoop manifests are bound from these and installed by its Windows job
-    (["dist/dist.py", "dist/suite-scripts.ps1", "dist/service-scripts.ps1", "dist/tests/odbc-proxy-scoop-e2e.ps1", "DbDataOdbcProxy/dist-*.json"], {"odbcproxy": None}),
+    (["dist/dist.py", "dist/service-scripts.ps1", "dist/tests/odbc-proxy-scoop-e2e.ps1", "DbDataOdbcProxy/dist-*.json"], {"odbcproxy": None}),
     (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
