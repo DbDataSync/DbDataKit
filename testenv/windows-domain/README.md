@@ -375,8 +375,7 @@ What the lab leaves out, so those checks say `skipped` or are missing from `resu
 
 ## The host service on srv1
 
-The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keeper's VM") runs on `srv1`: the keeper's VM needs Hyper-V in `srv1`, which the lab's
-`HYPERV_MODE` and its memory allow (`srv1` with 14 GB and a keeper's VM of 4 GB; run `ssas1` and `cli1` at another time). The steps, from `srv1` as
+The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keeper's VM") runs on `srv1`: the keeper's VM needs Hyper-V in `srv1` and the memory for it (`srv1` with 14 GB and a keeper's VM of 4 GB; run `ssas1` and `cli1` at another time). The steps, from `srv1` as
 `LAB\Administrator`:
 
 1. Take a snapshot of the lab (`lab.sh snapshot NAME` starts every VM again, `cli1` and `ssas1` too: stop them with `lab.sh stop cli1 ssas1`).
