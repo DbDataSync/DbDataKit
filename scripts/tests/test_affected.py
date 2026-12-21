@@ -226,7 +226,7 @@ class RulesTests(unittest.TestCase):
         "DbDataSync/Directory.Build.props": "<Project />\n",
         "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"$(DbDataKitRoot)src\\DbDataKit.A\\DbDataKit.A.csproj\" />\n"
                                                                              "  </ItemGroup>\n</Project>\n",
-        "DbDataGateway/build/package.ps1": "",
+        "DbDataGateway/src/DbDataGateway.Worker/Worker.cs": "",
         # an imported file holds a reference
         "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj": "<Project>\n  <Import Project=\"..\\..\\..\\DbDataSandbox\\beside.targets\" />\n</Project>\n",
         "DbDataSandbox/beside.targets": "<Project>\n  <PropertyGroup>\n    <_Sandbox>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_Sandbox>\n"
@@ -290,7 +290,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(["admin", "shell", "visuals"], self.run_on("Shared/web/package-lock.json")["web"])
 
     def test_a_windows_file_runs_the_windows_legs_of_its_suite(self):
-        result = self.run_on("DbDataGateway/build/package.ps1")
+        result = self.run_on("DbDataGateway/src/DbDataGateway.Worker/Worker.cs")
         gateway = result["suites"]["gateway"]
         self.assertTrue(gateway["run"] and gateway["windows"] and gateway["engines"])
 
@@ -310,13 +310,13 @@ class RulesTests(unittest.TestCase):
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
         with open(os.path.join(self.root, "Shared/src/DbDataKit.A/A.cs"), "w", encoding="utf-8") as f:
             f.write("class A { bool W => OperatingSystem.IsWindows(); }\n")
-        os.remove(os.path.join(self.root, "DbDataGateway/build/package.ps1"))
+        os.remove(os.path.join(self.root, "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"))
         run_git(repo, "add", "-A")
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "change")
         lines = affected.changed_lines_of("HEAD~1", "HEAD", cwd=self.root, env=clean_env())
         self.assertEqual(["class A { bool W => OperatingSystem.IsWindows(); }"], lines["Shared/src/DbDataKit.A/A.cs"])
         self.assertIn(1, lines.at["Shared/src/DbDataKit.A/A.cs"])
-        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/build/package.ps1"], changed_lines=lines)
+        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/src/DbDataGateway.Worker/Worker.cs"], changed_lines=lines)
         self.assertTrue(result["suites"]["gateway"]["windows"])
 
     def test_a_file_of_a_suite_outside_its_projects_selects_that_suite(self):

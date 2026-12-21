@@ -102,7 +102,6 @@ TIER1_ONLY = [
     ".github/workflows/planning-wip.yml",
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",
-    ".github/workflows/dist-msi-ci.yml",                  # the MSI install tests: started by hand only
     ".github/workflows/promotion.yml",
     ".gitignore",
     ".gitattributes",
@@ -177,9 +176,7 @@ WINDOWS_PROJECTS = [
 ]
 WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
-    "DbDataGateway/build/**",                             # the Windows package script
     "DbDataOdbcProxy/**",                                 # a Windows service only
-    "dist/msi.py",
     "dist/tests/**",
     "**.ps1",
     "**.psm1",
