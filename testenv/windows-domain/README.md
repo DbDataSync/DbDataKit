@@ -373,6 +373,28 @@ What the lab leaves out, so those checks say `skipped` or are missing from `resu
 - The lab does not run `linux-check.sh` (S23, step 7 of the spike's README). CI runs it on every run of the same workflow, against the Samba
   domain.
 
+## The host service on srv1
+
+The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keeper's VM") runs on `srv1`: the keeper's VM needs Hyper-V in `srv1`, which the lab's
+`HYPERV_MODE` and its memory allow (`srv1` with 14 GB and a keeper's VM of 4 GB; run `ssas1` and `cli1` at another time). The steps, from `srv1` as
+`LAB\Administrator`:
+
+1. Take a snapshot of the lab (`lab.sh snapshot NAME` starts every VM again, `cli1` and `ssas1` too: stop them with `lab.sh stop cli1 ssas1`).
+2. Make a certificate for `srv1.lab.test` with `New-SelfSignedCertificate -Subject CN=srv1.lab.test -DnsName srv1.lab.test,srv1 -CertStoreLocation Cert:\LocalMachine\My`,
+   write `C:\ProgramData\DbDataKit\host.yaml` as the page's example with `front:` naming it, and run `dbdatakit service install` with the release, the
+   images' archive and `--ignition` with a file that gives the VM's user `core` an SSH key, so `ssh core@<the VM's address>` (`dbdatakit vm status`) edits
+   the Gateway's `/etc/dbdatakit/gateway/config/server.yaml`.
+3. Add `identity: { windows: { enabled: true } }` to that file and run `Restart-Service DbDataKit`.
+4. From `dc1`, sign in as `LAB\spike-user`: `spike-tools/front-sign-in.ps1` through `Invoke-AsDomainUser.ps1` (`Invoke-AsDomainUser -User spike-user -Domain LAB
+   -Password ... -CommandLine 'powershell.exe -File C:\ctr8\front-sign-in.ps1'`), then `klist` in the same session shows the ticket for `HTTP/srv1.lab.test`.
+   Read the person at the home with `docker exec -i dbdatakit-state psql -U postgres -d dbdatakit` in the VM (the tables of
+   `dbdatakit_gateway_main_identity`: `account`, `credential`, `external_membership`).
+5. `Restart-Computer` on `srv1` and wait: the service, the VM and the services come back with nobody signed in. `Stop-Service DbDataKit` takes under a
+   minute, and `dbdatakit service uninstall` removes the service and keeps the VM.
+
+A command of `dbdatakit` that a WinRM session starts reads its standard input to the end when the input is not a terminal: start it with its input
+redirected from a file, or it waits.
+
 ## Passwords
 
 `lab.sh init` makes six passwords and keeps them in `~/.local/share/dbdatakit-lab/secrets.yml`, which only your account can read. The file is
