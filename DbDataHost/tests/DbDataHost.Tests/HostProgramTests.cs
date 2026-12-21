@@ -740,5 +740,14 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: config takes show.", error);
     }
-}
 
+    [Fact]
+    public void Join_reads_which_settings_the_host_unit_runs_on_so_it_restarts_only_a_unit_on_the_settings_it_changed()
+    {
+        const string shown = "{ path=/usr/local/bin/dbdatakit ; argv[]=/usr/local/bin/dbdatakit serve --settings /etc/dbdatakit/host.yaml ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+        Assert.Equal("/etc/dbdatakit/host.yaml", HostProgram.UnitSettingsPath(shown));
+        Assert.Equal("/srv/host.yaml", HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve --settings /srv/host.yaml ; ignore_errors=no }"));
+        Assert.Equal(HostSettingsFile.DefaultPath, HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve ; ignore_errors=no }"));
+        Assert.Null(HostProgram.UnitSettingsPath(""));
+    }
+}

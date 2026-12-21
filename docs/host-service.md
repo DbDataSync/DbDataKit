@@ -1131,7 +1131,9 @@ After that the host joins each service at its start, and a service added to `ser
 
    The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
    settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
-   systemd does not run the host service, start it with `dbdatakit serve`.
+   systemd does not run the host service, start it with `dbdatakit serve`. The command starts the host service again only when its unit reads the
+   settings the command changed: `join --settings /etc/dbdatakit-test/host.yaml` on a machine whose unit reads `/etc/dbdatakit/host.yaml` leaves
+   the unit's services running and says to start a host on the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
    at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
