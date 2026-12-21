@@ -779,6 +779,10 @@ service:
 The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
 service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
 
+On the ports it serves through HTTP.sys, the front reaches the service over TLS and accepts the certificate the service presents without checking
+it. In the keeper's VM the service answers at the VM's address on the keeper's internal network, where no other program on the machine can take
+its port, so the certificate adds nothing there.
+
 A published port that is not in this table stops the host's start with a message naming the port.
 
 ### Names and certificates
