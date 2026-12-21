@@ -14,7 +14,7 @@
 CI's job installs Analysis Services as a local administrator on a fresh runner, so it cannot test anything that depends on a domain. The test-domain lab
 (`testenv/windows-domain`, its README, "Analysis Services") has a VM, `ssas1`, with Analysis Services in Tabular mode, built by the lab's playbook: the
 service runs as the domain account `LAB\svc-ssas`, which has the SPNs `MSOLAPSvc.3/ssas1.lab.test` and `MSOLAPSvc.3/ssas1`, so clients sign in with Kerberos.
-The version is the SQL Server 2022 Developer media named and hashed once in the lab's `lab.conf` (`SSAS_ISO_URL`, `SSAS_ISO_SHA256`).
+The version is the SQL Server 2022 Developer full ISO at a fixed Microsoft address, named and hashed once in the lab's `lab.conf` (`SSAS_ISO_URL`, `SSAS_ISO_SHA256`). Setup accepts the Developer edition's licence terms, which the lab's owner accepted.
 
 - **The variables of the suite in the lab:** `DBDATAKIT_TEST_SSAS=Data Source=ssas1.lab.test` and `DBDATAKIT_TEST_REQUIRE_SSAS=true`, set for the suite's process by
   `lab.sh ssas-suite`. The connection string has no user or password: the suite runs as the domain user `LAB\ssas-admin`, a server administrator, and Analysis
