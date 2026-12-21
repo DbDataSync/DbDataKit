@@ -69,12 +69,31 @@ public sealed class HyperVVirtualMachines : IVirtualMachines
         EnsureNetwork();
         var vm = Find(name);
         if (vm is not null && State(vm) != Off) throw new VmKeeperException($"The VM {machine.Name} runs already (Hyper-V's VM {name}).");
-        vm ??= Define(machine, name, address);
-        Configure(vm, machine, name);
-        SetIgnition(vm, File.ReadAllText(machine.IgnitionFile));
-        Publish(machine, address);
-        RequestState(vm, Running, $"starting {name}");
+        try
+        {
+            vm ??= Define(machine, name, address);
+            Configure(vm, machine, name);
+            SetIgnition(vm, File.ReadAllText(machine.IgnitionFile));
+            Publish(machine, address);
+            RequestState(vm, Running, $"starting {name}");
+        }
+        catch (VmKeeperException) when (StartedByHyperV(name))
+        {
+            // Windows starts a VM that ran when it shut down a few seconds into its own start, and the keeper's service starts with Windows too:
+            // Hyper-V refuses the keeper's settings (32775) once the VM is starting, and the VM is the one that was asked for
+        }
     }, ct);
+
+    // whether Hyper-V's own automatic start has the VM starting or running, given a few seconds to begin
+    private bool StartedByHyperV(string name)
+    {
+        for (var i = 0; i < 20; i++)
+        {
+            if (Find(name) is { } vm && State(vm) != Off) return true;
+            Thread.Sleep(500);
+        }
+        return false;
+    }
 
     public Task RequestShutdownAsync(VirtualMachine machine, CancellationToken ct) => Task.Run(() =>
     {

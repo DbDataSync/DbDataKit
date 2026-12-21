@@ -43,6 +43,8 @@ internal static class WindowsServiceHost
         protected override void OnStop()
         {
             RequestAdditionalTime(StopTime);
+            // the exit code the service manager sees: a command that ended with an error ends the service with it, so the manager's restarts apply
+            ExitCode = Environment.ExitCode;
             base.OnStop();
         }
 
