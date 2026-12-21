@@ -6,6 +6,8 @@
 **/dist/
 # the script that builds the programs, which the stages web, bun and build run
 !dist/images/build-programs.sh
+# the file the sandbox library embeds (Shared/src/DbDataKit.Sandbox)
+!dist/wsl.json
 .git/
 .vs/
 .duckdb/
