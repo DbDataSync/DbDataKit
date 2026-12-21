@@ -306,8 +306,9 @@ try {
         $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
         StopService
         $mark = Clock
-        $upgrade = @('upgrade', '--release', $Second) + @($secondFiles | ForEach-Object { '--release-file', $_ }) + @('--load-images', $SecondImages)
-        $said = HostCommand 1800 @upgrade
+        # the words are written out: PowerShell binds a splatted word that starts with a dash as a parameter of the function
+        $said = HostCommand 1800 upgrade --release $Second --release-file $secondFiles[0] --release-file $secondFiles[1] --release-file $secondFiles[2] `
+            --load-images $SecondImages
         $took.upgrade = (Clock) - $mark
         if ($said -notmatch "Upgraded the host in the VM \S+ from release $([regex]::Escape($firstRelease)) to $([regex]::Escape($secondRelease))") { throw "the upgrade did not report the move to $($secondRelease): $said" }
         Start-Service $service
