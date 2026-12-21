@@ -128,6 +128,11 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         {
             Assert.Contains(Load("identity: { windows: { enabled: true } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount" && d.Message.Contains("Kerberos accounts", StringComparison.Ordinal));
             Assert.Contains(Load("identity: { windows: { enabled: true, kerberosAccount: 'Web Site' } }\n"), d => d.KeyPath == "Identity.Windows.KerberosAccount");
+            // in a container of a host service on Windows the host's front signs people in, and no Kerberos account is named
+            using var front = TempConfig.Create(("server.yaml", "identity: { windows: { enabled: true } }\n"));
+            using var root = (Microsoft.Extensions.Configuration.ConfigurationRoot)new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(front.Directory)).Build();
+            Assert.DoesNotContain(GatewayConfig.Load(root, new GatewayConfigLoadOptions { FrontSignsInWindows = true }).Diagnostics, d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+            Assert.Contains(GatewayConfig.Load(root, new GatewayConfigLoadOptions { FrontSignsInWindows = false }).Diagnostics, d => d.KeyPath == "Identity.Windows.KerberosAccount");
             Assert.DoesNotContain(Load("identity: { windows: { enabled: true, kerberosAccount: web, ldap: [dc1.corp.example.com, 'dc2.corp.example.com:389'] } }\n"),
                 d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
         }

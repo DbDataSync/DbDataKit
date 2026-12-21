@@ -12,7 +12,7 @@ namespace DbDataGateway.Server.Configuration;
 /// (<c>DataSources.erp.Provider</c>, <c>Auth.Jwt.Mappings[0].Claim</c>); the loader prints them as <c>Gateway:DataSources:erp:Provider</c>.
 /// Warnings are reported but do not stop startup.
 /// </summary>
-public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
+public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : IConfigValidator<GatewayOptions>
 {
     /// <summary>Provider names the server registers (a test compares this with the registered <c>IDbProvider</c>s).</summary>
     public static readonly IReadOnlyList<string> KnownProviders = [EngineNames.Odbc, EngineNames.SqlServer, EngineNames.DuckDb, EngineNames.Postgres, EngineNames.FlightSql];
@@ -404,14 +404,14 @@ public sealed class GatewayConfigValidator : IConfigValidator<GatewayOptions>
                 "List the home groups allowed to use it under `grants.groups` (connection/2; a published definition carries them) or, in a file made by hand, `extensions.gateway.groups`, or open it to everyone with `everyone: true` in the same place.");
     }
 
-    private static void ValidateWindowsSignIn(GatewayOptions o, IConfigValidationContext cx)
+    private void ValidateWindowsSignIn(GatewayOptions o, IConfigValidationContext cx)
     {
         if (o.Auth.Windows && !OperatingSystem.IsWindows())
             cx.Error("Auth.Windows", "Windows password sign-in (a UPN checked by the operating system) runs only on Windows.", "Run this server on Windows, or set `Auth.Windows` to false (Entra, JWT and Kerberos through `Identity.Windows` work elsewhere).");
         var windows = o.Identity.Windows;
-        if (windows.Enabled && !OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(windows.KerberosAccount))
+        if (windows.Enabled && !OperatingSystem.IsWindows() && string.IsNullOrWhiteSpace(windows.KerberosAccount) && !frontSignsInWindows)
             cx.Error("Identity.Windows.KerberosAccount", "On Linux the identity home takes people's Windows sign-in with the keytab of one of the Gateway's Kerberos accounts, and none is named.",
-                "Make the account on the Gateway's Kerberos accounts card with the SPN HTTP/<the home's host> among its service names, and name it in `identity.windows.kerberosAccount`.");
+                "Make the account on the Gateway's Kerberos accounts card with the SPN HTTP/<the home's host> among its service names, and name it in `identity.windows.kerberosAccount`; in a container of a host service on Windows, the host's front signs people in and needs none.");
         if (OperatingSystem.IsWindows() && (!string.IsNullOrWhiteSpace(windows.KerberosAccount) || windows.Ldap.Count > 0))
             cx.Error(string.IsNullOrWhiteSpace(windows.KerberosAccount) ? "Identity.Windows.Ldap" : "Identity.Windows.KerberosAccount",
                 "On Windows the identity home takes people's Windows sign-in with the account the Gateway runs as, and reads their groups from Windows; a Kerberos account and LDAP servers apply on Linux only.",
