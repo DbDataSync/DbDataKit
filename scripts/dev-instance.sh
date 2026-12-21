@@ -292,7 +292,7 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
   mkdir -p -m 700 "$(folder_of "$s")"
   # shellcheck disable=SC2086  # the command's words hold no spaces
-  # --no-restart: an installed service of the same program on this machine is left running; this one joins at the start below
+  # --no-restart: pair restarts nothing; this server joins at the start below
   if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" --no-restart 2>&1)"; then
     echo "dev-instance: the pair command of $s failed:" >&2
     echo "$out" >&2
