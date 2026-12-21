@@ -144,18 +144,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P65: the WSL release the suite is tested on (awaiting the owner)
-
-`dist/wsl.json` names one release, read by the install script and by the host's start-up check. Two candidates, from the lab (`docs/host-service.md`, "What the lab measured"):
-- **3.0.5**, the stable release (2026-11-03). GitHub's `windows-2025` runners have it, so CI tests what the install puts on a machine. The first start after a restart of `WSLService` blocked for about
-  two minutes in 2 of 3 runs.
-- **3.1.0**, a pre-release (2026-12-11). That block did not occur in 3 runs. Installing it over 3.0.5 needs a restart, which a CI job cannot do. Every other count (the session that cannot end after an image load or
-  many concurrent connections, `wsl --shutdown` leaving the session, no memory limit per container) is the same on both.
-
-Example: an administrator runs Scoop's install on a fresh Windows Server 2025. With 3.0.5 the script installs the stable MSI; with 3.1.0 it installs a pre-release and asks for a restart.
-
-Recommendation: **3.0.5**, because it is stable, matches CI, and 3.1.0 fixes none of the hangs; the lab's two-minute block is covered by the start-up wait. `dist/wsl.json` says 3.0.5. Revisit when Microsoft releases a more stable wslc.
-
 ## Needs from other subjects
 
 ## Shared areas touched

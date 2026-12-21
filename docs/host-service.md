@@ -1968,7 +1968,7 @@ built. This section describes the parts built for it (the libraries `DbDataKit.S
 ### Installing WSL
 
 `dist/wsl.json` names the WSL release the suite is tested on: its version, the MSI's file name and address, and the MSI's SHA-256. It is the one
-place the version is written. The install script `dist/wsl-install.ps1` and the host's start-up check both read it.
+place the version is written. The tested release is 3.0.5, the stable one; GitHub's `windows-2025` runners have it, so CI tests what the install puts on a machine. A newer release, a pre-release included, is adopted by changing `wsl.json` after the suite has been run on it. The install script `dist/wsl-install.ps1` and the host's start-up check both read it.
 
 The script, run from an elevated prompt (Scoop's install runs it):
 
