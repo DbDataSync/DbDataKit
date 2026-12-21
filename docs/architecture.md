@@ -165,14 +165,14 @@ Each service's program only runs and configures its service. Everything else is 
   signing certificate must be the commit the release's `images.json` records. A test machine may also trust the workflow at commits it lists in `host.yaml`.
   An image already on the machine starts as it is, and the host's status and the console show it as an unreleased build, with the commit each release
   was built from. An upgrade moves the state container to the release's PostgreSQL image of the same major version. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
-  images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The primary target on Windows is a Windows VM. Linux with containers, and the keeper's Linux VM with containers, stay supported. The host on Windows with wslc is planned; the
-  per-service installers go away once the container install works on Windows too.
+  images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The primary target on Windows is a Windows VM. Linux with containers, and the keeper's Linux VM with containers, stay supported. On Windows the host service runs the suite in the VM keeper's VM by default; the host on wslc waits for a more stable wslc. The
+  per-service installers go away now that the container install works on Windows through the VM.
 - **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
 - **In progress.** The host service can run in a VM of its own that the VM keeper (`dbdatakit vm`, the library `DbDataKit.VmKeeper`) runs, on Linux
   with KVM and QEMU and on Windows with Hyper-V. The VM boots Fedora CoreOS from the vendor's published image, pinned by version and sha256 and used
   read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
   as the release builds it, and the keeper reaches it over vsock under KVM, and over TCP on the keeper's internal network under Hyper-V. An upgrade or a rollback swaps the system disk and keeps
-  the data disk. On Windows it is an alternative to wslc, which stays.
+  the data disk. It is the default platform on Windows; wslc stays a later option once it is stable.
 - **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
@@ -195,7 +195,7 @@ Each service's program only runs and configures its service. Everything else is 
   their remaining commands move.
 - **Planned.** Screens that are still organised by service move to this layout.
 - **In progress.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
-  Docker or Podman socket on Linux, and of wslc's session on Windows. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
+  Docker or Podman socket on Linux, which on Windows is the Linux host in the keeper's VM. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
   databases and HTTP through hosted connections, which the connector runtime in the Runner opens, checks against the binding and the outbound list,
   and records in the audit. An administrator with the right to do so can allow a specific version of a package to run unsandboxed, in its own
   process with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can
