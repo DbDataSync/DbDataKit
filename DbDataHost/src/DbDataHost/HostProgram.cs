@@ -96,6 +96,7 @@ public static partial class HostProgram
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
         if (command == "vm") return await VmAsync(args, output, error, stop);
         if (command == "channel") return await ChannelAsync(args, error, stop);
+        if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
