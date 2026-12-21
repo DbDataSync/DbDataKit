@@ -823,6 +823,37 @@ setspn -S HTTP/suite.example.com BUILD-1$
 The machine's own name (`build-1.example.com` on `BUILD-1`) is covered by the computer account's `HOST` name and needs nothing. The Gateway's
 Kerberos accounts, whose keytabs the containers use for connections, take no part in this sign-in.
 
+#### Turn it on
+
+The Gateway offers Windows sign-in when its `server.yaml` says so. Set it in the Gateway's Server settings screen in the console (the YAML tab),
+or in `/etc/dbdatakit/gateway/config/server.yaml` in the VM:
+
+```yaml
+identity:
+  windows:
+    enabled: true
+```
+
+A Gateway in a container of the host service takes the sign-in from the front and needs no `kerberosAccount` and no `ldap`; the front reads the
+person's groups from Windows. The Gateway reads the setting when it starts, so restart it after the change. Before the restart,
+`/identity/upstream/windows` answers with the identity home's plain text page; after it, the front answers `401` with `WWW-Authenticate: Negotiate`
+and `NTLM`, and the Gateway's log says `Identity home on ...; sign-in with a passkey, with Windows.`
+
+#### What a sign-in leaves behind
+
+Ana is `LAB\spike-user`, in the group `LAB\spike-users`, signed in on `dc1` and calling `https://srv1.lab.test:7820/identity/upstream/windows`:
+
+- Ana's machine holds a ticket for `HTTP/srv1.lab.test` (`klist`), encrypted with AES-256: the sign-in used Kerberos.
+- The machine of the front logs event 4624 in its Security log: logon type 3, authentication package `Kerberos`, account `spike-user`,
+  the client's address 192.168.150.10. An NTLM sign-in names the package `NTLM` there.
+- The Gateway's log has `... signed in at the identity home through windows from 192.168.150.10.`: the address is the client's, not the front's.
+- The identity home makes the person Ana: the address `spike-user@lab.test` (the user principal name), the Windows credential with her SID, and her groups,
+  each as its SID and as `lab\spike-users`, `lab\domain users` and so on, which `identity map-group --source windows` maps to roles.
+
+A client that cannot send a Kerberos token the front accepts gets `401` again. `curl.exe` on Windows (Schannel) is such a client: HTTP.sys refuses
+its token, and the front machine's Security log has event 4625 with status `0x80090346` (the channel bindings are wrong). .NET's `HttpWebRequest`
+with `UseDefaultCredentials` signs in.
+
 ### What a service sees
 
 The front adds a header, `X-DbDataKit-Front`, to each request it forwards. The header names the client's address and port, the name the client
