@@ -1,28 +1,31 @@
 # QuickStart
 
 The suite is four services: the console (the web app that manages the others), the Workspace (where projects are authored), the Gateway (which
-serves data) and the Runner (which runs the published work). To try it, install them on one machine with the single-server install,
-[suite-single-server-install.md](suite-single-server-install.md). On Windows one command installs, starts and joins them.
+serves data) and the Runner (which runs the published work). They run in containers under the host service, `dbdatakit`, which starts them on one
+machine, gives them a state database and joins them to the console.
 
-## 1. Give each service a database for its state
+## 1. Install the host service
 
-Each service keeps its state (users, pairings, audit, runs) on SQL Server or PostgreSQL, and stops at its first start until it is told which
-database to use. Make one database per service on a server you have, then name it on the machine, once for each service:
+On Linux, with Docker or rootful Podman on the machine, one command installs the host service and starts the suite, with its state in a PostgreSQL
+container the host starts:
 
 ```
-dbdatakit-console state init --topology service --engine postgres --connection "Host=db.example.com;Database=console;Username=console;Password=secret:state-db"
-dbdatakit-gateway state init --topology service --engine postgres --connection "Host=db.example.com;Database=gateway;Username=gateway;Password=secret:state-db"
+curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
 ```
 
-The Runner (`dbdatakit-runner`) and the Workspace (`dbdatakit-workspace`) take the same command.
+It ends by printing each service's health. [host-service.md](host-service.md#install-it-on-linux) says what it does, and how to keep the state on a
+database server of your own instead.
+
+On Windows, `dbdatakit service install` runs the suite in a Linux VM on the machine's Hyper-V
+([host-service.md](host-service.md#on-windows-in-the-vm-keepers-vm)).
 
 ## 2. Sign in
 
 The console has no user yet, so the first administrator comes in through a **setup link**: an address that works once and ends after 24 hours. Make
-it on the machine, with the address you will open the console at:
+it on the machine, with the address you will open the console at. `dbdatakit` passes a command it does not have to the console in its container:
 
 ```
-dbdatakit-console setup link --url https://localhost:7800
+sudo dbdatakit setup link --url https://localhost:7800
 ```
 
 Open the link it prints (`https://localhost:7800/invite#<code>`) and register a passkey: you are the first administrator. Your browser warns about
@@ -30,7 +33,7 @@ the certificate (it is self-signed); accept it for `localhost`. If the link has 
 the old one stops working. Once someone has signed up there is no setup link to make; to let another person in, make an invitation:
 
 ```
-dbdatakit-console user invite --role admin --email you@example.com --url https://localhost:7800
+sudo dbdatakit user invite --role admin --email you@example.com --url https://localhost:7800
 ```
 
 After you sign in, **Setup** (under **Settings** in the navigation on the left) lists the first steps (join the servers, add a connection, make a
@@ -38,15 +41,11 @@ first project in the Workspace) and finishes each one by what the console actual
 
 ## 3. Check the servers
 
-In the web app open **Servers**: each service that joined is listed as ready, with its version, and its screens open from its entry in the list. A
-service that is missing joins with the command the **Add a server** screen prints. The same list from the command line:
+In the web app open **Servers**: each service the host joined is listed as ready, with its version, and its screens open from its entry in the list.
+The same list from the command line:
 
 ```
-dbdatakit-console instance list
+sudo dbdatakit instance list
 ```
 
-## Planned: the container install
-
-**Planned.** The four services will run from container images, started and joined by one small program on the machine, the host service. Its
-install will replace the steps on this page. On Linux it can be tried now: [host-service.md](host-service.md#install-it-on-linux) says how to
-install it.
+`sudo dbdatakit status` shows whether each service's container runs and its health.
