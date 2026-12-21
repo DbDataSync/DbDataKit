@@ -93,7 +93,7 @@ public sealed class GuestSeed(string root = "")
             return pending is null ? new(false, true, false, null) : new(true, false, false, null);
         if (pending == recorded) return new(true, true, false, null);
         if (pending is null)
-            return new(false, false, false, $"The host in the VM keeps no way back of its upgrade to the images of the release after {previous}: the upgrade was kept, " +
+            return new(false, false, false, $"The host in the VM keeps no way back of the upgrade the seed made from release {previous}: the upgrade was kept, " +
                 "or a later upgrade replaced its way back. Nothing changed.");
         // a later upgrade replaced the seed's way back: rolling it back returns to images the program of before may not run
         return new(true, false, true, null);
