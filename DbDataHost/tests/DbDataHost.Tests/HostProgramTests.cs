@@ -750,4 +750,22 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal(HostSettingsFile.DefaultPath, HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve ; ignore_errors=no }"));
         Assert.Null(HostProgram.UnitSettingsPath(""));
     }
+
+    [Fact]
+    public async Task Vm_create_refuses_a_release_whose_attestation_is_not_given_before_it_makes_anything()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper's Linux platform is the one made without a hypervisor's API");
+        var zip = Path.Combine(root, "dbdatakit-v2026.12.20.0900-linux-x64.zip");
+        File.WriteAllText(zip, "the host's program");
+        var sums = Path.Combine(root, "SHA256SUMS");
+        File.WriteAllText(sums, "0000  dbdatakit-v2026.12.20.0900-linux-x64.zip\n");
+        var folder = Path.Combine(root, "vm");
+
+        var (code, _, error) = await Run("vm", "create", "--folder", folder, "--os", "fedora-coreos", "--os-version", "45.20261118.3.1", "--image", Path.Combine(root, "image"),
+            "--release", zip, "--release-file", sums);
+
+        Assert.Equal(1, code);
+        Assert.Contains("the release's attestation release.sigstore.json is not among its files", error);
+        Assert.False(File.Exists(Path.Combine(folder, "vm.json")));
+    }
 }

@@ -31,7 +31,7 @@ public static partial class HostProgram
     /// Design: docs/host-service.md#on-windows-in-the-vm-keepers-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    private static async Task<int> WindowsAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging, ReleaseTrust trust)
     {
         var path = HostSettingsFile.MachineDefaultPath;
         var words = new List<string>();
@@ -66,7 +66,7 @@ public static partial class HostProgram
             switch (words[0])
             {
                 case "service":
-                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop);
+                    return await WindowsServiceCommandAsync(words, settings, path, keeper, output, error, stop, trust);
                 case "check":
                     keeper.Read();
                     await output.WriteLineAsync($"The settings in {path} are right, and the VM keeper's VM is in {settings.VmFolder}.");
@@ -84,7 +84,7 @@ public static partial class HostProgram
                     return await ServeOnVmAsync(settings, keeper, logging ?? ownLogging!, stop);
                 }
                 case "upgrade":
-                    return await WindowsUpgradeAsync(words, keeper, input, output, error, stop);
+                    return await WindowsUpgradeAsync(words, keeper, input, output, error, stop, trust.For(settings));
                 default:
                     return await PassAsync(keeper, words, input, output, error, stop);
             }
@@ -140,7 +140,7 @@ public static partial class HostProgram
     }
 
     private const string WindowsUpgradeUsage =
-        "Usage: dbdatakit upgrade --release <zip> [--release-file <file>]... [--load-images <archive>]... [--settings <file>]\n" +
+        "Usage: dbdatakit upgrade --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file images.json] [--load-images <archive>]... [--settings <file>]\n" +
         "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
 
     /// <summary>
@@ -150,7 +150,7 @@ public static partial class HostProgram
     /// Design: docs/host-service.md#upgrade-the-host-in-the-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsUpgradeAsync(List<string> words, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> WindowsUpgradeAsync(List<string> words, VmKeeper keeper, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
         var verb = words.Count > 1 && !words[1].StartsWith("--", StringComparison.Ordinal) ? words[1] : "";
         if (verb is "finish")
@@ -231,10 +231,12 @@ public static partial class HostProgram
         var version = ReleaseZipName().Match(Path.GetFileName(zip!)) is { Success: true } match
             ? match.Groups[1].Value
             : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files);
+        CheckRelease(release, trust);
         var from = keeper.Read().Release;
         await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}, which installs it before the host starts. This takes a few minutes.");
         await output.FlushAsync(stop);
-        var (upgraded, seed) = await keeper.UpgradeReleaseAsync(new DbDataKit.VmKeeper.HostRelease(version, zip!, files), archives, VmStopGrace, stop);
+        var (upgraded, seed) = await keeper.UpgradeReleaseAsync(release, archives, VmStopGrace, stop);
         await output.WriteAsync(seed.Log);
         switch (seed.Outcome)
         {
@@ -445,7 +447,7 @@ public static partial class HostProgram
     /// rules and certificate bindings, and keeps the VM with its data.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop)
+    private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
         const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n       dbdatakit service uninstall [--settings <file>]";
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
@@ -487,7 +489,7 @@ public static partial class HostProgram
         }
         else
         {
-            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many), stop);
+            var record = await keeper.CreateAsync(VmCreateOf("service install", single, many, trust), stop);
             await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
         }
         // under `dotnet dbdatakit.dll` (a build for another system has no .exe) the service starts it the same way

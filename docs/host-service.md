@@ -882,7 +882,8 @@ Windows service and starts it:
 
 ```
 PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
-      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --release-file .\SHA256SUMS --release-file .\release.sigstore.json `
+      --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
 Made the VM dbdatakit in C:\ProgramData\DbDataKit\vm: fedora-coreos 45.20261118.3.1, 4 CPUs, 8192 MiB, a data disk of 100 GiB, the host's release 2026.12.20.0900.
 Registered and started the service DbDataKit, writing to the Application event log as DbDataKit. `dbdatakit status` shows the services once they run.
 ```
@@ -972,8 +973,10 @@ Upgraded the host in the VM dbdatakit from release 2026.12.20.0900 to 2026.12.21
 PS> Start-Service DbDataKit
 ```
 
-`images.json`, `SHA256SUMS` and `release.sigstore.json` are the release's files, which the new program in the VM checks as `upgrade --images` does on
-any machine ([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names; an image
+`images.json`, `SHA256SUMS` and `release.sigstore.json` are the release's files. Before the VM shuts down, `dbdatakit upgrade` checks the zip
+and each file as `install.sh` does: the attestation names each of them, and `SHA256SUMS` lists each with its hash. A release that does not check
+changes nothing. The new program in the VM then checks `images.json` and the images as `upgrade --images` does on any machine
+([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names; an image
 the VM holds already needs no archive.
 
 `dbdatakit upgrade rollback` goes back, also with the service stopped: the host in the VM rolls its services back with the way back, and the next

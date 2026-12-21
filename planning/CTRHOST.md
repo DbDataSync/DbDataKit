@@ -156,7 +156,9 @@ release: the new program's `upgrade --images` refuses the test release.
 
 Example: CI's `vm-inputs` job makes a test Sigstore (`dist/tests/sign_release.py trust`), builds the second release with
 `DbDataHost/scripts/package.sh <version> <out> --release-trust <its trust.json>`, and signs that release with it. The program in that zip accepts
-only releases the test Sigstore signed. A release of the suite is built without the option and embeds `dist/release-trust.json`, as before.
+only releases the test Sigstore signed. A release of the suite is built without the option and embeds `dist/release-trust.json`, as before. The
+same trust is how the VM jobs' keepers accept CI's first release, now that `vm create` and `upgrade --release` check the zip's attestation: each
+job builds its keeper with `dotnet publish ... -p:ReleaseTrustFile=<the test trust>`.
 
 - **A. An MSBuild property `ReleaseTrustFile` and `package.sh --release-trust` (built).** Only a build that names it changes; the program reads its
   trust from its own assembly as before, and no setting or variable at run time can change it.

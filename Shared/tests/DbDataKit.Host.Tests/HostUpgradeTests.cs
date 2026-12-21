@@ -43,6 +43,30 @@ public sealed class HostUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void A_release_zip_and_its_files_check_only_when_the_attestation_names_each_and_SHA256SUMS_lists_each_hash()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "zip")).FullName;
+        var zip = Path.Combine(folder, "dbdatakit-v2026.12.20.0900-linux-x64.zip");
+        File.WriteAllText(zip, "the host's program");
+        var sums = Path.Combine(folder, "SHA256SUMS");
+        File.WriteAllText(sums, $"{Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zip)))}  {Path.GetFileName(zip)}\n");
+        var bundle = sigstore.SignInto(folder, TestSigstore.Files(zip, sums));
+
+        Assert.Equal(TestSigstore.Commit, HostRelease.CheckFiles(zip, [sums, bundle], sigstore.Trust).Commit);
+        Assert.Contains("release.sigstore.json is not among its files", Assert.Throws<HostSettingsException>(() => HostRelease.CheckFiles(zip, [sums], sigstore.Trust)).Message);
+        Assert.Contains("SHA256SUMS is not among its files", Assert.Throws<HostSettingsException>(() => HostRelease.CheckFiles(zip, [bundle], sigstore.Trust)).Message);
+        // a release signed by another Sigstore than the program trusts
+        using var other = new TestSigstore();
+        Assert.Throws<HostSettingsException>(() => HostRelease.CheckFiles(zip, [sums, bundle], other.Trust));
+
+        // a zip changed after the release was signed
+        File.WriteAllText(zip, "another program");
+        var changed = Assert.Throws<HostSettingsException>(() => HostRelease.CheckFiles(zip, [sums, bundle], sigstore.Trust));
+        Assert.Contains("which the release's attestation", changed.Message);
+        Assert.EndsWith("Nothing was installed.", changed.Message);
+    }
+
+    [Fact]
     public void The_release_s_image_list_is_read_only_when_its_SHA256SUMS_lists_its_hash()
     {
         var release = HostRelease.Read(Release(New), sigstore.Trust);
