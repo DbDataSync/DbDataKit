@@ -412,6 +412,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
             return ManagementAuthorization.Authorize(context.ManagementToken(), role).Allowed ? then() : Results.Json(new { error = $"This needs the {role.ToString().ToLowerInvariant()} role." }, statusCode: 403);
         }
 
+        server.MapGet("/api/v1/links", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { links = Array.Empty<object>() })));
         server.MapGet("/api/v1/status", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { product = "dbdatakit-runner", group = "main", tasks = new[] { new { package = "sample", channel = "dev", task = "ok", paused = false } } })));
         server.MapGet("/api/v1/instances", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { all = c.Request.Query["all"].ToString(), instances = Array.Empty<object>() })));
         server.MapGet("/api/v1/runs", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { query = c.Request.QueryString.Value, runs = Array.Empty<object>() })));
