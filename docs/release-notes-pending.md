@@ -1612,3 +1612,8 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: in `agent-policy.yml`, a `data-rules` mapping is refused as not being a list, and `mcp-client` in a rule's `match` is an unknown key.** What to do: write `data-rules` as a list of rules, and match an outside agent with `model-provider` or `agent: outside`.
 - **Changed: `services.<name>.outbound` in the host service's `host.yaml` is refused as a setting the host does not have.** What to do: set the list in the service's own `runner.yaml` or `workspace.yaml`, on its page in the console.
 - **Changed: the Sync engine's message when it is started without `--runner` names the Runner only.** What to do: nothing.
+
+## A Runner task reads a source through the ODBC proxy
+
+- **New: a database connection of engine `odbc` takes an `odbc_proxy:` section** (`address`, `certificate`, `source`), and a Runner task reads it through the ODBC proxy as it reads any database, with the proxy's address checked against the outbound list. The connection is read-only (`access: readonly` is required), and its own `address`, `connection_string`, `auth`, `read_login` and `write_login` are refused beside the section, naming the connection and the key. What to do: nothing for a connection without the section. A Runner host that does not give its connector runtime a certificate and credential for the proxy refuses the connection with the code `odbc-proxy-no-credential`.
+- **Changed: Sync, Build, the Store and the Gateway refuse a connection that has `odbc_proxy:`**, naming the file and the section. They read their sources with their own drivers, and do not read from or write to a proxy source. What to do: keep such a connection where a Runner reads it.

@@ -51,6 +51,9 @@ public static class ConnectionDefinitionLoader
 
     public static ConnectionLoadResult LoadDatabaseFile(string path) => LoadDatabaseConnection(File.ReadAllText(path), path);
 
+    /// <summary>A database connection, or one reached through an ODBC proxy (<c>odbc_proxy:</c>): what a program that opens its connections through the connection API keeps (the Runner).</summary>
+    public static ConnectionLoadResult LoadDatabaseOrProxyFile(string path) => Load(File.ReadAllText(path), path, ConnectionKindGroup.Database | ConnectionKindGroup.OdbcProxy);
+
     /// <summary>A connection a delivery channel sends through: <c>kind: smtp</c>, or <c>kind: http</c> with a <c>webhook:</c> section.</summary>
     public static ConnectionLoadResult LoadDeliveryConnection(string yaml, string file = "connection.yml", bool addressRequired = false) => Load(yaml, file, ConnectionKindGroup.Delivery, addressRequired);
 
@@ -167,12 +170,14 @@ public static class ConnectionDefinitionLoader
             if (present) Err(BadOutside, key, $"`{key}` belongs to an outside kind (`http`, `model-provider`, `smtp`), not to a database.", "Remove it, or say `kind: http` (and drop the database keys).");
 
         var logins = new (string Path, LoginSpec? Spec)[] { ("auth", d.Auth), ("read_login", d.ReadLogin), ("write_login", d.WriteLogin) };
+        var viaProxy = d.OdbcProxy is not null;
+        if (viaProxy) CheckOdbcProxy();
 
         int forms = (d.Address is not null ? 1 : 0) + (d.ConnectionString is not null ? 1 : 0) + (d.ConnectionStringSecret is not null ? 1 : 0);
         bool loginHoldsString = logins.Any(l => l.Spec?.ConnectionStringSecret is not null);
         if (forms > 1)
             Err(BadAddress, d.Address is not null ? "address" : "connection_string", "Give either `address` or a connection string, not both.", "Remove one of `address`, `connection_string`, `connection_string_secret`.");
-        else if (forms == 0 && !loginHoldsString && addressRequired)
+        else if (forms == 0 && !loginHoldsString && addressRequired && !viaProxy)
             Err(BadAddress, "", "The connection has no address.", "Add `address:` (host, port, database), `connection_string:` or `connection_string_secret:`.");
         if (d.Address is { Host: null, Database: null })
             Err(BadAddress, "address", "`address` needs at least a `host` or a `database`.");
@@ -222,6 +227,29 @@ public static class ConnectionDefinitionLoader
         if (!d.Tls.Verify) Warn(TlsOptOut, "tls.verify", "Certificate verification is off for this connection.");
         if (d.Tls.TrustServerCertificate) Warn(TlsOptOut, "tls.trust_server_certificate", "The server certificate is trusted without verification.");
         if (!d.Tls.Encrypt) Warn(TlsOptOut, "tls.encrypt", "Encryption is off for this connection.");
+
+        // a database connection reached through an ODBC proxy keeps its engine, dialect and connection API; the proxy holds the source's address and login, so the connection's own are refused by name, and the proxy never writes
+        void CheckOdbcProxy()
+        {
+            var p = d.OdbcProxy!;
+            if (!accepts.HasFlag(ConnectionKindGroup.OdbcProxy))
+            {
+                Err(KindNotKept, "odbc_proxy", $"The connection '{d.Name}' (file '{file}') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the {ConnectionKindGroups.Describe(accepts)} group only: it does not read from or write to a proxy source.", "Keep it where a program that reads through the proxy keeps it (a Runner's task reads it as a database).");
+                return;
+            }
+            if (d.SchemaVersion < 2) Err(SectionNotInThisFormat, "odbc_proxy", "`odbc_proxy` is a section of format 2 (connection/2), and this file says `schema: connection/1`.", "Set `schema: connection/2`.");
+            if (!string.Equals(d.Engine, DbDataKit.Dialect.EngineNames.Odbc, StringComparison.OrdinalIgnoreCase))
+                Err(BadAddress, "engine", $"The connection '{d.Name}' says `odbc_proxy`, and its engine is `{d.Engine}`: the proxy reads data sources through ODBC drivers.", "Say `engine: odbc`, or remove `odbc_proxy`.");
+            if (d.Access != AccessMode.Readonly)
+                Err(BadAddress, "access", $"The connection '{d.Name}' is reached through an ODBC proxy, which only reads: `access` must be `readonly`.", "Write `access: readonly`.");
+            foreach (var (key, present) in new[] { ("address", d.Address is not null), ("connection_string", d.ConnectionString is not null), ("connection_string_secret", d.ConnectionStringSecret is not null),
+                ("auth", d.Auth is not null), ("read_login", d.ReadLogin is not null), ("write_login", d.WriteLogin is not null) })
+                if (present) Err(BadAddress, key, $"The connection '{d.Name}' is reached through an ODBC proxy, which holds the source's address and login: `{key}` is not used with `odbc_proxy`.", $"Remove `{key}`; the source and its login are on the proxy (its screen in the console).");
+            if (!Uri.TryCreate(p.Address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.AbsolutePath != "/")
+                Err(BadAddress, "odbc_proxy.address", $"`odbc_proxy.address` of '{d.Name}' is `{p.Address}`: the proxy is an `https://host:port` address with no path, user name or query.", "Write `address: https://winsrv01:7860`.");
+            if (!System.Text.RegularExpressions.Regex.IsMatch(p.Certificate, "^sha256:[0-9A-Fa-f]{64}$"))
+                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' is the SHA-256 of the proxy's certificate: `sha256:` and 64 hexadecimal digits.", "Copy it from the proxy's screen in the console.");
+        }
 
         void CheckGrants(GrantsSpec grants)
         {
@@ -304,6 +332,7 @@ public static class ConnectionDefinitionLoader
         }
         else
         {
+            if (d.OdbcProxy is not null) Err("odbc_proxy", "`odbc_proxy` belongs to a database connection of engine `odbc`, not to an outside kind.", "Remove it.");
             if (d.Smtp is not null) Err("smtp", "`smtp` belongs to the kind `smtp`.", "Remove it, or say `kind: smtp`.");
             if (d.FileServer is not null) Err("file_server", "`file_server` belongs to the kinds `sftp`, `scp`, `ftps` and `smb`.", "Remove it, or say `kind: sftp`.");
             if (d.ReportCatalog is not null && d.KindName != ConnectionKinds.ReportCatalog) Err("report_catalog", "`report_catalog` belongs to the kind `report-catalog`.", "Remove it, or say `kind: report-catalog`.");
@@ -710,11 +739,14 @@ public enum ConnectionKindGroup
     /// <summary>An external report server (plan 32 RC01): <c>report-catalog</c>.</summary>
     ReportCatalog = 64,
 
+    /// <summary>A database connection reached through an ODBC proxy (<c>odbc_proxy:</c>), which a program accepts besides the database group when it opens connections through the connection API (the Runner's hosted connections). Sync, Build, the Store and the Gateway's data sources do not.</summary>
+    OdbcProxy = 128,
+
     /// <summary>Every outside system.</summary>
     Outside = Delivery | Model | Embedding | Http | FileStore | ReportCatalog,
 
     /// <summary>Every kind: the program that keeps all connections.</summary>
-    Any = Database | Outside,
+    Any = Database | Outside | OdbcProxy,
 }
 
 public static class ConnectionKindGroups
@@ -744,6 +776,7 @@ public static class ConnectionKindGroups
         if (group.HasFlag(ConnectionKindGroup.Http)) names.Add("HTTP API (`kind: http`)");
         if (group.HasFlag(ConnectionKindGroup.FileStore)) names.Add("file store (`kind: sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob`)");
         if (group.HasFlag(ConnectionKindGroup.ReportCatalog)) names.Add("report catalog (`kind: report-catalog`)");
+        if (group.HasFlag(ConnectionKindGroup.OdbcProxy)) names.Add("database reached through an ODBC proxy (`odbc_proxy:`)");
         return names.Count == 0 ? "none" : string.Join(" or ", names);
     }
 

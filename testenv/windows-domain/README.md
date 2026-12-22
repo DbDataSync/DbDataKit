@@ -408,6 +408,16 @@ The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keep
 A command of `dbdatakit` that a WinRM session starts reads its standard input to the end when the input is not a terminal: start it with its input
 redirected from a file, or it waits.
 
+## The ODBC proxy on srv1
+
+A Runner task reads a source through the ODBC proxy (`docs/odbc-proxy.md`, "Reading through the proxy"). The suite's policy for who may read a source is not built, so the credential is a lab step: a signed credential made by hand with the library (`OdbcProxyGrantIssuer`), by a console key the lab tool derives from a fixed seed. The check reads the lab's SQL Server through the proxy's Windows service:
+
+1. Install the proxy on `srv1` with Scoop as an administrator, from its release (`scoop install -g <the release's dbdatakit-proxy-x64.json>`); for a build that is not released, pack it (`DbDataOdbcProxy/scripts/package.sh win-x64 <version> <folder>`, `SHA256SUMS`), bind it (`dist/dist.py bind --meta DbDataOdbcProxy/dist-x64.json ... --base-url http://192.168.150.1:8099`) and serve it from this machine as for the host service. The service is `DbDataOdbcProxy64`; its Flight listener is `flight_listen` of `C:\ProgramData\DbDataKit\proxy-x64\server.yaml` (7881).
+2. Let the service sign in to SQL Server: `CREATE LOGIN [NT SERVICE\DbDataOdbcProxy64] FROM WINDOWS`.
+3. Write the source `C:\ProgramData\DbDataKit\proxy-x64\sources\sales.yaml` (`engine: odbc`, `access: readonly`, `connection_string: 'Driver={ODBC Driver 17 for SQL Server};Server=localhost;Database=master;Trusted_Connection=yes'`, and `tls: { trust_server_certificate: true }`, since the lab's SQL Server has a certificate of its own making).
+4. Pair the lab's console key: `testenv/windows-domain/odbc-proxy-read` holds the tool (a console project with `Program.cs.txt` as its `Program.cs` and a reference to `DbDataKit.Runner.Connectors`); `dotnet run -- pub` prints the key's public half, which goes into the `pairedClients:` list of `server.yaml` as `{id: lab-console, name: lab console, kind: console, publicKey: <the key>, ceiling: [admin], paired: '2026-12-22T00:00:00Z'}`; restart the service.
+5. From this machine run `dotnet run -- read https://192.168.150.20:7881 <the proxy's instanceId> sales sha256:<the SHA-256 of C:\ProgramData\DbDataKit\proxy-x64\tls.cer>`. It opens the connection through the Runner's connector runtime, reads `sys.objects`, and shows what is refused: a proxy that is not on the outbound list, a runner with no credential, a write, and a proxy that presents another certificate than the pin.
+
 ## Passwords
 
 `lab.sh init` makes six passwords and keeps them in `~/.local/share/dbdatakit-lab/secrets.yml`, which only your account can read. The file is

@@ -3,14 +3,14 @@
 ## Goal
 
 The suite is one application, split into parts for security, scale, resilience and network location. Its configuration has one source: every
-part's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each part keeps a local
+member's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each member keeps a local
 copy so it runs while the console is down. Its secrets have one way to be managed: an administrator sets, rotates and expires every secret from the
 console, and the value lives only in the stores of the groups that use it.
 
 ## The rules
 
-- **One source.** A setting a person chooses is in the configuration repository, with its history, and reaches the part that uses it from there. A
-  part never has settings of its own that exist nowhere else.
+- **One source.** A setting a person chooses is in the configuration repository, with its history, and reaches the member that uses it from there. A
+  member never has settings of its own that exist nowhere else.
 - **What a state database may hold.** A setting is kept in a state database only when it is derived from the configuration, derived from the
   environment (the machine, the network, the platform), ephemeral, or an encrypted secret. Secrets never enter the configuration's version control.
 - **Secrets are managed centrally and kept in the vault.** The console keeps each secret's name, where it is bound, and its dates; the value is kept
@@ -21,7 +21,7 @@ console, and the value lives only in the stores of the groups that use it.
   derives and runs from them: its copies of connections, the versions it has staged and serves, its runs and their history. The server that holds a
   binding still enforces it, and refuses one whose confirmation is missing.
 - **Keys and certificates are secrets.** Keys, key rings and each instance's certificates are made and kept by secret management, not by the
-  configuration, even when a part needs them before it can read its configuration.
+  configuration, even when a member needs them before it can read its configuration.
 - **Content and history are not configuration.** Projects, published packages and definitions, runs, audit records and the people directory keep
   their own versioned stores (a project's git repository, a state database) and their own backups.
 
@@ -38,11 +38,11 @@ console, and the value lives only in the stores of the groups that use it.
 
 The configuration has one source, so a suite with more than one console needs one console marked as the source of the configuration: the others
 read from it, and a person can move the mark when that console is lost. To settle: how the mark is recorded and moved, what the other consoles do while
-the source is unreachable, and how a part that holds a local copy knows which console it follows.
+the source is unreachable, and how a member that holds a local copy knows which console it follows.
 
 ### Bootstrap and per-machine values
 
-A part needs a few values before it can reach the console or its state database: `host.yaml` (platform, folders, network mode, master-key mode,
+A member needs a few values before it can reach the console or its state database: `host.yaml` (platform, folders, network mode, master-key mode,
 published ports, the state section), the state connection of each service, `sandbox.yaml`, the ODBC proxy's `server.yaml`, the state variables of a
 service installed without the host, and the join request that carries the console's address and certificate thumbprint. Others are chosen by a person
 but differ on each machine: ports, paths, sandbox limits. Today nothing outside the machine records any of them. To settle, for each: whether it stays
@@ -60,6 +60,6 @@ Open: whether a person's UPN or email address can be used instead, when they hav
 
 An administrator is recognised from the console's own users, from Windows groups checked on each request, or from an identity home's assignments with
 a 10-minute grace when the home is unreachable. The one way back when nobody can sign in is `dbdatakit-console user invite --role admin` run on the
-console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. The first part is answered: the console signs people in through the identity home of the
+console's machine, and passkeys are bound to the console's host name, so renaming it locks every passkey user out. The first member is answered: the console signs people in through the identity home of the
 Gateway that joins it and keeps only break-glass administrators of its own, who sign in when the home cannot be reached
 (`Shared/src/DbDataKit.Identity/README.md`, "How a console signs people in"). To settle: how a renamed console keeps its passkeys.
