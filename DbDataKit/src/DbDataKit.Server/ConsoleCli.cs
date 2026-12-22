@@ -34,6 +34,7 @@ public static class ConsoleCli
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         InstanceNoun(environment),
         HostNoun(environment),
+        TrustNoun(environment),
         GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
@@ -334,6 +335,101 @@ public static class ConsoleCli
             ["generation"] = s.KnownGeneration, ["outside_n_minus_1"] = s.OutsideSupport,
         }).ToList();
         return CliExit.Ok;
+    }
+
+    private static Noun TrustNoun(Func<string, string?>? environment) => new("trust", "The suite's authority: its root, the certificates of the members and the policy it publishes",
+    [
+        new Verb("status", "The suite's root, whether the console still holds it, the policy's number, and the certificates issued and revoked", EffectClass.OfflineOnly, "[--repo <console directory>]",
+            (args, context) => TrustStatusAsync(args, context, environment),
+            DataSchemas.Object([("root", DataSchemas.String), ("root_held", DataSchemas.Boolean), ("sequence", DataSchemas.Integer), ("issued", DataSchemas.Integer), ("revoked", DataSchemas.Integer),
+                ("restored_at", DataSchemas.String), ("policy_problem", DataSchemas.String)], "root", "root_held", "sequence", "issued", "revoked")),
+        new Verb("export-root", "Write the suite's root, sealed with a passphrase read from standard input, to a file, and take it off the console", EffectClass.RepoFilesOnly, "<file> [--repo <console directory>]",
+            (args, context) => TrustExportRootAsync(args, context, environment), DataSchemas.Object([("file", DataSchemas.String)], "file")),
+        new Verb("replace-keys", "Make a new issuing key and policy key with the sealed root in a file (passphrase from standard input), when the console's were stolen", EffectClass.RepoFilesOnly,
+            "<file> [--repo <console directory>]", (args, context) => TrustReplaceKeysAsync(args, context, environment), DataSchemas.Object([("root", DataSchemas.String)], "root")),
+        new Verb("confirm-restore", "Confirm that the console, restored from a backup, may renew members' certificates again", EffectClass.RepoFilesOnly, "[--repo <console directory>]",
+            (args, context) => TrustConfirmRestoreAsync(args, context, environment), DataSchemas.Object([("confirmed", DataSchemas.Boolean)], "confirmed")),
+    ]);
+
+    private static async Task<int> TrustStatusAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust status [--repo <console directory>]"); return CliExit.Usage; }
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        var status = await trust.StatusAsync(context.Cancellation);
+        await context.Out.WriteLineAsync($"The suite's root is {Thumbprints.Format(status.Root)}; " + (status.RootHeld
+            ? "this console still holds it: export it with `trust export-root <file>` and keep the file off this machine."
+            : "it is kept only in its sealed export."));
+        await context.Out.WriteLineAsync($"The policy is number {status.Sequence}; {status.Issued} certificates are current, {status.Revoked} of them revoked.");
+        if (status.RestoredAt is { } restored) await context.Out.WriteLineAsync($"The console was restored from a backup (found at {restored:u}); it renews no certificate until `trust confirm-restore`.");
+        if (status.PolicyProblem is { } problem) await context.Out.WriteLineAsync($"The policy file cannot be used, so the console publishes the last one that could: {problem}");
+        context.Data["root"] = Thumbprints.Format(status.Root);
+        context.Data["root_held"] = status.RootHeld;
+        context.Data["sequence"] = status.Sequence;
+        context.Data["issued"] = status.Issued;
+        context.Data["revoked"] = status.Revoked;
+        if (status.RestoredAt is { } at) context.Data["restored_at"] = at.ToString("O");
+        if (status.PolicyProblem is { } said) context.Data["policy_problem"] = said;
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustExportRootAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: trust export-root <file> [--repo <console directory>] (the passphrase is the first line of standard input)"); return CliExit.Usage; }
+        var file = Path.GetFullPath(parsed.Words[0]);
+        if (File.Exists(file)) { await context.Error.WriteLineAsync($"{file} is there already; name a new file."); return CliExit.Failure; }
+        if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        string sealedText;
+        try { sealedText = await trust.ExportRootAsync(passphrase, context.Cancellation); }
+        catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        try { await File.WriteAllTextAsync(file, sealedText, context.Cancellation); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the root left the console's store: it is printed rather than lost
+            await context.Error.WriteLineAsync($"{file} could not be written ({ex.Message}); the sealed root follows on standard output. Keep it.");
+            await context.Out.WriteLineAsync(sealedText);
+            return CliExit.Failure;
+        }
+        await context.Out.WriteLineAsync($"The suite's root is sealed in {file} and no longer on this console. Keep the file and its passphrase apart, off this machine.");
+        context.Data["file"] = file;
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustReplaceKeysAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: trust replace-keys <file> [--repo <console directory>] (the passphrase is the first line of standard input)"); return CliExit.Usage; }
+        if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each member renews its certificate at its next check.");
+        context.Data["root"] = Thumbprints.Format(trust.RootFingerprint);
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustConfirmRestoreAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust confirm-restore [--repo <console directory>]"); return CliExit.Usage; }
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        var confirmed = trust.ConfirmRestore();
+        await context.Out.WriteLineAsync(confirmed
+            ? "Confirmed: the console renews members' certificates again. Forget again any server or machine that was forgotten after the backup was made."
+            : "The console was not restored from a backup; there is nothing to confirm.");
+        context.Data["confirmed"] = confirmed;
+        return CliExit.Ok;
+    }
+
+    // the passphrase of a sealed root: the first line of standard input, never an argument (which other users of the machine can read)
+    private static async Task<string?> PassphraseAsync(CliContext context)
+    {
+        var line = await context.In.ReadLineAsync(context.Cancellation);
+        if (line is { Length: >= 12 }) return line;
+        await context.Error.WriteLineAsync("The passphrase is the first line of standard input, 12 characters or more.");
+        return null;
     }
 
     private static Noun HostNoun(Func<string, string?>? environment) => new("host", "The machines whose host service joined this console with `dbdatakit join`",

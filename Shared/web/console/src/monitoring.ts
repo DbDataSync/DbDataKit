@@ -1,17 +1,17 @@
 import { isManagedProduct, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
-/** A runner's task, a notice of a Gateway, a certificate or a server that is down, as one line of the view across servers. */
+/** A runner's task, a notice of a Gateway, a certificate, a link between members or a server that is down, as one line of the view across servers. */
 export interface MonitorRow {
   server: string
   serverName: string
   /** Unique among the rows: the server and what the row is about (for a notice, its number). */
   key: string
   product: ManagedProduct | typeof PRODUCT.console | 'unknown'
-  kind: 'event' | 'task' | 'instance' | 'certificate' | 'server'
+  kind: 'event' | 'task' | 'instance' | 'certificate' | 'server' | 'link'
   subject: string
   /** What to look at first: a failed last run, a runner that is gone, a certificate near its end, a notice from a Gateway, a hold, a run going, or nothing. */
-  state: 'failed' | 'gone' | 'expiring' | 'event' | 'paused' | 'running' | 'ok'
+  state: 'failed' | 'gone' | 'warning' | 'expiring' | 'event' | 'paused' | 'running' | 'ok'
   detail: string
   /** Whether the person (or the server) holds it: a failed row can be held too, and then it is the hold that is released. */
   held: boolean
@@ -21,7 +21,7 @@ export interface MonitorRow {
   target: { runnerTask: { package: string; channel: string; task: string } } | null
 }
 
-const ORDER: Record<MonitorRow['state'], number> = { failed: 0, gone: 1, expiring: 2, event: 3, paused: 4, running: 5, ok: 6 }
+const ORDER: Record<MonitorRow['state'], number> = { failed: 0, gone: 1, warning: 2, expiring: 3, event: 4, paused: 5, running: 6, ok: 7 }
 
 /** Failures first, then a runner that is gone, then a certificate near its end, then a Gateway's notices, then holds; within a state, by server and name (a Gateway's notices keep the order they came in, newest first). */
 export const sortRows = (rows: MonitorRow[]) =>
@@ -71,6 +71,40 @@ export function certificateRow(server: InstanceSummary, cert: GatewayCertificate
   if (cert.needs_renewal !== true && days > cert.renew_before_days) return null
   const { state, detail } = certificateLine(subject, days)
   return { key: `${server.id}/certificate`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'certificate', subject: 'Certificate', state, detail, held: false, target: null }
+}
+
+/**
+ * One link a member depends on, as it says in `GET /api/v1/links`: when a call over it last worked and last failed, why, the deadline its freshness sets,
+ * and what Monitoring says of it (an error from a day before the deadline, a warning after an hour of failure). The model is `LinkHealth` of
+ * `DbDataKit.Monitoring`; the member evaluates it, so every member's links read alike.
+ */
+export interface MemberLink {
+  link: string
+  peer: string
+  last_success: string | null
+  last_failure: string | null
+  failing_since: string | null
+  reason: string | null
+  message: string | null
+  deadline: string | null
+  at_deadline: string | null
+  severity: 'warning' | 'error' | null
+  finding: string | null
+}
+
+/** A link as a row: failed for an error, a warning after an hour of failure, OK otherwise, with when it last worked and its deadline. */
+export function linkRow(server: InstanceSummary, link: MemberLink): MonitorRow {
+  const state = link.severity === 'error' ? 'failed' : link.severity === 'warning' ? 'warning' : 'ok'
+  const worked = link.last_success ? `last worked ${new Date(link.last_success).toLocaleString()}` : 'never worked yet'
+  const deadline = link.deadline ? `; ${link.at_deadline ?? 'its deadline is'} at ${new Date(link.deadline).toLocaleString()}` : ''
+  const detail = link.finding ?? `${worked}${deadline}`
+  return { key: `${server.id}/link/${link.link}/${link.peer}`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'link', subject: `${link.link}: ${link.peer}`, state, detail, held: false, target: null }
+}
+
+/** The links of a member: `GET /api/v1/links`; a member that has no such route or cannot say shows none, and its other rows still show. */
+async function linksOf(server: InstanceSummary, path: string, rows: MonitorRow[]) {
+  const answer = await request<{ links: MemberLink[] }>(path).catch(() => null)
+  rows.push(...(answer?.links ?? []).map((l) => linkRow(server, l)))
 }
 
 /** What a runner says in `GET /api/v1/status` about a task, and in `GET /api/v1/instances?all=true` about an instance. */
@@ -129,10 +163,13 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
   if (withConsole) {
     const own = await request<GatewayCertificate>('/api/v1/certificate').then((c) => certificateRow(consoleServer, c), () => null)
     if (own) rows.push(own)
+    await linksOf(consoleServer, '/api/v1/links', rows)
   }
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
+      // a member of the suite says how its links are; a paired server of a deleted product is asked nothing
+      if (isManagedProduct(server.product)) await linksOf(server, relay(server, '/api/v1/links'), rows)
       if (server.product === PRODUCT.gateway) {
         const cert = await request<GatewayCertificate>(relay(server, '/api/v1/certificate')).then((c) => certificateRow(server, c), () => null)
         if (cert) rows.push(cert)

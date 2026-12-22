@@ -142,3 +142,5 @@ Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_state ephemeral up to wh
 Shared/src/DbDataKit.Scheduling/SchedulingModule.cs job_pause ephemeral a job an operator paused, until it is resumed
 DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs host_token ephemeral a machine's single-use join token until it is used
 DbDataKit/src/DbDataKit.Server/ConsoleHosts.cs joined_host environment a machine that joined through its host service, with its public key
+DbDataKit/src/DbDataKit.Server/ConsoleSuiteTrust.cs issued_certificate environment each suite certificate the console issued: serial, fingerprint, member, end and revocation
+DbDataKit/src/DbDataKit.Server/ConsoleSuiteTrust.cs published_policy environment the number, digest and last readable text of the policy the console publishes
