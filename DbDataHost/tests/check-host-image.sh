@@ -117,7 +117,9 @@ echo "the install made the host's container and the host started the services in
 if [[ $tpm == true ]]; then
   [[ $(docker inspect -f '{{range .HostConfig.Devices}}{{.PathOnHost}} {{end}}' dbdatakit) == *"/dev/tpmrm0"* ]] || { echo "the host's container has no /dev/tpmrm0"; exit 1; }
   echo "systemd-creds in the host's container: $(docker exec dbdatakit systemd-creds has-tpm2 2>&1 | tr '\n' ' ')"
-  [[ -n $(ls -A "$folders/host-keys" 2> /dev/null) ]] || { echo "the host sealed no master key in $folders/host-keys"; exit 1; }
+  # the master key's file names how it is kept in its seventh byte: 5 is a key sealed by systemd-creds
+  key=$(ls "$folders"/host-keys/*.key 2> /dev/null | head -n 1)
+  [[ -n $key && $(od -An -tu1 -j6 -N1 "$key" | tr -d ' ') == 5 ]] || { echo "the host did not seal the master key in $folders/host-keys"; exit 1; }
   echo "the host in its container sealed the master key to the TPM (/dev/tpmrm0) with systemd-creds; each start below opens it again"
 fi
 

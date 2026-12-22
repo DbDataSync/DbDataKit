@@ -2162,7 +2162,9 @@ The host's container gets what the host needs, and nothing it does not:
 - The host's folders (`folders`, `/etc/dbdatakit` by default) at the same path inside and out, since the host hands these paths to the platform
   for the services' mounts. The settings file's folder is mounted too when it lies outside them.
 - `/dev/tpmrm0`, when the master key is sealed to the TPM. `systemd-creds` seals with the TPM's key alone (`--with-key=tpm2`), so the
-  container needs no file of the machine's systemd; the sealed key lies in `host-keys` in the host's folders.
+  container needs no file of the machine's systemd; the sealed key lies in `host-keys` in the host's folders. In a container,
+  `systemd-creds has-tpm2` answers `partial`, with `-driver` and `-subsystem`, because systemd does not look at the kernel's TPM there; the host
+  takes the device in its container as the driver and seals the key all the same.
 - `/etc/dbdatakit-vm`, read-only, when the settings name the keeper's channel.
 - The machine's network (`--network host`), so the services' published ports and the keeper's channel are the machine's.
 - `--security-opt label=disable`: on a machine that enforces SELinux, a container with the default label may not connect to the platform's socket.

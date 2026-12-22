@@ -18,17 +18,26 @@ public sealed class SystemdCredsKeyProtector : IKeyProtector
     /// <summary>The program, found on the PATH.</summary>
     public const string DefaultProgram = "systemd-creds";
 
+    /// <summary>The TPM's resource manager, the device systemd-creds opens to seal and open a credential.</summary>
+    public const string DefaultTpmDevice = "/dev/tpmrm0";
+
+    // the bits of `systemd-creds has-tpm2`'s exit code, each one a part that is missing
+    private const int NoFirmware = 1, NoDriver = 2, NoSubsystem = 8;
+
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     private readonly string program;
     private readonly string name;
+    private readonly string tpmDevice;
 
     /// <param name="name">The credential's name, written into it at the seal and checked at the unseal.</param>
     /// <param name="program">The systemd-creds program; a test gives a fake one.</param>
-    public SystemdCredsKeyProtector(string name, string program = DefaultProgram)
+    /// <param name="tpmDevice">The TPM's device; a test gives a file of its own.</param>
+    public SystemdCredsKeyProtector(string name, string program = DefaultProgram, string tpmDevice = DefaultTpmDevice)
     {
         this.name = name;
         this.program = program;
+        this.tpmDevice = tpmDevice;
     }
 
     public byte Kind => KindValue;
@@ -55,7 +64,10 @@ public sealed class SystemdCredsKeyProtector : IKeyProtector
     /// <summary>
     /// Whether systemd-creds can seal to a TPM 2.0 on this machine (<c>systemd-creds has-tpm2</c>), and what it said; false also when the program
     /// cannot be run. Its exit code is a mask of what is missing: 1 the firmware's use of the TPM, 2 the kernel's driver, 4 systemd's support, 8 the
-    /// TPM libraries. A seal needs the last three; a TPM the firmware did not measure into (a virtual machine's, often) still seals.
+    /// kernel's TPM subsystem, 16 the TPM libraries. A seal needs all but the firmware's; a TPM the firmware did not measure into (a virtual
+    /// machine's, often) still seals. In a container, systemd-creds does not look at the kernel's driver and subsystem and reports both missing,
+    /// while an explicit seal to the TPM (<c>--with-key=tpm2</c>) still opens the device: when exactly those two are missing, the device given to
+    /// the container stands for them.
     /// </summary>
     public (bool Has, string Said) HasTpm()
     {
@@ -63,7 +75,9 @@ public sealed class SystemdCredsKeyProtector : IKeyProtector
         {
             var (code, output, error) = Run(["has-tpm2"], []);
             var said = (Encoding.UTF8.GetString(output) + " " + error).Trim().ReplaceLineEndings(", ");
-            return ((code & ~1) == 0, said);
+            var has = (code & ~NoFirmware) == 0
+                || ((code & ~NoFirmware) == (NoDriver | NoSubsystem) && File.Exists(tpmDevice));
+            return (has, said);
         }
         catch (IOException e)
         {
