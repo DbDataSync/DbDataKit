@@ -99,7 +99,7 @@ public sealed partial class ConsoleConnections
         _store = store;
         _vault = vault;
         // `file:` references work for what a connection names (a webhook's address, a key kept by the system); `vault:` ones are read from the vault connections kept here
-        _secrets = new SecretResolverChain(DbDataKit.Secrets.Vault.VaultChains.With([store, new EnvSecretProvider(), new FileSecretProvider()], new DbDataKit.Secrets.Vault.VaultConnectionFolder(Path.Combine(settings.Volume, "connections")), vault));
+        _secrets = new SecretResolverChain(DbDataKit.Secrets.Vault.VaultChains.With([store, new EnvSecretProvider(), new FileSecretProvider()], new DbDataKit.Secrets.Vault.VaultConnectionFolder(Path.Combine(settings.Volume, "connections")), DbDataKit.Secrets.Vault.VaultChains.LastReadIn(store, vault)));
     }
 
     public string Folder => Path.Combine(_directory, "connections");

@@ -110,7 +110,7 @@ public sealed record RunnerHostSettings(string Directory)
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         List<ISecretProvider> providers = [new EnvSecretProvider(), new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials })];
         if (store is not null) providers.Add(store);   // what an operator put in the environment or the credentials directory wins over what a product sent (plan 28c E20d)
-        if (vaults is not null) providers = DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults);
+        if (vaults is not null) providers = DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults, DbDataKit.Secrets.Vault.VaultChains.LastReadIn(store));
         return new SecretResolverChain(providers);
     }
 

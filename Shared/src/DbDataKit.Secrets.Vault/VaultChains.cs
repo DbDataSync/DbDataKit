@@ -20,6 +20,16 @@ public static class VaultChains
         return list;
     }
 
+    /// <summary>
+    /// The options of a part that has its own encrypted store: the last value read of each secret is kept there with <see cref="VaultCacheLimits.Default"/> as its
+    /// age limit, so the part runs through an outage of its vault. A part with no store keeps values in memory only.
+    /// </summary>
+    public static VaultProviderOptions LastReadIn(ISecretProvider? store, VaultProviderOptions? options = null)
+    {
+        var o = options ?? new VaultProviderOptions();
+        return store is ISecretStore writable && o.Cache is null ? o with { Cache = new LastReadVaultCache(writable, store, _ => VaultCacheLimits.Default) } : o;
+    }
+
     /// <summary><see cref="With(IEnumerable{ISecretProvider}, IVaultConnections, VaultProviderOptions?)"/> over the folder <c>vaults/</c> of <paramref name="directory"/>.</summary>
     public static List<ISecretProvider> With(IEnumerable<ISecretProvider> providers, string directory, VaultProviderOptions? options = null) =>
         With(providers, new VaultConnectionFolder(FolderIn(directory)), options);

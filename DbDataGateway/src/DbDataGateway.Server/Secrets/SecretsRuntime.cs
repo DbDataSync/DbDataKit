@@ -51,7 +51,8 @@ public sealed class SecretsRuntime
     public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         // secret:<name> is the encrypted store's first; the environment and the credentials directory answer what it does not have
-        var providers = new List<ISecretProvider> { store ?? OpenStore(options) };
+        var own = store ?? OpenStore(options);
+        var providers = new List<ISecretProvider> { own };
         if (OperatingSystem.IsWindows()) providers.Add(new DpapiInlineProvider(DpapiEntropy));      // dpapi:<blob> inline, from `secret protect`
         providers.Add(new EnvSecretProvider());
 
@@ -59,7 +60,7 @@ public sealed class SecretsRuntime
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         providers.Add(new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials }));
         // vault:<connection>/<path>: the vault connections in vaults/ of the data directory, signed in to with the providers above
-        return DbDataKit.Secrets.Vault.VaultChains.With(providers, Hosting.GatewayHost.ResolveDataDirectory(options), vault);
+        return DbDataKit.Secrets.Vault.VaultChains.With(providers, Hosting.GatewayHost.ResolveDataDirectory(options), DbDataKit.Secrets.Vault.VaultChains.LastReadIn(own, vault));
     }
 
     /// <summary>
