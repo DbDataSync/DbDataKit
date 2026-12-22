@@ -8,7 +8,7 @@ by a single-use command the console generates. No pairing code is read out of a 
 
 How the suite is installed and hosted moves to the plan [CONTAINERS](plans/CONTAINERS.md) (owner, 2026-12-06): the host service and the service
 images replace the MSI, the per-service installs and the per-service Windows and systemd hosting. The tasks that served those paths left this subject
-for CONTAINERS: the Scoop scripts' rewrite (now CTRHOST-2), the Runner's MSI and Windows service (no replacement), images for the Runner and the
+for CONTAINERS: the Scoop scripts' rewrite (now the host's Scoop package for the keeper's VM, `docs/install.md`, "On Windows"), the Runner's MSI and Windows service (no replacement), images for the Runner and the
 Workspace (now `dist/images/Dockerfile.runner` and `Dockerfile.workspace`), and the clean-break rows about Windows registrations and folders,
 which left with the code they checked (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). The MSI, `dbdatakit-full`, the per-service installs and
 the per-service Windows and systemd hosting of the four services are gone; the host service runs them (`docs/host-service.md`).
@@ -27,7 +27,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
   progress line, the full reason, deleted after a clean start; 0600 on Linux, its account, SYSTEM and Administrators on Windows), the service's own
   logs subfolder, `SharedLogsFolder` (the shared folder's protection) and `SuiteServices` (program, Windows name and account, description, data
   folder, start order, and the suite range and port sub-blocks).
-- Ports: the console, Runner and Workspace take their port from `--listen`, else the `listen:` line of their settings file, else the first free port of their sub-block of 7800 to 7899 (defaults 7800, 7840, 7860), which they write as that line once they listen on it (`ListenPorts` in the startup library; `docs/install.md`, "Ports"); the identity home on its own defaults to 7819; the Gateway's public, Flight SQL and management listeners take free ports of 7820 to 7839 and pin them as `listen` settings. `scripts/check_default_ports.py` checks the range, the sub-blocks, the defaults and Windows' default ports. A bare `health check` (`HealthNoun`) asks the address of the server's `listen:` line (`--repo`, or the default folder), else the default address. The console's and the Gateway's images and the compose files of `dist/compose` use the suite's ports (the console 7800, the Gateway's Flight SQL 7821 and management 7822), and both images' health checks are a bare `health check`.
+- Ports: the console, Runner and Workspace take their port from `--listen`, else the `listen:` line of their settings file, else the first free port of their sub-block of 7800 to 7899 (defaults 7800, 7840, 7860), which they write as that line once they listen on it (`ListenPorts` in the startup library; `docs/install.md`, "Ports"); the identity home on its own defaults to 7819; the Gateway's public, Flight SQL and management listeners take free ports of 7820 to 7839 and pin them as `listen` settings. `scripts/check_default_ports.py` checks the range, the sub-blocks, the defaults and Windows' default ports. A bare `health check` (`HealthNoun`) asks the address of the server's `listen:` line (`--repo`, or the default folder), else the default address. The console's and the Gateway's images use the suite's ports (the console 7800, the Gateway's Flight SQL 7821 and management 7822), and both images' health checks are a bare `health check`.
 - Pairing by code, everywhere: `server pair` and `dbdatakit instance add --code` (`ConsoleCli.cs`); `dbdatagateway apps instance-save|list|rollback|approve --to --code`
   (`AppsCommand.cs`); `gateway add --code`
   of the Runner and of `dbdatastore` (`GatewayNoun` in `DbDataKit.Serving.Notify`, `StoreAdminCommand.cs`). Also announcement (`ConsoleAnnouncer`,
@@ -75,7 +75,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
   held port fails the ports step naming it. A token for a named group is refused for an instance of another state database, or one the console knows
   under another group. The answer has a place for the group's link (`JoinAnswer.Link`). Tests: `GroupJoinByTokenTests` (Servers suite, SQL Server and
   PostgreSQL), `ConsoleJoinGroupsTests`, `JoinGroupTests`, `ServerJoinStepTests`, `GroupListenersTests`. A second Runner instance can still be joined
-  by a code made on it (`POST /api/instances/{id}/join`, and the console's `server join` operation when it is given a code), which INSTALLER-20 deletes.
+  by a code made on it (`POST /api/instances/{id}/join`, and the console's `server join` operation when it is given a code), which TRUST-2 deletes.
 - The folder step of the four servers checks the data folder (`FolderPermissions` in the startup library) and fails
   naming the folder, its owner, what is wrong, the flag and the setting. `--skip-folder-permissions-check` on `server run` and
   `startup.skip_folder_permissions_check: true` in the server's settings file skip it, with a warning on standard error at every start (and the
@@ -87,33 +87,18 @@ the per-service Windows and systemd hosting of the four services are gone; the h
 - `service check` checks the ODBC proxy's registration, account and folder permissions and prints its startup-failure file; the verb's
   earlier name is gone from every command, type, test, doc and plan, and `scripts/check_docs_commands.py` (`FORBIDDEN_WORDS`) fails when a tracked file
   uses it again.
-- Docker Compose joins through the join request (`docs/install.md`, "Docker Compose"): the console's `settings.yaml` lists its members under `setup.members`
-  (`ConsoleSetupMembers`: each member's server, the folder its request is written to, its group; `link_lifetime_hours` shares the section), and the
-  console's join step writes a request for each member with no token yet or whose last token ended unused, with an admin token audited as
-  `server.invite`. `dist/compose/services.yml` and `quickstart.yml` mount `console-settings-services.yaml` and `console-settings.yaml` as the console's settings and a shared volume `join`;
-  the Gateway starts once the console is healthy, through `dist/compose/take-join-request.sh`, which moves its request into its data folder. The
-  compose files no longer announce. `dist/compose/check.sh` (CI's `compose` job) checks the Gateway is listed as ready with nothing typed, the request
-  is gone from the volume and a restart of the console writes none (`ConsoleSetupMembersTests`).
 - Enterprise (AD CS) certificates, their renewal and rollover are the subject CERTIFICATES.
 - Build's release and the Gateway's Windows build are self-contained; the other programs are framework-dependent.
-- The Runner's Windows service job is written and has never run a task under the real service; no Runner release was cut with the release workflow.
-- The Windows install test (`suite-install-windows` of `suite-release.yml`, `dist/tests/suite-scoop-e2e.ps1`) has a leg `workstation`, run in every dry
-  run: the install runs with a Windows client's owner (`nodefaultadminowner=1`, and the same default owner on the test's process token), so what the
-  administrator makes is owned by that user, and the runner's `safe.directory=*` is removed, so git checks the owner of the Gateway's repository as on a
-  client. Both legs print the owner of everything under the data folder (`docs/ci-lessons.md`).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret` (for the bootstrap and recovery secrets a service needs before it reaches the console, such as its state login and its TLS certificate's password; every other secret is set, rotated and expired from the console, CONFIG), `cert`, `state`, `setup link`, `user invite` and the rest call the running service through its local channel; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (its socket is in the service's volume, docs/install.md, "The data folder and the volume") | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
-| INSTALLER-19 | Clean break messages for what leaves with the old pairing (`docs/install.md`, "Clean break"): `bundle.json` and `--announce-listen` (the console refuses to start), `DBDATAKIT_ANNOUNCE_URL` (a warning at every start), the old default ports (the release notes and the Servers page), a `server.yaml` listing a console paired the old way (a warning at start; the pairing not used), old `instances.yaml` entries (marked on the Servers page with the generated command), `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `bundle init` (answered as unknown commands, exit 2). | AGENTTOOLS-9, PUBLISHING-2 | S | one test per row: each finding gives its message, exit code or warning; the old-port row is checked by `check_docs_commands.py` and a test that the Servers page shows the reported address |
-| INSTALLER-20 | Delete the old pairing and install code: `PairingCodes`, `pairing-codes.json`, the code verbs (`server pair|clients|unpair` on each server, `instance add|pending|confirm|reject` on the console), `PairingClient`'s code exchange, the announcement, the bundle (`bundle/1` leaves `docs/formats.json` and `docs/ui-editors.md`), the group join route, and the console's operations that pair by a code or the announcement (`server pair`, `server pending-list`, `server confirm`, `server reject`, and `server join`'s code input, in `ServerAreaOperations.cs`) with their tools on the console's `/mcp`. Voids: the Gateway pairing of the Store command line (`dbdatastore gateway add`, with PUBLISHING-2). With it: `DbDataKit/docs/scale-out.md` is rewritten for joins by token (state move, another Gateway instance, a server on another machine) | INSTALLER-19 | M | the suites pass with those types gone; the removed verbs are answered as unknown verbs; `check_formats.py` and `check_ui_editors.py` pass without `bundle`; `ConsoleScaleOutTests` follow the document's commands |
+| INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret` (for the bootstrap and recovery secrets a service needs before it reaches the console, such as its state login and its TLS certificate's password; every other secret is set, rotated and expired from the console, OPENBAO), `cert`, `state`, `user invite` and the rest call the running service through its local channel; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (its socket is in the service's volume, docs/install.md, "The data folder and the volume") | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
 | INSTALLER-28 | Serving groups upgrade rolling, draining first, by image under the host service (waits for the first stable release) | TESTING-5 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 
 ## Needs from other subjects
 
-- TRUSTZONES-1: the link the join answer carries; the answer has its place (`JoinAnswer.Link`, which the console fills through `JoinGroupHandover.Link` in `ConsoleJoinGroups`), empty until the console makes links.
 - TESTING-5: two Gateway instances behind a balancer in CI, before INSTALLER-28.
 - PUBLISHING-2: the Store command line's `gateway add` goes with `dbdatastore model publish --proxy`.
 
@@ -121,7 +106,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
 
 ### From the Gateway's listeners: the clean break for old ports, and traces
 
-Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the apps test now starts its Gateway through the host service (`docs/apps-testing.md`, step 1), and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
+Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the apps test now starts its Gateway through the host service (`docs/apps-testing.md`, step 1), and which console calls carry `traceparent` depends on what TRUST-2 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
 
 **Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; the apps test's setup (`docs/apps-testing.md`, step 1) moves to the public listener, dropping the two module `listen` settings (identity 7823, apps 7824) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
 
@@ -133,7 +118,7 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 *Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
 
-*Why here:* "The console's status and pairing calls" include code pairing, which INSTALLER-20 deletes; which calls carry `traceparent` depends on what survives.
+*Why here:* "The console's status and pairing calls" include code pairing, which TRUST-2 deletes; which calls carry `traceparent` depends on what survives.
 
 ## Proposed decisions
 
@@ -141,7 +126,7 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 - New `Shared/src/DbDataKit.Hosting.Startup`; `DbDataKit.Web` (pairing, join), `DbDataKit.Hosting.Cli` (`ServiceCommand`, `HostingNouns`),
   `DbDataKit.Hosting.WindowsService`, `DbDataKit.Hosting.Local`, `DbDataKit.Hosting.Certificates.Windows`, `DbDataKit.Serving.Notify` (pairing verbs).
-- `dist/` (suite scripts, `dist.json` files, compose), `scripts/check_default_ports.py`.
+- `dist/` (suite scripts, `dist.json` files), `scripts/check_default_ports.py`.
 - `docs/formats.json` (`join-request/1` added, the entry is in place; `bundle/1` removed), `docs/ci-lessons.md`,
   `docs/release-notes-pending.md`, `DbDataKit.slnx` (the new project).
 - `docs/ui-editors.md` rows: **`join-request/1`** (`join-request.yaml`): in place, "none (a one-time file the `pair` command writes and the service deletes
@@ -150,7 +135,7 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
   page shows the address)"; the Gateway's (`listen`, `public.listen` and `management.listen` in its `server.yaml`, which no entry of `docs/formats.json` covers): the
   server's settings screen edits them, the Servers page shows the address; **`startup.skip_folder_permissions_check`** (with the flag
   `--skip-folder-permissions-check`): in place, "none (a switch the user sets by hand on purpose; `service check` and the posture page show it)";
-  `bundle/1` leaves with INSTALLER-20.
+  `bundle/1` leaves with TRUST-2.
 - The console's state: join tokens are the `join_token` table of the `trust` module (kept under the group `console`); the console's Add a server
   screen lists the waiting ones and cancels them.
 - `DbDataKit.Cli` (one-word commands: `Noun.Command`), `DbDataKit.State` (`StateLogins.Name`: the console's login names no group).

@@ -12,10 +12,10 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 2 | [CTRHOST](CTRHOST.md) | A small host service on Linux and Windows starts and upgrades the containers, gives each its own key and endpoint, and on Windows serves them through HTTP.sys with Windows sign-in | next | unassigned |
 | 3 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers from their own image, each with its own folder, and reach the Runner's socket directly | queued | unassigned |
 | 4 | [KERBEROS](KERBEROS.md) | The containers sign in to SQL Server, PostgreSQL and HTTP with a keytab made from a service account's password, and accept Windows sign-in on Linux | queued | unassigned |
-| 5 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a paired, read-only Windows proxy the console configures | queued | unassigned |
+| 5 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a read-only Windows proxy, joined to the suite, that the console configures | queued | unassigned |
 | 6 | [INSTALLER](INSTALLER.md) | Services start one way, fail in words, join the console by a generated command; no pairing codes (hosting moves to CONTAINERS) | active | unassigned |
 | 7 | [TRUSTZONES](TRUSTZONES.md) | The console links Gateway and Runner groups; Serving asks Work through an outbox; Work tells and reads Serving; logins per service | next | unassigned |
-| 8 | [CERTIFICATES](CERTIFICATES.md) | The console renews every server's management certificate without breaking a link; the open designs cover certificates a company CA issues for the endpoints outside clients use | active | unassigned |
+| 8 | [CERTIFICATES](CERTIFICATES.md) | Certificates a company CA issues for the endpoints outside clients use, in open designs; calls between members use TRUST's suite certificates | active | unassigned |
 | 9 | [ALERTING](ALERTING.md) | Failed runs, checks, approvals, a silent console or a dead server reach a person, from the console and from each service | queued | unassigned |
 | 10 | [DATAQUALITY](DATAQUALITY.md) | The checks of replications, Store models, data sources and catalogs are evaluated; a blocked dataset keeps its last good version served | queued | unassigned |
 | 11 | [AUTHORING](AUTHORING.md) | Everything the deleted servers did is done from Workspace projects, with browser stories | queued | unassigned |
@@ -51,11 +51,11 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 42 | [BUILD](BUILD.md) | Build's remaining work as a Workspace project and a Runner package, starting with its tracking | queued | unassigned |
 | 43 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 44 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
-| 45 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each part; secrets managed from the console and kept only in the groups that use them | needs review | unassigned |
+| 45 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each member; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
 | 46 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 47 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
-| 48 | [TRUST](TRUST.md) | One way for the suite's parts to trust each other: the console is the suite's certificate authority, every call between parts is mutual TLS, and one published policy says who may call what | ready | unassigned |
-| 49 | [OPENBAO](OPENBAO.md) | Secrets kept in OpenBao on every install (a node per machine, one cluster per suite) or the customer's own vault, read by each part with its suite certificate under the suite's policy | ready | unassigned |
+| 48 | [TRUST](TRUST.md) | One way for the suite's members to trust each other: a signer with an offline root issues every member a certificate, every call between members is mutual TLS, and one signed policy says who may call what | ready | unassigned |
+| 49 | [OPENBAO](OPENBAO.md) | Secrets kept in OpenBao, one cluster per zone (one node by default), or the customer's own vault, read by each member with its suite certificate under the suite's policy | ready | unassigned |
 
 ## Plans
 

@@ -747,8 +747,8 @@ again on them; the old networks stay until you remove them with `docker network 
 
 ### On Windows (wslc)
 
-The host on Windows runs the services in a wslc session ([Planned changes](#planned-changes)), and the gateway network is planned there too. It
-needs these things of wslc. The SDK (`Microsoft.WSL.Containers` 3.0.5, `wslcsdk.h`) shows what it offers; the lab checks below settle the rest.
+On Windows the host runs the services in the keeper's VM, where the gateway network works as on Linux. A host on wslc waits for a stable release of
+wslc ([Planned changes](#planned-changes)); the gateway network there would need these things of wslc. The SDK (`Microsoft.WSL.Containers` 3.0.5, `wslcsdk.h`) shows what it offers; the lab checks below settle the rest.
 
 | The gateway network needs | What the 3.0.5 SDK offers |
 | --- | --- |
