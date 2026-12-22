@@ -46,7 +46,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_certificate_names_its_part_its_addresses_its_ceiling_and_both_uses_and_lasts_30_days_from_a_backdated_start()
+    public void A_certificate_names_its_member_its_addresses_its_ceiling_and_both_uses_and_lasts_30_days_from_a_backdated_start()
     {
         using var runner = Issue(SuiteName.Of("runner", "eu", "runner-4f2a"));
         Assert.Equal("dbdatakit:runner:eu:runner-4f2a", runner.Name.ToString());
@@ -60,7 +60,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_name_without_a_group_reads_back_whole_and_a_colon_or_a_glob_character_is_no_part_of_a_name()
+    public void A_name_without_a_group_reads_back_whole_and_a_colon_or_a_glob_character_is_never_in_a_name()
     {
         var name = SuiteName.Of("workspace", null, "ws-1");
         Assert.Equal("dbdatakit:workspace::ws-1", name.ToString());
@@ -75,7 +75,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void The_check_takes_a_part_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
+    public void The_check_takes_a_member_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
     {
         using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"));
         using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1));
@@ -131,7 +131,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_joining_part_takes_a_console_whose_chain_ends_at_the_pinned_root_and_no_other()
+    public void A_joining_member_takes_a_console_whose_chain_ends_at_the_pinned_root_and_no_other()
     {
         using var console = Issue(SuiteName.Of("console", null, "c1"));
         using var chain = new X509Chain();
@@ -144,7 +144,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public async Task Two_parts_accept_each_other_on_a_mutual_TLS_connection_and_refuse_a_revoked_peer_on_both_ends()
+    public async Task Two_members_accept_each_other_on_a_mutual_TLS_connection_and_refuse_a_revoked_peer_on_both_ends()
     {
         using var runner = Issue(SuiteName.Of("runner", "eu", "runner-1"), DateTimeOffset.UtcNow);
         using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"), DateTimeOffset.UtcNow);
@@ -277,7 +277,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_revocation_a_part_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
+    public void A_revocation_a_member_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
     {
         var folder = NewFolder();
         var clock = ClockAt(Now);
@@ -298,7 +298,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_part_past_its_staleness_ceiling_refuses_every_caller_but_the_console_and_the_ceiling_is_the_policys()
+    public void A_member_past_its_staleness_ceiling_refuses_every_caller_but_the_console_and_the_ceiling_is_the_policys()
     {
         var folder = NewFolder();
         var clock = ClockAt(Now);
@@ -345,10 +345,33 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.True(trust.Peers()!.Check(renewed.Certificate).Ok);
     }
 
+    [Fact]
+    public void A_renewal_is_proven_with_the_current_key_once_and_within_the_clock_tolerance()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"), Now);
+        using var other = Issue(SuiteName.Of("runner", "eu", "r2"), Now);
+        var nonces = new RenewalNonces();
+        var proof = runner.Prove("request", Now);
+        Assert.Null(proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
+        Assert.Contains("used before", proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
+        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(other.Certificate, "request", Now, nonces));
+        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(runner.Certificate, "another request", Now, nonces));
+        Assert.Contains("check the member's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
+    }
+
+    [Fact]
+    public void The_staleness_ceiling_is_at_most_a_certificates_life()
+    {
+        Assert.Equal(30, TrustPolicy.Read("schema: trust-policy/1\nstale_days: 30\n", "p.yaml").StaleDays);
+        var problem = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nstale_days: 31\n", "p.yaml"));
+        Assert.Contains("from 1 to 30", problem.Message);
+        Assert.Contains("p.yaml", problem.Message);
+    }
+
     private static IssuedCertificate Listed(SuiteCredential member) => new(member.Certificate.SerialNumber, member.Name.Kind, member.Name.Group);
 
     [Fact]
-    public void A_call_to_another_part_names_the_group_it_expects()
+    public void A_call_to_another_member_names_the_group_it_expects()
     {
         var peers = new SuitePeers(_authority.Root);
         Assert.Throws<ArgumentException>(() => peers.ValidateServer(SuiteExpectation.Of("gateway")));

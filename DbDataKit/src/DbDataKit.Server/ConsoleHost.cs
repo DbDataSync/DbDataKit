@@ -356,7 +356,9 @@ public static class ConsoleHost
         foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnMembersListener(members);
         // a member's renewal and its fetch of the policy, with the certificate its TLS handshake presented
         ConsoleSuiteTrustRoutes.Map(app, members);
-        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, (DbDataKit.Monitoring.LinkBook links) => Results.Json(DbDataKit.Web.Trust.SuiteTrustEndpoints.Describe(links, TimeProvider.System.GetUtcNow())))
+        app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
+            Results.Json(DbDataKit.Web.Trust.SuiteTrustEndpoints.Describe(links, TimeProvider.System.GetUtcNow(),
+                (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded)))
             .RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         app.MapRelay();
         app.MapFederation();

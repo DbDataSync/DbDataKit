@@ -111,16 +111,21 @@ public static class SuiteTrustEndpoints
             var token = context.ManagementTokenOrNull();
             if (token is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (!ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed) return Results.Json(new { error = "This needs the viewer role." }, statusCode: StatusCodes.Status403Forbidden);
-            return Results.Json(Describe(service.Links, (clock ?? TimeProvider.System).GetUtcNow()), Json);
+            return Results.Json(Describe(service.Links, (clock ?? TimeProvider.System).GetUtcNow(), ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed), Json);
         });
         return endpoints;
     }
 
-    /// <summary>The links of <paramref name="links"/> as the route answers them, each with what Monitoring says of it at <paramref name="now"/>.</summary>
-    public static object Describe(LinkBook links, DateTimeOffset now) => new
+    /// <summary>
+    /// The links of <paramref name="links"/> as the route answers them, each with what Monitoring says of it at <paramref name="now"/>. A failure's own
+    /// text (an address, a certificate's subject, a peer's answer) is given to an administrator only (<paramref name="withMessages"/>); the viewer
+    /// role sees its reason class.
+    /// </summary>
+    public static object Describe(LinkBook links, DateTimeOffset now, bool withMessages) => new
     {
-        links = links.All().Select(l =>
+        links = links.All().Select(all =>
         {
+            var l = withMessages ? all : all with { Message = null };
             var finding = l.Evaluate(now);
             return new
             {

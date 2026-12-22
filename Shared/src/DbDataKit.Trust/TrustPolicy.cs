@@ -108,6 +108,9 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>How many days old a member's copy of the policy may be before it refuses secret reads, source reads and calls from peers, unless the policy says.</summary>
     public const int DefaultStaleDays = 7;
 
+    /// <summary>The longest staleness ceiling: a member's certificate's life, past which a member cut off from the console cannot renew anyway.</summary>
+    public const int MaxStaleDays = 30;
+
     /// <summary>The policy with no rules: only the console's calls and the calls to the console.</summary>
     public static TrustPolicy Empty { get; } = new([]);
 
@@ -147,8 +150,8 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         if (map.Entries.FirstOrDefault(e => !Keys.Contains(e.Key.Value)) is { } unknown)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of {Schema} ({string.Join(", ", Keys)})");
         var staleDays = DefaultStaleDays;
-        if (map.Get("stale_days") is { } days && (days is not YamlScalar { Value: var d } || !int.TryParse(d, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out staleDays) || staleDays is < 1 or > 90))
-            throw Problem(file, days.Line, "'stale_days' is a whole number of days from 1 to 90");
+        if (map.Get("stale_days") is { } days && (days is not YamlScalar { Value: var d } || !int.TryParse(d, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out staleDays) || staleDays is < 1 or > MaxStaleDays))
+            throw Problem(file, days.Line, $"'stale_days' is a whole number of days from 1 to {MaxStaleDays}, the life of a member's certificate");
         var zones = new List<TrustZone>();
         switch (map.Get("zones"))
         {

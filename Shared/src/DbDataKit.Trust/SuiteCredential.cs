@@ -45,6 +45,12 @@ public sealed class SuiteCredential : IDisposable
     public string KeyPem() => _key.ExportPkcs8PrivateKeyPem();
 
     /// <summary>A new key for a certificate: ECDSA P-256.</summary>
+    /// <summary>
+    /// The proof of a renewal: the request <paramref name="request"/>, a fresh nonce and the time, signed with this member's current key, so the
+    /// renewal is made by the holder of the certificate it replaces whoever carries the call (<see cref="RenewalProof"/>).
+    /// </summary>
+    public RenewalProof Prove(string request, DateTimeOffset now) => RenewalProof.Make(_key, request, now);
+
     public static ECDsa NewKey() => ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
     /// <summary>The PKCS#10 request (DER) the console issues a certificate from: the key's public member, signed with the key. The console sets the names.</summary>

@@ -52,7 +52,7 @@ public static class ConsoleSuiteTrustRoutes
     public static void Map(WebApplication app, ConsoleMembersListener members)
     {
         app.MapPost(TrustPaths.Renew, (HttpContext http, ConsoleSuiteTrust trust) =>
-            AnswerAsync(http, call => trust.RenewAsync(http.Connection.ClientCertificate, call.Request, call.Held, http.RequestAborted), "renewal"))
+            AnswerAsync(http, call => trust.RenewAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "renewal"))
             .AllowAnonymous().OnMembersListener(members);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))

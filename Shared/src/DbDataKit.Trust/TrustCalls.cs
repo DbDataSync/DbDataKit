@@ -23,7 +23,8 @@ public static class TrustPaths
 /// <param name="Request">For a renewal: a PKCS#10 request (base64 DER) for the member's new key.</param>
 /// <param name="Held">The number of the published policy the member holds; null when it holds none. A console that sees a number above its own was
 /// restored from a backup.</param>
-public sealed record TrustCall(string? Request, long? Held);
+/// <param name="Proof">For a renewal: the request signed with the member's current key (<see cref="RenewalProof"/>).</param>
+public sealed record TrustCall(string? Request, long? Held, RenewalProof? Proof = null);
 
 /// <summary>The console's answer: a renewed certificate with the issuing key's certificate and the root (for a renewal), and the published policy.</summary>
 /// <param name="Certificate">The new certificate, base64 DER; null for a policy call.</param>
@@ -147,7 +148,8 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     private async Task RenewAsync(SuiteCredential credential, Uri console, HttpMessageHandler through, CancellationToken ct)
     {
         using var key = SuiteCredential.NewKey();
-        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(Convert.ToBase64String(SuiteCredential.Request(key)), Held()), ct);
+        var request = Convert.ToBase64String(SuiteCredential.Request(key));
+        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
         X509Certificate2 issued, issuing, root;
         try
         {

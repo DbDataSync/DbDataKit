@@ -90,6 +90,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     private readonly Func<string?> _consoleThumbprint;
     private readonly Func<IReadOnlyList<string>> _addresses;
     private readonly TimeProvider _clock;
+    private readonly RenewalNonces _nonces = new();
     private readonly DbDataKit.Monitoring.INotificationFeed? _alerts;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SuiteAuthority? _authority;
@@ -231,9 +232,11 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// A renewal: <paramref name="caller"/>, the certificate the member presented, must be one this console issued, not revoked and not ended; the new one
     /// names the same member, addresses and ceiling. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
     /// </summary>
-    public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, long? held, CancellationToken ct)
+    public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
     {
         var (_, name) = Known(caller);
+        if (proof is null) throw new SuiteTrustRefusedException("the renewal carries no proof signed with the member's current key");
+        if (proof.Problem(caller!, request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SuiteTrustRefusedException(unproven);
         if (Restored() is { } restored)
             throw new SuiteTrustRefusedException($"the console was restored from a backup (found at {restored:u}), and renews no certificate until a person confirms it with `dbdatakit-console trust restore confirm`");
         if (SuiteAuthority.RequestProblem(request) is { } problem) throw new SuiteTrustRefusedException(problem);
