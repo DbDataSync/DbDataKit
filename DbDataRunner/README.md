@@ -238,12 +238,11 @@ Sync's engine and Build's runtime are not plain assemblies, and the way they run
 
 ## Logins of a Sync replication set
 
-A replication set (plan 28c) runs with the **run** login of each of its connections and never sees a read login (Sync's docs, "Two logins: read and run"). The run login is set on the Packages page (plan 28c E20d: the group's state keeps it, and the reference `secret:dbdatakit:sync:connection:<name>:run` resolves to it, after the environment and the credentials directory) or put on the runner's machine by hand, for each connection of the set:
+A replication set (plan 28c) runs with the **run** login of each of its connections and never sees a read login (Sync's docs, "Two logins: read and run"). The run login is set on the Packages page (plan 28c E20d: the group's state keeps it, and the reference `secret:dbdatakit:sync:connection:<name>:run` resolves to it) or stored in the Runner's own secret store by hand, for each connection of the set:
 
-1. `<runner directory>/connections/<name>.yaml`, a `connection/1` file named like the Sync connection, with `auth: {mode: sql, user: <run user>, password_secret: env:<NAME>_RUN_PASSWORD}`; `secret:dbdatakit:sync:connection:<name>:run` works too (the environment variable
-   `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>_RUN`, or a file of that name in `CREDENTIALS_DIRECTORY`).
-2. The password in the runner service's environment (systemd `LoadCredential=` or an `EnvironmentFile=` only the service account reads; the Windows service's environment): never in a file of the package or on a command line. An environment variable needs a restart of the runner;
-   a file in the credentials directory is read at each run.
+1. `<runner directory>/connections/<name>.yaml`, a `connection/1` file named like the Sync connection, with `auth: {mode: sql, user: <run user>, password_secret: secret:dbdatakit:sync:connection:<name>:run}`.
+2. The password in the Runner's own secret store: `dbdatakit-runner secret set dbdatakit:sync:connection:<name>:run`, run in the Runner's container
+   ([docs/install.md](../docs/install.md)), which asks for the value. It is never in a file of the package or on a command line.
 3. The slot bound to that connection in the channel (`PUT /api/v1/bindings/<channel>/integration/<name>`, or Sync's Runner screen).
 
 The runner hands the engine the value as `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>` and `..._<NAME>_RUN` (it cannot tell which of the two a connection reads), registers it with the log redactor and writes it nowhere else. A login that is missing fails the run naming the slot, the
@@ -339,10 +338,7 @@ or stages it) or `waiting`, with `allowed_in` (each channel with who allowed it 
 without an allowance); the package list names the waiting versions (`waiting_versions`).
 
 The `sandbox:` section of `server.yaml` says where the launcher is and what happens when it does not answer ([docs/sandbox.md](../docs/sandbox.md#the-services-settings)).
-A Runner on Windows runs the same task in the same Linux container, in the wslc session of the launcher's service `DbDataSandbox`. There the
-task's connections reach `runner.sock` through the launcher's relay in the container, since a socket in a folder shared from Windows does not
-reach Windows ([docs/sandbox.md](../docs/sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test installs; run production
-Runners on Linux.
+On Windows the Runner runs in the VM keeper's Linux VM ([docs/vm-keeper.md](../docs/vm-keeper.md)), so its tasks run there exactly as on Linux.
 
 ## The group's settings
 
@@ -485,9 +481,7 @@ not take, or a value it does not take, stops the start, and the message names th
 ```
 
 A statement on a read-only database binding is parsed with polyglot-sql before it is sent ([docs/integrations.md](../docs/integrations.md#hosted-connections)).
-The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`, or
-`runtimes\win-x64\native\polyglot_sql_ffi.dll` on Windows. On Windows the library needs the Microsoft Visual C++ 2015-2022 Redistributable
-(x64), and `install.ps1` warns when it is missing. When the library does not load, the Runner writes a warning to its log when it starts, and it
+The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`. When the library does not load, the Runner writes a warning to its log when it starts, and it
 checks a statement on a read-only binding by its words only. A build from source carries the library when `DbDataBuild/scripts/fetch-native.sh`
 ran before the build.
 

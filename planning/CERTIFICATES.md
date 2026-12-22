@@ -1,12 +1,11 @@
-# CERTIFICATES: enterprise certificates on user-facing endpoints, and self-renewing management certificates
+# CERTIFICATES: enterprise certificates on the endpoints outside clients use
 
 ## Goal
 
 The console and the Gateway's user-facing endpoints can serve a certificate from the company's Active Directory Certificate Services, checked before it is
 served, with the previous one kept, renewed during the day about a week before it expires while an administrator is notified and can verify the result.
-The management ports keep their self-signed certificates; each server renews its own automatically, and the console and the server trust both the old
-and the new certificate until the old one expires or an administrator removes it, so a renewal never breaks a link. A certificate that will not load
-never turns a server into plain HTTP.
+Calls between members use TRUST's suite certificates, which the signer issues and renews (`planning/TRUST.md`); this subject keeps only the
+certificates a company CA issues for the endpoints outside clients use. A certificate that will not load never turns a server into plain HTTP.
 
 ## What exists today
 
@@ -50,8 +49,8 @@ low priority, an open design with its concepts and no tasks).
 - **The enroller runs in the host service**, which is on a domain-joined Windows host with the machine's identity and can make the DCOM calls, not in
   the console's or the Gateway's container.
 - **On Linux**, a user-facing certificate is imported (part 3 and 4 below) or enrolled by the Linux enroller (below).
-- **Management certificates** between the console and the services stay self-signed, with trust lists and renewal (`docs/install.md`, "Renewing the management certificates"), whether the
-  services share a machine or not.
+- **Management certificates** between the console and the services are TRUST's suite certificates, issued and renewed by the signer
+  (`planning/TRUST.md`), whether the services share a machine or not.
 
 **Why.** The enterprise CAs accept requests only over RPC/DCOM from Windows, and the services that need a certificate now run in Linux containers.
 
@@ -92,13 +91,12 @@ dropped the rename, and the rest is the starting point until the owner settles t
 - *Finding the console and the server.* A file `dbdatakit.yml`, found by walking up from the current directory (the git and `global.json`
   convention) or named by `--config`; a user-level file (`%APPDATA%\DbDataKit\dbdatakit.yml`, `~/.config/dbdatakit/dbdatakit.yml`) is merged
   underneath, the nearer file winning per key. It holds no secrets, so it can be committed: the consoles by name with their address and the
-  fingerprints accepted for the console's own certificate, and per server the DNS names, CA and template its certificate is requested with. The console
+  fingerprint of the suite's root, and per server the DNS names, CA and template its certificate is requested with. The console
   is chosen by `--console <name-or-url>`, then the variable servers already use to say where the console is, then `default:` in the file, then the only
   entry; otherwise an error lists the names. A server is named by `--server`, a name the console lists; a command that needs one and gets none lists
   the choices.
-- *Trust on first use for the console's certificate.* When the system does not trust it, the command shows its subject, issuer, dates and fingerprint
-  and asks, like an SSH host key; a script passes `--trust <fingerprint>`. It is saved in the user-level file only when the person says so. There is no
-  "skip verification" flag.
+- *The console's certificate.* The command line pins the suite's root by its fingerprint, as the join does (`planning/TRUST.md`), and checks the
+  console's certificate against it; it never trusts a certificate on first use. There is no "skip verification" flag.
 - *Sign-in by device code*, in the shared sign-in controllers so any host that has them offers it. `POST /api/auth/cli/start` (anonymous, rate limited)
   returns a 256-bit device code, an 8-character user code, the approval link, an expiry of **10 minutes** and a polling interval, and records the
   caller's address and a label such as `dbdatakit on WS-ADMIN01`. The approval page needs a signed-in person and shows the code, the label, the
@@ -123,12 +121,10 @@ dropped the rename, and the rest is the starting point until the owner settles t
 - *`check`, the diagnostic ladder.* It walks a ladder and stops at the first failure with its cause and, when only the host can repair it, the exact
   command to run on that host: (1) configuration: which file, which console, which server; (2) reaching the console: DNS, TCP, then its TLS state
   (trusted, untrusted with its fingerprint, expired, wrong name, plain HTTP on a TLS port); (3) sign-in: which methods the console offers, whether a
-  session is cached and valid, which roles; (4) each server: reachable through the relay, its trust entry matches what it presents (if not, "its
-  certificate is not on the trust list; pair again or add the new fingerprint"), health, days left, a staged certificate waiting. It cannot repair a
+  session is cached and valid, which roles; (4) each server: reachable through the relay, health, days left of a user-facing certificate, a staged certificate waiting. It cannot repair a
   server that does not answer; it prints the host's command instead. The verb is `check`, as for services (`service check`).
-- *An expired console certificate.* The command shows the fingerprint and asks, or takes `--trust <fingerprint>`; the approval page in a browser shows
-  a certificate warning the person clicks through after comparing fingerprints, or the `local` method avoids the browser. The console's own certificate
-  is renewed on the console's host.
+- *An expired console certificate.* The signer renews the console's suite certificate before it ends (`planning/TRUST.md`); an expired one fails
+  `check` at step 2, naming its end date.
 
 **Open questions.**
 
@@ -151,15 +147,7 @@ A Linux host enrolls and renews its own certificate, through CES (certificate en
 interface as part 1, with CA and template discovery over LDAP with Kerberos. It waits for the CA team to publish Kerberos-authenticated CES on the
 new CA (it publishes none today, and the legacy CA's CES answers 503) and to grant the Linux machines' computer accounts Enroll on the template.
 
-### Trusting a company CA as a kind of trust-list entry
-
-**What.** Besides fingerprints, a trust list could hold an entry "any certificate the company CA issues for this name", the way the console's `HomeTrust`
-already trusts the identity home. **Why.** A certificate the CA renews every year would need no rollover: when AD CS renews a Gateway's certificate, a CA
-entry means the console never notices, while with fingerprints it must learn each new one. **Open questions:** where it applies, since management
-certificates stay self-signed (the command line's trust of the console, a link to a user-facing endpoint); how the name and the chain are verified when the
-enterprise root may not be in the server's store; whether a CA entry and fingerprint entries sit in one list.
-
 ## Shared areas touched
 
 - `DbDataKit.Hosting.Certificates`, `DbDataKit.Hosting.Certificates.Windows`, `DbDataKit.Hosting.Cli` (`CertCommand`), the console's relay and server
-  screens, the pairing records of `DbDataKit.Web` (shared with the join), the console's and the Gateway's management APIs.
+  screens, the console's and the Gateway's management APIs.

@@ -18,18 +18,20 @@ volume and endpoint, as it is today, with containers in place of operating-syste
   own entry point: `dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`. Sandboxed runs use a minimal runtime image of
   their own, with its own user and none of the services' programs. The image layers are shared, so four service images cost little more to pull
   than one.
-- **A host service.** One small program runs outside the containers: a systemd service with Docker or Podman on Linux, a Windows service with wslc on
-  Windows. It starts, stops and upgrades the service containers and the sandboxed runs, gives each container its own key, and writes their lifecycle
-  events to the system log. Everything else it does, it finds by asking the console. It is versioned apart from the images and is meant to change
-  rarely. An end user sees it as DbDataKit: the program `dbdatakit`, the service or unit DbDataKit. The docs call it "the host service".
+- **A host service.** One small program runs outside the service containers, from its own image: on Linux under Docker or rootful Podman, kept
+  running by the platform's restart policy; on Windows inside the VM keeper's Linux VM on Hyper-V, behind a small Windows service (`docs/vm-keeper.md`).
+  It starts, stops and upgrades the service containers and the sandboxed runs, gives each container its own key, and writes their lifecycle
+  events to the system log. Everything else it does, it finds by asking the console. It is versioned apart from the services' images, and every upgrade of
+  the host is a handover from its running image to the release's. An end user sees it as DbDataKit: the program `dbdatakit`, the Windows service
+  DbDataKit. The docs call it "the host service".
 - **A Windows front.** On Windows the host service also serves the services' web endpoints through HTTP.sys, which is part of Windows: it answers
   on the machine's addresses, serves the TLS certificate from the machine's certificate store, signs people in with Windows (Kerberos, and NTLM where
   a browser falls back to it), sees the real client address, and forwards each request to its container over loopback with a signed header that names
   the client address and, after a Windows sign-in, the person and their group SIDs. It is a few hundred lines in the host service, not IIS.
-- **The same Linux on both platforms.** On Windows every container runs in one wslc session, so the services and the runs share one Linux VM and talk
+- **The same Linux on both platforms.** On Windows every container runs in the keeper's VM, so the services and the runs share one Linux VM and talk
   over container networking and Unix sockets, as they do under Docker on Linux.
 - **A Windows ODBC proxy.** Windows-only ODBC drivers (and every 32-bit driver) are read through a proxy that runs as a Windows service outside the
-  containers. It is the Gateway's 32-bit worker made into a paired, read-only service, built for x64 and for x86. It moves data only: no end user
+  containers. It is the Gateway's 32-bit worker made into a read-only service that joins the suite as a member, built for x64 and for x86. It moves data only: no end user
   connects to it, and no Sync target writes through it. It also reads SSAS with ADOMD.NET, which runs only on Windows (owner, 2026-12-06). The x64 and x86 builds run as two services of the same code, unless one service with a 32-bit
   child process proves simpler.
 - **Kerberos from a keytab.** A service account's password is turned into a keytab of AES keys inside the suite. The containers sign in to SQL
@@ -50,7 +52,7 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 
 ## Program names
 
-- `dbdatakit`: the host service. The Windows service, the systemd unit and the event-log source are named DbDataKit.
+- `dbdatakit`: the host service. The Windows service and the event-log source are named DbDataKit.
 - `dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`: the four services, inside their images.
 - `dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`: the ODBC proxy on Windows.
 
@@ -58,123 +60,80 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 
 - **First target: one machine.** The host service and the four service containers on one Linux or Windows machine. Installs over several machines
   use the same images and come next.
-- **Linux:** `install.sh` installs the host service as one systemd unit.
-- **Windows:** Scoop installs globally from an elevated prompt, then calls the program's own service-install command, through the shared service
-  code that Scoop installs already use. The install makes the Windows firewall rules for the front's ports. The host service needs a Windows
-  version with wslc (Windows Server 2022 or 2025, Windows 11). The ODBC proxy installs on any Windows that .NET supports, with no wslc, and pairs
-  with a console on another machine.
-- **Gone:** the MSI, the per-service installs of the four services (`install.sh` and `install.ps1 -InstallService` for each service), and their
-  per-service Windows and systemd hosting. The shared service code stays for the host service and the proxy.
-- **Offline installs** are not a target now. Loading an image from a file already exists in the wslc code and can come back later.
+- **Linux:** `install.sh` installs the host from its image: the machine's command `/usr/local/bin/dbdatakit` and the host's container, which the
+  platform's restart policy keeps running. No systemd unit is installed.
+- **Windows:** Scoop installs the host's package, and `dbdatakit service install` makes the keeper's VM and registers the Windows service DbDataKit,
+  which starts the VM and serves the front (`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The machine needs Hyper-V: Windows on
+  hardware, or a Windows VM with nested virtualization. The ODBC proxy installs on any Windows that .NET supports, with no VM, and joins the suite
+  by a join token like any other member (TRUST).
+- **Gone:** the MSI, `dbdatakit-full`, the per-service installs of the four services (`install.sh` and `install.ps1 -InstallService` for each
+  service), and their per-service Windows and systemd hosting. The shared service code stays for the ODBC proxy, the one program of the suite that
+  runs on Windows itself.
+- **Offline installs** are not a target now. Loading an image from a file can come later.
 
 ## Where data lives
 
 - **On a host folder, mounted into the container:** configuration (`server.yaml` and the like) and backups. People edit and copy them with ordinary
-  tools: `C:\ProgramData\DbDataKit\<service>\` on Windows, `/etc/dbdatakit/<service>/` on Linux. The host service checks each folder's owner and
-  access list before it mounts it, since a service inside its container cannot judge a Windows access list, and reports the result on the console's
-  posture page. On wslc a host folder is a `virtiofs` mount that the container sees as root with mode 777, about ten times slower than a volume for
-  small files: it holds configuration and backups only, never a secret or state.
+  tools: `/etc/dbdatakit/<service>/`, on Linux and inside the keeper's VM on Windows. The host service checks each folder's owner and access list
+  before it mounts it and reports the result on the console's posture page. A host folder holds configuration and backups only, never a secret or
+  state.
 - **On a volume per service (ext4 in the VM):** state engines' files, the Workspace's git workspaces, the Runner's packages, DuckDB files, caches and
-  the service's own sockets. A folder shared from Windows is slow for many small files, and a socket in it does not reach Windows. On wslc a volume is
-  made with `WslcCreateSessionVhdVolume`, owned by the service image's user; Docker on Linux uses a named volume per service.
+  the service's own sockets. Docker or Podman keeps a named volume per service; in the keeper's VM the volumes are on the VM's data disk.
 - **Run folders:** each sandboxed run gets a volume of its own, and the host brokers it, the same way on both platforms (owner, 2026-12-06): the
   caller sends the run's inputs through its endpoint and the host copies them in; each package version's shared files are a read-only volume the
   host made and sealed once; the run's first process is the relay, whose frames the host carries to the caller; the host hands the outputs back.
   The host copies a run's files with `tar` run in the run's container as the run's user, before its command starts and after it ends, and fills a
   package version's volume once with a container of its own (owner, 2026-12-07).
-  A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
-  with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
+  A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. A socket in a per-run
+  host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
   (`docs/state-logins.md`). SQLite is no longer a service's state engine; it stays for local, single-process uses (Sync's run state, an author's job
   tests, Build's local results), which a production state never is (owner, 2026-12-06). Development in Claude cloud sessions uses their installed PostgreSQL.
-- **wslc's data folder:** `C:\ProgramData\DbDataKit\WslcData`, passed to the session, Full Control for the host service's account only, its `.vhdx`
-  files excluded from antivirus scanning.
+- **The keeper's VM** keeps `/var/lib/docker` and `/var/lib/dbdatakit` on a data disk of its own, which an upgrade of the VM's system keeps and a
+  backup copies (`docs/vm-keeper.md`).
 
 ## Security
 
 - **Separation between services.** Each service runs as its own user ID, with its own volume, its own key and its own endpoint on the host. Only the
   pairs that call each other in `docs/architecture.md` ("Who calls whom") share a container network. A service's local admin channel stays inside its
   own container.
-- **Keys.** The host service protects one master key (DPAPI on Windows; a root-only file, or `systemd-creds` where the machine has a TPM, on Linux),
+- **Keys.** The host service protects one master key (a root-only file, or sealed to the machine's TPM; in the keeper's VM, to the VM's virtual TPM),
   derives a key for each service from it, and gives each container only its own, through that container's endpoint and never in an environment
   variable. The secret store already wraps its keys with a protector (`IKeyProtector`); the new protector asks the host. The master key has a backup
   and a rotation, through the console's key backup (BACKUPRESTORE).
 - **The host API.** Each container reaches the host through an endpoint of its own, so the endpoint names the caller: a Unix socket inside the
-  container on both platforms. The host starts a relay process in each container (through Docker's or Podman's exec on Linux, through wslc's process
-  calls on Windows); the relay serves the socket and carries its frames over the process's standard streams (the framing of
-  `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06). On Windows this is needed: a Windows program cannot connect to a socket in the VM, and host
-  loopback stays off. On Linux the host's socket could be mounted instead, but the relay is used there too, so every Linux CI run tests the path
-  Windows depends on (owner, 2026-12-07).
+  container. The host starts a relay process in each container through Docker's or Podman's exec; the relay serves the socket and carries its
+  frames over the process's standard streams (the framing of `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06), and carries connections opened from
+  either end, so one relay per container serves both directions (owner, 2026-12-07).
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
-  The spike's CI run checked this transport in a wslc session with host loopback off, and the same code under Docker on Linux (S25, 2026-12-06,
-  [SPIKE.md](SPIKE.md)). The host told two containers apart by the relay that carried each call, whatever the call claimed. A relay started in
-  about 0.1 s, and a call through it took about 2 ms on wslc once its connection was open. 64 MiB passed at 85 MiB/s on wslc and at 270 MiB/s under
-  Docker. A run with no network, on its own volume, reached the Runner's socket inside the Runner's container. The host carried the run's
-  connections from the run's relay to a second relay in the Runner's container, because a relay channel carries connections opened from one end
-  only. The relay will carry connections opened from either end, so one relay per container serves both directions (owner, 2026-12-07; CTRHOST-13). On wslc the host's steps for one run (its volume, its container and relay, copying its inputs in, taking its outputs back, removing it)
-  took about 1.2 s beside the run's own command, and the run's calls to the Runner about 3 ms each.
-- **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
-  socket and only their own mounts. wslc sets none of the three: a container there has a seccomp filter, no AppArmor label and `no_new_privs` unset,
-  so the images carry no setuid or setgid file (the spike's base image had 13). wslc limits memory and CPU only for the whole session, and a
-  container that took more than the session's memory was not stopped, so the host service watches each container's memory and restarts one over its
-  budget.
-- **Sandboxed runs share the VM with the services on Windows.** An escape from a run reaches the VM that holds the services, where today it reaches a
-  VM that holds only runs. The first release accepts this (owner, 2026-12-06) and contains it: a key per service, a run image with its own user, a folder
-  per run, and no keytab, ticket cache or `KRB5*` variable in a run. A separate wslc session for runs is later hardening. The stance is security by default with reasonable opt-outs an administrator decides: where a
-  default such as a fresh volume per run costs too much for work that runs often, an administrator can choose another way (CTRSANDBOX, "Runs that
-  start often"). On Linux gVisor is used when
-  the administrator installed it, and is optional; wslc cannot run it.
-- **ACLs and the event log** stay for the two Windows programs, the host service and the proxy. The host service runs under a virtual account,
-  not LocalSystem, and writes the containers' starts, stops, crashes and image changes to its event-log source.
-- **Kerberos.** The keytab holds AES keys only, never the RC4 key (it is the NT hash). It is a secret like a password, kept in the Runner's or the
-  Gateway's secret store, written only to memory-backed storage when used, and every read is audited. A ticket cache belongs to a whole process, so a
-  process signs in as one account; the Runner can give each task process its own ticket cache, never the keytab.
-- **The ODBC proxy** listens with TLS and a pinned certificate. A caller holds a credential per group and source that the console signs but cannot
-  use itself. It runs one parsed `SELECT` with ODBC's read-only access mode, and the source's login is the real limit. Each read is audited with the
-  calling service and the run or person.
-- **The wslc VM's limits:** no sysctl, no kernel modules, no raw devices (so no TPM inside), and no connection from Windows to a Unix socket in the
-  VM. The host reaches the containers over loopback TCP or through wslc's own process and file calls.
-- **No host loopback.** wslc's host loopback setting lets a container reach every TCP listener on the Windows host, including those bound to
-  127.0.0.1 only (the spike reached 29 of 29: RDP, SMB, WinRM among them). The session does not turn it on. A container reaches the ODBC proxy on the
-  machine's own address over TLS, as a container on another machine would.
+  The spike's CI run checked this transport (S25, 2026-12-06, [SPIKE.md](SPIKE.md)): the host told two containers apart by the relay that carried
+  each call, whatever the call claimed, and a run with no network, on its own volume, reached the Runner's socket inside the Runner's container.
+- **Service containers** start with every capability dropped, a read-only root and `no-new-privileges`, no platform socket and only their own
+  mounts. The images carry no setuid or setgid file (the spike's base image had 13). The host service watches each container's memory and restarts
+  one over its budget.
+- **Sandboxed runs share the machine with the services**, on Linux and in the keeper's VM on Windows. The first release accepts this (owner,
+  2026-12-06) and contains it: a key per service, a run image with its own user, a volume per run, and no keytab, ticket cache or `KRB5*` variable
+  in a run. The stance is security by default with reasonable opt-outs an administrator decides: where a default such as a fresh volume per run
+  costs too much for work that runs often, an administrator can choose another way (CTRSANDBOX, "Runs that start often"). gVisor is used when the
+  administrator installed it, in the keeper's VM too, and is optional.
+- **ACLs and the event log** stay for the two Windows programs, the host's Windows service and the ODBC proxy. The host's Windows service writes
+  the host's journal from the VM, with the containers' starts, stops, crashes and image changes, to its event-log source.
+- **Kerberos.** The keytab holds AES keys only, never the RC4 key (it is the NT hash). It is a secret like a password, kept in the vault (OPENBAO),
+  written only to memory-backed storage when used, and every read is audited. A ticket cache belongs to a whole process, so a process signs in as
+  one account; the Runner can give each task process its own ticket cache, never the keytab.
+- **The ODBC proxy** listens with mutual TLS: a caller presents its suite certificate, and the signed policy decides which group may read which
+  source (TRUST). It runs one parsed `SELECT` with ODBC's read-only access mode, and the source's login is the real limit. Each read is audited with
+  the calling service and the run or person. A container in the keeper's VM reaches the proxy on the Windows machine's address, as a container on
+  another machine would.
 
-## wslc on Windows
+## Windows: the keeper's VM
 
-- **Support:** the mode the suite uses (the container API, from a Windows service) is supported for production (the owner's research, 2026-12-06;
-  Microsoft's WSL FAQ recommends the container API for production apps). WSL is pinned to a version the suite has tested and staged like any other
-  dependency.
-- **Networking (the owner's findings):** a container reaches the host by a host name wslc provides; ports are published with the usual options and
-  need Windows firewall rules made by hand; DNS resolves through the Windows host and reaches the domain's names; all outside traffic goes through
-  wslc's user-space network stack (Consommé), whose limits fit these uses. The front makes the client address and LAN-facing ports a matter of HTTP.sys,
-  not of wslc's port publishing.
-- **What the spike's CI run found (2026-12-06, no domain):** the session runs from a Windows service under a virtual account in session 0; each
-  container runs as its image's user; a volume made with an owner belongs to that user, is closed to the other service's user and keeps its data
-  across a session restart. The containers do **not** survive a restart of the host service's process, so an upgrade of the host service restarts
-  the services: the host service is kept small and upgraded rarely. After the process is killed, the session's name can stay taken for two minutes or
-  more (`0x800700B7`); `wsl --shutdown` does not free it and does not end the session, a restart of `WSLService` does (the session's end is seen
-  within a second). The lab later showed that waiting and restarting `WSLService` do not recover it (below). A port published by wslc shows the container wslc's gateway
-  (169.254.73.254), not the client, which the front's signed header answers. The front worked: Negotiate passed the user and their groups, forged
-  headers were refused, HTTP/2 and gRPC passed, at 170 to 350 MiB/s on the same machine. The details are in [SPIKE.md](SPIKE.md) on the spike's
-  branch.
-- **What the lab found (test domain, wslc 3.0.5 and 3.1.0, 2026-12-15 and 16).** The spike ran on a Windows Server 2025 member of the test domain; the
-  details and numbers are in [SPIKE.md](SPIKE.md), "What the lab found (domain)", "wslc 3.0.5 and 3.1.0 compared (lab)" and "What this means for the
-  host service (from the lab)". What changes the plan:
-  - A session starts at boot with nobody signed in, six seconds after Windows, and is ready in 12 seconds.
-  - **A killed process can leave its session stuck for good.** In a session that has been in use, the new process never gets the name back (about 57
-    attempts in 7 minutes, then the same), the old session's worker stays alive and `WSLService` cannot stop, so waiting and restarting it do not
-    recover; only a restart of Windows did (5 of 5 on 3.0.5, 4 of 5 on 3.1.0). CTRHOST-2 tries other remedies in the lab and, when none works, tells the
-    administrator that Windows must be restarted.
-  - **WSL comes from its MSI.** On Windows Server 2025 `wsl.exe --install` fails, both Windows features it needs are off, and `winget` fails to open its
-    index; the host service's install turns the features on and installs the tested MSI.
-  - Published ports listen on the host's loopback only, so other machines come in through the front. A container reaches the host through the
-    session's host name and not through the host's own name. wslc does not limit one container's memory inside the session.
-  - Windows sign-in through the front works from another machine with Kerberos through the machine account's `HOST` SPN, with the person's groups and
-    their address passed on.
-  - wslc 3.1.0 removes the two-minute block when `WSLService` restarts and changes nothing else measured; it is a pre-release.
-- **Still to prove:** several days running (a 4.8-hour soak on 3.1.0 had no unanswered sample and no change of session); the Negotiate endpoint with
-  LDAP under wslc (S20 and S21; the spike has no setting for the LDAP server, KERBEROS-3 and KERBEROS-5 carry it); and the recovery after a crash
-  (CTRHOST-2).
+On Windows the suite runs in the VM keeper's Linux VM on Hyper-V, with the unchanged Linux host and the same containers as on any Linux machine
+(`docs/vm-keeper.md`; the findings are in [VM-SPIKE.md](VM-SPIKE.md)). wslc, which the spike and the lab tried first ([SPIKE.md](SPIKE.md),
+[WSL-REPORT.md](WSL-REPORT.md)), is parked until Microsoft releases a stable version (`planning/PARKED.md`, "wslc, paused until Microsoft releases a
+stable version"): in the lab, a killed process, an image loaded into a live session or many connections to a published port left a session that
+only a restart of Windows ended.
 
 ## Upgrades
 
@@ -185,6 +144,8 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   with the old image.
 - The host service and the images are loosely coupled: an image works with the host service's current and previous versions. The host API is a
   frozen format in `docs/formats.json` once it settles. The first release need not be final; the aim is a host service that seldom needs a feature.
+- The host itself upgrades by a handover from its running image to the release's host image, with a way back, on Linux and in the keeper's VM
+  (`docs/host-service.md`, "Upgrade to a release").
 - Automatic upgrades come later.
 
 ## Development
@@ -201,10 +162,9 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 Code, plans and tests that only serve the old install paths are removed as the new paths land; the order does not matter as long as nothing needed
 later is removed (owner, 2026-12-06). Each removal task names the tasks and documents it voids. Kept through the removals, because later work uses it:
 
-- the shared service code (Windows service and systemd registration, `ServiceProvisioner`, the event-log source), for the host service and the
-  proxy;
-- DPAPI key protection (`DbDataKit.Secrets.Windows`), for the master key;
-- the access-list code of the startup library, for the host service's folder checks and the proxy;
+- the shared service code (Windows service registration, `ServiceProvisioner`, the event-log source), for the ODBC proxy;
+- DPAPI key protection (`DbDataKit.Secrets.Windows`), for the programs that run on Windows itself;
+- the access-list code of the startup library, for the proxy;
 - the Gateway's 32-bit worker (`DbDataGateway.Worker`), which becomes the proxy, and the SSAS executor (`DbDataKit.Semantic.Ssas`), which the
   proxy runs, each with its tests and the Windows CI jobs that run them (`semantic-ssas`); between CTRIMAGE-5 and the proxy, 32-bit ODBC sources and
   SSAS have no path from the containers, a gap the owner accepts as long as nothing is lost for good;
@@ -216,8 +176,7 @@ What the plan retires and defers, subject by subject, is in [PHASES.md](PHASES.m
 
 ## Later
 
-- Native AOT for the proxy and the host service, so no 32-bit .NET runtime is deployed.
-- A separate wslc session for sandboxed runs.
+- Native AOT for the proxy, so no 32-bit .NET runtime is deployed.
 - SMB file connections from the containers through `libsmbclient`, signed in with a Kerberos account.
 - Kerberos constrained delegation (S4U) for BI tools reading as the person.
 - gMSA accounts, with the host service reading the managed password and refreshing the keytab.
@@ -232,10 +191,13 @@ file's name, instead of editing it. CTRHOST-7 copies it into those files in one 
 ### docs/architecture.md, "Planned architecture changes"
 
 - **Planned.** The four services will run from images built on one Linux base image, one image per service with its own user, under a host
-  service: a systemd service with Docker or Podman on Linux, a Windows service with wslc on Windows. The host service starts, stops and upgrades the
-  containers and the sandboxed runs and gives each container its own key; on Windows it also serves the services' web endpoints through HTTP.sys, with
-  Windows sign-in and the machine's certificates. The MSI and the per-service installs are being removed; SQLite is no longer a state engine.
-  Windows-only ODBC drivers are read through an ODBC proxy, a read-only Windows service that the console pairs and configures.
+  service that runs from its own image: on Linux under Docker or rootful Podman, on Windows in the VM keeper's Linux VM on Hyper-V. The host service
+  starts, stops and upgrades the containers and the sandboxed runs, gives each container its own key, and upgrades itself by a handover to the
+  release's host image; on Windows its Windows service also serves the services' web endpoints through HTTP.sys, with Windows sign-in and the
+  machine's certificates. The MSI, `dbdatakit-full` and the per-service installs are being removed; SQLite is no longer a state engine. Windows-only
+  ODBC drivers are read through the ODBC proxy, a read-only Windows service and the one program of the suite that runs on Windows itself; it joins
+  the suite like any other member, and the console configures it. Every member joins the suite by a join token and gets a certificate from the
+  suite's signer; every call between members is mutual TLS under one signed policy (TRUST).
 
 ### docs/architecture.md, other sections that change when the plan lands
 
