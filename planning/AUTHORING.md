@@ -13,6 +13,10 @@ A project holds connection slots (CONNECTIONS); the Workspace edits them with th
 libraries; no screen or task here names a command-line verb (CLI). AUTHORING-33 to AUTHORING-36 are the conditions for removing Build's command line
 (CLI-6). Tasks are written when the owner asks.
 
+The Runner's built-in package `dbdatakit-metadata` is part of the Runner's release: its code ships in the Runner's image, which the release
+signature covers, so a group's `require_signatures` applies to published versions only, and the Runner's audit records the built-in package's install
+with the release it came from. Today a group with `require_signatures` on refuses it, and a catalog read answers 409.
+
 ## What exists today
 
 - Build, sync, store and integration projects in the Workspace (`DbDataKit.Authoring.Server`), built in the Workspace's process with Build's, Sync's
@@ -55,15 +59,6 @@ libraries; no screen or task here names a command-line verb (CLI). AUTHORING-33 
 - Agents authoring Workspace projects (through MCP or the console's embedded agent, each change approved) and the build-helper on a Workspace build
   project are AGENTTOOLS-8.
 - SYNC-2: the target Runner's platform for a sync publish.
-
-## Open designs
-
-### The Runner's built-in package where a group requires signed versions
-
-**What.** The Runner puts its built-in package `dbdatakit-metadata` in a channel through its own publish, so a group with `require_signatures` on
-refuses it and a catalog read answers 409 naming the missing signature. The direction is to exempt that package, because it ships beside the Runner's
-own program and is as trusted as the program, with the audit line of its install saying so. **Why it waits:** signatures are not built yet, so with
-the setting on every publish is refused anyway, and the exemption is a supply chain exception to weigh again when they are. No code changes until then.
 
 ## Shared areas touched
 
