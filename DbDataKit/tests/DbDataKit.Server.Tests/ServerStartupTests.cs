@@ -143,6 +143,33 @@ public sealed class ServerStartupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_section_the_console_does_not_read_fails_the_folder_step_naming_the_file_the_line_and_the_section()
+    {
+        var settingsFile = Path.Combine(_directory, "settings.yaml");
+        File.WriteAllText(settingsFile, "upgrade:\n  feed:\n    channel: stable\nsesion:\n  length_hours: 8\n");
+        var error = new StringWriter();
+        var exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
+
+        Assert.NotEqual(0, exit);
+        var text = File.ReadAllText(FailureFile);
+        Assert.Contains("failed at the folder step", text);
+        Assert.Contains($"{settingsFile}, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'?", text);
+        Assert.Contains("'sesion'", error.ToString());
+    }
+
+    [Fact]
+    public void Every_section_a_reader_of_the_console_takes_is_accepted_and_one_from_an_earlier_release_is_refused()
+    {
+        var settingsFile = Path.Combine(_directory, "settings.yaml");
+        File.WriteAllText(settingsFile, string.Concat(ConsoleSettingsFile.Sections.Select(section => $"{section}:\n")));
+        ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
+
+        File.WriteAllText(settingsFile, "listen: https://localhost:7800\nrunner:\n  retention_days: 7\n");
+        var refused = Assert.Throws<InvalidOperationException>(() => ConsoleSettingsFile.RefuseUnknownSections(settingsFile));
+        Assert.Equal($"{settingsFile}, line 2: 'runner' is not a section of the console's settings. The sections are {string.Join(", ", ConsoleSettingsFile.Sections)}.", refused.Message);
+    }
+
+    [Fact]
     public async Task A_listen_flag_that_is_a_list_is_read_and_a_bad_address_in_it_is_refused()
     {
         var error = new StringWriter();

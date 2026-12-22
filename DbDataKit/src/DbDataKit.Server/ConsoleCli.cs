@@ -115,6 +115,8 @@ public static class ConsoleCli
                 SkipFolderPermissions skip;
                 try
                 {
+                    // a section no reader takes is a mistake in the file (a misspelt name, a section of an earlier release): stop here, naming it
+                    ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     state = ConsoleState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
                     // in a host's container with no state named: the host's state database, written into settings.yaml with the console's own login

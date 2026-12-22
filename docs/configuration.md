@@ -51,7 +51,7 @@ read the notification feed: losing them only shows the skipped items on the Home
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
+| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `session:`, `delivery:`, `quality:`, `upgrade:` (the release feed), `telemetry:` and `startup:` ("The console's settings file" below) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
@@ -59,6 +59,32 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
 | The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases | its schemas | the console | `state backup` |
+
+### The console's settings file
+
+`settings.yaml` in the console's data folder has these sections, each read at the start:
+
+| Section | What it sets |
+| --- | --- |
+| `listen` | the address the console listens on |
+| `state` | the state database, its retention and its snapshots |
+| `setup` | the trusted suite peers the console joins at its start, and how long a setup link lasts |
+| `session` | how long a sign-in lasts |
+| `delivery` | the retry policy, the lease and the limits of the delivery channels |
+| `quality` | where the alerts of failed checks go |
+| `upgrade` | the release feed |
+| `telemetry` | where the console sends its traces and metrics |
+| `startup` | whether the start skips the folder permissions check |
+
+A section that is not in this list stops the console's start at the folder step. The message names the file, the line and the section, and the
+section it is closest to when there is one:
+
+```
+/etc/dbdatakit/console/settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup.
+```
+
+Remove the section or correct its name, then start the console again. A `runner:` section from a console that once ran packages itself is refused
+the same way: the retention and snapshots of the console's own state are `state.housekeeping`.
 
 ### The Gateway
 
