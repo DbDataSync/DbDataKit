@@ -402,6 +402,15 @@ jobs:
             docker tag postgres:17 "$PUSH_TO/dbdatakit-state:latest"
             docker push "$PUSH_TO/dbdatakit-state:latest"
           fi
+          # the vault node's image: OpenBao's own, pinned by dist/images/openbao.pin, copied beside the suite's images like the state database's
+          openbao="$(grep -v '^#' dist/images/openbao.pin | head -n 1)"
+          docker pull "$openbao" >&2
+          digest="$(push "$openbao" "$PUSH_TO/dbdatakit-vault:$VERSION")"
+          entries+=("vault=$release/dbdatakit-vault@$digest")
+          if [ "$PRERELEASE" != true ] && [ "$DRY_RUN" != true ]; then
+            docker tag "$openbao" "$PUSH_TO/dbdatakit-vault:latest"
+            docker push "$PUSH_TO/dbdatakit-vault:latest"
+          fi
           mkdir -p "$RUNNER_TEMP/images"
           python3 -I dist/release_images.py write --version "$VERSION" --commit "$SHA" --out "$RUNNER_TEMP/images/images.json" "${entries[@]}"
       # the host service's release carries images.json (the job `host`)

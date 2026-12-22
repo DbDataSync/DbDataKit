@@ -1544,6 +1544,45 @@ its host folder, volume and endpoint and no network, removes that container and 
 and `state password` refuse to run, since the host makes the logins and their passwords itself; `dbdatakit state reset` gives such a login a new
 password.
 
+## The vault node
+
+A machine can hold the OpenBao node of a zone, where the suite keeps the secrets of that zone ([vaults.md](vaults.md)). The host starts it from the
+release's OpenBao image when the settings file has a `vault:` section:
+
+```yaml
+vault:
+  image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
+  zone: work                      # as the console's zones name it
+  node: runner-1                  # this node's name in its zone
+  address: runner-1.example.com   # where the zone's other nodes and the members reach this machine
+  peers: [runner-2.example.com, runner-3.example.com]
+  voter: true                     # false: a copy that answers reads and does not vote
+```
+
+The node's container (`dbdatakit-vault`) publishes OpenBao's API on port 8200 and its cluster port on 8201 of the machine's addresses. It has the
+same fixed options as a service container: a read-only root, no capability, no new privilege, and no variable from the host. Its Raft files are in
+its volume (`dbdatakit-vault`); nothing else of it is on a disk.
+
+The node's secrets never reach a disk in the clear. The host keeps the zone's seal key and the node's certificate key in its key folder, wrapped under
+its master key (`vault-seal.json`, `vault-node.json`). The container starts with an empty in-memory folder and waits. The host then writes the node's
+configuration, the seal key, the node's certificate and key and the zone's authority into that folder through standard input, and the server starts
+on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
+in-memory folder is empty, and it waits until the host gives it the files again at its next look.
+
+For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the members on the machine
+then read their secrets from it.
+
+OpenBao's configuration of the node:
+
+- Raft storage, joining the nodes named in `peers` at their API addresses, checked against the zone's authority.
+- A TLS listener with the node's certificate.
+- The static seal reading the seal key from the in-memory folder.
+- No user interface.
+
+A host that holds no seal key of the zone, or no certificate for the node, does not start the node, and its log says which is missing.
+
+`dbdatakit status` lists the node beside the services, with its image and whether its container runs, and `dbdatakit logs vault` shows its output.
+
 ## Upgrade to a release
 
 An upgrade moves the host and the services of the machine to the images of a release and keeps a way back. The host moves to the release's host

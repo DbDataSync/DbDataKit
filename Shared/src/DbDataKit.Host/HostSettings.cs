@@ -86,6 +86,9 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// </summary>
     public HostStateDatabase? State { get; init; }
 
+    /// <summary>The OpenBao node of a zone this machine holds (<see cref="HostVaultNode"/>); null when the file names none.</summary>
+    public HostVaultNodeSettings? Vault { get; init; }
+
     /// <summary>
     /// Where the host fetches a release's <c>images.json</c> and <c>SHA256SUMS</c> when the console asks for an upgrade to it: the address before
     /// <c>/dbdatakit/v&lt;version&gt;/&lt;file&gt;</c>, an https address or a <c>file://</c> folder (<see cref="HostReleaseSource"/>).

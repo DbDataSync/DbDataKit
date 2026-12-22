@@ -56,7 +56,7 @@ public static partial class HostProgram
 {
     private static readonly string Usage =
         $"Usage: dbdatakit serve|check|status [--settings <file>]   (default {HostSettingsFile.MachineDefaultPath})\n" +
-        "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, or the state container's: state)\n" +
+        "       dbdatakit logs <service> [--lines <n>] [--settings <file>]   (the last lines of a service's output, the state container's: state, or the vault node's: vault)\n" +
         "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit key rotate [--settings <file>]\n" +
@@ -108,7 +108,7 @@ public static partial class HostProgram
         {
             if (args.Length < 2 || args[1].StartsWith('-'))
             {
-                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))} or {HostStateServer.Service}. {Usage}");
+                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}, {HostStateServer.Service} or {VaultNodeContainerSpec.Service}. {Usage}");
                 return 2;
             }
             logsOf = args[1];
@@ -230,7 +230,7 @@ public static partial class HostProgram
             var text = await new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()).LogsAsync(logsOf, logLines, stop);
             if (text is null)
             {
-                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]))}.");
+                await error.WriteLineAsync($"dbdatakit: the host has no container of '{logsOf}': it runs {string.Join(", ", settings.Services.Select(s => s.Name).Concat(settings.State?.Image is null ? [] : [HostStateServer.Service]).Concat(settings.Vault is null ? [] : [VaultNodeContainerSpec.Service]))}.");
                 return 1;
             }
             await output.WriteAsync(text);
