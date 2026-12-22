@@ -730,7 +730,7 @@ public static partial class HostProgram
         var loggers = logging ?? ownLogging!;
         var master = HostMasterKey.For(settings, path);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = master.OtherServiceKey };
-        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        await using var endpoints = new HostEndpoints(RelayFor(settings), api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay) return noRelay;
         var host = new ServiceHost(settings, new DockerServiceContainers(docker), loggers.CreateLogger<ServiceHost>()) { Endpoints = endpoints };
         try
@@ -1068,6 +1068,21 @@ public static partial class HostProgram
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
 
+    /// <summary>
+    /// The relay folder the services' containers mount for a command that starts them. The program of the host image runs in a container, in the
+    /// host's own or in a one-off one of the machine's command, and the platform mounts only paths of the machine: there the relay is copied into
+    /// the host's folders first, as <c>serve</c> does. A program on the machine gives its own folder.
+    /// </summary>
+    private static string RelayFor(HostSettings settings)
+    {
+        var inImage = HostContainerSelf.Name is not null
+            || string.Equals(Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('/'), Path.GetDirectoryName(HostContainerSpec.ProgramPath), StringComparison.Ordinal);
+        if (!inImage) return RelayFolder;
+        var relay = HostContainerSelf.RelayFolderIn(settings.Folders);
+        HostContainerSelf.CopyRelay(RelayFolder, relay);
+        return relay;
+    }
+
     private static async Task<int> KeyAsync(string command, string file, HostSettings settings, string path, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {
         string? line;
@@ -1159,7 +1174,7 @@ public static partial class HostProgram
         await using var _ = gate;
         // the containers this command starts get the new master key's key and the old one's as the other
         var api = new HostApi(s => master.RewrapKeys(s).Key, loggers.CreateLogger<HostApi>()) { State = settings.State, Stopping = stop, OtherKey = s => master.RewrapKeys(s).Other };
-        await using var endpoints = new HostEndpoints(RelayFolder, api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
+        await using var endpoints = new HostEndpoints(RelayFor(settings), api, new DockerContainerProcesses(settings.Platform), loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
         {
             await error.WriteLineAsync(noRelay);
