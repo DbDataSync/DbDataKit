@@ -254,7 +254,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
-| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Members the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -701,7 +701,7 @@ When a service's join is refused, its start stops at the join step and its start
 for example `The console at https://console.example.com:7800 answered: The join token was already used.` The host replaces the request once its
 token has ended, and the service joins at its next start.
 
-## Members the console joins at its start
+## Trusted suite peers the console joins at its start
 
 The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each trusted suite peer names
 its server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:

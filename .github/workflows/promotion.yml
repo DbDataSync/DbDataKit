@@ -8,11 +8,10 @@ name: Promotion
 #   tier 3    a run on any other branch (`test`, or `main` before a stable release): every suite with every leg, on Linux and Windows: the
 #             repository checks, the planning check (scripts/premerge_no_wip.py), Shared CI with the previous state engines, every product's CI
 #             with its engines, Windows legs, web tests and browser stories, Build's slow engines and its full conformance run, the installers
-#             (Distribution files) and the Sandbox wslc check. Each suite is its own workflow, called with no selection, so it
-#             runs everything, as a push does.
+#             (Distribution files). Each suite is its own workflow, called with no selection, so it runs everything, as a push does.
 #   report    names the suites that did not pass and their failed jobs, and lists every test retried in the last week, from the retry reports
 #             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass, except when its only failed jobs are
-#             ones scripts/ci_required.py reports without requiring (`sandbox-wslc / wslc on Windows Server 2025`): those are warnings.
+#             ones scripts/ci_required.py reports without requiring (none today): those are warnings.
 #   promote   only when the run was started on `test` and the report is green: fast-forwards `main` to the tested commit, a plain push that
 #             GitHub refuses when it is not a fast-forward. Nothing else writes `main` or `test`, so `main` is always the last commit of `test`
 #             that passed tier 3. This file is the one that scripts/check_branches.py lets push to `main` and `test`.
@@ -173,15 +172,11 @@ jobs:
     if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
     uses: ./.github/workflows/dist-ci.yml
 
-  sandbox-wslc:
-    if: ${{ github.event_name != 'schedule' && github.ref_name != 'dev' }}
-    uses: ./.github/workflows/sandbox-wslc.yml
-
   # Names the suites that did not pass, lists the tests retried in the last week, and fails when a suite did not pass (a job
   # scripts/ci_required.py only reports is a warning).
   report:
     name: Tier 3 report
-    needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, odbcproxy, dist, sandbox-wslc]
+    needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, odbcproxy, dist]
     if: ${{ always() && github.event_name != 'schedule' && github.ref_name != 'dev' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1219,7 +1219,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
   console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
   in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
-  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each DbDataKit service keeps its audit".
 
 ## The Gateway reads no file of an earlier version
 
@@ -1621,6 +1621,11 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Gateway's Analysis Services source can be read through the ODBC proxy
 
 - **New: a source of the ODBC proxy whose engine is `ssas` is an Analysis Services (Tabular) database the proxy reads with ADOMD.NET, and a model's Analysis Services connection that reads `proxy=https://host:port;certificate=sha256:...;source=name` is read through it.** The proxy runs DAX, MDX and DMV queries and answers an XMLA or TMSL command with the rule `not-a-query`; it refuses a source whose account may process or change the database with the rule `read-only`. What to do: nothing for a model with an ADOMD.NET connection string. A Gateway host that gives its loader no certificate and credential for the proxy cannot read such a connection.
+
+## The console refuses a section of `settings.yaml` it does not read
+
+- **Changed: a section of the console's `settings.yaml` that the console does not read stops its start at the folder step, naming the file, the line and the section** (`settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup.`). A `runner:` section left from the Runner the console once ran inside itself is refused the same way, where the entry above says it is ignored. What to do: remove the section or correct its name (`docs/configuration.md`, "The console's settings file"); the retention and backup settings of the console's own state are `state.housekeeping`.
+
 ## The suite's own certificate authority
 
 - **Changed: a join pins the suite's root, at the console's listener for trusted suite peers.** The console makes the suite's authority at its first start (a root, an issuing key and a policy key) and issues every server and machine that joins a certificate of its own (`dbdatakit:<kind>:<group>:<instance>`, 30 days, renewed at two thirds of its life). The join commands name the console's new listener for peers, port 7802 (`--peers-listen`), and `--suite-root sha256:...` in place of `--console-thumbprint`; `join-request.yaml` is `join-request/2`, with `suite_root:` in place of `console_thumbprint:`, and a `join-request/1` file is refused naming both schemas. `host.yaml`'s `console:` section names `suite_root:`; a section that still has `thumbprint:` stops the host, naming the line. The host publishes the console's 7800 and 7802 by default, and the Windows front passes 7802 through unopened. The console no longer names the front's certificate in its join commands: `dbdatakit front served`, `front-certificates.json` and the `front certificates` line of `config show` are gone, and `front served` answers as an unknown word of `front`. What to do: make the join command again for a server or machine that has not joined yet; open port 7802 to the console wherever servers on other machines reach it; then export the root with `dbdatakit-console trust export-root <file>` and keep the file and its passphrase off the console's machine.

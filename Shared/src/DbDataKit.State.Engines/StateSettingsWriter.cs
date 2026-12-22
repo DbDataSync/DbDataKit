@@ -22,7 +22,8 @@ namespace DbDataKit.State;
 /// <param name="replaceFile">Moves the finished temporary file (first argument) over the settings file (second); the default is an atomic rename. A seam for a test that makes the rename fail.</param>
 public sealed class StateSettingsWriter(Action<string, string>? replaceFile = null)
 {
-    private const string Section = "state";
+    /// <summary>The section of a product's settings file that holds the state settings.</summary>
+    public const string Section = "state";
 
     private readonly Action<string, string> _replace = replaceFile ?? ((from, to) => File.Move(from, to, overwrite: true));
 
