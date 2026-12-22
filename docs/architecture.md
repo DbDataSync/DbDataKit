@@ -94,7 +94,25 @@ The suite runs its services as Linux containers in each of these places:
   5. Linux, with the services as containers in the VM keeper's Linux VM, which needs nested virtualization.
 
 3 and 4 come first. CI tests 3 on Windows Server 2025 runners and 4 on Linux runners; 1, 2 and 5 are tested on lab machines.
-The suite is built for x64; arm64 is planned. The ODBC proxy is the exception to all of these: it runs on Windows itself.
+The suite is built for x64; arm64 is planned.
+
+## Linux containers and Windows programs
+
+- **Linux, in containers.** Almost all of the suite's code runs on Linux in containers, on a Linux machine or in the VM keeper's VM on Windows:
+  - the four services, each in its own container: the console (`dbdatakit-console`), the Workspace, the Runner and the Gateway;
+  - the host service (`dbdatakit`), from its own image, which starts, joins and upgrades the others;
+  - the state database (PostgreSQL), unless the state is on an external server;
+  - the egress sidecar (`dbdatakit-egress`), on a host whose services use the gateway network;
+  - each sandboxed run of author code, in a fresh container;
+  - planned: the signer, and a zone's OpenBao node.
+- **Windows, as Windows services.** Only what needs Windows itself:
+  - the host service on Windows (the Windows service `DbDataKit`), which makes, starts and upgrades the keeper's Linux VM under Hyper-V, because
+    Windows cannot run the suite's Linux containers itself;
+  - the front, a web server inside that service on HTTP.sys, which answers on the machine's addresses with certificates from the Windows
+    certificate store and signs people in with Windows (Kerberos), which the containers in the VM cannot do, and passes each request to the
+    service in the VM;
+  - the ODBC proxy (`dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`), which serves ODBC drivers that exist only on Windows or only in 32 bits, and
+    SSAS, read-only, to the services in the containers; it runs on any Windows machine, also on versions with no VM such as Windows Server 2016.
 
 ## Sign-in
 
