@@ -109,6 +109,8 @@ public static class ProxyServer
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataOdbcProxy.Certificate")));
         // the joins this proxy is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
+        // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
+        builder.Services.AddSuiteTrust(settings.Directory, new ProxySecretStore(settings.Service, settings.Directory).Open);
         builder.Services.AddSingleton<IHostedService>(sp => new FlightListener(settings.FlightListen, management.Served, grants, sources, audit, log));
 
         var app = builder.Build();
@@ -120,6 +122,7 @@ public static class ProxyServer
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"));
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         app.MapManagementCertificate(management, new JoinedConsoles(new FileServerSettings(Path.Combine(settings.Directory, FileServerSettings.FileName))));
         app.MapProxySources(sources, audit);
         // what a console needs to hand the proxy to its callers: the Flight listener's address and the certificate they pin
@@ -151,7 +154,8 @@ public static class ProxyServer
                 () => new JoiningServer(JoinProduct(settings.Service), settings.InstanceId(), Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen[0]),
                     PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate()),
                 app.Services.GetRequiredService<PendingJoins>(), settings.Pairing.Clients(),
-                new JoinedConsoles(new FileServerSettings(Path.Combine(settings.Directory, FileServerSettings.FileName))), ct);
+                new JoinedConsoles(new FileServerSettings(Path.Combine(settings.Directory, FileServerSettings.FileName))), ct,
+                trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
         }
         catch (ServerJoinException ex) { throw StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }

@@ -71,8 +71,8 @@ public static class SuiteTrustServices
 }
 
 /// <summary>
-/// The routes every server maps for the suite's trust: the push of the published policy by the console (anonymous: the policy is signed, and a member keeps
-/// only one its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the member's link health for the console's
+/// The routes every server maps for the suite's trust: the push of the published policy by the console (<c>{"policy": ...}</c>, with the console's token; a
+/// member keeps only a policy its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the member's link health for the console's
 /// Monitoring.
 /// Design: docs/suite-trust.md#on-each-member
 /// </summary>
@@ -82,6 +82,9 @@ public static class SuiteTrustEndpoints
     public const string LinksPath = "/api/v1/links";
 
     private const int MaxPolicy = 4 * 1024 * 1024;
+
+    /// <summary>The body of a push: the signed policy as the console publishes it.</summary>
+    public sealed record PolicyPush(string? Policy);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Maps the push of the policy and the link health of <paramref name="service"/>.</summary>
@@ -89,21 +92,20 @@ public static class SuiteTrustEndpoints
     {
         endpoints.MapPost(TrustPaths.Push, async (HttpContext context) =>
         {
+            // the console's token was checked by the management authentication; what is kept is decided by the policy key's signature and its number
+            if (context.ManagementTokenOrNull() is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxPolicy;
-            string text;
-            try
-            {
-                using var reader = new StreamReader(context.Request.Body);
-                text = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
-            }
-            catch (BadHttpRequestException ex) { return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status400BadRequest); }
+            PolicyPush? push;
+            try { push = await context.Request.ReadFromJsonAsync<PolicyPush>(Json, context.RequestAborted).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is JsonException or BadHttpRequestException or InvalidOperationException) { push = null; }
+            if (push?.Policy is not { Length: > 0 } text) return Results.Json(new { error = "The body is {\"policy\": <the signed policy>}." }, Json, statusCode: StatusCodes.Status400BadRequest);
             try
             {
                 var kept = service.Keeper.KeepPushed(text, null);
                 return Results.Json(new { sequence = kept.Sequence }, Json);
             }
             catch (PublishedPolicyException ex) { return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status400BadRequest); }
-        }).AllowAnonymous();
+        });
         endpoints.MapGet(LinksPath, (HttpContext context) =>
         {
             var token = context.ManagementTokenOrNull();

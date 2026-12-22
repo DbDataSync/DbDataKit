@@ -46,7 +46,7 @@ public static class WorkspaceServer
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("workspace", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen), target.Fingerprint, ConsoleSigningKey.Generate()),
                 app.Services.GetRequiredService<PendingJoins>(), target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
-                outbound: app.Services.GetRequiredService<OutboundGate>());
+                outbound: app.Services.GetRequiredService<OutboundGate>(), trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -147,6 +147,8 @@ public static class WorkspaceServer
 
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
+        // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
+        builder.Services.AddSuiteTrust(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory));
         // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, PairingProof.CertificateFingerprint(certificate)));
@@ -159,6 +161,7 @@ public static class WorkspaceServer
         app.AnnounceToConsole("dbdatakit-workspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
         app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
             development: settings.Development);
