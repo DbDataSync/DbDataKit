@@ -263,8 +263,7 @@ public sealed class HostSettingsFileTests
         Assert.Equal($"ghcr.io/example/dbdatakit-egress@{Digest}", settings.Egress);
 
         var refusal = Refusal($"schema: host/1\nnetwork: gateway\negress: ghcr.io/example/dbdatakit-egress@{Digest}\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n");
-        Assert.Contains("host.yaml: `services.runner.outbound` (line 7) is no longer read", refusal);
-        Assert.Contains("runner.yaml", refusal);
+        Assert.Contains("host.yaml: `services.runner.outbound` (line 7) is not a setting of the host service", refusal);
     }
 
     [Fact]
@@ -284,8 +283,8 @@ public sealed class HostSettingsFileTests
             Refusal($"schema: host/1\nnetwork: gateway\nservices:\n  runner:\n    image: {Digest}\n"));
         Assert.Contains("`egress` (line 3) is 'dbdatakit-egress:dev', which is not pinned",
             Refusal($"schema: host/1\nnetwork: gateway\negress: dbdatakit-egress:dev\nservices:\n  runner:\n    image: {Digest}\n"));
-        // a list in the host's settings is refused with either network: the list is the service's own, which the console gives the host
-        Assert.Contains("`services.runner.outbound` (line 5) is no longer read",
+        // a list in the host's settings is refused with either network, as any setting the host does not have: the list is the service's own, which the console gives the host
+        Assert.Contains("`services.runner.outbound` (line 5) is not a setting of the host service",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    outbound:\n      - https://api.example.com\n"));
     }
 

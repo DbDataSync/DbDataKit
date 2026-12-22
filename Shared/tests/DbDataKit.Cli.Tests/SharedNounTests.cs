@@ -105,42 +105,6 @@ public sealed class SharedNounTests
     }
 
     [Fact]
-    public async Task A_removed_command_is_refused_with_what_to_do_instead()
-    {
-        var io = new Io();
-
-        Assert.Equal(CliExit.Usage, await Router().RunAsync(["ui", "mcp", "--allow-writes"], io.Context()));
-
-        Assert.Equal($"dbdatademo: {RemovedCommands.UiMcp}\n", io.Error.ToString().Replace("\r\n", "\n"));
-        Assert.Contains("https://<gateway>/mcp", RemovedCommands.UiMcp);
-        Assert.Null(RemovedCommands.RefusalOf(["ui", "terminal"]));
-    }
-
-    [Fact]
-    public async Task A_command_the_program_no_longer_has_is_refused_with_what_replaces_it_and_left_out_of_the_help()
-    {
-        var removed = new[] { new RemovedCommand("service", "'service' was removed: use the host service."), new RemovedCommand("server pair", "'server pair' was removed: use join.") };
-        var router = new NounRouter("dbdatademo", [ServerNoun.Create((_, _) => Task.FromResult(0)), HealthNoun.Create(new FakeProbe((_, _) => Task.FromResult(new HealthResult(true, "HTTP 200"))), "http://localhost:5080/api/health")], removed: removed);
-
-        foreach (var (args, refusal) in new[] { (new[] { "service", "install", "--name", "x" }, removed[0].Refusal), (["service"], removed[0].Refusal), (["server", "pair"], removed[1].Refusal) })
-        {
-            var io = new Io();
-            Assert.Equal(CliExit.Usage, await router.RunAsync(args, io.Context()));
-            Assert.Equal($"dbdatademo: {refusal}\n", io.Error.ToString().Replace("\r\n", "\n"));
-        }
-        // the noun's other verbs still run, and the help names none of the removed commands
-        Assert.Equal(0, await router.RunAsync(["server", "run"], new Io().Context()));
-        var help = new Io();
-        await router.RunAsync(["help"], help.Context());
-        Assert.DoesNotContain(help.Out.ToString().Split('\n'), line => line.TrimStart().StartsWith("service", StringComparison.Ordinal));
-
-        // a removed command the program still has is a mistake in the program
-        var listed = Assert.Throws<ArgumentException>(() => new NounRouter("dbdatademo", [ServerNoun.Create((_, _) => Task.FromResult(0))], removed: [new RemovedCommand("server run", "gone")]));
-        Assert.Contains("'server run' is a command of dbdatademo", listed.Message);
-        Assert.Throws<ArgumentException>(() => new RemovedCommand("a b c", "gone"));
-    }
-
-    [Fact]
     public void A_noun_with_more_verbs_keeps_its_own_and_lists_the_specs()
     {
         var noun = ServerNoun.Create((_, _) => Task.FromResult(0)).With(new Verb("pair", "Pair a console", EffectClass.RepoFilesOnly, "", (_, _) => Task.FromResult(0)));

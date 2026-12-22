@@ -161,7 +161,7 @@ Example: a group behind a balancer that listens on 443, with its own certificate
 
 With this list, people sign in at `https://data.example.com/identity`, an app instance `sales` is at `https://data.example.com/apps/sales/` and, bound as a subdomain, at `https://sales.apps.example.com/`.
 
-The settings `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` no longer exist. A `server.yaml` that still has one of them stops the start, naming the file, the setting and the list that replaces it. Remove the setting and put its names on the list.
+The names are on the list only: `tls`, `apps` and `identity` have no setting for a host name or an address.
 
 ## What keeps working when a back-end is down
 

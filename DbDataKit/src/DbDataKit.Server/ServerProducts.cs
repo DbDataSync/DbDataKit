@@ -264,9 +264,8 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
-        // plan 33 SC22k: a Sync draft's scripts (read); the route that tested one answers that a script is tested on a Runner (the set's task script-test, through the console's deploy)
+        // plan 33 SC22k: a Sync draft's scripts (read); a script is tested on a Runner (the set's task script-test, through the console's deploy)
         ("GET", "api/v1/projects/{p}/workspaces/{id}/scripts", ServerRole.Viewer),
-        ("POST", "api/v1/projects/{p}/workspaces/{id}/script-test", ServerRole.Author),
         // plan 33 SC22j: the provisioning plan of a Sync draft from its catalog cache (offline, read only)
         ("POST", "api/v1/projects/{p}/workspaces/{id}/provisioning-plan", ServerRole.Viewer),
         // the sync Designer's questions of a draft, answered by the Workspace from Sync's libraries and the draft's catalog cache: the script slots, a connection's
@@ -293,8 +292,8 @@ public static class ServerProducts
         // what a build holds to send and its record, and each file by hash: what the console reads to deploy a build as the person
         ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/contents", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/builds/{b}/files/{name}", ServerRole.Viewer),
-        // the routes that sent a build to a Runner or a Gateway, ran its tasks there, read a Gateway's catalog or kept publisher keys are gone from the Workspace
-        // server (it answers 410 naming the console's call); the console does them itself as the person (/api/deploys, /api/workspace-catalog)
+        // the Workspace server sends no build to a Runner or a Gateway, runs no task there and reads no Gateway's catalog: the console does that itself as the person
+        // (/api/deploys, /api/workspace-catalog)
     ];
 
     private static readonly IReadOnlyList<(string Method, Regex Pattern, ServerRole Needed)> WorkspaceTable =

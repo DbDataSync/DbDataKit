@@ -70,9 +70,8 @@ public sealed class WorkspaceRelayTableTests : IAsyncLifetime
     {
         var mapped = Mapped();
         Assert.NotEmpty(mapped);
-        var removed = DbDataKit.Authoring.Server.WorkspaceManagement.RemovedRoutes.Select(r => (r.Method, r.Route)).ToHashSet();
         var missing = mapped
-            .Where(r => !removed.Contains(r) && !NotRelayed.ContainsKey(r) && !IsOperation(r.Route))   // a removed route answers 410 naming the console's call; the relay passes none of them
+            .Where(r => !NotRelayed.ContainsKey(r) && !IsOperation(r.Route))
             .Where(r => ServerProducts.RoleNeeded(ServerProducts.Workspace, r.Method, Sample(r.Route)) is null)
             .Select(r => $"{r.Method} {r.Route}").ToList();
         Assert.True(missing.Count == 0, "The console's relay does not pass these routes of the Workspace server; add each to ServerProducts.WorkspaceRoutes with the role it needs, or name it in NotRelayed with why: " + string.Join(", ", missing));

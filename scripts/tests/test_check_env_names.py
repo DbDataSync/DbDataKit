@@ -59,16 +59,14 @@ class CheckEnvNames(unittest.TestCase):
         self.assertEqual(1, len(self.problems({"a.md": "DBDATARUNNER_CHANNELS and DBDATAKIT_TEST_X\n"})))
         self.assertEqual(1, len(self.problems({"a.md": "DBGATEWAY_PASSWORD\n"})))
 
-    def test_the_files_that_hold_the_refusal_list_and_the_notes_are_exempt(self):
+    def test_the_notes_are_exempt(self):
         text = "DBGATEWAY_PASSWORD DBDATA_SECRET_X\n"
         files = {path: text for path in (
-            "Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs",
-            "Shared/tests/DbDataKit.State.Engines.Tests/SuiteEnvironmentTests.cs",
-            "DbDataRunner/tests/DbDataRunner.Tests/SuiteEnvironmentRefusalTests.cs",
             "docs/release-notes-pending.md", "docs/ci-lessons.md", "docs/testing-environment.md")}
         self.assertEqual([], self.problems(files))
-        # and a subject file is not
+        # and a subject file or a product's code is not
         self.assertEqual(2, len(self.problems({"planning/TASKENGINE.md": text})))
+        self.assertEqual(2, len(self.problems({"Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs": text})))
 
     def test_binary_files_are_skipped(self):
         self.assertEqual([], self.problems({"a.bin": b"\x00\x01DBGATEWAY_PASSWORD\n"}))

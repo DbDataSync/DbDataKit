@@ -498,7 +498,6 @@ Usage: `dbdatabuild project publish [options]`
 | `--out` `<text>` | Write the package (package.yaml and files/; for --to gateway gateway.json, models/ and data-sources/) to this directory; nothing is sent, the console deploys it |
 | `--package` `<text>` | The package's name on the runner (default: the project folder's name) |
 | `--project` `<path>` | Project root |
-| `--runner-schedules` | The runner schedules the plans from the first activation; always so since the Build server and its scheduler were deleted (plan 33 SC23), and the option is kept so a script that gives it still runs |
 | `--runtime-range` `<text>` | The engine versions the package accepts, instead of this tool's minor line (`0.4.x`, `>=0.4 <1`) |
 | `--to` `<text>` | Where to publish: `runner` (the default), or `gateway`, which only writes (--out) the semantic models and the data sources they read, with no login, for a server that holds none to publish |
 
@@ -794,11 +793,8 @@ Usage: `dbdatabuild semantic describe <model> [options]`
 |---|---|
 | `--address` `<text>` | The Gateway's Flight SQL address, https://host:7821 |
 | `--ca-file` `<text>` | A PEM file with the certificate authority the Gateway's certificate is checked against |
-| `--flight-port` `<number>` | Gone with the Build server (plan 33 SC23): the port is part of --address |
-| `--gateway` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--insecure` | Do not check the Gateway's certificate (a test Gateway only) |
 | `--max-rows` `<number>` | At most this many rows are read (default 100, at most 10000) |
-| `--server-dir` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 
 ## semantic query
 
@@ -816,12 +812,9 @@ Usage: `dbdatabuild semantic query <model> [options]`
 |---|---|
 | `--address` `<text>` | The Gateway's Flight SQL address, https://host:7821 |
 | `--ca-file` `<text>` | A PEM file with the certificate authority the Gateway's certificate is checked against |
-| `--flight-port` `<number>` | Gone with the Build server (plan 33 SC23): the port is part of --address |
-| `--gateway` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--insecure` | Do not check the Gateway's certificate (a test Gateway only) |
 | `--max-rows` `<number>` | At most this many rows are read (default 100, at most 10000) |
 | `--request` `<text>` | A semantic request as a JSON object; give --sql or --request |
-| `--server-dir` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--sql` `<text>` | Semantic SQL (FROM names the model); give --sql or --request |
 
 ## semantic explain
@@ -840,12 +833,9 @@ Usage: `dbdatabuild semantic explain <model> [options]`
 |---|---|
 | `--address` `<text>` | The Gateway's Flight SQL address, https://host:7821 |
 | `--ca-file` `<text>` | A PEM file with the certificate authority the Gateway's certificate is checked against |
-| `--flight-port` `<number>` | Gone with the Build server (plan 33 SC23): the port is part of --address |
-| `--gateway` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--insecure` | Do not check the Gateway's certificate (a test Gateway only) |
 | `--max-rows` `<number>` | At most this many rows are read (default 100, at most 10000) |
 | `--request` `<text>` | A semantic request as a JSON object; give --sql or --request |
-| `--server-dir` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--sql` `<text>` | Semantic SQL (FROM names the model); give --sql or --request |
 
 ## semantic members
@@ -865,12 +855,9 @@ Usage: `dbdatabuild semantic members <model> <attribute> [options]`
 |---|---|
 | `--address` `<text>` | The Gateway's Flight SQL address, https://host:7821 |
 | `--ca-file` `<text>` | A PEM file with the certificate authority the Gateway's certificate is checked against |
-| `--flight-port` `<number>` | Gone with the Build server (plan 33 SC23): the port is part of --address |
-| `--gateway` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 | `--insecure` | Do not check the Gateway's certificate (a test Gateway only) |
 | `--limit` `<number>` | At most this many values (default: the Gateway's) |
 | `--search` `<text>` | Only the values that contain this text |
-| `--server-dir` `<text>` | Gone with the Build server (plan 33 SC23): answers that --address is given instead |
 
 ## ui terminal
 

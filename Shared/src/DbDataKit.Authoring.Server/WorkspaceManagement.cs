@@ -38,41 +38,11 @@ public delegate JsonObject SeedPreviewRunner(string root, string kind, int limit
 /// <item><c>GET /api/v1/app-build</c> (viewer): whether this server can build an app, and what it lacks. <c>POST .../workspaces/{id}/builds</c> (author) asks for a build of a draft; <c>GET .../builds</c>, <c>.../builds/{build}</c> and <c>.../builds/{build}/preview[/{path}]</c> (viewer) read them and show the built app, read only
 /// (<see cref="WorkspaceBuilds"/>, <see cref="WorkspacePreview"/>). This server sends a build nowhere: the console reads it and deploys it.</item>
 /// <item><c>GET .../builds/{build}/contents</c> and <c>.../builds/{build}/files/{sha256}</c> (viewer): what a build holds to send and its record (<see cref="BuildContents"/>, <see cref="BuildRecord"/>), and each file by hash, which the control service reads to deploy the build.</item>
-/// <item>the routes that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer 410 naming the console's call (<see cref="RemovedRoutes"/>).</item>
 /// </list>
 /// What happens to a draft is recorded in the state module as it happens; a record that cannot be written is logged and never turns a finished git operation into an error.
 /// </summary>
 public static class WorkspaceManagement
 {
-    /// <summary>What the route that tested a script on this server answers now: where a script is tested.</summary>
-    public const string ScriptTestMoved = "A script is tested on a Runner, not on the Workspace server: Test on the Scripts tab builds the draft, stages it in a channel that is not production through the console, and runs the task script-test there.";
-
-    /// <summary>How each removed answer starts: this server calls no Runner or Gateway and holds no publisher key, and the console does the work as the signed-in person.</summary>
-    public const string ConsoleDoesIt = "The Workspace server never calls a Runner or a Gateway and does not hold a publisher key; the console does this, as the signed-in person: ";
-
-    /// <summary>What the console deploys with, in place of a publisher key of this server.</summary>
-    private const string ConsoleSigns = "the console signs each version it deploys with its own publisher key, which every Runner and Gateway group it manages trusts.";
-
-    /// <summary>
-    /// The routes this server had for sending a build to a Runner or a Gateway, running its tasks there, reading a Gateway's catalog and keeping publisher keys. Each answers
-    /// 410 with <see cref="ConsoleDoesIt"/> and the console's call that took its place, so a caller of the old route learns where it went.
-    /// </summary>
-    public static readonly IReadOnlyList<(string Method, string Route, string Answer)> RemovedRoutes =
-    [
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/publish", ConsoleDoesIt + "deploy the build from the Builds tab, or with the console's POST /api/deploys."),
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/preview-data", ConsoleDoesIt + "Preview with data on the Builds tab, or the console's POST /api/deploys with \"previewInstance\"."),
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/run", ConsoleDoesIt + "run a task of what the console deployed with the console's POST /api/deploys/{id}/runs (the Runs, Provisioning and Deploy tabs)."),
-        ("GET", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/runs/{run}", ConsoleDoesIt + "read a run with the console's GET /api/deploys/{id}/runs/{run}."),
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/binding-test", ConsoleDoesIt + "test a binding with the console's POST /api/deploys/{id}/binding-test."),
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/builds/{build}/contract", ConsoleDoesIt + "approve a model's contract with the console's POST /api/deploys/{id}/contract (the Deploy tab)."),
-        ("POST", "/api/v1/projects/{project}/workspaces/{id}/catalog/refresh", ConsoleDoesIt + "refresh the catalog from a Gateway on the Catalog tab, or with the console's POST /api/workspace-catalog/{workspace}/{project}/gateway-read."),
-        ("GET", "/api/v1/publish-targets", ConsoleDoesIt + "the console lists the Runners and Gateways it manages (GET /api/instances)."),
-        ("GET", "/api/v1/publisher-keys", ConsoleDoesIt + ConsoleSigns),
-        ("PUT", "/api/v1/publisher-keys/{name}", ConsoleDoesIt + ConsoleSigns),
-        ("DELETE", "/api/v1/publisher-keys/{name}", ConsoleDoesIt + ConsoleSigns),
-        ("POST", "/api/v1/publisher-keys/{name}/pair", ConsoleDoesIt + ConsoleSigns),
-    ];
-
     /// <summary>
     /// What the server does when something happens to a draft, on a screen or through an operation: it records it in the state module. A save is not history (the commit that takes it is), and a record
     /// that cannot be written is logged and never turns a finished git operation into an error.
@@ -431,10 +401,6 @@ public static class WorkspaceManagement
             catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
         });
 
-        // the test of a script runs the author's C#, which this server never runs: it is the set's task `script-test` on a Runner, which the Scripts tab stages and runs through the console
-        // (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner); a caller of the old route is told so
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/script-test", () => Results.Json(new { error = ScriptTestMoved }, statusCode: StatusCodes.Status410Gone));
-
         // the person's unsaved edits a question carries ("unsaved": path to text, null for a file deleted), so the answer reads the draft as they see it
         static Dictionary<string, string?> UnsavedOf(JsonObject? body)
         {
@@ -633,7 +599,5 @@ public static class WorkspaceManagement
 
         // the calls that sent a build to a Runner or a Gateway, ran its tasks there, read a Gateway's catalog or kept a publisher key: this server calls no other
         // service and holds no key, so each answers with the sentence naming the console's call that does it as the person (Design: docs/publishing.md#deploying-a-build-from-the-control-service)
-        foreach (var (method, route, answer) in RemovedRoutes)
-            app.MapMethods(route, [method], () => Results.Json(new { error = answer }, statusCode: StatusCodes.Status410Gone));
     }
 }

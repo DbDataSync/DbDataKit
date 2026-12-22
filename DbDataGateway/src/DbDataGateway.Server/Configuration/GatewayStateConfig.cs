@@ -8,16 +8,14 @@ namespace DbDataGateway.Server.Configuration;
 /// <summary>
 /// The Gateway's <c>state:</c> section, read through the shared <see cref="StateSettingsReader"/> like every product's (plan 29b C07): <c>engine</c>, <c>connection</c>, <c>registry</c>, <c>namespaces</c> and <c>retention</c> in <c>server.yaml</c>. The Gateway's own
 /// layers decide which value wins, as they always have (a file in the configuration folder, then <c>DBDATAKIT_</c> and plain environment variables, then the command line), and the result says which layer gave the engine and the connection.
-/// The keys of the earlier release (<c>connectionString</c> and <c>definitionPollSeconds</c> under <c>state:</c>) are refused with a message that names the file and shows the new shape.
 /// </summary>
 public static class GatewayStateConfig
 {
     private static readonly string[] Canonical = ["engine", "connection", "registry", "namespaces", "retention", "days", "modules", "tables", "schema", "prefix", "file", "housekeeping", "retention_every_minutes", "backup_directory", "backup_every_hours", "backup_keep"];
 
-    /// <summary>The state settings and where each came from; raises <see cref="GatewayConfigException"/> naming the file (or variable) for an old key or a setting that is not one.</summary>
+    /// <summary>The state settings and where each came from; raises <see cref="GatewayConfigException"/> naming the file (or variable) for a setting that is not one.</summary>
     public static ResolvedState Resolve(IConfigurationRoot configuration)
     {
-        if (OldKey(configuration) is { } old) throw new GatewayConfigException(old.Message, []);
         var section = configuration.GetSection($"{GatewayOptions.SectionName}:State");
         var raw = Dictionary(section);
         StateSettings settings;
@@ -27,26 +25,6 @@ public static class GatewayStateConfig
         StateSource Source(string key, params string[] more) => Where(configuration, key, more);
         return new ResolvedState(settings, new StateSources(
             Source("Engine"), Source("Connection"), Source("Namespaces", "Registry"), Source("Retention")));
-    }
-
-    /// <summary>The message for a key of the earlier release, or null when there is none; <c>Line</c> and <c>File</c> say where it was written when a file did.</summary>
-    internal static (string Message, string? File, int Line, int Column)? OldKey(IConfigurationRoot configuration)
-    {
-        foreach (var child in configuration.GetSection($"{GatewayOptions.SectionName}:State").GetChildren())
-        {
-            var key = child.Key.Replace("_", "").Replace("-", "").ToLowerInvariant();
-            if (key is not ("connectionstring" or "definitionpollseconds")) continue;
-            var (file, line, column) = FileOf(configuration, child.Path);
-            var where = file is null ? $"the setting {child.Path} ({Layer(configuration, child.Path)})" : $"{file}:{line}";
-            var message = key == "connectionstring"
-                ? $"{where}: state.{child.Key} is the key of an earlier release and is no longer read; the gateway's state settings are the section every DbData product shares. Replace it with:\n" +
-                  "state:\n  engine: postgres            # or sqlserver\n  connection: Host=db;Database=dbdatagateway_state;Username=gateway;Password=secret:state-db   # what state.connectionString held\n" +
-                  "(namespaces and retention are optional; 'dbdatakit-gateway state init --topology service|group|install' writes the section.)"
-                : $"{where}: state.{child.Key} moved out of the state section, which is now the one every DbData product shares (engine, connection, namespaces, retention). Write it at the top level of the file as definitionPollSeconds: <seconds>.";
-            return (message, file, line, column);
-        }
-
-        return null;
     }
 
     private static Dictionary<string, object?> Dictionary(IConfigurationSection section, params string[] above)

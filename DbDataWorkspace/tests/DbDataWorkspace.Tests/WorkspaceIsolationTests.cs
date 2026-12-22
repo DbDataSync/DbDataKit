@@ -11,34 +11,12 @@ namespace DbDataWorkspace.Tests;
 
 /// <summary>
 /// The Workspace server calls no Runner or Gateway and holds no publisher key: the console deploys a build, runs its tasks, tests its bindings and reads a
-/// Gateway's catalog, as the person. Each route that did this here answers 410 with the sentence naming the console's call; the command <c>publisher</c>
-/// answers the same way; the keys an earlier version paired are deleted when the server starts; and no assembly of the server refers to a client of a
-/// Runner or a Gateway.
+/// Gateway's catalog, as the person. The command <c>publisher</c> is not a command; the keys an earlier version paired are deleted when the server starts;
+/// and no assembly of the server refers to a client of a Runner or a Gateway.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceIsolationTests
 {
-    [Fact]
-    public async Task Each_removed_route_answers_410_naming_the_consoles_call_whatever_the_role()
-    {
-        await using var server = await WorkspaceHarness.StartAsync();
-        Assert.Equal(12, WorkspaceManagement.RemovedRoutes.Count);
-        foreach (var (method, route, answer) in WorkspaceManagement.RemovedRoutes)
-        {
-            var path = route.Replace("{project}", "orders").Replace("{id}", "ada-draft").Replace("{build}", Guid.NewGuid().ToString("D")).Replace("{run}", "r1").Replace("{name}", "edge");
-            var body = method is "POST" or "PUT" ? """{"target":"edge"}""" : null;
-            foreach (var (response, json) in new[] { await server.AsAdmin(new HttpMethod(method), path, body), await server.AsAda(new HttpMethod(method), path, body) })
-            {
-                Assert.Equal(HttpStatusCode.Gone, response.StatusCode);
-                var error = (string)json!["error"]!;
-                Assert.Equal(answer, error);
-                Assert.StartsWith(WorkspaceManagement.ConsoleDoesIt, error, StringComparison.Ordinal);
-                Assert.Contains("console", error[WorkspaceManagement.ConsoleDoesIt.Length..], StringComparison.Ordinal);
-            }
-        }
-        Assert.DoesNotContain(server.Audit(), a => a.Command.StartsWith("publisher-key", StringComparison.Ordinal) || a.Command.StartsWith("build.publish", StringComparison.Ordinal));
-    }
-
     [Fact]
     public async Task The_publisher_command_is_not_a_command()
     {

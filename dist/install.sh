@@ -73,9 +73,6 @@ while [ $# -gt 0 ]; do
     --system) SYSTEM=1; shift ;;
     --install-dir) [ $# -ge 2 ] || die "--install-dir needs a value"; INSTALL_DIR="$2"; shift 2 ;;
     --no-link) NO_LINK=1; shift ;;
-    # removed with the services' own units: the suite's services run in containers under the host service (dbdatakit)
-    --announce-url|--bundle-token-file) die "$1 was removed: a server joins the console with the single-use command the console's Add a server page prints, and the host service (dbdatakit) joins the services it runs by itself (docs/host-service.md)." ;;
-    --sandbox-gvisor) die "--sandbox-gvisor was removed: the host service (dbdatakit) starts the sandboxed runs of the services it runs (docs/host-service.md, \"Sandboxed runs\")." ;;
     --with-pdf-export) WITH_PDF_EXPORT=1; shift ;;
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
     --state-database) [ $# -ge 2 ] || die "--state-database needs a value"; STATE_DATABASE="$2"; STATE_DATABASE_GIVEN=1; shift 2 ;;

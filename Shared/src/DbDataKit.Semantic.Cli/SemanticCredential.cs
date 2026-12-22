@@ -10,21 +10,8 @@ namespace DbDataKit.Semantic.Cli;
 /// </summary>
 public static class SemanticCredential
 {
-    /// <summary>The variables that once held the credential. Each is refused while it is set, naming it, so a credential left in an environment is never read silently.</summary>
-    public static IReadOnlyList<string> RemovedVariables { get; } = ["DBDATAKIT_GATEWAY_PASSWORD", "DBDATAKIT_GATEWAY_TOKEN"];
-
     /// <summary>The prompt for a token, shown when no <c>--user</c> is given.</summary>
     public const string TokenPrompt = "Personal access token or identity-home access token: ";
-
-    /// <summary>The refusal for the first of <see cref="RemovedVariables"/> that is set, or null when none is.</summary>
-    public static string? RemovedVariableProblem(Func<string, string?> environment)
-    {
-        foreach (var name in RemovedVariables)
-            if (environment(name) is not null)
-                return $"The environment variable {name} is no longer read: a password or token is never kept in the environment. Unset {name}; "
-                    + "the semantic command asks for the password (with --user) or the token when it runs, without showing it at a terminal, or reads it from standard input.";
-        return null;
-    }
 
     /// <summary>The password of <paramref name="user"/>, asked for.</summary>
     public static string Password(string user, CliContext context) => Ask($"Password of {user}: ", $"the password of {user}", context);

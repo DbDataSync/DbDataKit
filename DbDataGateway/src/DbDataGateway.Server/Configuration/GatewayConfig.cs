@@ -105,41 +105,6 @@ public static class GatewayConfig
             }
         }
 
-        // The state section is the one every product shares now: a key of the earlier release is refused naming its file, before anything is bound
-        if (GatewayStateConfig.OldKey(configuration) is { } oldKey)
-        {
-            diags.Add(Catalog.Create(SharedCodes.InvalidValue, oldKey.File ?? "configuration", oldKey.Line, oldKey.Column, oldKey.Message, keyPath: "State"));
-            return new GatewayConfigLoad(null, diags, Result(null));
-        }
-
-        // Gateway's own users are retired (P13): a configuration that still lists them is refused naming the file and the key, before the binder calls the key unknown
-        if (section == GatewayOptions.SectionName && GatewayRetiredUsers.Find(configuration) is { } retired)
-        {
-            diags.Add(retired);
-            return new GatewayConfigLoad(null, diags, Result(null));
-        }
-
-        // a listener's `port` and `address` are gone (`listen` is the one setting): refused naming the file and the setting, before the binder calls the key unknown
-        if (section == GatewayOptions.SectionName && GatewayRetiredListeners.Find(configuration) is { } oldListener)
-        {
-            diags.Add(oldListener);
-            return new GatewayConfigLoad(null, diags, Result(null));
-        }
-
-        // Flight SQL's address is `flightsql.listen`: a top-level `listen` is refused naming it, before the binder calls the key unknown
-        if (section == GatewayOptions.SectionName && GatewayRetiredListeners.FindTopLevelListen(configuration) is { } topLevel)
-        {
-            diags.Add(topLevel);
-            return new GatewayConfigLoad(null, diags, Result(null));
-        }
-
-        // the host settings are the group's host-name list now: `tls.hostnames`, `apps.domain` and the two `publicUrl` are refused naming the list, before the binder calls the key unknown
-        if (section == GatewayOptions.SectionName && GatewayRetiredHostSettings.Find(configuration) is { } oldHost)
-        {
-            diags.Add(oldHost);
-            return new GatewayConfigLoad(null, diags, Result(null));
-        }
-
         var bound = new ConfigBinder(Catalog, tree.FileOf).Bind<GatewayOptions>(root, section);
         var value = bound.Value;
         diags.AddRange(bound.Diagnostics);

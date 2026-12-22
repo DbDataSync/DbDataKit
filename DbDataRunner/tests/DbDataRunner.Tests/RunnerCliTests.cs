@@ -119,16 +119,6 @@ public sealed class RunnerCliTests : IDisposable
     }
 
     [Fact]
-    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
-    {
-        var error = new StringWriter();
-        var exit = await RunnerCli.Router(_ => null).RunAsync(["service", "check"], new CliContext(new StringWriter(), error, TextReader.Null));
-        Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"dbdatakit-runner: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}", error.ToString().Trim());
-        Assert.Contains("host service (dbdatakit)", error.ToString());
-    }
-
-    [Fact]
     public async Task The_lineage_noun_says_where_an_installed_package_is_deployed_and_what_a_runner_has()
     {
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok", TimeSpan.FromHours(1))));

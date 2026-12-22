@@ -67,22 +67,6 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     }
 
     [Fact]
-    public void A_settings_file_with_the_runner_section_of_the_embedded_runner_stops_the_console_naming_the_file_and_where_its_settings_went()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "ddk-console-no-runner-" + Guid.NewGuid().ToString("N")[..8]);
-        _directories.Add(directory);
-        Directory.CreateDirectory(directory);
-        var file = ConsoleState.SettingsFileIn(directory);
-        File.WriteAllText(file, "runner:\n  enabled: true\n  backup_directory: backups\n");
-
-        var refused = Assert.Throws<InvalidOperationException>(() => TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: directory));
-
-        Assert.Contains(file, refused.Message, StringComparison.Ordinal);
-        Assert.Contains("state.housekeeping", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("DbDataRunner", refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task The_runner_noun_of_the_embedded_runner_is_answered_as_an_unknown_command()
     {
         var output = new StringWriter();

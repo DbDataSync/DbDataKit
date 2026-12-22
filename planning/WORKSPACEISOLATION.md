@@ -12,10 +12,9 @@ whom" and "Planned architecture changes").
 ## What exists today
 
 - The Workspace service never calls a Runner or a Gateway and does not hold a publisher key. The console deploys a build, runs its tasks, tests its
-  bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these answer 410 naming the console's
-  call (`docs/publishing.md`, "Deploying a build from the control service").
+  bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these are gone (unknown routes, 404; the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
 - It starts `dbdatabuild`, `dbdatasync` and `dbdatarunner` as child programs (CLI).
-- A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` answers 410. For now: SANDBOX-6 moves the
+- A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` is gone (404). For now: SANDBOX-6 moves the
   test into the Workspace's sandbox.
 
 ## What is kept
@@ -45,8 +44,7 @@ Every route, class and member of the Workspace's publish, run, check and catalog
 
 - **Stays**: it builds or checks a draft, on the Workspace service.
 - **Moves**: it is in the shared library `DbDataKit.Deploy` (`Shared/src`), which the control service uses.
-- **Removed**: it called another service or held a publisher key, and is gone from the Workspace server. A removed route answers 410 with the
-  console's call to use instead (`WorkspaceManagement.RemovedRoutes`; `docs/publishing.md`, "Deploying a build from the control service").
+- **Removed**: it called another service or held a publisher key, and is gone from the Workspace server. A removed route answers 404, as an unknown one (the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
 
 ### Routes of the management API
 
@@ -64,7 +62,7 @@ and `{b}` a build. The role is the one the server and the console's relay table 
 | `POST {ws}/sample` | viewer | `dbdatabuild project sample`: the draft's models run in DuckDB on generated rows | **Stays**; the draft's SQL runs in DuckDB with external access and extension loading off, and Build's tests (`SampleTests`, `ModelTestsTests`) keep it so |
 | `GET {ws}/scripts` | viewer | `dbdatasync script list` on a copy | **Stays** |
 | `POST {ws}/provisioning-plan` | viewer | `dbdatasync provisioning plan <replication> --from-cache` on a copy | **Stays** |
-| `POST {ws}/script-test` | author | `dbdatasync script test`: compiles the draft's C# script and runs it on generated rows, in a child process | **Removed** from the Workspace service, because it runs the author's code there; it is the Sync set's manual task `script-test` on a Runner, and the route answers 410 saying so (`docs/authoring-metadata.md`, "A script's test runs on a Runner"). For now: SANDBOX-6 moves it into the Workspace's sandbox. |
+| `POST {ws}/script-test` | author | `dbdatasync script test`: compiles the draft's C# script and runs it on generated rows, in a child process | **Removed** from the Workspace service, because it runs the author's code there; it is the Sync set's manual task `script-test` on a Runner, and the route is gone (404; `docs/authoring-metadata.md`, "A script's test runs on a Runner"). For now: SANDBOX-6 moves it into the Workspace's sandbox. |
 | `GET /api/v1/app-build` | viewer | whether this server can build an app, and what it lacks | **Stays** |
 | `POST {ws}/builds` | author | a build: the check, then what the kind makes into `artifact/` (an app: Bun into `app/`) | **Stays** |
 | `GET {ws}/builds` | viewer | the builds of a draft | **Stays** |

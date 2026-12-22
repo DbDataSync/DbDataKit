@@ -8,7 +8,7 @@ dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-runner server clients | unpair <client> [--repo <server directory>]
 dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
-dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
+dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]
 dbdatakit-runner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
 dbdatakit-runner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
 dbdatakit-runner package bind <package> <slot>=<connection>... [--channel dev] [--repo <server directory>]   # the development path, see below
@@ -387,8 +387,7 @@ A file that does not read stops the Runner at start and fails each read of a set
 still says `schema: runner/1` is refused, naming the file: change its first line to `schema: runner/2`. The console's copy
 of a file like that is refused by the Runner when it is sent, with the same message, and the Runner keeps the file it had.
 
-The flag `--channels` and the variable `DBDATAKIT_RUNNER_CHANNELS` are not read: given, they stop the start, naming `runner.yaml`. The Runner
-reads none of these settings from its state database; a value an earlier release kept there is not used, so set it again in `runner.yaml`.
+The Runner reads the channels from `runner.yaml` only: it has no flag or variable for them, and reads none of these settings from its state database.
 
 The group's name is not one of these settings: it says which state database rows are the instance's, so the Runner reads it before its copy
 exists ([The group](#the-group)).
@@ -544,9 +543,8 @@ group: eu
 
 Under the host service the host writes the line from the Runner's entry in `host.yaml` and refuses to start a Runner whose file says another
 group ([docs/host-service.md](../docs/host-service.md#a-runners-group)). A Runner started by hand has the line written by its administrator, before
-its first start: the group decides its state rows and its instance id, so a Runner never changes its group. The flag `--group` and the variable
-`DBDATAKIT_RUNNER_GROUP` are not read: given, either stops the start and names the line. The local verbs (`label`, `lineage`,
-`outbound`, `group-key`) read the same line.
+its first start: the group decides its state rows and its instance id, so a Runner never changes its group. `server run` has no flag for the
+group. The local verbs (`label`, `lineage`, `outbound`, `group-key`) read the same line.
 
 `GET /api/v1/instances` and the `instances` list of `GET /api/v1/status` show the live instances: id, host, version, labels (each with who set it), capabilities and how many items each is running.
 

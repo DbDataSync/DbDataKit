@@ -127,15 +127,6 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
-    {
-        var error = new StringWriter();
-        var exit = await WorkspaceCli.Router().RunAsync(["service", "install"], new CliContext(new StringWriter(), error, TextReader.Null));
-        Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"dbdatakit-workspace: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}", error.ToString().Trim());
-    }
-
-    [Fact]
     public async Task The_command_line_has_the_shared_nouns_and_the_workspace_ones()
     {
         var help = new StringWriter();

@@ -63,24 +63,15 @@ public sealed class NounRouter
     private readonly string _program;
     private readonly string _version;
     private readonly Noun[] _nouns;
-    private readonly Func<string?>? _precondition;
-    private readonly RemovedCommand[] _removed;
 
     /// <param name="program">The program's name, for the help.</param>
     /// <param name="nouns">The nouns of the command line.</param>
     /// <param name="version">The tool version written in the JSON document.</param>
-    /// <param name="precondition">Checked before any verb runs (not for help): a message means the command is refused with it and exit code 1. A product uses it to refuse the environment variables of an earlier release.</param>
-    /// <param name="removed">Commands this program had and no longer has, each refused with what replaces it (exit code 2), beside the ones every command line refuses (<see cref="RemovedCommands"/>). None of them is in the help.</param>
-    public NounRouter(string program, IEnumerable<Noun> nouns, string version = "0", Func<string?>? precondition = null, IEnumerable<RemovedCommand>? removed = null)
+    public NounRouter(string program, IEnumerable<Noun> nouns, string version = "0")
     {
         _program = program;
         _version = version;
-        _precondition = precondition;
         _nouns = [.. nouns];
-        _removed = [.. removed ?? []];
-        foreach (var gone in _removed)
-            if (_nouns.FirstOrDefault(n => n.Name == gone.Words[0]) is { } noun && (gone.Words.Count == 1 || noun.Verbs.Any(v => v.Name == gone.Words[1])))
-                throw new ArgumentException($"'{gone.Command}' is a command of {program} and is listed as removed.");
         foreach (var noun in _nouns)
             foreach (var verb in noun.Verbs)
             {
@@ -158,12 +149,6 @@ public sealed class NounRouter
             return args.Length == 0 ? CliExit.Usage : CliExit.Ok;
         }
 
-        if ((RemovedCommands.RefusalOf(args) ?? _removed.FirstOrDefault(r => r.Matches(args))?.Refusal) is { } removed)
-        {
-            await context.Error.WriteLineAsync($"{_program}: {removed}");
-            return CliExit.Usage;
-        }
-
         var noun = _nouns.FirstOrDefault(n => n.Name == args[0]);
         if (noun is null)
         {
@@ -173,12 +158,6 @@ public sealed class NounRouter
 
         if (noun.Direct is { } direct && !(args.Length > 1 && args[1] is "help" or "--help" or "-h"))
         {
-            if (_precondition?.Invoke() is { } refusedDirect)
-            {
-                await context.Error.WriteLineAsync(refusedDirect);
-                return CliExit.Failure;
-            }
-
             return await direct.Run(args[1..], context);
         }
 
@@ -193,12 +172,6 @@ public sealed class NounRouter
         {
             await context.Error.WriteLineAsync($"{_program} {noun.Name}: '{args[1]}' is not a verb. Run '{_program} {noun.Name} help' for the list.");
             return CliExit.Usage;
-        }
-
-        if (_precondition?.Invoke() is { } refused)
-        {
-            await context.Error.WriteLineAsync(refused);
-            return CliExit.Failure;
         }
 
         return await verb.Run(args[2..], context);

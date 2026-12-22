@@ -192,13 +192,12 @@ public static class AgentPolicyLoader
 
         /// <summary>
         /// The list under <c>data-rules:</c>: each item a <c>match</c> (the keys of <see cref="AgentDataMatch.Keys"/>, each naming one value) and <c>actions</c> (a trait and <c>allow</c>, <c>ask</c> or
-        /// <c>refuse</c>). The earlier mapping form is refused, naming the file and, for <c>cloud-providers</c>, the rule that replaces it.
+        /// <c>refuse</c>).
         /// </summary>
         private List<AgentDataRule> Rules(YamlMapping map)
         {
             var rules = new List<AgentDataRule>();
             if (map.Get("data-rules") is not { } node) return rules;
-            if (node is YamlMapping earlier) { Earlier(earlier); return rules; }
             if (node is not YamlSequence list) { Bad(node, "`data-rules` is a list of rules, each a `match` and `actions`: `- { match: { channel: prod }, actions: { reads-data: refuse } }`."); return rules; }
             for (var i = 0; i < list.Items.Count; i++)
             {
@@ -218,13 +217,7 @@ public static class AgentPolicyLoader
             if (item.Get("match") is not { } node) { Bad(item, $"The {place} has no `match`: say which agents' calls it is about.", "Write `match: { channel: prod }`, or `match: {}` for every agent's call."); return null; }
             if (node is not YamlMapping m) { Bad(node, $"`match` of the {place} is a mapping: `{{ model-provider: cloud-model, channel: prod }}`."); return null; }
             var ok = true;
-            if (m.GetEntry("mcp-client") is { } client)
-            {
-                Add(BadPolicy, client.Key, $"`mcp-client` in `match` of the {place} in {File} is no longer read: an outside agent is matched by the connection it comes through (`model-provider`), or every outside agent with `agent: outside`.",
-                    "Write `model-provider: <the external connection>` or `agent: outside` in its place.");
-                ok = false;
-            }
-            CheckKeys(new YamlMapping([.. m.Entries.Where(e => e.Key.Value != "mcp-client")], m.Line, m.Column), AgentDataMatch.Keys, $"`match` of the {place}");
+            CheckKeys(m, AgentDataMatch.Keys, $"`match` of the {place}");
             string? Value(string key)
             {
                 if (m.Get(key) is not { } v) return null;
@@ -264,25 +257,6 @@ public static class AgentPolicyLoader
             foreach (var trait in AgentDataRules.TraitNames)
                 if (m.Get(trait) is { } value && Kind(value) is { } kind) actions.Add((trait, kind));
             return actions;
-        }
-
-        /// <summary>Refuses the earlier form of <c>data-rules:</c>, a mapping of sections, naming the file; <c>cloud-providers</c> gets the rule that replaces it.</summary>
-        private void Earlier(YamlMapping m)
-        {
-            Add(BadPolicy, m, $"`data-rules` in {File} is a mapping of `channels`, `model-providers`, `mcp-clients` or `cloud-providers`, a form this version no longer reads: `data-rules` is a list of rules, each a `match` and `actions`.",
-                "Write each rule as an item of the list: `channels: { prod: { reads-data: refuse } }` becomes `- { match: { channel: prod }, actions: { reads-data: refuse } }`.");
-            if (m.GetEntry("mcp-clients") is { } clients)
-                Add(BadPolicy, clients.Key, $"`mcp-clients` in {File} is no longer read: an outside agent is matched by the connection it comes through, not by its client's name.",
-                    "Write `match: { model-provider: <the external connection> }`, or `match: { agent: outside }` for every outside agent.");
-            if (m.GetEntry("cloud-providers") is not { } cloud) return;
-            var c = cloud.Value as YamlMapping;
-            var reads = (c?.Get("reads-data") as YamlScalar)?.Value;
-            var fallback = (c?.Get("fallback") as YamlScalar)?.Value;
-            var instead = new List<string>();
-            if (reads is not null) instead.Add($"the rule `- {{ match: {{ model-location: cloud }}, actions: {{ reads-data: {reads} }} }}` under `data-rules`");
-            if (fallback is not null) instead.Add($"`fallback: {{ cloud: {fallback} }}` at the top of the file");
-            Add(BadPolicy, cloud.Key, $"`cloud-providers` in {File} is no longer read: use `match: {{ model-location: cloud }}`, which holds for every model provider whose connection is a cloud one.",
-                instead.Count == 0 ? "Write the rule `- { match: { model-location: cloud }, actions: { reads-data: refuse } }` under `data-rules`." : $"Write {string.Join(", and ", instead)}.");
         }
 
         private string? Kind(YamlNode node)

@@ -112,21 +112,6 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
-    public void A_configuration_folder_an_earlier_release_made_a_git_repository_is_refused_naming_its_git_folder_and_what_to_do()
-    {
-        string dir = NewDataDirectory(FileSettings);
-        string git = Path.Combine(GatewayConfigFile.DirectoryIn(dir), ".git");
-        Directory.CreateDirectory(git);
-
-        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
-        Assert.Contains(git, ex.Message);
-        Assert.Contains("Delete that .git folder", ex.Message);
-
-        Directory.Delete(git);
-        Assert.Null(GatewayConfigFile.EarlierRepositoryMessage(dir));
-    }
-
-    [Fact]
     public async Task The_settings_come_from_the_config_folder_the_variables_and_the_command_line_and_no_json_file_of_the_framework()
     {
         string dir = NewDataDirectory(FileSettings);
@@ -136,21 +121,15 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
-    public async Task A_file_left_from_an_earlier_release_is_named_in_the_log_as_ignored()
+    public async Task A_json_settings_file_beside_the_settings_changes_nothing()
     {
         string dir = NewDataDirectory(FileSettings);
-        Directory.CreateDirectory(Path.Combine(dir, "semantic-models", "sales"));
         File.WriteAllText(Path.Combine(dir, "appsettings.json"), "{ \"Gateway\": { \"Tls\": { \"Mode\": \"Auto\" } } }");
         File.WriteAllText(Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), "{}");
-        File.WriteAllText(Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd"), "a password");
-        var logs = new CaptureLoggerProvider();
 
-        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"], b => b.Logging.AddProvider(logs));
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
 
-        Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);   // the JSON file changed nothing
-        var ignored = logs.Lines.Where(l => l.Level == LogLevel.Warning && l.Text.Contains("is ignored", StringComparison.Ordinal)).Select(l => l.Text).ToList();
-        foreach (var path in new[] { Path.Combine(dir, "semantic-models"), Path.Combine(dir, "appsettings.json"), Path.Combine(GatewayConfigFile.DirectoryIn(dir), "appsettings.Production.json"), Path.Combine(dir, DbDataGateway.Server.Tls.GatewayTls.SelfSignedFileName + ".pwd") })
-            Assert.Single(ignored, l => l.StartsWith(Path.GetFullPath(path) + " is left from an earlier release", StringComparison.Ordinal));
+        Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
     }
 
     [Fact]
@@ -248,8 +227,8 @@ public sealed class ConfigStartupTests
     [Fact]
     public async Task A_start_that_fails_leaves_its_cause_in_the_shared_startup_failure_file_for_a_service_that_has_no_console()
     {
-        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
-        // no longer start-failure.txt in the data folder; the tests of this class share the folder and may run in any order
+        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs);
+        // the tests of this class share the folder and may run in any order
         Directory.CreateDirectory(DataDir);
         using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, DataDir));
@@ -265,7 +244,6 @@ public sealed class ConfigStartupTests
         Assert.Contains(DataDir, text);
         Assert.Contains("Gateway:Bogus", text);
         Assert.DoesNotContain("FailSecret-31", text);
-        Assert.False(File.Exists(Path.Combine(DataDir, "start-failure.txt")));
         File.Delete(file);
     }
 
@@ -294,15 +272,13 @@ public sealed class ConfigStartupTests
         Assert.Contains($"Data folder: {dir}", text);
         Assert.Contains("Exception chain:", text);
         Assert.Contains(file, error.ToString());
-        Assert.False(File.Exists(Path.Combine(dir, "start-failure.txt")));
         TryDelete(dir);
     }
 
     [Fact]
-    public async Task A_clean_start_leaves_no_failure_file_and_removes_the_one_earlier_releases_wrote()
+    public async Task A_clean_start_leaves_no_failure_file()
     {
         var dir = NewDataDirectory(null);
-        File.WriteAllText(Path.Combine(dir, "start-failure.txt"), "dbdatakit-gateway did not start (an earlier release)");
         using var stop = new CancellationTokenSource();
         var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
@@ -311,13 +287,12 @@ public sealed class ConfigStartupTests
 
         // the sequence writes the file before its first step and deletes it once every step succeeded
         var deadline = DateTime.UtcNow.AddSeconds(90);
-        while (!run.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file) && !File.Exists(Path.Combine(dir, "start-failure.txt"))) && DateTime.UtcNow < deadline)
+        while (!run.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file)) && DateTime.UtcNow < deadline)
             await Task.Delay(100);
         // on purpose: the gateway serving means it does not stop, which no event says; half a second for a failure to show
         await Task.Delay(500);
         Assert.False(run.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : ""));
         Assert.False(File.Exists(file));
-        Assert.False(File.Exists(Path.Combine(dir, "start-failure.txt")));
         stop.Cancel();
         Assert.Equal(0, await run);
         TryDelete(dir);
@@ -545,14 +520,12 @@ public sealed class ConfigCommandTests
     }
 
     [Fact]
-    public void A_file_that_is_not_a_mapping_and_a_users_file_with_other_keys_are_errors_with_positions()
+    public void A_file_that_is_not_a_mapping_is_an_error_with_its_position()
     {
-        using var c = TempConfig.Create(("server.yaml", "- a\n- b\n"), ("gateway/users.yaml", "users: []\nothers: 1\n"));
+        using var c = TempConfig.Create(("server.yaml", "- a\n- b\n"));
         var r = Run("check", "--file", c.Directory);
         Assert.Equal(2, r.Code);
         Assert.Contains("must be a mapping", r.Err);
-        Assert.Contains("`others` is not a key of this file", r.Err);
-        Assert.Contains(Path.Combine("gateway", "users.yaml") + ":2", r.Err);
     }
 
     [Fact]
