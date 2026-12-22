@@ -5,22 +5,15 @@ using DbDataKit.Connections.Api.Database;
 using DbDataKit.Semantic;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Ssas;
-using System.Security.Cryptography.X509Certificates;
 
 namespace DbDataKit.OdbcProxy;
 
 /// <summary>
-/// What the caller of an ODBC proxy presents: its certificate, which the proxy sees in the TLS handshake (the private key stays in the caller's process), and
-/// the credential the proxy checks against that certificate. A host takes both as it is given them and stores neither.
-/// Design: docs/odbc-proxy.md#reading-through-the-proxy
-/// </summary>
-public sealed record OdbcProxyCredentials(X509Certificate2 Holder, string Credential);
-
-/// <summary>
-/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=https://host:port;certificate=sha256:&lt;64 hex digits&gt;;source=&lt;name&gt;</c>.
+/// An Analysis Services source of a proxy as a model's connection names it: <c>proxy=https://host:port;group=&lt;proxy group&gt;;source=&lt;name&gt;</c>; the group
+/// may be left out, and then any proxy of the suite at that address is taken.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
-public sealed record OdbcProxyTarget(Uri Address, string Certificate, string Source)
+public sealed record OdbcProxyTarget(Uri Address, string? Group, string Source)
 {
     public const string Key = "proxy=";
 
@@ -29,26 +22,27 @@ public sealed record OdbcProxyTarget(Uri Address, string Certificate, string Sou
 
     public static OdbcProxyTarget Parse(string connection)
     {
-        string? address = null, certificate = null, source = null;
+        string? address = null, group = null, source = null;
         foreach (var part in connection.Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var at = part.IndexOf('=');
-            if (at <= 0) throw new FormatException($"'{part.Trim()}' is not a key=value part of a proxy connection (proxy=https://host:port;certificate=sha256:...;source=name).");
+            if (at <= 0) throw new FormatException($"'{part.Trim()}' is not a key=value part of a proxy connection (proxy=https://host:port;group=name;source=name).");
             var (key, value) = (part[..at].Trim().ToLowerInvariant(), part[(at + 1)..].Trim());
             switch (key)
             {
                 case "proxy": address = value; break;
-                case "certificate": certificate = value; break;
+                case "group": group = value; break;
+                case "certificate": throw new FormatException("certificate is no longer part of a proxy connection: the proxy is known by its suite certificate. Remove it, and name the proxy's group with group=<name> if you want only that group's proxies.");
                 case "source": source = value; break;
-                default: throw new FormatException($"'{key}' is not a part of a proxy connection (proxy, certificate, source).");
+                default: throw new FormatException($"'{key}' is not a part of a proxy connection (proxy, group, source).");
             }
         }
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.UserInfo.Length > 0)
             throw new FormatException($"proxy={address} is not an https://host:port address.");
-        if (certificate is null || !System.Text.RegularExpressions.Regex.IsMatch(certificate, "^sha256:[0-9A-Fa-f]{64}$"))
-            throw new FormatException("certificate is the SHA-256 of the proxy's certificate: sha256: and 64 hexadecimal digits.");
+        if (group is not null && !System.Text.RegularExpressions.Regex.IsMatch(group, "^[A-Za-z0-9._-]{1,64}$"))
+            throw new FormatException($"group={group} is not a group of the suite: letters, digits and . _ -, up to 64.");
         if (string.IsNullOrWhiteSpace(source)) throw new FormatException("source names the source on the proxy.");
-        return new OdbcProxyTarget(uri, certificate.ToLowerInvariant(), source);
+        return new OdbcProxyTarget(uri, group, source);
     }
 }
 
@@ -134,7 +128,7 @@ public static class SsasArrow
 /// source and the rows come back as the executor's rows, in the shape <see cref="SsasExecutor"/> gives them. Anything that is not DAX goes to the fallback executor.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
-public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<OdbcProxyCredentials?> credentials, ISourceExecutor fallback, int commandTimeoutSeconds = 60) : ISourceExecutor
+public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<DbDataKit.Trust.SuiteClient?> client, ISourceExecutor fallback, int commandTimeoutSeconds = 60) : ISourceExecutor
 {
     public bool RunsNativeText => fallback.RunsNativeText;
 
@@ -153,9 +147,9 @@ public sealed class ProxySsasExecutor(OdbcProxyTarget target, Func<OdbcProxyCred
 
     private async Task<QueryRows> RunAsync(string dax, int maxRows)
     {
-        var held = credentials() ?? throw new InvalidOperationException(
-            $"This host holds no certificate and credential for the ODBC proxy {target.Address.Authority}, which serves the Analysis Services source '{target.Source}'.");
-        await using var connection = new OdbcProxyConnection(new OdbcProxyEndpoint(target.Address, target.Certificate["sha256:".Length..]), target.Source, held.Holder, held.Credential);
+        var caller = client() ?? throw new InvalidOperationException(
+            $"This host holds no suite certificate to call the ODBC proxy {target.Address.Authority} with, which serves the Analysis Services source '{target.Source}': it has not joined a console.");
+        await using var connection = await OdbcProxyConnection.OpenAsync(caller, new OdbcProxyEndpoint(target.Address, target.Group), target.Source).ConfigureAwait(false);
         await using var result = await connection.QueryAsync(new DatabaseCommand(dax, null, TimeSpan.FromSeconds(commandTimeoutSeconds))).ConfigureAwait(false);
         var columns = result.Schema.FieldsList.Select(f => f.Name).ToList();
         var rows = new List<Dictionary<string, object?>>();

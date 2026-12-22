@@ -26,8 +26,9 @@ public sealed class ProxyAudit(string directory) : IOdbcProxyAudit
     public void Record(OdbcProxyRead read)
     {
         ArgumentNullException.ThrowIfNull(read);
-        Log.Append(new AuditEntry(read.At, read.Caller.ConsoleId, read.Caller.ConsoleId, read.Caller.Group, null, false, "source." + read.Call, read.Caller.Source,
-            read.Outcome, read.Caller.GrantId, read.OnBehalfOf is null ? null : "for " + read.OnBehalfOf));
+        // the caller is the trusted suite peer its certificate names: its suite name, its kind and group, and its instance
+        Log.Append(new AuditEntry(read.At, read.Caller.Peer, $"{read.Caller.Kind}/{read.Caller.Group}", read.Caller.Group ?? "", null, false, "source." + read.Call, read.Caller.Source,
+            read.Outcome, "peer:" + read.Caller.Instance, read.OnBehalfOf is null ? null : "for " + read.OnBehalfOf));
     }
 }
 

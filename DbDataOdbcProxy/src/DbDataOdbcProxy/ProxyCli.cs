@@ -28,8 +28,7 @@ public static class ProxyCli
 
     public static NounRouter Router(SuiteService service, Func<string, string?>? environment = null) => new(service.Program,
     [
-        ServerNoun.Create((args, context) => RunServerAsync(service, args, context, environment))
-            .With([.. PairingVerbs.Create(args => new PairingFiles(Path.Combine(DirectoryOf(service, args, environment), "server.yaml")))]),
+        ServerNoun.Create((args, context) => RunServerAsync(service, args, context, environment)),
         JoinPairCommand.Create(new PairCommandOptions(service.Program, args => DirectoryOf(service, args, environment),
             async _ =>
             {

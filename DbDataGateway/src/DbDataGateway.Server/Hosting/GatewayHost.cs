@@ -185,7 +185,8 @@ public static class GatewayHost
         {
             var current = sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
             var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Semantic");
-            var loaded = SemanticModelsLoader.Load(current, ResolveHostDirectory(current), sp.GetRequiredService<SecretsRuntime>(), problem => log.LogWarning("{Problem}", problem));
+            var loaded = SemanticModelsLoader.Load(current, ResolveHostDirectory(current), sp.GetRequiredService<SecretsRuntime>(), problem => log.LogWarning("{Problem}", problem),
+                () => sp.GetService<DbDataKit.Web.Trust.SuiteTrustService>()?.Client);
             // the saved queries people keep for themselves (J27) are looked up in the state database
             loaded.UserQueries = sp.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>();
             // a record of every statement (SL23)

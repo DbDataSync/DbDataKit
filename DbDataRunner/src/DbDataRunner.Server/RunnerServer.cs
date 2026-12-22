@@ -154,8 +154,9 @@ public static class RunnerServer
         var secretStore = new RunnerSecretStore(settings.Directory);
         // its suite certificate and the policy, in trust/ of its volume: what it serves, what it calls other peers with, and what it decides calls by
         var trust = SuiteTrustServices.Folder(settings.Volume, secretStore.Open);
+        var suiteClient = new SuiteClient(trust);
         // what a task's run reported writing is told to the Gateways the group is linked with (gateways in runner.yaml), as the server itself; no link, nothing sent
-        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(new GatewayLinkList(() => RunnerGroupConfig.Gateways(groupConfig)), new SuiteClient(trust),
+        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(new GatewayLinkList(() => RunnerGroupConfig.Gateways(groupConfig)), suiteClient,
             new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
@@ -174,7 +175,7 @@ public static class RunnerServer
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
-            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections),
+            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections, suiteClient),
         };
         // the console's tokens, checked by the key the policy carries
         var clients = new PolicyConsoles(trust);

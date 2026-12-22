@@ -247,8 +247,8 @@ public static class ConnectionDefinitionLoader
                 if (present) Err(BadAddress, key, $"The connection '{d.Name}' is reached through an ODBC proxy, which holds the source's address and login: `{key}` is not used with `odbc_proxy`.", $"Remove `{key}`; the source and its login are on the proxy (its screen in the console).");
             if (!Uri.TryCreate(p.Address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.AbsolutePath != "/")
                 Err(BadAddress, "odbc_proxy.address", $"`odbc_proxy.address` of '{d.Name}' is `{p.Address}`: the proxy is an `https://host:port` address with no path, user name or query.", "Write `address: https://winsrv01:7860`.");
-            if (!System.Text.RegularExpressions.Regex.IsMatch(p.Certificate, "^sha256:[0-9A-Fa-f]{64}$"))
-                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' is the SHA-256 of the proxy's certificate: `sha256:` and 64 hexadecimal digits.", "Copy it from the proxy's screen in the console.");
+            if (p.Certificate is not null)
+                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' pins the proxy's certificate, and the proxy is now known by its suite certificate, which it renews itself.", "Remove `certificate`; name the proxy's group with `group:` to take only that group's proxies.");
         }
 
         void CheckGrants(GrantsSpec grants)
