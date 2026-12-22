@@ -130,6 +130,34 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <summary>The console's own trust folder: its certificate for its listener for peers.</summary>
     public SuiteTrustFolder Own { get; }
 
+    /// <summary>
+    /// The check of a peer the console calls: its certificate chains to the suite's root through the issuing key, the console issued it, and it is not
+    /// revoked, all read from the console's own records.
+    /// </summary>
+    public SuitePeers Peers() => new(Authority.Root, () => [Authority.Issuing], RevokedList, _clock, IssuedList);
+
+    /// <summary>The console's client for its calls to servers: it presents its own suite certificate and takes only the server it expects.</summary>
+    public SuiteClient Client => _client ??= new SuiteClient(Own, Peers);
+
+    private SuiteClient? _client;
+
+    /// <summary>The suite certificates issued to <paramref name="instance"/> (every instance of a group, which shares its id) that have not ended, newest first.</summary>
+    public IReadOnlyList<(SuiteName Name, DateTimeOffset IssuedAt, DateTimeOffset NotAfter, bool Revoked)> CertificatesOf(string instance)
+    {
+        var now = _clock.GetUtcNow();
+        return _state.Retry(() =>
+        {
+            using var connection = _state.OpenConnection();
+            using var cmd = _state.Command(SuiteTrustModule.Name, connection,
+                "SELECT name, issued_at, not_after, revoked_at FROM {table:issued_certificate} WHERE instance = $instance AND not_after > $now ORDER BY issued_at DESC;");
+            using var reader = cmd.Bind(_state, "instance", instance).Bind(_state, "now", now).ExecuteReader();
+            var list = new List<(SuiteName, DateTimeOffset, DateTimeOffset, bool)>();
+            while (reader.Read())
+                if (SuiteName.Parse(reader.GetString(0)) is { } name) list.Add((name, reader.Time(1), reader.Time(2), !reader.IsDBNull(3)));
+            return (IReadOnlyList<(SuiteName, DateTimeOffset, DateTimeOffset, bool)>)list;
+        });
+    }
+
     /// <summary>The path of the policy file in the console's configuration repository.</summary>
     public string PolicyPath => Path.Combine(_volume, TrustPolicy.FileName);
 
@@ -380,6 +408,29 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         r.ReadSecrets is { } paths ? paths.Select(p => $"{r.Caller} read the secret {p}")
         : r.ReadSource is { } source ? [$"{r.Caller} read the source {source} through {r.Proxy?.ToString() ?? "any proxy"}"]
         : []);
+
+    /// <summary>Asks for the policy to be published to every peer now: a change the console made to the policy file itself (a link of two groups).</summary>
+    public void Republish() => Changed?.Invoke();
+
+    /// <summary>The text of <c>trust-policy.yaml</c> as it is on disk (empty when there is none) and why it does not read, or null when it does.</summary>
+    public (string Text, string? Problem) PolicyText()
+    {
+        var (_, text, problem) = ReadPolicyFile(null);
+        return (problem is null ? text ?? "" : File.ReadAllText(PolicyPath), problem);
+    }
+
+    /// <summary>
+    /// Replaces <c>trust-policy.yaml</c> with <paramref name="text"/> when it reads as a policy, and publishes it to every peer; returns why not
+    /// otherwise, naming the line, and writes nothing.
+    /// </summary>
+    public string? SavePolicy(string text)
+    {
+        try { TrustPolicy.Read(text, TrustPolicy.FileName); }
+        catch (TrustPolicyException ex) { return ex.Message; }
+        File.WriteAllText(PolicyPath, text);
+        Changed?.Invoke();
+        return null;
+    }
 
     // trust-policy.yaml as it reads now; while it does not read, the text it last read from
     private (TrustPolicy Policy, string? Text, string? Problem) ReadPolicyFile(string? lastGood)

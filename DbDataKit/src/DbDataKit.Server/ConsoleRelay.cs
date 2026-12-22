@@ -35,7 +35,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     private static readonly string[] ForwardedRequestHeaders = ["Accept", "Accept-Language", "If-Match", "If-None-Match", "Content-Type"];
     private static readonly string[] ForwardedResponseHeaders = ["ETag", "Content-Disposition", "Cache-Control", "Last-Modified", "Location", "Content-Security-Policy", "X-Content-Type-Options", "Referrer-Policy"];   // the last three are a Workspace preview's: a built app is shown in a sandbox the server describes
 
-    private readonly ConcurrentDictionary<string, HttpClient> _clients = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (HttpClient Client, DateTimeOffset Made)> _clients = new(StringComparer.Ordinal);
 
     /// <summary>What each server said it is, kept for a few minutes so a relayed call does not ask first every time (a stale answer is used when the server cannot be asked).</summary>
     private readonly ConcurrentDictionary<string, (string? Product, DateTimeOffset At)> _products = new(StringComparer.Ordinal);
@@ -70,10 +70,6 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         return (ServerRoles.Lower(own, ceiling), null);
     }
 
-    /// <summary>The key this server knows: the current one, or the one a rotation is moving to if the server already has that.</summary>
-    private async Task<ConsoleIdentity> IdentityForAsync(RegisteredInstance instance, CancellationToken ct) =>
-        (instance.KeyFingerprint is { } fingerprint ? await keys.ForKeyAsync(fingerprint, ct) : null) ?? await keys.GetOrCreateAsync(ct);
-
     /// <summary>
     /// Starts the run of a DDL task on a Runner for the signed-in person who approved the exact <paramref name="statements"/>: the console signs the request (<see cref="ControlRunApprovals"/>) for this task, version and inputs, and the Runner starts the run
     /// only on that signature. The same token a relayed call carries goes with it, so the Runner also decides what the person may do.
@@ -81,18 +77,18 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> RunApprovedAsync(RegisteredInstance instance, string userId, string? userName, DbDataKit.Runner.TaskRef task, string? version,
         IReadOnlyDictionary<string, string> inputs, string statements, CancellationToken ct)
     {
-        var identity = await IdentityForAsync(instance, ct);
+        var identity = await keys.GetOrCreateAsync(ct);
         var approval = DbDataKit.Runner.Api.ControlRunApprovals.Sign(identity.Id, identity.Key,
             new DbDataKit.Runner.Api.ControlRunRequest(instance.InstanceId, task, version, inputs, DbDataKit.Runner.Api.ControlRunApprovals.StatementsDigest(statements), userId, userName));
         return await CallAsAsync(instance, userId, userName, HttpMethod.Post, $"/api/v1/tasks/{Uri.EscapeDataString(task.Package)}/{Uri.EscapeDataString(task.Channel)}/{Uri.EscapeDataString(task.Task)}/run",
             new { inputs, version, on_behalf_of = userName }, ct, new Dictionary<string, string> { [DbDataKit.Runner.Api.ControlRunApprovals.Header] = approval });
     }
 
-    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: the key that server knows, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
+    /// <summary>The token that says the signed-in person is calling <paramref name="instance"/>: signed with the console's key, which the policy carries to every server, and the roles the person has there (the lower of their role here and what the server lets this console grant).</summary>
     /// <paramref name="signedIn"/> says the person makes the call themselves at a screen (<see cref="ConsoleTokenRequest.SignedIn"/>): only <see cref="RelayAsync"/> sets it, for a request <see cref="AtScreen"/> lets through.
     private async Task<string> TokenForAsync(RegisteredInstance instance, string userId, string? userName, CancellationToken ct, bool signedIn = false)
     {
-        var identity = await IdentityForAsync(instance, ct);
+        var identity = await keys.GetOrCreateAsync(ct);
         var (roles, projects) = HeldOn(instance, userId);
         return identity.Issuer().Issue((projects is null
             ? new ConsoleTokenRequest(instance.InstanceId, userId, userName, roles)
@@ -137,7 +133,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// </summary>
     public async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallAsConsoleAsync(RegisteredInstance instance, ServerRole roles, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var identity = await IdentityForAsync(instance, ct);
+        var identity = await keys.GetOrCreateAsync(ct);
         var ceiling = instance.Ceiling == ServerRole.None ? ServerRole.Viewer : instance.Ceiling;
         var token = identity.Issuer().Issue(new ConsoleTokenRequest(instance.InstanceId, identity.Id, ConsoleInstances.ClientName, ServerRoles.Lower(roles, ceiling), IsConsole: true));
         return await SendAsync(instance, token, method, path, body, null, ct);
@@ -176,7 +172,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         if (body is not null) request.Content = System.Net.Http.Json.JsonContent.Create(body);
         try
         {
-            using var response = await ClientFor(instance).SendAsync(request, ct);
+            using var response = await (await ClientForAsync(instance, ct: ct)).SendAsync(request, ct);
             var text = await response.Content.ReadAsStringAsync(ct);
             System.Text.Json.Nodes.JsonNode? json = null;
             try { json = text.Length > 0 ? System.Text.Json.Nodes.JsonNode.Parse(text) : null; } catch (System.Text.Json.JsonException) { }
@@ -225,7 +221,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         request.Content = content;
         try
         {
-            return await ClientFor(instance, upload ? RelayCall.Upload : RelayCall.Call).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            return await (await ClientForAsync(instance, upload ? RelayCall.Upload : RelayCall.Call, ct)).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         }
         catch (IncompatibleServerException ex)
         {
@@ -325,7 +321,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
         try
         {
-            using var response = await ClientFor(instance, kind).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
+            using var response = await (await ClientForAsync(instance, kind, context.RequestAborted)).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, context.RequestAborted);
             context.Response.StatusCode = (int)response.StatusCode;
             foreach (var name in ForwardedResponseHeaders)
                 if (response.Headers.TryGetValues(name, out var values) || response.Content.Headers.TryGetValues(name, out values)) context.Response.Headers[name] = values.ToArray();
@@ -350,23 +346,22 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
     /// <summary>
     /// A WebSocket (the realtime channel of a server's screens, plan 13, U09): the browser's socket is accepted, one to the server is opened with the same token in its header, and what arrives on either is sent on
-    /// to the other until one closes. The server's certificate is checked against the pin, exactly as for a call.
+    /// to the other until one closes. The connection presents the console's suite certificate and takes only the server's, exactly as for a call.
     /// </summary>
     private async Task RelayWebSocketAsync(HttpContext context, RegisteredInstance instance, string path, string token)
     {
         using var upstream = new System.Net.WebSockets.ClientWebSocket();
         upstream.Options.SetRequestHeader(ManagementAuthentication.TokenHeader, token);
         upstream.Options.SetRequestHeader(ManagementApi.VersionHeader, ManagementApi.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        upstream.Options.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
-            certificate is not null && instance.Fingerprints.Contains(PairingProof.CertificateFingerprint(certificate), StringComparer.Ordinal);
         foreach (var protocol in context.WebSockets.WebSocketRequestedProtocols) upstream.Options.AddSubProtocol(protocol);
 
         var address = new UriBuilder(new Uri(instance.Url, path + context.Request.QueryString)) { Scheme = "wss" }.Uri;
         try
         {
-            await upstream.ConnectAsync(address, context.RequestAborted);
+            using var invoker = new HttpMessageInvoker(await instances.Client.HandlerAsync(instance.Expect, ct: context.RequestAborted));
+            await upstream.ConnectAsync(address, invoker, context.RequestAborted);
         }
-        catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or HttpRequestException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
+        catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or HttpRequestException or InvalidOperationException or TaskCanceledException && !context.RequestAborted.IsCancellationRequested)
         {
             log.LogWarning("{Server} did not accept a relayed WebSocket on {Path}: {Reason}", instance.Name, path, ex.GetType().Name);
             await Refuse(context, StatusCodes.Status502BadGateway, $"{instance.Name} did not accept the connection.");
@@ -396,14 +391,24 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         }
     }
 
-    /// <summary>A client pinned to the server's trust list, kept per list: a certificate added to the list makes a new client, which accepts the old and the new.</summary>
-    private HttpClient ClientFor(RegisteredInstance instance, RelayCall kind = RelayCall.Call)
+    /// <summary>
+    /// A client for the server, kept per server and kind of call for an hour: it presents the console's suite certificate and takes only the server's
+    /// kind and group. A client made after the console renewed its certificate presents the new one.
+    /// </summary>
+    private async Task<HttpClient> ClientForAsync(RegisteredInstance instance, RelayCall kind = RelayCall.Call, CancellationToken ct = default)
     {
-        var trusted = instance.Fingerprints;
-        var key = string.Join(',', trusted.Order(StringComparer.Ordinal));
-        return _clients.GetOrAdd(kind == RelayCall.Call ? key : kind + ":" + key,
-            _ => new HttpClient(PairingClient.Pinned(trusted)) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } });
+        var key = $"{kind}:{instance.Peer}";
+        if (_clients.TryGetValue(key, out var held) && DateTimeOffset.UtcNow - held.Made < ClientAge) return held.Client;
+        HttpMessageHandler handler;
+        try { handler = await instances.HandlerAsync(instance, ct: ct); }
+        catch (InvalidOperationException ex) { throw new HttpRequestException($"The console cannot call {instance.Name}: {ex.Message}", ex); }
+        var made = (new HttpClient(handler) { Timeout = kind switch { RelayCall.Upload => _timeouts.Upload, _ => _timeouts.Call } }, DateTimeOffset.UtcNow);
+        // the client it replaces may still be sending; it is left to the collector, not disposed under a call
+        _clients[key] = made;
+        return made.Item1;
     }
+
+    private static readonly TimeSpan ClientAge = TimeSpan.FromHours(1);
 
     private enum RelayCall { Call, Upload }
 

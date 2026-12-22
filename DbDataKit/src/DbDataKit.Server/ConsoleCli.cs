@@ -38,7 +38,6 @@ public static class ConsoleCli
         GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
-        BundleNoun(environment),
         ReleaseNoun(environment),
         StateNoun(environment, configureMove),
         SecretNoun(environment),
@@ -58,10 +57,10 @@ public static class ConsoleCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "peers-listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "peers-listen", "public-url", "web-root", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--peers-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--peers-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -86,17 +85,6 @@ public static class ConsoleCli
         if (parsed.Get("public-url") is { } given && (!Uri.TryCreate(given, UriKind.Absolute, out publicUrl) || publicUrl.Scheme != Uri.UriSchemeHttps))
         {
             await context.Error.WriteLineAsync("--public-url is the https address people open the console at, such as https://console.example.");
-            return CliExit.Usage;
-        }
-
-        // The private port: --announce-listen, or the port of the one variable a compose file shares with its servers (where they announce is where the console listens, on every address)
-        Uri? announce = null;
-        var announceText = parsed.Get("announce-listen");
-        if (announceText is null && Uri.TryCreate((environment ?? Environment.GetEnvironmentVariable)(DbDataKit.Web.Trust.ConsoleAnnouncer.UrlVariable), UriKind.Absolute, out var shared) && shared.Scheme == Uri.UriSchemeHttp)
-            announceText = new UriBuilder(Uri.UriSchemeHttp, "0.0.0.0", shared.Port).Uri.AbsoluteUri;
-        if (announceText is { Length: > 0 } && (!Uri.TryCreate(announceText, UriKind.Absolute, out announce) || announce.Scheme != Uri.UriSchemeHttp || listenFlag?.Any(l => l.Port == announce.Port) == true))
-        {
-            await context.Error.WriteLineAsync("--announce-listen is a plain http address on a port of its own, such as http://0.0.0.0:7801, and is reachable only on the network the servers share with the console.");
             return CliExit.Usage;
         }
 
@@ -140,10 +128,10 @@ public static class ConsoleCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings)
+                settings = new ConsoleSettings(directory, listen.Address, publicUrl, state.Settings)
                     { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, PeersListen = peersListen, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
-                if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
+                if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
                 if (settings.Volume != settings.Directory)
@@ -161,7 +149,7 @@ public static class ConsoleCli
                 // the state is opened when it is first asked for: ask here, so a state that cannot be opened is this step's failure
                 app.Services.GetRequiredService<StateDatabase>();
             })
-            .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, announce is null ? null : [announce.Port], ct))
+            .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, null, ct))
             // the console joins no console: its join step writes the join requests of the members its settings list
             .Step(StartupStep.Join, async (_, ct) =>
             {
@@ -202,8 +190,12 @@ public static class ConsoleCli
         Directory.CreateDirectory(directory);
         var store = ConsoleSecrets.Open(directory, environment);
         var keys = new ConsoleKeyStore(store, store);
-        var registry = new InstanceRegistry(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "instances.yaml"));
-        return (new ConsoleInstances(registry, keys), keys, registry);
+        var volume = ConsoleSettings.VolumeOf(directory, environment);
+        var registry = new InstanceRegistry(Path.Combine(volume, "instances.yaml"));
+        // the console's own suite certificate and the root it holds: a command line checks a server's certificate against the root, while the running
+        // console also checks that it issued it and has not revoked it
+        var client = new DbDataKit.Trust.SuiteClient(new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(volume), new DbDataKit.Trust.SecretStoreSuiteKeys(store, store)));
+        return (new ConsoleInstances(registry, client), keys, registry);
     }
 
     // the console's suite authority, opened by a command that revokes or reads it while the console may be stopped
@@ -216,106 +208,14 @@ public static class ConsoleCli
 
     private static Noun InstanceNoun(Func<string, string?>? environment) => new("instance", "The servers this console manages",
     [
-        new Verb("add", "Pair this console with a server, using the single-use code its administrator made with 'server pair'", EffectClass.RepoFilesOnly, "<https address> --code <code> [--name <label>] [--repo <console directory>]",
-            (args, context) => InstanceAddAsync(args, context, environment),
-            DataSchemas.Object([("id", DataSchemas.String), ("name", DataSchemas.String), ("url", DataSchemas.String), ("fingerprint", DataSchemas.String)], "id", "name", "url", "fingerprint")),
         new Verb("list", "The servers: name, address, product, version, and whether each answers (--offline reads only the list)", EffectClass.OfflineOnly, "[--offline] [--repo <console directory>]",
             (args, context) => InstanceListAsync(args, context, environment),
             DataSchemas.Object([("instances", DataSchemas.ListOf(DataSchemas.Object(
-                [("id", DataSchemas.String), ("name", DataSchemas.String), ("url", DataSchemas.String), ("fingerprint", DataSchemas.String), ("reachable", DataSchemas.Boolean), ("ready", DataSchemas.Boolean), ("product", DataSchemas.String), ("version", DataSchemas.String), ("problem", DataSchemas.String)],
-                "id", "name", "url", "fingerprint")))], "instances")),
-        new Verb("remove", "Forget a server (it still lists this console as paired until its administrator runs 'server unpair' there)", EffectClass.RepoFilesOnly, "<id or name> [--repo <console directory>]",
+                [("id", DataSchemas.String), ("name", DataSchemas.String), ("url", DataSchemas.String), ("peer", DataSchemas.String), ("reachable", DataSchemas.Boolean), ("ready", DataSchemas.Boolean), ("product", DataSchemas.String), ("version", DataSchemas.String), ("problem", DataSchemas.String)],
+                "id", "name", "url", "peer")))], "instances")),
+        new Verb("remove", "Forget a server and revoke its suite certificates, which every peer learns from the next policy the console publishes", EffectClass.RepoFilesOnly, "<id or name> [--repo <console directory>]",
             (args, context) => InstanceRemoveAsync(args, context, environment), DataSchemas.Object([("removed", DataSchemas.String)], "removed")),
-        new Verb("pending", "The servers that announced themselves on the private port and wait to be confirmed", EffectClass.OfflineOnly, "[--repo <console directory>]",
-            InstancePendingAsync,
-            DataSchemas.Object([("pending", DataSchemas.ListOf(DataSchemas.Object([("id", DataSchemas.String), ("name", DataSchemas.String), ("product", DataSchemas.String), ("url", DataSchemas.String)], "id", "name", "product", "url")))], "pending")),
-        new Verb("confirm", "Pair with a server that is waiting (see 'instance pending')", EffectClass.RepoFilesOnly, "<id or name> [--repo <console directory>]",
-            (args, context) => InstanceConfirmAsync(args, context, environment),
-            DataSchemas.Object([("id", DataSchemas.String), ("name", DataSchemas.String), ("url", DataSchemas.String), ("fingerprint", DataSchemas.String)], "id", "name", "url", "fingerprint")),
-        new Verb("reject", "Forget a waiting server without pairing; it is listed again while it keeps announcing", EffectClass.RepoFilesOnly, "<id or name> [--repo <console directory>]",
-            (args, context) => InstanceRejectAsync(args, context, environment), DataSchemas.Object([("rejected", DataSchemas.String)], "rejected")),
-        new Verb("rotate-key", "Move to a new signing key on every server without pairing again; run it again if a server could not be reached", EffectClass.RepoFilesOnly, "[--repo <console directory>]",
-            (args, context) => InstanceRotateAsync(args, context, environment),
-            DataSchemas.Object([("rotated", DataSchemas.ListOf(DataSchemas.String)), ("pending", DataSchemas.ListOf(DataSchemas.String))], "rotated", "pending")),
     ]);
-
-    private static PendingInstances OpenPending(CliArgs parsed, Func<string, string?>? environment) => new(Path.Combine(ConsoleSettings.VolumeOf(DirectoryOf(parsed, environment), environment), "pending.json"));
-
-    private static async Task<int> InstancePendingAsync(string[] args, CliContext context)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: instance pending [--repo <console directory>]"); return CliExit.Usage; }
-        var waiting = OpenPending(parsed, null).All();
-        if (waiting.Count == 0) await context.Out.WriteLineAsync("No server is waiting.");
-        foreach (var p in waiting) await context.Out.WriteLineAsync($"{p.Name}  {p.Url}  {p.Product}  id {p.InstanceId}  last heard {p.LastSeen:u}");
-        context.Data["pending"] = waiting.Select(p => new Dictionary<string, object?> { ["id"] = p.InstanceId, ["name"] = p.Name, ["product"] = p.Product, ["url"] = p.Url.AbsoluteUri }).ToList();
-        return CliExit.Ok;
-    }
-
-    private static async Task<int> InstanceConfirmAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance confirm <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (instances, _, _) = OpenInstances(parsed, environment);
-        try
-        {
-            var paired = await instances.ConfirmAsync(OpenPending(parsed, environment), parsed.Words[0], context.Cancellation);
-            await context.Out.WriteLineAsync($"Paired with {paired.Name} ({paired.InstanceId}) at {paired.Url}. Its certificate is pinned: {paired.CertificateFingerprint}");
-            context.Data["id"] = paired.InstanceId;
-            context.Data["name"] = paired.Name;
-            context.Data["url"] = paired.Url.AbsoluteUri;
-            context.Data["fingerprint"] = paired.CertificateFingerprint;
-            return CliExit.Ok;
-        }
-        catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException)
-        {
-            await context.Error.WriteLineAsync(ex.Message);
-            return CliExit.Failure;
-        }
-    }
-
-    private static async Task<int> InstanceRejectAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance reject <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var pending = OpenPending(parsed, environment);
-        if (pending.Find(parsed.Words[0]) is not { } found) { await context.Error.WriteLineAsync($"No server waiting is called '{parsed.Words[0]}'."); return CliExit.Failure; }
-        pending.Remove(found.InstanceId);
-        await context.Out.WriteLineAsync($"Forgot the waiting server {found.Name}.");
-        context.Data["rejected"] = found.InstanceId;
-        return CliExit.Ok;
-    }
-
-    private static async Task<int> InstanceAddAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "code", "name" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1 || parsed.Get("code") is not { Length: > 0 } code)
-        {
-            await context.Error.WriteLineAsync("Usage: instance add <https address> --code <code> [--name <label>] [--repo <console directory>]");
-            return CliExit.Usage;
-        }
-        if (!Uri.TryCreate(parsed.Words[0], UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
-        {
-            await context.Error.WriteLineAsync("The address is an https address, such as https://build.example:8470.");
-            return CliExit.Usage;
-        }
-        var (instances, _, _) = OpenInstances(parsed, environment);
-        try
-        {
-            var paired = await instances.PairAsync(url, code, parsed.Get("name"), context.Cancellation);
-            await context.Out.WriteLineAsync($"Paired with {paired.Name} ({paired.InstanceId}) at {paired.Url}. Its certificate is pinned: {paired.CertificateFingerprint}");
-            context.Data["id"] = paired.InstanceId;
-            context.Data["name"] = paired.Name;
-            context.Data["url"] = paired.Url.AbsoluteUri;
-            context.Data["fingerprint"] = paired.CertificateFingerprint;
-            return CliExit.Ok;
-        }
-        catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException)
-        {
-            await context.Error.WriteLineAsync(ex.Message);
-            return CliExit.Failure;
-        }
-    }
 
     private static async Task<int> InstanceListAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
@@ -326,7 +226,7 @@ public static class ConsoleCli
         var all = parsed.Has("offline")
             ? instances.All().Select(i => new InstanceStatus(i, false, null, null, null, i.ApiVersion, null)).ToList()
             : (await instances.StatusOfAllAsync(context.Cancellation)).ToList();
-        if (all.Count == 0) await context.Out.WriteLineAsync("No server is paired. Pair one with: instance add <https address> --code <code>");
+        if (all.Count == 0) await context.Out.WriteLineAsync("No server has joined. Make a join token with: setup invite");
         foreach (var s in all)
         {
             var state = parsed.Has("offline") ? "" : s.Reachable ? (s.Ready == true ? "  ready" : "  not ready") : $"  unreachable: {s.Problem}";
@@ -335,7 +235,7 @@ public static class ConsoleCli
         }
         context.Data["instances"] = all.Select(s => new Dictionary<string, object?>
         {
-            ["id"] = s.Instance.InstanceId, ["name"] = s.Instance.Name, ["url"] = s.Instance.Url.AbsoluteUri, ["fingerprint"] = s.Instance.CertificateFingerprint,
+            ["id"] = s.Instance.InstanceId, ["name"] = s.Instance.Name, ["url"] = s.Instance.Url.AbsoluteUri, ["peer"] = s.Instance.Peer.ToString(),
             ["reachable"] = parsed.Has("offline") ? null : s.Reachable, ["ready"] = s.Ready, ["product"] = s.Product, ["version"] = s.Version, ["problem"] = s.Problem,
             ["generation"] = s.KnownGeneration, ["outside_n_minus_1"] = s.OutsideSupport,
         }).ToList();
@@ -484,32 +384,18 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (_, keys, registry) = OpenInstances(parsed, environment);
+        var (opened, _, registry) = OpenInstances(parsed, environment);
         // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
-        var instances = new ConsoleInstances(registry, keys, OpenTrust(parsed, environment, OpenState(parsed, environment)));
+        var instances = new ConsoleInstances(registry, opened.Client, OpenTrust(parsed, environment, OpenState(parsed, environment)));
         var found = registry.Find(parsed.Words[0]);
         if (found is null || !instances.Remove(found.InstanceId))
         {
             await context.Error.WriteLineAsync($"No server is called '{parsed.Words[0]}'. 'instance list' shows them.");
             return CliExit.Failure;
         }
-        await context.Out.WriteLineAsync($"Forgot {found.Name} ({found.InstanceId}). It still lists this console as paired until its administrator runs 'server unpair' there.");
+        await context.Out.WriteLineAsync($"Forgot {found.Name} ({found.InstanceId}) and revoked its suite certificates; every peer refuses them once it holds the console's next policy.");
         context.Data["removed"] = found.InstanceId;
         return CliExit.Ok;
-    }
-
-    private static async Task<int> InstanceRotateAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: instance rotate-key [--repo <console directory>]"); return CliExit.Usage; }
-        var (_, keys, registry) = OpenInstances(parsed, environment);
-        var reports = await ConsoleKeyRotation.RunAsync(keys, registry, null, context.Cancellation);
-        foreach (var r in reports) await context.Out.WriteLineAsync($"{r.Instance.Name}: {(r.Rotated ? "now signed for with the new key" : "still on the old key: " + r.Problem)}");
-        var pending = reports.Where(r => !r.Rotated).Select(r => r.Instance.Name).ToList();
-        context.Data["rotated"] = reports.Where(r => r.Rotated).Select(r => r.Instance.Name).ToList();
-        context.Data["pending"] = pending;
-        await context.Out.WriteLineAsync(pending.Count == 0 ? "The new key is the console's key." : "Run 'instance rotate-key' again when those servers can be reached; the old key keeps working for them.");
-        return pending.Count == 0 ? CliExit.Ok : CliExit.Failure;
     }
 
     // ---- group-key ----
@@ -517,15 +403,15 @@ public static class ConsoleCli
     private static Noun GroupKeyNoun(Func<string, string?>? environment) => new("group-key", "The console's copies of the keys of the Runner and Gateway groups it manages",
     [
         new Verb("take", "Replace the console's copy of a group's key with the key an instance of the group holds (it sends only a key that opens the group's state): the repair of a copy that is lost or wrong",
-            EffectClass.RepoFilesOnly, "<server id or name> [--from <instance address> --code <code>] [--repo <console directory>]",
+            EffectClass.RepoFilesOnly, "<server id or name> [--from <instance address>] [--repo <console directory>]",
             (args, context) => GroupKeyTakeAsync(args, context, environment),
             DataSchemas.Object([("server", DataSchemas.String), ("instance", DataSchemas.String), ("changed", DataSchemas.Boolean)], "server", "instance", "changed")),
     ]);
 
     private static async Task<int> GroupKeyTakeAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        const string Usage = "Usage: group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "from", "code" });
+        const string Usage = "Usage: group-key take <server id or name> [--from <instance address>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "from" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync(Usage); return CliExit.Usage; }
         Uri? from = null;
         if (parsed.Get("from") is { Length: > 0 } address && !Uri.TryCreate(address.Trim(), UriKind.Absolute, out from))
@@ -540,8 +426,8 @@ public static class ConsoleCli
         var nobody = new CurrentUser(new Microsoft.AspNetCore.Http.HttpContextAccessor(), new AuthOptions { Product = ConsoleHost.Auth },
             new PasskeyOptions { RelyingPartyId = "localhost", RelyingPartyName = ConsoleHost.Auth.Name, Origins = new HashSet<string>() });
         var relay = new ConsoleRelay(instances, keys, nobody, Microsoft.Extensions.Logging.Abstractions.NullLogger<ConsoleRelay>.Instance);
-        var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, keys, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
-        var take = await groupKeys.TakeAsync(group, from, parsed.Get("code"), context.Cancellation, byCommand: Environment.UserName,
+        var groupKeys = new ConsoleGroupKeys(ConsoleSecrets.Open(directory, environment), instances, relay, new AuditLog(OpenState(parsed, environment), ConsoleState.ServiceId), nobody);
+        var take = await groupKeys.TakeAsync(group, from, context.Cancellation, byCommand: Environment.UserName,
             send: (target, ct) => relay.CallAsConsoleAsync(target, ServerRole.Admin, HttpMethod.Post, ConsoleGroupKeys.SendPath, new { }, ct));
         if (!take.Ok) { await context.Error.WriteLineAsync(take.Error); return CliExit.Failure; }
         await context.Out.WriteLineAsync(take.Changed
@@ -688,52 +574,6 @@ public static class ConsoleCli
             (args, context) => UserSetEmailAsync(args, context, environment),
             DataSchemas.Object([("id", DataSchemas.String), ("email", DataSchemas.String)], "id", "email")),
     ]);
-
-    private static Noun BundleNoun(Func<string, string?>? environment) => new("bundle", "The single-machine bundle: servers on this machine are paired with the console by themselves",
-    [
-        new Verb("init", "Make the bundle token and bundle.json in the console's directory (a token file only this account can read); servers on this machine that are given the token pair with the console with no code typed", EffectClass.RepoFilesOnly,
-            "[--members <product,product>] [--rotate] [--repo <console directory>]",
-            (args, context) => BundleInitAsync(args, context, environment),
-            DataSchemas.Object([("token_file", DataSchemas.String), ("bundle_file", DataSchemas.String), ("members", DataSchemas.ListOf(DataSchemas.String))], "token_file", "bundle_file", "members")),
-        new Verb("show", "Say whether the console pairs with servers of this machine by itself, which products, and where the token file is (never the token)", EffectClass.OfflineOnly, "[--repo <console directory>]",
-            (args, context) => BundleShowAsync(args, context, environment),
-            DataSchemas.Object([("enabled", DataSchemas.Boolean), ("token_file", DataSchemas.String), ("members", DataSchemas.ListOf(DataSchemas.String)), ("problem", DataSchemas.String)], "enabled", "members")),
-    ]);
-
-    /// <summary><c>bundle init</c> (plan 23a FQ18): the token and <c>bundle.json</c>; a server of the bundle is given the token file's path as <c>DBDATAKIT_BUNDLE_TOKEN_FILE</c>.</summary>
-    private static async Task<int> BundleInitAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { "rotate" }, new HashSet<string> { "repo", "members" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: bundle init [--members <product,product>] [--rotate] [--repo <console directory>]"); return CliExit.Usage; }
-        var directory = DirectoryOf(parsed, environment);
-        var members = (parsed.Get("members") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        foreach (var member in members.Where(m => !ServerProducts.Announced.Contains(m)))
-        {
-            await context.Error.WriteLineAsync($"'{member}' is not a product this console manages ({string.Join(", ", ServerProducts.Announced)}).");
-            return CliExit.Usage;
-        }
-
-        var token = ConsoleBundle.Init(directory, members, parsed.Has("rotate"));
-        await context.Out.WriteLineAsync($"The bundle token is in {token} (only this account can read it). Give it to each server of this machine as DBDATAKIT_BUNDLE_TOKEN_FILE={token}; those servers pair with the console when they announce, and a server on another machine still waits for a Confirm.");
-        context.Data["token_file"] = token;
-        context.Data["bundle_file"] = Path.Combine(directory, BundleFile.FileName);
-        context.Data["members"] = members;
-        return CliExit.Ok;
-    }
-
-    private static async Task<int> BundleShowAsync(string[] args, CliContext context, Func<string, string?>? environment)
-    {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync("Usage: bundle show [--repo <console directory>]"); return CliExit.Usage; }
-        var (bundle, problem) = ConsoleBundle.Load(DirectoryOf(parsed, environment));
-        context.Data["enabled"] = bundle is not null;
-        context.Data["members"] = bundle?.Members.ToList() ?? [];
-        if (bundle is not null) context.Data["token_file"] = bundle.TokenFile;
-        if (problem is not null) context.Data["problem"] = problem;
-        await context.Out.WriteLineAsync(bundle is not null ? $"Servers of this machine that hold the bundle token ({(bundle.Members.Count == 0 ? "any product" : string.Join(", ", bundle.Members))}) are paired by the console by themselves; the token is in {bundle.TokenFile}."
-            : problem ?? "There is no bundle: every announced server waits for an administrator's Confirm. `dbdatakit-console bundle init` makes one.");
-        return problem is null ? CliExit.Ok : CliExit.Failure;
-    }
 
     private static Noun SetupNoun(Func<string, string?>? environment) => new("setup", "First-run setup of this install",
     [
