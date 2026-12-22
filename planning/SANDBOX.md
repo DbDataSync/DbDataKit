@@ -56,7 +56,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | **process sandbox** | The container the sandbox launcher starts for one run of author code, under a sandbox policy. Not the **browser sandbox** of an app's document (`docs/apps.md`), which is out of scope here. |
 | **sandbox policy** | What one sandboxed process may use, in five parts: files, network, environment, account, limits. |
 | **sandbox launcher** | The small service on the host, `dbdatakit-sandbox`, that starts every process sandbox. The Runner and the Workspace ask it over a local socket (a named pipe on Windows); it alone talks to the container platform and fills in every option of the container. |
-| **container platform** | What runs the containers and enforces the sandbox policy: Docker or rootful Podman on Linux, with gVisor's `runsc` as a runtime an administrator can set, and wslc on Windows 11. |
+| **container platform** | What runs the containers and enforces the sandbox policy: Docker or rootful Podman on Linux, with gVisor's `runsc` as a runtime an administrator can set, and the keeper's VM on Windows. |
 | **sandbox account** | The unprivileged account a sandboxed process runs as inside its container, set by the sandbox launcher: never the service's own and never the launcher's, with no capabilities and no logins. |
 
 **Connections**
@@ -101,8 +101,7 @@ engines, S6 connectors, S7 service call-outs, S8 browser apps.
 ## Tasks
 
 The early version: a working sandbox for files, databases and HTTP. Authors test on the Workspace with no live system, and the same code runs
-sandboxed on the Runner. What comes after it is in the open design "Later" below. GitHub's hosted Windows runners are Windows Server 2025, which
-ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, so a Windows 11 check is made by hand only where Windows 11 differs.
+sandboxed on the Runner. What comes after it is in the open design "Later" below.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
@@ -122,14 +121,13 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-31 | An HTTP connection's host lists become address patterns, and redirects are checked (owner, 2026-12-04; not urgent, for a clear and consistent rule). Every entry of `hosts.extra` is a full address pattern with a scheme, a host that may hold a wildcard, an optional port and an optional path, for example `https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net/*`; `deny` and `sign_in` take the same form, so one entry reads the same in each list. A bare host name is refused when the file is loaded, naming the entry and the form to write. The rule that another host must use `https` unless the endpoint is plain `http` goes, as each entry says its own scheme. Every redirect an API answers with is checked against the lists before it is followed, the same as a request the job sends; a redirect off the lists is refused with the code the request would get, and the sign-in is never carried to a host that does not get it. It builds on the host lists that are built (`docs/integrations.md`, "Which hosts an HTTP connection may reach") | none | S | tests: an entry with a scheme, a wildcard host, a port and a path allows only matching addresses; a bare host name fails to load naming the entry; a redirect from the endpoint to an unlisted host is refused before it is followed and one to a listed host is followed with the sign-in only where the lists give it; the console's connection screen shows the patterns |
 | SANDBOX-32 | Bun's licence in every package that carries Bun (the Workspace's today): the release job takes Bun's licence file from the pinned release's tag, checks it against a hash recorded beside `bun.pin` as it checks the archive, and puts it in `bun/` beside the program; the package's third-party notices gain a line naming Bun (MIT) and the JavaScriptCore it includes (LGPL 2), with where its source is published. What the LGPL asks of a redistributed program that includes it is checked when the task is built, and anything more it asks is added (owner, 2026-12-04) | none | S | a test of the release job's output finds Bun's licence file in `bun/` with the recorded hash and the notices line in the Workspace's package |
 | SANDBOX-33 | The Runner records each open HTTP connection it gives a task that runs Unsandboxed (allowed): when it hands out the grant of a slot whose connection is open (`hosts.extra: ["*"]`), it writes an entry in its audit and a line on the run naming the task, the version, the slot and the connection, whether `connections.allow_any_host` is on or off (owner, 2026-12-04). It stays until the `any-host` grant of the open design "Trust grants and the generic connection" replaces the setting. Example: Ben's allowed `scraper@3` opens its `web` slot on a Runner without `allow_any_host`; the run goes ahead, and its page and the Runner's audit show that it was given the open connection `web` | none | S | tests: an unsandboxed task given an open connection leaves one audit entry and one line on its run, with the setting on and with it off; a task given a connection that lists its hosts leaves neither |
-| SANDBOX-34 | The launcher's end of a wslc session is bounded, as the spike's service's is: `WslcContainers.Dispose` gives `Session.Terminate` and the session's `Dispose` 60 s on a thread of their own, then records the session as left and the next run starts a session under the next name and storage folder; the launcher's default memory and CPUs for a wslc session (8 GB and 4 today) fit a hosted Windows runner | none | S | a test with a fake session whose `Terminate` never returns: the launcher ends within about 70 s, names the session left, and the next run starts a new session; a test reads the defaults back |
 
 ## What exists today
 
 - **The plan CONTAINERS** (`planning/plans/CONTAINERS/DIRECTION.md`) makes the launcher part of the host service, which runs the services as
   containers and starts runs beside them (CTRSANDBOX); its runtime image is now `dist/images/Dockerfile.runtime`, and the review of how the
-  launcher is installed and updated is answered by the host service (`docs/host-service.md`, CTRHOST-2). The relay stays as the run's channel on both platforms, carried by the host service (`docs/host-service.md`, "Sandboxed runs"); its path through a
-  folder shared from Windows goes with CTRSANDBOX-4.
+  launcher is installed and updated is answered by the host service (`docs/host-service.md`). The relay stays as the run's channel, carried by
+  the host service (`docs/host-service.md`, "Sandboxed runs").
 
 - **App builds on the Workspace:** Bun runs in a container of the sandbox launcher, with no network and only the build's own folder, the pinned
   Bun and the package store (`docs/apps.md`). Where no launcher answers and `sandbox.missing` is `allow`, Bun runs as before: in a network
@@ -147,8 +145,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   sandbox launcher with the task host inside it, no network, no login and only its folders, and reaches the Runner through a socket in its run
   folder; any other version of author code runs in a process of its own only when an administrator allowed it (`run_without_sandbox` of the
   channel's binding of the package, by version), labelled and audited (`docs/integrations.md`, "How a package runs"). On Windows the task
-  runs in the same Linux container in the launcher's wslc session, for development and test installs, and reaches the Runner through the
-  launcher's relay in the container (`docs/sandbox.md`, "The run's one channel on Windows").
+  runs in the keeper's VM as on Linux.
 - **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
   Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
   runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it. An HTTP connection reaches the
@@ -289,15 +286,10 @@ process limit. A run under gVisor starts about 150 ms slower than under runc ("S
 | a fresh container on rootless Podman, `true` (command; through the launcher) | 271 ms; 310 ms |
 | a command run in a warm container through the API (`exec`); the same .NET program with `docker exec` | 52 to 59 ms; 99 ms |
 | cleaning a warm container between runs: killing what the run left and emptying `/work` and `/tmp` (2,000 files) | 65 to 90 ms |
-| wslc on the Windows Server 2025 runner (2 cores), ten runs in two jobs: a session's `Start()`, which returns before its virtual machine boots | 23 to 35 ms; 254 to 352 ms for the first session on the machine |
-| the same: the first container in a session started again, its image in the session's storage (the virtual machine boots) | 3.2 to 4.4 s |
-| the same: a fresh container in a running session (create, start, wait for its exit, delete), `true`, `runtime-deps:10.0-alpine` | mean 460 to 779 ms per ten; 429 ms to 1.5 s |
-| the same: pulling `runtime-deps:10.0-alpine` into a new session's storage | 2.8 to 10.9 s |
 
 **A fresh container for every run.** On Linux, the launcher starts a fresh container for each run and removes it when the run ends, so a run
 starts with nothing left by the one before: no files, no processes and no changed state inside the container. It costs about 140 ms per run
-(checked). On Windows, a wslc session is a virtual machine and starts far slower than a container, so the launcher keeps one session running and
-starts a fresh container in it for each run. Example: Ben's task runs every minute on Ana's Runner and takes about a second; each run gets its own
+(checked). Example: Ben's task runs every minute on Ana's Runner and takes about a second; each run gets its own
 container and takes about 1.14 s.
 
 Reusing a warm container saves little on Linux: about 55 ms to run a command in it, plus 65 to 90 ms to clean it afterwards (checked). The cleaning
@@ -325,178 +317,10 @@ the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's acco
 - **Reaping.** Without an init, a process a run leaves behind stays as a zombie, because the container's first process does not reap it (checked).
   The launcher starts every container with Docker's init (`Init`).
 
-**wslc on Windows 11.** On Windows 11 and Windows Server 2025, which ships wslc (GitHub's hosted Windows runners have it), the same launcher runs
-as a Windows service and answers the same request on a named pipe. The service runs under an account with a profile; on the runner, wslc ran
-under a local account and under a virtual service account alike ("What the CI check found", below). When this was written the suite treated wslc as supported for development workloads only; the owner's research (2026-12-06) finds the container
-API, used from a Windows service, supported for production, and the plan CONTAINERS builds on it (`planning/plans/CONTAINERS/DIRECTION.md`). It calls wslc's
-own API (the package `Microsoft.WSL.Containers`), because the Docker engine inside a wslc session is not offered to Windows programs. The launcher
-keeps one wslc session running and starts a fresh container in it for each run, with no network, the run's folder and the read-only folders as
-volumes, and every capability dropped. wslc's public API has no account, read-only root, or memory, CPU or process limit per container:
-
-- the container runs as its image's `USER`, so our runtime image sets the sandbox account;
-- the session's memory and CPU are the limit of every run in it, and the administrator sizes the session;
-- the launcher enforces each run's time limit itself.
-
-The install sets no machine-wide wslc policy: `AllowWSLContainerPrivileged` and `WSLContainerRegistryAllowlist` apply to every user of wslc on the machine, so they are optional hardening an administrator may set on a machine used only by the suite. wslc starts
-from a service (checked in CI on Windows Server 2025, below).
-
-**What the CI check found on Windows Server 2025**, checked by the job `Sandbox wslc check (Windows Server 2025)`
-(`.github/workflows/sandbox-wslc.yml`, runs 46575201775 and 46662178386) with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (`wslc-probe.exe`,
-driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator). The job takes about 6 minutes of a Windows runner, so it runs on pull requests and pushes that change
-`Shared/src/DbDataKit.Sandbox`, the probe, the workflow or `Directory.Packages.props` (where the wslc package's version is), and anyone can start it
-by hand; a change elsewhere in Shared does not start it. The launcher's own Windows checks run in the same job (docs/sandbox.md, "Windows (wslc)"):
-
-- **wslc is there.** The runner `windows-2025` is Windows Server 2025 Datacenter 24H2 (build 26100.33828), a Hyper-V virtual machine with 2 cores
-  and 16 GB that runs a hypervisor of its own, so nested virtualization works. The features Hyper-V, VirtualMachinePlatform and
-  Microsoft-Windows-Subsystem-Linux are enabled, and WSL 3.0.5.0 is installed (the program "Windows Subsystem for Linux" and the package
-  `MicrosoftCorporationII.WindowsSubsystemForLinux` 3.0.5.0). `wslc.exe` is in `C:\Program Files\WSL`, on the `PATH`; `wslc --version` says
-  `wslc 3.0.5.0` (the file's own version is 5.0.1.1). `WSLService` runs and starts automatically. `WslcService.GetMissingComponents()` names
-  nothing and `GetVersion()` says 3.0.5. Containers run on the kernel 6.18.58.1-microsoft-standard-WSL2.
-- **From a service under a local account.** The job creates the local account `wslcprobe`, grants it "Log on as a service" and registers the
-  probe as a service under it. In session 0, the service manager loads the account's profile (it creates `C:\Users\wslcprobe` on the first start),
-  and the probe starts its session and passes every check below, with the session's storage in a folder the job made and with it under the
-  account's local application data.
-- **From a service under a virtual account.** The same service under `NT SERVICE\WslcProbeVa` passes every check too, with the storage in a
-  folder and under its profile (`C:\Windows\ServiceProfiles\WslcProbeVa\AppData\Local`), which the service manager loads. There is no error
-  to record: on WSL 3.0.5 a virtual account works, so the launcher service runs as one.
-- **What a container reaches.** With networking `None`, every capability dropped, the run's folder at `/work` and a shared folder read-only at
-  `/shared`: the container has only `lo`; a connection to 1.1.1.1 fails with "Network unreachable" and one to the loopback is refused; `CapEff`,
-  `CapPrm` and `CapBnd` are 0, seccomp is in filter mode, and `NoNewPrivs` is 0 (wslc does not set it); a file written to `/work` appears in the
-  Windows folder; a write to `/shared` fails with "Read-only file system"; the only Windows folders in its mount table are `/work` and `/shared`
-  (virtiofs), `/mnt` is empty, and a file next to those folders is not found; `mount` and `unshare` are refused. The process runs as the image's
-  account (root in `runtime-deps:10.0-alpine`), and the container's root is writable.
-- **The time limit.** A container running `sleep 600`, stopped by the probe with `SIGKILL` after 3 s, ends with exit 137 within about 240 ms of
-  the stop.
-- **The policy.** With `AllowWSLContainerPrivileged` set to 0, a container with an added capability (`SYS_ADMIN`) is refused when it is created,
-  with 0x80040614 "Linux capability additions are disabled by the computer policy." A container with `Privileged` set is created and runs under
-  the policy as without it, but it gets only the engine's default capabilities (`CapEff` 00000000a80425fb, without `CAP_SYS_ADMIN`) and cannot
-  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount. So the policy does not hold a privileged container on its own:
-  the launcher never sets `Privileged` and never adds a capability, and the CI check keeps asserting that a privileged container cannot mount. If a
-  later WSL changes that, the check fails, the failure is shown in testing, and the owner decides what to do; nothing is reported to Microsoft by
-  default.
-
-What is known of wslc, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
-WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
-source of `src/windows/service/exe/WSLCSessionManager.cpp`, commit f753835d of 2026-11-26). Not run: this machine has no Windows.
-
-- **Licence and versions.** MIT, by Microsoft. On NuGet: 2.9.3 (2026-06-26), 2.9.9 (2026-08-25), 3.0.1 (2026-09-29), 3.0.3 (2026-10-13) and 3.0.5
-  (2026-11-10). The package holds a native library per architecture (x64 and ARM64, about 15 MB in all), a C header, a WinRT description and a C#
-  projection for `net8.0-windows10.0.19041.0`. The projection was compiled against the Windows SDK projection 10.0.26100.79, so a project that
-  uses it targets `windows10.0.26100.0` and sets `WindowsSdkPackageVersion` to 10.0.26100.80 or later (checked: it does not build otherwise). It needs the WSL runtime installed (`wsl --install --no-distribution`) and the Virtual Machine
-  Platform feature; `WslcService.GetMissingComponents()` says what is missing, and session features added later fail on an older runtime with
-  `RuntimeUpdateNeeded`. WSL sends diagnostic data through Windows telemetry, which the machine's diagnostic-data setting turns off
-  (`DATA_AND_PRIVACY.md`).
-- **The API's shape.** A `Session` is one lightweight virtual machine with a name, a storage folder, a CPU count and a memory size (2 CPUs and
-  2,000 MB unless set). A session pulls, imports and loads images and creates containers. A container has an image, an init process (command,
-  working folder, environment), a networking mode (`None` or `Bridged`), volumes (a Windows folder, a container path, read-only or not), port
-  mappings, `Privileged`, and capabilities to add or drop. The public API has no account, read-only root, memory, CPU or process limit per
-  container: a container runs as its image's `USER`, and the session's memory and CPU are the limit of everything in it.
-- **Docker's API.** Inside the session's virtual machine, `wslcsession.exe` drives a Docker engine over its socket in the machine
-  (`DockerHTTPClient.cpp`), and the per-container options it holds internally (account, memory, CPU, mounts) are Docker's. That socket is not
-  offered to Windows programs, so the launcher would call wslc's own API on Windows and Docker's on Linux.
-- **From a service in session 0.** The documentation does not say. The source does not refuse it: the session manager runs in `WslService`
-  (session 0, LocalSystem) and starts the per-session process `wslcsession.exe` through COM with the caller's own token, launched as the caller; its
-  launch and access rights allow Authenticated Users, the account itself and SYSTEM. Unlike a WSL distribution, which refuses LocalSystem
-  (`WSL_E_LOCAL_SYSTEM_NOT_SUPPORTED`), the container session manager has no such check, and nothing in it reads the Windows session or asks for a
-  signed-in user. A session's default storage is under the caller's local application data, so a virtual account (`NT SERVICE\…`) needs its
-  profile, which the service manager loads; the launcher can give an explicit storage folder instead. Windows folders are shared into the container
-  by a file server started as the caller, so the container reaches only what the launcher's account may read. An elevated caller can open every
-  session on the machine, and a session's name, its creator's SID and process id are visible to every account, so a session name holds no secret.
-  The CI check above answers it: a session starts under `NT SERVICE\…` on WSL 3.0.5 (checked).
-- **Controls for administrators** (`intune/WSL.admx`, registry `HKLM\Software\Policies\WSL`): `AllowWSLContainer` (0 blocks wslc for every
-  account and program), `AllowWSLContainerPrivileged` (0 refuses privileged containers and added capabilities, with `WSLC_E_CAPABILITY_ADDITIONS_DISABLED`),
-  `WSLContainerRegistryAllowlist` (the registries images may be pulled from), and WSL's own `AllowWSL`. The same settings are offered through Intune.
-  An administrator may set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image on a machine used only by the suite; the install does not, because both apply to every user of wslc on the machine.
-
-**Checking wslc by hand on Windows 11.** The CI check answers these questions on Windows Server 2025; on Windows 11 the check by hand is needed
-only where Windows 11 differs, and the CI job's script `Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1` runs the same probes there. On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
-.NET 10 SDK, in a PowerShell window run as an administrator:
-
-1. `mkdir C:\wslcprobe\work, C:\wslcprobe\out; Set-Content C:\wslcprobe\secret.txt "do not read"`
-2. `dotnet new worker -o C:\wslcprobe\probe; cd C:\wslcprobe\probe; dotnet add package Microsoft.WSL.Containers --version 3.0.5; dotnet add package
-   Microsoft.Extensions.Hosting.WindowsServices --version 10.0.0`; in `probe.csproj` set
-   `<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>` and add `<WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>`;
-   delete `Worker.cs` and replace `Program.cs` with the code below (it builds; checked on Linux with `EnableWindowsTargeting`):
-
-   ```csharp
-   using System.Text;
-   using Microsoft.WSL.Containers;
-
-   var builder = Host.CreateApplicationBuilder(args);
-   builder.Services.AddWindowsService();
-   builder.Services.AddHostedService<Probe>();
-   builder.Build().Run();
-
-   sealed class Probe(IHostApplicationLifetime life) : BackgroundService
-   {
-       protected override async Task ExecuteAsync(CancellationToken stop)
-       {
-           var log = new List<string> { $"account {Environment.UserDomainName}\\{Environment.UserName}, session {System.Diagnostics.Process.GetCurrentProcess().SessionId}" };
-           try
-           {
-               log.Add("missing " + string.Join(",", WslcService.GetMissingComponents()));
-               var v = WslcService.GetVersion();
-               log.Add($"wsl {v.Major}.{v.Minor}.{v.Revision}");
-               var watch = System.Diagnostics.Stopwatch.StartNew();
-               using var session = new Session(new SessionSettings("dbdatakit-probe-" + Environment.UserName, @"C:\wslcprobe\store-" + Environment.UserName));
-               session.Start();
-               log.Add($"session started in {watch.ElapsedMilliseconds} ms");
-               await session.PullImageAsync(new PullImageOptions("mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine"));
-               for (var i = 0; i < 3; i++)
-               {
-                   watch.Restart();
-                   var output = new StringBuilder();
-                   var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-                   var settings = new ContainerSettings("mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine")
-                   {
-                       NetworkingMode = ContainerNetworkingMode.None,
-                       CapabilityDrops = new List<string> { "ALL" },
-                       Volumes = new List<ContainerVolume> { new(@"C:\wslcprobe\work", "/work", false) },
-                       InitProcess = new ProcessSettings
-                       {
-                           CommandLine = new List<string> { "sh", "-c", "id; ls /sys/class/net; wget -T 3 -q -O /dev/null http://1.1.1.1 2>&1; " +
-                               "grep CapEff /proc/self/status; echo ok > /work/ok.txt && echo wrote; ls /mnt /mnt/c 2>&1 | head -3" },
-                           OutputMode = ProcessOutputMode.Event,
-                       },
-                   };
-                   using var container = session.CreateContainer(settings);
-                   container.InitProcess.OutputReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
-                   container.InitProcess.ErrorReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
-                   container.InitProcess.Exited += code => exited.TrySetResult(code);
-                   container.Start();
-                   var code = await exited.Task.WaitAsync(TimeSpan.FromSeconds(60), stop);
-                   container.Delete(DeleteContainerOption.None);
-                   log.Add($"run {i}: exit {code} in {watch.ElapsedMilliseconds} ms: {output.ToString().ReplaceLineEndings(" | ")}");
-               }
-               session.Terminate();
-           }
-           catch (Exception e)
-           {
-               log.Add($"failed: 0x{e.HResult:X8} {e}");
-           }
-           File.WriteAllLines(@"C:\wslcprobe\out\probe-" + Environment.UserName + ".txt", log);
-           life.StopApplication();
-       }
-   }
-   ```
-
-3. `dotnet publish -c Release -r win-x64 -o C:\wslcprobe\bin`
-4. As yourself, in a window that is not elevated: `C:\wslcprobe\bin\probe.exe`. Expected in `C:\wslcprobe\out\probe-<you>.txt`: nothing missing,
-   the session's start time, and three runs that print a uid, only `lo`, "Network unreachable" (or "bad address"), `CapEff: 0000000000000000`,
-   `wrote`, and no `C:` drive under `/mnt`; `C:\wslcprobe\work\ok.txt` exists.
-5. As a service under a virtual account in session 0, as the administrator: `sc.exe create WslcProbe binPath= C:\wslcprobe\bin\probe.exe obj=
-   "NT SERVICE\WslcProbe"`, then `icacls C:\wslcprobe\bin /grant "NT SERVICE\WslcProbe:(OI)(CI)RX"; icacls C:\wslcprobe\work, C:\wslcprobe\out
-   /grant "NT SERVICE\WslcProbe:(OI)(CI)M"; mkdir C:\wslcprobe\store-WslcProbe; icacls C:\wslcprobe\store-WslcProbe /grant
-   "NT SERVICE\WslcProbe:(OI)(CI)F"`, then `sc.exe start WslcProbe`. After a minute, `C:\wslcprobe\out\probe-WslcProbe.txt` should show session 0
-   and the same results as step 4. A `failed:` line with its code is the answer to the service question.
-6. The same under LocalSystem: `sc.exe config WslcProbe obj= LocalSystem`, `sc.exe start WslcProbe`; the file is `probe-SYSTEM.txt`
-   (Environment.UserName is `SYSTEM`).
-7. The policy: `reg add HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /t REG_DWORD /d 0 /f`, set `Privileged = true` in the probe's
-   settings, publish and run step 4 again: expected `failed: 0x80040614`. Then `reg delete HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /f`.
-8. Clean up: `sc.exe delete WslcProbe; Remove-Item -Recurse C:\wslcprobe`.
-
-Send back the probe files. They answer whether wslc starts from a service under `NT SERVICE\…` and under LocalSystem, how long a session takes to
-start, how long a container takes in a running session, and whether the policy refuses a privileged container.
+**wslc on Windows.** The launcher also runs on Windows 11 and Windows Server 2025 in wslc, WSL's containers (`docs/sandbox.md`, "Windows
+(wslc)"). On Windows the suite runs in the keeper's VM, and wslc is parked until Microsoft releases a stable version (`planning/PARKED.md`,
+"wslc, paused until Microsoft releases a stable version"). The findings of its CI check on Windows Server 2025, of wslc's package and source,
+the check by hand on Windows 11 and wslc's start times are in the history of this file, at commit e534cbe66.
 
 **Where no container platform runs.** A setting per service, `sandbox.missing`, decides what happens to author code on a machine where the
 launcher has no container platform (`docs/sandbox.md`, "When no sandbox answers"; a missing line is `refuse`):
@@ -507,7 +331,7 @@ launcher has no container platform (`docs/sandbox.md`, "When no sandbox answers"
 - `allow`: the work runs in its own process, with the connection APIs backed by the connectors directly ("The job contract"), labelled Unsandboxed
   (allowed), and each run is audited.
 
-Today that covers a Linux machine without Docker or Podman, Windows Server, macOS, and a Windows 11 machine until the Windows launcher is built.
+Today that covers a Linux machine without Docker or Podman, a service run on Windows itself outside the keeper's VM, and macOS.
 
 **Why not Bubblewrap or MXC.** The first spike tested two ways in which the services start sandboxes themselves, without containers.
 
@@ -520,7 +344,7 @@ Today that covers a Linux machine without Docker or Podman, Windows Server, macO
   ProcessContainer on Windows 11 24H2 and later, and Seatbelt on macOS. It does not support Windows Server. Its Windows library sends four Required
   diagnostic events to Microsoft that no setting turns off, unless the release job builds that library from source with the Rust toolchain. Its
   policy has a time limit only, so memory, CPU and process limits would still be ours. On Linux the container platform gives the same isolation
-  with less of our code, and wslc covers Windows 11.
+  with less of our code, and on Windows the suite runs in the keeper's VM.
 
 The full findings of that spike are in the history of this file, at commit 0e65d0cc4.
 
@@ -814,8 +638,7 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
 - **An option, not built: AppContainers for Windows production.** Plain AppContainers on the same named pipe and with the same request ("Windows
-  Server, later", in "The sandbox") could later support production on Windows Server 2025 or any other supported version, where wslc (docs/sandbox.md, "Windows (wslc)")
-  is supported only for development and test.
+  Server, later", in "The sandbox") could later support author code run on Windows itself, outside the keeper's VM, on any supported version of Windows Server.
 - **Bubblewrap directly**, for installs with no container platform, if it is ever wanted ("Why not Bubblewrap or MXC", in "The sandbox").
 - **More platforms:** macOS (Seatbelt).
 - **The network:** the outbound designs from TRUSTZONES below.

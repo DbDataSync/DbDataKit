@@ -32,7 +32,7 @@ account's password, and on Linux the identity home (the Gateway's identity modul
   a `NullReferenceException` in ASP.NET Core's `LdapAdapter.RetrieveClaimsAsync`, the step that reads the person's groups from LDAP; the home's
   sign-in never uses that adapter and reads the groups with its own LDAP call. The same package under Docker against the same domain controller
   passes when the LDAP server named is the controller's own name (`dc1.lab.test`) and fails when it is the domain's name (`lab.test`); the home's
-  sign-in names its controllers in `identity.windows.ldap`, and a run under wslc is not yet done. A container cannot reach SQL Server or IIS on the machine it runs on by that machine's name.
+  sign-in names its controllers in `identity.windows.ldap`. A container cannot reach SQL Server or IIS on the machine it runs on by that machine's name.
 
 ## Tasks
 
@@ -57,8 +57,8 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 - TRUSTZONES-12: the keytab secret (`dbdatakit:<service>:kerberos:<name>:keytab`) gets the expiry every secret gets, set to the password's expiry
   that the account's description already records (`password_expires`), so the warning before it expires covers Kerberos accounts.
-- CTRHOST-2: the host service on Windows gives a service the machine's domain, which the Kerberos accounts card then fills in; today the
-  administrator enters it.
+- CTRHOST: the host's Windows service gives a service in the keeper's VM the Windows machine's domain, which the Kerberos accounts card then
+  fills in; today the administrator enters it.
 
 ## Proposed decisions
 

@@ -264,3 +264,37 @@ network access to a service's database (SQL Server Express, a private container 
 **Open questions.** Where the option is switched on (the console's state settings, per service); how the grant is made (`state grants` for the console's
 login, limited to those three modules); how the console falls back to the API when the database is unreachable; and a test on SQL Server and PostgreSQL that the grant is
 read-only and limited to those modules, which is the "Done when" of a task made when the owner schedules this.
+
+## wslc, paused until Microsoft releases a stable version
+
+Parked (owner, 2026-12-21): on Windows the suite runs in the VM keeper's VM (`docs/vm-keeper.md`), and wslc, WSL's containers, waits for a stable
+release from Microsoft. In the lab, an image loaded into a live session and many concurrent connections to a published port leave a session that
+cannot end, and nothing the host does avoids it (`docs/sandbox.md`, "When a session does not end"). What is built stays: the libraries
+`DbDataKit.Sandbox.Wslc` and `DbDataKit.Sandbox` with its wslc launcher (`docs/sandbox.md`, "Windows (wslc)"), `dist/wsl-install.ps1` and
+`dist/wsl.json`, and the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe`. The work below left its subjects; the whole text of each is in the
+history of the subject's file at commit e534cbe66.
+
+- **The host service on Windows with wslc** (from CTRHOST's tasks): the Windows host program that starts the services in a wslc session under a
+  virtual account, with the host's process and memory calls on wslc, the master key under DPAPI, Scoop's install turning on WSL, the host folders'
+  access lists checked, "Windows must be restarted" shown, and the front accepting only each service's own certificate. Done when a job of
+  `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks.
+- **The gateway network on wslc** (from CTRHOST's tasks; the rootful Podman half stays there): the lab runs the checks of `docs/host-service.md`,
+  "On Windows (wslc)", and writes there whether the gateway network can be built on wslc.
+- **wslc's hang counted in the lab** (from CTRHOST's task on the nested Windows hypervisor): `wslc load` then `wslc system session terminate`,
+  counted for each change the lab tries, beside the repeated `check-vm.ps1`.
+- **Sandboxed runs from the containers on Windows with wslc** (from CTRSANDBOX's tasks): the Runner's container asks the host for a run in the wslc
+  session, with a volume per run and the relay carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes.
+- **A separate wslc session for runs** (from CTRSANDBOX's open designs): a second session, a second VM, keeps a container escape from a run away
+  from the services.
+- **The launcher's end of a wslc session bounded** (from SANDBOX's tasks): `Session.Terminate` and the session's `Dispose` get 60 seconds on a
+  thread of their own, then the session is recorded as left and the next run starts a new one; the default memory and CPUs of a session fit a
+  hosted Windows runner.
+- **SANDBOX's wslc findings** (from "The sandbox"): what the CI check found on Windows Server 2025, what is known of wslc from its package and
+  source, the check by hand on Windows 11 and wslc's start times.
+- **The wslc job's lost steps** (from CI's tasks): a step of `sandbox-wslc / wslc on Windows Server 2025` runs past its own limit, the job is
+  cancelled at 40 minutes and its log is lost (`docs/ci-flakes.md`). The job is reported, not required (`REPORTED_ONLY` in
+  `scripts/ci_required.py`). While wslc is paused, `sandbox-wslc.yml` is meant to run only when dispatched by hand; today the workflow Pull request
+  still calls it for a change to the sandbox library, and the promotion run calls it.
+- **wslc as the production path on Windows** (from CI's section on the plan CONTAINERS): the wslc jobs of `sandbox-wslc.yml` matter again when
+  wslc is un-parked.
+- **The installed-suite fixture on Windows with wslc** (from TESTING's tasks).
