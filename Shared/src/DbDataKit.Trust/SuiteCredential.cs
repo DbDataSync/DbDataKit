@@ -11,24 +11,26 @@ namespace DbDataKit.Trust;
 public sealed class SuiteCredential : IDisposable
 {
     /// <summary>How long a part's certificate is valid.</summary>
-    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(90);
-
-    /// <summary>How long before its end a part renews its certificate.</summary>
-    public static readonly TimeSpan RenewBefore = TimeSpan.FromDays(30);
+    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
     private readonly ECDsa _key;
 
-    /// <summary>A credential of <paramref name="certificate"/> (public part only) and its key; throws <see cref="InvalidDataException"/> when the key is not the certificate's or the certificate names no part.</summary>
-    public SuiteCredential(ECDsa key, X509Certificate2 certificate, X509Certificate2 root)
+    /// <summary>
+    /// A credential of <paramref name="certificate"/> (public part only), its key, the issuing key's certificate it was issued under and the root; throws
+    /// <see cref="InvalidDataException"/> when the key is not the certificate's or the certificate names no part.
+    /// </summary>
+    public SuiteCredential(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root)
     {
-        using (var own = certificate.GetECDsaPublicKey())
-            if (own is null || !own.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()))
-                throw new InvalidDataException("The suite certificate does not belong to this part's key.");
+        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this part's key.");
         Name = SuiteCertificates.NameOf(certificate) ?? throw new InvalidDataException("The suite certificate names no part (no dbdatakit: URI).");
         _key = key;
         Certificate = X509CertificateLoader.LoadCertificate(certificate.RawData);
+        Issuing = X509CertificateLoader.LoadCertificate(issuing.RawData);
         Root = X509CertificateLoader.LoadCertificate(root.RawData);
     }
+
+    /// <summary>The issuing key's certificate this certificate chains through.</summary>
+    public X509Certificate2 Issuing { get; }
 
     /// <summary>The part this certificate names.</summary>
     public SuiteName Name { get; }
@@ -49,8 +51,22 @@ public sealed class SuiteCredential : IDisposable
     public static byte[] Request(ECDsa key) =>
         new CertificateRequest(new X500DistinguishedName("CN=dbdatakit part"), key, HashAlgorithmName.SHA256).CreateSigningRequest();
 
-    /// <summary>Whether the certificate is due for renewal at <paramref name="now"/>: from <see cref="RenewBefore"/> before its end.</summary>
-    public bool RenewalDue(DateTimeOffset now) => now >= new DateTimeOffset(Certificate.NotAfter.ToUniversalTime()) - RenewBefore;
+    /// <summary>The role names of the ceiling the join gave this part, which its certificate carries.</summary>
+    public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
+
+    /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
+    public DateTimeOffset RenewalAt
+    {
+        get
+        {
+            var start = new DateTimeOffset(Certificate.NotBefore.ToUniversalTime());
+            var end = new DateTimeOffset(Certificate.NotAfter.ToUniversalTime());
+            return start + (end - start) * 2 / 3;
+        }
+    }
+
+    /// <summary>Whether the certificate is due for renewal at <paramref name="now"/>.</summary>
+    public bool RenewalDue(DateTimeOffset now) => now >= RenewalAt;
 
     /// <summary>
     /// The certificate with its key, to present on a TLS connection. It is read back from PKCS#12, because Windows' TLS does not take a key that lives
@@ -61,6 +77,10 @@ public sealed class SuiteCredential : IDisposable
         using var joined = Certificate.CopyWithPrivateKey(_key);
         return X509CertificateLoader.LoadPkcs12(joined.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
     }
+
+    /// <summary>What a listener presents: the certificate with its key, and the issuing key's certificate after it, so a peer that holds only the root builds the chain.</summary>
+    public System.Net.Security.SslStreamCertificateContext ServerContext() =>
+        System.Net.Security.SslStreamCertificateContext.Create(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData)], offline: true);
 
     /// <summary>Signs <paramref name="data"/> with the part's key (ECDSA, SHA-256): the proof of a call to the console that carries its own proof.</summary>
     public byte[] Sign(byte[] data) => _key.SignData(data, HashAlgorithmName.SHA256);
@@ -76,6 +96,7 @@ public sealed class SuiteCredential : IDisposable
     {
         _key.Dispose();
         Certificate.Dispose();
+        Issuing.Dispose();
         Root.Dispose();
     }
 }

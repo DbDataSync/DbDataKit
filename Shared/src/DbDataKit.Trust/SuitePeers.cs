@@ -30,9 +30,12 @@ public sealed record SuitePeerCheck(SuiteName? Peer, string? Problem)
 /// Design: docs/suite-trust.md#every-call-between-parts
 /// </summary>
 /// <param name="root">The suite's root.</param>
-/// <param name="revoked">The revocation list as the part holds it now (from its trust bundle); read at each check.</param>
+/// <param name="issuing">The issuing keys' certificates the part knows (from its join, its renewal and its published policy); a peer's certificate
+/// chains through one of them or through one its TLS handshake sent.</param>
+/// <param name="revoked">The revocation list as the part holds it now (from its published policy); read at each check.</param>
 /// <param name="clock">The time a certificate's validity is checked at.</param>
-public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<RevokedCertificate>>? revoked = null, TimeProvider? clock = null)
+public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X509Certificate2>>? issuing = null, Func<IReadOnlyCollection<RevokedCertificate>>? revoked = null,
+    TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -40,25 +43,11 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<R
     public X509Certificate2 Root => root;
 
     /// <summary>Checks <paramref name="peer"/>; <paramref name="expect"/> null takes any part.</summary>
-    public SuitePeerCheck Check(X509Certificate2? peer, SuiteExpectation? expect = null)
+    public SuitePeerCheck Check(X509Certificate2? peer, SuiteExpectation? expect = null, IEnumerable<X509Certificate2>? sent = null)
     {
         if (peer is null) return new(null, "it presented no certificate");
         var now = _clock.GetUtcNow();
-        using (var chain = new X509Chain())
-        {
-            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-            chain.ChainPolicy.CustomTrustStore.Add(root);
-            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-            chain.ChainPolicy.VerificationTime = now.UtcDateTime;
-            chain.ChainPolicy.VerificationTimeIgnored = false;
-            if (!chain.Build(peer) || chain.ChainElements.Count != 2 || !chain.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(root.RawData))
-            {
-                var status = chain.ChainStatus.Select(s => s.Status).Where(s => s != X509ChainStatusFlags.NoError).ToList();
-                return new(null, status.Contains(X509ChainStatusFlags.NotTimeValid)
-                    ? $"its certificate is not valid at {now:u} (valid {peer.NotBefore.ToUniversalTime():u} to {peer.NotAfter.ToUniversalTime():u})"
-                    : "its certificate was not issued by this suite's authority" + (status.Count > 0 ? $" ({string.Join(", ", status)})" : ""));
-            }
-        }
+        if (Chain(peer, root, [.. issuing?.Invoke() ?? [], .. sent ?? []], now, length: 3) is { } chainProblem) return new(null, chainProblem);
         if (!SuiteCertificates.ForClientAndServer(peer)) return new(null, "its certificate is not for client and server use");
         if (SuiteCertificates.NameOf(peer) is not { } name) return new(null, "its certificate names no part of the suite");
         var serial = peer.SerialNumber;
@@ -71,29 +60,89 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<R
 
     /// <summary>For Kestrel's <c>ClientCertificateValidation</c>: takes a client of <paramref name="expect"/>, whatever the platform's own chain said.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool> ValidateClient(SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) =>
-        (certificate, _, _) =>
+        (certificate, chain, _) =>
         {
-            var check = Check(certificate, expect);
+            var check = Check(certificate, expect, Sent(chain));
             observe?.Invoke(check);
             return check.Ok;
         };
 
     /// <summary>For a client's <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/>: takes a server of <paramref name="expect"/>.</summary>
     public RemoteCertificateValidationCallback ValidateServer(SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) =>
-        (_, certificate, _, _) =>
+        (_, certificate, chain, _) =>
         {
-            var check = Check(certificate is null ? null : certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), expect);
+            var check = Check(certificate is null ? null : certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), expect, Sent(chain));
             observe?.Invoke(check);
             return check.Ok;
         };
 
     /// <summary>
     /// The TLS options of a client that calls another part with <paramref name="credential"/> and takes only a server of <paramref name="expect"/>. The
-    /// caller disposes the certificate in <see cref="SslClientAuthenticationOptions.ClientCertificates"/> with the connection's handler.
+    /// certificate goes with its chain, so the server needs only the root.
     /// </summary>
     public SslClientAuthenticationOptions ClientOptions(SuiteCredential credential, SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) => new()
     {
-        ClientCertificates = [credential.WithKey()],
+        ClientCertificateContext = credential.ServerContext(),
         RemoteCertificateValidationCallback = ValidateServer(expect, observe),
+    };
+
+    // the certificates the peer sent with its own, as the platform put them in the chain it handed over
+    internal static IEnumerable<X509Certificate2> Sent(X509Chain? chain) =>
+        chain is null ? [] : [.. chain.ChainPolicy.ExtraStore, .. chain.ChainElements.Select(e => e.Certificate)];
+
+    /// <summary>
+    /// Null when <paramref name="peer"/> chains to <paramref name="root"/> and to nothing else at <paramref name="now"/>, through <paramref name="length"/>
+    /// certificates in all (3: a part's, through an issuing key's; 2: one the root signed itself), with every certificate valid then; otherwise why not.
+    /// </summary>
+    internal static string? Chain(X509Certificate2 peer, X509Certificate2 root, IEnumerable<X509Certificate2> extra, DateTimeOffset now, int length)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(root);
+        foreach (var each in extra) chain.ChainPolicy.ExtraStore.Add(each);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.VerificationTime = now.UtcDateTime;
+        chain.ChainPolicy.VerificationTimeIgnored = false;
+        if (chain.Build(peer) && chain.ChainElements.Count == length && chain.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(root.RawData)) return null;
+        var status = chain.ChainStatus.Select(s => s.Status).Where(s => s != X509ChainStatusFlags.NoError).ToList();
+        return status.Contains(X509ChainStatusFlags.NotTimeValid)
+            ? $"its certificate is not valid at {now:u} (valid {peer.NotBefore.ToUniversalTime():u} to {peer.NotAfter.ToUniversalTime():u})"
+            : "its certificate was not issued by this suite's authority" + (status.Count > 0 ? $" ({string.Join(", ", status)})" : "");
+    }
+}
+
+/// <summary>
+/// The check a joining part makes of the console before it holds the suite's root: the console's certificate must chain, through the certificates its
+/// handshake sent, to a self-signed root whose SHA-256 is the fingerprint the join command named. A console that presents anything else is refused
+/// before anything is sent.
+/// Design: docs/suite-trust.md#joining
+/// </summary>
+public static class SuiteRootPin
+{
+    /// <summary>The root the handshake's certificates hold with <paramref name="fingerprint"/>, when the server's certificate chains to it; otherwise null.</summary>
+    public static X509Certificate2? Find(X509Certificate2 server, X509Chain? chain, string fingerprint, DateTimeOffset now)
+    {
+        var sent = SuitePeers.Sent(chain).Append(server).ToList();
+        var root = sent.FirstOrDefault(c => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(c) == fingerprint && c.SubjectName.RawData.AsSpan().SequenceEqual(c.IssuerName.RawData));
+        return root is not null && SuitePeers.Chain(server, root, sent, now, length: 3) is null ? root : null;
+    }
+
+    /// <summary>
+    /// An HTTP handler that takes only a server whose certificate chains to the root with <paramref name="fingerprint"/>, and tells
+    /// <paramref name="observe"/> the fingerprint of the root it found, or of the certificate it was shown when it found none.
+    /// </summary>
+    public static System.Net.Http.SocketsHttpHandler Socket(string fingerprint, Action<string>? observe = null, TimeProvider? clock = null) => new()
+    {
+        SslOptions = new SslClientAuthenticationOptions
+        {
+            RemoteCertificateValidationCallback = (_, certificate, chain, _) =>
+            {
+                if (certificate is null) return false;
+                var server = certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
+                var root = Find(server, chain, fingerprint, (clock ?? TimeProvider.System).GetUtcNow());
+                observe?.Invoke(root is null ? DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(server) : fingerprint);
+                return root is not null;
+            },
+        },
     };
 }

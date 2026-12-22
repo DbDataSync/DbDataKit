@@ -2,6 +2,7 @@ using System.Formats.Asn1;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using DbDataKit.Hosting.Certificates;
 
 namespace DbDataKit.Trust;
@@ -9,62 +10,96 @@ namespace DbDataKit.Trust;
 /// <summary>A certificate request the authority does not issue for; the message says why.</summary>
 public sealed class SuiteIssueException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>The one clock tolerance of the suite's trust: every certificate's start is backdated by it, and every check of a time allows it.</summary>
+public static class SuiteClock
+{
+    public static readonly TimeSpan Tolerance = TimeSpan.FromMinutes(5);
+}
+
 /// <summary>
-/// The suite's certificate authority, which the console holds: an ECDSA P-256 key and the self-signed root certificate every part keeps as its only trust
-/// anchor for calls between parts. It issues each part's certificate (<see cref="Issue"/>) and signs the trust bundle (<see cref="Sign"/>).
+/// The suite's root: an ECDSA P-256 key and its self-signed certificate. The certificate is the one trust anchor every part keeps, and a join command
+/// pins its fingerprint. The key signs two keys only, the issuing key and the policy key (<see cref="MakeAuthority"/>), and is then kept only in a
+/// passphrase-sealed export (<see cref="ExportSealed"/>), off the console's volume. With the export a person replaces a stolen issuing or policy key and
+/// no part joins again.
 /// Design: docs/suite-trust.md#the-suites-authority
 /// </summary>
-public sealed class SuiteAuthority : IDisposable
+public sealed class SuiteRoot : IDisposable
 {
-    /// <summary>How long the root is valid: long enough that no part outlives it in practice; a new root means every part joins again.</summary>
-    public static readonly TimeSpan RootLifetime = TimeSpan.FromDays(3650);
+    /// <summary>How long the root, and the keys it signs, are valid.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(3650);
 
     private readonly ECDsa _key;
 
-    private SuiteAuthority(ECDsa key, X509Certificate2 root)
+    private SuiteRoot(ECDsa key, X509Certificate2 certificate)
     {
         _key = key;
-        Root = root;
+        Certificate = certificate;
     }
 
-    /// <summary>The root certificate, without its key.</summary>
-    public X509Certificate2 Root { get; }
+    public X509Certificate2 Certificate { get; }
 
-    /// <summary>The SHA-256 of the root certificate, 64 lower-case hex digits.</summary>
-    public string Fingerprint => CertificateFingerprint.Of(Root);
+    /// <summary>The SHA-256 of the root certificate: the fingerprint a join command pins.</summary>
+    public string Fingerprint => CertificateFingerprint.Of(Certificate);
 
-    /// <summary>A new authority for the console <paramref name="consoleId"/>, valid from now for <see cref="RootLifetime"/>.</summary>
-    public static SuiteAuthority Create(string consoleId, DateTimeOffset now)
+    public static SuiteRoot Create(string consoleId, DateTimeOffset now)
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest(new X500DistinguishedName($"CN=DbDataKit suite authority {consoleId}"), key, HashAlgorithmName.SHA256);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign | X509KeyUsageFlags.DigitalSignature, true));
+        var request = new CertificateRequest(new X500DistinguishedName($"CN=DbDataKit suite root {consoleId}"), key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 1, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-        using var self = request.CreateSelfSigned(now.AddMinutes(-5), now.Add(RootLifetime));
-        return new SuiteAuthority(key, X509CertificateLoader.LoadCertificate(self.RawData));
+        using var self = request.CreateSelfSigned(now - SuiteClock.Tolerance, now.Add(Lifetime));
+        return new SuiteRoot(key, X509CertificateLoader.LoadCertificate(self.RawData));
     }
 
-    /// <summary>The authority as its store keeps it: the key (PKCS#8) and the root certificate, both in PEM.</summary>
-    public string Export() => _key.ExportPkcs8PrivateKeyPem() + "\n" + Root.ExportCertificatePem() + "\n";
+    /// <summary>
+    /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign parts' certificates (a CA with no CA under
+    /// it), the policy key's may sign the published policy and nothing else (no CA). They end with the root.
+    /// </summary>
+    public SuiteAuthority MakeAuthority(DateTimeOffset now)
+    {
+        var issuingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var policyKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var issuing = Sign(issuingKey, "DbDataKit suite issuing key", ca: true, now);
+        var policy = Sign(policyKey, "DbDataKit suite policy key", ca: false, now);
+        return new SuiteAuthority(X509CertificateLoader.LoadCertificate(Certificate.RawData), issuingKey, issuing, policyKey, policy);
+    }
 
-    /// <summary>The authority <see cref="Export"/> wrote; throws <see cref="InvalidDataException"/> when the text is not one.</summary>
-    public static SuiteAuthority Load(string text)
+    private X509Certificate2 Sign(ECDsa key, string name, bool ca, DateTimeOffset now)
+    {
+        var request = new CertificateRequest(new X500DistinguishedName($"CN={name}"), key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(ca, ca, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(ca ? X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign : X509KeyUsageFlags.DigitalSignature, true));
+        if (!ca) request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(SuiteCertificates.PolicySigning)], true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Certificate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        using var signed = request.Create(Certificate.SubjectName, X509SignatureGenerator.CreateForECDsa(_key), now - SuiteClock.Tolerance, Certificate.NotAfter, Serial());
+        return X509CertificateLoader.LoadCertificate(signed.RawData);
+    }
+
+    /// <summary>The root as the console keeps it until it is exported: its key (PKCS#8) and certificate in PEM.</summary>
+    public string Export() => _key.ExportPkcs8PrivateKeyPem() + "\n" + Certificate.ExportCertificatePem() + "\n";
+
+    /// <summary>The root sealed under <paramref name="passphrase"/>: its key as encrypted PKCS#8 (AES-256, PBKDF2 with SHA-256) and its certificate, in PEM.</summary>
+    public string ExportSealed(string passphrase) =>
+        _key.ExportEncryptedPkcs8PrivateKeyPem(passphrase, new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 600_000)) + "\n" + Certificate.ExportCertificatePem() + "\n";
+
+    /// <summary>The root <see cref="Export"/> or <see cref="ExportSealed"/> wrote; throws <see cref="InvalidDataException"/> when the text or the passphrase is not right.</summary>
+    public static SuiteRoot Load(string text, string? passphrase = null)
     {
         var key = ECDsa.Create();
         try
         {
-            key.ImportFromPem(text);
-            var root = X509Certificate2.CreateFromPem(text);
-            using var mine = root.GetECDsaPublicKey();
-            if (mine is null || !mine.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()))
-                throw new InvalidDataException("The suite authority's key does not belong to its certificate.");
-            return new SuiteAuthority(key, X509CertificateLoader.LoadCertificate(root.RawData));
+            if (passphrase is null) key.ImportFromPem(text);
+            else key.ImportFromEncryptedPem(text, passphrase);
+            using var certificate = X509Certificate2.CreateFromPem(text);
+            SuiteCertificates.RequireKey(certificate, key, "The suite root's key does not belong to its certificate.");
+            return new SuiteRoot(key, X509CertificateLoader.LoadCertificate(certificate.RawData));
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             key.Dispose();
-            throw new InvalidDataException("The suite authority as stored cannot be read: " + ex.Message, ex);
+            throw new InvalidDataException((passphrase is null ? "The suite root cannot be read: " : "The suite root cannot be opened (a wrong passphrase, or not a root export): ") + ex.Message, ex);
         }
         catch
         {
@@ -73,26 +108,128 @@ public sealed class SuiteAuthority : IDisposable
         }
     }
 
-    /// <summary>
-    /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
-    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, client and server use, valid from now for <see cref="SuiteCredential.Lifetime"/>
-    /// and never past the root. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
-    /// </summary>
-    public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, DateTimeOffset now)
+    internal static byte[] Serial()
+    {
+        var serial = RandomNumberGenerator.GetBytes(16);
+        serial[0] &= 0x7f;
+        serial[0] |= 0x01;
+        return serial;
+    }
+
+    public void Dispose()
+    {
+        _key.Dispose();
+        Certificate.Dispose();
+    }
+}
+
+/// <summary>
+/// The keys the console holds for the suite: the issuing key, which issues every part's certificate (<see cref="Issue"/>), and the policy key, which
+/// signs the published policy (<see cref="SignPolicy"/>), each with the certificate the root signed for it. Neither can make the other or a new root.
+/// Design: docs/suite-trust.md#the-suites-authority
+/// </summary>
+public sealed class SuiteAuthority : IDisposable
+{
+    private readonly ECDsa _issuingKey;
+    private readonly ECDsa _policyKey;
+
+    internal SuiteAuthority(X509Certificate2 root, ECDsa issuingKey, X509Certificate2 issuing, ECDsa policyKey, X509Certificate2 policy)
+    {
+        Root = root;
+        _issuingKey = issuingKey;
+        Issuing = issuing;
+        _policyKey = policyKey;
+        Policy = policy;
+    }
+
+    /// <summary>The root certificate.</summary>
+    public X509Certificate2 Root { get; }
+
+    /// <summary>The issuing key's certificate, signed by the root.</summary>
+    public X509Certificate2 Issuing { get; }
+
+    /// <summary>The policy key's certificate, signed by the root.</summary>
+    public X509Certificate2 Policy { get; }
+
+    /// <summary>The SHA-256 of the root certificate, 64 lower-case hex digits.</summary>
+    public string Fingerprint => CertificateFingerprint.Of(Root);
+
+    private sealed record Stored(string? Root, string? Issuing, string? IssuingKey, string? Policy, string? PolicyKey);
+
+    /// <summary>The two keys and three certificates, as the console's store keeps them (JSON of PEM texts).</summary>
+    public string Export() => JsonSerializer.Serialize(new Stored(Root.ExportCertificatePem(), Issuing.ExportCertificatePem(), _issuingKey.ExportPkcs8PrivateKeyPem(),
+        Policy.ExportCertificatePem(), _policyKey.ExportPkcs8PrivateKeyPem()));
+
+    /// <summary>What <see cref="Export"/> wrote; throws <see cref="InvalidDataException"/> when it is not that.</summary>
+    public static SuiteAuthority Load(string text)
+    {
+        ECDsa? issuingKey = null, policyKey = null;
+        try
+        {
+            var stored = JsonSerializer.Deserialize<Stored>(text) ?? throw new InvalidDataException("The suite's keys as stored are empty.");
+            using var root = X509Certificate2.CreateFromPem(stored.Root);
+            using var issuing = X509Certificate2.CreateFromPem(stored.Issuing);
+            using var policy = X509Certificate2.CreateFromPem(stored.Policy);
+            issuingKey = ECDsa.Create();
+            issuingKey.ImportFromPem(stored.IssuingKey);
+            policyKey = ECDsa.Create();
+            policyKey.ImportFromPem(stored.PolicyKey);
+            SuiteCertificates.RequireKey(issuing, issuingKey, "The suite's issuing key does not belong to its certificate.");
+            SuiteCertificates.RequireKey(policy, policyKey, "The suite's policy key does not belong to its certificate.");
+            return new SuiteAuthority(Copy(root), issuingKey, Copy(issuing), policyKey, Copy(policy));
+        }
+        catch (Exception ex) when (ex is ArgumentException or CryptographicException or JsonException or InvalidDataException)
+        {
+            issuingKey?.Dispose();
+            policyKey?.Dispose();
+            throw new InvalidDataException("The suite's keys as stored cannot be read: " + ex.Message, ex);
+        }
+
+        static X509Certificate2 Copy(X509Certificate2 c) => X509CertificateLoader.LoadCertificate(c.RawData);
+    }
+
+    /// <summary>The longest certificate request taken, in base64: a P-256 request is about 250 bytes.</summary>
+    public const int MaxRequestText = 2048;
+
+    /// <summary>Null when <paramref name="base64"/> is a request <see cref="Issue"/> takes (a signed PKCS#10 request for an ECDSA P-256 key); otherwise why not.</summary>
+    public static string? RequestProblem(string? base64)
+    {
+        if (base64 is null || base64.Length > MaxRequestText) return "the certificate request is missing or too long";
+        try
+        {
+            _ = Read(Convert.FromBase64String(base64));
+            return null;
+        }
+        catch (FormatException) { return "the certificate request is not base64"; }
+        catch (SuiteIssueException ex) { return ex.Message.TrimEnd('.'); }
+    }
+
+    private static CertificateRequest Read(byte[] signingRequest)
     {
         CertificateRequest asked;
         try { asked = CertificateRequest.LoadSigningRequest(signingRequest, HashAlgorithmName.SHA256, CertificateRequestLoadOptions.Default); }
-        catch (CryptographicException ex) { throw new SuiteIssueException("The certificate request is not a signed PKCS#10 request: " + ex.Message, ex); }
-        using (var key = asked.PublicKey.GetECDsaPublicKey())
-            if (key is null || key.KeySize != 256)
-                throw new SuiteIssueException("The certificate request's key is not an ECDSA P-256 key.");
+        catch (CryptographicException ex) { throw new SuiteIssueException("the certificate request is not a signed PKCS#10 request: " + ex.Message, ex); }
+        using var key = asked.PublicKey.GetECDsaPublicKey();
+        if (key is null || key.KeySize != 256) throw new SuiteIssueException("the certificate request's key is not an ECDSA P-256 key");
+        return asked;
+    }
 
+    /// <summary>
+    /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
+    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a part
+    /// with no roles) in its own extension, client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
+    /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
+    /// </summary>
+    public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, IReadOnlyList<string> ceiling, DateTimeOffset now)
+    {
+        var asked = Read(signingRequest);
         var request = new CertificateRequest(new X500DistinguishedName("CN=" + Common(name)), asked.PublicKey, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(SuiteCertificates.ServerAuth), new Oid(SuiteCertificates.ClientAuth)], false));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(asked.PublicKey, false));
-        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Root, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Issuing, includeKeyIdentifier: true, includeIssuerAndSerial: false));
+        request.CertificateExtensions.Add(SuiteCertificates.CeilingExtension(ceiling));
         var names = new SubjectAlternativeNameBuilder();
         names.AddUri(new Uri(name.ToString()));
         foreach (var address in addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -101,30 +238,24 @@ public sealed class SuiteAuthority : IDisposable
         request.CertificateExtensions.Add(names.Build());
 
         var end = now.Add(SuiteCredential.Lifetime);
-        if (end > Root.NotAfter) end = Root.NotAfter;
-        var serial = RandomNumberGenerator.GetBytes(16);
-        serial[0] &= 0x7f;
-        using var issued = request.Create(Root.SubjectName, X509SignatureGenerator.CreateForECDsa(_key), now.AddMinutes(-5), end, serial);
+        if (end > Issuing.NotAfter) end = Issuing.NotAfter;
+        using var issued = request.Create(Issuing.SubjectName, X509SignatureGenerator.CreateForECDsa(_issuingKey), now - SuiteClock.Tolerance, end, SuiteRoot.Serial());
         return X509CertificateLoader.LoadCertificate(issued.RawData);
     }
 
-    /// <summary>Signs <paramref name="data"/> with the authority's key (ECDSA, SHA-256): how the trust bundle is signed.</summary>
-    public byte[] Sign(byte[] data) => _key.SignData(data, HashAlgorithmName.SHA256);
+    /// <summary>Signs <paramref name="data"/> with the policy key (ECDSA, SHA-256): how the published policy is signed.</summary>
+    public byte[] SignPolicy(byte[] data) => _policyKey.SignData(data, HashAlgorithmName.SHA256);
 
-    /// <summary>Whether <paramref name="signature"/> over <paramref name="data"/> was made by the key of <paramref name="root"/>.</summary>
-    public static bool Verify(X509Certificate2 root, byte[] data, byte[] signature)
-    {
-        using var key = root.GetECDsaPublicKey();
-        return key is not null && key.VerifyData(data, signature, HashAlgorithmName.SHA256);
-    }
-
-    // a common name of at most 64 characters, as X.500 allows: the instance, which the URI name carries whole anyway
+    // a common name of at most 64 characters, as X.500 allows: the URI name carries the whole name anyway
     private static string Common(SuiteName name) => (name.Kind + " " + name.Instance) is { Length: > 64 } longer ? longer[..64] : name.Kind + " " + name.Instance;
 
     public void Dispose()
     {
-        _key.Dispose();
+        _issuingKey.Dispose();
+        _policyKey.Dispose();
         Root.Dispose();
+        Issuing.Dispose();
+        Policy.Dispose();
     }
 }
 
@@ -133,6 +264,13 @@ public static class SuiteCertificates
 {
     public const string ServerAuth = "1.3.6.1.5.5.7.3.1";
     public const string ClientAuth = "1.3.6.1.5.5.7.3.2";
+
+    /// <summary>The extended key use of the policy key's certificate, and the extension that carries a part's role ceiling: object ids under the UUID arc (2.25), which need no registration.</summary>
+    public const string PolicySigning = "2.25.215604837221953917418905226453372108513.1";
+
+    /// <inheritdoc cref="PolicySigning"/>
+    public const string Ceiling = "2.25.215604837221953917418905226453372108513.2";
+
     private const string SubjectAlternativeName = "2.5.29.17";
 
     /// <summary>The suite name a certificate carries as its one <c>dbdatakit:</c> URI; null when it carries none, or more than one.</summary>
@@ -156,11 +294,41 @@ public static class SuiteCertificates
         return list;
     }
 
-    /// <summary>Whether the certificate may be used for both ends of a TLS connection.</summary>
-    public static bool ForClientAndServer(X509Certificate2 certificate)
+    /// <summary>The role names of the ceiling the certificate carries (the join's); empty when it carries none.</summary>
+    public static IReadOnlyList<string> CeilingOf(X509Certificate2 certificate)
     {
-        var uses = certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().SelectMany(e => e.EnhancedKeyUsages.Cast<Oid>()).Select(o => o.Value).ToList();
-        return uses.Contains(ServerAuth) && uses.Contains(ClientAuth);
+        if (certificate.Extensions[Ceiling] is not { } extension) return [];
+        try
+        {
+            var reader = new AsnReader(extension.RawData, AsnEncodingRules.DER).ReadSequence();
+            var roles = new List<string>();
+            while (reader.HasData) roles.Add(reader.ReadCharacterString(UniversalTagNumber.UTF8String));
+            return roles;
+        }
+        catch (AsnContentException) { return []; }
+    }
+
+    internal static X509Extension CeilingExtension(IReadOnlyList<string> roles)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+            foreach (var role in roles) writer.WriteCharacterString(UniversalTagNumber.UTF8String, role);
+        return new X509Extension(Ceiling, writer.Encode(), critical: false);
+    }
+
+    /// <summary>Whether the certificate may be used for both ends of a TLS connection.</summary>
+    public static bool ForClientAndServer(X509Certificate2 certificate) => Uses(certificate) is var uses && uses.Contains(ServerAuth) && uses.Contains(ClientAuth);
+
+    /// <summary>Whether the certificate is a policy key's.</summary>
+    public static bool ForPolicy(X509Certificate2 certificate) => Uses(certificate).Contains(PolicySigning);
+
+    private static List<string?> Uses(X509Certificate2 certificate) =>
+        [.. certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().SelectMany(e => e.EnhancedKeyUsages.Cast<Oid>()).Select(o => o.Value)];
+
+    internal static void RequireKey(X509Certificate2 certificate, ECDsa key, string message)
+    {
+        using var own = certificate.GetECDsaPublicKey();
+        if (own is null || !own.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo())) throw new InvalidDataException(message);
     }
 
     // the URIs of the subject alternative name: .NET reads DNS and IP names, and the URIs are read from the DER here

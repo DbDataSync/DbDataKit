@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Text.Json;
 using DbDataKit.Secrets;
 
 namespace DbDataKit.Trust;
@@ -37,46 +38,65 @@ public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider pro
 
 /// <summary>
 /// A part's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
-/// (<c>authority.pem</c>), a copy of its certificate (<c>certificate.pem</c>, for other programs on the machine to read) and the newest trust bundle it
-/// was given (<c>bundle.json</c>). A part that has not joined a console since it began issuing certificates has none of them.
+/// (<c>authority.pem</c>), the issuing key's certificate (<c>issuing.pem</c>), a copy of its own certificate (<c>certificate.pem</c>, for other programs
+/// on the machine to read), the newest published policy it was given (<c>policy.json</c>) and every revocation it has seen and that has not ended
+/// (<c>revoked.json</c>). A revocation stays until the certificate ends, even when a later policy no longer lists it: a console restored from a backup
+/// cannot admit again a part this part saw revoked.
 /// Design: docs/suite-trust.md#on-each-part
 /// </summary>
 /// <param name="folder">The folder <c>trust/</c> of the part's volume.</param>
 /// <param name="keys">Where the part keeps its key and certificate.</param>
-public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys)
+/// <param name="clock">The clock a policy and the revocations are checked at.</param>
+public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimeProvider? clock = null)
 {
     public const string FolderName = "trust";
     public const string AuthorityFile = "authority.pem";
+    public const string IssuingFile = "issuing.pem";
     public const string CertificateFile = "certificate.pem";
+    public const string RevokedFile = "revoked.json";
 
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _gate = new();
-    private TrustBundle? _bundle;
-    private bool _bundleRead;
+    private PublishedPolicy? _policy;
+    private bool _policyRead;
 
     /// <summary>The folder of a part whose volume is <paramref name="volume"/>.</summary>
     public static string In(string volume) => Path.Combine(volume, FolderName);
 
     public string Folder => folder;
 
-    public string BundlePath => Path.Combine(folder, TrustBundle.FileName);
+    public string PolicyPath => Path.Combine(folder, PublishedPolicy.FileName);
 
     /// <summary>The suite's root the part keeps; null before its first certificate.</summary>
-    public X509Certificate2? Root()
+    public X509Certificate2? Root() => ReadCertificate(AuthorityFile);
+
+    /// <summary>The issuing keys' certificates the part knows: the one its certificate came with, and those its policy lists.</summary>
+    public IReadOnlyCollection<X509Certificate2> Issuing()
     {
-        var path = Path.Combine(folder, AuthorityFile);
+        var list = new List<X509Certificate2>();
+        if (ReadCertificate(IssuingFile) is { } own) list.Add(own);
+        try { list.AddRange(Policy()?.Issuing ?? []); }
+        catch (PublishedPolicyException) { /* a policy that does not read adds none */ }
+        return list;
+    }
+
+    private X509Certificate2? ReadCertificate(string name)
+    {
+        var path = Path.Combine(folder, name);
         return File.Exists(path) ? X509Certificate2.CreateFromPem(File.ReadAllText(path)) : null;
     }
 
     /// <summary>The part's credential; null before its first certificate. Throws <see cref="InvalidDataException"/> when what is kept cannot be read.</summary>
     public async Task<SuiteCredential?> CredentialAsync(CancellationToken ct = default)
     {
-        if (await keys.ReadAsync(ct) is not { } pem || Root() is not { } root) return null;
+        if (await keys.ReadAsync(ct) is not { } pem || Root() is not { } root || ReadCertificate(IssuingFile) is not { } issuing) return null;
         var key = ECDsa.Create();
         try
         {
             key.ImportFromPem(pem);
             using var certificate = X509Certificate2.CreateFromPem(pem);
-            return new SuiteCredential(key, certificate, root);
+            return new SuiteCredential(key, certificate, issuing, root);
         }
         catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
@@ -90,64 +110,112 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys)
         }
     }
 
-    /// <summary>Keeps a certificate the console issued for <paramref name="key"/>, with the root it was issued under: the key store first, then the files.</summary>
-    public async Task KeepAsync(ECDsa key, X509Certificate2 certificate, X509Certificate2 root, CancellationToken ct = default)
+    /// <summary>
+    /// Keeps a certificate the console issued for <paramref name="key"/>, with the issuing key's certificate and the root it chains to: the key store
+    /// first, then the files. Throws <see cref="InvalidDataException"/> when the certificate is not the key's or does not chain to the root.
+    /// </summary>
+    public async Task KeepAsync(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root, CancellationToken ct = default)
     {
-        using var check = new SuiteCredential(ECDsa.Create(key.ExportParameters(true)), certificate, root);
+        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this part's key.");
+        if (SuitePeers.Chain(certificate, root, [issuing], _clock.GetUtcNow(), length: 3) is { } problem)
+            throw new InvalidDataException("The suite certificate the console gave cannot be used: " + problem + ".");
+        if (SuiteCertificates.NameOf(certificate) is null) throw new InvalidDataException("The suite certificate the console gave names no part.");
         await keys.WriteAsync(key.ExportPkcs8PrivateKeyPem() + "\n" + certificate.ExportCertificatePem() + "\n", ct);
         Directory.CreateDirectory(folder);
         Write(AuthorityFile, root.ExportCertificatePem() + "\n");
+        Write(IssuingFile, issuing.ExportCertificatePem() + "\n");
         Write(CertificateFile, certificate.ExportCertificatePem() + "\n");
     }
 
-    /// <summary>The bundle the part holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="TrustBundleException"/> naming it.</summary>
-    public TrustBundle? Bundle()
+    /// <summary>The policy the part holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/> naming it.</summary>
+    public PublishedPolicy? Policy()
     {
         lock (_gate)
-        {
-            if (_bundleRead) return _bundle;
-        }
-        var read = Root() is { } root ? TrustBundle.ReadFile(BundlePath, root) : null;
+            if (_policyRead) return _policy;
+        var read = Root() is { } root ? PublishedPolicy.ReadFile(PolicyPath, root, _clock.GetUtcNow()) : null;
         lock (_gate)
         {
-            _bundle = read;
-            _bundleRead = true;
-            return _bundle;
+            _policy = read;
+            _policyRead = true;
+            return _policy;
         }
     }
 
     /// <summary>
-    /// Keeps <paramref name="text"/> as the part's bundle when it is signed by the root the part holds and not older than the bundle it holds; returns the
-    /// bundle kept. Throws <see cref="TrustBundleException"/> when it is not signed by the authority or is older.
+    /// Keeps <paramref name="text"/> as the part's policy when it is signed by the suite's policy key and its number is not lower than the one the part holds
+    /// (the same number only when made later); returns the policy kept, or the one held when <paramref name="text"/> is that one again. Throws
+    /// <see cref="PublishedPolicyException"/> naming <paramref name="source"/> otherwise.
     /// </summary>
-    public TrustBundle KeepBundle(string text, string source)
+    public PublishedPolicy KeepPolicy(string text, string source)
     {
-        var root = Root() ?? throw new TrustBundleException($"The trust bundle {source} cannot be checked: this part holds no suite root yet.");
-        var bundle = TrustBundle.Verify(text, root, source);
-        TrustBundle? held;
-        try { held = Bundle(); }
-        catch (TrustBundleException) { held = null; }
-        if (held is not null && bundle.Issued < held.Issued)
-            throw new TrustBundleException($"The trust bundle {source} was made at {bundle.Issued:u}, before the one this part holds ({held.Issued:u}); it is not used.");
+        var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this part holds no suite root yet.");
+        var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow());
+        PublishedPolicy? held;
+        try { held = Policy(); }
+        catch (PublishedPolicyException) { held = null; }
+        if (held is not null && (policy.Sequence < held.Sequence || (policy.Sequence == held.Sequence && policy.Issued < held.Issued)))
+            throw new PublishedPolicyException($"The published policy {source} is number {policy.Sequence} of {policy.Issued:u}, older than number {held.Sequence} of {held.Issued:u} this part holds; it is not used.");
         Directory.CreateDirectory(folder);
-        Write(TrustBundle.FileName, text);
+        Write(PublishedPolicy.FileName, text);
+        AddRevoked(policy.Revoked);
         lock (_gate)
         {
-            _bundle = bundle;
-            _bundleRead = true;
+            _policy = policy;
+            _policyRead = true;
         }
-        return bundle;
+        return policy;
     }
 
-    /// <summary>The revocation list the part holds now; empty with no bundle or one that cannot be used.</summary>
+    /// <summary>The revocations the part holds now: those of its policy and those it saw before, until each certificate ends.</summary>
     public IReadOnlyCollection<RevokedCertificate> Revoked()
     {
-        try { return Bundle()?.Revoked ?? []; }
-        catch (TrustBundleException) { return []; }
+        var now = _clock.GetUtcNow();
+        var kept = ReadRevoked();
+        try { kept.AddRange(Policy()?.Revoked ?? []); }
+        catch (PublishedPolicyException) { /* a policy that does not read adds none; the kept list still holds */ }
+        return [.. kept.Where(r => r.Until + SuiteClock.Tolerance > now).DistinctBy(r => r.Serial)];
     }
 
-    /// <summary>The check of peers this part makes, with the revocation list of its bundle; null before its first certificate.</summary>
-    public SuitePeers? Peers(TimeProvider? clock = null) => Root() is { } root ? new SuitePeers(root, Revoked, clock) : null;
+    /// <summary>The check of peers this part makes, with its issuing keys and its revocation list; null before its first certificate.</summary>
+    public SuitePeers? Peers()
+    {
+        if (Root() is not { } root) return null;
+        var issuing = Issuing();
+        return new SuitePeers(root, () => issuing, Revoked, _clock);
+    }
+
+    /// <summary>Why the part's policy does not let it decide well now: none held, or older than a day; null when it is current.</summary>
+    public string? PolicyProblem()
+    {
+        try
+        {
+            return Policy() switch
+            {
+                null => "this part holds no policy from the console, so it refuses every call but joining, renewing and fetching the policy",
+                var p when p.Stale(_clock.GetUtcNow()) => $"this part's policy (number {p.Sequence}) was made at {p.Issued:u}, more than a day ago: the console has not been reached since",
+                _ => null,
+            };
+        }
+        catch (PublishedPolicyException ex) { return ex.Message; }
+    }
+
+    private List<RevokedCertificate> ReadRevoked()
+    {
+        var path = Path.Combine(folder, RevokedFile);
+        if (!File.Exists(path)) return [];
+        try { return JsonSerializer.Deserialize<List<RevokedCertificate>>(File.ReadAllText(path), Json) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    private void AddRevoked(IReadOnlyList<RevokedCertificate> added)
+    {
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            var all = ReadRevoked().Concat(added).Where(r => r.Until + SuiteClock.Tolerance > now).DistinctBy(r => r.Serial).ToList();
+            Write(RevokedFile, JsonSerializer.Serialize(all, Json));
+        }
+    }
 
     private void Write(string name, string text)
     {

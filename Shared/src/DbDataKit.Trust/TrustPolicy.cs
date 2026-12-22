@@ -54,7 +54,7 @@ public sealed record TrustRule(
 
 /// <summary>
 /// The trust policy (<c>trust-policy/1</c>): what each part may do on another, in the file <c>trust-policy.yaml</c> of the console's configuration
-/// repository. The console reads it, and publishes it to every part in the signed trust bundle; each part decides by its local copy. Nothing is
+/// repository. The console reads it, and publishes it to every part signed (<see cref="PublishedPolicy"/>); each part decides by its local copy. Nothing is
 /// allowed that no rule allows, except that the console may call every part (it manages them) and every part may call the console (to renew its
 /// certificate and fetch the bundle).
 /// <code>
