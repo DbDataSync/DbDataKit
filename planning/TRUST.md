@@ -6,7 +6,7 @@ A **member** is any program that has joined the suite and holds a suite certific
 Workspace, the host service on each machine, the ODBC proxy, an OpenBao node and the copy task between vault zones. People and their command
 lines are not members: they sign in with their own token.
 
-Every call from one part of the suite to another is trusted the same way. The console is the suite's certificate authority: it issues every
+Every call from one member to another is trusted the same way. The console is the suite's certificate authority: it issues every
 instance and every host a certificate at join that names its kind, its group and its instance, and renews it before it expires. Every call between
 members uses mutual TLS, and each side checks the other's certificate against the suite's authority. What a caller may do is decided by one policy
 the console publishes from its configuration: which kinds and groups may call which service, which data source and which secret. No direction has a
