@@ -221,7 +221,7 @@ running=$(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(host_container)")
 run_install second
 # the host that runs keeps running, the same container since the same start, and answers
 [[ $(docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(host_container)") == "$running" ]] || { echo "the second install started the host's container again or made another"; exit 1; }
-dbdatakit status | grep -q "^console  *running, healthy" || { echo "after the second install, the console is not running and healthy"; exit 1; }
+grep -q "^console  *running, healthy" <<< "$(dbdatakit status)" || { echo "after the second install, the console is not running and healthy"; exit 1; }
 [[ $before == "$(sha256sum /etc/dbdatakit/host.yaml)" ]] || { echo "the second install changed host.yaml"; exit 1; }
 grep -q "Kept /etc/dbdatakit/host.yaml" "$work/install-second.txt" || { echo "the second install did not keep host.yaml"; exit 1; }
 grep -q "The install started nothing" "$work/install-second.txt" || { echo "the second install did not say it started nothing"; exit 1; }
