@@ -139,7 +139,7 @@ The suite is built for x64; arm64 is planned.
 - **Every service reads the same formats** for connections (`connection/2`), secret references and identity, with the same code, so the console shows
   and edits them the same way everywhere. Today the console and the Gateway each keep a git-tracked configuration of their own, and the Runner and the
   Workspace keep some settings in their state; each service runs without the control service and without the other services.
-- **Where each part keeps its settings, keys and certificates**, what backs each up and what losing it costs: `docs/configuration.md`.
+- **Where each DbDataKit service keeps its settings, keys and certificates**, what backs each up and what losing it costs: `docs/configuration.md`.
 
 ## Screens
 
@@ -287,7 +287,7 @@ Each service's program only runs and configures its service. Everything else is 
 | Browser relay, instances, connections across services | `DbDataKit/README.md` |
 | Publishing, channels, bindings and signatures | `docs/publishing.md` |
 | Identity home, OpenID Connect, tokens | `Shared/src/DbDataKit.Identity/README.md` |
-| Where each part keeps its settings, keys and certificates, what backs them up, and what losing each costs | `docs/configuration.md` |
+| Where each DbDataKit service keeps its settings, keys and certificates, what backs them up, and what losing each costs | `docs/configuration.md` |
 | Schedules and the work queue; run model and health rules | `Shared/src/DbDataKit.Scheduling/README.md`, `Shared/src/DbDataKit.Monitoring/README.md` |
 | Secret store | `Shared/src/DbDataKit.Secrets.Store/README.md`, `Shared/src/DbDataKit.Secrets.Cli/README.md` |
 | Config layout, connection format | `Shared/src/DbDataKit.Config.Git/README.md`, `Shared/src/DbDataKit.Connections.Abstractions/README.md` |

@@ -1,6 +1,6 @@
 # Working in the DbDataKit repository
 
-One repository: the suite's four services (the console, Workspace, Gateway and Runner; the Build, Sync and Store servers were deleted in plan 33 SC23), the command lines and engines they run, and the libraries they share. Read the product's own docs before changing it; `DbDataBuild/CLAUDE.md`
+One repository: the suite's services (the application services: the console, Workspace, Gateway and Runner; the host service and the ODBC proxy that run and connect them; the Build, Sync and Store servers were deleted in plan 33 SC23), the command lines and engines they run, and the libraries they share. Read the product's own docs before changing it; `DbDataBuild/CLAUDE.md`
 lists rules its tests enforce.
 
 | Folder | What it is | Owns |
@@ -16,7 +16,7 @@ lists rules its tests enforce.
 | `DbDataSandbox/` | the sandbox launcher (`dbdatakit-sandbox`, `docs/sandbox.md`): runs author code in a fresh container for each run, and is the only holder of the container platform's socket for those runs | the launcher's program and its command line |
 | `DbDataOdbcProxy/` | the ODBC proxy (`dbdatakit-proxy-x64`, `dbdatakit-proxy-x32`, `docs/odbc-proxy.md`): a read-only Windows service that serves Windows-only and 32-bit ODBC drivers to the suite over Arrow Flight | the proxy's programs and their Scoop packages |
 | `DbDataBuild/` | CLI that builds tables and views from DuckDB-dialect SQL models, and the runtime of a Build package on a Runner (no server since plan 33 SC23); authored as a Workspace build project | the model language, lowering, targets, plans |
-| `dist/` | install scripts, MSI and Scoop generation for every product | packaging |
+| `dist/` | install scripts and Scoop generation for every product | packaging |
 | `testenv/` | SQL Server and PostgreSQL containers shared by the suites | test engines |
 | `scripts/` | repository-wide checks (Python, standard library only) | rules about the repository as a whole |
 | `docs/` | cross-product documentation: `architecture.md` (the suite's shape and decisions), `releases.md`, `suite-*.md` | |
@@ -61,7 +61,7 @@ Per product, from its folder: `dotnet build`, then the suites below. Run the sui
   run the built executable: `tests/<Name>/bin/Debug/net10.0/<Name>`; `-class` and `-method` select tests.
 - **DbDataSync**: `dotnet test --filter "Category!=Integration"` (add `DbDataSync.slnf`); `Category=Integration` needs the engines.
 - **DbDataBuild**: `scripts/fetch-native.sh` once, then `dotnet test tests/DbDataBuild.Tests.Unit`. The conformance suite needs engines.
-- A full development instance in a Claude Code session (the four services built and run from the checkout, the console in the preview, MCP tools through .mcp.json): docs/cloud-dev.md; it keeps its state in PostgreSQL (`DBDATAKIT_TEST_POSTGRES`; docs/cloud-dev.md, "The state in PostgreSQL").
+- A full development instance in a Claude Code session (the application services built and run from the checkout, the console in the preview, MCP tools through .mcp.json): docs/cloud-dev.md; it keeps its state in PostgreSQL (`DBDATAKIT_TEST_POSTGRES`; docs/cloud-dev.md, "The state in PostgreSQL").
 
 Docker in a cloud (Claude Code on the web) session: Docker is installed but its daemon is not running at start, so `docker info` says it cannot
 connect. Start it yourself, as root: `(nohup dockerd > /tmp/dockerd.log 2>&1 &); sleep 8; docker info` (it listens on `/var/run/docker.sock`).
@@ -120,6 +120,13 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **Look for overlaps first:** Before designing a format, a library or a screen, look for what already does part of it: `docs/formats.json`, `Shared/src`, `Shared/web` and the subjects in `planning/`. The subject names each overlap it found and says whether it reuses it, extends it or differs on purpose, and why.
 - **Define each fact once** (`docs/code-standards.md`): a name, a list of known values, a default or a limit is defined once, in the shared library every part that uses it can reach, and everything else, tests included, uses that definition.
 - **Sandboxing principles for new code** (`planning/SANDBOX.md`): new code that runs author code gives it no secrets, no network and no files beyond what the feature needs, and names what it needs. Until the sandbox library exists, such code runs the way similar code runs today, with no isolation built for that one feature, and the subject names the SANDBOX step that will contain it. New code that reaches an outside system for author code opens the connection in our own code, never handing the author's code an address and a login. A new connection kind comes with a fake or a recording, so its tests run with no live system. Existing code is not changed for this; it moves at its SANDBOX step.
+- **Follow the planned architecture** (`docs/architecture.md`, "Planned architecture changes"): code those changes replace is not the pattern for
+  new work. A new call between DbDataKit services uses the suite's certificates and a rule in the signed trust policy, never a pairing, code, shared
+  key or trust list of its own. A new secret is a `vault:` reference read by the service that uses it, never a value in a service's store, group
+  state, configuration or the console. A database connection goes through the shared connection code and a Runner's channel binding. Build, Sync
+  and the Store run as libraries in the Workspace and in Runner tasks; their command lines are being removed and are not a target for new work.
+  Windows work runs in the keeper's VM; only the host service and the ODBC proxy run on Windows itself. A feature that needs anything else proposes
+  it as a decision first.
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
   message with the task id (`INSTALLER-3: ...`), merges `dev` into its branch when `dev` moves, builds what it recommends for choices its task leaves open, and reports significant choices and questions (`.claude/agents/worker.md`).

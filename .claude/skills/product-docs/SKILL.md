@@ -32,8 +32,8 @@ done. Every sentence has to help with that.
 - **Who does what.** Name the person, the service or the program that acts: "the Runner runs the task in its own process", not "tasks are isolated".
 - **The reader's choices, and why they would make each one.** When something can be set up in more than one way, say what the reader can do and the
   reason to pick each way, then name the command or file that does it. People install, configure and choose. A program does not "install on its
-  own". Wrong: "Each service installs on its own, or all four on one machine with `dbdatakit-full`." Right: "All four services can be installed
-  together on a single server, or on separate servers for greater control of security and load. `dbdatakit-full` installs all four on one server."
+  own". Wrong: "Each service installs on its own, or all on one machine." Right: "The application services can be installed together on one machine,
+  or on separate machines for greater control of security and load. The host service on each machine starts the ones that machine runs."
 - **One fact per sentence**, in the words the reader would use. Short sentences. If a sentence needs a second reading, rewrite it.
 - **Why, when the reader needs it to act**, said once and concretely: "so a crash of one task does not stop the others".
 - **Limits and failures**: what is not supported, what error the reader will see and what to do about it.
@@ -44,7 +44,7 @@ done. Every sentence has to help with that.
   decision the owner made is written as how the product works. The record of who decided what is planning and commit messages, never docs.
 - **Slogans and maxims.** A sentence that sounds like a principle and tells the reader nothing to do. Wrong: "A command line is a tool for people, kept
   only while it earns its maintenance; what the product does is an operation." Right: "We are removing the old command-line tools. When that is done,
-  the programs only run and configure the four services."
+  the programs only run and configure the suite's services."
 - **A sentence that turns around halfway.** Do not start in one direction and reverse it at the end. A verb followed by "nothing", "none" or "no"
   does this: "The Gateway runs nothing scheduled" first tells the reader the Gateway runs something. Put the negation before the verb, or say what
   happens instead. Wrong: "runs nothing scheduled", "holds no login", "calls none of the services". Right: "Scheduled work never runs on the
@@ -81,7 +81,7 @@ As the tasks land, the section gets shorter and the description of what is built
 ```
 ## Planned architecture changes
 
-- We are removing the old command-line tools. When that is done, the suite's programs only run and configure the four services.
+- We are removing the old command-line tools. When that is done, the suite's programs only run and configure the suite's services.
 - The Workspace service will run with an outbound allow-list of package sources and git remotes only.
 ```
 
