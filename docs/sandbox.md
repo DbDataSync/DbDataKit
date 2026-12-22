@@ -1,7 +1,7 @@
 # The sandbox launcher
 
-The sandbox launcher, `dbdatakit-sandbox`, runs author code in containers on a Linux machine, and on Windows for development and test installs
-("Windows (wslc)"). The Runner and the Workspace ask it for each run.
+The sandbox launcher, `dbdatakit-sandbox`, runs author code in containers on a Linux machine. On Windows the suite runs in the VM keeper's VM,
+which is a Linux machine to the launcher (`docs/vm-keeper.md`). The Runner and the Workspace ask it for each run.
 It starts a fresh container for the run and removes the container when the run ends. The container has no network, sees only the run's own folder
 and the folders the request names, runs as an unprivileged account with no capabilities, and is held to memory, CPU, process and time limits.
 
@@ -237,8 +237,11 @@ An upgraded service has no such line, so it refuses until an administrator sets 
 
 ## Windows (wslc)
 
-On Windows 11 and Windows Server 2025 the launcher runs author code in wslc, WSL's containers. Microsoft supports wslc for development workloads
-only, so the Windows launcher is for development and test installs. Run production on Linux.
+On Windows the suite runs in the VM keeper's VM, where the launcher works as on Linux (`docs/vm-keeper.md`). Run production there or on Linux.
+
+The launcher can also run author code on Windows 11 and Windows Server 2025 itself, in wslc, WSL's containers. The suite's install on Windows does
+not use it until Microsoft releases a stable version of wslc ("When a session does not end" says what fails today). This section describes that
+launcher for development and tests.
 
 The launcher runs as the Windows service `DbDataSandbox` under its virtual account `NT SERVICE\DbDataSandbox`. Windows creates and manages that
 account, so the install creates no account and keeps no password. The launcher answers the same requests as on Linux on the named pipe

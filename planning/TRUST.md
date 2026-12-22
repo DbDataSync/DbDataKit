@@ -39,9 +39,10 @@ are a person's identity, not a member's, and are IDENTITY's.
   passphrase-sealed key export (`dbdatakit key export`), off the console's volume: an issuing key for members' certificates and a policy key for the
   policy. A stolen console key is replaced from the root without any member joining again. The root's certificate is the one trust anchor every member
   keeps, and the join command pins the root's fingerprint, not the console's own certificate, so a renewed console certificate never breaks a join.
-  Only the source console of the suite issues certificates and signs the policy (CONFIG, "Which console is the source"); another console forwards.
+  The signer issues every certificate and signs the policy; the console only carries requests to it and distributes what it issues and signs, and a
+  console other than the source console of the suite (CONFIG, "Which console is the source") forwards to the source.
 - **A member's certificate.** At join (the service join and the host's `dbdatakit join`), the member makes its key, which never leaves it, and the
-  console issues a certificate for it: a URI name `dbdatakit:<kind>:<group>:<instance>` (kinds `console`, `gateway`, `runner`, `workspace`, `proxy`,
+  signer issues a certificate for it, which the console passes on: a URI name `dbdatakit:<kind>:<group>:<instance>` (kinds `console`, `gateway`, `runner`, `workspace`, `proxy`,
   `host`, `vault` (an OpenBao node, its group the zone), `sync` (the copy task, OPENBAO-4), `signer` (below)); group and instance names allow no `:` and no glob
   characters, its addresses as DNS and IP names, client and server use, valid 30 days and renewed at two thirds of its life over the same mutual TLS; an instance the
   console has forgotten is refused renewal. The join keeps its role ceiling, which the certificate carries. Each certificate's start is backdated by
@@ -49,8 +50,8 @@ are a person's identity, not a member's, and are IDENTITY's.
 - **Every call between members** uses mutual TLS with the member's certificate on both sides, checked against the suite's root, its validity, and the
   revocation list below. One library does it for every listener and every client (`Shared/src/DbDataKit.Trust`); no member writes its own check.
 - **The policy.** One file in the console's configuration repository (`trust-policy/1`) says what each caller may do: rules of the form "kind and
-  group may call this service's area", "a Runner group or Gateway group may read this proxy source", "a group may read these secrets". The console
-  publishes it, signed with the policy key, to every member; each member checks its local copy, so a member enforces it while the console is down. The
+  group may call this service's area", "a Runner group or Gateway group may read this proxy source", "a group may read these secrets". The signer
+  signs it with the policy key and the console publishes it to every member; each member checks its local copy, so a member enforces it while the console is down. The
   policy carries a sequence number and its issue time: a member refuses a lower number than it holds, and a console restored from a backup raises the
   number and asks before it admits again anything forgotten since. A member with no policy refuses every call except join, renewal and fetching the
   policy; a member whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
@@ -58,7 +59,7 @@ are a person's identity, not a member's, and are IDENTITY's.
 - **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy at once and every hour;
   a peer the console cannot reach accepts a revoked member for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost issuing or policy key is replaced from the offline root; a lost root means every member joins again.
 - **The signer.** The keys that make the suite's trust are held by a member of their own, the signer, not by the console: the issuing key, the
-  policy key, the console's management-token key and the Azure members issuer's key (OPENBAO). The signer runs in its own container with no web
+  policy key, the console's management-token key, the console's publisher key (`ConsolePublisherKeyStore`) and the Azure members issuer's key (OPENBAO). The signer runs in its own container with no web
   listener; only the console's container reaches it, through the host (as the egress sidecar is reached). It decides by its own rules, not the
   console's word: it issues a certificate only for a join token it recorded when the console made it, and signs a policy only after checking the
   change. A change that widens access (a new member kind or group, a group given a secret or a source, a new copy rule) needs a second
@@ -89,11 +90,11 @@ are a person's identity, not a member's, and are IDENTITY's.
   keys each need a passkey sign-in made in the last few minutes, not only an open session, so a stolen session cannot do them.
 - **What a certificate says comes from the join.** Its kind, group, ceiling and names are those of the join token the console made, never what the
   member asks for; every outbound call names the kind and group it expects, and the library refuses any other.
-- **The list of issued certificates.** The console publishes, signed with the policy, the serial, kind and group of every certificate it issued;
-  a member or a vault node refuses a certificate not on the list, so a console key used outside the console's own code shows on every peer. Every new
+- **The list of issued certificates.** The console publishes, signed by the signer with the policy, the serial, kind and group of every certificate
+  the signer issued; a member or a vault node refuses a certificate not on the list, so an issuing key used outside the signer shows on every peer. Every new
   instance and every policy change that widens a secret or source read raises an alert on Monitoring.
-- **A ceiling on staleness.** A policy and revocation list carry an issue time and a next-update time. The console signs them again every hour
-  even when nothing changed (a new issue time, the same content), pushes them, and a member also asks for them when an hour passes without one, so
+- **A ceiling on staleness.** A policy and revocation list carry an issue time and a next-update time. The signer signs them again every hour
+  even when nothing changed (a new issue time, the same content), the console pushes them, and a member also asks for them when an hour passes without one, so
   freshness measures contact with the console, not change. A member whose copy was issued more than 7 days ago (the default; a setting of the suite, at most the certificates' 30 days, per group where a site is offline for long; a signed policy can also be imported from a file, and a stale member still accepts a pushed policy)
   refuses secret reads, proxy source reads and calls from peers until it has a newer one, so a cut-off member cannot honour a removed rule for ever;
   its cached secrets stay usable while its policy is fresh.

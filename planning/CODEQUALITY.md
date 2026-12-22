@@ -17,9 +17,9 @@ turned on only after it has been tried on the repository and shown to find real 
 - A text search of `dev` (2,338 non-test C# files) found no hand-built threads, no `async void` and no finalizers, and 107 `Task.Run` calls, 391
   locks, 255 blocking waits on tasks, 17 fire-and-forget calls, 461 explicit `Dispose` calls, 62 event subscriptions and 5 uses of `Channel<T>`.
   These are places to look at, not defects.
-- The review of the wslc code (CTRHOST-2) found threads started per call and abandoned on a timeout, steps of a stop run in parallel,
+- The review of the wslc code found threads started per call and abandoned on a timeout, steps of a stop run in parallel,
   fire-and-forget starts, event handlers never removed, objects left for the finalizer, and one real race (fixed with a test). The wslc changes
-  themselves are CTRHOST-2's.
+  themselves are parked with wslc (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version").
 
 ## The escape hatch
 
@@ -36,7 +36,7 @@ guideline no analyzer checks, the exception is a short comment at that place say
 
 ## Open designs
 
-Pending, from the lab's wslc work (CTRHOST-2) and not yet in the guidelines or the trial's report:
+Pending, from the lab's wslc work and not yet in the guidelines or the trial's report:
 
 - **The guidelines do not fix the wslc hang, and no task should promise they do.** In the lab, a session stuck after 50 concurrent downloads on a
   published port in 7 of 7 runs on WSL 3.1.0 and 4 of 5 to 5 of 5 on 3.0.5, and `wslc load` followed by `wslc system session terminate` hung in 5

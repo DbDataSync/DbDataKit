@@ -50,7 +50,7 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   with a key derived from the service's key, which every service checks first (`HostFront.UseHostFront`); the management listeners are passed
   through unopened. The Gateway's identity home takes a Windows sign-in through the front when it runs under the host service on Linux with no
   Kerberos account (`WindowsUpstream(Front: true)`). Shared CI's Windows leg runs its tests on HTTP.sys with a stand-in service. The host's
-  Windows service starts it in front of the keeper's VM (below); on wslc it is CTRHOST-2's.
+  Windows service starts it in front of the keeper's VM (below).
 - The host on Windows with its services in the keeper's VM (`docs/host-service.md`, "On Windows, in the VM keeper's VM"): `host.yaml` with
   `platform: vm` (`C:\ProgramData\DbDataKit\host.yaml`) takes only `folders`, `watch_seconds` and `front`; `dbdatakit service install` makes the
   VM from the options of `vm create` and registers the Windows service DbDataKit (LocalSystem, the event-log source DbDataKit), which starts the
@@ -79,11 +79,13 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   and rollback of the system that keep the data disk. On Hyper-V the VM boots with Secure Boot on, starts with Windows, and the host seals its
   master key to the VM's virtual TPM. The virtualization is one interface (`IVirtualMachines`) with a QEMU class and a Hyper-V class; CI's jobs
   `vm` and `vm-hyperv` prove it. The findings are in `planning/plans/CONTAINERS/VM-SPIKE.md`.
-- The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
-  starts containers, tells its callers apart by their account, has its own event-log source and installs with `install.sh` and Scoop. The host
-  service grows from it.
+- The sandbox launcher `dbdatakit-sandbox` runs as a service beside a Runner or a Workspace that runs outside a host container: it holds the
+  Docker or Podman socket on Linux, starts the runs' containers and tells its callers apart by their account (`docs/sandbox.md`). Under the host
+  service the host starts the runs itself (`docs/host-service.md`, "Sandboxed runs"). The launcher on wslc is built and parked with wslc
+  (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version").
 - The console's program is `dbdatakit-console`, and no program takes the name `dbdatakit`: it is kept for the host service.
-- The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`).
+- The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`). It stays only for the
+  ODBC proxy, the one program of the suite that runs on Windows itself: the four services and the host never install as a service of the machine.
 - The secret store wraps its keys with `IKeyProtector`; every service picks it with `KeyProtectors.ForService`: the host's key (kind 4) in a
   container the host started, DPAPI on Windows otherwise.
 - The shared sign-in controller trades a negotiated Windows identity for a session (`docs/suite-listeners-and-auth.md`, "Windows sign-in");
@@ -93,12 +95,11 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-2 | What is left of the host service on Windows with wslc. Built: the libraries `DbDataKit.Sandbox` and `DbDataKit.Sandbox.Wslc` (`WslcSessionOwner`, the linear stop, `SessionStart` with `SessionRestartNotice`, `WslcSessionStart`, `WslStartCheck`, `WslRelease` and `dist/wsl.json`), `dist/wsl-install.ps1`, the memory watch in `DbDataKit.Host`, and the launcher ending its session in that order (`docs/host-service.md`, "The host on Windows (wslc)"; `docs/sandbox.md`, "When a session does not end"). Not built: the Windows host program that starts the services in a wslc session (under a virtual account, the session storage on `C:\ProgramData\DbDataKit\WslcData`, volumes made with `WslcCreateSessionVhdVolume`, published ports on `127.0.0.1` only and never a port proxy, host loopback off); the host's `IContainerProcesses` on wslc's process calls and the wslc `IContainerMemory`; the master key under DPAPI for the machine run on Windows; Scoop's install turning on the two features and installing `dist/wsl.json`'s MSI, and calling the service-install command; each host folder's access list checked and the posture page and event log that show "Windows must be restarted" (`SessionRestartNotice`); the Gateway's `config/` trusted with `safe.directory`, checked first by a run of the spike; the gateway network's lab checks 1 to 9 (`docs/host-service.md`, "On Windows (wslc)"); the front accepting only each service's own certificate. Why not now: the nested Linux VM is the default path on Windows (owner, 2026-12-21), and wslc waits for a more stable release from Microsoft: an image loaded into a live session and many concurrent connections to a published port leave a session that cannot end, and nothing the host does avoids it | none | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-7 | The plan's waiting text copied into the protected files (`docs/architecture.md`, `CLAUDE.md`, `planning/ROLES.md`) in one change for the owner's approval, and the plan's direction file reduced to what is still open; the command examples in those files and in the product docs are revisited for the new architecture, since on an install the services' own programs are inside their containers and a person reaches their commands through the host service and the console, not by typing `dbdatakit-<service>` (owner, 2026-12-07) | every other task of the plan CONTAINERS | S | the owner approves the pull request, and `scripts/checks.py` passes |
-| CTRHOST-25 | The gateway network on Podman and on wslc. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API); and wslc, where the lab runs the checks of `docs/host-service.md`, "On Windows (wslc)", and their results are written there, saying whether the gateway network can be built on wslc and what the host sets up there that Docker sets up on Linux. The wslc part waits: wslc is paused until Microsoft releases a more stable wslc (owner, 2026-12-21). | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there; the lab's results of the wslc checks are in `docs/host-service.md` (checked by hand in the lab, since wslc runs only there) |
+| CTRHOST-25 | The gateway network on rootful Podman. On Linux with Docker 28 or later it is built (`docs/host-service.md`, "The gateway network"). Left: rootful Podman (low priority, owner 2026-12-18: built only if Podman machine becomes the Windows platform), which the host refuses with `network: gateway` today, since Podman's Docker-compatible API has none of the bridge options the gateway network is made with (netavark's static routes, `podman network create --route 0.0.0.0/0,<sidecar>` with `--opt no_default_route=1`, are the likely way: the host would make Podman's networks through its own API). The gateway network on wslc is parked with wslc (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version"). | none | M | `GatewayNetworkDockerTests` runs on rootful Podman too and passes there |
 | CTRHOST-29 | **The keeper's VM stops on a Hyper-V like the target's.** On GitHub's `windows-2025` runners (Azure VMs running Hyper-V nested), Hyper-V left the keeper's VM between running and off for 3 to 10 minutes after its guest shut down, once Hyper-V sockets had been opened to the guest; with the channel over TCP the stops are clean on the runners and in the lab (`docs/vm-keeper.md`, "What a Windows VM needs from its machine"). Left: the same count of stops of `DbDataHost/tests/check-vm.ps1` on Hyper-V nested in a Windows VM on VMware ESXi, the primary target, and on Hyper-V on hardware; a hang there, with no Hyper-V socket opened, is a second cause the runners and the lab did not show. Why not now: no runner or lab VM runs on ESXi; the nested Linux VM is the default path and the owner has the more thorough testing come with the implementation | none | S | the counts of clean stops over repeated runs of `check-vm.ps1` on ESXi and on hardware are in `docs/vm-keeper.md` (checked by hand, since no runner is either) |
-| CTRHOST-31 | **The nested Windows hypervisor in the lab, the changes not tried.** The lab's baseline is counted (`docs/vm-keeper.md`, "The test-domain lab"). Left, each counted the same way (`check-vm.ps1` repeated, and `wslc load` then `wslc system session terminate`): the old Hyper-V socket channel's probe variants `no-channel` and `runs-30` in the lab, to see whether that hang belongs to Azure's nesting or to nested Hyper-V in general; the VM's Hyper-V integration services (Shutdown, Heartbeat, Guest Service Interface) off one at a time; `HYPERV_MODE=passthrough` in `lab.conf` and the host's kernel and QEMU at Ubuntu's newer series; `srv1` with UEFI and a virtual TPM, virtualization-based security running with memory integrity, then off; a Windows Server 2022 image beside the 2025 one; the same Windows VM under VMware Workstation Pro with "Virtualize AMD-V/RVI" on. Needs the owner for the kernel and QEMU (sudo), the Server 2022 evaluation ISO and VMware's licence. Why not now: the nested Linux VM is the default path, the lab's baseline is stable, and the owner has the more thorough testing come with the implementation | CTRHOST-29 | M | the lab's counts for each change are in `docs/vm-keeper.md` and the lab's settings that help are in `lab.conf` (checked by hand in the lab, since no runner can run it) |
-| CTRHOST-37 | **A snapshot with the Windows release** (owner, 2026-12-22). After ODBCPROXY-4 and ODBCPROXY-5 (the snapshot carries the host's own image, from which `install.sh` and the keeper's VM run the host: owner, 2026-12-22): a dry run of a suite snapshot from `dev` (`gh workflow run suite-release.yml --ref dev -f snapshot=true -f dry_run=true`; the last suite release run on `dev`, 2026-12-15, failed, and since then the old install paths were removed, the host image added and the Windows zip was added), its failures fixed, then the snapshot itself, published with the Windows zip, its Scoop manifest and the services' images. The services' images must be public for a machine to pull them without signing in (CTRIMAGE-17) | none | S | a snapshot of `dev` is published with the Windows zip and its Scoop manifest, and its dry run and its run are green |
+| CTRHOST-31 | **The nested Windows hypervisor in the lab, the changes not tried.** The lab's baseline is counted (`docs/vm-keeper.md`, "The test-domain lab"). Left, each counted the same way (`check-vm.ps1` repeated): the old Hyper-V socket channel's probe variants `no-channel` and `runs-30` in the lab, to see whether that hang belongs to Azure's nesting or to nested Hyper-V in general; the VM's Hyper-V integration services (Shutdown, Heartbeat, Guest Service Interface) off one at a time; `HYPERV_MODE=passthrough` in `lab.conf` and the host's kernel and QEMU at Ubuntu's newer series; `srv1` with UEFI and a virtual TPM, virtualization-based security running with memory integrity, then off; a Windows Server 2022 image beside the 2025 one; the same Windows VM under VMware Workstation Pro with "Virtualize AMD-V/RVI" on. Needs the owner for the kernel and QEMU (sudo), the Server 2022 evaluation ISO and VMware's licence. Why not now: the nested Linux VM is the default path, the lab's baseline is stable, and the owner has the more thorough testing come with the implementation | CTRHOST-29 | M | the lab's counts for each change are in `docs/vm-keeper.md` and the lab's settings that help are in `lab.conf` (checked by hand in the lab, since no runner can run it) |
+| CTRHOST-37 | **A snapshot with the Windows release** (owner, 2026-12-22). After the host's run from its image and the Windows release, both merged, and after ODBCPROXY-4 and ODBCPROXY-5 (the snapshot carries the host's own image, from which `install.sh` and the keeper's VM run the host: owner, 2026-12-22): a dry run of a suite snapshot from `dev` (`gh workflow run suite-release.yml --ref dev -f snapshot=true -f dry_run=true`; the last suite release run on `dev`, 2026-12-15, failed, and since then the old install paths were removed, the host image added and the Windows zip was added), its failures fixed, then the snapshot itself, published with the Windows zip, its Scoop manifest and the services' images. The services' images must be public for a machine to pull them without signing in (CTRIMAGE-17) | ODBCPROXY-4, ODBCPROXY-5 | S | a snapshot of `dev` is published with the Windows zip and its Scoop manifest, and its dry run and its run are green |
 
 ## Open designs
 
@@ -113,38 +114,11 @@ release.
 The host runs only from its image: `docs/host-service.md`, "The host in its own image", says how, what its container needs, the handover and what CI measured. The same image could later run on Kubernetes, starting the services as
 pods through the Kubernetes API instead of the platform's socket; the host's work is written behind one interface for starting containers.
 
-### A Linux VM on Hyper-V
+### The keeper's VM on Windows
 
-wslc stays the Windows path Microsoft is building, and the host keeps a wslc backend as a preview until it is stable in the lab. Beside it, the
-Windows machine can run the suite in a Linux VM of its own on Hyper-V, with three layers: a small Windows program (a Windows service) that keeps the
-VM, the unchanged Linux host `dbdatakit` inside it, and the same containers as on any Linux machine. Inside the VM everything is the Linux suite:
-the images, the host API, the sandbox (gVisor included), the egress gateway with CoreDNS and Kerberos with keytabs.
-
-- The operating system is Fedora CoreOS, read-only and published by its vendor for Hyper-V (`docs/vm-keeper.md`, "The operating system
-  images", says why it is not Flatcar). The Windows program uses the
-  vendor's VHDX read-only as the parent of a differencing disk, sets the machine up with an Ignition file at its first boot, and upgrades by swapping
-  in the next release's image, so the suite never packages or patches a distribution. A data VHDX of our own holds `/var/lib/docker` and
-  `/var/lib/dbdatakit`, and is what a backup copies.
-- The Windows program creates and starts the VM (Hyper-V's WMI API), maps published ports with Windows NAT, writes to the event log, gives the
-  VM a virtual TPM to which the Linux host seals its master key (`docs/vm-keeper.md`, "The master key on Hyper-V"), and passes `dbdatakit` commands to the Linux host over TCP on the keeper's
-  network (`docs/vm-keeper.md`, "The channel").
-- On a developer's machine or a CI runner, the same program can run the Linux host in a WSL distribution instead of a VM, with no Hyper-V role:
-  a vendor's WSL image with Docker, set up by our script, for development and testing only.
-- The cost is two ways of running on Windows while wslc is kept: the Windows program around the Linux host (VM or WSL), and wslc, where the
-  Windows host drives the containers itself through the relay.
-
-The VM keeper is built on Linux with KVM and on Windows with Hyper-V (`docs/vm-keeper.md`, `planning/plans/CONTAINERS/VM-SPIKE.md`). The VM
-needs no Windows service: Hyper-V starts it when Windows boots, and the host opens its master key from the VM's TPM. The WSL variant for
-development machines is not built.
-
-### Podman machine as the fallback on Windows
-
-On Windows the suite runs on wslc so that the machine stays a Windows machine: Windows does the security, patching and maintenance of the operating
-system, and the services inside run on the same Linux containers as everywhere else, one target for testing, upgrades and sandboxing. If wslc cannot
-be made reliable for the suite's normal work (images loaded only at install and upgrade, no session ended midway; a Windows restart is an acceptable
-recovery for what remains), the fallback is Podman machine (Podman for Windows): it is Apache-2.0 licensed, its API is compatible with Docker's, so
-the host's Linux code for starting containers works against it, and the Podman project builds and updates the WSL image it runs in, so the suite
-ships and patches no Linux distribution of its own.
+Built: on Windows the suite runs in a Linux VM that the VM keeper makes on Hyper-V, with the unchanged Linux host inside it (`docs/vm-keeper.md`;
+`docs/host-service.md`, "On Windows, in the VM keeper's VM"). Still open: the same keeper running the Linux host in a WSL distribution instead of a
+VM, on a developer's machine or a CI runner, for development and testing only.
 
 ### A SQL Server state container
 
@@ -169,4 +143,4 @@ the host joins a remote console is tried by `check-remote-join.sh` in about a mi
 ## Shared areas touched
 
 - `DbDataKit.Sandbox*`, `DbDataKit.Hosting*`, `DbDataKit.Secrets*`, `DbDataKit.Web` (the front's header, sign-in), `DbDataKit.Identity`,
-  `dist/`, `docs/formats.json`, `docs/ui-editors.md`, `.github/workflows/sandbox-wslc.yml`, `Directory.Packages.props` (a reverse proxy library).
+  `dist/`, `docs/formats.json`, `docs/ui-editors.md`, `Directory.Packages.props` (a reverse proxy library).

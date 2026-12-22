@@ -8,7 +8,7 @@ by a single-use command the console generates. No pairing code is read out of a 
 
 How the suite is installed and hosted moves to the plan [CONTAINERS](plans/CONTAINERS.md) (owner, 2026-12-06): the host service and the service
 images replace the MSI, the per-service installs and the per-service Windows and systemd hosting. The tasks that served those paths left this subject
-for CONTAINERS: the Scoop scripts' rewrite (now CTRHOST-2), the Runner's MSI and Windows service (no replacement), images for the Runner and the
+for CONTAINERS: the Scoop scripts' rewrite (now the host's Scoop package for the keeper's VM, `docs/install.md`, "On Windows"), the Runner's MSI and Windows service (no replacement), images for the Runner and the
 Workspace (now `dist/images/Dockerfile.runner` and `Dockerfile.workspace`), and the clean-break rows about Windows registrations and folders,
 which left with the code they checked (`planning/plans/CONTAINERS/PHASES.md`, "Retired"). The MSI, `dbdatakit-full`, the per-service installs and
 the per-service Windows and systemd hosting of the four services are gone; the host service runs them (`docs/host-service.md`).
