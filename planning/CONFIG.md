@@ -3,14 +3,14 @@
 ## Goal
 
 The suite is one application, split into parts for security, scale, resilience and network location. Its configuration has one source: every
-member's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each member keeps a local
+DbDataKit service's configuration is authored, versioned, backed up and distributed from the console's configuration repository, and each service keeps a local
 copy so it runs while the console is down. Its secrets have one way to be managed: an administrator sets, rotates and expires every secret from the
-console, and the value is kept in the zone's vault (OPENBAO).
+console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
 
 ## The rules
 
-- **One source.** A setting a person chooses is in the configuration repository, with its history, and reaches the member that uses it from there. A
-  member never has settings of its own that exist nowhere else.
+- **One source.** A setting a person chooses is in the configuration repository, with its history, and reaches the DbDataKit service that uses it from there. A
+  service never has settings of its own that exist nowhere else.
 - **What a state database may hold.** A setting is kept in a state database only when it is derived from the configuration, derived from the
   environment (the machine, the network, the platform), ephemeral, or an encrypted secret. Secrets never enter the configuration's version control.
 - **Secrets are managed centrally and kept in the vault.** The console keeps each secret's name, where it is bound, and its dates; the value is kept
@@ -20,8 +20,8 @@ console, and the value is kept in the zone's vault (OPENBAO).
   connection to a channel that is not production, a package run without the sandbox) as a field of that binding. A server keeps in its state what it
   derives and runs from them: its copies of connections, the versions it has staged and serves, its runs and their history. The server that holds a
   binding still enforces it, and refuses one whose confirmation is missing.
-- **Keys and certificates are not configuration.** Certificates are issued by the signer (TRUST); keys stay with the member that made them, even
-  when a member needs them before it can read its configuration.
+- **Keys and certificates are not configuration.** Certificates are issued by the signer (TRUST); keys stay with the trusted suite peer that made them, even
+  when a peer needs them before it can read its configuration.
 - **Content and history are not configuration.** Projects, published packages and definitions, runs, audit records and the people directory keep
   their own versioned stores (a project's git repository, a state database) and their own backups.
 
@@ -38,11 +38,11 @@ console, and the value is kept in the zone's vault (OPENBAO).
 
 The configuration has one source, so a suite with more than one console needs one console marked as the source of the configuration: the others
 read from it, and a person can move the mark when that console is lost. To settle: how the mark is recorded and moved, what the other consoles do while
-the source is unreachable, and how a member that holds a local copy knows which console it follows.
+the source is unreachable, and how a DbDataKit service that holds a local copy knows which console it follows.
 
 ### Bootstrap and per-machine values
 
-A member needs a few values before it can reach the console or its state database: `host.yaml` (platform, folders, network mode, master-key mode,
+A DbDataKit service needs a few values before it can reach the console or its state database: `host.yaml` (platform, folders, network mode, master-key mode,
 published ports, the state section), the state connection of each service, `sandbox.yaml`, the ODBC proxy's `server.yaml` and its state variables,
 and the join request that carries the console's address and the root's fingerprint. Others are chosen by a person
 but differ on each machine: ports, paths, sandbox limits. Today nothing outside the machine records any of them. To settle, for each: whether it stays

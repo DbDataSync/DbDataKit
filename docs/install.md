@@ -62,7 +62,7 @@ ana, for example with: sudo -u ana <the command>.
 
 A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
 everything else the service writes for itself.
-[configuration.md](configuration.md) lists what each member of the suite keeps in each place, who writes it and what backs it up.
+[configuration.md](configuration.md) lists what each DbDataKit service keeps in each place, who writes it and what backs it up.
 
 - **The data folder** (`--repo`, `DBDATAKIT_DATA_<SERVICE>`, or the service's folder under `DBDATAKIT_DATA`): the settings file (`settings.yaml` for
   the console, `config/` with `server.yaml` for the Gateway, `server.yaml` for the Runner and the Workspace), `join-request.yaml` until the join, the
@@ -259,7 +259,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
-| join, in the console | writes the join request of each member its `setup.members` lists that needs one ("Members the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Members the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -706,8 +706,8 @@ token has ended, and the service joins at its next start.
 
 ## Members the console joins at its start
 
-The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each member names
-its server and the folder the console writes its join request into, a folder that the console and the member's machine or container both reach:
+The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each trusted suite peer names
+its server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
 
 ```
 setup:
@@ -716,20 +716,20 @@ setup:
       folder: /join/gateway
 ```
 
-1. At its start, the console's join step writes `join-request.yaml` into each member's folder, with a single-use token of the administrator ceiling. A
-   member of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself. On
+1. At its start, the console's join step writes `join-request.yaml` into each trusted suite peer's folder, with a single-use token of the administrator ceiling. A
+   peer of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself. On
    Linux, only the console's own user can read the file.
-2. Before the member starts, something with the right to read the file moves it into the member's data folder, owned by the member's user.
+2. Before the DbDataKit service starts, something with the right to read the file moves it into the service's data folder, owned by the service's user.
 3. The server's join step joins the console named in the request and deletes the request. The console lists the server as ready.
 
-The console writes a member's request again at a later start in one case: the member's last token ended unused. A member that joined gets none, a
-member whose request is still waiting gets none, and a member whose token a person cancelled on the Add a server screen gets none. When a member did
-not start within the token's 15 minutes, restart the console, then the member: the console writes a new request, and the member takes it.
+The console writes a trusted suite peer's request again at a later start in one case: the peer's last token ended unused. A peer that joined gets none, a
+peer whose request is still waiting gets none, and a peer whose token a person cancelled on the Add a server screen gets none. When a peer did
+not start within the token's 15 minutes, restart the console, then the peer: the console writes a new request, and the peer takes it.
 
-The request names the console by its host name, and the console calls each member back at the member's host name.
+The request names the console by its host name, and the console calls each trusted suite peer back at the peer's host name.
 
 A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
-the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
+the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two trusted suite peers name.
 
 The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
 itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section.

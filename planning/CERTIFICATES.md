@@ -4,7 +4,7 @@
 
 The console and the Gateway's user-facing endpoints can serve a certificate from the company's Active Directory Certificate Services, checked before it is
 served, with the previous one kept, renewed during the day about a week before it expires while an administrator is notified and can verify the result.
-Calls between members use TRUST's suite certificates, which the signer issues and renews (`planning/TRUST.md`); this subject keeps only the
+Calls between trusted suite peers use TRUST's suite certificates, which the signer issues and renews (`planning/TRUST.md`); this subject keeps only the
 certificates a company CA issues for the endpoints outside clients use. A certificate that will not load never turns a server into plain HTTP.
 
 ## What exists today

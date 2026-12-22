@@ -31,7 +31,7 @@ volume and endpoint, as it is today, with containers in place of operating-syste
 - **The same Linux on both platforms.** On Windows every container runs in the keeper's VM, so the services and the runs share one Linux VM and talk
   over container networking and Unix sockets, as they do under Docker on Linux.
 - **A Windows ODBC proxy.** Windows-only ODBC drivers (and every 32-bit driver) are read through a proxy that runs as a Windows service outside the
-  containers. It is the Gateway's 32-bit worker made into a read-only service that joins the suite as a member, built for x64 and for x86. It moves data only: no end user
+  containers. It is the Gateway's 32-bit worker made into a read-only service that joins the suite as a trusted suite peer, built for x64 and for x86. It moves data only: no end user
   connects to it, and no Sync target writes through it. It also reads SSAS with ADOMD.NET, which runs only on Windows (owner, 2026-12-06). The x64 and x86 builds run as two services of the same code, unless one service with a 32-bit
   child process proves simpler.
 - **Kerberos from a keytab.** A service account's password is turned into a keytab of AES keys inside the suite. The containers sign in to SQL
@@ -65,7 +65,7 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 - **Windows:** Scoop installs the host's package, and `dbdatakit service install` makes the keeper's VM and registers the Windows service DbDataKit,
   which starts the VM and serves the front (`docs/host-service.md`, "On Windows, in the VM keeper's VM"). The machine needs Hyper-V: Windows on
   hardware, or a Windows VM with nested virtualization. The ODBC proxy installs on any Windows that .NET supports, with no VM, and joins the suite
-  by a join token like any other member (TRUST).
+  by a join token like any other trusted suite peer (TRUST).
 - **Gone:** the MSI, `dbdatakit-full`, the per-service installs of the four services (`install.sh` and `install.ps1 -InstallService` for each
   service), and their per-service Windows and systemd hosting. The shared service code stays for the ODBC proxy, the one program of the suite that
   runs on Windows itself.
@@ -196,8 +196,8 @@ file's name, instead of editing it. CTRHOST-7 copies it into those files in one 
   release's host image; on Windows its Windows service also serves the services' web endpoints through HTTP.sys, with Windows sign-in and the
   machine's certificates. The MSI, `dbdatakit-full` and the per-service installs are being removed; SQLite is no longer a state engine. Windows-only
   ODBC drivers are read through the ODBC proxy, a read-only Windows service and the one program of the suite that runs on Windows itself; it joins
-  the suite like any other member, and the console configures it. Every member joins the suite by a join token and gets a certificate from the
-  suite's signer; every call between members is mutual TLS under one signed policy (TRUST).
+  the suite like any other trusted suite peer, and the console configures it. Every peer joins the suite by a join token and gets a certificate from the
+  suite's signer; every call between peers is mutual TLS under one signed policy (TRUST).
 
 ### docs/architecture.md, other sections that change when the plan lands
 

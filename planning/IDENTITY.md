@@ -35,8 +35,8 @@ None left: what is open is the designs below.
 
 A person's roles on a server are bounded twice today: by the home's assignment on that server and by the ceiling the server gave the console when it
 joined. To settle: whether the ceiling stays as the server's own limit on what any console may ask for (a server's protection against a console
-that is taken over) or the home's assignments alone decide. Under TRUST the ceiling is set at the join and carried in the member's suite certificate, which the
-signer issues from the join (`planning/TRUST.md`, "A member's certificate").
+that is taken over) or the home's assignments alone decide. Under TRUST the ceiling is set at the join and carried in the trusted suite peer's suite certificate, which the
+signer issues from the join (`planning/TRUST.md`, "A trusted suite peer's certificate").
 
 ### Groups and roles on the Gateway
 
