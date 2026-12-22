@@ -108,6 +108,8 @@ GET /api/v1/metadata/channels?package=sales-dw
      "bindings": [{"channel": "dev", "slot": "warehouse", "bound_to": "sales-dw-warehouse-dev"}]}
 ```
 
+The picker offers first the Runner the catalog cache says the connection was last read from, or else the first Runner the console lists.
+
 ### How a screen asks for a read
 
 A Workspace screen asks the console, and the console asks the Runner or the Gateway. The Workspace server only tells the console which package the
