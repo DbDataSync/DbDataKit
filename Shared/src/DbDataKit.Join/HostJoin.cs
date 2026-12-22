@@ -15,7 +15,7 @@ public sealed record HostJoinService(string? Service, string? Group);
 /// <param name="TokenKey">The base64url public key made from the token (<see cref="JoinTokenText.VerifierFor"/>): how the console finds the token.</param>
 /// <param name="Proof">The base64url signature of <see cref="HostJoinProof.Join"/> with the key made from the token.</param>
 /// <param name="Machine">The name the console calls the machine's services at, such as <c>srv-2.example.com</c>.</param>
-/// <param name="PublicKey">The host's own base64url Ed25519 key, which signs its later requests for service tokens.</param>
+/// <param name="PublicKey">The host's own base64url Ed25519 key, by which the console knows a machine that joins again.</param>
 /// <param name="Services">The services the host's settings name now; each must be one the token lets the machine join.</param>
 /// <param name="CertificateRequest">A PKCS#10 request (base64 DER) for the key the host made for its suite certificate.</param>
 public sealed record HostJoinRequest(string? TokenKey, string? Proof, string? Machine, string? PublicKey, HostJoinService[]? Services, string? CertificateRequest = null);
@@ -27,21 +27,18 @@ public sealed record HostGrant(string Service, string? Group, string[] Roles);
 public sealed record HostJoinAnswer(string ConsoleId, string ConsoleName, string Machine, HostGrant[] Grants, DbDataKit.Trust.SuiteIssued? Suite = null);
 
 /// <summary>
-/// A host's request for a service's join token (<see cref="HostJoinPaths.Token"/>), signed with the host's own key: the service, a Runner's group, and
-/// the instance id the service has when it has one, so the console can say it lists it already.
+/// A host's request for a service's join token (<see cref="HostJoinPaths.Token"/>), made with the host's suite certificate, which says which machine
+/// asks: the service, a Runner's group, and the instance id the service has when it has one, so the console can say it lists it already.
 /// </summary>
-/// <param name="PublicKey">The host's own base64url Ed25519 key, as the console recorded it when the machine joined.</param>
 /// <param name="Service">The service the token is for (<c>runner</c>).</param>
 /// <param name="Group">A Runner's group, from the host's settings; null for another service.</param>
 /// <param name="InstanceId">The service's instance id, when it has one yet.</param>
-/// <param name="Time">When the request was made (ISO 8601); the console takes a request made within <see cref="HostJoinProof.MaxSkew"/> of its own clock.</param>
-/// <param name="Signature">The base64url signature of <see cref="HostJoinProof.Token"/> with the host's key.</param>
-public sealed record HostTokenRequest(string? PublicKey, string? Service, string? Group, string? InstanceId, string? Time, string? Signature);
+public sealed record HostTokenRequest(string? Service, string? Group, string? InstanceId);
 
 /// <summary>The console's answer: <see cref="Listed"/> when it lists the service's instance already, otherwise a single-use token for it.</summary>
 public sealed record HostTokenAnswer(bool Listed, string? Token, DateTimeOffset? Expires);
 
-/// <summary>The routes of a machine's join on the console. A host has no sign-in, only its signatures, so neither route takes one.</summary>
+/// <summary>The routes of a machine's join on the console: the join takes the token's proof, the token request the host's suite certificate; neither takes a sign-in.</summary>
 public static class HostJoinPaths
 {
     public const string Join = "/api/v1/join/host";
@@ -49,21 +46,15 @@ public static class HostJoinPaths
 }
 
 /// <summary>
-/// The texts the host's signatures cover. Each covers the suite's root as the host pinned it, so a proof made for one suite is refused by another.
+/// The text the join's proof covers. It covers the suite's root as the host pinned it, so a proof made for one suite is refused by another.
 /// </summary>
 public static class HostJoinProof
 {
     public const string Version = "dbdata-host-join-v1";
 
-    /// <summary>How far a token request's time may be from the console's clock.</summary>
-    public static readonly TimeSpan MaxSkew = TimeSpan.FromMinutes(5);
-
     public static byte[] Join(string consoleFingerprint, HostJoinRequest request) => Text(
         Version + "-join", consoleFingerprint, request.Machine, request.PublicKey,
         string.Join(',', (request.Services ?? []).Select(s => $"{s.Service}:{s.Group}")), request.CertificateRequest ?? "");
-
-    public static byte[] Token(string consoleFingerprint, HostTokenRequest request) => Text(
-        Version + "-token", consoleFingerprint, request.PublicKey, request.Service, request.Group, request.InstanceId, request.Time);
 
     private static byte[] Text(params string?[] parts) => Encoding.UTF8.GetBytes(string.Join('\n', parts.Select(p => p ?? "")));
 }
@@ -79,8 +70,8 @@ public sealed class HostJoinException(string message, bool refused, string? answ
 
 /// <summary>
 /// The host's half of a machine's join: <see cref="JoinAsync"/> spends the machine's token, and <see cref="TokenAsync"/> asks for a service's join token
-/// later, signed with the host's own key. Both go to the console's listener for peers, whose certificate must chain to the suite's root the command
-/// named (<see cref="DbDataKit.Trust.SuiteRootPin"/>).
+/// later, with the suite certificate the join gave the host. Both go to the console's listener for peers: the join takes a certificate that chains to
+/// the suite's root the command named (<see cref="DbDataKit.Trust.SuiteRootPin"/>), the token request only the console's suite certificate.
 /// Design: docs/host-service.md#joining-a-console-on-another-machine
 /// </summary>
 public static class HostJoinClient
@@ -102,15 +93,22 @@ public static class HostJoinClient
         return answer is { ConsoleId: not null, Grants: not null } ? answer : throw new HostJoinException($"{Text(console)} answered the join with something that is not a join's answer.", refused: false);
     }
 
-    /// <summary>Asks for a join token for <paramref name="service"/>, or learns that the console lists its instance <paramref name="instanceId"/> already.</summary>
+    /// <summary>
+    /// Asks for a join token for <paramref name="service"/>, or learns that the console lists its instance <paramref name="instanceId"/> already. The call
+    /// presents the host's suite certificate from <paramref name="folder"/> and takes only the console's.
+    /// </summary>
     /// <exception cref="HostJoinException">The console refused, could not be reached, or presented another certificate.</exception>
-    public static async Task<HostTokenAnswer> TokenAsync(Uri console, string thumbprint, ConsoleSigningKey key, string service, string? group, string? instanceId,
-        CancellationToken ct, TimeProvider? clock = null, TimeSpan? timeout = null)
+    public static async Task<HostTokenAnswer> TokenAsync(Uri console, DbDataKit.Trust.SuiteTrustFolder folder, string service, string? group, string? instanceId,
+        CancellationToken ct, TimeSpan? timeout = null)
     {
-        var time = (clock ?? TimeProvider.System).GetUtcNow().ToString("O", CultureInfo.InvariantCulture);
-        var unsigned = new HostTokenRequest(Base64Url.Encode(key.PublicKey), service, group, instanceId, time, null);
-        var request = unsigned with { Signature = Base64Url.Encode(key.Sign(HostJoinProof.Token(thumbprint, unsigned))) };
-        var answer = await PostAsync<HostTokenAnswer>(console, thumbprint, HostJoinPaths.Token, request, ct, timeout);
+        HttpMessageHandler handler;
+        try { handler = await new DbDataKit.Trust.SuiteClient(folder).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Of(DbDataKit.Trust.SuiteKinds.Console), ct: ct); }
+        catch (InvalidOperationException ex)
+        {
+            throw new HostJoinException($"This machine holds no suite certificate ({ex.Message}); join it to the console again with dbdatakit join.", refused: false, inner: ex);
+        }
+        using var http = new HttpClient(handler) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        var answer = await SendAsync<HostTokenAnswer>(http, console, HostJoinPaths.Token, new HostTokenRequest(service, group, instanceId), ct);
         return answer is not null && (answer.Listed || JoinTokenText.Normalize(answer.Token) is not null)
             ? answer
             : throw new HostJoinException($"{Text(console)} answered the request for the {service}'s join token with something that is not a token.", refused: false);
@@ -135,14 +133,21 @@ public static class HostJoinClient
         }
         using var pinned = root;
         using var http = new HttpClient(DbDataKit.Trust.SuiteRootPin.Socket(root, f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        return await SendAsync<T>(http, console, path, request, ct, ex => seen.Length > 0
+            ? new HostJoinException($"{Text(console)} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(thumbprint)} the command named, so nothing was sent. " +
+                "Check that the address is the console's listener for peers (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex)
+            : null);
+    }
+
+    // posts the request and reads the answer; a refusal is a HostJoinException with the console's words
+    private static async Task<T?> SendAsync<T>(HttpClient http, Uri console, string path, object request, CancellationToken ct, Func<Exception, HostJoinException?>? unreached = null)
+    {
         HttpResponseMessage response;
         try { response = await http.PostAsJsonAsync(new Uri(console, path), request, Json, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            if (seen.Length > 0)
-                throw new HostJoinException($"{Text(console)} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(thumbprint)} the command named, so nothing was sent. " +
-                    "Check that the address is the console's listener for peers (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
-            throw new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
+            throw unreached?.Invoke(ex)
+                ?? new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}), or did not present the console's suite certificate. Check that the console's address answers from this machine.", refused: false, inner: ex);
         }
         using (response)
         {

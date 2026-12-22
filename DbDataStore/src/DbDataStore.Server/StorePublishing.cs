@@ -4,14 +4,18 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
+using DbDataKit.Trust;
 using DbDataKit.Web.Trust;
 
 namespace DbDataStore.Server;
 
-/// <summary>A serving group (or a single Proxy) this server publishes its models to: its name here, its address, its instance id and the certificate fingerprint pinned when this server paired with it.</summary>
-public sealed record PairedProxy(string Name, string Url, string InstanceId, string Fingerprint, DateTimeOffset PairedAt);
+/// <summary>
+/// A Gateway group this folder publishes its models to: its name here, its management address and the fingerprint of the suite's root its certificate
+/// must chain to. Nothing secret: a publish calls it with the person's access token.
+/// </summary>
+public sealed record PairedProxy(string Name, string Url, string SuiteRoot, DateTimeOffset AddedAt);
 
-/// <summary>The serving groups this server is paired with, in <c>proxies.json</c> of its directory.</summary>
+/// <summary>The Gateway groups this folder publishes to, in <c>proxies.json</c> of its directory.</summary>
 public sealed class StoreProxies(string directory)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -21,7 +25,7 @@ public sealed class StoreProxies(string directory)
     {
         if (!System.IO.File.Exists(File)) return [];
         try { return JsonSerializer.Deserialize<List<PairedProxy>>(System.IO.File.ReadAllText(File), Json) ?? []; }
-        catch (JsonException) { throw new InvalidDataException($"{File} is not a list of paired proxies; remove it and pair again."); }
+        catch (JsonException) { throw new InvalidDataException($"{File} is not a list of Gateway groups; remove it and add them again (dbdatastore gateway add)."); }
     }
 
     public PairedProxy? Find(string name) => All().FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
@@ -93,29 +97,29 @@ public sealed record StorePublishResult(bool Ok, string Message, JsonObject? Det
 /// Publishing is the one act that makes the model being worked on available: its tables are brought to it (the migration step), this server's copy is pinned to it, and that version, never a model still being worked on,
 /// is sent to the groups, each in three calls as a Build server publishes a semantic package: the write login of the model's connection as a secret of the group, a data source that refers to it, the model naming that data source.
 /// </summary>
-public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity, string directory, StoreConnections connections)
+public sealed class StorePublisher(StoreProxies groups, string directory, StoreConnections connections, Func<string, string?>? environment = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>The encrypted store in this server's directory, which holds the key it signs with as a client.</summary>
-    public static EncryptedFileSecretStore OpenSecrets(string directory)
-    {
-        IKeyProtector? protector = DbDataKit.Secrets.Windows.KeyProtectors.ForService(Encoding.UTF8.GetBytes("DbDataStore"));
-        return new EncryptedFileSecretStore(SecretKeys.StoreDirectory(directory), SecretKeys.Open(directory, new SecretKeyOptions(), protector));
-    }
+    public static StorePublisher For(string directory, Func<string, string?>? environment = null) =>
+        new(new StoreProxies(directory), directory, new StoreConnections(directory), environment);
 
-    public static StorePublisher For(string directory)
+    /// <summary>
+    /// Adds the Gateway group at <paramref name="url"/> as <paramref name="name"/>: its root is read from it and taken only when its fingerprint is
+    /// <paramref name="suiteRoot"/>, which shows the address answers for the suite before anything is written.
+    /// </summary>
+    public async Task<PairedProxy> AddAsync(string name, Uri url, string suiteRoot, CancellationToken ct)
     {
-        var secrets = OpenSecrets(directory);
-        return new StorePublisher(new StoreProxies(directory), new ConsoleKeyStore(secrets, secrets), directory, new StoreConnections(directory));
-    }
-
-    /// <summary>Pairs this server with the group at <paramref name="url"/> as a publishing client, with the code its administrator made, and remembers it as <paramref name="name"/>.</summary>
-    public async Task<PairedProxy> PairAsync(string name, Uri url, string code, CancellationToken ct)
-    {
-        var self = await identity.GetOrCreateAsync(ct);
-        var paired = await PairingClient.PairAsync(url, code, self, ClientKind.Server, $"DbDataStore command line ({Path.GetFileName(Path.TrimEndingDirectorySeparator(directory))})", ct);
-        var proxy = new PairedProxy(name, paired.Url.ToString().TrimEnd('/'), paired.InstanceId, paired.CertificateFingerprint, DateTimeOffset.UtcNow);
+        using (var reader = SuiteRootPin.Reader())
+        {
+            try { using var _ = await SuiteRootPin.FetchAsync(url, suiteRoot, reader, TimeSpan.FromSeconds(30), ct); }
+            catch (SuiteRootException ex) { throw new PersonCallException($"{url.GetLeftPart(UriPartial.Authority)} {ex.Message}; check --suite-root.", ex); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                throw new PersonCallException($"{url.GetLeftPart(UriPartial.Authority)} could not be reached ({ex.Message}).", ex);
+            }
+        }
+        var proxy = new PairedProxy(name, url.GetLeftPart(UriPartial.Authority), suiteRoot, DateTimeOffset.UtcNow);
         groups.Add(proxy);
         return proxy;
     }
@@ -128,14 +132,14 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
     /// and refused when that is not enough), the server's own copy is then pinned to that version, and that version is sent to <paramref name="proxies"/>, or else to every group it is published to. With
     /// <paramref name="dryRun"/> nothing changes: the answer says what would. A group that cannot be reached keeps the version it had, and the answer says so.
     /// </summary>
-    public async Task<StorePublishResult> PublishAsync(string modelName, IReadOnlyList<string> proxies, string personId, string? personName, bool dryRun, CancellationToken ct)
+    public async Task<StorePublishResult> PublishAsync(string modelName, IReadOnlyList<string> proxies, bool dryRun, CancellationToken ct)
     {
         if (!StoreModels.IsValidName(modelName) || !File.Exists(StoreModels.FileOf(directory, modelName))) return new(false, $"There is no model '{modelName}'.");
         var publications = new StorePublications(directory);
         var targets = proxies.Count > 0 ? proxies : publications.Of(modelName);
         if (targets.Count == 0) return new(false, $"The model '{modelName}' is not published to a group yet; name one with --proxy (dbdatastore gateway list).");
         foreach (var target in targets)
-            if (groups.Find(target) is null) return new(false, $"This server is not paired with a proxy called '{target}' (dbdatastore gateway add).");
+            if (groups.Find(target) is null) return new(false, $"This folder names no Gateway group '{target}' (dbdatastore gateway add).");
 
         var text = (await File.ReadAllTextAsync(StoreModels.FileOf(directory, modelName), ct)).ReplaceLineEndings("\n");
         var check = StoreModels.Check(modelName, text);
@@ -166,7 +170,7 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
         var failures = new List<string>();
         foreach (var target in targets)
         {
-            var sent = await SendAsync(modelName, model.Connection, text, groups.Find(target)!, personId, personName, ct);
+            var sent = await SendAsync(modelName, model.Connection, text, groups.Find(target)!, ct);
             detail["groups"]!.AsArray().Add(new JsonObject { ["proxy"] = target, ["sent"] = sent.Ok, ["version"] = (int?)sent.Detail?["version"], ["unchanged"] = (bool?)sent.Detail?["unchanged"], ["error"] = sent.Ok ? null : sent.Message });
             if (sent.Ok) publications.Add(modelName, target);
             else failures.Add($"{target}: {sent.Message}");
@@ -207,12 +211,12 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
     }
 
     /// <summary>Takes the model off a group (it stops serving it) and, when no group is left, gives this server's own data path back.</summary>
-    public async Task<StorePublishResult> UnpublishAsync(string modelName, string proxyName, string personId, string? personName, CancellationToken ct)
+    public async Task<StorePublishResult> UnpublishAsync(string modelName, string proxyName, CancellationToken ct)
     {
-        if (groups.Find(proxyName) is not { } proxy) return new(false, $"This server is not paired with a proxy called '{proxyName}'.");
+        if (groups.Find(proxyName) is not { } proxy) return new(false, $"This folder names no Gateway group '{proxyName}'.");
         var publications = new StorePublications(directory);
         if (!publications.Of(modelName).Contains(proxyName)) return new(false, $"The model '{modelName}' is not published to {proxyName}.");
-        var (ok, _, status) = await CallAsync(proxy, personId, personName, HttpMethod.Delete, $"/api/v1/entity-models/{Uri.EscapeDataString(modelName)}", null, ct);
+        var (ok, _, status) = await CallAsync(proxy, HttpMethod.Delete, $"/api/v1/entity-models/{Uri.EscapeDataString(modelName)}", null, ct);
         // a group that no longer has it (removed there by its administrator) is as good as taken off
         if (!ok && !status.StartsWith("404", StringComparison.Ordinal)) return new(false, $"{proxyName} did not take '{modelName}' off: {status}.");
         publications.Remove(modelName, proxyName);
@@ -220,12 +224,15 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
         return new(true, left.Count == 0 ? $"{modelName} is no longer published; this server reads and writes it again." : $"{modelName} is no longer published to {proxyName}; it still is to {string.Join(", ", left)}.");
     }
 
-    private async Task<(bool Ok, JsonNode? Body, string Status)> CallAsync(PairedProxy proxy, string personId, string? personName, HttpMethod method, string path, object? body, CancellationToken ct)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<HttpClient>> _clients = new(StringComparer.Ordinal);
+
+    private async Task<(bool Ok, JsonNode? Body, string Status)> CallAsync(PairedProxy proxy, HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var self = await identity.GetOrCreateAsync(ct);
-        using var http = new HttpClient(PairingClient.Pinned(proxy.Fingerprint)) { BaseAddress = new Uri(proxy.Url), Timeout = TimeSpan.FromSeconds(60) };
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, self.Issuer().Issue(new ConsoleTokenRequest(proxy.InstanceId, personId, personName, ServerRole.Publisher)));
+        // the person's own access token: the Gateway's audit names the person, and the person's roles there decide what the publish may do
+        HttpClient http;
+        try { http = await _clients.GetOrAdd(proxy.Name, _ => PersonCalls.ClientAsync(new Uri(proxy.Url), proxy.SuiteRoot, DbDataKit.Trust.SuiteKinds.Gateway, PersonCalls.Token(environment), TimeSpan.FromSeconds(60), ct)); }
+        catch (PersonCallException ex) { _clients.TryRemove(proxy.Name, out _); return (false, null, ex.Message); }
+        using var request = new HttpRequestMessage(method, path.TrimStart('/'));
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         try
         {
@@ -240,12 +247,12 @@ public sealed class StorePublisher(StoreProxies groups, ConsoleKeyStore identity
     }
 
     /// <summary>Sends the released version to one group: the write login of its connection as the group's secret, a data source that refers to it, then the model, each on the version the group has.</summary>
-    private async Task<StorePublishResult> SendAsync(string modelName, string connection, string text, PairedProxy proxy, string personId, string? personName, CancellationToken ct)
+    private async Task<StorePublishResult> SendAsync(string modelName, string connection, string text, PairedProxy proxy, CancellationToken ct)
     {
         (string Engine, string ConnectionString) login;
         try { login = await connections.WriteConnectionStringAsync(connection, ct); }
         catch (StoreConnectionException ex) { return new(false, ex.Message); }
-        Task<(bool Ok, JsonNode? Body, string Status)> Send(HttpMethod method, string path, object? body = null) => CallAsync(proxy, personId, personName, method, path, body, ct);
+        Task<(bool Ok, JsonNode? Body, string Status)> Send(HttpMethod method, string path, object? body = null) => CallAsync(proxy, method, path, body, ct);
 
         var secret = await Send(HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(connection + "-write")}", new { value = login.ConnectionString });
         if (!secret.Ok || (string?)secret.Body?["reference"] is not { } reference) return new(false, $"the group did not keep the login of '{connection}' ({secret.Status})");

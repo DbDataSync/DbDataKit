@@ -283,6 +283,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         return new TrustAnswer(null, null, null, await PublishAsync(held, ct));
     }
 
+    /// <summary>The peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the console did not issue it, revoked it, or it ended.</summary>
+    public SuiteName PeerOf(X509Certificate2? caller) => Known(caller).Name;
+
     private (string Serial, SuiteName Name) Known(X509Certificate2? caller)
     {
         if (caller is null) throw new SuiteTrustRefusedException("the call presented no certificate; it is made with the peer's suite certificate");

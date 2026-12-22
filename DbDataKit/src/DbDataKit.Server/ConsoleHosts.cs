@@ -241,14 +241,17 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     }
 
     /// <summary>
-    /// A joined machine's request for a service's join token: the host is found by its key and its signature checked, the request must be recent, and the
-    /// service must be one its token named with the same group. A service whose instance the console lists already gets no token. The signature is made
-    /// over the suite's root the host pinned, <paramref name="ownFingerprint"/>.
+    /// A joined machine's request for a service's join token: the host is known by the suite certificate it presented (<paramref name="caller"/>), which
+    /// the console must have issued to a host and not revoked, and the service must be one its token named with the same group. A service whose
+    /// instance the console lists already gets no token.
     /// </summary>
-    public HostOutcome<HostTokenAnswer> Token(HostTokenRequest request, string ownFingerprint)
+    public HostOutcome<HostTokenAnswer> Token(HostTokenRequest request, System.Security.Cryptography.X509Certificates.X509Certificate2? caller)
     {
-        var now = _clock.GetUtcNow();
-        var host = request.PublicKey is { } k && Base64Url.Decode(k) is { Length: ConsoleSigningKey.PublicKeyLength } ? Find(k) : null;
+        string? unknown = null;
+        DbDataKit.Trust.SuiteName? peer = null;
+        try { peer = (trust ?? throw new InvalidOperationException("This console's hosts were opened without its suite authority.")).PeerOf(caller); }
+        catch (SuiteTrustRefusedException ex) { unknown = ex.Message; }
+        var host = peer is { Kind: DbDataKit.Trust.SuiteKinds.Host } ? FindById(peer.Instance) : null;
         var target = $"{(host?.Machine ?? "unknown")} {(request.Service is { } s && ServicePattern().IsMatch(s) ? s : "unknown")}";
 
         HostOutcome<HostTokenAnswer> Refuse(int status, string reason, string told)
@@ -259,14 +262,9 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
 
         if (TokenShape(request) is { } problem) return Refuse(400, "the request is not a host's request for a token: " + problem, "The request is not a host's request for a token: " + problem + ".");
         if (host is null)
-            return Refuse(403, "no machine joined with this key", "The console does not know this machine: it was forgotten on the console, or it joined another console. " +
+            return Refuse(403, unknown ?? (peer is null ? "no machine joined with this certificate" : $"{peer} is not a machine's certificate, or the machine was forgotten"),
+                "The console does not know this machine: it was forgotten on the console, or it joined another console. " +
                 "Make a new command on the console (dbdatakit-console setup invite host) and run it on this machine.");
-        if (!ConsoleSigningKey.Verify(Base64Url.Decode(host.PublicKey), HostJoinProof.Token(ownFingerprint, request), Base64Url.Decode(request.Signature!)))
-            return Refuse(403, "the signature does not match the machine's key, or was made for another console", "The console did not accept the request: its signature does not match this machine's key for this console.");
-        var time = DateTimeOffset.Parse(request.Time!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        if ((now - time).Duration() > HostJoinProof.MaxSkew)
-            return Refuse(403, $"the request was made at {time:O}, more than {HostJoinProof.MaxSkew.TotalMinutes:0} minutes from the console's clock ({now:O})",
-                $"The request was made at {time:u} by this machine's clock, and the console's clock says {now:u}. Set the clocks right (NTP), then start the host service again.");
         if (Mismatch(host.Grants, request.Service!, request.Group) is { } wrong) return Refuse(403, wrong, Told(host.Grants, wrong));
 
         if (request.InstanceId is { } instance && registry?.All().Any(i => i.InstanceId == instance) == true)
@@ -310,11 +308,11 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         return r with { Tries = tries, CancelledAt = r.CancelledAt ?? (tries >= JoinTokens.MaxTries && r.SpentAt is null ? now : null) };
     });
 
-    private JoinedHost? Find(string publicKey) => state.Retry(() =>
+    private JoinedHost? FindById(string id) => state.Retry(() =>
     {
         using var connection = state.OpenConnection();
-        using var cmd = state.Command(Module, connection, "SELECT " + HostColumns + " FROM {table:joined_host} WHERE public_key = $key;");
-        using var reader = cmd.Bind(state, "key", publicKey).ExecuteReader();
+        using var cmd = state.Command(Module, connection, "SELECT " + HostColumns + " FROM {table:joined_host} WHERE id = $id;");
+        using var reader = cmd.Bind(state, "id", id).ExecuteReader();
         return reader.Read() ? ReadHost(reader) : null;
     });
 
@@ -347,12 +345,9 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         : null;
 
     private static string? TokenShape(HostTokenRequest r) =>
-        r.PublicKey is null || Base64Url.Decode(r.PublicKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the public key is missing or not a 32-byte Ed25519 key"
-        : r.Service is not { } s || !ServicePattern().IsMatch(s) ? "the service is missing or not a service's name"
+        r.Service is not { } s || !ServicePattern().IsMatch(s) ? "the service is missing or not a service's name"
         : r.Group is { } g && ServerGroup.Problem(g) is not null ? "the group is not a group's name"
         : r.InstanceId is { } i && !IdPattern().IsMatch(i) ? "the instance id is not valid"
-        : r.Time is null || !DateTimeOffset.TryParse(r.Time, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _) ? "the time is missing or not a time"
-        : r.Signature is null || Base64Url.Decode(r.Signature) is not { Length: 64 } ? "the signature is missing or not a signature"
         : null;
 
     [GeneratedRegex("^[A-Za-z0-9]([A-Za-z0-9.-]{0,252}[A-Za-z0-9])?$")]
@@ -368,7 +363,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
 /// <summary>
 /// The console's routes of a machine's join (<see cref="HostJoinPaths"/>): <c>POST</c> <see cref="HostJoinPaths.Join"/> takes a <see cref="HostJoinRequest"/>
 /// and <c>POST</c> <see cref="HostJoinPaths.Token"/> a <see cref="HostTokenRequest"/>; each answers its answer, or its status and <c>{"error": ...}</c>.
-/// Neither takes a sign-in: the machine's token, then the host's own key, is the only credential, and <see cref="ConsoleHosts"/> checks it.
+/// Neither takes a sign-in: the machine's token, then the host's suite certificate, is the only credential, and <see cref="ConsoleHosts"/> checks it.
 /// </summary>
 public static class ConsoleHostJoinRoutes
 {
@@ -390,7 +385,7 @@ public static class ConsoleHostJoinRoutes
         var token = app.MapPost(HostJoinPaths.Token, async (HttpContext http) =>
         {
             if (await ReadAsync<HostTokenRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
-            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Token(request, suite().RootFingerprint);
+            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Token(request, http.Connection.ClientCertificate);
             // the answer holds a token: no cache along the way keeps it
             http.Response.Headers.CacheControl = "no-store";
             return Answer(http, outcome, "A host's request for a service's join token was refused");

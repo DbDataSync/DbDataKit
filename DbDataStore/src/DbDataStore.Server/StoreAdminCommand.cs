@@ -1,5 +1,6 @@
 using DbDataKit.Cli;
 using DbDataKit.DataModel.Storage;
+using DbDataKit.Web.Trust;
 
 namespace DbDataStore.Server;
 
@@ -22,14 +23,14 @@ public static class StoreAdminCommand
             DataSchemas.Object([("model", DataSchemas.String), ("proxy", DataSchemas.String)], "model", "proxy")),
     ]);
 
-    public static Noun Proxy() => new("gateway", "The serving groups this server publishes its models to",
+    public static Noun Proxy() => new("gateway", "The Gateway groups this folder publishes its models to; a publish calls them with your access token (DBDATAKIT_ACCESS_TOKEN)",
     [
-        new Verb("add", "Pair this server with a serving group (a Proxy) as a publishing client, with a code its administrator made (dbdatakit-gateway server pair --max-role publisher)", EffectClass.RepoFilesOnly,
-            $"<name> --url <https address> --code <pairing code> {Where}", AddProxyAsync,
-            DataSchemas.Object([("name", DataSchemas.String), ("url", DataSchemas.String), ("instance_id", DataSchemas.String)], "name", "url", "instance_id")),
-        new Verb("list", "The serving groups this server is paired with", EffectClass.OfflineOnly, Where, ListProxiesAsync,
-            DataSchemas.Object([("proxies", DataSchemas.ListOf(DataSchemas.Object([("name", DataSchemas.String), ("url", DataSchemas.String), ("instance_id", DataSchemas.String)], "name", "url", "instance_id")))], "proxies")),
-        new Verb("remove", "Forget a serving group (it keeps what was published; unpair this server there too)", EffectClass.RepoFilesOnly, $"<name> {Where}", RemoveProxyAsync,
+        new Verb("add", "Name a Gateway group by its management address and the suite's root its certificate chains to (the console's Add a server screen shows the root)", EffectClass.RepoFilesOnly,
+            $"<name> --url <https address> [--suite-root sha256:<hex>] {Where}", AddProxyAsync,
+            DataSchemas.Object([("name", DataSchemas.String), ("url", DataSchemas.String), ("suite_root", DataSchemas.String)], "name", "url", "suite_root")),
+        new Verb("list", "The Gateway groups this folder publishes to", EffectClass.OfflineOnly, Where, ListProxiesAsync,
+            DataSchemas.Object([("proxies", DataSchemas.ListOf(DataSchemas.Object([("name", DataSchemas.String), ("url", DataSchemas.String), ("suite_root", DataSchemas.String)], "name", "url", "suite_root")))], "proxies")),
+        new Verb("remove", "Forget a Gateway group (it keeps what was published)", EffectClass.RepoFilesOnly, $"<name> {Where}", RemoveProxyAsync,
             DataSchemas.Object([("removed", DataSchemas.String)], "removed")),
     ]);
 
@@ -43,8 +44,8 @@ public static class StoreAdminCommand
         }
         var model = parsed.Words[0];
         var dryRun = parsed.Has("dry-run");
-        // the operator on the server's machine: the person the group's audit names
-        var result = await StorePublisher.For(DirectoryOf(parsed)).PublishAsync(model, parsed.Get("proxy") is { Length: > 0 } proxy ? [proxy] : [], "local:" + Environment.UserName, Environment.UserName, dryRun, context.Cancellation);
+        // the person whose access token DBDATAKIT_ACCESS_TOKEN holds: the person the group's audit names
+        var result = await StorePublisher.For(DirectoryOf(parsed)).PublishAsync(model, parsed.Get("proxy") is { Length: > 0 } proxy ? [proxy] : [], dryRun, context.Cancellation);
         foreach (var statement in result.Detail?["statements"]?.AsArray() ?? []) await context.Out.WriteLineAsync($"  {(string?)statement!["description"]}");
         if (!result.Ok)
         {
@@ -68,7 +69,7 @@ public static class StoreAdminCommand
             await context.Error.WriteLineAsync($"Usage: model unpublish <model> --proxy <name> {Where}");
             return CliExit.Usage;
         }
-        var result = await StorePublisher.For(DirectoryOf(parsed)).UnpublishAsync(parsed.Words[0], proxy, "local:" + Environment.UserName, Environment.UserName, context.Cancellation);
+        var result = await StorePublisher.For(DirectoryOf(parsed)).UnpublishAsync(parsed.Words[0], proxy, context.Cancellation);
         if (!result.Ok) { await context.Error.WriteLineAsync(result.Message); return CliExit.Failure; }
         await context.Out.WriteLineAsync(result.Message);
         context.Data["model"] = parsed.Words[0];
@@ -78,25 +79,24 @@ public static class StoreAdminCommand
 
     private static async Task<int> AddProxyAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "url", "code", "repo" });
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1 || parsed.Get("code") is not { Length: > 0 } code
-            || !Uri.TryCreate(parsed.Get("url"), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "url", "suite-root", "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1 || !Uri.TryCreate(parsed.Get("url"), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
         {
-            await context.Error.WriteLineAsync($"Usage: gateway add <name> --url <https address> --code <pairing code> {Where}");
+            await context.Error.WriteLineAsync($"Usage: gateway add <name> --url <https address> [--suite-root sha256:<hex>] {Where}");
             return CliExit.Usage;
         }
         var name = parsed.Words[0];
         if (!StoreModels.IsValidName(name)) { await context.Error.WriteLineAsync($"'{name}' is not a name: lower-case letters, digits, '-' and '_'."); return CliExit.Usage; }
         try
         {
-            var proxy = await StorePublisher.For(DirectoryOf(parsed)).PairAsync(name, url, code, context.Cancellation);
-            await context.Out.WriteLineAsync($"Paired with {proxy.Url} ({proxy.InstanceId}) as {name}.");
+            var proxy = await StorePublisher.For(DirectoryOf(parsed)).AddAsync(name, url, PersonCalls.Root(parsed.Get("suite-root")), context.Cancellation);
+            await context.Out.WriteLineAsync($"Added {proxy.Url} as {name}; its certificate chains to {proxy.SuiteRoot}.");
             context.Data["name"] = name;
             context.Data["url"] = proxy.Url;
-            context.Data["instance_id"] = proxy.InstanceId;
+            context.Data["suite_root"] = proxy.SuiteRoot;
             return CliExit.Ok;
         }
-        catch (DbDataKit.Web.Trust.PairingFailedException ex)
+        catch (PersonCallException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
@@ -108,9 +108,9 @@ public static class StoreAdminCommand
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0) { await context.Error.WriteLineAsync($"Usage: gateway list {Where}"); return CliExit.Usage; }
         var all = new StoreProxies(DirectoryOf(parsed)).All();
-        foreach (var p in all) await context.Out.WriteLineAsync($"{p.Name}  {p.Url}  {p.InstanceId}");
-        if (all.Count == 0) await context.Out.WriteLineAsync("This server is not paired with a serving group.");
-        context.Data["proxies"] = all.Select(p => new Dictionary<string, object?> { ["name"] = p.Name, ["url"] = p.Url, ["instance_id"] = p.InstanceId }).ToList();
+        foreach (var p in all) await context.Out.WriteLineAsync($"{p.Name}  {p.Url}  {p.SuiteRoot}");
+        if (all.Count == 0) await context.Out.WriteLineAsync("This folder names no Gateway group (dbdatastore gateway add).");
+        context.Data["proxies"] = all.Select(p => new Dictionary<string, object?> { ["name"] = p.Name, ["url"] = p.Url, ["suite_root"] = p.SuiteRoot }).ToList();
         return CliExit.Ok;
     }
 
@@ -118,7 +118,7 @@ public static class StoreAdminCommand
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync($"Usage: gateway remove <name> {Where}"); return CliExit.Usage; }
-        if (!new StoreProxies(DirectoryOf(parsed)).Remove(parsed.Words[0])) { await context.Error.WriteLineAsync($"This server is not paired with '{parsed.Words[0]}'."); return CliExit.Failure; }
+        if (!new StoreProxies(DirectoryOf(parsed)).Remove(parsed.Words[0])) { await context.Error.WriteLineAsync($"This folder names no Gateway group '{parsed.Words[0]}'."); return CliExit.Failure; }
         await context.Out.WriteLineAsync($"Forgot {parsed.Words[0]}.");
         context.Data["removed"] = parsed.Words[0];
         return CliExit.Ok;
