@@ -108,6 +108,39 @@ The check is a second line. The proxy also opens every source read-only, which s
 driver's own read-only keyword where the driver is known. Some drivers ignore both. The login the source is configured with is what really limits
 what a read can reach, so give the proxy's sources a login that may only read.
 
+## Reading through the proxy
+
+A database connection of engine `odbc` with an `odbc_proxy` section is read through a proxy, and not by an ODBC driver of the machine that runs the task. It
+keeps its engine, so its dialect and its connection API are those of any ODBC database. The section names where the proxy listens, the SHA-256 of the
+certificate the proxy presents, and the source on the proxy:
+
+```yaml
+schema: connection/2
+name: sales-access
+engine: odbc
+access: readonly
+odbc_proxy:
+  address: https://winsrv01.example.com:7860
+  certificate: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  source: sales
+```
+
+- The connection is read-only: `access: readonly` is required, since the proxy never writes.
+- The proxy holds the source's address and login, so the connection's own `address`, `connection_string`, `connection_string_secret`, `auth`,
+  `read_login` and `write_login` are refused when `odbc_proxy` is set. The answer names the connection and the key:
+  ``The connection 'sales-access' is reached through an ODBC proxy, which holds the source's address and login: `address` is not used with `odbc_proxy`.``
+- The caller accepts the one certificate the pin names, whatever authority signed it.
+- A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner checks the proxy's
+  address and port against its outbound list before anything connects, names the run to the proxy (`run:<id>`, which the proxy writes into its audit),
+  and refuses a write before it leaves the Runner.
+- Sync, Build, the Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
+  ``The connection 'sales-access' (file 'sales-access.yaml') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the database group only: it does not read from or write to a proxy source.``
+  A Sync replication whose source or target is such a connection does not start for that reason.
+
+The certificate and the credential a Runner presents to the proxy come from the host that starts the Runner's connector runtime. A Runner host that gives it
+none refuses the connection with the code `odbc-proxy-no-credential`. Until the suite's policy decides who may read a source, a credential is made by
+hand with the library (`OdbcProxyGrantIssuer`) for a lab check: the credential is a lab step until then.
+
 ## When a source fails
 
 When the source fails (a driver error, a wrong column name, a login the database refuses), the caller gets the failure's classified kind and code in
@@ -326,5 +359,5 @@ Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
 
 ## Planned
 
-- **Planned.** The Runner and the Gateway reading through the proxy with a connection kind that names the proxy and its source.
+- **Planned.** The Runner presenting its suite certificate to the proxy, and the proxy deciding each read by the suite's policy, in place of the signed credential. The Gateway reading a proxy source.
 - **Planned.** SQL Server Analysis Services read through the proxy with ADOMD.NET.

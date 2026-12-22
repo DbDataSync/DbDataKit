@@ -7,7 +7,7 @@ Built (the task's "Done when" passes: tests against the fake in the console, the
 - Chains: console (`ConsoleConnections`), Gateway (`SecretsRuntime`), Runner (`RunnerHostSettings.DefaultSecrets`, `vaults/` then the console's copies), Store (`StoreConnections`). The console sends a vault connection to a Runner before a connection that reads from it.
 - Console Connections page: the three kinds, a form for each, Test signs in. docs/vaults.md, READMEs, ui-editors row, release note.
 
-Not built: the members issuer's wiring on the console (its key in the console's store, issuing over the member's mutual TLS, writing the two documents for the administrator) needs TRUST-1's mutual TLS; it goes in with OPENBAO-2 once TRUST-1 is in dev.
+Not built: the members issuer's wiring (its signing key held by TRUST's signer member, never the console; issuing over the member's mutual TLS, writing the two documents for the administrator) needs TRUST-1's mutual TLS; it goes in with OPENBAO-2 once TRUST-1 is in dev.
 
 Choices (to resolve before ready):
 - Significant, OPENBAO-P1: Entra checks a federated token against the issuer's discovery and key documents, read from the internet, and takes RS256 only (the identity home signs ES256). Built: the members issuer has its own RSA key and writes the two documents for the administrator to publish on a static site (an Azure storage static web site), so the console's address stays private. Other options: serve them from the console (needs the console reachable from the internet), or skip federation and use client secrets.
