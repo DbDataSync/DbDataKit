@@ -209,7 +209,7 @@ if [[ -n ${images[host]:-} ]]; then
   labels[spc_t]=$(probe --security-opt label=type:spc_t)
   labels[disable]=$(probe --security-opt label=disable)
   for label in default container_engine_t spc_t disable; do echo "SELinux label $label: ${labels[$label]}"; done
-  denied=$(guest sudo ausearch -m avc -ts recent 2> /dev/null | grep -o 'avc:  denied  { [a-z_ ]* } for .* scontext=[^ ]* tcontext=[^ ]* tclass=[a-z_]*' | sed 's/ pid=[0-9]*//; s/ ino=[0-9]*//' | sort -u | head -n 10 || true)
+  denied=$( { guest sudo ausearch -m avc -ts recent 2> /dev/null; guest sudo journalctl -k --no-pager -n 400 2> /dev/null; } | grep -o 'avc:  denied  { [a-z_ ]* } for .* scontext=[^ ]* tcontext=[^ ]* tclass=[a-z_]*' | sed 's/ pid=[0-9]*//; s/ ino=[0-9]*//; s/ dev="[^"]*"//' | sort -u | head -n 10 || true)
   [[ -z $denied ]] || { echo "the denials SELinux logged:"; echo "$denied"; }
   [[ ${labels[disable]} == "socket, folders" ]] || { echo "with label=disable, the host's container cannot use the socket and its folders: ${labels[disable]}"; exit 1; }
   selinux="default: ${labels[default]}; container_engine_t: ${labels[container_engine_t]}; spc_t: ${labels[spc_t]}; disable: ${labels[disable]}"
