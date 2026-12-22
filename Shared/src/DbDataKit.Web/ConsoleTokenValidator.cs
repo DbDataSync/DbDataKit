@@ -45,7 +45,7 @@ public sealed class ConsoleTokenValidator(string instanceId, IPairedClients clie
             var issuer = Str(root, "iss");
             if (issuer is null) return TokenResult.Refused(TokenFailure.MissingClaim, "iss");
             var console = clients.Find(issuer);
-            if (console is null) return TokenResult.Refused(TokenFailure.UnknownIssuer, $"console '{issuer}' is not paired");
+            if (console is null) return TokenResult.Refused(TokenFailure.UnknownIssuer, $"console '{issuer}' is not the console of this server's suite");
 
             var signingInput = Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]);
             if (!ConsoleSigningKey.Verify(console.PublicKey, signingInput, signature))

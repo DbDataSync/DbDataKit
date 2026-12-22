@@ -148,7 +148,7 @@ public sealed class ControlRunApprovalVerifier(string instanceId, IPairedClients
 
             var root = claims.RootElement;
             if (Str(root, "iss") is not { } issuer) return ControlApprovalResult.Refused(ControlApprovalFailure.Malformed, "iss");
-            if (clients.Find(issuer) is not { } console) return ControlApprovalResult.Refused(ControlApprovalFailure.UnknownIssuer, $"'{issuer}' is not paired");
+            if (clients.Find(issuer) is not { } console) return ControlApprovalResult.Refused(ControlApprovalFailure.UnknownIssuer, $"'{issuer}' is not the console of this server's suite");
             if (console.Kind != ClientKind.Console) return ControlApprovalResult.Refused(ControlApprovalFailure.NotAConsole, $"'{console.Name}' is a paired client but not a console");
             if (!ConsoleSigningKey.Verify(console.PublicKey, Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), signature))
                 return ControlApprovalResult.Refused(ControlApprovalFailure.BadSignature, $"the signature does not match the key of console '{issuer}'");

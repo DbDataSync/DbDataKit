@@ -75,7 +75,7 @@ describe('the console navigation', () => {
     expect(visibleGroups(toGroups(flat), false)).toEqual([{ items: [flat[0]] }])
   })
 
-  const server = (id: string, product: string, reachable = true): InstanceSummary => ({ id, name: id, url: `https://${id}`, product, version: '1', apiVersion: 1, reachable, ready: reachable, problem: reachable ? null : 'connection refused', pairedAt: null })
+  const server = (id: string, product: string, reachable = true): InstanceSummary => ({ id, name: id, url: `https://${id}`, product, version: '1', apiVersion: 1, reachable, ready: reachable, problem: reachable ? null : 'connection refused', joinedAt: null })
 
   it('lists each paired server by its name and product under Servers, marked when it does not answer, and Projects for the Workspace', () => {
     const nav = navWithServers([server('runner-a', PRODUCT.runner), server('gateway-east', PRODUCT.gateway), server('gateway-west', PRODUCT.gateway, false), server('workspace', PRODUCT.workspace)])

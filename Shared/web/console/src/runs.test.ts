@@ -3,7 +3,7 @@ import { loadRuns, runnerRunRow, sortRuns, took, visible, type RunnerRun } from 
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
-const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
 const runner = server('r1', 'Runner prod', PRODUCT.runner)
 
 const runnerRun = (over: Partial<RunnerRun> = {}): RunnerRun => ({ id: 'x', package: 'etl', channel: 'prod', task: 'extract', outcome: 'succeeded', started: '2026-11-10T11:00:00Z', finished: '2026-11-10T11:00:30Z', rows: 3, failed_item: null, failure: null, ...over })

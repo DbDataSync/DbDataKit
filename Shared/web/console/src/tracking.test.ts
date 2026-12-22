@@ -3,7 +3,7 @@ import { commonText, connectionOf, copyRows, keepStale, lagText, switchPrimary, 
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
-const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
 const build = server('b1', 'Runner prod', PRODUCT.runner)
 const identity = 'buildtracking:mssql://sql01/wh.dbdatabuild.tracking@sales'
 const point = (key: string, time: string) => ({ order: 1, key, time })
