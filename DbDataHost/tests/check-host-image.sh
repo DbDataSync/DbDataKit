@@ -52,7 +52,10 @@ trap "exit 143" TERM INT
 declare -A took=()
 clock() { date +%s; }
 id_of() { docker image inspect --format '{{.Id}}' "$1"; }
-state() { docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$1" 2> /dev/null || echo gone; }
+state() {
+  local seen
+  seen=$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$1" 2> /dev/null) && echo "$seen" || echo gone
+}
 # waits until the container runs and its health check passes
 ready() {
   local name=$1 limit=${2:-600} seen
@@ -240,7 +243,8 @@ joined "after the refused handover"
 took[back]=$(( $(clock) - mark ))
 echo "the handover to a failing host was refused after its limit; host.yaml was put back and the services answered again ${took[back]} s after it began"
 
-summary="| ${took[install]} s | ${took[platform]} s | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"
+[[ ${took[platform]} == "not run"* ]] || took[platform]="${took[platform]} s"
+summary="| ${took[install]} s | ${took[platform]} | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"
 echo "install, platform restart, crash, one-off command, journal, handover, refused handover and back: $summary"
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {

@@ -3,10 +3,13 @@
 # overlay, with the data disk, the seed disk and the Ignition config it writes; the Linux host service inside starts the console, the Gateway and the
 # Runner from the images on the seed disk, on its own state container, and joins them to the console. The check runs a sandboxed task of the sample
 # package on the Runner, upgrades the operating system to the next pinned release, checks that the services kept their data and still run a
-# sandboxed task, rolls back to the first release and checks it again. It prints the time of each part, and adds it to the job's summary.
+# sandboxed task, rolls back to the first release and checks it again. With the host service's own image (host=<image>), the check then moves the
+# host into a container of that image (docs/host-service.md, "The host in its own image"): it finds which SELinux label lets a container use the
+# platform's socket and the host's folders, stops the host's units, installs the host from its image with the keeper's channel in its container, and
+# reaches that channel with `vm run`. It prints the time of each part, and adds it to the job's summary.
 # Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images built, the host's release packaged and the sample package published:
 #   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> \
-#     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+#     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [host=<image>]
 # The check boots the first release of Fedora CoreOS pinned for QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
@@ -186,14 +189,55 @@ took[rollback]=$(( $(clock) - mark ))
 kept "after the rollback to $from" 3
 "$program" vm status --folder "$vm"
 
-summary="| $os | ${took[fetch]} s | ${took[save]} s | ${took[boot]} s | ${took[services]} s | ${took[task]} s | ${took[upgrade]} s | ${took[rollback]} s |"
-echo "fetch, save, boot, services, task, upgrade, rollback: $summary"
+# The host from its own image, in the VM: the SELinux label that lets its container use the platform's socket and the host's folders, then the host's
+# container in place of its units, with the keeper's channel in it
+took[host]="not run" selinux="not checked"
+if [[ -n ${images[host]:-} ]]; then
+  mark=$(clock)
+  docker save "${images[host]}" | guest sudo docker load > /dev/null
+  host_image=$(docker image inspect --format '{{.Id}}' "${images[host]}")
+  [[ $(guest getenforce) == Enforcing ]] || { echo "SELinux is $(guest getenforce) in the guest, not enforcing"; exit 1; }
+  # each label: the platform's version through its socket, and a file written in the host's folders and the keeper's key read
+  probe() {
+    guest sudo docker run --rm "$@" --volume /var/run/docker.sock:/var/run/docker.sock "$host_image" host platform > /dev/null 2>&1 && echo -n socket || echo -n "no socket"
+    guest sudo docker run --rm "$@" --volume /etc/dbdatakit:/etc/dbdatakit --volume /etc/dbdatakit-vm:/etc/dbdatakit-vm:ro --entrypoint /bin/sh "$host_image" \
+      -c 'touch /etc/dbdatakit/.label-probe && rm /etc/dbdatakit/.label-probe && test -r /etc/dbdatakit-vm/channel.key' > /dev/null 2>&1 && echo ", folders" || echo ", no folders"
+  }
+  declare -A labels=()
+  labels[default]=$(probe)
+  labels[container_engine_t]=$(probe --security-opt label=type:container_engine_t)
+  labels[spc_t]=$(probe --security-opt label=type:spc_t)
+  labels[disable]=$(probe --security-opt label=disable)
+  for label in default container_engine_t spc_t disable; do echo "SELinux label $label: ${labels[$label]}"; done
+  denied=$(guest sudo ausearch -m avc -ts recent 2> /dev/null | grep -o 'avc:  denied  { [a-z_ ]* } for .* scontext=[^ ]* tcontext=[^ ]* tclass=[a-z_]*' | sed 's/ pid=[0-9]*//; s/ ino=[0-9]*//' | sort -u | head -n 10 || true)
+  [[ -z $denied ]] || { echo "the denials SELinux logged:"; echo "$denied"; }
+  [[ ${labels[disable]} == "socket, folders" ]] || { echo "with label=disable, the host's container cannot use the socket and its folders: ${labels[disable]}"; exit 1; }
+  selinux="default: ${labels[default]}; container_engine_t: ${labels[container_engine_t]}; spc_t: ${labels[spc_t]}; disable: ${labels[disable]}"
+
+  # the host's units stop, and the host's container takes over the services and the keeper's channel
+  guest sudo sh -c 'printf "channel:\n  listen: vsock\n" >> /etc/dbdatakit/host.yaml'
+  guest sudo systemctl stop dbdatakit-channel.service dbdatakit.service
+  guest sudo docker run --rm --security-opt label=disable --volume /var/run/docker.sock:/var/run/docker.sock --volume /etc/dbdatakit:/etc/dbdatakit \
+    "$host_image" host install --wait 300
+  # `host health` answers 0 only in the host's container: the command ran there, through the channel the container listens on
+  "$program" vm run --folder "$vm" --wait 60 -- host health < /dev/null || { echo "vm run did not reach the channel in the host's container"; exit 1; }
+  [[ $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit) == "$host_image unless-stopped" ]] \
+    || { echo "the host's container in the guest is $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit)"; exit 1; }
+  joined
+  took[host]="$(( $(clock) - mark )) s"
+  echo "the host runs from its image in the guest, the keeper's channel in its container answers vm run, and the services are joined (${took[host]})"
+fi
+
+summary="| $os | ${took[fetch]} s | ${took[save]} s | ${took[boot]} s | ${took[services]} s | ${took[task]} s | ${took[upgrade]} s | ${took[rollback]} s | ${took[host]} |"
+echo "fetch, save, boot, services, task, upgrade, rollback, host from its image: $summary"
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### The suite in a VM ($os $from, upgraded to $to and rolled back)"
     echo
-    echo "| System | Fetch the images | Save the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |"
-    echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
+    echo "| System | Fetch the images | Save the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel | Host from its image |"
+    echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
     echo "$summary"
+    echo
+    echo "SELinux labels of the host's container (the platform's socket; the host's folders and the keeper's key): $selinux"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
