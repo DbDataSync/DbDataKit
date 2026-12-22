@@ -1576,6 +1576,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: `dbdatakit service install` on Windows takes the release beside the program when it is given no `--release`.** The release files beside the program go with it. What to do: nothing; `--release` and `--release-file` name a release of your own as before. A folder with more than one release zip beside the program is refused.
 - **New: `scoop update -g dbdatakit` and `scoop uninstall -g dbdatakit` look after the Windows service.** Stop the service before an update (`Stop-Service DbDataKit`), since Scoop refuses to replace a program that runs; the update starts it again from the new version. An uninstall stops and removes the service and keeps the VM and its data. What to do: stop the service before `scoop update -g dbdatakit`.
 - **New: `DbDataHost/scripts/package.sh <version> [outdir] --rid win-x64` packs the Windows program.** What to do: nothing.
+- **New: `--trust-release-commit <commit>` on `dbdatakit service install`, `vm create` and `upgrade --release` on Windows, and `dbdatakit settings trust <commit>...` in the VM.** A snapshot of a branch installs on Windows as it does on Linux: the program accepts the release signed at that commit, and the host in the VM lists the commit in `trusted_release_commits`. What to do: nothing; give the option to install a snapshot of a branch.
 
 ## The host service's own image
 

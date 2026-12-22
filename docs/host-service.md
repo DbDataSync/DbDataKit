@@ -295,6 +295,21 @@ error: the release's attestation does not check: it was signed by https://github
 
 `dbdatakit status` and the console's posture page show the listed commits, so the extra trust is visible on the machine and in the console.
 
+On Windows the same option goes on `dbdatakit service install`, `dbdatakit vm create` and `dbdatakit upgrade --release`. The program checks the
+release against the suite's trust and the listed commits before it changes anything, and the seed disk has the host in the VM add the commits to the
+`trusted_release_commits` of its own `host.yaml` (`dbdatakit settings trust <commit>...` does it, and keeps every other line), so the host in the VM
+trusts the release's images too. The Windows `host.yaml` takes no such list; give the option again with each `upgrade --release`.
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --host-settings .\vm-host.yaml --trust-release-commit 0123456789abcdef0123456789abcdef01234567
+PS> dbdatakit config show
+  trusted commits         0123456789abcdef0123456789abcdef01234567
+```
+
+Without the option the install stops before the VM is made, naming the commit and the option:
+`C:\ProgramData\scoop\apps\dbdatakit\current\release.sigstore.json: it was signed by ...suite-release.yml@refs/heads/feature-x at the commit 0123...4567, and the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*.`
+
 ### The release a machine runs
 
 `dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the release
