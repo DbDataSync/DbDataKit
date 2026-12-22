@@ -157,35 +157,57 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// <summary>
     /// The machine's <c>dbdatakit</c> command: a script that runs the host's command in the host's running container, and, when none runs, in a
     /// one-off container of the host image the host last ran ready, with the same mounts, so a rollback works when a new host cannot start. It reads the
-    /// host's record (<see cref="HostContainerRecord"/>) in <paramref name="folders"/>.
+    /// host's record (<see cref="HostContainerRecord"/>) in <paramref name="folders"/>; before the host's first start, when there is no record yet, it
+    /// runs the image and options of <paramref name="installed"/>, which the install writes into the script, so <c>dbdatakit container install</c> and the
+    /// state commands work before the host is first ready. The one-off container is told its image (<see cref="ImageVariable"/>), since a container on
+    /// the machine's network cannot find itself by its host name.
     /// </summary>
-    public static string Wrapper(string folders)
+    public static string Wrapper(string folders, HostContainerRecord? installed = null)
     {
         var record = HostContainerRecord.FolderIn(folders);
+        var fallback = installed is null
+            ? """
+              echo "dbdatakit: $record does not name the host's container: the host service does not run from its image on this machine, or this account cannot read the record (run the command as root)." >&2
+              exit 1
+              """
+            : $"""
+              name={Quote(installed.Name)}
+              image={Quote(installed.Image)}
+              run=({string.Join(' ', installed.RunOptions.Select(Quote))})
+              """;
         return """
             #!/bin/bash
-            # dbdatakit: the host service's command on this machine. It runs the command in the host's running container, or, when no host runs, in a
+            # dbdatakit: the host service's command on this machine. It runs the command in the host's running container, or, when none runs, in a
             # one-off container of the host image the host last ran ready, with the same mounts. Written by `dbdatakit container wrapper`.
             # Design: docs/host-service.md#the-command-on-the-machine
             set -euo pipefail
             record=@RECORD@
-            if [[ ! -r $record/image || ! -r $record/name || ! -r $record/run-options ]]; then
-              echo "dbdatakit: $record does not name the host's container: the host service does not run from its image on this machine, or this account cannot read the record (run the command as root)." >&2
-              exit 1
+            if [[ -r $record/image && -r $record/name && -r $record/run-options ]]; then
+              name=$(< "$record/name")
+              image=$(< "$record/image")
+              mapfile -t run < "$record/run-options"
+            else
+            @FALLBACK@
             fi
             engine=docker
             command -v docker > /dev/null 2>&1 || engine=podman
             options=(--interactive)
             if [[ -t 0 && -t 1 ]]; then options+=(--tty); fi
-            name=$(< "$record/name")
             if [[ $("$engine" container inspect --format '{{.State.Running}}' "$name" 2> /dev/null) == true ]]; then
               exec "$engine" exec "${options[@]}" "$name" @PROGRAM@ "$@"
             fi
-            mapfile -t run < "$record/run-options"
-            exec "$engine" run --rm "${options[@]}" "${run[@]}" "$(< "$record/image")" "$@"
+            exec "$engine" run --rm "${options[@]}" --env "@VARIABLE@=$image" "${run[@]}" "$image" "$@"
 
-            """.Replace("@RECORD@", record, StringComparison.Ordinal).Replace("@PROGRAM@", ProgramPath, StringComparison.Ordinal);
+            """.Replace("@RECORD@", record, StringComparison.Ordinal).Replace("@PROGRAM@", ProgramPath, StringComparison.Ordinal)
+            .Replace("@VARIABLE@", ImageVariable, StringComparison.Ordinal)
+            .Replace("@FALLBACK@", string.Join('\n', fallback.Split('\n').Select(l => "  " + l.TrimEnd())), StringComparison.Ordinal);
     }
+
+    /// <summary>The variable that names a one-off container's own image, which <c>container install</c> makes the host's container from.</summary>
+    public const string ImageVariable = "DBDATAKIT_HOST_IMAGE";
+
+    // a word for bash, in single quotes
+    private static string Quote(string word) => "'" + word.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
     private static long Nanoseconds(TimeSpan span) => span.Ticks * 100;
 

@@ -8,9 +8,9 @@ namespace DbDataKit.VmKeeper;
 /// <summary>
 /// The Ignition configuration the keeper writes for a VM. Ignition applies it at each first boot of a system disk, the first start and each upgrade,
 /// since an upgrade boots a fresh copy of the vendor's image: it makes the data disk's file system when the disk is new and keeps it otherwise, mounts
-/// its folders where the container platform and the Linux host keep their files, turns off the system's own updates, and sets up the units that install
-/// the seed disk's release, run the host service and serve the keeper's channel. The Linux host's own unit is the one <c>dbdatakit service unit</c>
-/// prints (<see cref="HostInstall.Unit"/>), with a drop-in that orders it after the seed.
+/// its folders where the container platform and the Linux host keep their files, turns off the system's own updates, starts Docker at each boot and
+/// sets up the unit that applies the seed disk. The host service runs in its own container, which Docker's restart policy starts at each boot, and
+/// serves the keeper's channel itself; no unit of the system runs it.
 /// Design: docs/vm-keeper.md#what-ignition-sets-up
 /// </summary>
 public static class Ignition
@@ -20,9 +20,6 @@ public static class Ignition
 
     /// <summary>The unit that makes the data disk's folders before they are mounted.</summary>
     public const string FoldersUnit = "dbdatakit-folders.service";
-
-    /// <summary>The unit that runs the guest side of the channel.</summary>
-    public const string ChannelUnit = "dbdatakit-channel.service";
 
     /// <summary>The unit that makes the data disk's file system where Ignition cannot see the disk (<see cref="GuestPlatform.IgnitionFormatsData"/>).</summary>
     public const string FormatUnit = "dbdatakit-format.service";
@@ -123,9 +120,11 @@ public static class Ignition
                 RequiredBy=local-fs.target
                 """));
         }
+        // Docker starts at each boot, not only when its socket is first used: its restart policy brings the host's container back
         units.Add(new JsonObject
         {
             ["name"] = "docker.service",
+            ["enabled"] = true,
             ["dropins"] = new JsonArray(Dropin("""
                 [Unit]
                 RequiresMountsFor=/var/lib/docker /var/lib/containerd
@@ -146,7 +145,7 @@ public static class Ignition
             [Unit]
             Description=DbDataKit: the SELinux labels of the data disk's folders
             RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(b.MountedAt)))}
-            Before=docker.service dbdatakit-seed.service {ChannelUnit}
+            Before=docker.service dbdatakit-seed.service
             ConditionPathExists=!{GuestLayout.LabelsDoneFile}
 
             [Service]
@@ -160,10 +159,10 @@ public static class Ignition
             """));
         units.Add(Unit("dbdatakit-seed.service", $"""
             [Unit]
-            Description=DbDataKit: installs the host service's release from the keeper's seed disk
+            Description=DbDataKit: installs the host service from the keeper's seed disk
             Requires=docker.service
             After=docker.service local-fs.target
-            RequiresMountsFor={GuestLayout.DataMount} {OsSystems.RealPath(GuestLayout.ProgramFolder)} {HostSettingsFile.DefaultFolders}
+            RequiresMountsFor={GuestLayout.DataMount} {HostSettingsFile.DefaultFolders}
 
             [Service]
             Type=oneshot
@@ -174,39 +173,13 @@ public static class Ignition
             [Install]
             WantedBy=multi-user.target
             """));
-        var host = Unit(HostInstall.UnitName + ".service", HostInstall.Unit(GuestLayout.Program, HostSettingsFile.DefaultPath, HostSettingsFile.DefaultFolders));
-        host["dropins"] = new JsonArray(Dropin($"""
-            [Unit]
-            Requires=dbdatakit-seed.service
-            After=dbdatakit-seed.service
-            RequiresMountsFor={HostSettingsFile.DefaultFolders} {OsSystems.RealPath(GuestLayout.ProgramFolder)} /var/lib/docker
-            ConditionPathExists={HostSettingsFile.DefaultPath}
-            ConditionPathExists=!{GuestLayout.HoldFile}
-            """));
-        units.Add(host);
-        // the host program listens itself: Fedora CoreOS's SELinux policy does not let systemd listen on a vsock socket, and over TCP the
-        // program checks where each connection comes from
-        units.Add(Unit(ChannelUnit, $"""
-            [Unit]
-            Description=DbDataKit: the keeper's channel to the host service
-            RequiresMountsFor={OsSystems.RealPath(GuestLayout.ProgramFolder)}
-            After=dbdatakit-seed.service
-
-            [Service]
-            ExecStart={GuestLayout.Program} channel listen{(guest.ChannelFrom is { } from ? $" {TcpChannelListener.FromOption} {from}" : "")}
-            Restart=always
-            RestartSec=2
-
-            [Install]
-            WantedBy=multi-user.target
-            """));
         foreach (var unit in OsSystems.SelfUpdateUnits) units.Add(new JsonObject { ["name"] = unit, ["mask"] = true });
 
         var files = new JsonArray(
             File("/etc/hostname", Encoding.UTF8.GetBytes(name + "\n"), 0x1A4, overwrite: true),
             File(GuestLayout.ChannelKeyFile, Encoding.UTF8.GetBytes(Convert.ToBase64String(channelKey)), ModeOwnerOnly),
             // the unit runs the script with bash, so it needs no execute permission where it lies
-            File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice)), ModeExecutable));
+            File(GuestLayout.SeedScript, Encoding.UTF8.GetBytes(SeedScript(guest.SeedDevice, guest.ChannelFrom)), ModeExecutable));
         if (!guest.IgnitionFormatsData) files.Add(File(GuestLayout.FormatScript, Encoding.UTF8.GetBytes(FormatScript(guest.DataDevice)), ModeExecutable));
         foreach (var file in guest.Files) files.Add(File(file.Path, Encoding.UTF8.GetBytes(file.Contents), file.Mode, overwrite: true));
         var storage = new JsonObject { ["files"] = files };
@@ -235,156 +208,125 @@ public static class Ignition
     /// since Ignition runs at the first boot of a system disk only, and the keeper upgrades the host's release only in a VM whose script is of this
     /// generation (<see cref="VmRecord.SeedScript"/>).
     /// </summary>
-    public const int SeedGeneration = 2;
+    public const int SeedGeneration = 3;
 
     /// <summary>
-    /// The script <c>dbdatakit-seed.service</c> runs at each boot, before the host service and the channel start. First it puts back the program of
-    /// before when a rollback left the mark for it (<c>dbdatakit seed rollback</c>). Then it applies the seed disk once, by its id: a seed that installs
-    /// puts the program and the release's files in <c>/opt/dbdatakit</c> and loads the images the seed carries; on a new VM it writes
-    /// <c>/etc/dbdatakit/host.yaml</c> from the seed's settings, or from the release's <c>images.json</c> with <c>dbdatakit settings init</c>; over an
-    /// installed release it keeps a copy of the program of before and upgrades the services with <c>dbdatakit upgrade --images</c>, and when that
-    /// fails it rolls back what the upgrade kept and puts the program of before back, so the host starts as it was. A seed that holds writes the
-    /// hold file, and the host service does not start in that boot. A seed whose release is the one installed changes nothing. The script writes how
-    /// the seed ended and its own output into the seed's folder, where <c>dbdatakit seed show</c> reads them. A first argument names a folder the
-    /// script takes as the root of every path, for its tests.
+    /// The script <c>dbdatakit-seed.service</c> runs at each boot. It first puts the machine's <c>dbdatakit</c> command back, which it keeps on the data
+    /// disk, since an upgrade boots a fresh system disk. Then it applies the seed disk once, by its id: it loads the images the seed carries and puts
+    /// the release's files in <c>/etc/dbdatakit/releases/&lt;version&gt;/</c>. On a new VM it writes <c>/etc/dbdatakit/host.yaml</c> from the seed's
+    /// settings, or from the release's <c>images.json</c> with <c>dbdatakit settings init</c> in a one-off container of the host image, adds the
+    /// keeper's channel (<paramref name="channelFrom"/>, vsock when null) when the settings name none, writes the machine's command
+    /// (<c>dbdatakit container wrapper</c>) and creates the host's container (<c>dbdatakit container install</c>), which the platform then starts at
+    /// each boot. Over an installed release it leaves the release for the host, which applies it at its start by an upgrade and a handover
+    /// (<see cref="GuestSeed.Pending"/>). A seed whose release is the one the host runs changes nothing. The script writes how the seed ended and its
+    /// own output into the seed's folder, where <c>dbdatakit seed show</c> reads them. A first argument names a folder the script takes as the root of
+    /// every path, for its tests.
     /// Design: docs/vm-keeper.md#the-seed-disk
     /// </summary>
-    public static string SeedScript(string seedDevice) => $$"""
+    public static string SeedScript(string seedDevice, string? channelFrom = null) => $$"""
         #!/bin/bash
-        # Applies the keeper's seed disk (a tar archive) once: installs the host service's release, or upgrades the services to it with a way back, or
-        # holds the host service back for this boot. It writes how the seed ended in {{GuestLayout.SeedFolder}}.
+        # Applies the keeper's seed disk (a tar archive) once: installs the host service from its image, or leaves a newer release for the host to
+        # apply at its start. It writes how the seed ended in {{GuestLayout.SeedFolder}}.
         set -euo pipefail
         root=${1:-}
         seed=$root{{seedDevice}}
         state=$root{{GuestLayout.SeedFolder}}
-        folder=$root{{GuestLayout.ProgramFolder}}
-        program=$folder/{{GuestLayout.ProgramFile}}
+        releases=$root{{GuestLayout.ReleasesFolder}}
         installed=$root{{GuestLayout.SeedVersionFile}}
+        pending=$root{{GuestLayout.SeedPendingFile}}
         settings=$root{{HostSettingsFile.DefaultPath}}
-        way_back=$root{{GuestLayout.WayBackRecord}}
-        hold=$root{{GuestLayout.HoldFile}}
+        command=$state/command
         work=$root{{GuestLayout.DataMount}}/seed-work
-        mkdir -p "$state" "$folder"
+        mkdir -p "$state"
 
-        # the program of a folder into the program's folder; on a system that enforces SELinux the copies need the labels of their new folder to run
-        put() {
-          find "$folder" -mindepth 1 -delete
-          cp -a "$1/." "$folder/"
-          if command -v selinuxenabled > /dev/null && selinuxenabled; then restorecon -R "$folder/"; fi
-        }
-        digest() { if [[ -f $1 ]]; then sha256sum "$1" | cut -d ' ' -f 1; else echo none; fi; }
+        # the machine's dbdatakit command is kept on the data disk and put back at each boot: an upgrade of the system boots a fresh system disk
+        put_command() { install -D -m 0755 "$command" "$root{{GuestLayout.Command}}"; }
+        if [[ -f $command ]]; then put_command; fi
+        # a one-off container of the host image, with the host's folders, for the commands that write them before the host runs
+        one_off() { docker run --rm --network host --security-opt {{HostContainerSpec.SelinuxOption}} --volume {{HostSettingsFile.DefaultFolders}}:{{HostSettingsFile.DefaultFolders}} "$image" "$@"; }
         # what the script says from here on goes to the journal and to the seed's log, which `dbdatakit seed show` prints
         teed=
         log_to_seed() { exec > >(tee "$state/log") 2>&1; teed=$!; }
         finish() { if [[ -n $teed ]]; then exec > /dev/null 2>&1; wait "$teed" || true; fi; }
         trap finish EXIT
 
-        # a rollback asked for the program of before: it is put back before the host starts
-        if [[ -f $state/restore ]]; then
-          log_to_seed
-          if [[ -d $state/previous/program && -f $state/previous/version ]]; then
-            put "$state/previous/program"
-            cp "$state/previous/version" "$installed"
-            rm -rf "$state/previous"
-            echo "restored $(cat "$installed")" > "$state/outcome"
-            echo "put the host's program of release $(cat "$installed") back, as the rollback asked"
-          else
-            echo "failed $(cat "$installed" 2> /dev/null || echo unknown)" > "$state/outcome"
-            echo "the rollback asked for the host's program of before, and the seed keeps no copy of it; the installed program stays"
-          fi
-          rm -f "$state/restore"
-        fi
-
         for _ in $(seq 1 30); do [[ -e $seed ]] && break; sleep 1; done
-        [[ -e $seed ]] || { echo "no seed disk is attached; the installed release stays"; exit 0; }
+        [[ -e $seed ]] || { echo "no seed disk is attached; the host stays as it is"; exit 0; }
         rm -rf "$work"
         mkdir -p "$work"
-        tar -x -C "$work" -f "$seed" --occurrence=1 version id action
+        tar -x -C "$work" -f "$seed" --occurrence=1 version id action host-image
         version=$(cat "$work/version")
         id=$(cat "$work/id")
         action=$(cat "$work/action")
+        image=$(cat "$work/host-image")
         if [[ -f $state/applied && $(cat "$state/applied") == "$id" ]]; then
           echo "the seed of release $version is applied already"
           rm -rf "$work"
           exit 0
         fi
         log_to_seed
-        case $action in
-          {{SeedDisk.Hold}})
-            mkdir -p "$(dirname "$hold")"
-            touch "$hold"
-            echo "held $(cat "$installed" 2> /dev/null || echo "$version")" > "$state/outcome"
-            echo "the host service is held back for this boot, as the keeper asked"
-            ;;
-          {{SeedDisk.Install}})
-            if [[ -x $program && -f $installed && $(cat "$installed") == "$version" ]]; then
-              echo "installed $version" > "$state/outcome"
-              echo "the seed's release $version is installed"
-            else
-              tar -x -C "$work" -f "$seed"
-              from=
-              if [[ -x $program && -f $installed ]]; then from=$(cat "$installed"); fi
-              # the images first: a load that fails changes nothing, and an installed release starts as it was
-              loaded=yes
-              for archive in "$work"/images/*.tar; do
-                [[ -e $archive ]] || continue
-                echo "loading the images of $(basename "$archive")"
-                if ! docker load -i "$archive"; then loaded=no; break; fi
-              done
-              if [[ $loaded == no ]]; then
-                [[ -n $from ]] || exit 1
-                echo "failed $from" > "$state/outcome"
-                echo "an image archive of release $version did not load; release $from stays installed"
-                echo "$id" > "$state/applied"
-                rm -rf "$work"
-                exit 0
-              fi
-              if [[ -n $from ]]; then
-                rm -rf "$state/previous"
-                mkdir -p "$state/previous/program"
-                cp -a "$folder/." "$state/previous/program/"
-                echo "$from" > "$state/previous/version"
-                echo "keeping the host's program of release $from for a rollback"
-              fi
-              echo "installing release $version from the seed disk"
-              put "$work/program"
-              outcome="installed $version"
-              if [[ ! -f $settings ]]; then
-                if [[ -f $work/host.yaml ]]; then
-                  install -D -m 0644 "$work/host.yaml" "$settings"
-                  echo "wrote {{HostSettingsFile.DefaultPath}} from the seed disk"
-                elif [[ -f $folder/release/images.json ]]; then
-                  "$program" settings init --images "$folder/release/images.json" --settings "$settings"
-                fi
-              elif [[ -n $from && -f $folder/release/images.json ]]; then
-                before=$(digest "$way_back")
-                echo "upgrading the services to the images of release $version"
-                if "$program" upgrade --images "$folder/release/images.json" --settings "$settings"; then
-                  after=$(digest "$way_back")
-                  if [[ $after != none && $after != "$before" ]]; then echo "$after" > "$state/previous/way-back"; fi
-                  outcome="upgraded $version"
-                else
-                  echo "the upgrade to the images of release $version failed; the host's program of release $from is put back"
-                  after=$(digest "$way_back")
-                  if [[ $after != none && $after != "$before" ]]; then
-                    "$program" upgrade rollback --settings "$settings" || echo "the rollback of the way back the failed upgrade kept failed too; the services may not start"
-                  fi
-                  put "$state/previous/program"
-                  rm -rf "$state/previous"
-                  version=$from
-                  outcome="failed $from"
-                fi
-              fi
-              echo "$version" > "$installed"
-              echo "$outcome" > "$state/outcome"
-              echo "release $version of the host's program is installed"
-            fi
-            ;;
-          *)
+        if [[ $action != {{SeedDisk.Install}} ]]; then
+          echo "failed $(cat "$installed" 2> /dev/null || echo "$version")" > "$state/outcome"
+          echo "the seed asks for '$action', which this script does not do; the host stays as it is"
+          echo "$id" > "$state/applied"
+          exit 0
+        fi
+        if [[ -f $installed && $(cat "$installed") == "$version" ]]; then
+          echo "installed $version" > "$state/outcome"
+          echo "the host runs release $version, the seed's"
+          echo "$id" > "$state/applied"
+          rm -rf "$work"
+          exit 0
+        fi
+        tar -x -C "$work" -f "$seed"
+        # the images first: a load that fails changes nothing, and an installed host runs on as it was
+        for archive in "$work"/images/*.tar; do
+          [[ -e $archive ]] || continue
+          echo "loading the images of $(basename "$archive")"
+          if ! docker load -i "$archive"; then
             echo "failed $(cat "$installed" 2> /dev/null || echo "$version")" > "$state/outcome"
-            echo "the seed asks for '$action', which this script does not do; the installed release stays"
-            ;;
-        esac
+            echo "an image archive of release $version did not load; the host stays as it is"
+            echo "$id" > "$state/applied"
+            rm -rf "$work"
+            [[ -f $installed ]] && exit 0
+            exit 1
+          fi
+        done
+        echo "putting the files of release $version in {{GuestLayout.ReleasesFolder}}/$version"
+        mkdir -p -m 0700 "$releases"
+        rm -rf "${releases:?}/$version"
+        mkdir -m 0700 "$releases/$version"
+        cp "$work"/release/* "$releases/$version/"
+        if [[ ! -f $settings ]]; then
+          if [[ -f $work/host.yaml ]]; then
+            install -D -m 0644 "$work/host.yaml" "$settings"
+            echo "wrote {{HostSettingsFile.DefaultPath}} from the seed disk"
+          else
+            one_off settings init --images "{{GuestLayout.ReleasesFolder}}/$version/images.json" --settings {{HostSettingsFile.DefaultPath}}
+          fi
+          if ! grep -q '^{{HostSettingsFile.ChannelKey}}:' "$settings"; then
+            printf '%s\n' '{{HostSettingsFile.ChannelKey}}:' {{(channelFrom is null ? $"'  listen: {HostChannel.Vsock}'" : $"'  listen: {HostChannel.Tcp}' '  from: {channelFrom}'")}} >> "$settings"
+            echo "named the keeper's channel in {{HostSettingsFile.DefaultPath}}"
+          fi
+        fi
+        one_off container wrapper --image "$image" --settings {{HostSettingsFile.DefaultPath}} > "$command.new"
+        mv "$command.new" "$command"
+        put_command
+        if [[ ! -f $installed ]]; then
+          echo "creating the host's container from $image"
+          if ! "$command" container install --wait 0; then
+            echo "failed $version" > "$state/outcome"
+            echo "the host's container of release $version could not be created"
+            exit 1
+          fi
+          echo "$version" > "$installed"
+          echo "installed $version" > "$state/outcome"
+          echo "release $version is installed: the host starts in its container"
+        else
+          echo "$version" > "$pending"
+          echo "pending $version" > "$state/outcome"
+          echo "the host applies release $version at its start, by an upgrade and a handover to $image"
+        fi
         echo "$id" > "$state/applied"
         rm -rf "$work"
 

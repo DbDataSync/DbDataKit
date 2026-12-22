@@ -138,27 +138,12 @@ public static partial class HostProgram
         }
         await output.WriteLineAsync($"This machine joined the console {answer.ConsoleName} at {remote.Address.GetLeftPart(UriPartial.Authority)} as {answer.Machine}; it may join " +
             $"{string.Join(", ", answer.Grants.Select(g => g.Group is { } group ? $"{g.Service} (group {group})" : g.Service))}. {path} names the console now.");
-        if (await RestartUnitAsync(path, output, error, stop)) return 0;
-        await output.WriteLineAsync($"Start the host service (`systemctl restart {HostInstall.UnitName}`, or `dbdatakit serve`): each service joins the console at its start, and a service added to `services` later joins with no command.");
+        // in the host's container, the running host reads the settings again and each service joins at its start
+        if (HostContainerSelf.Name is not null && File.Exists(HostContainerSelf.ControlSocket))
+            return await AskHostAsync(new System.Text.Json.Nodes.JsonObject { ["reload"] = new System.Text.Json.Nodes.JsonObject() }, output, error, stop);
+        await output.WriteLineAsync("Start the host again (`dbdatakit serve`): each service joins the console at its start, and a service added to `services` later joins with no command.");
         return 0;
     }
-
-    /// <summary>
-    /// The settings file a host unit's start command names, read from <c>systemctl show --property=ExecStart --value</c>
-    /// (<c>{ path=... ; argv[]=/usr/bin/dbdatakit serve --settings /etc/dbdatakit/host.yaml ; ... }</c>); the default settings file when the command
-    /// names none; null when the text holds no start command.
-    /// </summary>
-    internal static string? UnitSettingsPath(string execStart)
-    {
-        var start = execStart.IndexOf("argv[]=", StringComparison.Ordinal);
-        if (start < 0) return null;
-        var end = execStart.IndexOf(" ;", start, StringComparison.Ordinal);
-        var words = execStart[(start + "argv[]=".Length)..(end < 0 ? execStart.Length : end)].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var at = Array.IndexOf(words, "--settings");
-        return at >= 0 && at + 1 < words.Length ? words[at + 1] : HostSettingsFile.DefaultPath;
-    }
-
-    private static bool SamePath(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.Ordinal);
 
     // this machine's full name, as the console calls it unless --machine names another
     private static string MachineName()
@@ -170,51 +155,6 @@ public static partial class HostProgram
         catch (System.Net.Sockets.SocketException)
         {
             return Dns.GetHostName();
-        }
-    }
-
-    // starts the host service again when systemd runs it on the settings the join changed, so the services join now; false when the unit is not
-    // active. A unit that reads other settings is left running: a restart would stop the machine's services for nothing.
-    private static async Task<bool> RestartUnitAsync(string path, TextWriter output, TextWriter error, CancellationToken stop)
-    {
-        try
-        {
-            // a machine without systemd answers on standard error; that only means the unit is not running here
-            using var active = Process.Start(new ProcessStartInfo("systemctl", ["is-active", "--quiet", HostInstall.UnitName])
-            {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            });
-            if (active is null) return false;
-            await Task.WhenAll(active.StandardOutput.ReadToEndAsync(stop), active.StandardError.ReadToEndAsync(stop), active.WaitForExitAsync(stop));
-            if (active.ExitCode != 0) return false;
-            using var show = Process.Start(new ProcessStartInfo("systemctl", ["show", "--property=ExecStart", "--value", HostInstall.UnitName])
-            {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            });
-            if (show is null) return false;
-            var shown = show.StandardOutput.ReadToEndAsync(stop);
-            await Task.WhenAll(shown, show.StandardError.ReadToEndAsync(stop), show.WaitForExitAsync(stop));
-            if (UnitSettingsPath(await shown) is { } unitPath && !SamePath(unitPath, path))
-            {
-                await output.WriteLineAsync($"The host service ({HostInstall.UnitName}) reads {unitPath}, not {path}, so it was left running. Start a host " +
-                    $"on {path} (`dbdatakit serve --settings {path}`): each service joins the console at its start.");
-                return true;
-            }
-            using var restart = Process.Start(new ProcessStartInfo("systemctl", ["restart", HostInstall.UnitName]) { UseShellExecute = false });
-            if (restart is null) return false;
-            await restart.WaitForExitAsync(stop);
-            if (restart.ExitCode == 0)
-            {
-                await output.WriteLineAsync($"The host service started again (`systemctl restart {HostInstall.UnitName}`); each service joins the console at its start.");
-                return true;
-            }
-            await error.WriteLineAsync($"`systemctl restart {HostInstall.UnitName}` exited with {restart.ExitCode}; see `journalctl -u {HostInstall.UnitName}`.");
-            return true;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            // no systemctl on this machine: the host service is started by hand
-            return false;
         }
     }
 }

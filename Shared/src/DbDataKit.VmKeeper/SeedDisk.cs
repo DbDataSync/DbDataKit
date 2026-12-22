@@ -1,37 +1,35 @@
 using System.Formats.Tar;
-using System.IO.Compression;
 
 namespace DbDataKit.VmKeeper;
 
 /// <summary>
 /// The seed disk: a tar archive the keeper writes and attaches read only, which the guest reads as a disk with <c>tar</c>
-/// (<see cref="Ignition.SeedScript"/>). Its first three entries are small, so the guest reads them without reading the rest: <c>version</c> (the
-/// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once) and <c>action</c> (<see cref="Install"/> or
-/// <see cref="Hold"/>). A seed that installs then carries <c>program/</c> (the host's release zip unpacked, with the files of the release beside it in
-/// <c>program/release/</c>), <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole
-/// sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the archive.
+/// (<see cref="Ignition.SeedScript"/>). Its first four entries are small, so the guest reads them without reading the rest: <c>version</c> (the
+/// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once), <c>action</c> (<see cref="Install"/>) and
+/// <c>host-image</c> (the host image the host's container runs). Then come the release's files in <c>release/</c> (<c>images.json</c>,
+/// <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when
+/// given): images and settings, and no program, since the host runs from its image. A disk needs whole sectors, so the archive is padded with zeros
+/// to a whole MiB, which tar reads as the end of the archive.
 /// Design: docs/vm-keeper.md#the-seed-disk
 /// </summary>
 public static class SeedDisk
 {
     private const int Padding = 1 << 20;
 
-    /// <summary>The action of a seed that installs its release, or upgrades to it over an installed one.</summary>
+    /// <summary>The action of a seed that installs its release on a new VM, or leaves it for the host to apply over an installed one.</summary>
     public const string Install = "install";
 
-    /// <summary>The action of a seed that holds the host service back for the boot that applies it, and installs nothing.</summary>
-    public const string Hold = "hold";
-
     /// <summary>
-    /// Writes the seed disk <paramref name="path"/> from the host's release zip <paramref name="releaseZip"/> of release <paramref name="version"/>, the
+    /// Writes the seed disk <paramref name="path"/> of release <paramref name="version"/> whose host runs from <paramref name="hostImage"/>, with the
     /// release's files <paramref name="releaseFiles"/> (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), the first settings
     /// <paramref name="hostSettings"/> and the image archives <paramref name="imageArchives"/>.
     /// </summary>
     /// <returns>The seed's id.</returns>
-    public static string Write(string path, string version, string releaseZip, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
+    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
     {
         CheckVersion(version);
-        foreach (var file in releaseFiles.Append(releaseZip).Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]))
+        if (string.IsNullOrWhiteSpace(hostImage) || hostImage.Any(char.IsWhiteSpace)) throw new VmKeeperException($"'{hostImage}' is not an image.");
+        foreach (var file in releaseFiles.Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]))
             if (!File.Exists(file)) throw new VmKeeperException($"{file} is not there.");
         var names = imageArchives.Select(Path.GetFileName).ToList();
         if (names.Distinct(StringComparer.Ordinal).Count() != names.Count) throw new VmKeeperException("Two image archives have the same file name.");
@@ -42,35 +40,15 @@ public static class SeedDisk
         {
             using (var tar = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true))
             {
-                AddHead(tar, version, id, Install);
-                AddFolder(tar, "program");
-                var program = false;
-                using (var zip = ZipFile.OpenRead(releaseZip))
-                {
-                    foreach (var entry in zip.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
-                    {
-                        var name = entry.FullName.Replace('\\', '/');
-                        if (name.StartsWith('/') || name.Split('/').Contains(".."))
-                            throw new VmKeeperException($"{releaseZip} holds {entry.FullName}, a name outside the release's folder.");
-                        if (name.EndsWith('/'))
-                        {
-                            AddFolder(tar, "program/" + name.TrimEnd('/'));
-                            continue;
-                        }
-                        program |= name == GuestLayout.ProgramFile;
-                        // the zip keeps each file's Unix mode in the high half of its external attributes; a file without one is a plain file
-                        var unixMode = (entry.ExternalAttributes >> 16) & 0x1FF;
-                        var mode = name == GuestLayout.ProgramFile ? 0x1ED : unixMode != 0 ? unixMode : 0x1A4;
-                        using var content = entry.Open();
-                        AddFile(tar, "program/" + name, content, entry.Length, mode);
-                    }
-                }
-                if (!program) throw new VmKeeperException($"{releaseZip} is not the host service's release: it has no program dbdatakit.");
-                AddFolder(tar, "program/release");
+                AddText(tar, "version", version + "\n");
+                AddText(tar, "id", id + "\n");
+                AddText(tar, "action", Install + "\n");
+                AddText(tar, "host-image", hostImage + "\n");
+                AddFolder(tar, "release");
                 foreach (var file in releaseFiles)
                 {
                     using var content = File.OpenRead(file);
-                    AddFile(tar, "program/release/" + Path.GetFileName(file), content, content.Length, 0x1A4);
+                    AddFile(tar, "release/" + Path.GetFileName(file), content, content.Length, 0x1A4);
                 }
                 if (hostSettings is not null)
                 {
@@ -90,26 +68,6 @@ public static class SeedDisk
         return id;
     }
 
-    /// <summary>
-    /// Writes the seed disk <paramref name="path"/> that holds the host service back for one boot, for the VM whose installed release is
-    /// <paramref name="version"/>: the guest applies it once and installs nothing, so a rollback runs while no service does.
-    /// </summary>
-    /// <returns>The seed's id.</returns>
-    public static string WriteHold(string path, string version)
-    {
-        CheckVersion(version);
-        var id = NewId();
-        var partial = path + ".writing";
-        using (var stream = File.Create(partial))
-        {
-            using (var tar = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true))
-                AddHead(tar, version, id, Hold);
-            Pad(stream);
-        }
-        File.Move(partial, path, overwrite: true);
-        return id;
-    }
-
     private static void CheckVersion(string version)
     {
         if (string.IsNullOrWhiteSpace(version) || version.Any(c => char.IsWhiteSpace(c) || c == '/'))
@@ -118,13 +76,6 @@ public static class SeedDisk
 
     // 128 random bits as hex: the guest compares it with the id of the seed it applied last
     private static string NewId() => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-
-    private static void AddHead(TarWriter tar, string version, string id, string action)
-    {
-        AddText(tar, "version", version + "\n");
-        AddText(tar, "id", id + "\n");
-        AddText(tar, "action", action + "\n");
-    }
 
     private static void Pad(Stream stream)
     {

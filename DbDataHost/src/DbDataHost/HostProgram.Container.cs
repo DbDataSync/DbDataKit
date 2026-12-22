@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Host;
 using DbDataKit.Sandbox;
+using DbDataKit.VmKeeper;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataHost;
@@ -17,8 +18,8 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private const string HostUsage =
-        "Usage: dbdatakit container install [--image <image>] [--wait <seconds>] [--settings <file>]   (in a container of the host image: creates and starts the host's container)\n" +
-        "       dbdatakit container wrapper [--settings <file>]   (prints the machine's dbdatakit command)\n" +
+        "Usage: dbdatakit container install [--image <image>] [--wait <seconds>] [--settings <file>]   (in a container of the host image: creates and starts the host's container; --wait 0 does not wait)\n" +
+        "       dbdatakit container wrapper [--image <image>] [--settings <file>]   (prints the machine's dbdatakit command; with --image it runs that image before the host's first start)\n" +
         "       dbdatakit container handover --image <image> [--wait <seconds>]   (in the host's container: hands the services over to a host of another image)\n" +
         "       dbdatakit container health   (in the host's container: 0 when the host is ready)\n" +
         "       dbdatakit container platform [--settings <file>]   (the container platform this program reaches)";
@@ -43,9 +44,9 @@ public static partial class HostProgram
         for (var i = 2; i < args.Length; i++)
         {
             if (args[i] == "--settings" && i + 1 < args.Length && verb is "install" or "wrapper" or "platform") path = args[++i];
-            else if (args[i] == "--image" && i + 1 < args.Length && verb is "install" or "handover") image = args[++i];
+            else if (args[i] == "--image" && i + 1 < args.Length && verb is "install" or "handover" or "wrapper") image = args[++i];
             else if (args[i] == "--wait" && i + 1 < args.Length && verb is "install" or "handover"
-                && int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 1 and <= 86400)
+                && int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and <= 86400 && (seconds > 0 || verb == "install"))
             {
                 wait = seconds;
                 i++;
@@ -81,7 +82,15 @@ public static partial class HostProgram
         }
         if (verb == "wrapper")
         {
-            await output.WriteAsync(HostContainerSpec.Wrapper(settings?.Folders ?? HostSettingsFile.DefaultFolders));
+            // with --image, the script runs that image with the options the settings give the host's container until the host's record is there
+            if (image is not null && settings is null)
+            {
+                await error.WriteLineAsync($"dbdatakit: {path} is not there, and container wrapper --image runs the host's container with the options its settings give it; write the settings first (dbdatakit settings init).");
+                return 1;
+            }
+            var installed = image is null ? null
+                : new HostContainerRecord(HostContainerSpec.FirstName(settings!.Prefix), image, HostContainerSpec.For(settings, path, HostContainerSpec.FirstName(settings.Prefix), image).RunOptions);
+            await output.WriteAsync(HostContainerSpec.Wrapper(settings?.Folders ?? HostSettingsFile.DefaultFolders, installed));
             return 0;
         }
         // with no settings file, `container platform` asks Docker's socket: it checks that a container reaches the platform before anything is installed
@@ -128,8 +137,9 @@ public static partial class HostProgram
         }
         if (image is null)
         {
-            // the image of the container this command runs in: the platform names the container by its host name
-            image = await platform.FindAsync(Environment.MachineName, stop) is { ImageId: { } own } ? own : null;
+            // the image of the container this command runs in: the machine's command names it, else the platform names the container by its host name
+            image = Environment.GetEnvironmentVariable(HostContainerSpec.ImageVariable) is { Length: > 0 } named ? named
+                : await platform.FindAsync(Environment.MachineName, stop) is { ImageId: { } own } ? own : null;
             if (image is null)
             {
                 await error.WriteLineAsync("dbdatakit: this command does not run in a container of the host image the platform knows, so name the image with --image <image>.");
@@ -144,6 +154,7 @@ public static partial class HostProgram
         var id = await platform.CreateAsync(spec, stop);
         await platform.StartAsync(id, stop);
         await output.WriteLineAsync($"Started the host service in the container {spec.Name} ({image}), from {path}; it starts the services and becomes ready, which takes some minutes at its first start.");
+        if (wait == 0) return 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var said = TimeSpan.Zero;
         while (clock.Elapsed < TimeSpan.FromSeconds(wait))
@@ -151,7 +162,7 @@ public static partial class HostProgram
             var seen = await platform.FindAsync(id, stop);
             if (seen is { State: ServiceContainerState.Running, Health: "healthy" })
             {
-                await output.WriteLineAsync($"The host service is ready after {HostContainerSelf.Seconds(clock.Elapsed)}. The machine's command: docker run --rm {image} container wrapper > /usr/local/bin/dbdatakit && chmod 0755 /usr/local/bin/dbdatakit");
+                await output.WriteLineAsync($"The host service is ready after {HostContainerSelf.Seconds(clock.Elapsed)}.");
                 return 0;
             }
             if (clock.Elapsed - said >= TimeSpan.FromSeconds(30))
@@ -199,58 +210,90 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// The parts of <c>serve</c> for a host in its own container: its control socket, which takes a handover, and the keeper's channel when the
-    /// settings name one. They run until <paramref name="stop"/>.
+    /// The parts of <c>serve</c> for a host in its own container: its control socket, which takes the machine's commands that change what the host runs
+    /// (a handover, an upgrade, its rollback and finish, reading the settings again), and the keeper's channel when the settings name one. They run until
+    /// <paramref name="stop"/>. <paramref name="answered"/> is called once a command whose work handed the host over has read its answer.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static Task[] StartContainerParts(string self, HostSettings settings, string path, DockerServiceContainers platform, HostUpgrades upgrades, HostLockHold held,
-        Action<HostHandoverResult> handedOver, ILoggerFactory loggers, CancellationToken stop)
+    private static Task[] StartContainerParts(HostSettings settings, HostUpgrades upgrades, Action answered, ILoggerFactory loggers, CancellationToken stop)
     {
         var log = loggers.CreateLogger("DbDataKit.Host.HostContainer");
         var control = HostControl.ServeAsync(HostContainerSelf.ControlSocket, async (request, progress, cancel) =>
         {
-            if (request["handover"] is not JsonObject asked || asked["image"] is not JsonValue named || !named.TryGetValue<string>(out var image))
-                return (new JsonObject { ["error"] = "the request names no handover with its image" }, null);
-            var limit = TimeSpan.FromSeconds(asked["wait"] is JsonValue w && w.TryGetValue<int>(out var seconds) ? seconds : HandoverWaitSeconds);
-            HostHandoverResult result;
-            try
+            JsonObject answer;
+            if (request["handover"] is JsonObject asked)
             {
-                result = await upgrades.HandOverAsync(image, ct =>
-                    new HostHandover(upgrades.Settings, path, platform, platform, loggers.CreateLogger<HostHandover>()).RunAsync(self, image, limit, held, progress, ct));
-            }
-            catch (Exception e) when (e is HostUpgradeException or IOException or UnauthorizedAccessException or InvalidOperationException or ContainerPlatformUnavailableException)
-            {
-                log.LogError(e, "The handover to {Image} could not run: {Problem}", image, e.Message);
-                return (new JsonObject { ["error"] = $"the handover to {image} could not run: {e.Message}" }, null);
-            }
-            var answer = new JsonObject
-            {
-                ["handedOver"] = result.HandedOver, ["next"] = result.Next, ["image"] = result.Image,
-                ["seconds"] = Math.Round(result.Took.TotalSeconds, 1), ["message"] = result.Message,
-            };
-            if (!result.HandedOver) return (answer, null);
-            handedOver(result);
-            // once the command has the answer, this host removes its own container: removed, not stopped, so the restart policy does not bring it back
-            return (answer, async () =>
-            {
-                log.LogInformation("The host removes its own container {Container}: the host in {Next} runs the services.", self, result.Next);
+                if (asked["image"] is not JsonValue named || !named.TryGetValue<string>(out var image))
+                    return (new JsonObject { ["error"] = "the request names no handover with its image" }, null);
+                var limit = TimeSpan.FromSeconds(asked["wait"] is JsonValue w && w.TryGetValue<int>(out var seconds) ? seconds : HandoverWaitSeconds);
                 try
                 {
-                    if (await platform.FindAsync(self, CancellationToken.None) is { } own) await platform.RemoveAsync(own.Id, CancellationToken.None);
+                    var result = await upgrades.HandOverAsync(image, limit, progress);
+                    answer = new JsonObject
+                    {
+                        ["handedOver"] = result.HandedOver, ["next"] = result.Next, ["image"] = result.Image,
+                        ["seconds"] = Math.Round(result.Took.TotalSeconds, 1), ["message"] = result.Message,
+                    };
                 }
-                catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
+                catch (Exception e) when (e is HostUpgradeException or IOException or UnauthorizedAccessException or InvalidOperationException or ContainerPlatformUnavailableException)
                 {
-                    log.LogError(e, "The host could not remove its own container {Container}: {Problem}. Remove it: docker rm -f {Container}", self, e.Message, self);
+                    log.LogError(e, "The handover to {Image} could not run: {Problem}", image, e.Message);
+                    return (new JsonObject { ["error"] = $"the handover to {image} could not run: {e.Message}" }, null);
                 }
-            });
+            }
+            else
+            {
+                try
+                {
+                    answer = await upgrades.AskAsync(request, progress, cancel);
+                    // in the keeper's VM, the seed's record of the release the host runs follows a rollback, and a kept upgrade leaves no way back;
+                    // it is written here, before a handover's answer lets this container go
+                    if (answer["ok"]?.GetValue<bool>() == true && new GuestSeed() is { InVm: true } seed)
+                    {
+                        if (request["rollback"] is JsonObject) seed.RolledBack();
+                        else if (request["finish"] is JsonObject) seed.Finished();
+                    }
+                }
+                catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException
+                    or ContainerPlatformUnavailableException)
+                {
+                    log.LogError(e, "The host could not run what its control socket asked: {Problem}", e.Message);
+                    return (new JsonObject { ["error"] = e.Message }, null);
+                }
+            }
+            return (answer, answer["handedOver"]?.GetValue<bool>() == true ? () => { answered(); return Task.CompletedTask; } : null);
         }, log, stop);
         if (settings.Channel is not { } channel) return [control];
         var channelLog = new LogWriter(loggers.CreateLogger("DbDataKit.VmKeeper.GuestChannel"));
         return [control, Task.Run(async () =>
         {
-            if (!await ServeChannelAsync(channel.From, channelLog, stop))
+            if (!await ServeChannelAsync(channel.From, channelLog, stop, waitForPort: true))
                 log.LogError("The host does not serve the keeper's channel; the reason is above.");
         }, CancellationToken.None)];
+    }
+
+    // the handover serve runs for its upgrades, with the settings it runs on at that moment
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static Func<HandoverRequest, CancellationToken, Task<HostHandoverResult>> HandoverOf(string self, Func<HostUpgrades> upgrades, string path,
+        DockerServiceContainers containers, HostLockHold held, ILoggerFactory loggers) =>
+        (asked, ct) => new HostHandover(upgrades().Settings, path, containers, containers, loggers.CreateLogger<HostHandover>())
+            .RunAsync(self, asked.Image, asked.Limit ?? TimeSpan.FromSeconds(HandoverWaitSeconds), held, asked.Progress, ct, asked.Work);
+
+    /// <summary>
+    /// Removes the container of a host that handed over, once the next host runs the services: removed, not stopped, so the platform's restart policy
+    /// does not bring it back. The removal ends this program.
+    /// </summary>
+    private static async Task RemoveOwnContainerAsync(string self, HostHandoverResult result, DockerServiceContainers platform, ILogger log)
+    {
+        log.LogInformation("The host removes its own container {Container}: the host in {Next} runs the services.", self, result.Next);
+        try
+        {
+            if (await platform.FindAsync(self, CancellationToken.None) is { } own) await platform.RemoveAsync(own.Id, CancellationToken.None);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
+        {
+            log.LogError(e, "The host could not remove its own container {Container}: {Problem}. Remove it: docker rm -f {Container}", self, e.Message, self);
+        }
     }
 
     /// <summary>

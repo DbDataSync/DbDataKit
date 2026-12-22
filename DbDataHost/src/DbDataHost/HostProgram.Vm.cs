@@ -218,43 +218,14 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>dbdatakit channel listen [--tcp-from &lt;address&gt;]</c>, inside a VM the keeper keeps: listens at the channel's port, on vsock, or on TCP
-    /// taking connections from the keeper's address alone, and serves each command the keeper sends by running this program with the command's words
-    /// (<c>dbdatakit-channel.service</c> runs it). It stops when the service stops.
-    /// Design: docs/vm-keeper.md#the-channel
-    /// </summary>
-    private static async Task<int> ChannelAsync(string[] args, TextWriter error, CancellationToken stop)
-    {
-        IPAddress? from = null;
-        if (args is ["channel", "listen", TcpChannelListener.FromOption, var address])
-        {
-            if (!IPAddress.TryParse(address, out from) || from.AddressFamily != AddressFamily.InterNetwork)
-            {
-                await error.WriteLineAsync($"dbdatakit: {TcpChannelListener.FromOption} takes the keeper's IPv4 address, not '{address}'.");
-                return 2;
-            }
-        }
-        else if (args is not ["channel", "listen"])
-        {
-            await error.WriteLineAsync($"dbdatakit: channel takes listen [{TcpChannelListener.FromOption} <address>], which the unit dbdatakit-channel.service runs inside a VM the keeper keeps.");
-            return 2;
-        }
-        if (!OperatingSystem.IsLinux())
-        {
-            await error.WriteLineAsync("dbdatakit: the channel listens inside the keeper's Linux VM only.");
-            return 2;
-        }
-        return await ServeChannelAsync(from, error, stop) ? 0 : 1;
-    }
-
-    /// <summary>
     /// Listens on the keeper's channel inside its VM until <paramref name="stop"/>: on vsock, or on TCP from the keeper's address <paramref name="from"/>
-    /// alone, and runs each request's command with this program. Returns false, having said why on <paramref name="log"/>, when the channel's key or
-    /// its socket cannot be had. The unit <c>dbdatakit-channel.service</c> runs it as <c>channel listen</c>, and the host in its own container runs it
-    /// beside <c>serve</c> (<see cref="HostSettings.Channel"/>).
+    /// alone, and runs each request's command with this program. The host in its own container runs it beside <c>serve</c>
+    /// (<see cref="HostSettings.Channel"/>). While another host holds the channel's port, as the host it takes over from in a handover does until its
+    /// container is removed, it tries again every second. Returns false, having said why on <paramref name="log"/>, when the channel's key cannot be
+    /// read or the channel cannot listen for another reason.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static async Task<bool> ServeChannelAsync(IPAddress? from, TextWriter log, CancellationToken stop)
+    private static async Task<bool> ServeChannelAsync(IPAddress? from, TextWriter log, CancellationToken stop, bool waitForPort = false)
     {
         byte[] key;
         try
@@ -269,133 +240,142 @@ public static partial class HostProgram
         IDisposable listener;
         Func<CancellationToken, Task<Stream>> accept;
         string where;
-        try
+        var told = false;
+        while (true)
         {
-            if (from is not null)
+            try
             {
-                var tcp = new TcpChannelListener(from, GuestLayout.ChannelPort, log);
-                (listener, accept, where) = (tcp, tcp.AcceptAsync, $"TCP port {GuestLayout.ChannelPort}, from {from} alone");
+                if (from is not null)
+                {
+                    var tcp = new TcpChannelListener(from, GuestLayout.ChannelPort, log);
+                    (listener, accept, where) = (tcp, tcp.AcceptAsync, $"TCP port {GuestLayout.ChannelPort}, from {from} alone");
+                }
+                else
+                {
+                    var vsock = new VsockListener(GuestLayout.ChannelPort);
+                    (listener, accept, where) = (vsock, vsock.AcceptAsync, $"vsock port {GuestLayout.ChannelPort}");
+                }
+                break;
             }
-            else
+            catch (VmKeeperException e) when (waitForPort && e.InnerException is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } or null
+                && !stop.IsCancellationRequested && e.Message.Contains("cannot listen", StringComparison.Ordinal))
             {
-                var vsock = new VsockListener(GuestLayout.ChannelPort);
-                (listener, accept, where) = (vsock, vsock.AcceptAsync, $"vsock port {GuestLayout.ChannelPort}");
+                // the host this one takes over from listens until its container is removed
+                if (!told) await log.WriteLineAsync($"The keeper's channel waits for its port, which another host holds: {e.Message}");
+                told = true;
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), stop);
+                }
+                catch (OperationCanceledException)
+                {
+                    return true;
+                }
             }
-        }
-        catch (VmKeeperException e)
-        {
-            await log.WriteLineAsync("dbdatakit: " + e.Message);
-            return false;
+            catch (VmKeeperException e)
+            {
+                await log.WriteLineAsync("dbdatakit: " + e.Message);
+                return false;
+            }
         }
         using (listener)
         using (stop.Register(listener.Dispose))
         {
             await log.WriteLineAsync($"The keeper's channel listens on {where}.");
-            await GuestChannel.ListenAsync(accept, key, Environment.ProcessPath ?? GuestLayout.Program, log, stop);
+            await GuestChannel.ListenAsync(accept, key, Environment.ProcessPath ?? HostContainerSpec.ProgramPath, log, stop);
         }
         return true;
     }
 
     /// <summary>
-    /// <c>dbdatakit seed show [--json]</c> and <c>dbdatakit seed rollback [--admin &lt;login&gt;] [--settings &lt;file&gt;]</c>, inside a VM the keeper keeps.
-    /// <c>show</c> prints how the last seed the guest applied ended (<see cref="GuestSeed.Report"/>), and fails when it failed. <c>rollback</c>, run
-    /// while the seed holds the host service back, rolls the services back with the host's way back when there is one, and leaves the mark at which
-    /// the next boot puts the program of before back (<see cref="GuestSeed.Plan(string)"/>).
+    /// <c>dbdatakit seed show [--json]</c>, inside a VM the keeper keeps: prints how the last seed the guest applied ended (<see cref="GuestSeed.Report"/>),
+    /// and fails when it failed. A newer seed's release is applied by the host at its start (<see cref="ApplySeedAsync"/>), and its rollback is the
+    /// host's own <c>dbdatakit upgrade rollback</c>.
     /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
     /// </summary>
-    private static async Task<int> SeedAsync(string[] args, TextWriter output, TextWriter error, TextReader? input, CancellationToken stop, ILoggerFactory? logging)
+    private static async Task<int> SeedAsync(string[] args, TextWriter output, TextWriter error)
     {
-        const string usage = "dbdatakit seed show [--json] | seed rollback [--admin <login>] [--settings <file>], which the keeper runs inside its VM";
         if (!OperatingSystem.IsLinux())
         {
             await error.WriteLineAsync("dbdatakit: the seed is applied inside the keeper's Linux VM only.");
             return 2;
         }
-        var seed = new GuestSeed();
-        if (args is ["seed", "show", .. var shown] && shown is [] or ["--json"])
+        if (args is not ["seed", "show", .. var shown] || shown is not ([] or ["--json"]))
         {
-            if (!File.Exists(GuestLayout.SeedScript))
-            {
-                await error.WriteLineAsync($"dbdatakit: this machine is not a VM the keeper keeps ({GuestLayout.SeedScript} is not there), so it has no seed.");
-                return 1;
-            }
-            var report = seed.Report();
-            if (shown is ["--json"]) await output.WriteLineAsync(report.ToJson());
-            else
-            {
-                await output.WriteAsync(report.Log);
-                await output.WriteLineAsync($"{"seed",-10} {report.Outcome}, release {report.Release ?? "(none)"} installed" +
-                    (report.Previous is { } kept ? $", the program of release {kept} kept for a rollback" : ""));
-            }
-            return report.Ok ? 0 : 1;
-        }
-        if (args is not ["seed", "rollback", ..])
-        {
-            await error.WriteLineAsync($"dbdatakit: seed takes show or rollback: {usage}.");
+            await error.WriteLineAsync("dbdatakit: seed takes show [--json], which the keeper runs inside its VM.");
             return 2;
         }
-        var path = HostSettingsFile.MachineDefaultPath;
-        string? admin = null;
-        for (var i = 2; i < args.Length; i++)
+        var seed = new GuestSeed();
+        if (!seed.InVm)
         {
-            if (args[i] == "--settings" && i + 1 < args.Length) path = args[++i];
-            else if (args[i] == "--admin" && i + 1 < args.Length) admin = args[++i];
-            else
-            {
-                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of seed rollback: {usage}.");
-                return 2;
-            }
+            await error.WriteLineAsync($"dbdatakit: this machine is not a VM the keeper keeps ({GuestLayout.SeedFolder} is not there), so it has no seed.");
+            return 1;
         }
-        HostSettings settings;
+        var report = seed.Report();
+        if (shown is ["--json"]) await output.WriteLineAsync(report.ToJson());
+        else
+        {
+            await output.WriteAsync(report.Log);
+            await output.WriteLineAsync($"{"seed",-10} {report.Outcome}, release {report.Release ?? "(none)"}" +
+                (report.Previous is { } kept ? $", release {kept} kept for a rollback" : ""));
+        }
+        return report.Outcome == "failed" ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Applies the release a newer seed left in the keeper's VM (<see cref="GuestSeed.Pending"/>), once the host in its container is ready: an upgrade to
+    /// the release's <c>images.json</c> in the host's folders, which moves the host to the release's host image by a handover, with the way back the
+    /// upgrade keeps. Each step goes to the seed's log, and how it ended to the seed's outcome, which the keeper reads through the channel. A failed
+    /// upgrade leaves the host and the services as they were. <paramref name="answered"/> lets this host's container go once the outcome is written.
+    /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static async Task WatchSeedAsync(Task ready, HostUpgrades upgrades, Action answered, ILogger log, CancellationToken stop)
+    {
+        var seed = new GuestSeed();
+        if (!seed.InVm) return;
         try
         {
-            settings = HostSettingsFile.Load(path);
+            await ready.WaitAsync(stop);
+            // the seed unit and the platform's restart of this container run at the same boot, in either order: the host looks for the mark until it stops
+            while (seed.Pending is null) await Task.Delay(TimeSpan.FromSeconds(5), stop);
         }
-        catch (HostSettingsException e)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            await error.WriteLineAsync(e.Message);
-            return 1;
+            return;
         }
-        var plan = seed.Plan(Path.Combine(settings.RollbackFolder, HostSettings.WayBackRecordName));
-        if (plan.Refusal is { } refused)
+        await ApplySeedAsync(seed, seed.Pending!, upgrades, answered, log, stop);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static async Task ApplySeedAsync(GuestSeed seed, string version, HostUpgrades upgrades, Action answered, ILogger log, CancellationToken stop)
+    {
+        seed.Take(version);
+        seed.Say($"the host applies release {version} from the seed");
+        log.LogInformation("The host applies release {Version}, which the keeper's seed left.", version);
+        System.Text.Json.Nodes.JsonObject answer;
+        try
         {
-            await error.WriteLineAsync($"dbdatakit: {refused}");
-            return 1;
-        }
-        if (plan.RollBackServices)
-        {
-            HostAdminLogin? login = null;
-            if (admin is not null && (login = await ReadAdminAsync(admin, input, error, stop)) is null) return 2;
-            using var docker = new DockerApi(settings.Platform);
-            if (!await docker.PingAsync(stop))
+            answer = await upgrades.AskAsync(new System.Text.Json.Nodes.JsonObject
             {
-                await error.WriteLineAsync($"No container platform answers on {settings.Platform}: the services cannot be rolled back.");
-                return 1;
-            }
-            using var ownLogging = logging is null ? OwnLogging(LogLevel.Information) : null;
-            var upgrade = new HostUpgrade(settings, path, new DockerServiceContainers(docker), (logging ?? ownLogging!).CreateLogger<HostUpgrade>());
-            try
-            {
-                var back = await upgrade.RollbackAsync(login, stop);
-                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then.");
-            }
-            catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException)
-            {
-                await error.WriteLineAsync($"dbdatakit: {e.Message}");
-                return 1;
-            }
+                ["upgrade"] = new System.Text.Json.Nodes.JsonObject { ["images"] = GuestSeed.ImagesOf(version) },
+            }, seed.Say, stop);
         }
-        if (plan.DropCopy)
+        catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException
+            or ContainerPlatformUnavailableException)
         {
-            await output.WriteLineAsync($"The seed's copy of the program of release {seed.PreviousRelease} is dropped: a later upgrade replaced the way back of the seed's upgrade, so the program stays as it is.");
-            seed.DropCopy();
+            answer = new System.Text.Json.Nodes.JsonObject { ["ok"] = false, ["message"] = e.Message };
+            log.LogError(e, "The host could not apply release {Version} from the seed: {Problem}", version, e.Message);
         }
-        if (plan.RestoreProgram)
+        var message = answer["message"]?.GetValue<string>() ?? "";
+        seed.Say(message);
+        if (answer["ok"]?.GetValue<bool>() == true) seed.Upgraded(version);
+        else
         {
-            seed.MarkRestore();
-            await output.WriteLineAsync($"The seed puts the program of release {seed.PreviousRelease} back at the VM's next boot, before the host service starts.");
+            seed.Failed(version);
+            log.LogError("The upgrade to release {Version} from the seed failed: {Problem}", version, message);
         }
-        return 0;
+        if (answer["handedOver"]?.GetValue<bool>() == true) answered();
     }
 
     [GeneratedRegex(@"^dbdatakit-v([0-9A-Za-z.+-]+)-linux-x64\.zip$")]

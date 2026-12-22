@@ -140,13 +140,14 @@ public static partial class HostProgram
     }
 
     private const string WindowsUpgradeUsage =
-        "Usage: dbdatakit upgrade --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file images.json] [--load-images <archive>]... [--settings <file>]\n" +
+        "Usage: dbdatakit upgrade --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--load-images <archive>]... [--settings <file>]\n" +
         "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
 
     /// <summary>
     /// <c>upgrade</c> on Windows, with the service DbDataKit stopped: <c>upgrade --release</c> moves the host in the VM to a release through the VM's
-    /// seed disk (<see cref="VmKeeper.UpgradeReleaseAsync"/>), and <c>upgrade rollback</c> goes back from it (<see cref="VmKeeper.RollbackReleaseAsync"/>).
-    /// Each leaves the VM running with its host started, for the service's next start to serve.
+    /// seed disk (<see cref="VmKeeper.UpgradeReleaseAsync"/>), and <c>upgrade rollback</c> goes back from it through the channel, the host handing
+    /// back to its image of before (<see cref="VmKeeper.RollbackReleaseAsync"/>). Each leaves the VM running with its host started, for the service's
+    /// next start to serve.
     /// Design: docs/host-service.md#upgrade-the-host-in-the-vm
     /// </summary>
     [SupportedOSPlatform("windows")]
@@ -202,26 +203,24 @@ public static partial class HostProgram
         if (verb == "rollback")
         {
             var options = admin is null ? new List<string>() : ["--admin", admin];
-            var (piped, asked) = await InputForAsync(["seed", "rollback", .. options], input, error, stop);
+            var (piped, asked) = await InputForAsync(["upgrade", "rollback", .. options], input, error, stop);
             if (!asked) return 1;
-            await output.WriteLineAsync($"The VM {name} starts with its host service held back, and the host in it rolls back.");
+            await output.WriteLineAsync($"The host in the VM {name} rolls back, and hands over to its host image of before.");
             await output.FlushAsync(stop);
             await using var standardOutput = new WriterStream(output);
             await using var standardError = new WriterStream(error);
             var before = keeper.Read().Release;
             try
             {
-                var (record, report, code) = await keeper.RollbackReleaseAsync(options, piped, standardOutput, standardError, VmStopGrace, stop);
+                await StartVmAsync(keeper, stop);
+                var (record, report, code) = await keeper.RollbackReleaseAsync(options, piped, standardOutput, standardError, stop);
                 if (code != 0)
                 {
-                    await error.WriteLineAsync($"dbdatakit: the host in the VM {name} did not roll back, and nothing changed; the VM is shut down, and the service's next start runs release {before} as before.");
+                    await error.WriteLineAsync($"dbdatakit: the host in the VM {name} did not roll back, and nothing changed; it runs release {before} as before. The VM runs; start the service: Start-Service {WindowsServiceName}");
                     return code;
                 }
-                await output.WriteAsync(report!.Log);
-                await output.WriteLineAsync(report.Ok
-                    ? $"Rolled the host in the VM {name} back from release {before} to {record.Release}. The VM runs; start the service: Start-Service {WindowsServiceName}"
-                    : $"The host in the VM {name} rolled its services back, and its program stays at release {record.Release}: the seed's output above says why. The VM runs; start the service: Start-Service {WindowsServiceName}");
-                return report.Ok ? 0 : 1;
+                await output.WriteLineAsync($"Rolled the host in the VM {name} back from release {before} to {record.Release}. The VM runs; start the service: Start-Service {WindowsServiceName}");
+                return report!.Outcome == "failed" ? 1 : 0;
             }
             finally
             {
@@ -234,25 +233,26 @@ public static partial class HostProgram
         var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files);
         CheckRelease(release, trust);
         var from = keeper.Read().Release;
-        await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}, which installs it before the host starts. This takes a few minutes.");
+        await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}; the host in it applies the release by an upgrade and a handover. This takes a few minutes.");
         await output.FlushAsync(stop);
         var (upgraded, seed) = await keeper.UpgradeReleaseAsync(release, archives, VmStopGrace, stop);
         await output.WriteAsync(seed.Log);
-        switch (seed.Outcome)
+        if (seed.Outcome == "upgraded")
         {
-            case "upgraded":
-                await output.WriteLineAsync($"Upgraded the host in the VM {name} from release {from} to {upgraded.Release}, and its services to the release's images with a way back. " +
-                    $"`dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service {WindowsServiceName}");
-                return 0;
-            case "installed":
-                await output.WriteLineAsync($"Installed release {upgraded.Release} of the host's program in the VM {name}; the services' images stay as they were (the seed's output above says why). " +
-                    $"`dbdatakit upgrade rollback` puts release {from} back. The VM runs; start the service: Start-Service {WindowsServiceName}");
-                return 0;
-            default:
-                await error.WriteLineAsync($"dbdatakit: the VM {name} did not move to release {version}, and its host runs release {upgraded.Release}: the seed's output above says why. " +
-                    $"The VM runs; start the service: Start-Service {WindowsServiceName}");
-                return 1;
+            await output.WriteLineAsync($"Upgraded the host in the VM {name} from release {from} to {upgraded.Release}: the host moved to the release's host image by a handover, and its services to the release's images, with a way back. " +
+                $"`dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service {WindowsServiceName}");
+            return 0;
         }
+        await error.WriteLineAsync($"dbdatakit: the VM {name} did not move to release {version}, and its host runs release {upgraded.Release}: the seed's output above says why. " +
+            $"The VM runs; start the service: Start-Service {WindowsServiceName}");
+        return 1;
+    }
+
+    // starts the VM unless it runs: the service's stop shut it down
+    [SupportedOSPlatform("windows")]
+    private static async Task StartVmAsync(VmKeeper keeper, CancellationToken stop)
+    {
+        if (!await new HyperVVirtualMachines().IsRunningAsync(keeper.Machine(keeper.Read()), stop)) await keeper.StartAsync(stop);
     }
 
     /// <summary>What a command of the host in the VM asks for without echo, which the host on Windows asks the person for: null when it asks nothing.</summary>

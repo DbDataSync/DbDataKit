@@ -1,6 +1,5 @@
 using DbDataKit.Host;
 using DbDataKit.Sandbox;
-using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataHost;
@@ -20,7 +19,6 @@ namespace DbDataHost;
 /// <item><c>key rotate [--settings &lt;file&gt;]</c>: makes a new master key and writes each service's key ring again under the key derived from it, one
 /// service at a time in a container of its image, then deletes the old master key; a run that stopped is gone on with by the next
 /// (<see cref="HostKeyRotation"/>).</item>
-/// <item><c>service unit [--settings &lt;file&gt;]</c>: prints the host service's systemd unit, which the install writes.</item>
 /// <item><c>settings init --images &lt;images.json&gt; [--state-database postgres|none] [--trusted-release-commit &lt;commit&gt;]... [--settings &lt;file&gt;]</c>: writes a settings file that names the
 /// images of a release, each by its digest, when there is none, with the state container the host starts from the release's PostgreSQL image
 /// (<c>postgres</c>, the default) or with no state database (<c>none</c>); a file that is there is kept.</item>
@@ -47,7 +45,7 @@ namespace DbDataHost;
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
 /// <item><c>vm create|start|stop|status|upgrade|rollback|run --folder &lt;dir&gt; ...</c>: keeps the suite's Linux host in a VM of its own on a vendor's image of
 /// Fedora CoreOS (KVM and QEMU on Linux, Hyper-V on Windows), upgrades it by swapping the image and goes back, and passes a <c>dbdatakit</c> command to the host inside
-/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>). <c>channel listen</c> is the channel's guest side, which a unit runs in the VM.</item>
+/// through the channel (<see cref="DbDataKit.VmKeeper.VmKeeper"/>), which the host in its container serves in the VM.</item>
 /// <item>Any other command is the console's: the host runs <c>dbdatakit-console</c> with the same words in the console's running container and prints
 /// what it answers, checked (<see cref="ConsoleCommands"/>); <c>--settings &lt;file&gt;</c> among the words is the host's and is not passed on.</item>
 /// </list>
@@ -62,7 +60,6 @@ public static partial class HostProgram
         "       dbdatakit config show [<service>] [--json] [--settings <file>]   (the host's report of the machine and its services, as the console's Bootstrap tab shows it)\n" +
         "       dbdatakit key export|import <file> [--settings <file>]   (the passphrase is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit key rotate [--settings <file>]\n" +
-        "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
@@ -89,15 +86,14 @@ public static partial class HostProgram
         var command = args[0];
         // on Windows the host runs its services in the VM keeper's VM: it runs serve, status, check and service itself and passes the rest to the
         // host in the VM; the keeper's own commands are the same on both systems
-        if (OperatingSystem.IsWindows() && command is not ("vm" or "channel")) return await WindowsAsync(args, output, error, input, stop, logging, releaseTrust);
-        if (command is "service" or "settings") return await InstallAsync(args, output, error);
+        if (OperatingSystem.IsWindows() && command != "vm") return await WindowsAsync(args, output, error, input, stop, logging, releaseTrust);
+        if (command == "settings") return await InstallAsync(args, output, error);
         if (command == "state") return await StateAsync(args, output, error, input, stop, logging);
         if (command == "upgrade") return await UpgradeAsync(args, output, error, input, stop, logging, releaseTrust);
         if (command == "release") return await ReleaseAsync(args, output, error, releaseTrust);
         if (command == "join") return await JoinAsync(args, output, error, input, stop);
         if (command == "vm") return await VmAsync(args, output, error, stop, releaseTrust);
-        if (command == "channel") return await ChannelAsync(args, error, stop);
-        if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
+        if (command == "seed") return await SeedAsync(args, output, error);
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
         if (command == "container") return await HostAsync(args, output, error, stop, logging);
@@ -329,13 +325,25 @@ public static partial class HostProgram
         // an image the host pulls must be one a release it holds attests (docs/host-service.md, "Signed releases")
         var attested = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
         var containers = new DockerServiceContainers(docker) { BeforePull = attested.CheckAsync };
-        var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop, Trust = releaseTrust, Releases = attested };
+        // a host in its own container moves to another host image by a handover, with the upgrade as its work; a host started by hand upgrades in place
+        HostHandoverResult? handedOver = null;
+        HostUpgrades upgrades = null!;
+        upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>())
+        {
+            Stopping = stop,
+            Trust = releaseTrust,
+            Releases = attested,
+            Self = self,
+            Handover = self is null || !OperatingSystem.IsLinux() ? null : HandoverOf(self, () => upgrades, path, containers, held, loggers),
+            HandedOver = done => handedOver = done,
+        };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
-        // the parts of a host in its own container: the control socket that takes a handover, and the keeper's channel in the keeper's VM
-        HostHandoverResult? handedOver = null;
+        // the parts of a host in its own container: the control socket that takes the machine's commands, and the keeper's channel in the keeper's VM
+        var answered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var parts = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var containerParts = self is null ? [] : StartContainerParts(self, settings, path, containers, upgrades, held, done => handedOver = done, loggers, parts.Token);
+        var containerParts = self is null ? [] : StartContainerParts(settings, upgrades, () => answered.TrySetResult(), loggers, parts.Token);
+        var seedWork = Task.CompletedTask;
         try
         {
             for (var firstStart = true; ; firstStart = false)
@@ -379,16 +387,21 @@ public static partial class HostProgram
                     return 0;
                 }
                 await WriteAsync(output, attested.Mark(started));
-                if (firstStart && SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
                 var watch = upgrades.WatchToken(stop);
                 var ready = self is null ? Task.CompletedTask : MarkReadyAsync(self, settings, path, host, containers, loggers.CreateLogger("DbDataKit.Host.HostContainer"), watch);
+                // in the keeper's VM, a newer seed's release is applied once the host is first ready
+                if (self is not null && firstStart && OperatingSystem.IsLinux())
+                    seedWork = WatchSeedAsync(ready, upgrades, () => answered.TrySetResult(), loggers.CreateLogger("DbDataKit.VmKeeper.GuestSeed"), parts.Token);
                 await host.WatchAsync(watch);
                 await ready;
                 if (stop.IsCancellationRequested) break;
                 if (!await upgrades.RunWaitingAsync(stop)) continue;
                 if (handedOver is not null)
                 {
-                    // the next host runs the services; this host waits to be removed once the command that asked has its answer
+                    // the next host runs the services: once the work has kept how it ended and the command that asked has its answer (or 10 seconds
+                    // later, when the console asked), this host removes its own container, which ends it
+                    await Task.WhenAny(Task.WhenAll(upgrades.Settled, answered.Task), Task.Delay(TimeSpan.FromSeconds(10), stop)).ContinueWith(_ => { }, TaskScheduler.Default);
+                    await RemoveOwnContainerAsync(self!, handedOver, containers, loggers.CreateLogger("DbDataKit.Host.HostContainer"));
                     await Task.Delay(Timeout.Infinite, stop).ContinueWith(_ => { }, TaskScheduler.Default);
                     break;
                 }
@@ -410,7 +423,7 @@ public static partial class HostProgram
             await parts.CancelAsync();
             try
             {
-                await Task.WhenAll(containerParts);
+                await Task.WhenAll([.. containerParts, seedWork]);
             }
             catch (Exception e) when (e is OperationCanceledException or IOException or System.Net.Sockets.SocketException)
             {
@@ -421,14 +434,11 @@ public static partial class HostProgram
         return 0;
     }
 
-    /// <summary>
-    /// The two commands the install runs: <c>service unit</c> prints the unit, with the folder the host may write read from the settings when they
-    /// are there, and <c>settings init</c> writes the first settings file from a release's image list.
-    /// </summary>
+    /// <summary><c>settings init</c>, which the install runs: writes the first settings file from a release's image list.</summary>
     private static async Task<int> InstallAsync(string[] args, TextWriter output, TextWriter error)
     {
         var command = args[0] + (args.Length > 1 ? " " + args[1] : "");
-        if (command is not ("service unit" or "settings init"))
+        if (command != "settings init")
         {
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
             return 2;
@@ -465,12 +475,6 @@ public static partial class HostProgram
         path = Path.GetFullPath(path);
         try
         {
-            if (command == "service unit")
-            {
-                var folders = File.Exists(path) ? HostSettingsFile.Load(path).Folders : HostSettingsFile.DefaultFolders;
-                await output.WriteAsync(HostInstall.Unit(Path.Combine(AppContext.BaseDirectory, "dbdatakit"), path, folders));
-                return 0;
-            }
             if (images is null)
             {
                 await error.WriteLineAsync($"dbdatakit: settings init needs --images, the release's images.json. {Usage}");
@@ -490,7 +494,7 @@ public static partial class HostProgram
             await output.WriteLineAsync(other.Count == 0
                 ? $"Kept {path}: it is the administrator's, and its services run the images of release {release.Version}."
                 : $"Kept {path}: it is the administrator's. It names other images than release {release.Version} for {string.Join(", ", other)}; "
-                  + $"to run this release's, stop the host service and run `dbdatakit upgrade --images {Path.GetFullPath(images)}`, which keeps a way back.");
+                  + $"to run this release's, run `dbdatakit upgrade --images {Path.GetFullPath(images)}`, which keeps a way back.");
             return 0;
         }
         catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
@@ -937,6 +941,16 @@ public static partial class HostProgram
             await error.WriteLineAsync("dbdatakit: the host service runs on Linux.");
             return 2;
         }
+        // in the host's container, the running host does the work itself, with a handover to the release's host image
+        if (HostContainerSelf.Name is not null && File.Exists(HostContainerSelf.ControlSocket))
+        {
+            HostAdminLogin? given = null;
+            if (admin is not null && (given = await ReadAdminAsync(admin, input, error, stop)) is null) return 2;
+            var body = new System.Text.Json.Nodes.JsonObject();
+            if (images is not null) body["images"] = Path.GetFullPath(images);
+            if (given is not null) body["admin"] = new System.Text.Json.Nodes.JsonObject { ["login"] = given.Login, ["password"] = given.Password };
+            return await AskHostAsync(new System.Text.Json.Nodes.JsonObject { [verb.Length == 0 ? "upgrade" : verb] = body }, output, error, stop);
+        }
         HostSettings settings;
         ReleaseImages? release = null;
         try
@@ -965,7 +979,7 @@ public static partial class HostProgram
             if (verb == "rollback")
             {
                 var back = await upgrade.RollbackAsync(login, stop);
-                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then. Start the host service: systemctl start {HostInstall.UnitName}");
+                await output.WriteLineAsync($"Rolled back the upgrade to release {back.Release}: the state database {back.Database} and the host folders are as they were before it, and {path} names the images the services ran then. Start the host again: dbdatakit serve --settings {path}");
                 return 0;
             }
             if (verb == "finish")
@@ -982,7 +996,7 @@ public static partial class HostProgram
                 return 0;
             }
             foreach (var (service, from, to) in result.Changes) await output.WriteLineAsync($"{service,-10} {from} -> {to}");
-            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host service: systemctl start {HostInstall.UnitName}. " +
+            await output.WriteLineAsync($"Upgraded {path} to the images of release {release!.Version} (commit {release.Commit}), with a way back. Start the host again: dbdatakit serve --settings {path}. " +
                 "Each service's new image migrates the state at its first start. `dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.");
             return 0;
         }
@@ -991,6 +1005,32 @@ public static partial class HostProgram
             await error.WriteLineAsync($"dbdatakit: {e.Message}");
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Asks <c>serve</c> in this container, through its control socket, for the work <paramref name="request"/> names, and prints each step and how it
+    /// ended: 0 when it went through, 1 when it was refused or failed.
+    /// </summary>
+    private static async Task<int> AskHostAsync(System.Text.Json.Nodes.JsonObject request, TextWriter output, TextWriter error, CancellationToken stop)
+    {
+        System.Text.Json.Nodes.JsonObject result;
+        try
+        {
+            result = await HostControl.AskAsync(HostContainerSelf.ControlSocket, request, text => output.WriteLine(text), stop);
+        }
+        catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or System.Text.Json.JsonException)
+        {
+            await error.WriteLineAsync($"dbdatakit: the host's control socket did not answer: {e.Message}");
+            return 1;
+        }
+        var message = result["message"]?.GetValue<string>() ?? result["error"]?.GetValue<string>() ?? "the host gave no answer";
+        if (result["ok"]?.GetValue<bool>() == true)
+        {
+            await output.WriteLineAsync(message);
+            return 0;
+        }
+        await error.WriteLineAsync($"dbdatakit: {message}");
+        return 1;
     }
 
     // the way back an upgrade left on this machine, or null; a record that cannot be read is reported by the upgrade commands, not by status
