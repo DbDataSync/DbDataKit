@@ -84,18 +84,15 @@ public sealed class TrustedProxiesTests : IAsyncDisposable
     }
 
     [Fact]
-    public void Apps_trusted_proxies_stops_the_start_naming_the_file_and_the_setting_that_replaces_it()
+    public void Apps_trusted_proxies_is_an_unknown_key_naming_the_file()
     {
         var file = GatewayConfigFile.PathIn(_dir);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "schemaVersion: 2\napps: { trustedProxies: [10.0.0.0/8] }\n");
         var load = ConfigTestSupport.LoadDirectory(GatewayConfigFile.DirectoryIn(_dir));
-        Assert.Null(load.Value);
         var refusal = Assert.Single(load.Diagnostics, d => d.Severity == ConfigSeverity.Error);
-        Assert.Equal("Apps.TrustedProxies", refusal.KeyPath);
         Assert.EndsWith("server.yaml", refusal.Path, StringComparison.Ordinal);
-        Assert.Contains("`apps.trustedProxies` is gone", refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("public.trustedProxies", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Unknown key `trustedProxies` in `Apps`", refusal.Message, StringComparison.Ordinal);
     }
 
     private static IReadOnlyList<ConfigDiagnostic> Load(string yaml)

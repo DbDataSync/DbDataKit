@@ -102,9 +102,9 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
         Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
-        // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
-        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
+        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.Message.Contains("Unknown key `address`", StringComparison.Ordinal));
+        // the home's address is the sign-in host of the host-name list: `publicUrl` is not a key of the section
+        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.Message.Contains("Unknown key `publicUrl`", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
         Assert.Contains(Load("identity: { accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");

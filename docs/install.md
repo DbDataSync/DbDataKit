@@ -752,7 +752,7 @@ existing pairings and clients set to the old ports. Nothing will be silent: each
 | --- | --- | --- |
 | `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning); the pairing is not used | the console and the command that pairs it again |
 | `instances.yaml` with entries paired the old way | the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
-| `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it (as the console refuses the removed `runner:` section) |
+| `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it |
 | `DBDATAKIT_ANNOUNCE_URL` set | the service, a warning at every start | the variable, that it is not read, and how to remove it |
 | a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
