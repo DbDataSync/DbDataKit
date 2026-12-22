@@ -95,6 +95,28 @@ public sealed class HostKeyTests : IDisposable
     }
 
     [Fact]
+    public void In_a_container_the_TPM_device_stands_for_the_driver_and_subsystem_systemd_creds_does_not_look_for()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("systemd-creds is on Linux");
+        // what systemd-creds 255 answers in a container: it skips the kernel's sysfs there, so the driver and the subsystem read as missing (2 | 8),
+        // and the firmware's measurement is missing too (1)
+        var folder = Path.Combine(root, "in-container");
+        Directory.CreateDirectory(folder);
+        var program = Path.Combine(folder, "systemd-creds");
+        File.WriteAllText(program, "#!/bin/sh\necho partial; echo -firmware; echo -driver; echo +system; echo -subsystem; echo +libraries; exit 11\n");
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var device = Path.Combine(folder, "tpmrm0");
+
+        Assert.False(new SystemdCredsKeyProtector("k", program, device).HasTpm().Has);
+        File.WriteAllText(device, "");
+        Assert.True(new SystemdCredsKeyProtector("k", program, device).HasTpm().Has);
+
+        // the TPM libraries missing (16) is still refused with the device there
+        File.WriteAllText(program, "#!/bin/sh\necho partial; exit 27\n");
+        Assert.False(new SystemdCredsKeyProtector("k", program, device).HasTpm().Has);
+    }
+
+    [Fact]
     public void With_master_key_tpm_the_key_is_sealed_and_opened_through_systemd_creds_and_a_machine_without_a_TPM_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("systemd-creds is on Linux");

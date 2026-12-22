@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Hosting.Systemd;
+using DbDataKit.Secrets.Store;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host;
@@ -27,7 +28,7 @@ public static partial class HostInstall
     public static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(15);
 
     /// <summary>The TPM's resource manager, the one device the host's unit lets it open.</summary>
-    public const string TpmDevice = "/dev/tpmrm0";
+    public const string TpmDevice = SystemdCredsKeyProtector.DefaultTpmDevice;
 
     /// <summary>
     /// The host service's unit. The host runs as root, as access to the container platform's socket amounts to, and may write only the folder of

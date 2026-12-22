@@ -10,7 +10,7 @@ namespace DbDataKit.Host;
 /// the image, the account, the host folder, the volume, the networks and the ports, and this class adds the options that are the same for every service.
 /// Design: docs/host-service.md#the-service-containers
 /// </summary>
-public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers, IContainerLogs, IContainerNetworks
+public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers, IContainerLogs, IContainerNetworks, IHostContainers
 {
     /// <summary>The most bytes of a container's output <see cref="TailAsync"/> keeps, from its end.</summary>
     public const int MaxLogBytes = 256 * 1024;
@@ -71,6 +71,47 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
     public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
 
     public Task<string> TailAsync(string id, int lines, CancellationToken cancel) => api.TailAsync(id, lines, MaxLogBytes, cancel);
+
+    public async IAsyncEnumerable<ContainerLogLine> ReadAsync(string id, DateTimeOffset? since, bool follow, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
+    {
+        await foreach (var (error, line) in api.LogLinesAsync(id, since, follow, cancel))
+        {
+            // with timestamps each line starts with the time the platform took it, in RFC 3339 with nanoseconds, and a space
+            var space = line.IndexOf(' ', StringComparison.Ordinal);
+            var stamp = space > 0 ? line[..space] : line;
+            if (!DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time)) continue;
+            yield return new ContainerLogLine(time, stamp, error, space > 0 ? line[(space + 1)..] : "");
+        }
+    }
+
+    public async Task<string> CreateAsync(HostContainerSpec spec, CancellationToken cancel) =>
+        await api.CreateAsync(spec.Body(await IsPodmanAsync(cancel) ? HostContainerSpec.PodmanRestartPolicy : HostContainerSpec.DockerRestartPolicy), cancel, spec.Name);
+
+    public async Task<IReadOnlyList<ServiceContainer>> HostsAsync(string prefix, CancellationToken cancel)
+    {
+        var containers = new List<ServiceContainer>();
+        foreach (var item in await api.ListContainersAsync($"{HostContainerSpec.SelfLabel}={prefix}", cancel))
+            if (await FindAsync(item!["Id"]!.GetValue<string>(), cancel) is { } container) containers.Add(container);
+        return containers;
+    }
+
+    public async Task<string> DescribeAsync(CancellationToken cancel)
+    {
+        var version = await api.VersionAsync(cancel);
+        var podman = version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine");
+        return $"{(podman ? "Podman" : "Docker")} {version["Version"]?.GetValue<string>() ?? "of an unknown version"} (API {version["ApiVersion"]?.GetValue<string>() ?? "?"}) on {api.SocketPath}";
+    }
+
+    private bool? podman;
+
+    // whether the platform is Podman, read once from its version: its restart policies differ from Docker's at the machine's start
+    private async Task<bool> IsPodmanAsync(CancellationToken cancel)
+    {
+        if (podman is { } known) return known;
+        var version = await api.VersionAsync(cancel);
+        podman = version["Components"] is JsonArray components && components.Any(c => c?["Name"]?.GetValue<string>() == "Podman Engine");
+        return podman.Value;
+    }
 
     public Task StopAsync(string id, int seconds, CancellationToken cancel) => api.StopAsync(id, seconds, cancel);
 
@@ -327,6 +368,10 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
             labels,
             status switch { "created" => ServiceContainerState.Created, "running" => ServiceContainerState.Running, "exited" or "dead" => ServiceContainerState.Exited, _ => ServiceContainerState.Other },
             state?["Health"]?["Status"]?.GetValue<string>(),
-            state?["ExitCode"]?.GetValue<int>() ?? 0);
+            state?["ExitCode"]?.GetValue<int>() ?? 0)
+        {
+            ImageId = inspected["Image"]?.GetValue<string>(),
+            RestartCount = inspected["RestartCount"]?.GetValue<int>() ?? 0,
+        };
     }
 }

@@ -664,7 +664,7 @@ class GatewayContainerManagementTests(unittest.TestCase):
 
 class ServiceImageTests(unittest.TestCase):
     """The images of dist/images: each service's image, and the runtime image of sandboxed runs, run as a user of their own, the egress sidecar's
-    image alone runs as root, and the licence texts the base image carries are the ones dist/images/native-parts.txt records."""
+    image and the host service's image alone run as root, and the licence texts the base image carries are the ones dist/images/native-parts.txt records."""
 
     def test_each_service_image_runs_as_its_own_user_and_none_as_root(self):
         import re
@@ -676,6 +676,10 @@ class ServiceImageTests(unittest.TestCase):
                 # nftables and dnsmasq's sets need NET_ADMIN in effect, which a user other than root gets only through file capabilities, and
                 # no-new-privileges, which the host sets, ignores those; the host drops every other capability
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^\s*USER\s", "the egress image runs as root, with NET_ADMIN alone")
+                continue
+            if path.name == "Dockerfile.host":
+                # the host service runs as root, as its unit does: it holds the platform's socket, writes the host's folders root owns and opens the TPM
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^\s*USER\s", "the host service's image runs as root")
                 continue
             code = [line for line in path.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#")]
             found = [m.group(1) for line in code if (m := re.match(r"USER\s+(\S+)$", line.strip()))]

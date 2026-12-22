@@ -443,7 +443,8 @@ jobs:
             --host "$RUNNER_TEMP/host/dbdatakit"
 
   # What the two VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL in one `docker save`
-  # archive, the host service's Linux release and the sample package, built once and handed to both as an artifact kept for a day.
+  # archive, the host service's Linux release and the sample package, built once and handed to both as an artifact kept for a day. The host
+  # service's own image (dist/images/Dockerfile.host) is built here too, in an archive of its own, for the jobs host-image and vm.
   vm-inputs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -468,9 +469,20 @@ jobs:
         with:
           name: images-base
           dockerfile: dist/images/Dockerfile.base
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-host
+          dockerfile: dist/images/Dockerfile.host
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
+      - name: Build the host service's image
+        run: |
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/host-image-program"
+          docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:dev .
+          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:dev /check/check-image.sh /check/native-parts-host.txt
+          mkdir -p "$RUNNER_TEMP/vm-inputs"
+          docker save -o "$RUNNER_TEMP/vm-inputs/host-image.tar" dbdatakit-host:dev
       - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
         run: |
           docker build -f dist/images/Dockerfile.base -t dbdatakit-base:dev .
@@ -582,13 +594,64 @@ jobs:
       - name: The images of vm-inputs, and the keeper
         run: |
           docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
-          rm "$RUNNER_TEMP/vm-inputs/images.tar"
+          docker load -i "$RUNNER_TEMP/vm-inputs/host-image.tar"
+          rm "$RUNNER_TEMP/vm-inputs/images.tar" "$RUNNER_TEMP/vm-inputs/host-image.tar"
           echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host" "-p:ReleaseTrustFile=$RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
-            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17 \
+            host=dbdatakit-host:dev
+
+  # The host service from its own image (docs/host-service.md, "The host in its own image"), on the runner's Docker: one `docker run` of the image
+  # installs it; the platform restarts and the host comes back; the machine's command runs with and without a running host; the host's record is read
+  # through the platform's API; a handover to a second image, and one to a host that fails, refused with its way back (DbDataHost/tests/check-host-image.sh).
+  # Then which restart policy rootful Podman brings back at the machine's start (DbDataHost/tests/check-podman-restart.sh).
+  host-image:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      - name: The images of vm-inputs
+        run: |
+          docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
+          docker load -i "$RUNNER_TEMP/vm-inputs/host-image.tar"
+      # a software TPM 2.0 the kernel serves as /dev/tpmrm0 (swtpm through the vTPM proxy), which the host seals its master key to
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: host-image-swtpm
+          packages: swtpm
+      - name: A TPM for the host's master key
+        run: |
+          if [ ! -e /dev/tpmrm0 ]; then
+            sudo modprobe tpm_vtpm_proxy
+            sudo mkdir -p /var/lib/swtpm-ci
+            # Ubuntu's AppArmor profile for /usr/bin/swtpm lets it write only libvirt's folders; a copy under another path runs unconfined
+            sudo install -m 0755 /usr/bin/swtpm /usr/local/sbin/swtpm-ci
+            sudo /usr/local/sbin/swtpm-ci chardev --vtpm-proxy --tpm2 --tpmstate dir=/var/lib/swtpm-ci --flags startup-clear --runas root --daemon
+            for _ in $(seq 1 20); do [ -e /dev/tpmrm0 ] && break; sleep 1; done
+          fi
+          ls -l /dev/tpm*
+      - name: The host service runs from its image, comes back after the platform restarts, and hands over to another image
+        env:
+          DBDATAKIT_TEST_TPM: required
+        run: |
+          sudo --preserve-env=DBDATAKIT_TEST_TPM DbDataHost/tests/check-host-image.sh dbdatakit-host:dev console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
+            runtime=dbdatakit-runtime:dev state=postgres:17
+      - name: Rootful Podman brings back a container with the policy always at the machine's start
+        run: |
+          loaded=$(sudo podman load -q -i "$RUNNER_TEMP/vm-inputs/host-image.tar" | sed -n 's/^Loaded image[^:]*: *//p' | tail -n 1)
+          sudo DbDataHost/tests/check-podman-restart.sh "$loaded"
 
   # The same check on Windows (DbDataHost/tests/check-vm.ps1): the keeper's Windows build boots Fedora CoreOS's pinned Hyper-V image under a
   # differencing VHDX on the runner's Hyper-V (the windows-2025 image has the role on), with Secure Boot on, the Ignition config in the VM's key-value

@@ -121,6 +121,34 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// Design: docs/host-service.md#the-windows-front
     /// </summary>
     public IReadOnlyList<HostFrontName> Front { get; init; } = [];
+
+    /// <summary>
+    /// The keeper's channel the host serves itself when it runs from its own image in the VM keeper's VM (the section <c>channel:</c>); null on any
+    /// other machine, and for a host the systemd unit runs, whose channel is a unit of its own.
+    /// Design: docs/host-service.md#the-keepers-channel-in-the-hosts-container
+    /// </summary>
+    public HostChannel? Channel { get; init; }
+}
+
+/// <summary>
+/// The keeper's channel as the host's container serves it in the VM: on vsock (under QEMU), or on TCP from the keeper's address alone (under
+/// Hyper-V). The channel's key is in <see cref="KeeperFolder"/>, which the keeper's Ignition configuration writes.
+/// Design: docs/host-service.md#the-keepers-channel-in-the-hosts-container
+/// </summary>
+/// <param name="From">The keeper's address on its network, the one address a TCP channel takes connections from; null for vsock.</param>
+public sealed record HostChannel(System.Net.IPAddress? From)
+{
+    /// <summary>The folder of the keeper's files in its VM: the channel's key among them. The host's container mounts it read-only.</summary>
+    public const string KeeperFolder = "/etc/dbdatakit-vm";
+
+    /// <summary>The word of <c>channel.listen</c> for vsock.</summary>
+    public const string Vsock = "vsock";
+
+    /// <summary>The word of <c>channel.listen</c> for TCP, which names <c>channel.from</c>.</summary>
+    public const string Tcp = "tcp";
+
+    /// <summary>Whether the channel is on vsock.</summary>
+    public bool OnVsock => From is null;
 }
 
 /// <summary>

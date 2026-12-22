@@ -5,8 +5,8 @@ name: Suite release
 # dbdatagateway-release.yml, dbdatarunner-release.yml, dbdatastore-release.yml, dbdataworkspace-release.yml, dbdatasync-release.yml and
 # dbdataodbcproxy-release.yml (the ODBC proxy's two programs, dbdatakit-proxy-x64 and dbdatakit-proxy-x32). The images are
 # those of dist/images: the four services' (ghcr.io/<owner>/dbdatakit-console, -gateway, -runner, -workspace), the runtime image of sandboxed runs
-# (dbdatakit-runtime) and the Gateway's export variant (the tag <version>-export of dbdatakit-gateway); the host service's release lists each by its
-# digest in images.json.
+# (dbdatakit-runtime), the Gateway's export variant (the tag <version>-export of dbdatakit-gateway) and the host service's own image
+# (dbdatakit-host); the host service's release lists each by its digest in images.json.
 #
 #   gh workflow run suite-release.yml --ref main -f dry_run=true                 build everything, tag and publish nothing
 #   gh workflow run suite-release.yml --ref main -f beta=true                    a beta release of every product
@@ -282,6 +282,14 @@ jobs:
         with:
           name: images-egress
           dockerfile: dist/images/Dockerfile.egress
+      # the host service's image: its packages come from .apt-archives/images-host, and its program is published here from the same commit as its zip
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-host
+          dockerfile: dist/images/Dockerfile.host
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: DbDataHost/global.json
       - name: Build the images
         run: |
           docker build -f dist/images/Dockerfile.base -t dbdatakit-base:release .
@@ -290,6 +298,10 @@ jobs:
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:release dist/images
           docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:release .
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false "-p:Version=${VERSION%%-*}" "-p:InformationalVersion=$VERSION" \
+            -o "$RUNNER_TEMP/host-image-program"
+          docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:release .
+          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:release /check/check-image.sh /check/native-parts-host.txt
       - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: dist/images/check-images.sh release
       # The console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables.
@@ -366,7 +378,7 @@ jobs:
           # images.json names each image where people pull it, ghcr.io/<owner>/<image>@<digest>; a dry run's digests come from the registry on the runner
           release="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
           entries=()
-          for image in console gateway runner workspace runtime egress; do
+          for image in console gateway runner workspace runtime egress host; do
             digest="$(push "dbdatakit-$image:release" "$PUSH_TO/dbdatakit-$image:$VERSION")"
             entries+=("$image=$release/dbdatakit-$image@$digest")
             if [ "$PRERELEASE" != true ] && [ "$DRY_RUN" != true ]; then

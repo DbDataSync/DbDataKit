@@ -1,0 +1,7 @@
+# The native files the host service's image (dist/images/Dockerfile.host) carries in /opt/dbdatakit/, each with its licence in
+# /usr/share/licenses/dbdatakit. The program is framework-dependent: .NET's own native files are those of the runtime image, under /usr/share/dotnet,
+# and the packages of the distribution (systemd, the TPM libraries) bring their own copyright files in /usr/share/doc. dist/images/check-image.sh
+# fails when the image holds a native file (ELF) under /opt/dbdatakit/ that no line names, or when a licence file is missing.
+#
+# <file in the image: a shell pattern, * matches across folders>  <licence file under /usr/share/licenses/dbdatakit>  <its SHA-256, or - for the suite's own>  <SPDX expression>
+/opt/dbdatakit/dbdatakit                      DbDataKit/LICENSE         -                                                                 MIT

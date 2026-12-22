@@ -50,7 +50,7 @@ public static class GuestLayout
     public const uint ChannelPort = 7870;
 
     /// <summary>The folder of the keeper's files in the guest's own system disk, which Ignition writes at each first boot.</summary>
-    public const string KeeperFolder = "/etc/dbdatakit-vm";
+    public const string KeeperFolder = HostChannel.KeeperFolder;
 
     /// <summary>The channel's key in the guest, readable by root only.</summary>
     public const string ChannelKeyFile = KeeperFolder + "/channel.key";

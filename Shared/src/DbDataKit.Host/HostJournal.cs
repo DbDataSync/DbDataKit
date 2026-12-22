@@ -17,12 +17,15 @@ public static class HostJournal
 {
     /// <summary>
     /// The words of <c>journalctl</c> that follow the host service's unit as JSON lines: the entries after <paramref name="after"/> when it is given,
-    /// else those of this boot when <paramref name="boot"/> says so, else only new ones.
+    /// else those from <paramref name="since"/>, else those of this boot when <paramref name="boot"/> says so, else only new ones; without
+    /// <paramref name="follow"/>, the entries there are now and no more.
     /// </summary>
-    public static IReadOnlyList<string> Arguments(bool boot, string? after) =>
+    public static IReadOnlyList<string> Arguments(bool boot, string? after, DateTimeOffset? since = null, bool follow = true) =>
     [
-        "--unit", HostInstall.UnitName + ".service", "--follow", "--output", "json", "--output-fields", "PRIORITY,MESSAGE",
-        .. after is not null ? new[] { "--after-cursor", after } : boot ? ["--boot", "--lines", "all"] : ["--lines", "0"],
+        "--unit", HostInstall.UnitName + ".service", .. follow ? new[] { "--follow" } : [], "--output", "json", "--output-fields", "PRIORITY,MESSAGE",
+        .. after is not null ? new[] { "--after-cursor", after }
+            : since is { } from ? ["--since", from.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + " UTC", "--lines", "all"]
+            : boot ? ["--boot", "--lines", "all"] : ["--lines", "0"],
     ];
 
     /// <summary>

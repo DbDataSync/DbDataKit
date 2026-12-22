@@ -41,9 +41,9 @@ import sys
 
 SCHEMA = "release-images/3"
 # the services' images, the runtime image, the egress sidecar's image and the state database's image are in every release; the export variant only when the commit has the
-# export layer
+# export layer, and the host service's own image from the releases that build it on (the host still runs from its zip)
 REQUIRED = ("console", "gateway", "runner", "workspace", "runtime", "egress", "state")
-OPTIONAL = ("gateway-export",)
+OPTIONAL = ("gateway-export", "host")
 PINNED = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
 VERSION = re.compile(r"\d{4}\.\d+\.\d+\.\d+(?:-beta|-snapshot\.g[0-9a-f]+)?")
 COMMIT = re.compile(r"[0-9a-f]{40}")

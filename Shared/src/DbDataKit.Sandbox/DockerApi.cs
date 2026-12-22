@@ -159,6 +159,51 @@ public sealed class DockerApi : IDisposable
         return Encoding.UTF8.GetString(kept.GetBuffer(), from, (int)kept.Length - from);
     }
 
+    /// <summary>
+    /// The container's output line by line with the time the platform took each line at its start (<c>timestamps</c>): from <paramref name="since"/>
+    /// when given, and with <paramref name="follow"/> each new line until the container ends. Each line comes with whether it is of the standard error.
+    /// </summary>
+    public async IAsyncEnumerable<(bool Error, string Line)> LogLinesAsync(string id, DateTimeOffset? since, bool follow,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
+    {
+        var query = $"containers/{id}/logs?stdout=1&stderr=1&timestamps=1&follow={(follow ? 1 : 0)}";
+        // the platform takes the time as seconds since 1970 and nanoseconds, as its own command sends it
+        if (since is { } from)
+        {
+            var ticks = from.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+            query += string.Create(System.Globalization.CultureInfo.InvariantCulture, $"&since={ticks / TimeSpan.TicksPerSecond}.{ticks % TimeSpan.TicksPerSecond * 100:D9}");
+        }
+        using var response = await Call(() => http.GetAsync(query, HttpCompletionOption.ResponseHeadersRead, cancel));
+        await EnsureAsync(response, "read the container's output", cancel);
+        await using var stream = await response.Content.ReadAsStreamAsync(cancel);
+        var header = new byte[8];
+        var pending = new[] { new StringBuilder(), new StringBuilder() };
+        var decoders = new[] { Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder() };
+        var buffer = new byte[81920];
+        while (await ReadFullyAsync(stream, header, cancel) == 8)
+        {
+            var which = header[0] == 2 ? 1 : 0;
+            var left = (long)BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4, 4));
+            while (left > 0)
+            {
+                var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), cancel);
+                if (read == 0) break;
+                left -= read;
+                var chars = new char[decoders[which].GetCharCount(buffer, 0, read)];
+                decoders[which].GetChars(buffer, 0, read, chars, 0);
+                pending[which].Append(chars);
+            }
+            // a frame may end in the middle of a line: only whole lines are handed on
+            var text = pending[which].ToString();
+            var end = text.LastIndexOf('\n');
+            if (end < 0) continue;
+            pending[which].Remove(0, end + 1);
+            foreach (var line in text[..end].Split('\n')) yield return (which == 1, line.TrimEnd('\r'));
+        }
+        for (var which = 0; which < 2; which++)
+            if (pending[which].Length > 0) yield return (which == 1, pending[which].ToString());
+    }
+
     public async Task RemoveAsync(string id, CancellationToken cancel)
     {
         using var response = await Call(() => http.DeleteAsync($"containers/{id}?force=true&v=true", cancel));
