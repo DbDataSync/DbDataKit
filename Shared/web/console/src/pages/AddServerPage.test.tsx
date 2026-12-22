@@ -157,7 +157,7 @@ describe('a machine\'s token', () => {
 
   it('shows the command and, apart from it, the token the command asks for', () => {
     const made: JoinTokenMade = {
-      command: 'sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
+      command: 'sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c',
       tokenId: 'jt-host', product: 'host', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: false,
       token: 'k7d2mq4x5vbn6r3ta2wq4zj7pa', services: ['runner:eu'],
     }
@@ -171,7 +171,7 @@ describe('a machine\'s token', () => {
 
 describe('the command just made', () => {
   const made: JoinTokenMade = {
-    command: 'dbdatakit-runner pair --host https://localhost:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c',
+    command: 'dbdatakit-runner pair --host https://localhost:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c',
     tokenId: 'jt-0123456789abcdef', product: 'runner', roles: ['admin'], group: null, expires: '2026-11-21T09:15:00Z', loopback: true,
   }
 

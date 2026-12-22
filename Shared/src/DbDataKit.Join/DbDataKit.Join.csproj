@@ -8,6 +8,7 @@
     <PackageReference Include="BouncyCastle.Cryptography" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Certificates\DbDataKit.Hosting.Certificates.csproj" />
+    <ProjectReference Include="..\DbDataKit.Trust\DbDataKit.Trust.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Web" />
     <InternalsVisibleTo Include="DbDataKit.Web.Tests" />
     <InternalsVisibleTo Include="DbDataKit.Host" />

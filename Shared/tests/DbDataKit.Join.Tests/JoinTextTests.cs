@@ -120,18 +120,18 @@ public sealed class JoinRequestFileTests : IDisposable
         request.Write(PathOf());
 
         Assert.Equal(request, JoinRequestFile.Read(PathOf()));
-        Assert.Contains("schema: join-request/1", File.ReadAllText(PathOf()), StringComparison.Ordinal);
+        Assert.Contains("schema: join-request/2", File.ReadAllText(PathOf()), StringComparison.Ordinal);
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(PathOf()));
         JoinRequestFile.Delete(PathOf());
         Assert.Null(JoinRequestFile.Read(PathOf()));
     }
 
     [Theory]
-    [InlineData("schema: join-request/2\n", "is join-request/2; this program reads join-request/1")]
+    [InlineData("schema: join-request/1\nconsole: https://console:7800\nconsole_thumbprint: " + Thumbprint + "\ntoken: x\n", "is join-request/1; this program reads join-request/2")]
     [InlineData("console: https://console:7800\n", "has no 'schema'")]
-    [InlineData("schema: join-request/1\nconsole: https://console:7800\nconsole_thumbprint: " + Thumbprint + "\ntoken: x\ngroup: sales\n", "has the key 'group'")]
-    [InlineData("schema: join-request/1\nconsole: https://console:7800\nconsole_thumbprint: " + Thumbprint + "\n", "has no 'token'")]
-    [InlineData("schema: join-request/1\nconsole: http://console:7800\nconsole_thumbprint: " + Thumbprint + "\ntoken: x\n", "must start with https://")]
+    [InlineData("schema: join-request/2\nconsole: https://console:7802\nsuite_root: " + Thumbprint + "\ntoken: x\ngroup: sales\n", "has the key 'group'")]
+    [InlineData("schema: join-request/2\nconsole: https://console:7802\nsuite_root: " + Thumbprint + "\n", "has no 'token'")]
+    [InlineData("schema: join-request/2\nconsole: http://console:7802\nsuite_root: " + Thumbprint + "\ntoken: x\n", "must start with https://")]
     public void A_file_that_cannot_be_used_is_refused_naming_it(string text, string says)
     {
         File.WriteAllText(PathOf(), text);

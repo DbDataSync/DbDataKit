@@ -35,7 +35,7 @@ public sealed class ConsoleJoinsTests : IDisposable
         {
             var made = await Run("setup", "invite", product, "--url", "https://console.example.com:7800");
             Assert.True(made.Exit == 0, made.Err);
-            Assert.StartsWith($"{program} pair --host https://console.example.com:7800 --token ", (string)made.Data["command"]!);
+            Assert.StartsWith($"{program} pair --host https://console.example.com:7802 --token ", (string)made.Data["command"]!);
         }
         Assert.Equal(["proxy-x32", "proxy-x64"], new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Select(r => r.Product).Order());
         var refused = await Run("setup", "invite", "proxy");
@@ -46,22 +46,24 @@ public sealed class ConsoleJoinsTests : IDisposable
     [Fact]
     public async Task Setup_invite_prints_the_pair_command_once_and_keeps_only_the_token_s_verifier()
     {
-        Assert.Contains("has no certificate yet", (await Run("setup", "invite", "runner")).Err);   // before the console's first start
-        var certificate = ConsoleHost.Certificate(directory);
+        // the command pins the suite's root, which the console's authority holds
+        var root = (string)(await Run("trust", "status")).Data["root"]!;
 
         var made = await Run("setup", "invite", "runner", "--role", "operator", "--group", "night", "--minutes", "30", "--url", "https://console.example.com:7800");
         Assert.True(made.Exit == 0, made.Err);
         var command = (string)made.Data["command"]!;
-        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7800 --token ", command);
-        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
+        // a server joins at the console's listener for peers, two ports above the address the command was made for
+        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7802 --token ", command);
+        Assert.EndsWith($"--suite-root {root}", command);
+        Assert.Equal(root, (string)made.Data["suite_root"]!);
         var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));
         // the same join as the text of a join request, which the host service writes into the server's host folder
         var requestFile = Path.Combine(directory, "request-copy.yaml");
         File.WriteAllText(requestFile, (string)made.Data["request"]!);
         var request = JoinRequestFile.Read(requestFile)!;
-        Assert.Equal(("https://console.example.com:7800", Thumbprints.Format(PairingProof.CertificateFingerprint(certificate)), JoinTokens.Normalize(token)),
-            (request.Console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(request.ConsoleThumbprint), request.Token));
+        Assert.Equal(("https://console.example.com:7802", root, JoinTokens.Normalize(token)),
+            (request.Console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(request.SuiteRoot), request.Token));
 
         var record = new StateJoinTokenStore(TestConsole.StateOf(directory)).All().Single();
         Assert.Equal((made.Data["token_id"], "runner", "night", JoinTokens.VerifierFor(token)), ((object?)record.Id, record.Product, record.Group, record.Verifier));
@@ -75,6 +77,14 @@ public sealed class ConsoleJoinsTests : IDisposable
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--minutes", "2000")).Exit);
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--role", "chief")).Exit);
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--url", "http://console:7800")).Exit);
+
+        // a console started with its listener for peers on another port: the command names the port --peers-url gives, on the console's host only
+        var elsewhere = await Run("setup", "invite", "runner", "--url", "https://console.example.com:7800", "--peers-url", "https://console.example.com:9443");
+        Assert.True(elsewhere.Exit == 0, elsewhere.Err);
+        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:9443 --token ", (string)elsewhere.Data["command"]!);
+        var otherHost = await Run("setup", "invite", "runner", "--url", "https://console.example.com:7800", "--peers-url", "https://other.example.com:9443");
+        Assert.Equal(CliExit.Usage, otherHost.Exit);
+        Assert.Contains("--peers-url", otherHost.Err);
     }
 
     [Fact]
@@ -104,16 +114,23 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
-    public async Task The_join_route_answers_without_a_sign_in()
+    public async Task The_join_route_answers_without_a_sign_in_on_the_listener_for_peers_only()
     {
-        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        // the console's log, shown when the answer is not the one expected
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), log.Enqueue, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         try
         {
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri(app.Urls.First()) };
-            using var response = await http.PostAsync(JoinEndpoint.Path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains("not a join", await response.Content.ReadAsStringAsync());
+            // the people's listener does not serve the join
+            using (var people = await http.PostAsync(JoinEndpoint.Path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json")))
+                Assert.Equal(HttpStatusCode.NotFound, people.StatusCode);
+            var peers = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port, Path = JoinEndpoint.Path }.Uri;
+            using var response = await http.PostAsync(peers, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{(int)response.StatusCode} {body}; the console's log: {string.Join(Environment.NewLine, log)}");
+            Assert.Contains("not a join", body);
             Assert.NotNull(app.Services.GetRequiredService<ConsoleJoins>());
         }
         finally

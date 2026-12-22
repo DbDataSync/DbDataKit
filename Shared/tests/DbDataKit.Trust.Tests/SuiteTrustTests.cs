@@ -1,0 +1,579 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Hosting.Certificates;
+
+namespace DbDataKit.Trust.Tests;
+
+public sealed class SuiteTrustTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 22, 10, 0, 0, TimeSpan.Zero);
+    private readonly SuiteRoot _root;
+    private readonly SuiteAuthority _authority;
+    private readonly List<string> _folders = [];
+
+    public SuiteTrustTests()
+    {
+        _root = SuiteRoot.Create("console-test", Now.AddDays(-1));
+        _authority = _root.MakeAuthority(Now.AddDays(-1));
+    }
+
+    public void Dispose()
+    {
+        _authority.Dispose();
+        _root.Dispose();
+        foreach (var folder in _folders) if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+
+    private SuiteCredential Issue(SuiteName name, DateTimeOffset? at = null, SuiteAuthority? by = null)
+    {
+        var key = SuiteCredential.NewKey();
+        var authority = by ?? _authority;
+        using var certificate = authority.Issue(SuiteCredential.Request(key), name, ["srv-1.example.com", "10.0.0.5"], ["admin"], at ?? Now);
+        return new SuiteCredential(key, certificate, authority.Issuing, authority.Root);
+    }
+
+    private static Fixed ClockAt(DateTimeOffset at) => new(at);
+
+    private sealed class Fixed(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public void A_certificate_names_its_member_its_addresses_its_ceiling_and_both_uses_and_lasts_30_days_from_a_backdated_start()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "runner-4f2a"));
+        Assert.Equal("dbdatakit:runner:eu:runner-4f2a", runner.Name.ToString());
+        Assert.True(SuiteCertificates.ForClientAndServer(runner.Certificate));
+        Assert.Equal(["srv-1.example.com", "10.0.0.5"], SuiteCertificates.AddressesOf(runner.Certificate));
+        Assert.Equal(["admin"], runner.Ceiling);
+        Assert.Equal((Now - SuiteClock.Tolerance).UtcDateTime, runner.Certificate.NotBefore.ToUniversalTime());
+        Assert.Equal(Now.AddDays(30).UtcDateTime, runner.Certificate.NotAfter.ToUniversalTime());
+        Assert.False(runner.RenewalDue(Now.AddDays(19)));
+        Assert.True(runner.RenewalDue(Now.AddDays(20)));
+    }
+
+    [Fact]
+    public void Every_object_id_in_the_suites_certificates_has_arcs_Windows_can_read_and_the_policy_key_is_marked_by_its_uri()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "runner-4f2a"));
+        foreach (var certificate in new[] { _authority.Root, _authority.Issuing, _authority.Policy, runner.Certificate })
+            foreach (var oid in ObjectIds(certificate))
+                Assert.True(oid.Split('.').All(arc => ulong.TryParse(arc, out var n) && n <= uint.MaxValue), $"{certificate.Subject} holds {oid}, which Windows cannot read");
+        Assert.True(SuiteCertificates.ForPolicy(_authority.Policy));
+        Assert.False(SuiteCertificates.ForPolicy(runner.Certificate));
+        Assert.False(SuiteCertificates.ForPolicy(_authority.Issuing));
+        Assert.Equal("dbdatakit:runner:eu:runner-4f2a", SuiteCertificates.NameOf(runner.Certificate)?.ToString());
+    }
+
+    // what Windows turns into text when a certificate is read: each extension's id and each key use
+    private static List<string> ObjectIds(X509Certificate2 certificate)
+    {
+        var found = new List<string>();
+        var reader = new System.Formats.Asn1.AsnReader(certificate.RawData, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence().ReadSequence();   // the certificate's to-be-signed part
+        var extensions = new System.Formats.Asn1.Asn1Tag(System.Formats.Asn1.TagClass.ContextSpecific, 3, isConstructed: true);
+        while (reader.HasData)
+        {
+            if (!reader.PeekTag().HasSameClassAndValue(extensions)) { reader.ReadEncodedValue(); continue; }
+            var list = reader.ReadSequence(extensions).ReadSequence();
+            while (list.HasData)
+            {
+                var extension = list.ReadSequence();
+                var id = extension.ReadObjectIdentifier();
+                found.Add(id);
+                if (extension.PeekTag().HasSameClassAndValue(System.Formats.Asn1.Asn1Tag.Boolean)) extension.ReadBoolean();
+                var value = extension.ReadOctetString();
+                if (id != "2.5.29.37") continue;
+                var uses = new System.Formats.Asn1.AsnReader(value, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence();
+                while (uses.HasData) found.Add(uses.ReadObjectIdentifier());
+            }
+        }
+        return found;
+    }
+
+    [Fact]
+    public void A_name_without_a_group_reads_back_whole_and_a_colon_or_a_glob_character_is_never_in_a_name()
+    {
+        var name = SuiteName.Of("workspace", null, "ws-1");
+        Assert.Equal("dbdatakit:workspace::ws-1", name.ToString());
+        Assert.Equal(name, SuiteName.Parse(name.ToString()));
+        Assert.Equal(SuiteName.Of("vault", "work", "node-1"), SuiteName.Parse("dbdatakit:vault:work:node-1"));
+        Assert.Null(SuiteName.Parse("dbdatakit:printer:x:y"));
+        Assert.Null(SuiteName.Parse("dbdatakit:runner:eu:r:1"));
+        foreach (var bad in new[] { "e:u", "e*", "e?", "[eu]" })
+            Assert.Throws<ArgumentException>(() => SuiteName.Of("runner", bad, "r1"));
+        Assert.Throws<ArgumentException>(() => SuiteName.Of("runner", "eu", "r*"));
+        Assert.Equal("proxy", SuiteKinds.ForProduct("proxy-x32"));
+    }
+
+    [Fact]
+    public void The_check_takes_a_peer_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
+    {
+        using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"));
+        using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1));
+        using var other = otherRoot.MakeAuthority(Now);
+        using var stranger = Issue(SuiteName.Of("gateway", "main", "gateway-1"), by: other);
+        var revoked = new List<RevokedCertificate>();
+        var peers = new SuitePeers(_authority.Root, () => [_authority.Issuing], () => revoked, ClockAt(Now));
+
+        Assert.Equal(gateway.Name, peers.Check(gateway.Certificate, SuiteExpectation.Of("gateway")).Peer);
+        Assert.Contains("not issued by this suite's authority", peers.Check(stranger.Certificate).Problem);
+        Assert.Contains("is not a peer this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
+        Assert.Contains("not a peer this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
+        Assert.Contains("not valid at", new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: ClockAt(Now.AddDays(31))).Check(gateway.Certificate).Problem);
+        // the issuing key's certificate comes from the handshake when the checking peer does not hold it
+        Assert.True(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate, sent: [_authority.Issuing]).Ok);
+        Assert.False(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate).Ok);
+
+        revoked.Add(new RevokedCertificate(gateway.Certificate.SerialNumber, gateway.Name.ToString(), Now.AddDays(90)));
+        Assert.Contains("was revoked", peers.Check(gateway.Certificate).Problem);
+    }
+
+    [Fact]
+    public void The_authority_refuses_a_request_that_is_not_signed_by_its_key_or_not_P256()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=x", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSigningRequest();
+        Assert.Contains("ECDSA P-256", Assert.Throws<SuiteIssueException>(() => _authority.Issue(request, SuiteName.Of("host", null, "h1"), [], [], Now)).Message);
+
+        using var key = SuiteCredential.NewKey();
+        var tampered = SuiteCredential.Request(key);
+        tampered[^1] ^= 0x55;
+        Assert.Throws<SuiteIssueException>(() => _authority.Issue(tampered, SuiteName.Of("host", null, "h1"), [], [], Now));
+        Assert.NotNull(SuiteAuthority.RequestProblem(Convert.ToBase64String(tampered)));
+        Assert.Null(SuiteAuthority.RequestProblem(Convert.ToBase64String(SuiteCredential.Request(key))));
+    }
+
+    [Fact]
+    public void The_keys_read_back_as_stored_and_the_root_only_from_its_sealed_export_with_its_passphrase()
+    {
+        using var again = SuiteAuthority.Load(_authority.Export());
+        Assert.Equal(_authority.Fingerprint, again.Fingerprint);
+        using var runner = Issue(SuiteName.Of("runner", null, "r1"), by: again);
+        Assert.True(new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: ClockAt(Now)).Check(runner.Certificate).Ok);
+
+        var sealedText = _root.ExportSealed("correct horse");
+        Assert.DoesNotContain("BEGIN PRIVATE KEY", sealedText);
+        Assert.Contains("wrong passphrase", Assert.Throws<InvalidDataException>(() => SuiteRoot.Load(sealedText, "wrong")).Message);
+        // a stolen issuing key is replaced from the root: a peer issued under the new one is taken by a peer that holds only the root
+        using var opened = SuiteRoot.Load(sealedText, "correct horse");
+        using var replaced = opened.MakeAuthority(Now);
+        using var renewed = Issue(SuiteName.Of("runner", null, "r1"), by: replaced);
+        Assert.True(new SuitePeers(_authority.Root, () => [replaced.Issuing], clock: ClockAt(Now)).Check(renewed.Certificate).Ok);
+    }
+
+    [Fact]
+    public void A_joining_peer_takes_a_console_whose_chain_ends_at_the_pinned_root_and_no_other()
+    {
+        using var console = Issue(SuiteName.Of("console", null, "c1"));
+        using var chain = new X509Chain();
+        chain.ChainPolicy.ExtraStore.Add(_authority.Issuing);
+        chain.ChainPolicy.ExtraStore.Add(_authority.Root);
+        Assert.NotNull(SuiteRootPin.Find(console.Certificate, chain, _authority.Fingerprint, Now));
+        Assert.Null(SuiteRootPin.Find(console.Certificate, chain, new string('0', 64), Now));
+        using var bare = new X509Chain();
+        Assert.Null(SuiteRootPin.Find(console.Certificate, bare, _authority.Fingerprint, Now));
+    }
+
+    [Fact]
+    public async Task Two_peers_accept_each_other_on_a_mutual_TLS_connection_and_refuse_a_revoked_peer_on_both_ends()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "runner-1"), DateTimeOffset.UtcNow);
+        using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"), DateTimeOffset.UtcNow);
+        var revoked = new List<RevokedCertificate>();
+        var peers = new SuitePeers(_authority.Root, revoked: () => revoked);
+
+        var (client, server) = await HandshakeAsync(runner, gateway, peers);
+        Assert.Equal(gateway.Name, client);
+        Assert.Equal(runner.Name, server);
+
+        revoked.Add(new RevokedCertificate(runner.Certificate.SerialNumber, runner.Name.ToString(), DateTimeOffset.UtcNow.AddDays(90)));
+        await Assert.ThrowsAnyAsync<Exception>(() => HandshakeAsync(runner, gateway, peers));
+        revoked[0] = new RevokedCertificate(gateway.Certificate.SerialNumber, gateway.Name.ToString(), DateTimeOffset.UtcNow.AddDays(90));
+        await Assert.ThrowsAnyAsync<Exception>(() => HandshakeAsync(runner, gateway, peers));
+    }
+
+    // a TLS connection over loopback: the client presents `caller`, the server `service`, and each end checks the other with `peers`
+    private static async Task<(SuiteName? Client, SuiteName? Server)> HandshakeAsync(SuiteCredential caller, SuiteCredential service, SuitePeers peers)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);   // held for the whole handshake, so no other test takes its port
+        listener.Start();
+        SuiteName? seenByClient = null, seenByServer = null;
+        var serverContext = service.ServerContext();
+        var serving = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync();
+            await using var tls = new SslStream(socket.GetStream());
+            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+            {
+                ServerCertificateContext = serverContext,
+                ClientCertificateRequired = true,
+                RemoteCertificateValidationCallback = (_, c, chain, errors) => peers.ValidateClient(observe: k => seenByServer = k.Peer)((X509Certificate2)c!, chain, errors),
+            });
+            await tls.WriteAsync(new byte[] { 1 });
+        });
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+        await using var stream = new SslStream(client.GetStream());
+        var options = peers.ClientOptions(caller, SuiteExpectation.Exactly(service.Name.Kind, service.Name.Group), k => seenByClient = k.Peer);
+        options.TargetHost = "suite";
+        await stream.AuthenticateAsClientAsync(options);
+        var buffer = new byte[1];
+        await stream.ReadExactlyAsync(buffer);
+        await serving;
+        return (seenByClient, seenByServer);
+    }
+
+    [Fact]
+    public void A_policy_reads_its_rules_and_decides_by_them()
+    {
+        var policy = TrustPolicy.Read("""
+            schema: trust-policy/1
+            rules:
+              - caller: runner/eu
+                call: gateway/main
+                areas: [flight]
+              - caller: runner/eu
+                read_source: erp
+                proxy: proxy/windows
+              - caller: gateway
+                read_secrets: [connections/erp/*, keys/one]
+            """, "trust-policy.yaml");
+        var runner = SuiteName.Of("runner", "eu", "r");
+        var gateway = SuiteName.Of("gateway", "main", "g");
+        var proxy = SuiteName.Of("proxy", "windows", "p");
+        Assert.True(policy.MayCall(runner, gateway, "flight"));
+        Assert.False(policy.MayCall(runner, gateway, "management"));
+        Assert.False(policy.MayCall(SuiteName.Of("runner", "us", "r"), gateway, "flight"));
+        Assert.True(policy.MayCall(SuiteName.Of("console", null, "c"), runner));
+        Assert.True(policy.MayCall(runner, SuiteName.Of("console", null, "c")));
+        Assert.True(policy.MayReadSource(runner, proxy, "erp"));
+        Assert.False(policy.MayReadSource(runner, SuiteName.Of("proxy", "other", "p"), "erp"));
+        Assert.False(policy.MayReadSource(runner, proxy, "crm"));
+        Assert.True(policy.MayReadSecret(gateway, "connections/erp/password"));
+        Assert.True(policy.MayReadSecret(gateway, "keys/one"));
+        Assert.False(policy.MayReadSecret(gateway, "keys/two"));
+        Assert.False(policy.MayReadSecret(runner, "keys/one"));
+    }
+
+    [Theory]
+    [InlineData("schema: trust-policy/2\n", "is trust-policy/2")]
+    [InlineData("schema: trust-policy/1\nrule: []\n", "line 2: the key 'rule'")]
+    [InlineData("schema: trust-policy/1\nrules:\n  - caller: printer\n    call: gateway\n", "line 3: 'caller': 'printer' is not a kind")]
+    [InlineData("schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n    read_source: erp\n", "line 3: a rule has exactly one of")]
+    [InlineData("schema: trust-policy/1\nrules:\n  - caller: runner\n    read_source: erp\n    areas: [x]\n", "line 5: 'areas' belongs to a rule with 'call'")]
+    public void A_policy_that_is_not_one_is_refused_naming_the_file_and_line(string text, string expected)
+    {
+        var refused = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(text, "repo/trust-policy.yaml"));
+        Assert.Contains("'repo/trust-policy.yaml'", refused.Message);
+        Assert.Contains(expected, refused.Message);
+    }
+
+    [Fact]
+    public async Task A_policy_is_kept_only_signed_by_the_suites_policy_key_and_never_with_a_lower_number_than_the_one_held()
+    {
+        var folder = NewFolder();
+        var keys = new MemoryKeys();
+        var trust = new SuiteTrustFolder(folder, keys, ClockAt(Now));
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"));
+        // a key that is not the certificate's is not kept
+        using (var wrong = SuiteCredential.NewKey())
+            await Assert.ThrowsAsync<InvalidDataException>(() => trust.KeepAsync(wrong, runner.Certificate, _authority.Issuing, _authority.Root));
+        Assert.Null(keys.Pem);
+        Assert.Contains("holds no suite root", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy("{}", "from the console")).Message);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        Assert.Contains("holds no policy", trust.PolicyProblem());
+        var policy = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: runner\n    call: gateway\n", "p.yaml");
+
+        var kept = trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now, policy, [], "console-key"), "from the console");
+        Assert.True(kept.Policy.MayCall(runner.Name, SuiteName.Of("gateway", "x", "g")));
+        Assert.Equal(_authority.Fingerprint, kept.Authority);
+        Assert.Equal("console-key", kept.ConsoleKey);
+        Assert.Null(trust.PolicyProblem());
+
+        using var otherRoot = SuiteRoot.Create("console-other", Now);
+        using var other = otherRoot.MakeAuthority(Now);
+        var forged = PublishedPolicy.Sign(other, 8, Now, TrustPolicy.Empty, [], null);
+        Assert.Contains("is not signed by this suite's policy key", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(forged, "from the console")).Message);
+        Assert.Contains("older than number 7", Assert.Throws<PublishedPolicyException>(() => trust.KeepPolicy(PublishedPolicy.Sign(_authority, 6, Now.AddMinutes(1), TrustPolicy.Empty, [], null), "from the console")).Message);
+        // the same number made later is the hourly publication again, and is kept
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 7, Now.AddHours(1), policy, [], "console-key"), "from the console");
+
+        // a file put in place by hand, unsigned or signed by another key, is refused naming the file
+        File.WriteAllText(trust.PolicyPath, forged);
+        var refused = Assert.Throws<PublishedPolicyException>(() => new SuiteTrustFolder(folder, keys, ClockAt(Now)).Policy());
+        Assert.Contains(trust.PolicyPath, refused.Message);
+        File.WriteAllText(trust.PolicyPath, "{\"policy\":\"e30=\"}");
+        Assert.Contains("has no 'signature'", Assert.Throws<PublishedPolicyException>(() => new SuiteTrustFolder(folder, keys, ClockAt(Now)).Policy()).Message);
+    }
+
+    [Fact]
+    public void A_revocation_a_peer_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
+    {
+        var folder = NewFolder();
+        var clock = ClockAt(Now);
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), clock);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        var gone = new RevokedCertificate("0A1B", "dbdatakit:runner:eu:r9", Now.AddDays(10));
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [gone], null), "from the console");
+        // a console restored from a backup that no longer lists the revocation
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 2, Now, TrustPolicy.Empty, [], null), "from the console");
+        Assert.Equal(["0A1B"], new SuiteTrustFolder(folder, new MemoryKeys(), clock).Revoked().Select(r => r.Serial));
+        clock.Now = Now.AddDays(2);
+        Assert.Contains("more than a day ago", new SuiteTrustFolder(folder, new MemoryKeys(), clock).PolicyProblem());
+        Assert.Null(new SuiteTrustFolder(folder, new MemoryKeys(), clock).Expired());
+        clock.Now = Now.AddDays(11);
+        Assert.Empty(new SuiteTrustFolder(folder, new MemoryKeys(), clock).Revoked());
+        Assert.Contains("refuses secret reads, source reads and calls from peers", new SuiteTrustFolder(folder, new MemoryKeys(), clock).PolicyProblem());
+    }
+
+    [Fact]
+    public void A_peer_past_its_staleness_ceiling_refuses_every_caller_but_the_console_and_the_ceiling_is_the_policys()
+    {
+        var folder = NewFolder();
+        var clock = ClockAt(Now);
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), clock);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"), Now);
+        using var console = Issue(SuiteName.Of("console", null, "c1"), Now);
+        var issued = new[] { Listed(runner), Listed(console) };
+        var policy = TrustPolicy.Read("schema: trust-policy/1\nstale_days: 2\n", "p.yaml");
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, policy, [], null, issued), "from the console");
+        Assert.True(trust.Peers()!.CheckCaller(runner.Certificate).Ok);
+        clock.Now = Now.AddDays(3);
+        var refused = trust.Peers()!.CheckCaller(runner.Certificate);
+        Assert.Contains("more than 2 days ago", refused.Problem);
+        Assert.Equal(Now.AddDays(2), trust.Policy()!.ExpiresAt);
+        Assert.True(trust.Peers()!.CheckCaller(console.Certificate).Ok);
+        // a client's own check of a server it calls is not refused: it fetches the newer policy from the console
+        Assert.True(trust.Peers()!.Check(runner.Certificate).Ok);
+    }
+
+    [Fact]
+    public void A_peer_not_on_the_published_list_or_made_with_a_replaced_issuing_key_is_refused_even_with_a_copied_serial()
+    {
+        var folder = NewFolder();
+        var trust = new SuiteTrustFolder(folder, new MemoryKeys(), ClockAt(Now));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.IssuingFile), _authority.Issuing.ExportCertificatePem());
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"));
+        using var stray = Issue(SuiteName.Of("runner", "eu", "r2"));
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], null, [Listed(runner)]), "from the console");
+        Assert.True(trust.Peers()!.Check(runner.Certificate).Ok);
+        Assert.Contains("is not on the console's published list", trust.Peers()!.Check(stray.Certificate).Problem);
+        // the list names the kind and group too: a serial listed for another group does not pass
+        trust.KeepPolicy(PublishedPolicy.Sign(_authority, 2, Now, TrustPolicy.Empty, [], null, [Listed(runner) with { Group = "us" }]), "from the console");
+        Assert.False(trust.Peers()!.Check(runner.Certificate).Ok);
+
+        // the issuing key is replaced from the root: the old key's certificates are refused, the new one's taken
+        using var replaced = _root.MakeAuthority(Now);
+        using var renewed = Issue(SuiteName.Of("runner", "eu", "r1"), Now, replaced);
+        trust.KeepPolicy(PublishedPolicy.Sign(replaced, 3, Now, TrustPolicy.Empty, [], null, [Listed(runner), Listed(renewed)]), "from the console");
+        Assert.Contains("issued by a key the console no longer uses", trust.Peers()!.Check(runner.Certificate).Problem);
+        Assert.True(trust.Peers()!.Check(renewed.Certificate).Ok);
+    }
+
+    [Fact]
+    public void A_renewal_is_proven_with_the_current_key_once_and_within_the_clock_tolerance()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "r1"), Now);
+        using var other = Issue(SuiteName.Of("runner", "eu", "r2"), Now);
+        var nonces = new RenewalNonces();
+        var proof = runner.Prove("request", Now);
+        Assert.Null(proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
+        Assert.Contains("used before", proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
+        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(other.Certificate, "request", Now, nonces));
+        Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(runner.Certificate, "another request", Now, nonces));
+        Assert.Contains("check the peer's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
+    }
+
+    [Fact]
+    public void The_staleness_ceiling_is_at_most_a_certificates_life()
+    {
+        Assert.Equal(30, TrustPolicy.Read("schema: trust-policy/1\nstale_days: 30\n", "p.yaml").StaleDays);
+        var problem = Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nstale_days: 31\n", "p.yaml"));
+        Assert.Contains("from 1 to 30", problem.Message);
+        Assert.Contains("p.yaml", problem.Message);
+    }
+
+    private static IssuedCertificate Listed(SuiteCredential peer) => new(peer.Certificate.SerialNumber, peer.Name.Kind, peer.Name.Group);
+
+    [Fact]
+    public void A_call_to_another_peer_names_the_group_it_expects()
+    {
+        var peers = new SuitePeers(_authority.Root);
+        Assert.Throws<ArgumentException>(() => peers.ValidateServer(SuiteExpectation.Of("gateway")));
+        Assert.NotNull(peers.ValidateServer(SuiteExpectation.Exactly("gateway", "main")));
+    }
+
+    [Fact]
+    public void A_policy_with_zones_refuses_a_rule_that_grants_outside_the_callers_zones_naming_its_line()
+    {
+        const string zones = """
+            schema: trust-policy/1
+            zones:
+              - name: work
+                groups: [runner/eu, proxy/windows]
+                secrets: [connections/erp/*]
+              - name: dmz
+                groups: [gateway/edge]
+                secrets: [connections/web/*]
+                copy_to: [work]
+            rules:
+
+            """;
+        var policy = TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_secrets: [connections/erp/login]\n  - caller: runner/eu\n    read_source: erp\n    proxy: proxy/windows\n", "p.yaml");
+        Assert.Equal(["work", "dmz"], policy.Zones.Select(z => z.Name));
+        Assert.Equal(["work"], policy.Zones[1].CopyTo);
+        Assert.Empty(policy.Zones[0].CopyTo);
+        Assert.True(policy.MayReadSecret(SuiteName.Of("runner", "eu", "r1"), "connections/erp/login"));
+
+        Assert.Contains("line 11: the secret 'connections/web/login' is not held by a zone of runner/eu (work)",
+            Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_secrets: [connections/web/login]\n", "p.yaml")).Message);
+        Assert.Contains("name the caller's group",
+            Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner\n    read_secrets: [connections/erp/login]\n", "p.yaml")).Message);
+        Assert.Contains("the proxy proxy/other is not in a zone of runner/eu",
+            Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_source: erp\n    proxy: proxy/other\n", "p.yaml")).Message);
+        Assert.Contains("copies to 'nowhere'",
+            Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nzones:\n  - name: a\n    copy_to: [nowhere]\n", "p.yaml")).Message);
+        // a published policy carries the zones and the ceiling to every peer
+        var signed = PublishedPolicy.Verify(PublishedPolicy.Sign(_authority, 1, Now, policy with { StaleDays = 3 }, [], null), _authority.Root, "x", Now);
+        Assert.Equal(["work", "dmz"], signed.Policy.Zones.Select(z => z.Name));
+        Assert.Equal(3, signed.Policy.StaleDays);
+        Assert.Equal(Now + PublishedPolicy.UpdateEvery, signed.NextUpdate);
+    }
+
+    [Fact]
+    public async Task The_keeper_renews_at_two_thirds_of_the_life_with_a_new_key_keeps_the_policy_and_is_refused_once_revoked()
+    {
+        var folder = NewFolder();
+        var keys = new MemoryKeys();
+        var clock = ClockAt(Now);
+        var trust = new SuiteTrustFolder(folder, keys, clock);
+        var key = SuiteCredential.NewKey();
+        using (var first = _authority.Issue(SuiteCredential.Request(key), SuiteName.Of("runner", "eu", "r1"), ["srv-1"], ["admin"], Now))
+            await trust.KeepAsync(key, first, _authority.Issuing, _authority.Root);
+        var console = new FakeConsole(_authority, clock);
+
+        var links = new DbDataKit.Monitoring.LinkBook(clock);
+        var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), c => { console.Caller = X509CertificateLoader.LoadCertificate(c.Certificate.RawData); return console.Shared(); }, clock, links);
+        await keeper.RunOnceAsync(default);
+        Assert.Equal([TrustPaths.Policy], console.Calls);
+        Assert.NotNull(trust.Policy());
+        Assert.Null(keeper.Problem);
+        var policyLink = links.All().Single(l => l.Link == "policy");
+        Assert.Equal(Now, policyLink.LastSuccess);
+        Assert.Equal(Now.AddDays(TrustPolicy.DefaultStaleDays), policyLink.Deadline);
+        // within the hour the policy held is fresh enough: no call
+        clock.Now = Now.AddMinutes(30);
+        await keeper.RunOnceAsync(default);
+        Assert.Single(console.Calls);
+        clock.Now = Now.AddMinutes(61);
+        await keeper.RunOnceAsync(default);
+        Assert.Equal(2, console.Calls.Count);
+
+        clock.Now = Now.AddDays(20);
+        await keeper.RunOnceAsync(default);
+        using var renewed = await trust.CredentialAsync();
+        Assert.Equal(Now.AddDays(50).UtcDateTime, renewed!.Certificate.NotAfter.ToUniversalTime());
+        Assert.Equal(["srv-1"], SuiteCertificates.AddressesOf(renewed.Certificate));
+        Assert.Equal(["admin"], renewed.Ceiling);
+        Assert.NotEqual(key.ExportSubjectPublicKeyInfo(), renewed.Certificate.GetECDsaPublicKey()!.ExportSubjectPublicKeyInfo());
+
+        // once the console revoked it, the renewal is refused and the peer keeps what it has
+        console.Revoked.Add(new RevokedCertificate(renewed.Certificate.SerialNumber, renewed.Name.ToString(), Now.AddDays(200)));
+        clock.Now = Now.AddDays(40);
+        var refused = await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.RunOnceAsync(default));
+        Assert.True(refused.Refused);
+        Assert.Contains("was revoked", refused.Message);
+        Assert.Equal(refused.Message, keeper.Problem);
+        var renewal = links.All().Single(l => l.Link == "renewal");
+        Assert.Equal(DbDataKit.Monitoring.LinkFailure.Refused, renewal.Reason);
+        Assert.Equal(Now.AddDays(40), renewal.FailingSince);
+        Assert.Equal(Now.AddDays(50), renewal.Deadline);
+
+        // a console out of reach: the renewal fails on the network, and Monitoring warns after an hour and errs a day before the certificate ends
+        console.Unreachable = true;
+        clock.Now = Now.AddDays(41);
+        await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.RunOnceAsync(default));
+        var cut = links.All().Single(l => l.Link == "renewal");
+        Assert.Equal(DbDataKit.Monitoring.LinkFailure.Network, cut.Reason);
+        Assert.Equal(DbDataKit.Monitoring.Severity.Warning, cut.Evaluate(clock.Now.AddHours(2))!.Severity);
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, cut.Evaluate(cut.Deadline!.Value.AddHours(-12))!.Severity);
+    }
+
+    private string NewFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "trust-" + Guid.NewGuid().ToString("N")[..8]);
+        _folders.Add(folder);
+        return folder;
+    }
+
+    private sealed class MemoryKeys : ISuiteKeyStore
+    {
+        public string? Pem { get; private set; }
+
+        public Task<string?> ReadAsync(CancellationToken ct) => Task.FromResult(Pem);
+
+        public Task WriteAsync(string pem, CancellationToken ct)
+        {
+            Pem = pem;
+            return Task.CompletedTask;
+        }
+    }
+
+    // the console's two trust routes, as the console answers them: the caller's certificate checked as its TLS handshake would be, a renewal issued
+    // for the same name, addresses and ceiling
+    private sealed class FakeConsole(SuiteAuthority authority, TimeProvider clock) : HttpMessageHandler
+    {
+        public List<string> Calls { get; } = [];
+
+        public List<RevokedCertificate> Revoked { get; } = [];
+
+        public X509Certificate2? Caller { get; set; }
+
+        public bool Unreachable { get; set; }
+
+        // the keeper disposes the handler it is given after each pass
+        public HttpMessageHandler Shared() => new Undisposed(this);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (Unreachable) throw new HttpRequestException("Connection refused (console:7802)", new System.Net.Sockets.SocketException(111));
+            Calls.Add(path);
+            var call = (await request.Content!.ReadFromJsonAsync<TrustCall>(cancellationToken))!;
+            var now = clock.GetUtcNow();
+            var check = new SuitePeers(authority.Root, () => [authority.Issuing], () => Revoked, clock).Check(Caller);
+            if (!check.Ok) return new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = JsonContent.Create(new { error = check.Problem }) };
+            var policy = PublishedPolicy.Sign(authority, 1, now, TrustPolicy.Empty, Revoked, null);
+            if (path == TrustPaths.Policy) return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new TrustAnswer(null, null, null, policy)) };
+            using var issued = authority.Issue(Convert.FromBase64String(call.Request!), check.Peer!, SuiteCertificates.AddressesOf(Caller!), SuiteCertificates.CeilingOf(Caller!), now);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new TrustAnswer(Convert.ToBase64String(issued.RawData), Convert.ToBase64String(authority.Issuing.RawData), Convert.ToBase64String(authority.Root.RawData), policy)),
+            };
+        }
+
+        private sealed class Undisposed(FakeConsole console) : DelegatingHandler(console)
+        {
+            protected override void Dispose(bool disposing) { }
+        }
+    }
+
+    [Fact]
+    public void The_root_fingerprint_is_the_shared_one()
+    {
+        Assert.Equal(CertificateFingerprint.Of(_authority.Root), _authority.Fingerprint);
+    }
+}

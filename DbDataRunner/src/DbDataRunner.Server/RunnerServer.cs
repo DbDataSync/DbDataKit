@@ -49,7 +49,7 @@ public static class RunnerServer
                 app.Services.GetRequiredService<PendingJoins>(), new PairingFiles(settings.ServerYaml, Group: state).Clients(), new JoinedConsoles(new GroupSettings(state)), ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
                 keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); },
-                outbound: app.Services.GetRequiredService<DbDataKit.Outbound.OutboundGate>());
+                outbound: app.Services.GetRequiredService<DbDataKit.Outbound.OutboundGate>(), trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -100,7 +100,11 @@ public static class RunnerServer
             RunsService = RunnerState.ServiceId,
             Modules = [.. RunnerState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(new RunnerSecretStore(settings.Directory).Open()),
-            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, $"the key of the group {settings.Group}", RunnerGroupSecrets.KeySecret)],
+            SecretKeys =
+            [
+                (DbDataKit.Recovery.RecoveryKeys.GroupKey, $"the key of the group {settings.Group}", RunnerGroupSecrets.KeySecret),
+                (DbDataKit.Recovery.RecoveryKeys.SuiteAuthority, "the key of its suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
+            ],
             MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(groupSecrets.Held ? [] :
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>
@@ -200,6 +204,8 @@ public static class RunnerServer
 
         // the joins this server is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
+        // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
+        builder.Services.AddSuiteTrust(settings.Volume, secretStore.Open);
         builder.Services.AddSingleton(groupSecrets);
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(state);
@@ -219,6 +225,7 @@ public static class RunnerServer
         app.AnnounceToConsole(RunnerSettings.Product, instanceId, settings.Listen.Port, clients, files.Codes());
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");

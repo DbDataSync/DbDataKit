@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { certificateRow, serverRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
+import { certificateRow, linkRow, serverRow, duration, loadRows, NOTICE_WINDOW_MS, gatewayRow, runnerGoneRow, runnerTaskRow, sortRows } from './monitoring'
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
@@ -43,7 +43,7 @@ describe('loading the rows of a Gateway', () => {
     globalThis.fetch = (async (url: string) => { asked.push(String(url)); return new Response(JSON.stringify({ notifications: feed }), { status: 200, headers: { 'content-type': 'application/json' } }) }) as typeof fetch
     try {
       const { rows, problems } = await loadRows([gateway], now)
-      expect(asked).toEqual(['/relay/p1/api/v1/certificate', '/relay/p1/api/v1/notifications'])
+      expect(asked).toEqual(['/relay/p1/api/v1/links', '/relay/p1/api/v1/certificate', '/relay/p1/api/v1/notifications'])
       expect(problems).toEqual([])
       expect(rows.map((r) => r.detail)).toEqual(['newer', 'older'])
       expect(NOTICE_WINDOW_MS).toBe(86_400_000)
@@ -153,5 +153,22 @@ describe('the certificate of every kind of server and of the console (UI10)', ()
       expect(rows).toEqual([])
       expect(problems).toEqual([])
     } finally { globalThis.fetch = real }
+  })
+})
+
+describe('link rows', () => {
+  const link = { link: 'policy', peer: 'console', last_success: '2026-12-20T10:00:00Z', last_failure: '2026-12-22T10:00:00Z', failing_since: '2026-12-20T11:00:00Z', reason: 'network', message: 'no answer', deadline: '2026-12-27T10:00:00Z', at_deadline: 'it refuses secret reads', severity: null, finding: null }
+
+  it('shows a link as failed a day before its deadline, as a warning after an hour of failure, and OK otherwise', () => {
+    expect(linkRow(runner, { ...link, severity: 'error', finding: 'The policy from console has failed since ...' })).toMatchObject({ kind: 'link', state: 'failed', subject: 'policy: console', detail: 'The policy from console has failed since ...', key: 'r1/link/policy/console', target: null })
+    expect(linkRow(runner, { ...link, severity: 'warning', finding: 'failing' }).state).toBe('warning')
+    const fine = linkRow(runner, { ...link, last_failure: null, failing_since: null, reason: null })
+    expect(fine.state).toBe('ok')
+    expect(fine.detail).toContain('it refuses secret reads at')
+  })
+
+  it('sorts a warning after what failed and before a certificate near its end', () => {
+    const rows = sortRows([certificateRow(gateway, { present: true, subject: 'CN=x', days_left: 3, needs_renewal: true, renew_before_days: 14 }), linkRow(runner, { ...link, severity: 'warning', finding: 'w' }), linkRow(runner, { ...link, severity: 'error', finding: 'e' })].filter((r): r is NonNullable<typeof r> => r !== null))
+    expect(rows.map((r) => r.state)).toEqual(['failed', 'warning', 'expiring'])
   })
 })

@@ -34,8 +34,8 @@ namespace DbDataKit.Host;
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
 /// prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
 /// console:                                # a console on another machine, written by `dbdatakit join`; never beside services.console
-///   address: https://console.example.com:7800
-///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
+///   address: https://console.example.com:7802    # the console's listener for peers
+///   suite_root: sha256:&lt;64 hex digits&gt;   # the suite's root, which the console's certificate chains to on every call
 ///   machine: runner-1.example.com         # where the console calls this machine's services
 /// # on Windows, with the services in the VM keeper's VM: `platform: vm`, `folders`, `front` and `watch_seconds` only; the VM's host names the rest
 /// channel:                                # in the VM keeper's VM, with the host in its own image: the channel its container serves
@@ -67,7 +67,7 @@ public static partial class HostSettingsFile
     public static string MachineDefaultPath => OperatingSystem.IsWindows() ? WindowsDefaultPath : DefaultPath;
 
     private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey, ChannelKey];
-    private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
+    private static readonly string[] ConsoleKeys = ["address", "suite_root", "machine"];
 
     /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
     public const string ConsoleKey = "console";
@@ -89,7 +89,7 @@ public static partial class HostSettingsFile
     /// <summary>The ports each service publishes when its entry names none: the console's web address, and the Gateway's public listener (its identity home, where people sign in) and Flight SQL port.</summary>
     public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
     {
-        "console" => [7800],
+        "console" => [7800, 7802],
         "gateway" => [7820, 7821],
         _ => [],
     };
@@ -251,14 +251,14 @@ public static partial class HostSettingsFile
             throw new HostSettingsException($"{path}: `services.console` runs a console on this machine, and its services join it with no command. Remove `services.console` to join the console at {address} instead.");
         if (settings.Console is { } named)
         {
-            if (named.Address.GetLeftPart(UriPartial.Authority) == address && named.Thumbprint == console.Thumbprint && named.Machine == console.Machine) return;
-            throw new HostSettingsException($"{path}: the `{ConsoleKey}:` section names the console at {named.Address.GetLeftPart(UriPartial.Authority)} ({Thumbprints.Format(named.Thumbprint)}, this machine as {named.Machine}), " +
-                $"not {address} ({Thumbprints.Format(console.Thumbprint)}, this machine as {console.Machine}). The services join one console: to join another, forget this machine on the first console " +
+            if (named.Address.GetLeftPart(UriPartial.Authority) == address && named.SuiteRoot == console.SuiteRoot && named.Machine == console.Machine) return;
+            throw new HostSettingsException($"{path}: the `{ConsoleKey}:` section names the console at {named.Address.GetLeftPart(UriPartial.Authority)} (root {Thumbprints.Format(named.SuiteRoot)}, this machine as {named.Machine}), " +
+                $"not {address} (root {Thumbprints.Format(console.SuiteRoot)}, this machine as {console.Machine}). The services join one console: to join another, forget this machine on the first console " +
                 $"(`dbdatakit-console host forget {named.Machine}`), remove the `{ConsoleKey}:` section, and run the command again.");
         }
         var text = File.ReadAllText(path);
         var section = $"{(text.Length == 0 || text.EndsWith('\n') ? "" : "\n")}{ConsoleKey}:                                # written by `dbdatakit join`\n" +
-            $"  address: {address}\n  thumbprint: {Thumbprints.Format(console.Thumbprint)}\n  machine: {console.Machine}\n";
+            $"  address: {address}\n  suite_root: {Thumbprints.Format(console.SuiteRoot)}\n  machine: {console.Machine}\n";
         var temporary = path + ".new";
         File.WriteAllText(temporary, text + section);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
@@ -270,15 +270,19 @@ public static partial class HostSettingsFile
     {
         if (root.Get(ConsoleKey) is not { } node) return null;
         if (node is not YamlMapping section)
-            throw new HostSettingsException($"{source}: `{ConsoleKey}` (line {node.Line}) must be a mapping of address, thumbprint and machine, as `dbdatakit join` writes it.");
+            throw new HostSettingsException($"{source}: `{ConsoleKey}` (line {node.Line}) must be a mapping of address, suite_root and machine, as `dbdatakit join` writes it.");
+        // the console's own certificate was pinned before the suite had a root: such a section cannot be used, and says how to join again
+        if (section.Get("thumbprint") is { } old)
+            throw new HostSettingsException($"{source}: `{ConsoleKey}.thumbprint` (line {old.Line}) pins the console's own certificate, which this release no longer does: the console's " +
+                $"command names the suite's root now (`suite_root`). Forget this machine on the console, remove the `{ConsoleKey}:` section, and run the console's new `dbdatakit join` command.");
         Known(section, ConsoleKeys, source, ConsoleKey + ".");
         string Required(string key) => section.Get(key) is { } value ? Text(value, source, $"{ConsoleKey}.{key}")
             : throw new HostSettingsException($"{source}: `{ConsoleKey}.{key}` is missing; run `dbdatakit join` again with the command the console printed, or remove the `{ConsoleKey}:` section.");
         var address = Required("address");
         if (JoinAddresses.Problem(address) is { } wrong)
             throw new HostSettingsException($"{source}: `{ConsoleKey}.address` (line {section.Get("address")!.Line}) is '{address}': {wrong}.");
-        var thumbprint = Thumbprints.Parse(Required("thumbprint"))
-            ?? throw new HostSettingsException($"{source}: `{ConsoleKey}.thumbprint` (line {section.Get("thumbprint")!.Line}) is not sha256: and 64 hex digits, as the console's command prints it.");
+        var thumbprint = Thumbprints.Parse(Required("suite_root"))
+            ?? throw new HostSettingsException($"{source}: `{ConsoleKey}.suite_root` (line {section.Get("suite_root")!.Line}) is not sha256: and 64 hex digits, as the console's command prints it.");
         var machine = Required("machine");
         if (Uri.CheckHostName(machine) is UriHostNameType.Unknown or UriHostNameType.Basic)
             throw new HostSettingsException($"{source}: `{ConsoleKey}.machine` (line {section.Get("machine")!.Line}) is '{machine}', which is not a host name or an address.");

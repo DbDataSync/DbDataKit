@@ -28,6 +28,7 @@
     <DbDataKitReference Include="State.Cli" />   <!-- state show, test and grants; plan 29b, C01 -->
     <DbDataKitReference Include="State.Engines" />   <!-- SQLite, SQL Server or PostgreSQL for them, as the operator names; plan 13a, P11 -->
     <DbDataKitReference Include="Web" />
+    <DbDataKitReference Include="Trust" />   <!-- the suite's authority: the root, the parts' certificates and the published policy -->
     <DbDataKitReference Include="Upgrade" />   <!-- the release feed the console shows what is available from; plan 24a UC08 -->
     <DbDataKitReference Include="Recovery" />   <!-- the restore screens: the console's own report and the definitions of keys and configuration -->
     <DbDataKitReference Include="Runner.Abstractions" />   <!-- package/1 manifests: what the console promotes and releases -->

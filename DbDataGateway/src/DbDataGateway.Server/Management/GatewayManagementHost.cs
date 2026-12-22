@@ -65,7 +65,7 @@ public static class GatewayManagementHost
                 {
                     if (joined.GroupKey is { } key) sessionKey.Join(key);
                     if (joined.Listeners is { } group) GatewayListeners.TakeGroup(GatewayConfigFile.PathIn(dataDirectory), options, group);
-                });
+                }, trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
         finally
@@ -159,7 +159,11 @@ public static class GatewayManagementHost
             RunsService = DbDataGateway.Server.State.GatewayState.ServiceId,
             Modules = [.. DbDataGateway.Server.State.GatewayState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(Secrets.SecretsRuntime.OpenStore(options, dataDirectory)),
-            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret)],
+            SecretKeys =
+            [
+                (DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret),
+                (DbDataKit.Recovery.RecoveryKeys.SuiteAuthority, "the key of its suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
+            ],
             MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(
             [
                 new(DbDataKit.Recovery.RecoveryKeys.GatewayMaskKey, "the mask key", "the group's state", "encrypted with the group's key", Covered: backedUp),
@@ -369,6 +373,7 @@ public static class GatewayManagementHost
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new StateReplayCache(used, "key-rotation:" + instanceId)));
         // the console's callback during the join step, on the management listener the join names
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         // the console renews this gateway's certificate over the link the old one authenticates: these routes win over the catch-all below, which describes it
         if (holder.Management is { } managementCertificate)
             app.MapCertificateRenewal(managementCertificate, new JoinedConsoles(new GroupSettings(state)),

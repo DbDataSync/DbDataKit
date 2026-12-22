@@ -56,6 +56,8 @@ read the notification feed: losing them only shows the skipped items on the Home
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
+| `trust-policy.yaml` in the configuration repository: what each trusted suite peer may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
+| `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `trust export-root` |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
 | The state database: its break-glass administrators, passkeys, sessions, invitations, join tokens, each group's first instance, its identity home (the Gateway, the issuer and its client) and the people who signed in through it with their sessions, audit, approvals, notifications, subscriptions, releases | its schemas | the console | `state backup` |
@@ -374,10 +376,27 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
   - The console: it adds its new certificate to every server's list, then serves it.
   - A service that has not joined a console: the service renews it itself, at its start and while it runs. `cert renew` on the Gateway renews it at
     once.
-- **A join command made before the console renewed:** it names the old thumbprint and fails. Make a new one.
+- **A join command made before the console renewed:** it still works, because it names the suite's root, not the console's certificate.
 - **Lost:** the service makes a new certificate at its next start. The console never listed it, so the console's calls to the server fail. Join
   the server again: make a new command on the Add a server screen and run it on the server.
 - A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
+
+### The suite's authority and each trusted suite peer's suite certificate
+
+- **Protects:** the certificates trusted suite peers present to each other and the policy the console publishes
+  ([suite-trust.md](suite-trust.md)).
+- **Kept:** the console keeps the suite's root, issuing key and policy key in its secret store, and their certificates in its `trust/` folder. Each
+  trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
+  certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.
+- **Made:** the authority at the console's first start; a trusted suite peer's key and certificate when it joins.
+- **Expires:** the root after ten years; a trusted suite peer's certificate after 30 days.
+- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
+  was issued under.
+- **Exported:** `dbdatakit-console trust export-root <file>` seals the root with a passphrase and takes it off the console. Keep the file and its
+  passphrase apart, off the console's machine.
+- **Stolen issuing or policy key:** `dbdatakit-console trust replace-keys <sealed file>` makes new ones from the root.
+- **Lost:** a lost root means every trusted suite peer joins again. Lost issuing and policy keys are made again from the sealed root with
+  `dbdatakit-console trust replace-keys`. A peer that lost its key or certificate joins again.
 
 ### The framework's key ring of the console
 

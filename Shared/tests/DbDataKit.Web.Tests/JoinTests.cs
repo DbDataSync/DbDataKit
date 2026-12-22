@@ -31,17 +31,21 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     private readonly PendingJoins _pending = new();
     private readonly ConcurrentQueue<string> _requests = new();
     private readonly ConsoleIdentity _console = new("console-test", ConsoleSigningKey.Generate());
+    private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
     private TestServer _consoleHost = null!, _serverHost = null!;
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
+        // the console presents a certificate of the suite, with the issuing key's and the root after it, as its listener for peers does
+        using var consoleCredential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
         _consoleHost = await TestServer.StartAsync((app, holder) =>
         {
+            _suite.ConsoleThumbprint = holder.Fingerprint;
             app.Use(Record);
-            app.MapJoin(new JoinService(_console, "Test console", () => holder.Fingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock));
-        });
+            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock));
+        }, consoleCredential.WithKey(), chain: consoleCredential.Chain());
         _serverHost = await TestServer.StartAsync((app, _) =>
         {
             app.Use(Record);
@@ -53,6 +57,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     {
         await _consoleHost.DisposeAsync();
         await _serverHost.DisposeAsync();
+        _suite.Dispose();
     }
 
     private async Task Record(HttpContext http, Func<Task> next)
@@ -74,10 +79,10 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     }
 
     private JoinRequestFile File(string token, string? thumbprint = null) =>
-        JoinRequestFile.From(_consoleHost.Url.ToString(), Thumbprints.Format(thumbprint ?? _consoleHost.Fingerprint), token);
+        JoinRequestFile.From(_consoleHost.Url.ToString(), Thumbprints.Format(thumbprint ?? _suite.RootFingerprint), token);
 
     private JoiningServer Self(string product = "runner", string? group = null, string? fingerprint = null, Uri? address = null) =>
-        new(product, "runner-1", "Runner one", address ?? _serverHost.Url, fingerprint ?? _serverHost.Fingerprint, ConsoleSigningKey.Generate(), group);
+        new(product, "runner-1", "Runner one", address ?? _serverHost.Url, fingerprint ?? _serverHost.Fingerprint, ConsoleSigningKey.Generate(), group, CertificateRequest: SuiteRequests.New());
 
     private Task<JoinedConsole> Join(JoinRequestFile file, JoiningServer self) => JoinClient.JoinAsync(file, self, _pending, Ct, clock: _clock, timeout: TimeSpan.FromSeconds(20));
 
@@ -185,7 +190,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_wrong_console_thumbprint_sends_nothing_and_leaves_the_token_waiting()
+    public async Task A_wrong_suite_root_sends_nothing_and_leaves_the_token_waiting()
     {
         var minted = Mint();
         var other = PairingProof.CertificateFingerprint(TestServer.SelfSigned());
@@ -193,10 +198,9 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
         var refused = await Refused(File(minted.Token, thumbprint: other), Self());
 
         Assert.False(refused.Refused);
-        Assert.Contains(Thumbprints.Format(_consoleHost.Fingerprint), refused.Message, StringComparison.Ordinal);
         Assert.Contains(Thumbprints.Format(other), refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(minted.Token, refused.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(_requests);   // the handshake failed, so the console received no request at all
+        Assert.All(_requests, r => Assert.StartsWith("GET " + DbDataKit.Trust.SuiteRootPin.RootPath, r, StringComparison.Ordinal));   // the root was read, nothing was sent
         Assert.Empty(_audit.Entries);
         Assert.Equal(JoinTokenState.Waiting, _tokens.Find(minted.Record.Id)!.StateAt(_clock.GetUtcNow()));
     }
@@ -263,14 +267,17 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
 }
 
 /// <summary>The console's half without HTTP: what each request is answered, with the callback replaced.</summary>
-public sealed class JoinServiceTests
+public sealed class JoinServiceTests : IDisposable
 {
+    public void Dispose() => _suite.Dispose();
+
     private readonly TestClock _clock = new();
     private readonly MemoryJoinTokenStore _tokens = new();
     private readonly MemoryAudit _audit = new();
     private readonly ConsoleIdentity _console = new("console-a", ConsoleSigningKey.Generate());
     private readonly ConsoleSigningKey _server = ConsoleSigningKey.Generate();
-    private const string ConsoleFingerprint = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
+    private string ConsoleFingerprint => _suite.RootFingerprint;
     private const string ServerFingerprint = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
     private sealed class Callback(string? answer) : IJoinCallback
@@ -287,7 +294,7 @@ public sealed class JoinServiceTests
     private static string B64(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private JoinService Service(IJoinCallback? callback = null, int generation = SuiteCompatibility.Generation) =>
-        new(_console, "Console A", () => ConsoleFingerprint, _tokens, callback ?? new Callback(null), _audit, _clock, generation);
+        new(_console, "Console A", _suite, _tokens, callback ?? new Callback(null), _audit, _clock, generation);
 
     private MintedJoinToken Mint(string product = "runner")
     {
@@ -296,12 +303,13 @@ public sealed class JoinServiceTests
         return minted;
     }
 
-    private JoinRequest Request(string token, string signedFor = ConsoleFingerprint, int? generation = null)
+    private JoinRequest Request(string token, string? signedFor = null, int? generation = null)
     {
         var key = JoinTokens.KeyFor(token)!;
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
         var unsigned = new JoinRequest("join-id-0123456789abcdef", B64(key.PublicKey), null, "runner", null, "runner-1", null,
-            "https://runner.example:7840", ServerFingerprint, B64(_server.PublicKey), generation);
-        return unsigned with { Proof = B64(key.Sign(JoinProof.Request(signedFor, unsigned))) };
+            "https://runner.example:7840", ServerFingerprint, B64(_server.PublicKey), generation, CertificateRequest: Convert.ToBase64String(DbDataKit.Trust.SuiteCredential.Request(suiteKey)));
+        return unsigned with { Proof = B64(key.Sign(JoinProof.Request(signedFor ?? ConsoleFingerprint, unsigned))) };
     }
 
     [Fact]
@@ -332,24 +340,6 @@ public sealed class JoinServiceTests
         Assert.Equal(_server.PublicKey, callback.Called.ServerPublicKey);
         Assert.Equal(("runner-1", "runner-1", "runner", minted.Record.Id, "user-1"), (outcome.Server!.InstanceId, outcome.Server.Name, outcome.Server.Product, outcome.Server.TokenId, outcome.Server.MadeBy));
         Assert.Equal(B64(_console.Key.PublicKey), outcome.Answer!.ConsolePublicKey);
-    }
-
-    [Fact]
-    public async Task A_join_pinned_to_the_certificate_a_front_serves_is_taken_and_the_callback_names_that_certificate()
-    {
-        const string front = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
-        var minted = Mint();
-        var callback = new Callback(null);
-        var service = new JoinService(_console, "Console A", () => ConsoleFingerprint, _tokens, callback, _audit, _clock, servedInFront: () => [front]);
-
-        var outcome = await service.JoinAsync(Request(minted.Token, signedFor: front), TestContext.Current.CancellationToken);
-
-        Assert.True(outcome.Ok, outcome.Reason);
-        Assert.Equal(front, callback.Called!.ConsoleFingerprint);
-        // without the front, the same proof is one made for another console
-        var other = Mint();
-        var refused = await Service(new Callback(null)).JoinAsync(Request(other.Token, signedFor: front), TestContext.Current.CancellationToken);
-        Assert.Equal(403, refused.Status);
     }
 
     [Fact]

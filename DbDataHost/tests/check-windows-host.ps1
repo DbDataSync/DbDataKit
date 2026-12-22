@@ -6,7 +6,7 @@ console, the Gateway and the Runner from the images on the seed disk. The check 
 commands (`status`, `logs`, `config show`, the console's `instance list`) on Windows, passed to the host inside through the keeper's channel; the console's web
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
 the Runner's own TLS. A second host, in the same VM with settings of its own, joins the console through the front with the console's join command,
-which names the thumbprint of the certificate the front serves. It reads the service's record in the Application event log, with the host in the VM's
+which names the console's listener for trusted suite peers (7802, which the front passes through) and the fingerprint of the suite's root. It reads the service's record in the Application event log, with the host in the VM's
 entries the service follows. With -Upgrade, and the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (a
 host image and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that
 joined.
@@ -318,30 +318,33 @@ try {
     # the Runner's management listener is passed through: the client sees the Runner's own certificate, not the machine's
     $runner = ServedCertificate 7840 'runner'
     if ($runner -eq $certificate.Thumbprint) { throw 'the front ended TLS on 7840, which it passes through to the Runner' }
-    foreach ($port in 7800, 7840) {
+    # the console's listener for trusted suite peers is passed through too, so a joining peer sees the console's own suite certificate
+    $peers = ServedCertificate 7802 $name
+    if ($peers -eq $certificate.Thumbprint) { throw 'the front ended TLS on 7802, the console''s listener for trusted suite peers, which it passes through' }
+    foreach ($port in 7800, 7802, 7840) {
         if (-not (Get-NetFirewallRule -DisplayName "DbDataKit front $port" -ErrorAction SilentlyContinue)) { throw "the front made no firewall rule for $port" }
     }
-    Write-Host "the front serves the console at ${name}:7800 with the machine's certificate, and passes 7840 through to the Runner"
+    Write-Host "the front serves the console at ${name}:7800 with the machine's certificate, and passes 7802 through to the console and 7840 to the Runner"
 
-    # the console's join command for a machine that reaches it at the front's name names the certificate the front serves there, and a join
-    # pinned to it goes through the front; the host in the VM restarts after the join, so the check waits for the services again
-    $front = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant()
-    $invite = $null
-    for ($i = 0; $i -lt 30 -and -not $invite; $i++) {
-        $said = HostCommand 60 setup invite host runner --url "https://${name}:7800"
-        if ($said -match 'dbdatakit join --console (\S+) --token (\S+) --console-thumbprint (\S+)') {
-            if ($Matches[3] -eq $front) { $invite = $Matches } else { Start-Sleep -Seconds 2 }
-        }
-        else { throw "setup invite host printed no join command: $said" }
-    }
-    if (-not $invite) { throw "the console's join command names $($Matches[3]), not the thumbprint $front of the certificate the front serves for $name" }
-    $joined = HostCommand 300 vm run --folder $vm '--' join --console $invite[1] --token $invite[2] --console-thumbprint $invite[3] --machine joincheck.test `
+    # the console's join command for a machine that reaches it at the front's name names the console's listener for trusted suite peers there and
+    # the fingerprint of the suite's root, which that listener gives; a join pinned to the root goes through the front. The host in the VM restarts
+    # after the join, so the check waits for the services again
+    $rootPem = (& curl.exe -skf --resolve "${name}:7802:127.0.0.1" "https://${name}:7802/api/v1/trust/root") -join "`n"
+    if ($rootPem -notmatch '-----BEGIN CERTIFICATE-----') { throw "the console's listener for trusted suite peers at ${name}:7802 gave no suite root: $rootPem" }
+    $root = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($rootPem)
+    $suiteRoot = 'sha256:' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($root.RawData)).ToLowerInvariant()
+    $said = HostCommand 60 setup invite host runner --url "https://${name}:7800"
+    if ($said -notmatch 'dbdatakit join --console (\S+) --token (\S+) --suite-root (\S+)') { throw "setup invite host printed no join command: $said" }
+    $invite = $Matches
+    if ($invite[1] -ne "https://${name}:7802") { throw "the console's join command names $($invite[1]), not its listener for trusted suite peers https://${name}:7802" }
+    if ($invite[3] -ne $suiteRoot) { throw "the console's join command names $($invite[3]), not the fingerprint $suiteRoot of the suite's root the console gives at ${name}:7802" }
+    $joined = HostCommand 300 vm run --folder $vm '--' join --console $invite[1] --token $invite[2] --suite-root $invite[3] --machine joincheck.test `
         --settings /etc/dbdatakit/joincheck/host.yaml
-    if ($joined -notmatch 'This machine joined the console') { throw "the join pinned to the front's certificate did not go through: $joined" }
+    if ($joined -notmatch 'This machine joined the console') { throw "the join pinned to the suite's root did not go through the front: $joined" }
     $null = WaitForServices 'after the join'
     $machines = HostCommand 60 host list
     if ($machines -notmatch 'joincheck\.test') { throw "the console does not list the machine that joined through the front: $machines" }
-    Write-Host "the console's join command names the front's certificate $front, and a host joined through the front pinned to it"
+    Write-Host "the console's join command names https://${name}:7802 and the suite's root $suiteRoot, and a host joined through the front pinned to it"
 
     # the host's commands on Windows reach the host in the VM
     $said = HostCommand 120 status

@@ -31,7 +31,7 @@ public sealed record InstanceStatus(RegisteredInstance Instance, bool Reachable,
 /// <c>instances.yaml</c>, as a trust list; the key that signs for them is in the secret store. Every call to a server accepts only a certificate on its list: the console renews a server's certificate by
 /// adding the next one before the server switches (<see cref="ConsoleCertificateRenewal"/>), so only a certificate changed some other way leaves a server unreachable until it is paired again.
 /// </summary>
-public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore keys)
+public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore keys, ConsoleSuiteTrust? trust = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     public static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(5);
@@ -65,7 +65,13 @@ public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore 
     public IReadOnlyList<RegisteredInstance> All() => registry.All();
 
     /// <summary>Forgets a server. It still lists this console among its paired clients until its administrator runs <c>server unpair</c> there.</summary>
-    public bool Remove(string idOrName) => registry.Find(idOrName) is { } found && registry.Remove(found.InstanceId);
+    public bool Remove(string idOrName)
+    {
+        if (registry.Find(idOrName) is not { } found || !registry.Remove(found.InstanceId)) return false;
+        // its suite certificates (every instance of its group) go on the revocation list the peers hold
+        trust?.Revoke(found.InstanceId);
+        return true;
+    }
 
     /// <summary>Asks every registered server how it is, all at once, each for at most <see cref="AskTimeout"/>.</summary>
     public async Task<IReadOnlyList<InstanceStatus>> StatusOfAllAsync(CancellationToken ct = default) =>

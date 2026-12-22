@@ -110,6 +110,13 @@ public static class SuiteServices
     /// <summary>The console's ports.</summary>
     public static PortRange ConsolePorts { get; } = new(7800, 7819);
 
+    /// <summary>
+    /// The port of the console's listener for peers, where servers and machines join and renew their suite certificates: the third of the console's
+    /// ports, beside its web address.
+    /// Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
+    /// </summary>
+    public static int ConsolePeersPort => ConsolePorts.Start + 2;
+
     /// <summary>The Gateway's ports.</summary>
     public static PortRange GatewayPorts { get; } = new(7820, 7839);
 

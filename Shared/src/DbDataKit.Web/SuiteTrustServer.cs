@@ -1,0 +1,146 @@
+using System.Text.Json;
+using DbDataKit.Monitoring;
+using DbDataKit.Trust;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DbDataKit.Web.Trust;
+
+/// <summary>
+/// A server's half of the suite's trust while it runs: the keeper that renews its certificate and fetches the policy from the console it joined
+/// (at the start and every <see cref="SuiteTrustKeeper.Interval"/>), and the peer's link health, which the keeper and the server's other links record.
+/// Design: docs/suite-trust.md#on-each-trusted-suite-peer
+/// </summary>
+/// <param name="folder">The server's trust folder.</param>
+/// <param name="links">The server's link health.</param>
+/// <param name="log">Where a failed pass is logged.</param>
+/// <param name="clock">The clock.</param>
+public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, ILogger? log = null, TimeProvider? clock = null) : BackgroundService
+{
+    /// <summary>The server's trust folder.</summary>
+    public SuiteTrustFolder Folder => folder;
+
+    /// <summary>The server's link health.</summary>
+    public LinkBook Links => links;
+
+    /// <summary>The keeper the service runs.</summary>
+    public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try { await Keeper.RunOnceAsync(stoppingToken).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // the link health holds the failure; the next pass tries again
+                log?.LogWarning(ex, "The suite's trust could not be kept current: {Message}", ex.Message);
+            }
+            try { await Task.Delay(SuiteTrustKeeper.Interval, clock ?? TimeProvider.System, stoppingToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+}
+
+/// <summary>How a server registers its half of the suite's trust.</summary>
+public static class SuiteTrustServices
+{
+    /// <summary>
+    /// Registers the server's link health and its <see cref="SuiteTrustService"/> (as a hosted service), with its trust folder in
+    /// <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
+    /// </summary>
+    public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string volume,
+        Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets)
+    {
+        services.AddSingleton(_ => new LinkBook());
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, sp =>
+        {
+            var store = secrets();
+            var folder = new SuiteTrustFolder(SuiteTrustFolder.In(volume), new SecretStoreSuiteKeys(store, store));
+            return new SuiteTrustService(folder, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<LinkBook>(sp),
+                Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ILoggerFactory>(sp)?.CreateLogger("DbDataKit.Trust"));
+        });
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionHostedServiceExtensions.AddHostedService(services,
+            sp => Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<SuiteTrustService>(sp));
+        return services;
+    }
+}
+
+/// <summary>
+/// The routes every server maps for the suite's trust: the push of the published policy by the console (<c>{"policy": ...}</c>, with the console's token; a
+/// peer keeps only a policy its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the peer's link health for the console's
+/// Monitoring.
+/// Design: docs/suite-trust.md#on-each-trusted-suite-peer
+/// </summary>
+public static class SuiteTrustEndpoints
+{
+    /// <summary>The route of a peer's link health.</summary>
+    public const string LinksPath = "/api/v1/links";
+
+    private const int MaxPolicy = 4 * 1024 * 1024;
+
+    /// <summary>The body of a push: the signed policy as the console publishes it.</summary>
+    public sealed record PolicyPush(string? Policy);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Maps the push of the policy and the link health of <paramref name="service"/>.</summary>
+    public static IEndpointRouteBuilder MapSuiteTrust(this IEndpointRouteBuilder endpoints, SuiteTrustService service, TimeProvider? clock = null)
+    {
+        endpoints.MapPost(TrustPaths.Push, async (HttpContext context) =>
+        {
+            // the console's token was checked by the management authentication; what is kept is decided by the policy key's signature and its number
+            if (context.ManagementTokenOrNull() is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxPolicy;
+            PolicyPush? push;
+            try { push = await context.Request.ReadFromJsonAsync<PolicyPush>(Json, context.RequestAborted).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is JsonException or BadHttpRequestException or InvalidOperationException) { push = null; }
+            if (push?.Policy is not { Length: > 0 } text) return Results.Json(new { error = "The body is {\"policy\": <the signed policy>}." }, Json, statusCode: StatusCodes.Status400BadRequest);
+            try
+            {
+                var kept = service.Keeper.KeepPushed(text, null);
+                return Results.Json(new { sequence = kept.Sequence }, Json);
+            }
+            catch (PublishedPolicyException ex) { return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status400BadRequest); }
+        });
+        endpoints.MapGet(LinksPath, (HttpContext context) =>
+        {
+            var token = context.ManagementTokenOrNull();
+            if (token is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+            if (!ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed) return Results.Json(new { error = "This needs the viewer role." }, statusCode: StatusCodes.Status403Forbidden);
+            return Results.Json(Describe(service.Links, (clock ?? TimeProvider.System).GetUtcNow(), ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed), Json);
+        });
+        return endpoints;
+    }
+
+    /// <summary>
+    /// The links of <paramref name="links"/> as the route answers them, each with what Monitoring says of it at <paramref name="now"/>. A failure's own
+    /// text (an address, a certificate's subject, a peer's answer) is given to an administrator only (<paramref name="withMessages"/>); the viewer
+    /// role sees its reason class.
+    /// </summary>
+    public static object Describe(LinkBook links, DateTimeOffset now, bool withMessages) => new
+    {
+        links = links.All().Select(all =>
+        {
+            var l = withMessages ? all : all with { Message = null };
+            var finding = l.Evaluate(now);
+            return new
+            {
+            link = l.Link,
+            peer = l.Peer,
+            last_success = l.LastSuccess,
+            last_failure = l.LastFailure,
+            failing_since = l.FailingSince,
+            reason = l.Reason?.ToString().ToLowerInvariant(),
+            message = l.Message,
+            deadline = l.Deadline,
+            at_deadline = l.AtDeadline,
+            severity = finding?.Severity.ToString().ToLowerInvariant(),
+            finding = finding?.Message,
+            };
+        }),
+    };
+}

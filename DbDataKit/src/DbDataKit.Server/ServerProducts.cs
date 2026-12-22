@@ -69,6 +69,7 @@ public static class ServerProducts
         new("GET", "api/v1/state/move", ServerRole.Viewer),                                                 // 29b C06: the progress of a move of its state
         new("GET", "api/v1/upgrade", ServerRole.Viewer),                                                    // UC09: the status of its own upgrade
         new("GET", "api/v1/certificate", ServerRole.Viewer),                                                // UI10: days left and subject of the certificate it presents, for Monitoring
+        new("GET", "api/v1/links", ServerRole.Viewer),                                                      // the health of its links to the console and its peers, for Monitoring
         new("GET", "api/v1/secrets/overview", ServerRole.Admin),                                            // UI06: names, dates and references of the secrets and what names them, never a value
         new("PUT", "api/v1/secrets/{secret}", ServerRole.Admin),                                            // E20d: a run login set on the Packages page (BindingsCard); the group's state keeps it when the group has a key; write-only
         new("GET", "api/v1/group/key", ServerRole.Viewer),                                                  // E20d: whether the instance answering holds the group's key (never the key)
@@ -170,6 +171,7 @@ public static class ServerProducts
     public static readonly IReadOnlyList<RunnerRoute> OdbcProxyRoutes =
     [
         new("GET", "api/v1/status", ServerRole.Viewer),
+        new("GET", "api/v1/links", ServerRole.Viewer),                                                      // the health of its links to the console, for Monitoring
         new("GET", "api/v1/sources", ServerRole.Viewer),
         new("GET", "api/v1/sources/{name}", ServerRole.Viewer),
         new("PUT", "api/v1/sources/{name}", ServerRole.Admin),
@@ -226,6 +228,7 @@ public static class ServerProducts
     [
         ("GET", "api/v1/projects", ServerRole.Viewer),
         ("GET", "api/v1/certificate", ServerRole.Viewer),   // UI10: days left and subject of the certificate it presents, for Monitoring
+        ("GET", "api/v1/links", ServerRole.Viewer),         // the health of its links to the console, for Monitoring
         ("GET", "api/v1/state", ServerRole.Viewer),                 // 29b C05: its state database (the console's state panel; plan 33 SC23 moved the state-move story onto a Workspace when it deleted the Store server)
         ("GET", "api/v1/state/maintenance", ServerRole.Viewer),     // 29b C05: maintenance mode and whether it is idle
         ("POST", "api/v1/state/maintenance", ServerRole.Admin),     // 29b C05: put it into maintenance or out of it; audited by the server

@@ -39,7 +39,7 @@ namespace DbDataHost;
 /// <item><c>release check &lt;folder&gt; [--settings &lt;file&gt;]</c>: checks a release's files in the folder (<c>install.sh</c> keeps them in
 /// <c>/etc/dbdatakit/releases/&lt;version&gt;</c>) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
-/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
+/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --suite-root sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
 /// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
 /// or the first line of standard input), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
@@ -69,7 +69,7 @@ public static partial class HostProgram
         "       dbdatakit release check <folder> [--settings <file>]   (a release's images.json, SHA256SUMS and attestation)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
-        "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
+        "       dbdatakit join --console <address> --token <token|-> --suite-root sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
@@ -103,7 +103,6 @@ public static partial class HostProgram
         string? keyFile = null;
         string? logsOf = null;
         var logLines = HostApi.DefaultLogLines;
-        var served = new List<HostFrontCertificate>();
         if (command == "logs")
         {
             if (args.Length < 2 || args[1].StartsWith('-'))
@@ -125,25 +124,13 @@ public static partial class HostProgram
         }
         else if (command == "front")
         {
-            if (args.Length < 2 || args[1] is not ("show" or "served"))
+            if (args.Length < 2 || args[1] is not "show")
             {
-                await error.WriteLineAsync("dbdatakit: front takes show or served, which the host on Windows asks of the host in its VM.");
+                await error.WriteLineAsync("dbdatakit: front takes show, which the host on Windows asks of the host in its VM.");
                 return 2;
             }
             command = "front " + args[1];
             first = 2;
-            if (command == "front served")
-            {
-                try
-                {
-                    for (; first < args.Length && args[first] != "--settings"; first++) served.Add(HostFrontCertificates.Parse(args[first]));
-                }
-                catch (ArgumentException e)
-                {
-                    await error.WriteLineAsync($"dbdatakit: {e.Message}");
-                    return 2;
-                }
-            }
         }
         else if (command == "key")
         {
@@ -192,7 +179,6 @@ public static partial class HostProgram
         }
         if (keyFile is not null) return await KeyAsync(command, keyFile, settings, path, input, output, error, stop);
         if (command == "front show") return await FrontShowAsync(settings, path, output, error);
-        if (command == "front served") return await FrontServedAsync(settings, served, error);
         using var docker = new DockerApi(settings.Platform);
         if (!await docker.PingAsync(stop))
         {
@@ -372,10 +358,13 @@ public static partial class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
+                // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
+                var hostLinks = new DbDataKit.Monitoring.LinkBook();
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, () => machineKey.Value) : null,
+                    Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
                 };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;
@@ -761,27 +750,6 @@ public static partial class HostProgram
         catch (Exception e) when (e is HostSettingsException or DbDataKit.Secrets.Store.KeyPermissionException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
-            return 1;
-        }
-    }
-
-    /// <summary>
-    /// <c>front served &lt;name&gt;=sha256:&lt;hex&gt;...</c>: the certificates the host's front on Windows serves, by the name each is served for, which
-    /// this host keeps in its folders and gives in its configuration report, so the console prints the thumbprint a client on another machine is
-    /// served in its join command. The host on Windows says it through the VM keeper's channel when its front starts and when it binds a renewed
-    /// certificate; the words replace what was said before.
-    /// Design: docs/host-service.md#the-configuration-report
-    /// </summary>
-    private static async Task<int> FrontServedAsync(HostSettings settings, IReadOnlyList<HostFrontCertificate> served, TextWriter error)
-    {
-        try
-        {
-            HostFrontCertificates.Save(settings.Folders, served);
-            return 0;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            await error.WriteLineAsync($"The front's certificates cannot be written to {HostFrontCertificates.PathIn(settings.Folders)}: {e.Message}");
             return 1;
         }
     }

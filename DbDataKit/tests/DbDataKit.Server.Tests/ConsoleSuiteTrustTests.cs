@@ -1,0 +1,108 @@
+using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Trust;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+namespace DbDataKit.Server.Tests;
+
+/// <summary>
+/// The console's suite authority on its own state: a Runner and a Gateway it issued accept each other's certificates, a forgotten instance is refused by
+/// its peers and cannot renew, a renewal needs the proof of the current key, and the policy is signed again each hour with the same number.
+/// </summary>
+public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
+{
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-trust-" + Guid.NewGuid().ToString("N")[..8]);
+    private readonly FakeTimeProvider clock = new(DateTimeOffset.UtcNow);
+    private WebApplication app = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private ConsoleSuiteTrust Trust => app.Services.GetRequiredService<ConsoleSuiteTrust>();
+
+    public async ValueTask InitializeAsync()
+    {
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { },
+            webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton<TimeProvider>(clock));
+        await Trust.EnsureAsync(Ct);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await app.DisposeAsync();
+        TestFolders.Delete(directory);
+    }
+
+    private sealed class MemoryKeys : ISuiteKeyStore
+    {
+        private string? _pem;
+        public Task<string?> ReadAsync(CancellationToken ct) => Task.FromResult(_pem);
+        public Task WriteAsync(string pem, CancellationToken ct) { _pem = pem; return Task.CompletedTask; }
+    }
+
+    // a peer as a join makes it: a key of its own, the certificate the console issues for its request, kept in a trust folder of its own
+    private async Task<(SuiteTrustFolder Folder, SuiteCredential Credential)> JoinAsync(string kind, string group, string instance)
+    {
+        var folder = new SuiteTrustFolder(Path.Combine(directory, "peers", instance), new MemoryKeys(), clock);
+        var key = SuiteCredential.NewKey();
+        var issued = await Trust.IssueAsync(SuiteCredential.Request(key), SuiteName.Of(kind, group, instance), [instance + ".example.com"], ["admin"], Ct);
+        await folder.KeepIssuedAsync(key, issued, "from the join", new Uri("https://console.example.com:7802"), Ct);
+        return (folder, (await folder.CredentialAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task A_Runner_and_a_Gateway_accept_each_other_and_a_forgotten_one_is_refused_by_both_and_cannot_renew()
+    {
+        var (runnerFolder, runner) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
+        var (gatewayFolder, gateway) = await JoinAsync(SuiteKinds.Gateway, "main", "gateway-1");
+        // both hold the policy published once both had joined, which lists both certificates
+        var policy = await Trust.PublishAsync(null, Ct);
+        runnerFolder.KeepPolicy(policy, "pushed");
+        gatewayFolder.KeepPolicy(policy, "pushed");
+        Assert.True(runnerFolder.Peers()!.CheckCaller(gateway.Certificate).Ok);
+        Assert.True(gatewayFolder.Peers()!.CheckCaller(runner.Certificate).Ok);
+
+        // a renewal carries the proof of the current key; without it, or with another peer's key, it is refused
+        var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+        Assert.Contains("carries no proof", (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, null, Ct))).Message);
+        Assert.Contains("not signed with the key",
+            (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, runner.Prove(request, clock.GetUtcNow()), Ct))).Message);
+        var renewed = await Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(request, clock.GetUtcNow()), Ct);
+        Assert.NotNull(renewed.Certificate);
+
+        // the Gateway is forgotten: its certificates are revoked, the next policy says so, the Runner refuses it, and it cannot renew
+        Assert.True(Trust.Revoke("gateway-1") >= 1);
+        policy = await Trust.PublishAsync(null, Ct);
+        runnerFolder.KeepPolicy(policy, "pushed");
+        gatewayFolder.KeepPolicy(policy, "pushed");
+        Assert.Contains("revoked", runnerFolder.Peers()!.CheckCaller(gateway.Certificate).Problem);
+        using var again = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(renewed.Certificate!));
+        Assert.False(runnerFolder.Peers()!.CheckCaller(again).Ok);
+        var refused = await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, gateway.Prove(request, clock.GetUtcNow()), Ct));
+        Assert.Contains("was revoked", refused.Message);
+        // the Runner, still current, is accepted by the policy the Gateway holds
+        Assert.True(gatewayFolder.Peers()!.Check(runner.Certificate).Ok);
+    }
+
+    [Fact]
+    public async Task An_unchanged_policy_is_signed_again_each_hour_with_the_same_number_and_a_new_issue_time()
+    {
+        var root = (await Trust.StatusAsync(Ct)).Root;
+        using var rootCertificate = X509Certificate2.CreateFromPem(Trust.RootPem);
+        var first = PublishedPolicy.Verify(await Trust.PublishAsync(null, Ct), rootCertificate, "first", clock.GetUtcNow());
+        clock.Advance(PublishedPolicy.UpdateEvery);
+        var second = PublishedPolicy.Verify(await Trust.PublishAsync(null, Ct), rootCertificate, "second", clock.GetUtcNow());
+
+        Assert.Equal(first.Sequence, second.Sequence);
+        Assert.Equal(first.Issued + PublishedPolicy.UpdateEvery, second.Issued);
+        Assert.Equal(second.Issued + PublishedPolicy.UpdateEvery, second.NextUpdate);
+        Assert.Equal(second.Issued + TimeSpan.FromDays(TrustPolicy.DefaultStaleDays), second.ExpiresAt);
+        Assert.Equal(root, rootCertificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256).ToLowerInvariant());
+
+        // a change to the policy file raises the number
+        File.WriteAllText(Trust.PolicyPath, "schema: trust-policy/1\nstale_days: 3\n");
+        var third = PublishedPolicy.Verify(await Trust.PublishAsync(null, Ct), rootCertificate, "third", clock.GetUtcNow());
+        Assert.True(third.Sequence > second.Sequence);
+        Assert.Equal(third.Issued + TimeSpan.FromDays(3), third.ExpiresAt);
+    }
+}

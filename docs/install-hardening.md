@@ -60,7 +60,7 @@ choose. You can make it on the console's **Add a server** page or with `dbdataki
 ```
 $ dbdatakit-console setup invite runner --group nightly --minutes 15
 Run this on the runner's machine, as an administrator, before 2026-11-21 14:15:00Z. It works once:
-    dbdatakit-runner pair --host https://console.example.com:7800 --token <token> --console-thumbprint sha256:4f1c...
+    dbdatakit-runner pair --host https://console.example.com:7802 --token <token> --suite-root sha256:4f1c...
 ```
 
 On the server's machine, the command writes a small join request into the service's folder. At its next start the service joins the console and

@@ -21,7 +21,7 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 }
 
 /// <summary>
-/// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
+/// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --suite-root sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
 /// the command the console prints for a server to join it. It writes <c>join-request.yaml</c> into the server's data folder and restarts the server's
 /// service, which joins at its start as its own account (<see cref="ServerJoin"/>). With no service registered it says how to start the server.
 /// <c>--token -</c> asks for the token without echo at a terminal, or reads the first line piped in. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
@@ -32,7 +32,7 @@ public static class JoinPairCommand
 {
     public const string Name = "pair";
 
-    public const string Usage = "--host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <data folder>] [--no-restart]";
+    public const string Usage = "--host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--repo <data folder>] [--no-restart]";
 
     public static Noun Create(PairCommandOptions options) => Noun.Command("pair", new Verb("pair",
         "Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start",
@@ -41,12 +41,12 @@ public static class JoinPairCommand
 
     private static readonly IReadOnlySet<string> Flags = new HashSet<string> { "no-restart" };
 
-    private static readonly IReadOnlySet<string> Valued = new HashSet<string> { "host", "token", "console-thumbprint", "address", "repo" };
+    private static readonly IReadOnlySet<string> Valued = new HashSet<string> { "host", "token", "suite-root", "address", "repo" };
 
     public static async Task<int> RunAsync(string[] args, CliContext context, PairCommandOptions options)
     {
         var parsed = CliArgs.Parse(args, Flags, Valued);
-        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("host") is not { } host || parsed.Get("token") is not { } token || parsed.Get("console-thumbprint") is not { } thumbprint)
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("host") is not { } host || parsed.Get("token") is not { } token || parsed.Get("suite-root") is not { } thumbprint)
         {
             await context.Error.WriteLineAsync($"Usage: {options.Program} {Name} {Usage}");
             await context.Error.WriteLineAsync("Run the command the console printed (dbdatakit-console setup invite, or the console's Add a server screen) as it is.");
