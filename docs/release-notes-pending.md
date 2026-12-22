@@ -1219,7 +1219,7 @@ into the files under it and it could crash. The new files take effect at the pro
 - **Changed: the Runner and the Workspace write their management audit to their state database**, in the `audit` module, as the
   console and the Gateway already did. `management-audit.log` is no longer written or read, by these or by the Gateway: an earlier file is ignored, and its entries are not
   in the new audit. The Workspace's state database gains the `audit` module when it starts. What to do: keep or delete the
-  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each part keeps its audit".
+  old `management-audit.log` as you need; `state backup` now covers the audit of every service. docs/configuration.md, "Where each DbDataKit service keeps its audit".
 
 ## The Gateway reads no file of an earlier version
 
@@ -1621,3 +1621,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 ## A Gateway's Analysis Services source can be read through the ODBC proxy
 
 - **New: a source of the ODBC proxy whose engine is `ssas` is an Analysis Services (Tabular) database the proxy reads with ADOMD.NET, and a model's Analysis Services connection that reads `proxy=https://host:port;certificate=sha256:...;source=name` is read through it.** The proxy runs DAX, MDX and DMV queries and answers an XMLA or TMSL command with the rule `not-a-query`; it refuses a source whose account may process or change the database with the rule `read-only`. What to do: nothing for a model with an ADOMD.NET connection string. A Gateway host that gives its loader no certificate and credential for the proxy cannot read such a connection.
+
+## The console refuses a section of `settings.yaml` it does not read
+
+- **Changed: a section of the console's `settings.yaml` that the console does not read stops its start at the folder step, naming the file, the line and the section** (`settings.yaml, line 4: 'sesion' is not a section of the console's settings. Did you mean 'session'? The sections are listen, state, setup, session, delivery, quality, upgrade, telemetry, startup.`). A `runner:` section left from the Runner the console once ran inside itself is refused the same way, where the entry above says it is ignored. What to do: remove the section or correct its name (`docs/configuration.md`, "The console's settings file"); the retention and backup settings of the console's own state are `state.housekeeping`.
