@@ -44,6 +44,60 @@ public sealed class HostProgramTests : IDisposable
     }
 
     [Fact]
+    public void Service_install_takes_the_release_the_package_put_beside_the_program()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        foreach (var name in new[] { "dbdatakit-v2026.12.21.1000-linux-x64.zip", "SHA256SUMS", "release.sigstore.json", "images.json", "dbdatakit-v2026.12.21.1000-win-x64.zip" })
+            File.WriteAllText(Path.Combine(folder, name), name);
+        var single = new Dictionary<string, string>();
+        var many = new Dictionary<string, List<string>>();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), single["--release"]);
+        Assert.Equal(["SHA256SUMS", "release.sigstore.json", "images.json"], many["--release-file"].Select(Path.GetFileName));
+
+        // a release without images.json (a snapshot) goes in without it
+        File.Delete(Path.Combine(folder, "images.json"));
+        single.Clear();
+        many.Clear();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(["SHA256SUMS", "release.sigstore.json"], many["--release-file"].Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Service_install_uses_the_release_and_the_files_its_options_name_as_given()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), "zip");
+        var single = new Dictionary<string, string> { ["--release"] = "other.zip" };
+        var many = new Dictionary<string, List<string>>();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal("other.zip", single["--release"]);
+        Assert.Empty(many);
+
+        // files named without a release go with the release beside the program as they are
+        single.Clear();
+        many["--release-file"] = ["mine.json"];
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(["mine.json"], many["--release-file"]);
+    }
+
+    [Fact]
+    public void Service_install_refuses_to_pick_among_several_releases_beside_the_program()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), "a");
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.22.1000-linux-x64.zip"), "b");
+        var single = new Dictionary<string, string>();
+        var e = Assert.Throws<DbDataKit.VmKeeper.VmKeeperException>(() => HostProgram.UseReleaseBesideProgram(folder, single, []));
+        Assert.Contains("2 release zips", e.Message);
+        Assert.Contains("name the one to install with --release", e.Message);
+
+        // a folder with no release leaves the options as they are, so the install says what it needs
+        HostProgram.UseReleaseBesideProgram(Path.Combine(root, "nothing"), single, []);
+        Assert.Empty(single);
+    }
+
+    [Fact]
     public async Task A_command_that_is_not_the_host_s_own_is_asked_of_the_console_of_the_machine_the_settings_describe()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");

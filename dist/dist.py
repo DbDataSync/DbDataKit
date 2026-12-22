@@ -17,6 +17,7 @@ names no service and no Windows platform, and one that does is refused (docs/hos
 import argparse
 import base64
 import importlib.util
+import hashlib
 import json
 import pathlib
 import re
@@ -176,25 +177,59 @@ def _release_url(meta, version, name, repo, base_url):
     return f"{base_url.rstrip('/')}/{meta['product']}/v{version}/{name}" if base_url else f"https://github.com/{repo}/releases/download/{meta['product']}/v{version}/{name}"
 
 
-def scoop_manifest(meta, version, repo, sums, base_url=None):
+def _sha256(path):
+    return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+
+def _with_files(meta, version, sums, beside):
+    """What a product's Scoop package carries beside its program (`scoopWith` in its dist.json), as (url file name, saved as, hash) in order: the zips of
+    other platforms, saved under the extension `.zip_` so that Scoop copies them whole (its post_install gives them their name back), and the release's
+    files. A file the sums list takes its hash from them; one they do not list (the sums' own and the attestation's) takes it from the file beside
+    the sums. An optional file that is not beside the sums is left out."""
+    with_ = meta.get("scoopWith") or {}
+    found = []
+    for rid in with_.get("zips", []):
+        name = zip_name(meta["product"], version, rid)
+        if name not in sums:
+            raise SystemExit(f"SHA256SUMS does not list {name}")
+        found.append((name, name + "_", sums[name]))
+    for optional, names in ((False, with_.get("files", [])), (True, with_.get("optionalFiles", []))):
+        for name in names:
+            on_disk = pathlib.Path(beside) / name if beside else None
+            if on_disk is None or not on_disk.is_file():
+                if optional:
+                    continue
+                raise SystemExit(f"{name} is not beside SHA256SUMS: the Scoop package of {meta['product']} carries it")
+            actual = _sha256(on_disk)
+            if name in sums and sums[name] != actual:
+                raise SystemExit(f"{name} has the SHA-256 {actual}, and SHA256SUMS lists {sums[name]}")
+            found.append((name, name, actual))
+    return found
+
+
+def scoop_manifest(meta, version, repo, sums, base_url=None, beside=None):
     rid = _windows_platform(meta)
     if not rid:
         return None
     name = zip_name(meta["product"], version, rid)
     if name not in sums:
         raise SystemExit(f"SHA256SUMS does not list {name}")
+    carried = _with_files(meta, version, sums, beside)
+
+    def pair(arch):
+        url = _release_url(meta, version, name, repo, base_url)
+        if not carried:
+            return {"url": url, "hash": sums[name]}
+        # one url a file; Scoop unpacks an archive and copies anything else, and `#/<name>` is the name it saves a file as
+        return {"url": [url] + [_release_url(meta, version, n, repo, base_url) + ("" if n == saved else f"#/{saved}") for n, saved, _ in carried],
+                "hash": [sums[name]] + [h for _, _, h in carried]}
+
     manifest = {
         "version": version,
         "description": meta["description"],
         "homepage": meta["homepage"],
         "license": meta["license"],
-        "architecture": {
-            arch: {
-                "url": _release_url(meta, version, name, repo, base_url),
-                "hash": sums[name],
-            }
-            for arch in SCOOP_ARCHITECTURES[rid]
-        },
+        "architecture": {arch: pair(arch) for arch in SCOOP_ARCHITECTURES[rid]},
         "bin": meta["platforms"][rid]["exe"],
     }
     if meta.get("preserve"):
@@ -205,6 +240,8 @@ def scoop_manifest(meta, version, repo, sums, base_url=None):
         manifest["post_install"], manifest["pre_uninstall"] = service_scripts(meta, rid, env)
         if env:
             notes = (notes + "\n" if notes else "") + _global_env_notes(env) + " Open a new terminal to see it."
+    elif meta.get("scoopKeepsService"):
+        manifest["post_install"], manifest["pre_uninstall"] = keep_scripts(meta, rid)
     elif env:
         manifest["post_install"] = _global_env_set(env)
         if unset := _global_env_unset(env):
@@ -263,6 +300,27 @@ def service_scripts(meta, rid, env):
     post = common + _code_lines(regions["post_install_check"]) + (_global_env_set(env) if env else []) + _code_lines(regions["post_install"])
     undo = common + _code_lines(regions["pre_uninstall"]) + (_global_env_unset(env) if env else [])
     return post, undo
+
+
+def keep_scripts(meta, rid):
+    """(post_install, pre_uninstall) of the manifest of a product whose own command registers its Windows service (`scoopKeepsService`, dist/service-scripts.ps1,
+    the regions keep_*): a global install only; the service runs from the installed version, is stopped while a version is replaced or removed, and
+    is unregistered on an uninstall, which keeps the product's data."""
+    service = meta.get("service") or {}
+    if not service.get("name") or not service.get("unregister"):
+        raise SystemExit(f"{meta['product']}: scoopKeepsService needs service.name and service.unregister")
+    if meta.get("windowsScope") != "machine":
+        raise SystemExit(f"{meta['product']}: scoopKeepsService needs windowsScope 'machine' (a service belongs to the machine)")
+    regions = _script_regions()
+    helpers = _code_lines(regions["helpers"])
+    bound = [
+        f"$Product = {_ps(meta['product'])}",
+        f"$Exe = {_ps(meta['platforms'][rid]['exe'])}",
+        f"$Service = {_ps(service['name'])}",
+        f"$Unregister = {_ps(service['unregister'])}",
+    ]
+    common = bound + helpers + _code_lines(regions["keep_common"])
+    return common + _code_lines(regions["keep_check"]) + _code_lines(regions["keep_post_install"]), common + _code_lines(regions["keep_pre_uninstall"])
 
 
 def _replace_block(template, begin_comment, body):
@@ -386,7 +444,7 @@ def bind(args):
         if not args.sums:
             raise SystemExit("--sums is required with --version")
         sums = parse_sums(pathlib.Path(args.sums[0]).read_text(encoding="utf-8"))
-        manifest = scoop_manifest(meta, args.version, args.repo, sums, args.base_url)
+        manifest = scoop_manifest(meta, args.version, args.repo, sums, args.base_url, pathlib.Path(args.sums[0]).parent)
         if manifest:
             target = out / f"{meta['product']}.json"
             target.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8", newline="\n")
