@@ -79,9 +79,9 @@ A token got by signing in is kept in memory until shortly before its lease ends.
 
 The service reads `GET /secrets/<name>` of the vault's address (`https://myvault.vault.azure.net`). It signs in with one of these:
 
-- `workload_identity`: the part signs in as its group's own application of Microsoft Entra ID with a token the suite issues for the group, and no
+- `workload_identity`: the member signs in as its group's own application of Microsoft Entra ID with a token the suite issues for the group, and no
   secret is kept for the sign-in. `token_url` is the tenant's token address and `client_id` the group's application. The token's issuer is the
-  suite's parts issuer, its subject is `dbdatakit:<kind>:<group>` (`dbdatakit:gateway:cloud`) and its audience `api://AzureADTokenExchange`; write
+  suite's members issuer, its subject is `dbdatakit:<kind>:<group>` (`dbdatakit:gateway:cloud`) and its audience `api://AzureADTokenExchange`; write
   the same three into the application's federated credential. Give each group its own application and its own key vault, so a group reads only its
   own secrets.
 - `oauth2_client_credentials`: an application of Microsoft Entra ID. `token_url` is the tenant's token address
@@ -101,9 +101,9 @@ sign_in:
   client_id: 6b1f0e9a-...      # the group's application
 ```
 
-### The parts issuer
+### The members issuer
 
-Microsoft Entra ID checks a part's token against the issuer's two published documents: the discovery document at
+Microsoft Entra ID checks a member's token against the issuer's two published documents: the discovery document at
 `<issuer>/.well-known/openid-configuration` and the key set at `<issuer>/openid/v1/jwks`. Entra reads them from the internet, so the issuer's
 address is a place of its own that serves two static files, such as a static web site in an Azure storage account. The console's own address stays
 private. The issuer signs with an RSA key (RS256), because Entra takes no other algorithm, and the key is its own: it is neither a key of the
@@ -125,7 +125,7 @@ For example, a Runner with this file reads `vault:corp/db/orders#password` in a 
 <runner directory>/vaults/corp.yaml
 ```
 
-A secret a part needs before it can reach a vault is kept in the part's own store: its state login, its certificate's key and password, the host's
+A secret a member needs before it can reach a vault is kept in the member's own store: its state login, its certificate's key and password, the host's
 master key, the console's authority key and the group keys.
 
 ## How long a value is kept
@@ -136,16 +136,16 @@ and the values kept for the old file are not used.
 
 ## When the vault does not answer
 
-A part can keep the last value it read of each secret in its own encrypted store and run on it while its vault does not answer: the vault is not
+A member can keep the last value it read of each secret in its own encrypted store and run on it while its vault does not answer: the vault is not
 reached, or it answers 5xx or 429. Each secret has an age limit, 24 hours unless its rule names another, and no rule may name more than 72 hours. A
-rule can also turn the copy off for a secret, and the part then deletes what it kept at the next read. Past its limit, the read fails:
+rule can also turn the copy off for a secret, and the member then deletes what it kept at the next read. Past its limit, the read fails:
 
 ```
-The vault connection 'corp' did not answer, and the last value of 'db/orders' this part read (2026-12-22 10:00:00Z) is older than its limit of 2h.
+The vault connection 'corp' did not answer, and the last value of 'db/orders' this member read (2026-12-22 10:00:00Z) is older than its limit of 2h.
 ```
 
-The copy is one entry of the part's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider
-writes nothing to disk itself; the part decides whether it keeps a copy.
+The copy is one entry of the member's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider
+writes nothing to disk itself; the member decides whether it keeps a copy.
 
 ## When a read fails
 
@@ -157,11 +157,27 @@ The error names the vault connection and the path, never a value:
 | The sign-in is refused, or the vault's rules do not let it read the secret | "The vault connection 'corp' was refused reading 'db/orders' (HTTP 403)" |
 | There is no secret at that path | "The vault connection 'corp' has no secret at 'db/orders'." |
 | The secret has no such field | "The secret 'db/orders' in the vault connection 'corp' has no field 'pwd' (its fields: password, user)." |
-| The service has no vault connection of that name | "This part has no vault connection 'corp'." |
+| The service has no vault connection of that name | "This member has no vault connection 'corp'." |
 | The vault answers 5xx or 429 (sealed, busy, no leader) | "... did not answer reading 'db/orders' (HTTP 503); it may be sealed, busy or without a leader." |
 
 A failure to reach the vault, and a 5xx or 429 answer, may pass when the service tries again later. The others need a person to fix the vault,
 its rules or the connection.
+
+## How an OpenBao cluster answers when nodes stop
+
+A cluster of three or five nodes keeps one leader, chosen by the Raft voters, and the other nodes are standbys. Checked with OpenBao 2.7.4, three
+nodes, each unsealed with the same static seal key:
+
+| What stops | A read with a token the member holds | A sign-in (certificate or AppRole) |
+| --- | --- | --- |
+| Nothing | Any node answers, standbys too, from their own copy | Any node |
+| The leader | The others choose a new leader within seconds; any node answers | Any node that is up |
+| Two of three nodes (no majority) | The node that is up answers from its own copy | Refused with HTTP 500, "active cluster node not found" |
+| Every node, then one starts again | The node unseals from its seal key file with no person, and answers | Refused until a majority is up |
+
+A sign-in writes a token into the cluster, so it needs the leader; a read does not. A member therefore keeps its token and uses it until shortly
+before it ends, and a sign-in refused with HTTP 500 counts as the vault not answering: the member reads the last value it kept
+([When the vault does not answer](#when-the-vault-does-not-answer)) until a majority is back.
 
 ## Testing without a vault
 

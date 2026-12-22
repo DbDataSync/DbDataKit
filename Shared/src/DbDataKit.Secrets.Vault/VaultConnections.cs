@@ -5,7 +5,7 @@ namespace DbDataKit.Secrets.Vault;
 /// <summary>The text of a vault connection (a <c>connection/2</c> file of a vault kind: references, never a value) and where it was read from, for the messages that name it.</summary>
 public sealed record VaultConnectionText(string Yaml, string Origin);
 
-/// <summary>Where a part finds its vault connections by name. A name it does not have is null.</summary>
+/// <summary>Where a member finds its vault connections by name. A name it does not have is null.</summary>
 public interface IVaultConnections
 {
     VaultConnectionText? Find(string name);

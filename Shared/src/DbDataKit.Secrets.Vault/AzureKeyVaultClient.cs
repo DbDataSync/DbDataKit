@@ -10,7 +10,7 @@ namespace DbDataKit.Secrets.Vault;
 /// <summary>
 /// Reads Azure Key Vault: <c>GET /secrets/&lt;name&gt;[/&lt;version&gt;]?api-version=7.4</c> with a bearer token for <c>https://vault.azure.net</c>, got with the client
 /// credentials of a Microsoft Entra ID application (<c>oauth2_client_credentials</c>, through the shared HTTP client), from the machine's managed identity (<c>integrated</c>),
-/// or by workload identity federation (<c>workload_identity</c>): a token the suite issues for this part is the application's client assertion, so no secret is kept for the sign-in.
+/// or by workload identity federation (<c>workload_identity</c>): a token the suite issues for this member is the application's client assertion, so no secret is kept for the sign-in.
 /// A secret of Azure Key Vault is one value: its only field is <c>value</c>.
 /// Design: docs/vaults.md#azure-key-vault
 /// </summary>
@@ -92,7 +92,7 @@ internal sealed class AzureKeyVaultClient : IVaultClient
             using var response = _federated ? await FederatedAsync(reference, path, ct).ConfigureAwait(false) : await ManagedIdentityAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw new VaultReadException(reference, _d.Name, path, _federated
-                    ? $"The vault connection '{_d.Name}' signs in by workload identity, and Microsoft Entra ID refused the suite's token (HTTP {(int)response.StatusCode}): the issuer, subject and audience of the application's federated credential must match the suite's token for this part exactly."
+                    ? $"The vault connection '{_d.Name}' signs in by workload identity, and Microsoft Entra ID refused the suite's token (HTTP {(int)response.StatusCode}): the issuer, subject and audience of the application's federated credential must match the suite's token for this member exactly."
                     : $"The vault connection '{_d.Name}' signs in with the machine's managed identity, and the identity service refused it (HTTP {(int)response.StatusCode}): does this machine have a managed identity with access to the vault?", temporary: (int)response.StatusCode >= 500);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["access_token"]?.GetValue<string>()
@@ -117,7 +117,7 @@ internal sealed class AzureKeyVaultClient : IVaultClient
     private async Task<HttpResponseMessage> FederatedAsync(string reference, string path, CancellationToken ct)
     {
         var identity = _options.WorkloadIdentity
-            ?? throw new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' signs in by workload identity, and this part has no token issuer to sign in with.", temporary: false);
+            ?? throw new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' signs in by workload identity, and this member has no token issuer to sign in with.", temporary: false);
         var spec = _d.SignIn!;
         var assertion = await identity.TokenAsync(WorkloadTokens.EntraAudience, ct).ConfigureAwait(false);
         var request = new HttpRequestMessage(HttpMethod.Post, spec.TokenUrl)

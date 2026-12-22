@@ -1,6 +1,6 @@
 namespace DbDataKit.Secrets.Vault;
 
-/// <summary>How a part adds the vault provider to its chain of providers.</summary>
+/// <summary>How a member adds the vault provider to its chain of providers.</summary>
 public static class VaultChains
 {
     /// <summary>The folder of a server's own vault connections: <c>vaults/</c> in its directory.</summary>
@@ -21,8 +21,8 @@ public static class VaultChains
     }
 
     /// <summary>
-    /// The options of a part that has its own encrypted store: the last value read of each secret is kept there with <see cref="VaultCacheLimits.Default"/> as its
-    /// age limit, so the part runs through an outage of its vault. A part with no store keeps values in memory only.
+    /// The options of a member that has its own encrypted store: the last value read of each secret is kept there with <see cref="VaultCacheLimits.Default"/> as its
+    /// age limit, so the member runs through an outage of its vault. A member with no store keeps values in memory only.
     /// </summary>
     public static VaultProviderOptions LastReadIn(ISecretProvider? store, VaultProviderOptions? options = null)
     {

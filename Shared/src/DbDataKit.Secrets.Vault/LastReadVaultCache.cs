@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace DbDataKit.Secrets.Vault;
 
-/// <summary>The limits of how long a part runs on the last value it read when its vault does not answer.</summary>
+/// <summary>The limits of how long a member runs on the last value it read when its vault does not answer.</summary>
 public static class VaultCacheLimits
 {
     /// <summary>The limit of a secret whose rule names none.</summary>
@@ -15,13 +15,13 @@ public static class VaultCacheLimits
 }
 
 /// <summary>
-/// A part's last-read cache: values are fresh in memory for the connection's cache time, as <see cref="MemoryVaultCache"/> keeps them, and the last
-/// value read of each secret is also kept in the part's own encrypted store, so the part runs on it while its vault does not answer. Each secret has
+/// A member's last-read cache: values are fresh in memory for the connection's cache time, as <see cref="MemoryVaultCache"/> keeps them, and the last
+/// value read of each secret is also kept in the member's own encrypted store, so the member runs on it while its vault does not answer. Each secret has
 /// an age limit (<paramref name="limitOf"/>, under <see cref="VaultCacheLimits.Ceiling"/>); null turns the last-read copy off for that secret. A value
 /// past its limit fails, naming the connection, the path and the time it was read.
 /// Design: docs/vaults.md#when-the-vault-does-not-answer
 /// </summary>
-/// <param name="store">The part's own store; entries are named <c>dbdatakit:server:vault-cache:&lt;hash&gt;</c>.</param>
+/// <param name="store">The member's own store; entries are named <c>dbdatakit:server:vault-cache:&lt;hash&gt;</c>.</param>
 /// <param name="reader">The same store, read by reference.</param>
 /// <param name="limitOf">The age limit of a secret, or null when it may not be kept.</param>
 public sealed class LastReadVaultCache(ISecretStore store, ISecretProvider reader, Func<VaultCacheKey, TimeSpan?> limitOf) : IVaultCache
@@ -59,7 +59,7 @@ public sealed class LastReadVaultCache(ISecretStore store, ISecretProvider reade
         }
         if (now - entry.ReadAt > limit)
             throw new VaultReadException($"vault:{key.Connection}/{key.Path}", key.Connection, key.Path,
-                $"The vault connection '{key.Connection}' did not answer, and the last value of '{key.Path}' this part read ({entry.ReadAt:u}) is older than its limit of {Describe(limit)}.", temporary: true);
+                $"The vault connection '{key.Connection}' did not answer, and the last value of '{key.Path}' this member read ({entry.ReadAt:u}) is older than its limit of {Describe(limit)}.", temporary: true);
         return entry.Fields;
     }
 

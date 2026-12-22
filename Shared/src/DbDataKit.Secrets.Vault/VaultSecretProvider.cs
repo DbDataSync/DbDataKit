@@ -20,7 +20,7 @@ public sealed record VaultProviderOptions
     /// <summary>Where what was read is kept; null: <see cref="MemoryVaultCache"/> (memory only, no fallback).</summary>
     public IVaultCache? Cache { get; init; }
 
-    /// <summary>The tokens the suite issues for this part, which a vault that federates with the suite's issuer takes as the part's sign-in (<c>workload_identity</c>); null where this part has none.</summary>
+    /// <summary>The tokens the suite issues for this member, which a vault that federates with the suite's issuer takes as the member's sign-in (<c>workload_identity</c>); null where this member has none.</summary>
     public IWorkloadIdentity? WorkloadIdentity { get; init; }
 }
 
@@ -44,7 +44,7 @@ public sealed class VaultReadException(string reference, string connection, stri
 
 /// <summary>
 /// The provider of <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> references: it finds the vault connection by name, signs in to it as the connection says (its
-/// sign-in secrets are read from <paramref name="signInSecrets"/>, the part's other providers), reads the secret and keeps what it read in memory for the connection's
+/// sign-in secrets are read from <paramref name="signInSecrets"/>, the member's other providers), reads the secret and keeps what it read in memory for the connection's
 /// <c>vault.cache</c> time. Nothing is written to disk. One client per connection speaks OpenBao's API (OpenBao and HashiCorp Vault) or Azure Key Vault's.
 /// Design: docs/vaults.md
 /// </summary>
@@ -69,7 +69,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
         var target = VaultReference.Parse(reference.Target);
         var text = reference.ToAuditString();
         if (connections.Find(target.Connection) is not { } found)
-            throw new VaultReadException(text, target.Connection, target.Path, $"This part has no vault connection '{target.Connection}'.", temporary: false);
+            throw new VaultReadException(text, target.Connection, target.Path, $"This member has no vault connection '{target.Connection}'.", temporary: false);
         ConnectionDefinition definition;
         try { definition = VaultConnectionReader.Read(target.Connection, found); }
         catch (InvalidDataException e) { throw new VaultReadException(text, target.Connection, target.Path, e.Message, temporary: false, e); }

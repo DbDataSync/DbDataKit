@@ -18,7 +18,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
         Directory.Delete(_dir, recursive: true);
     }
 
-    /// <summary>A chain as a part builds it: a file provider for the sign-in secrets, then the vault provider over a folder of vault connections.</summary>
+    /// <summary>A chain as a member builds it: a file provider for the sign-in secrets, then the vault provider over a folder of vault connections.</summary>
     private (SecretResolverChain Chain, VaultSecretProvider Vault) Chain(VaultProviderOptions? options = null)
     {
         var files = new FileSecretProvider();
@@ -295,7 +295,7 @@ public sealed class VaultProviderTests : IAsyncLifetime
         Assert.Contains("workload identity", refused.Message);
         Assert.Contains("'azure'", refused.Message);
 
-        // a part with no issuer says so
+        // a member with no issuer says so
         var (none, _) = Chain();
         Assert.Contains("no token issuer", (await Assert.ThrowsAsync<VaultReadException>(() => Read(none, "vault:azure/orders-password"))).Message);
 

@@ -6,10 +6,10 @@ using System.Text.Json.Nodes;
 
 namespace DbDataKit.Secrets.Vault;
 
-/// <summary>Where a part gets the token the suite issues for it, to sign in to a vault that trusts the suite's issuer (workload identity federation).</summary>
+/// <summary>Where a member gets the token the suite issues for it, to sign in to a vault that trusts the suite's issuer (workload identity federation).</summary>
 public interface IWorkloadIdentity
 {
-    /// <summary>A short-lived token for this part, for the audience given.</summary>
+    /// <summary>A short-lived token for this member, for the audience given.</summary>
     Task<string> TokenAsync(string audience, CancellationToken ct);
 }
 
@@ -30,11 +30,11 @@ public static class WorkloadTokens
 }
 
 /// <summary>
-/// The suite's issuer of workload tokens: it signs a part's token with an RSA key (Entra takes RS256 only), and writes the two documents a
+/// The suite's issuer of workload tokens: it signs a member's token with an RSA key (Entra takes RS256 only), and writes the two documents a
 /// vault's identity service reads to check them: the OpenID discovery document and the key set. The documents are published at the issuer's
 /// address, which the identity service must reach (Entra reaches it from the internet), so the issuer is an address of its own, such as a static
 /// web site, and the console's own address stays private.
-/// Design: docs/vaults.md#azure-key-vault
+/// Design: docs/vaults.md#the-members-issuer
 /// </summary>
 public sealed class WorkloadTokenIssuer : IDisposable
 {
@@ -42,7 +42,7 @@ public sealed class WorkloadTokenIssuer : IDisposable
     private readonly TimeProvider _time;
 
     /// <param name="issuer">The issuer's https address, written into every token as <c>iss</c>.</param>
-    /// <param name="key">The signing key, kept in the issuing part's own store.</param>
+    /// <param name="key">The signing key, kept in the issuing member's own store.</param>
     /// <param name="time">The clock the token times are read from.</param>
     public WorkloadTokenIssuer(Uri issuer, RSA key, TimeProvider? time = null)
     {
@@ -58,7 +58,7 @@ public sealed class WorkloadTokenIssuer : IDisposable
 
     public string KeyId { get; }
 
-    /// <summary>Makes a new signing key (3072 bits) as PKCS#8 bytes, for the issuing part's store.</summary>
+    /// <summary>Makes a new signing key (3072 bits) as PKCS#8 bytes, for the issuing member's store.</summary>
     public static byte[] NewKey()
     {
         using var rsa = RSA.Create(3072);
@@ -112,7 +112,7 @@ public sealed class WorkloadTokenIssuer : IDisposable
         File.WriteAllText(Path.Combine(folder, "openid", "v1", "jwks"), Jwks());
     }
 
-    /// <summary>The issuer as this part's own <see cref="IWorkloadIdentity"/>: a token for <paramref name="subject"/>.</summary>
+    /// <summary>The issuer as this member's own <see cref="IWorkloadIdentity"/>: a token for <paramref name="subject"/>.</summary>
     public IWorkloadIdentity For(string subject) => new Own(this, subject);
 
     public void Dispose() => _key.Dispose();

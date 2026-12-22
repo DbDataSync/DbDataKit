@@ -8,7 +8,7 @@ public sealed record VaultCacheKey(string Connection, string Stamp, string Path)
 /// <summary>
 /// Where the vault provider keeps what it read. <see cref="FreshAsync"/> answers a read before the vault is asked; <see cref="FallbackAsync"/> answers one the vault could not
 /// (it was not reached, or answered 5xx or 429), so a cache that keeps values longer can bridge an outage. The default keeps values in memory only and has no fallback.
-/// The provider writes nothing to disk itself: a cache that keeps values on disk belongs to the part that gives it (<see cref="LastReadVaultCache"/>).
+/// The provider writes nothing to disk itself: a cache that keeps values on disk belongs to the member that gives it (<see cref="LastReadVaultCache"/>).
 /// Design: docs/vaults.md#how-long-a-value-is-kept
 /// </summary>
 public interface IVaultCache
@@ -26,7 +26,7 @@ public interface IVaultCache
     ValueTask ForgetAsync(CancellationToken ct);
 }
 
-/// <summary>The default cache: values in the part's memory for the connection's cache time, never on disk, and no fallback when the vault does not answer.</summary>
+/// <summary>The default cache: values in the member's memory for the connection's cache time, never on disk, and no fallback when the vault does not answer.</summary>
 public sealed class MemoryVaultCache : IVaultCache
 {
     private readonly ConcurrentDictionary<VaultCacheKey, (DateTimeOffset Until, IReadOnlyDictionary<string, string> Fields)> _entries = new();
