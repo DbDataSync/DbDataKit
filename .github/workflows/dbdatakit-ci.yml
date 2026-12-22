@@ -717,7 +717,7 @@ jobs:
   # The host service on Windows with its services in the keeper's VM (DbDataHost/tests/check-windows-host.ps1): `dbdatakit service install` makes the
   # VM and registers the Windows service, which starts the VM and serves the front on the runner; the check asks the host's commands on Windows
   # (passed to the host in the VM over the keeper's channel), reaches the console through the front with a certificate of the machine's store,
-  # joins a second host (in the same VM, through the front) with the console's join command, which pins the front's certificate, reads the service's
+  # joins a second host (in the same VM, through the front) with the console's join command, which pins the suite's root, reads the service's
   # event log, stops the service, which shuts the VM down, and uninstalls it. Any failure fails it, a stop that ends in the nested Hyper-V hang
   # (docs/vm-keeper.md) included. In the full run (and on a pull request labelled ci:full) it also moves the host in the VM to vm-inputs' second
   # release and back (`dbdatakit upgrade --release`, `upgrade rollback`) with the services' data kept, which takes longer than a pull request's limit.
