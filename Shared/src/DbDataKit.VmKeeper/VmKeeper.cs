@@ -23,8 +23,8 @@ public sealed record VmCreate(
     public IReadOnlyList<PortForward> Ports { get; init; } = [];
 }
 
-/// <summary>The host's release the seed disk carries.</summary>
-public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files);
+/// <summary>The host's release the seed disk carries, with the commits the host in the VM trusts a release of besides the suite's own (<c>trusted_release_commits</c>).</summary>
+public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files, IReadOnlyList<string>? TrustedCommits = null);
 
 /// <summary>The keeper's record of a VM (<c>vm.json</c> in the VM's folder, schema <c>vm/1</c>).</summary>
 public sealed record VmRecord
@@ -127,7 +127,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives);
+        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -241,7 +241,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var record = ReadForRelease();
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
         await StopAsync(Machine(record), grace, force: false, ct);
-        SeedDisk.Write(SeedArchive, release.Version, release.Zip, release.Files, null, imageArchives);
+        SeedDisk.Write(SeedArchive, release.Version, release.Zip, release.Files, null, imageArchives, release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
         var report = await SeedReportAsync(ct);

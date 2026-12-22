@@ -43,6 +43,46 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
     }
 
+    private const string Commit = "26d16513386ffaa790b1c32f927544f1322e4194";
+
+    [Fact]
+    public async Task Settings_trust_lists_a_commit_in_the_settings_once_and_keeps_every_other_line()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"# mine\nschema: host/1\nruntime: {Digest}\nservices:\n  runner:\n    image: {Digest}\n");
+        var (code, output, error) = await Run("settings", "trust", Commit.ToUpperInvariant(), "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Contains($"Added {Commit} to trusted_release_commits", output);
+        var text = File.ReadAllText(path);
+        Assert.StartsWith("# mine\nschema: host/1\n", text);
+        Assert.Equal([Commit], HostSettingsFile.Load(path).TrustedReleaseCommits);
+
+        // again, and a second commit into the list the file has
+        (code, output, _) = await Run("settings", "trust", Commit, "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("lists the commit already", output);
+        const string other = "0123456789abcdef0123456789abcdef01234567";
+        (code, _, error) = await Run("settings", "trust", other, "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal([other, Commit], HostSettingsFile.Load(path).TrustedReleaseCommits.Order());
+        Assert.Equal(1, File.ReadAllLines(path).Count(l => l.StartsWith("trusted_release_commits:", StringComparison.Ordinal)));
+
+        (code, _, error) = await Run("settings", "trust", "abc", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("is not a full commit id", error);
+        (code, _, error) = await Run("settings", "trust", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("needs at least one commit", error);
+    }
+
+    [Fact]
+    public void The_commits_service_install_and_vm_create_are_told_to_trust_are_full_commit_ids_in_lower_case()
+    {
+        Assert.Equal([Commit], HostProgram.TrustedCommits([Commit.ToUpperInvariant(), Commit]));
+        var e = Assert.Throws<DbDataKit.VmKeeper.VmKeeperException>(() => HostProgram.TrustedCommits(["26d1651"]));
+        Assert.Contains("--trust-release-commit is a full commit id (40 hex digits), not '26d1651'", e.Message);
+    }
+
     [Fact]
     public void Service_install_takes_the_release_the_package_put_beside_the_program()
     {

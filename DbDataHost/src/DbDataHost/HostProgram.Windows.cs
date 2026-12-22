@@ -140,7 +140,7 @@ public static partial class HostProgram
     }
 
     private const string WindowsUpgradeUsage =
-        "Usage: dbdatakit upgrade --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file images.json] [--load-images <archive>]... [--settings <file>]\n" +
+        "Usage: dbdatakit upgrade --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file images.json] [--load-images <archive>]... [--trust-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
 
     /// <summary>
@@ -167,6 +167,7 @@ public static partial class HostProgram
         string? zip = null, admin = null;
         var files = new List<string>();
         var archives = new List<string>();
+        var trusted = new List<string>();
         for (var i = verb.Length == 0 ? 1 : 2; i < words.Count; i++)
         {
             var value = i + 1 < words.Count ? words[i + 1] : null;
@@ -175,6 +176,7 @@ public static partial class HostProgram
                 case "--release" when verb.Length == 0 && value is not null && zip is null: zip = value; i++; break;
                 case "--release-file" when verb.Length == 0 && value is not null: files.Add(value); i++; break;
                 case "--load-images" when verb.Length == 0 && value is not null: archives.Add(value); i++; break;
+                case "--trust-release-commit" when verb.Length == 0 && value is not null: trusted.Add(value); i++; break;
                 case "--admin" when verb == "rollback" && value is not null && admin is null: admin = value; i++; break;
                 case "--images" when verb.Length == 0:
                     await error.WriteLineAsync("dbdatakit: on Windows, upgrade takes the host's release zip and its files, which the VM installs from its seed disk: " +
@@ -231,8 +233,9 @@ public static partial class HostProgram
         var version = ReleaseZipName().Match(Path.GetFileName(zip!)) is { Success: true } match
             ? match.Groups[1].Value
             : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
-        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files);
-        CheckRelease(release, trust);
+        var commits = TrustedCommits(trusted);
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files, commits);
+        CheckRelease(release, trust.WithCommits(commits));
         var from = keeper.Read().Release;
         await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}, which installs it before the host starts. This takes a few minutes.");
         await output.FlushAsync(stop);
