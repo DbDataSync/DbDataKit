@@ -12,10 +12,18 @@ program and a Runner image of its own) and `dbdatakit upgrade rollback` moves it
 joined.
 It stops the service, which shuts the VM down, and uninstalls it, which removes the front's firewall rules.
 
+With -Scoop the program is the release's Windows package, installed the way an administrator installs it (docs/install.md, "On Windows"): the check
+binds the Scoop manifest of DbDataHost/dist.json to the release files beside the Linux zip (the Windows zip, SHA256SUMS, release.sigstore.json and
+images.json when there is one), serves them on this machine, and runs `scoop install -g`. `dbdatakit service install` is then given no release: it
+finds the Linux zip and its files beside the installed program. No program is given. At the end `scoop uninstall -g` removes the service, as
+`dbdatakit service uninstall` does, and keeps the VM.
+
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
 one archive, the host's Linux release packaged and the host's Windows program published:
-  pwsh DbDataHost/tests/check-windows-host.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
-    [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+  pwsh DbDataHost/tests/check-windows-host.ps1 -Program <the dbdatakit program> -Release <the release's zip> -OsImages <a folder for the OS images> `
+    -Archive <the images' archive> [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+  pwsh DbDataHost/tests/check-windows-host.ps1 -Scoop -Release <the release's zip> -OsImages <a folder for the OS images> -Archive <the images' archive> `
+    console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
 The archive is `docker save` of the five images. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
 the zip, signed by a test Sigstore whose trust its program is built with; its archive holds the Runner image its images.json names. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
@@ -23,11 +31,13 @@ the zip, signed by a test Sigstore whose trust its program is built with; its ar
 A stop that ends in the hang of Hyper-V nested in a VM (HyperVHang.psm1: the guest shut down, and Hyper-V does not turn the VM off) fails the
 check with a message naming it, like any other failure.
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Mandatory, Position = 0)][string]$Program,
-    [Parameter(Mandatory, Position = 1)][string]$Release,
-    [Parameter(Mandatory, Position = 2)][string]$OsImages,
-    [Parameter(Mandatory, Position = 3)][string]$Archive,
+    [string]$Program,
+    [Parameter(Mandatory)][string]$Release,
+    [Parameter(Mandatory)][string]$OsImages,
+    [Parameter(Mandatory)][string]$Archive,
+    [switch]$Scoop,
     [switch]$Upgrade,
     [string]$Second,
     [string]$SecondImages,
@@ -40,8 +50,17 @@ Import-Module (Join-Path $PSScriptRoot 'HyperVHang.psm1')
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $os = 'fedora-coreos'
-if (-not (Test-Path $Program -PathType Leaf) -and (Test-Path "$Program.exe" -PathType Leaf)) { $Program = "$Program.exe" }
-$Program = (Resolve-Path $Program).Path
+if ($Scoop) {
+    if ($Program) { throw '-Scoop installs the program: do not give one' }
+    if ($Upgrade) { throw '-Scoop checks the install; -Upgrade moves a release the program was not installed with' }
+    # where Scoop puts a global install: the version's folder behind the `current` junction, which the service runs from
+    $Program = Join-Path $env:ProgramData 'scoop\apps\dbdatakit\current\dbdatakit.exe'
+}
+else {
+    if (-not $Program) { throw 'give the dbdatakit program, or -Scoop' }
+    if (-not (Test-Path $Program -PathType Leaf) -and (Test-Path "$Program.exe" -PathType Leaf)) { $Program = "$Program.exe" }
+    $Program = (Resolve-Path $Program).Path
+}
 $Release = (Resolve-Path $Release).Path
 $Archive = (Resolve-Path $Archive).Path
 if ($Upgrade) {
@@ -94,6 +113,7 @@ $consoleStop = [Threading.CancellationTokenSource]::new()
 $vmId = $null
 $certificate = $null
 $installed = $false
+$fileServer = $null
 
 # what the service wrote to the Application event log since the check began
 $began = Get-Date
@@ -169,7 +189,39 @@ function Dump {
     }
 }
 
+# Scoop, the release's files served as the manifest's addresses, and the package installed globally; returns the program Scoop installed
+function InstallWithScoop {
+    if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
+        Invoke-Expression "& {$(Invoke-RestMethod https://get.scoop.sh)} -RunAsAdmin"
+        $env:Path = "$env:USERPROFILE\scoop\shims;" + $env:Path
+    }
+    if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) { throw 'Scoop is not installed' }
+    $folder = Split-Path $Release
+    $releaseVersion = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
+    $serve = Join-Path $work "serve\dbdatakit\v$releaseVersion"
+    New-Item -ItemType Directory -Path $serve | Out-Null
+    foreach ($file in Get-ChildItem $folder -File) { Copy-Item $file.FullName $serve }
+    $manifests = Join-Path $work 'manifest'
+    & python -I (Join-Path $repo 'dist/dist.py') bind --meta (Join-Path $repo 'DbDataHost/dist.json') --version $releaseVersion --sums (Join-Path $folder 'SHA256SUMS') `
+        --base-url 'http://127.0.0.1:8099' --out $manifests
+    $script:fileServer = Start-Process python -ArgumentList '-I', '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', (Join-Path $work 'serve') -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 2
+    $PSNativeCommandUseErrorActionPreference = $false
+    $said = (& scoop install -g (Join-Path $manifests 'dbdatakit.json') *>&1 | Out-String)
+    $PSNativeCommandUseErrorActionPreference = $true
+    Write-Host $said
+    # Scoop exits 0 after some of its refusals; they are its ERROR lines
+    if ($LASTEXITCODE -ne 0 -or $said -match '(?m)^ERROR ') { throw "scoop install -g dbdatakit failed: $said" }
+    $installedBeside = Split-Path $Program
+    foreach ($beside in "dbdatakit-v$releaseVersion-linux-x64.zip", 'SHA256SUMS', 'release.sigstore.json', 'relay\dbdatakit-relay.dll') {
+        if (-not (Test-Path (Join-Path $installedBeside $beside))) { throw "the Scoop package put no $beside beside the program in $installedBeside" }
+    }
+    if (-not (Test-Path $Program)) { throw "Scoop installed no program at $Program" }
+    Write-Host "scoop install -g dbdatakit put the program and the release $releaseVersion in $installedBeside"
+}
+
 try {
+    if ($Scoop) { InstallWithScoop }
     $mark = Clock
     $image = (& python -I (Join-Path $repo 'DbDataHost/tests/fetch_os_image.py') $os $from $OsImages hyperv | Select-Object -Last 1)
     $took.fetch = (Clock) - $mark
@@ -210,12 +262,20 @@ try {
     $mark = Clock
     $installed = $true
     # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
-    HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+    if ($Scoop) {
+        # no release is named: the program takes the one the package put beside it
+        HostCommand 600 service install --os $os --os-version $from --image $image --host-settings (Join-Path $work 'host.yaml') `
+            --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+    }
+    else {
+        HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
+            --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+    }
     $took.install = (Clock) - $mark
     $registered = Get-CimInstance Win32_Service -Filter "Name = '$service'"
     if ($registered.StartMode -ne 'Auto' -or $registered.StartName -ne 'LocalSystem') { throw "the service $service starts $($registered.StartMode) as $($registered.StartName), not Auto as LocalSystem" }
     if ($registered.PathName -notmatch 'serve\W+--settings') { throw "the service $service runs $($registered.PathName), not serve" }
+    if ($Scoop -and $registered.PathName -notmatch [regex]::Escape($Program)) { throw "the service $service runs $($registered.PathName), not the program Scoop installed, $Program" }
 
     # the service starts the VM; its console pipe and Hyper-V's id of it are read once it runs
     $mark = Clock
@@ -341,13 +401,22 @@ try {
     $took.stop = (Clock) - $mark
     Write-Host "the service stopped in $($took.stop) s and the VM is off"
 
-    HostCommand 600 service uninstall | Write-Host
+    if ($Scoop) {
+        # the package removes the service as `service uninstall` does; the VM and its data stay
+        $PSNativeCommandUseErrorActionPreference = $false
+        $said = (& scoop uninstall -g dbdatakit *>&1 | Out-String)
+        $PSNativeCommandUseErrorActionPreference = $true
+        Write-Host $said
+        if ($said -match '(?m)^ERROR ') { throw "scoop uninstall -g dbdatakit failed: $said" }
+        if (Test-Path $Program) { throw "scoop uninstall left the program at $Program" }
+    }
+    else { HostCommand 600 service uninstall | Write-Host }
     if (Get-Service $service -ErrorAction SilentlyContinue) { throw "the service $service is still registered after the uninstall" }
     if (Get-NetFirewallRule -DisplayName 'DbDataKit front 7800' -ErrorAction SilentlyContinue) { throw 'the uninstall left the front''s firewall rule for 7800' }
     if (-not (Test-Path (Join-Path $vm 'vm.json'))) { throw 'the uninstall removed the VM, which it keeps' }
     $installed = $false
 
-    $summary = "| $os on Hyper-V | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.upgrade)$(if ($Upgrade) { ' s' }) | $($took.rollback)$(if ($Upgrade) { ' s' }) | $($took.stop) s |"
+    $summary = "| $os on Hyper-V$(if ($Scoop) { ', Scoop package' }) | $($took.fetch) s | $($took.install) s | $($took.services) s | $($took.upgrade)$(if ($Upgrade) { ' s' }) | $($took.rollback)$(if ($Upgrade) { ' s' }) | $($took.stop) s |"
     Write-Host "fetch, install, services, upgrade, rollback, stop: $summary"
     if ($env:GITHUB_STEP_SUMMARY) {
         @(
@@ -369,6 +438,7 @@ finally {
         Remove-Job $consoleJob -Force
     }
     if ($certificate) { Remove-Item -Path "Cert:\LocalMachine\My\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue }
+    if ($fileServer -and -not $fileServer.HasExited) { Stop-Process -Id $fileServer.Id -Force }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }
 # A query that Hyper-V never answered is still running on a thread job, and PowerShell waits for those at its end; the check has passed, so it

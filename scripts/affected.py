@@ -151,7 +151,7 @@ PATH_RULES = [
     (["dist/images/**", "licenses/native/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
     # the host service starts those images and joins the services in the same job (DbDataHost/tests/check-images.sh), and install.sh installs it
     # from a release made there (DbDataHost/tests/check-install.sh); the `vm` job boots the same images in a VM the keeper runs (DbDataHost/tests/check-vm.sh)
-    (["DbDataHost/**", "Shared/src/DbDataKit.Host/**", "Shared/src/DbDataKit.VmKeeper/**", "dist/install.sh", "dist/dist.py", "dist/release_images.py", "dist/tests/fake_releases.py"],
+    (["DbDataHost/**", "Shared/src/DbDataKit.Host/**", "Shared/src/DbDataKit.VmKeeper/**", "dist/install.sh", "dist/dist.py", "dist/service-scripts.ps1", "dist/release_images.py", "dist/tests/fake_releases.py"],
      {"console": ("dotnet", "own", "engines")}),
     (["dist/**", "**/dist.json", "DbDataOdbcProxy/dist-*.json"], {"dist": None}),
     # the proxy's Scoop manifests are bound from these and installed by its Windows job

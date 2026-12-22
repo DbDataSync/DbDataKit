@@ -34,7 +34,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: console
-      paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/images/|dist/install\.sh|dist/dist\.py|dist/release_images\.py|dist/tests/fake_releases\.py|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
+      paths: '^(DbDataKit/|DbDataHost/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|DbDataRunner/|DbDataSandbox/|dist/images/|dist/install\.sh|dist/dist\.py|dist/service-scripts\.ps1|dist/release_images\.py|dist/tests/fake_releases\.py|licenses/native/|bun\.pin|duckdb\.pin|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|duckdb-cache|native-cache|bun-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line, on Linux: the console runs in a Linux container under the host service, so it has no Windows run.
   test:
@@ -501,9 +501,11 @@ jobs:
           cp "$RUNNER_TEMP/sigstore/trust.json" "$out/release-trust.json"
           version=$(date -u +%Y.%-m.%-d.%H%M)
           DbDataHost/scripts/package.sh "$version" "$out/release"
+          # the Windows program, built with the same test trust: the job windows-host-scoop installs it with Scoop, with the files beside it as a release has them
+          DbDataHost/scripts/package.sh "$version" "$out/release" --rid win-x64 --release-trust "$RUNNER_TEMP/sigstore/trust.json"
           (cd "$out/release" && sha256sum -- * > SHA256SUMS)
           python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$out/release/release.sigstore.json" --commit "$GITHUB_SHA" \
-            --file "$out/release/dbdatakit-v$version-linux-x64.zip" --file "$out/release/SHA256SUMS"
+            --file "$out/release/dbdatakit-v$version-linux-x64.zip" --file "$out/release/dbdatakit-v$version-win-x64.zip" --file "$out/release/SHA256SUMS"
           dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
       # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version,
       # a Runner image of its own in an archive of its own, images.json naming each image by the digest the guest's Docker gives it when it loads
@@ -739,6 +741,39 @@ jobs:
           $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
           $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
           $second = (Get-ChildItem (Join-Path $in 'release-second') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
-          ./DbDataHost/tests/check-windows-host.ps1 (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') $release (Join-Path $env:RUNNER_TEMP 'os-images') `
-            (Join-Path $in 'images.tar') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
+          ./DbDataHost/tests/check-windows-host.ps1 -Program (Join-Path $env:RUNNER_TEMP 'host/dbdatakit') -Release $release -OsImages (Join-Path $env:RUNNER_TEMP 'os-images') `
+            -Archive (Join-Path $in 'images.tar') -Upgrade:($env:UPGRADE_CYCLE -eq 'true') -Second $second -SecondImages (Join-Path $in 'images-second.tar') `
+            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17
+
+  # The Windows release of the host, installed the way an administrator installs it (docs/install.md, "On Windows"): the check binds the Scoop manifest
+  # of DbDataHost/dist.json to the release's files (the Windows zip, the Linux zip, SHA256SUMS and the attestation of vm-inputs), runs `scoop install -g`,
+  # then `dbdatakit service install` with no release named, which takes the one beside the installed program, and reaches the console through the front and
+  # the host's commands as windows-host-hyperv does (DbDataHost/tests/check-windows-host.ps1 -Scoop). `scoop uninstall -g` removes the service and keeps the VM.
+  # It does not move the host to a second release: windows-host-hyperv does, with a program published from the source.
+  windows-host-scoop:
+    needs: [changes, vm-inputs]
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' && needs.changes.outputs.windows == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: vm-inputs
+          path: ${{ runner.temp }}/vm-inputs
+      - name: Restore the pinned images of the system
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/os-images/downloads
+          key: vm-os-images-fedora-coreos-hyperv-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
+      - name: Install the Windows release with Scoop, make the VM and reach the console through the front
+        run: |
+          $in = Join-Path $env:RUNNER_TEMP 'vm-inputs'
+          $release = (Get-ChildItem (Join-Path $in 'release') -Filter 'dbdatakit-v*-linux-x64.zip').FullName
+          ./DbDataHost/tests/check-windows-host.ps1 -Scoop -Release $release -OsImages (Join-Path $env:RUNNER_TEMP 'os-images') `
+            -Archive (Join-Path $in 'images.tar') `
             console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17

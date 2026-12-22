@@ -61,8 +61,8 @@ and computes the version, which it hands to the console job and to each product'
 - the ODBC proxy, by calling `dbdataodbcproxy-release.yml`: a win-x64 zip of `dbdatakit-proxy-x64` and a win-x86 zip of `dbdatakit-proxy-x32`, each
   with its own tag, GitHub Release, `install.ps1` and Scoop manifest;
 - the images of `dist/images`, pushed to GHCR ([The images of a release](#the-images-of-a-release));
-- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, `images.json`, `SHA256SUMS`, the attestation `release.sigstore.json`, the
-  tag `dbdatakit/v<version>` and its GitHub Release.
+- the host service (`dbdatakit`, `DbDataHost/`): its linux-x64 zip, its win-x64 zip, `images.json`, `SHA256SUMS`, the attestation `release.sigstore.json`, the
+  tag `dbdatakit/v<version>`, its GitHub Release and the Scoop manifest that installs the Windows program ([docs/install.md](install.md#on-windows)).
 
 ```
 gh workflow run suite-release.yml --ref main                       # a release of everything

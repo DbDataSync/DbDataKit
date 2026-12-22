@@ -116,5 +116,107 @@ class ServiceManifestTests(unittest.TestCase):
             self.assertIn(words, r.stderr)
 
 
+class HostManifestTests(unittest.TestCase):
+    """The host service's Scoop package (DbDataHost/dist.json): the Windows program with the release beside it, and no service registered by Scoop."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.names = {"win": f"dbdatakit-v{VERSION}-win-x64.zip", "linux": f"dbdatakit-v{VERSION}-linux-x64.zip"}
+        for name in (*self.names.values(), "images.json", "release.sigstore.json"):
+            (self.tmp / name).write_text(name, encoding="utf-8")
+        self.listed = ("images.json", *self.names.values())
+        self.write_sums()
+
+    def write_sums(self):
+        import hashlib
+        (self.tmp / "SHA256SUMS").write_text("".join(f"{hashlib.sha256((self.tmp / n).read_bytes()).hexdigest()}  {n}\n" for n in self.listed), encoding="utf-8")
+
+    def bind(self, meta=None):
+        meta_path = REPO_ROOT / "DbDataHost/dist.json"
+        if meta is not None:
+            meta_path = self.tmp / "dist.json"
+            meta_path.write_text(json.dumps(meta), encoding="utf-8")
+        out = self.tmp / "bound"
+        r = subprocess.run([sys.executable, "-I", str(DIST / "dist.py"), "bind", "--meta", str(meta_path), "--version", VERSION, "--sums", str(self.tmp / "SHA256SUMS"),
+                            "--out", str(out), "--repo", REPO, "--base-url", "http://127.0.0.1:8099"], capture_output=True, text=True)
+        return r, out
+
+    def meta(self):
+        return json.loads((REPO_ROOT / "DbDataHost/dist.json").read_text(encoding="utf-8"))
+
+    def test_the_package_carries_the_release_the_program_installs_the_vm_from(self):
+        r, out = self.bind()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        m = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))
+        arch = m["architecture"]["64bit"]
+        base = "http://127.0.0.1:8099/dbdatakit/v" + VERSION
+        # the Windows zip is unpacked; the Linux zip is saved under another extension so that Scoop copies it whole, and the release's files are copied
+        self.assertEqual(arch["url"], [f"{base}/{self.names['win']}", f"{base}/{self.names['linux']}#/{self.names['linux']}_", f"{base}/SHA256SUMS",
+                                       f"{base}/release.sigstore.json", f"{base}/images.json"])
+        import hashlib
+        self.assertEqual(arch["hash"], [hashlib.sha256((self.tmp / n).read_bytes()).hexdigest()
+                                        for n in (self.names["win"], self.names["linux"], "SHA256SUMS", "release.sigstore.json", "images.json")])
+        self.assertEqual(m["bin"], self.meta()["platforms"]["win-x64"]["exe"])
+        self.assertNotIn("32bit", m["architecture"])
+
+    def test_a_release_without_images_json_is_packaged_without_it(self):
+        # a snapshot of a branch is attested and has no images
+        (self.tmp / "images.json").unlink()
+        self.listed = tuple(n for n in self.listed if n != "images.json")
+        self.write_sums()
+        r, out = self.bind()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        urls = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))["architecture"]["64bit"]["url"]
+        self.assertEqual(len(urls), 4)
+        self.assertFalse(any(u.endswith("images.json") for u in urls))
+
+    def test_the_attestation_and_the_checksums_are_required(self):
+        (self.tmp / "release.sigstore.json").unlink()
+        r, _ = self.bind()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("release.sigstore.json is not beside SHA256SUMS", r.stderr)
+
+    def test_a_file_that_is_not_the_one_the_checksums_list_is_refused(self):
+        (self.tmp / "images.json").write_text("changed", encoding="utf-8")
+        r, _ = self.bind()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("images.json has the SHA-256", r.stderr)
+
+    def test_scoop_registers_no_service_and_the_host_has_no_install_script_for_windows(self):
+        r, out = self.bind()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(f.name for f in out.iterdir()), ["dbdatakit.json", "install.sh"])
+        m = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))
+        post, undo = "\n".join(m["post_install"]), "\n".join(m["pre_uninstall"])
+        self.assertNotIn("(Words $Register)", post)
+        self.assertIn("$Service = 'DbDataKit'", post)
+        self.assertLess(post.index("if (-not $global)"), post.index("Move-Item"))
+        self.assertIn("'*.zip_'", post)
+        self.assertIn("Start-Service -Name $Service", post)
+        # the program's own `service install` makes the service; the package unregisters it on an uninstall only, and starts one an update found stopped
+        self.assertIn("$Unregister = 'service uninstall'", undo)
+        self.assertIn("if ($cmd -eq 'uninstall')", undo)
+        self.assertNotIn("Remove-NetFirewallRule", undo)
+        self.assertNotIn("Remove-Item", undo)
+
+    def test_the_scripts_are_balanced_powershell(self):
+        r, out = self.bind()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        m = json.loads((out / "dbdatakit.json").read_text(encoding="utf-8"))
+        for name in ("post_install", "pre_uninstall"):
+            check_balanced("\n".join(m[name]))
+            if PWSH:
+                f = self.tmp / f"{name}.ps1"
+                f.write_text("\n".join(m[name]) + "\n", encoding="utf-8")
+                r = subprocess.run([PWSH, "-NoProfile", "-Command", f"$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('{f}',[ref]$null,[ref]$e);if($e){{$e|Out-String;exit 1}}"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_the_package_needs_the_machine_scope_and_the_service_names(self):
+        for change, words in (({"windowsScope": "user"}, "windowsScope 'machine'"), ({"service": {"name": "DbDataKit"}}, "service.name and service.unregister")):
+            r, _ = self.bind({**self.meta(), **change})
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(words, r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

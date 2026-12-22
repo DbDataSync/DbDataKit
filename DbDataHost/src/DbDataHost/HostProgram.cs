@@ -64,6 +64,7 @@ public static partial class HostProgram
         "       dbdatakit key rotate [--settings <file>]\n" +
         "       dbdatakit service unit [--settings <file>]\n" +
         "       dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]\n" +
+        "       dbdatakit settings trust <commit>... [--settings <file>]   (also trust a release the suite's release workflow built at each commit, from any ref)\n" +
         "       dbdatakit state logins [<service>] --admin <login> [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is asked twice without echo, or the first line of piped standard input)\n" +
@@ -428,7 +429,7 @@ public static partial class HostProgram
     private static async Task<int> InstallAsync(string[] args, TextWriter output, TextWriter error)
     {
         var command = args[0] + (args.Length > 1 ? " " + args[1] : "");
-        if (command is not ("service unit" or "settings init"))
+        if (command is not ("service unit" or "settings init" or "settings trust"))
         {
             await error.WriteLineAsync($"dbdatakit: '{command}' is not a command. {Usage}");
             return 2;
@@ -449,6 +450,7 @@ public static partial class HostProgram
                 }
                 commits.Add(args[++i].ToLowerInvariant());
             }
+            else if (command == "settings trust" && !args[i].StartsWith("--", StringComparison.Ordinal)) commits.Add(args[i].ToLowerInvariant());
             else if (args[i] == "--images" && i + 1 < args.Length && command == "settings init") images = args[++i];
             else if (args[i] == "--state-database" && i + 1 < args.Length && command == "settings init") stateDatabase = args[++i];
             else
@@ -469,6 +471,19 @@ public static partial class HostProgram
             {
                 var folders = File.Exists(path) ? HostSettingsFile.Load(path).Folders : HostSettingsFile.DefaultFolders;
                 await output.WriteAsync(HostInstall.Unit(Path.Combine(AppContext.BaseDirectory, "dbdatakit"), path, folders));
+                return 0;
+            }
+            if (command == "settings trust")
+            {
+                if (commits.Count == 0 || !File.Exists(path))
+                {
+                    await error.WriteLineAsync(commits.Count == 0 ? $"dbdatakit: settings trust needs at least one commit. {Usage}" : $"dbdatakit: {path} is not there; settings trust adds to the settings file of the machine.");
+                    return commits.Count == 0 ? 2 : 1;
+                }
+                var added = HostInstall.AddTrustedCommits(path, commits);
+                await output.WriteLineAsync(added.Count == 0
+                    ? $"{path} lists the commit{(commits.Count == 1 ? "" : "s")} already."
+                    : $"Added {string.Join(", ", added)} to trusted_release_commits of {path}.");
                 return 0;
             }
             if (images is null)

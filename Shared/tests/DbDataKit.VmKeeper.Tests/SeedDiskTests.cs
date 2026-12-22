@@ -36,6 +36,26 @@ public sealed class SeedDiskTests : IDisposable
     }
 
     [Fact]
+    public void A_seed_lists_the_commits_it_trusts_a_release_of_in_a_file_and_a_seed_with_none_has_no_file()
+    {
+        var zip = Zip(("dbdatakit", "#!program"));
+        var seed = Path.Combine(root, "seed.img");
+        SeedDisk.Write(seed, "1.2.3", zip, [Text("images.json", "{}")], null, [], ["aa", "bb"]);
+        Assert.Equal("aa\nbb\n", Entry(seed, SeedDisk.TrustedCommitsFile));
+        SeedDisk.Write(seed, "1.2.3", zip, [Text("images.json", "{}")], null, []);
+        Assert.Null(Entry(seed, SeedDisk.TrustedCommitsFile));
+    }
+
+    private static string? Entry(string seed, string name)
+    {
+        using var stream = File.OpenRead(seed);
+        using var reader = new TarReader(stream);
+        while (reader.GetNextEntry() is { } entry)
+            if (entry.Name == name) return new StreamReader(entry.DataStream!).ReadToEnd();
+        return null;
+    }
+
+    [Fact]
     public void The_seed_carries_its_version_id_and_action_first_then_the_program_its_release_files_the_settings_and_the_images_in_whole_mib()
     {
         var zip = Zip(("dbdatakit", "#!program"), ("relay/dbdatakit-relay.dll", "relay"), ("LICENSE", "licence"));
