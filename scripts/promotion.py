@@ -73,7 +73,6 @@ SUITES = {
     "workspace": "DbDataWorkspace CI",
     "odbcproxy": "DbDataOdbcProxy CI",
     "dist": "Distribution files",
-    "sandbox-wslc": "Sandbox wslc check",
 }
 NOT_GREEN = ("failure", "cancelled", "skipped")
 

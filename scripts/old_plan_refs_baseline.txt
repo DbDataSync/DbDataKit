@@ -411,7 +411,6 @@ DbDataGateway/tests/DbDataGateway.Tests/Support/GatewayFixture.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Support/HomeSeed.cs: 1
 DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 15
-DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1

@@ -19,12 +19,9 @@ import os
 import subprocess
 import sys
 
-# {suite job key: the names of its jobs whose failure is reported, not required}. The job `wslc on Windows Server 2025` sometimes loses its
-# runner: a step runs past its own limit and the job is cancelled at the job's limit with no log (docs/ci-flakes.md). Its other job, the
-# container spike, still blocks.
-REPORTED_ONLY = {
-    "sandbox-wslc": ("wslc on Windows Server 2025",),
-}
+# {suite job key: the names of its jobs whose failure is reported, not required}: a job whose runner is known to be lost at times, while the
+# cause is worked on (docs/ci-flakes.md). None today.
+REPORTED_ONLY = {}
 NOT_PASSED = ("failure", "cancelled", "skipped")
 FAILED_CONCLUSIONS = ("failure", "timed_out", "cancelled")
 

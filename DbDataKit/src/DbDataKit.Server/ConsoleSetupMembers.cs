@@ -14,7 +14,7 @@ namespace DbDataKit.Server;
 ///     - server: gateway
 ///       folder: /join/gateway
 /// </code>
-/// Design: docs/install.md#members-the-console-joins-at-its-start
+/// Design: docs/install.md#trusted-suite-peers-the-console-joins-at-its-start
 /// </summary>
 public static class ConsoleSetupMembers
 {

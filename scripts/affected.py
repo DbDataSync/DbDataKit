@@ -53,12 +53,10 @@ LEGS = ("dotnet", "own", "engines", "windows", "web", "pins")
 
 class Suite:
     """One CI workflow a pull request can call. `folders`: the projects (and other files) it owns. `builds`: projects of other folders its jobs
-    build by path. `web`: the web packages whose tests it runs. `windows_only`: every job runs on Windows, so the suite runs only when its
-    Windows leg does."""
+    build by path. `web`: the web packages whose tests it runs."""
 
-    def __init__(self, workflow, folders=(), builds=(), web=(), windows_only=False):
+    def __init__(self, workflow, folders=(), builds=(), web=()):
         self.workflow, self.folders, self.builds, self.web = workflow, tuple(folders), tuple(builds), tuple(web)
-        self.windows_only = windows_only
 
 
 SUITES = {
@@ -83,11 +81,10 @@ SUITES = {
     # the ODBC proxy's Windows install joins a console built from the same commit
     "odbcproxy": Suite("dbdataodbcproxy-ci.yml", folders=["DbDataOdbcProxy/"], builds=["DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj"]),
     "dist": Suite("dist-ci.yml"),
-    "sandbox-wslc": Suite("sandbox-wslc.yml", windows_only=True),
 }
 
 # Changed files that only tier 1 checks (beside PRODUCT_IGNORE): the repository's own scripts and their tests, and the workflows that no pull request
-# runs (releases, branch upkeep, the scheduled runs).
+# runs (releases, branch upkeep, the scheduled runs, the wslc check started by hand).
 TIER1_ONLY = [
     "scripts/*.py",
     "scripts/tests/**",
@@ -103,6 +100,7 @@ TIER1_ONLY = [
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",
     ".github/workflows/promotion.yml",
+    ".github/workflows/sandbox-wslc.yml",
     ".gitignore",
     ".gitattributes",
     "LICENSE",
@@ -129,9 +127,9 @@ EVERYTHING = [
     "bun.pin",
 ]
 
-# wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, the runtime image of sandboxed runs,
-# and the Runner's code and test of a task in the launcher's container. Windows-sensitive (WINDOWS) as a whole.
-SANDBOX_WSLC = [
+# The sandbox launcher's libraries, its program, its tests and the wslc probe, the runtime image of sandboxed runs, and the Runner's code and test
+# of a task in the launcher's container: Windows-sensitive (WINDOWS) as a whole.
+SANDBOX_WINDOWS = [
     "Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
     "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "dist/images/Dockerfile.runtime", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
     "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs",
@@ -156,7 +154,6 @@ PATH_RULES = [
     (["dist/**", "**/dist.json", "DbDataOdbcProxy/dist-*.json"], {"dist": None}),
     # the proxy's Scoop manifests are bound from these and installed by its Windows job
     (["dist/dist.py", "dist/service-scripts.ps1", "dist/tests/odbc-proxy-scoop-e2e.ps1", "DbDataOdbcProxy/dist-*.json"], {"odbcproxy": None}),
-    (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
 ] + [([f".github/workflows/{suite.workflow}"], {name: None}) for name, suite in SUITES.items()]
@@ -174,7 +171,7 @@ WINDOWS_PROJECTS = [
     "Host.Front",  # the host's Windows front: HTTP.sys, Windows sign-in, the machine's certificates and firewall
     "VmKeeper",  # the VM keeper: its Ignition configuration and seed disk are what its Hyper-V backend boots, which only Windows runs
 ]
-WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
+WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WINDOWS + [
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
     "DbDataOdbcProxy/**",                                 # a Windows service only
     "dist/tests/**",
@@ -589,8 +586,6 @@ def affected(root, files, labels=(), changed_lines=None):
                 if legs["own"]:
                     legs["engines"] = True
         legs["run"] = name in ("repo",) or any(legs[leg] for leg in LEGS if leg != "windows")
-        if suite.windows_only:
-            legs["run"] = legs["run"] and legs["windows"]
         if not legs["run"]:
             legs["windows"] = False
         legs["why"] = reason or ("tier 1: always" if name == "repo" else "nothing it builds or tests changed")
