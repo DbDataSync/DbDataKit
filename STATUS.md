@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-22 03:42 UTC from `dev` at [d6dc3e6509](https://github.com/DbDataSync/DbDataKit/commit/d6dc3e6509ea2c8f51b80418c9cd637c8f8416ff) (committed 2026-12-22 03:41 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-22 03:43 UTC from `dev` at [d6dc3e6509](https://github.com/DbDataSync/DbDataKit/commit/d6dc3e6509ea2c8f51b80418c9cd637c8f8416ff) (committed 2026-12-22 03:41 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
@@ -311,7 +311,7 @@ The newest, [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913f
 | [22c6738fa](https://github.com/DbDataSync/DbDataKit/commit/22c6738faf526111ea5731ac50d2a31619360b5c) | 2026-12-15 | Rules: dev is the one working branch, test is under the full run, main is stable... | 6 | 150 → 28 | 54% → 100% | 389 → 40 | 25% → 16% | 83 → 1 | 0.8 → 0.8 | 2.7 → 1.0 | 1.9 → 2.0 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
 | [c913f0a19](https://github.com/DbDataSync/DbDataKit/commit/c913f0a19f85a3469b8677194ed8182f3882b727) | 2026-12-15 | Reviewer: a single ready branch goes into next by its own pull request; several ... | 6 | 152 → 28 | 55% → 100% | 394 → 41 | 25% → 16% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
 | [acc927808](https://github.com/DbDataSync/DbDataKit/commit/acc927808f1ece8afdee4f57a5daf218fdcfe569) | 2026-12-15 | Workers decide and build: the last lines that still spoke of reporting every def... | 6 | 152 → 28 | 55% → 100% | 398 → 41 | 26% → 16% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
-| [87ce1568c](https://github.com/DbDataSync/DbDataKit/commit/87ce1568c6ac1522777fffa8ce5b402303f98cf7) | 2026-12-15 | Workers decide and build what they recommend; only significant choices reach the... | 6 | 152 → 28 | 55% → 100% | 398 → 41 | 26% → 16% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
+| [87ce1568c](https://github.com/DbDataSync/DbDataKit/commit/87ce1568c6ac1522777fffa8ce5b402303f98cf7) | 2026-12-15 | Workers decide and build what they recommend; only significant choices reach the... | 7 | 152 → 28 | 55% → 100% | 398 → 41 | 26% → 16% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
 | [a13da4815](https://github.com/DbDataSync/DbDataKit/commit/a13da4815a974b5ef27e1ee481b8b35f59e266b6) | 2026-12-15 | CONNECTIONS-P1 to P5: answered by the owner: as built | 7 | 152 → 28 | 55% → 100% | 393 → 46 | 26% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
 | [f7499c39e](https://github.com/DbDataSync/DbDataKit/commit/f7499c39ecfeb7a34ed90d4130ce3a5046a0bab3) | 2026-12-15 | CLOUDDEV-P27, P28: answered by the owner: (b) and (a) | 7 | 151 → 29 | 55% → 97% | 392 → 48 | 26% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 1 | 145 → 55 | 0.3 → 0.3 | 44 → 4 | 21 → 0 | 0 → 804 | 119 → 170 |
 | [cb747edb2](https://github.com/DbDataSync/DbDataKit/commit/cb747edb2f0a6f25c737dbdb8b187c430e5bb0dc) | 2026-12-14 | Code standards: each fact is defined once (docs/code-standards.md), with pointer... | 7 | 143 → 37 | 54% → 92% | 378 → 66 | 27% → 10% | 83 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.8 → 6.2 | 16 → 1 | 137 → 63 | 0.4 → 0.3 | 43 → 5 | 19 → 2 | 0 → 804 | 118 → 171 |
@@ -389,7 +389,7 @@ The newest, [5e715913f](https://github.com/DbDataSync/DbDataKit/commit/5e715913f
 
 </details>
 
-GitHub API calls in this run: 167.
+GitHub API calls in this run: 168.
 
 ## Tests retried in the last 7 days
 
