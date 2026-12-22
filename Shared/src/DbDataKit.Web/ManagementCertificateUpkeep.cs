@@ -45,3 +45,43 @@ public sealed class ManagementCertificateUpkeep(ManagementCertificate certificat
         }
     }
 }
+
+/// <summary>
+/// The description of a server's certificate on its management API (<c>GET .../certificate</c>), never its key: what the console's monitoring and a
+/// server's screen show. A server of the suite presents its suite certificate, which it renews itself in the last third of its life, so
+/// <c>needs_renewal</c> is true only when that renewal is late.
+/// Design: docs/suite-trust.md#renewal
+/// </summary>
+public static class CertificateDescription
+{
+    /// <summary>The description of <paramref name="certificate"/> (or of none) as served by a listener in <paramref name="mode"/>.</summary>
+    public static System.Text.Json.Nodes.JsonObject Describe(System.Security.Cryptography.X509Certificates.X509Certificate2? certificate, string mode, DateTimeOffset now, int renewBeforeDays)
+    {
+        var result = new System.Text.Json.Nodes.JsonObject { ["mode"] = mode, ["renew_before_days"] = renewBeforeDays, ["present"] = certificate is not null };
+        if (certificate is null) return result;
+        var notAfter = new DateTimeOffset(certificate.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+        var daysLeft = (int)Math.Floor((notAfter - now).TotalDays);
+        result["subject"] = certificate.Subject;
+        result["issuer"] = certificate.Issuer;
+        result["self_signed"] = certificate.Subject == certificate.Issuer;
+        result["thumbprint"] = certificate.Thumbprint;
+        result["peer"] = DbDataKit.Trust.SuiteCertificates.NameOf(certificate)?.ToString();
+        result["not_before"] = new DateTimeOffset(certificate.NotBefore.ToUniversalTime(), TimeSpan.Zero);
+        result["not_after"] = notAfter;
+        result["days_left"] = daysLeft;
+        result["needs_renewal"] = daysLeft <= renewBeforeDays;
+        result["names"] = new System.Text.Json.Nodes.JsonArray([.. certificate.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension>()
+            .SelectMany(e => e.EnumerateDnsNames()).Select(n => (System.Text.Json.Nodes.JsonNode)n)]);
+        return result;
+    }
+
+    /// <summary>The days before its end a suite certificate is late for renewal: it renews two thirds of the way through its life.</summary>
+    public static int SuiteRenewBeforeDays => (int)(DbDataKit.Trust.SuiteCredential.Lifetime.TotalDays / 3) - 1;
+
+    /// <summary>The description of the server's suite certificate in <paramref name="folder"/>, or of the certificate it serves until it joined (<paramref name="before"/>).</summary>
+    public static System.Text.Json.Nodes.JsonObject DescribeServed(DbDataKit.Trust.SuiteTrustFolder folder, System.Security.Cryptography.X509Certificates.X509Certificate2? before, DateTimeOffset now)
+    {
+        using var suite = folder.Certificate();
+        return suite is not null ? Describe(suite, "suite", now, SuiteRenewBeforeDays) : Describe(before, "self-signed", now, SuiteRenewBeforeDays);
+    }
+}

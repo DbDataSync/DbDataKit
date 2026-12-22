@@ -29,8 +29,11 @@ public static class ManagementAuthentication
     /// (<see cref="DevelopmentAdministrator.Token"/>); a token that is sent is still checked, and refused when it is not valid.</param>
     /// <param name="suite">Who may call, by the connection's suite certificate (<see cref="SuiteAccess"/>): the console's token only from the console,
     /// another peer's call in the areas the policy gives it. Null takes a valid token from any connection (a server's own local endpoint).</param>
+    /// <param name="person">For a server that is the identity home: the person a call with no suite certificate and an <c>Authorization</c> header is
+    /// made by (their personal access token, their roles here), or null when the header does not sign anyone in. A person's command line reaches the
+    /// server this way, checking the server's certificate against the suite's root. Null: such a call is refused.</param>
     public static IApplicationBuilder UseManagementAuthentication(this IApplicationBuilder app, ConsoleTokenValidator validator, Action<TokenResult>? refused = null, string prefix = ApiPrefix,
-        bool development = false, SuiteAccess? suite = null) =>
+        bool development = false, SuiteAccess? suite = null, Func<HttpContext, ValueTask<ValidatedToken?>>? person = null) =>
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.Ordinal) && !context.Request.Path.Value!.StartsWith(prefix, StringComparison.Ordinal))
@@ -39,9 +42,31 @@ public static class ManagementAuthentication
                 return;
             }
 
+            // the suite's root is public: a person's command line reads it before it trusts the server, and checks its fingerprint
+            if (suite is not null && context.Request.Path.Equals(DbDataKit.Trust.SuiteRootPin.RootPath, StringComparison.Ordinal))
+            {
+                await next();
+                return;
+            }
+
             if (development && string.IsNullOrEmpty(context.Request.Headers[TokenHeader].FirstOrDefault()))
             {
                 context.Items[ItemKey] = DevelopmentAdministrator.Token(DateTimeOffset.UtcNow);
+                await next();
+                return;
+            }
+
+            // a person's own command line: no certificate, their access token; the server checks it as the identity home
+            if (person is not null && context.Connection.ClientCertificate is null && !string.IsNullOrEmpty(context.Request.Headers.Authorization.FirstOrDefault())
+                && string.IsNullOrEmpty(context.Request.Headers[TokenHeader].FirstOrDefault()))
+            {
+                if (await person(context) is not { } signedIn)
+                {
+                    refused?.Invoke(TokenResult.Refused(TokenFailure.WrongCaller, "the access token does not sign anyone in here"));
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return;
+                }
+                context.Items[ItemKey] = signedIn;
                 await next();
                 return;
             }

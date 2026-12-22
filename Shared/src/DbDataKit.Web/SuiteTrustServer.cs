@@ -101,6 +101,8 @@ public static class SuiteTrustEndpoints
     /// <summary>Maps the push of the policy and the link health of <paramref name="service"/>.</summary>
     public static IEndpointRouteBuilder MapSuiteTrust(this IEndpointRouteBuilder endpoints, SuiteTrustService service, TimeProvider? clock = null)
     {
+        // the suite's root, to anyone: a person's command line takes it when its fingerprint is the one the person was given
+        endpoints.MapGet(SuiteRootPin.RootPath, () => service.Folder.Root() is { } root ? Results.Text(root.ExportCertificatePem(), "application/x-pem-file") : Results.NotFound());
         endpoints.MapPost(TrustPaths.Push, async (HttpContext context) =>
         {
             // the console's token was checked by the management authentication; what is kept is decided by the policy key's signature and its number

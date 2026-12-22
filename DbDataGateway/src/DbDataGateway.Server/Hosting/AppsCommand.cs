@@ -14,21 +14,23 @@ public static class AppsCommand
 {
     private const string Where = "[--repo <data directory>]";
 
-    /// <summary>The options of the verbs that can act on a Gateway elsewhere (plan 26, AP26): its address or the name it was paired under, the single-use code of the first pairing, and where this machine keeps its pairings.</summary>
-    private const string Remote = "[--to <gateway address or paired name> [--code <pairing code>] [--alias <name>] [--client-name <text>] [--client-dir <folder>]]";
+    /// <summary>The options of the verbs that can act on a Gateway elsewhere: its management address and the suite root's fingerprint its certificate is checked against; the person's access token is in <see cref="PersonCalls.TokenVariable"/>.</summary>
+    private const string Remote = "[--to <gateway management address> [--suite-root sha256:<hex>]]";
 
-    private static readonly string[] RemoteOptions = ["to", "code", "alias", "client-name", "client-dir"];
+    private static readonly string[] RemoteOptions = ["to", "suite-root"];
 
     private static HashSet<string> Valued(params string[] names) => [.. names, "repo", .. RemoteOptions];
 
-    private sealed record RemoteTarget(AppsRemote Client, string Server, string? Code, string? Alias, string? ClientName);
+    private sealed record RemoteTarget(AppsRemote Client, string Server);
 
     /// <summary>The Gateway named by <paramref name="option"/> (<c>--to</c>; <c>--on</c> for rollback, whose <c>--to</c> is a version), or null for the local verb. Naming both a Gateway and a data directory is a mistake and is said so.</summary>
     private static RemoteTarget? RemoteOf(CliArgs parsed, string option = "to")
     {
         if (parsed.Get(option) is not { Length: > 0 } server) return null;
-        var directory = parsed.Get("client-dir") is { Length: > 0 } named ? named : AppsClientStore.DefaultDirectory();
-        return new RemoteTarget(new AppsRemote(new AppsClientStore(directory)), server, parsed.Get("code"), parsed.Get("alias"), parsed.Get("client-name"));
+        if (!Uri.TryCreate(server, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
+            throw new AppsRemoteException($"--{option} is the Gateway's https management address (https://<host>:7822), not '{server}'.");
+        try { return new RemoteTarget(new AppsRemote(url, PersonCalls.Root(parsed.Get("suite-root")), PersonCalls.Token()), server); }
+        catch (PersonCallException ex) { throw new AppsRemoteException(ex.Message); }
     }
 
     private static bool RemoteMixedWithRepo(CliArgs parsed, string option = "to") => parsed.Get(option) is { Length: > 0 } && parsed.Get("repo") is { Length: > 0 };
@@ -158,7 +160,7 @@ public static class AppsCommand
         {
             if (RemoteOf(parsed) is { } remote)
             {
-                var answer = (await remote.Client.SaveInstanceAsync(remote.Server, remote.Code, remote.Alias, remote.ClientName, new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings), line => context.Out.WriteLine(line), context.Cancellation)).Body;
+                var answer = (await remote.Client.SaveInstanceAsync(new AppInstance(name, app, pin, parsed.Get("title"), settings, bindings), line => context.Out.WriteLine(line), context.Cancellation)).Body;
                 await context.Out.WriteLineAsync($"Saved instance {name} of {app} (version {(int?)answer["version"]}) on {remote.Server}. It is served at /apps/{name}/ by that Gateway's apps host.");
                 context.Data["name"] = name;
                 context.Data["app"] = app;
@@ -236,11 +238,12 @@ public static class AppsCommand
             return CliExit.Usage;
         }
         if (RemoteMixedWithRepo(parsed)) { await context.Error.WriteLineAsync(MixedMessage); return CliExit.Usage; }
-        if (RemoteOf(parsed) is { } remote)
+        if (parsed.Get("to") is { Length: > 0 })
         {
             try
             {
-                var answer = (await remote.Client.ListAsync(remote.Server, remote.Code, remote.Alias, remote.ClientName, line => context.Out.WriteLine(line), context.Cancellation)).Body;
+                var remote = RemoteOf(parsed)!;
+                var answer = (await remote.Client.ListAsync(line => context.Out.WriteLine(line), context.Cancellation)).Body;
                 var listed = new List<Dictionary<string, object?>>();
                 foreach (var item in answer["apps"]?.AsArray() ?? [])
                 {
@@ -277,7 +280,7 @@ public static class AppsCommand
 
     private static async Task<int> RollbackAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "app", "to", "repo", "on", "code", "alias", "client-name", "client-dir" });
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "app", "to", "repo", "on", "suite-root" });
         int? to = null;
         if (parsed.Get("to") is { Length: > 0 } toText)
         {
@@ -294,7 +297,7 @@ public static class AppsCommand
         {
             if (RemoteOf(parsed, "on") is { } remote)
             {
-                var answer = (await remote.Client.RollbackAsync(remote.Server, remote.Code, remote.Alias, remote.ClientName, app, to, line => context.Out.WriteLine(line), context.Cancellation)).Body;
+                var answer = (await remote.Client.RollbackAsync(app, to, line => context.Out.WriteLine(line), context.Cancellation)).Body;
                 await context.Out.WriteLineAsync($"{app} now serves version {(int?)answer["version"]} on {remote.Server}. Instances pinned to a version are unchanged.");
                 context.Data["app"] = app;
                 context.Data["version"] = (int?)answer["version"];
@@ -447,7 +450,7 @@ public static class AppsCommand
             if (!int.TryParse(versionText, out var version) || version < 1) { await context.Error.WriteLineAsync($"'{versionText}' is not a version number."); return CliExit.Usage; }
             what = new JsonObject { ["app"] = app, ["version"] = version };
         }
-        var answer = (await remote.Client.ApproveAsync(remote.Server, remote.Code, remote.Alias, remote.ClientName, what, by, parsed.Get("note"), parsed.Get("egress"), line => context.Out.WriteLine(line), context.Cancellation)).Body;
+        var answer = (await remote.Client.ApproveAsync(what, by, parsed.Get("note"), parsed.Get("egress"), line => context.Out.WriteLine(line), context.Cancellation)).Body;
         await context.Out.WriteLineAsync($"Approved {(string?)answer["app"]} {(string?)answer["version"]} ({(string?)answer["id"]}) as {(string?)answer["approved_by"]} on {remote.Server}. It stands for hash {(string?)answer["hash"]}; publishing exactly those files and manifest needs no other approval.");
         context.Data["id"] = (string?)answer["id"];
         context.Data["app"] = (string?)answer["app"];
