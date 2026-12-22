@@ -146,27 +146,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P66: a test build of the host may embed another release trust (awaiting the owner)
-
-The host's program checks every release it upgrades to against the trust it is built with (`dist/release-trust.json`: the suite's release
-workflow and Sigstore's roots). CI cannot sign a release as that workflow, so `windows-host-hyperv` could not move the host in the VM to a second
-release: the new program's `upgrade --images` refuses the test release.
-
-Example: CI's `vm-inputs` job makes a test Sigstore (`dist/tests/sign_release.py trust`), builds the second release with
-`DbDataHost/scripts/package.sh <version> <out> --release-trust <its trust.json>`, and signs that release with it. The program in that zip accepts
-only releases the test Sigstore signed. A release of the suite is built without the option and embeds `dist/release-trust.json`, as before. The
-same trust is how the VM jobs' keepers accept CI's first release, now that `vm create` and `upgrade --release` check the zip's attestation: each
-job builds its keeper with `dotnet publish ... -p:ReleaseTrustFile=<the test trust>`.
-
-- **A. An MSBuild property `ReleaseTrustFile` and `package.sh --release-trust` (built).** Only a build that names it changes; the program reads its
-  trust from its own assembly as before, and no setting or variable at run time can change it.
-- **B. A trust a machine names at run time** (a setting or a variable). Any administrator, or anything that can write the settings, could then make
-  the host accept another signer's release.
-- **C. No such build**: the Windows job installs the second release's program only and leaves the services' images, so the attested upgrade in the
-  VM is not tested end to end.
-
-Recommendation: A.
-
 ### CTRHOST-P67: on rootful Podman the host's container has the restart policy `always` (awaiting the owner)
 
 The design keeps the host running with the restart policy `unless-stopped`. On Docker that brings the host back after a crash, a restart of Docker

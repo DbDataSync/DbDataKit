@@ -222,6 +222,12 @@ The check has five parts:
 The workflow, its refs, the OIDs of Fulcio's extensions and Sigstore's public keys are in the program, and `install.sh` carries the same. They come
 from `dist/release-trust.json` in the repository, so a program of one release checks the releases after it with the keys it was built with.
 
+A test build can carry another trust in place of `dist/release-trust.json`: `DbDataHost/scripts/package.sh <version> <out> --release-trust <file>`,
+or `dotnet publish ... -p:ReleaseTrustFile=<file>` for the program alone. Its program then accepts only releases that trust's signer signed. CI
+uses it to sign its own test releases with a test Sigstore and to upgrade to them end to end. A release of the suite is built without the option.
+Nothing at run time, no setting and no variable, changes the trust a program carries, so whoever can write a machine's settings cannot make its
+host accept another signer's release.
+
 `install.sh` checks parts 1, 2, 4 and 5 and the chain of the certificate with `openssl`, which the install of the host service requires. For part 3
 it checks the transparency log's signed entry timestamp (a log of Rekor version 1, where GitHub's attestations are logged) or the timestamp
 authority's token (a log of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry. The program the install puts in
