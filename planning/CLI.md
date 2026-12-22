@@ -73,10 +73,10 @@ Operation:
 
 Remove:
 
-- `bundle init`, `bundle show` [person, tests]: the bundle leaves with the old pairing (INSTALLER-19 answers `bundle init`
-  as an unknown command; INSTALLER-20 deletes the bundle). A server joins by the command the console gives (`setup invite`).
+- `bundle init`, `bundle show` [person, tests]: the bundle leaves with the old pairing (TRUST-2 deletes the bundle,
+  and `bundle init` becomes an unknown command). A server joins by the command the console gives (`setup invite`).
 - `instance add`, `instance pending`, `instance confirm`, `instance reject` [Dockerfile, person, tests]: joining by a code
-  and confirming an announced server leave with the old pairing (INSTALLER-19, INSTALLER-20).
+  and confirming an announced server leave with the old pairing (TRUST-2).
 
 ### dbdataworkspace: keep 24, operation 3, remove 3
 
@@ -95,7 +95,7 @@ Operation:
 
 Remove:
 
-- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (TRUST-2).
 
 ### dbdatarunner: keep 17, operation 20, remove 6
 
@@ -119,9 +119,9 @@ Operation:
 
 Remove:
 
-- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
-- `gateway add|list|remove` (3) [person, tests]: the Runner's code pairing with a Gateway; the Runner tells its linked Gateways over the link
-  instead (TRUSTZONES-7, which deletes `GatewayNoun` and `GatewayPairings`).
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (TRUST-2).
+- `gateway add|list|remove` (3) [person, tests]: the Runner's code pairing with a Gateway; the Runner calls a Gateway under the policy
+  instead (TRUST-2, which deletes `GatewayNoun` and `GatewayPairings`).
 
 ### dbdatagateway: keep 31, operation 41, remove 5
 
@@ -150,7 +150,7 @@ Operation:
 
 Remove:
 
-- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (INSTALLER-19, INSTALLER-20).
+- `server pair|clients|unpair` (3) [person, tests]: pairing by a code leaves with the old pairing (TRUST-2).
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 
@@ -243,7 +243,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list; the same handler is given to `DbDataKit.Scripting`'s package resolver for Sync's restore of a sync draft's libraries and to the Libraries tab's installs and restores (`sync/libraries/install`, `sync/libraries/sync`, `sync/drivers/install`), which today download from nuget.org outside the gate and unrecorded | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel; a Workspace test with an outbound list without nuget.org sees a sync draft's build refused at the restore |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli`. With the deploy in a Runner task, the deploy guard (which calls a Gateway through `Serving.Notify`) moves behind an interface the host gives, so `DbDataKit.Build.Commands` references no Gateway client and leaves the list `Clients` of `ModuleReferenceRulesTests` and `scripts/check_module_references.py`. The task also settles again how the Workspace knows a replication set's tasks (today `replication-set-tasks.yaml` embedded in `DbDataKit.Sync.Packaging`, kept equal to the engine's job classes by `ReplicationSetTemplatesTests`) | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, INSTALLER-19, INSTALLER-20 or TRUSTZONES-7, goes with that task); their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, such as TRUST-2, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.Build.*` directly, and what forwards to it is deleted: `CliApp`'s exit constants that forward to `CommandExit`, and `CliApp`'s compile that calls `CompileCommand`; the engine's namespaces in `Shared/src/DbDataKit.Build.*` (`DbDataBuild.Models`, `DbDataBuild.Planning` and the others) become `DbDataKit.Build.*` with their callers and tests | none | S | Build's tests pass with the forwarding gone and no `DbDataBuild.*` namespace left in `Shared/src/DbDataKit.Build.*`, in CI |
