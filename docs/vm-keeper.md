@@ -74,14 +74,13 @@ The guest finds its data and seed disks by a name each platform gives them:
   disk at 1 and the seed disk at 2, and a udev rule of the Ignition configuration names them `/dev/disk/dbdatakit/data` and
   `/dev/disk/dbdatakit/seed`.
 
-Four folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
+Three folders of the data disk are mounted where the host and Docker keep their files, so the whole state of the services is on the data disk:
 
 | Folder of the data disk | Mounted at | What it holds |
 | --- | --- | --- |
 | `docker` | `/var/lib/docker` | the containers and the volumes, the state container's database among them, and the images when Docker keeps them itself |
 | `containerd` | `/var/lib/containerd` | the images when Docker keeps them in containerd's store, as Docker 29 on Fedora CoreOS does |
-| `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service and the host's master key |
-| `opt` | `/opt/dbdatakit` | the host's program and its release files (on Fedora CoreOS, where `/opt` is a link to `/var/opt`, the folder is mounted at `/var/opt/dbdatakit`) |
+| `etc` | `/etc/dbdatakit` | `host.yaml`, the host folder of each service, the host's master key, the releases' files in `releases/`, the seed's record in `seed/` and the machine's `dbdatakit` command |
 
 The VM's folder holds the disks, the record `vm.json`, the channel's key and the Ignition configuration; under QEMU also the serial console's
 output, `console.log`, and under Hyper-V the VM's own configuration files. The keeper makes the folder readable by its owner only (on Windows by
@@ -103,18 +102,18 @@ The configuration:
 - under Hyper-V, writes the udev rule that names the disks and a NetworkManager connection with the network's settings (the VM's address, the
   gateway and the machine's DNS servers);
 - makes the data disk's file system if it has none: under QEMU Ignition makes it, and under Hyper-V `dbdatakit-format.service` does, before the
-  disk is mounted, since the disk's name comes from a udev rule Ignition writes into the new system. A unit of its own mounts it, makes its four
+  disk is mounted, since the disk's name comes from a udev rule Ignition writes into the new system. A unit of its own mounts it, makes its three
   folders and mounts them. Ignition itself never
   mounts the data disk, since Ignition gives every file under a path it mounts the label of that path, which would take away the SELinux
-  labels of the program and of Docker's files at each upgrade;
-- adds `dbdatakit-labels.service`, which gives the four folders the labels the system's policy
+  labels of Docker's files at each upgrade;
+- adds `dbdatakit-labels.service`, which gives the three folders the labels the system's policy
   gives their paths, once, before Docker and the seed start (the file `/var/lib/dbdatakit/selinux-labelled` records that it ran);
 - writes the channel's key to `/etc/dbdatakit-vm/channel.key` (mode 0600) and the seed script to `/etc/dbdatakit-vm/seed`;
-- adds `dbdatakit-seed.service`, which applies the seed disk before the host starts ([The seed disk](#the-seed-disk));
-- adds `dbdatakit.service`, the unit `install.sh --system` writes on any Linux machine, which runs `/opt/dbdatakit/dbdatakit serve` after the seed
-  service once `/etc/dbdatakit/host.yaml` exists, and does not start in a boot whose seed holds it back (`/run/dbdatakit-vm/hold`);
-- adds `dbdatakit-channel.service`, the channel's listener, on vsock under QEMU and on TCP from the machine's address under Hyper-V
-  ([The channel](#the-channel));
+- enables `docker.service`, so Docker starts at each boot and starts the host's container by its restart policy;
+- adds `dbdatakit-seed.service`, which puts the machine's `dbdatakit` command back and applies the seed disk ([The seed disk](#the-seed-disk)).
+
+No unit of the host is written: the host runs in its container of the host image, which the seed installs, and serves the keeper's channel itself
+([The channel](#the-channel)).
 - masks the system's own updates (`zincati`), since the keeper upgrades the system by
   giving it a new image.
 
@@ -135,28 +134,30 @@ It holds, in this order:
 
 - `version`: the host's release version;
 - `id`: a random id the keeper gives each seed disk it writes, so the guest applies a seed once;
-- `action`: `install`, or `hold` for a seed that holds the host service back for one boot and carries nothing else;
-- `program/`: the release zip's files, with `dbdatakit` executable;
-- `program/release/`: the files `--release-file` names, such as `images.json`, `SHA256SUMS` and `release.sigstore.json`;
+- `action`: `install`;
+- `host-image`: the host image the release's `images.json` names;
+- `release/`: the files `--release-file` names: `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
-- `images/`: the image archives `--load-images` names, each made with `docker save`.
+- `images/`: the image archives `--load-images` names, each made with `docker save`. They hold the host image and the services' images.
 
-At each boot `dbdatakit-seed.service` reads `version`, `id` and `action` first. When `/var/lib/dbdatakit/seed/applied` holds the seed's id, the seed
-was applied at an earlier boot and the service stops there. Otherwise it applies the seed:
+The seed carries images and settings only, and no program: the release's zip names its version, and the VM runs the host from its image.
 
-- `install` on a new VM: it puts the program into `/opt/dbdatakit` (and gives it the SELinux labels of that folder when SELinux is on), loads each
-  image archive with `docker load`, writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's
-  `images.json` when the seed has none), and records the version in `/var/lib/dbdatakit/seed-version`.
-- `install` of the release installed already: nothing changes.
-- `install` of another release over an installed one: it loads the image archives first, keeps a copy of the installed program, puts the new
-  program in place and runs `dbdatakit upgrade --images` with the release's `images.json` before the host starts
-  ([Upgrading the host's release](#upgrading-the-hosts-release)).
-- `hold`: it writes `/run/dbdatakit-vm/hold`, and the host service does not start in this boot. The keeper uses it to roll the host back while no
-  service runs.
+At each boot `dbdatakit-seed.service` first puts the machine's command `/usr/local/bin/dbdatakit` back from the data disk, since an upgrade of the
+system boots a fresh system disk. Then it reads `version`, `id`, `action` and `host-image`. When `/etc/dbdatakit/seed/applied` holds the seed's
+id, the seed was applied at an earlier boot and the service stops there. Otherwise it applies the seed:
 
-The service writes what it did into `/var/lib/dbdatakit/seed/`: `outcome` (such as `upgraded 0.9.1`), `log` (its own output) and `applied`.
-`dbdatakit seed show` in the VM prints them. An upgrade of the system installs nothing again, since the program, the images, the settings and the
-seed's record are on the data disk.
+- On a new VM: it loads each image archive with `docker load`, puts the release's files in `/etc/dbdatakit/releases/<version>/`, writes
+  `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has none,
+  in a one-off container of the host image), adds the keeper's channel to the settings, writes the machine's `dbdatakit` command
+  (`dbdatakit container wrapper`), and creates the host's container (`dbdatakit container install --wait 0`). Docker starts that container at
+  each boot from then on.
+- The release installed already: nothing changes.
+- Another release over an installed one: it loads the image archives first and puts the release's files in place, then leaves the release for
+  the host, which applies it at its start ([Upgrading the host's release](#upgrading-the-hosts-release)).
+
+The service writes what it did into `/etc/dbdatakit/seed/`: `outcome` (such as `installed 0.9.0`, `pending 0.9.1` or `upgraded 0.9.1`), `log`
+(its own output, and the host's when it applies a release) and `applied`. `dbdatakit seed show` in the VM prints them. An upgrade of the system
+installs nothing again, since the images, the settings, the host's container and the seed's record are on the data disk.
 
 The images the services run are named in `host.yaml` by their digests or ids, as on any machine. A digest (`<image>@sha256:<digest>`) names the
 same image everywhere. An id depends on where Docker keeps its images: Fedora CoreOS's Docker keeps them in containerd's store, which names an
@@ -182,18 +183,18 @@ The host's commands reach the guest over a connection only the keeper's machine 
   after its guest shut down once Hyper-V sockets had been opened to it, and more often the more were opened
   ([What a Windows VM needs from its machine](#what-a-windows-vm-needs-from-its-machine)).
 
-In the guest, `dbdatakit-channel.service` runs `dbdatakit channel listen`, which listens on port 7870 (vsock, or TCP with
-`--tcp-from 10.78.70.1` under Hyper-V) and serves each connection on its own. The host's program listens itself because Fedora CoreOS's SELinux
-policy does not let systemd listen on a vsock socket. It stops within a quarter of a second of SIGTERM, so a shutdown of the guest does not wait for
-it. Over TCP it closes every connection that does not come from `10.78.70.1`, so the containers in the VM and the other VMs on the keeper's
+In the guest, the host in its container listens on port 7870 (vsock under QEMU, or TCP from `10.78.70.1` under Hyper-V, as the `channel` section
+the seed writes into `host.yaml` says) and serves each connection on its own
+([host-service.md](host-service.md#the-keepers-channel-in-the-hosts-container)). It stops within a quarter of a second when its container stops,
+so a shutdown of the guest does not wait for it. Over TCP it closes every connection that does not come from `10.78.70.1`, so the containers in the VM and the other VMs on the keeper's
 network cannot reach it:
 
 ```
 The keeper's channel closed a connection from 172.17.0.4: it takes connections from 10.78.70.1 alone.
 ```
 
-`dbdatakit vm run -- <words>` connects to the VM, sends the words, and runs `dbdatakit <words>` in the guest as root, the way an administrator
-runs it with `sudo` on a Linux machine:
+`dbdatakit vm run -- <words>` connects to the VM, sends the words, and runs `dbdatakit <words>` in the host's container as root, the way an
+administrator runs the machine's command with `sudo` on a Linux machine:
 
 ```
 $ dbdatakit vm run --folder ~/vm -- instance list
@@ -220,7 +221,7 @@ runs nothing:
 The host service in the VM refused the command: the request does not carry the channel's key.
 ```
 
-The channel runs only the host's own program, and refuses `channel` as the command. The protocol has a version (1); a request of another version
+The channel runs only the host's own program. The protocol has a version (1); a request of another version
 is refused, naming both: `the request speaks version 2 of the channel; this host speaks version 1.`
 
 ## The virtualization
@@ -233,7 +234,8 @@ class:
   keeper's side of the channel is `VsockConnector`, a socket of the address family `AF_VSOCK` to the VM's context id.
 - `HyperVVirtualMachines` (Windows): Hyper-V through its WMI API (`root\virtualization\v2`), VHDX disks, and an internal switch behind
   Windows NAT, which also carries the channel. The keeper's side of the channel is `TcpGuestConnector`, a TCP connection to the VM's address and
-  port 7870. The guest's side is `dbdatakit channel listen --tcp-from 10.78.70.1` (`TcpChannelListener`).
+  port 7870. The guest's side is the host in its container, with `channel: { listen: tcp, from: 10.78.70.1 }` in its settings
+  (`TcpChannelListener`).
 
 ### KVM and QEMU on Linux
 
@@ -357,13 +359,14 @@ import it in the VM on the new machine before its services start ([backup-and-re
 | `dbdatakit vm run --folder <dir> [--wait <seconds>] -- <words>` | runs `dbdatakit <words>` in the VM |
 
 `--release` names the host's release zip, `dbdatakit-v<version>-linux-x64.zip`, which `DbDataHost/scripts/package.sh` makes. A zip of another name
-is refused, since the seed records its version from the name.
+is refused, since the seed records its version from the name. The zip itself does not go into the VM. `--release-file images.json` is required: it
+names the host image the VM runs the host from, and `--load-images` carries that image unless the VM can pull it.
 
 An example, with the release and the images of a build:
 
 ```
 dbdatakit vm create --folder ~/vm --os fedora-coreos --os-version 45.20261118.3.1 --image ~/os-images/fedora-coreos-45.20261118.3.1-qemu.img \
-  --release dbdatakit-v0.9.0-linux-x64.zip --release-file SHA256SUMS --release-file release.sigstore.json --host-settings host.yaml \
+  --release dbdatakit-v0.9.0-linux-x64.zip --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json --host-settings host.yaml \
   --load-images images.tar --publish 7800
 dbdatakit vm start --folder ~/vm
 dbdatakit vm run --folder ~/vm --wait 300 -- status
@@ -417,51 +420,43 @@ down for the upgrade. The data disk is the same, so what the services wrote afte
 
 On Windows, `dbdatakit upgrade --release` moves the host in the VM to a new release from its files on the machine, and `dbdatakit upgrade rollback`
 moves it back ([host-service.md](host-service.md#upgrade-the-host-in-the-vm) has the commands). The VM needs no access to the releases address or
-to a registry.
+to a registry. Both move the host image and the services' images together, by a handover ([host-service.md](host-service.md#a-handover)).
 
 The upgrade:
 
-1. The keeper shuts the VM down, without forcing it, and writes a new seed disk with the release zip, its files and the image archives.
-2. The keeper starts the VM. Before the host starts, the seed service loads the images, keeps a copy of the installed program in
-   `/var/lib/dbdatakit/seed/previous/`, puts the new program in place and runs the new program's `dbdatakit upgrade --images` with the release's
-   `images.json`. That upgrade checks the release's attestation and keeps the host's way back, as on any machine
-   ([host-service.md](host-service.md#upgrade-to-a-release)).
-3. The host starts on the new release. The keeper reads the seed's outcome through the channel (`dbdatakit seed show --json`) and records the
-   release in `vm.json`.
+1. The keeper shuts the VM down, without forcing it, and writes a new seed disk with the release's files, its host image's name and the image
+   archives.
+2. The keeper starts the VM. Docker starts the host's container as it was; the seed service loads the images, puts the release's files in
+   `/etc/dbdatakit/releases/<version>/`, and leaves the release for the host (`pending` in the seed's outcome).
+3. Once the host is ready, it applies the release: `dbdatakit upgrade --images` with the release's `images.json`, which checks the release's
+   attestation and keeps the way back, as on any machine ([host-service.md](host-service.md#upgrade-to-a-release)), as the work of a handover to
+   the release's host image. The next host starts the services from their new images, and the outcome becomes `upgraded <version>`.
+4. The keeper reads the seed's outcome through the channel (`dbdatakit seed show --json`), waiting until the host has applied the release, and
+   records the release in `vm.json`.
 
-When the image archives do not load, the seed service changes nothing and the host starts on the release it had. When `upgrade --images` fails,
-the seed service rolls back what that upgrade kept, puts the copy of the program back, and the host starts as it was. Either way the outcome is
-`failed`, and the command prints the seed's output with the reason.
+When the image archives do not load, the seed service changes nothing and the host runs on the release it had. When the upgrade or the handover
+fails, the host rolls back what the upgrade kept and runs on as it was. Either way the outcome is `failed`, and the command prints the seed's
+output with the reason.
 
-The rollback takes two boots:
-
-1. The keeper shuts the VM down, writes a seed disk that holds the host service back, and starts the VM.
-2. The keeper runs `dbdatakit seed rollback` through the channel. It rolls the services back with the host's way back
-   (`dbdatakit upgrade rollback`) and leaves a mark for the program of before.
-3. The keeper shuts the VM down and starts it again. Before the host starts, the seed service puts the copy of the program back, and the host
-   starts on the release of before.
-
-What `seed rollback` rolls back depends on what the guest keeps:
-
-- The way back of the seed's upgrade, and the copy of the program: both go back.
-- The copy of the program, and the seed's upgrade changed no image: only the program goes back.
-- A way back of a later upgrade (`dbdatakit upgrade --images` run in the VM after the seed's upgrade): the services roll back that upgrade, and the
-  copy of the program is dropped, since it may not run the images of before.
-- No way back, and the seed's upgrade had one: the upgrade was kept from the console, or replaced. Nothing changes, and the command says so.
+The rollback takes one boot at most: the keeper starts the VM when it does not run, and runs `dbdatakit upgrade rollback` through the channel. The
+host stops the services, puts the state and the host folders of before back, and hands over to the host image of before, which starts the services
+on their images of before. The outcome becomes `rolled-back <version>`.
 
 A rollback of the services needs the state database's administrator for a state database on another server: `dbdatakit upgrade rollback --admin
-<login>` asks for the password and passes it to the guest. An upgrade at boot cannot ask for it, so on such a VM the seed's upgrade fails and the
-host starts as it was; upgrade it with `dbdatakit vm run --folder <dir> -- upgrade --images ... --admin <login>` instead.
+<login>` asks for the password and passes it to the guest. An upgrade at the host's start cannot ask for it, so on such a VM the release's upgrade
+fails and the host runs on as it was; upgrade it with `dbdatakit vm run --folder <dir> -- upgrade --images /etc/dbdatakit/releases/<version>/images.json
+--admin <login>` instead.
 
-On Linux, run the host's own command in the VM, as on any machine: `dbdatakit vm run --folder ~/vm -- upgrade --images images.json`, with the
-images reachable from the VM. It upgrades the services and leaves the host's program as it is.
+On Linux, run the host's own command in the VM, as on any machine: `dbdatakit vm run --folder ~/vm -- upgrade --images <images.json>`, with the
+images reachable from the VM. It moves the host and the services to the release's images by a handover.
 
 ### What the keeper refuses
 
 - `vm create` in a folder that holds a VM already, a name that is not 1 to 63 lower-case letters, digits and dashes, a system it does not know or
   an image that is not pinned or whose hash differs.
 - `vm create`, `service install` on Windows and `upgrade --release` on Windows with a release that does not check as `install.sh` checks one
-  ([host-service.md](host-service.md#signed-releases)): `--release-file` gives the release's `SHA256SUMS` and `release.sigstore.json`, the
+  ([host-service.md](host-service.md#signed-releases)): `--release-file` gives the release's `images.json`, `SHA256SUMS` and
+  `release.sigstore.json`, `images.json` names the host image (`images.host`), the
   attestation checks against the trust built into the program (with the commits `trusted_release_commits` of the host settings lists), it names
   the zip and every file given, and `SHA256SUMS` lists each with its hash. The keeper writes nothing before the release checks, for example:
   `...linux-x64.zip: the release's attestation release.sigstore.json is not among its files, so nothing shows that ... made the release`.

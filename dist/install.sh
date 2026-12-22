@@ -483,8 +483,8 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
     fi
     if [ "$STATE_DATABASE" = none ] && [ "$SETTINGS_KEPT" = 0 ]; then
       echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
+      echo "Then start the host service in its container, which starts the services and joins them to the console: $EXE container install --wait 0"
       echo "Then make each service's login through an administrator's login of that server (it asks for the login's password): $EXE state logins --admin <login>"
-      echo "Then create and start the host's container, which starts the services and joins them to the console: $EXE container install"
     else
       echo "Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes."
       "$HOST_COMMAND" container install || die "the host service did not become ready; '$EXE journal --boot' says why."

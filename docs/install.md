@@ -243,7 +243,7 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
 console prints ([Pairing](#pairing)).
 
-The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
+The host makes each service's login and stores its password, and `install.sh` runs the host in a container of its own image ([host-service.md](host-service.md#the-state-database)).
 
 ## One startup sequence
 

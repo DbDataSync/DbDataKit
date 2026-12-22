@@ -148,13 +148,15 @@ and refuses an image that is not under the same registry and owner as the consol
     "runtime": "ghcr.io/<owner>/dbdatakit-runtime@sha256:<digest>",
     "egress": "ghcr.io/<owner>/dbdatakit-egress@sha256:<digest>",
     "state": "ghcr.io/<owner>/dbdatakit-state@sha256:<digest>",
+    "host": "ghcr.io/<owner>/dbdatakit-host@sha256:<digest>",
     "gateway-export": "ghcr.io/<owner>/dbdatakit-gateway@sha256:<digest>"
   }
 }
 ```
 
 The service names are the ones the host service's settings use (`/etc/dbdatakit/host.yaml`, [host-service.md](host-service.md#the-settings-file)),
-so an administrator copies each image from `images.json` into the settings file as it is.
+so an administrator copies each image from `images.json` into the settings file as it is. `host` is the host service's own image, which `install.sh` and the keeper's VM
+run the host from ([host-service.md](host-service.md#the-host-in-its-own-image)); every name but `gateway-export` is required.
 
 The job `host` signs the release with a GitHub artifact attestation, `release.sigstore.json`. Its subjects are the zip, `images.json`,
 `SHA256SUMS` and each image of `images.json` by its digest (`dist/release_images.py subjects` prints the images' lines). The job then runs

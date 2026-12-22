@@ -102,8 +102,7 @@ public static class Ignition
                 """));
         foreach (var (folder, path) in GuestLayout.Binds)
         {
-            var mountedAt = OsSystems.RealPath(path);
-            units.Add(Unit(MountUnitName(mountedAt), $"""
+            units.Add(Unit(MountUnitName(path), $"""
                 [Unit]
                 Description=DbDataKit: {path} on the data disk
                 Requires={FoldersUnit}
@@ -112,7 +111,7 @@ public static class Ignition
 
                 [Mount]
                 What={GuestLayout.DataMount}/{folder}
-                Where={mountedAt}
+                Where={path}
                 Type=none
                 Options=bind
 
@@ -144,14 +143,14 @@ public static class Ignition
         units.Add(Unit(LabelsUnit, $"""
             [Unit]
             Description=DbDataKit: the SELinux labels of the data disk's folders
-            RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(b.MountedAt)))}
+            RequiresMountsFor={string.Join(' ', GuestLayout.Binds.Select(b => b.MountedAt))}
             Before=docker.service dbdatakit-seed.service
             ConditionPathExists=!{GuestLayout.LabelsDoneFile}
 
             [Service]
             Type=oneshot
             RemainAfterExit=yes
-            ExecStart=/usr/sbin/restorecon -R {string.Join(' ', GuestLayout.Binds.Select(b => OsSystems.RealPath(b.MountedAt) + "/"))}
+            ExecStart=/usr/sbin/restorecon -R {string.Join(' ', GuestLayout.Binds.Select(b => b.MountedAt + "/"))}
             ExecStart=/usr/bin/touch {GuestLayout.LabelsDoneFile}
 
             [Install]
