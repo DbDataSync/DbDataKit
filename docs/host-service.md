@@ -1256,7 +1256,7 @@ After that the host joins each service at its start, and a service added to `ser
    ```
    $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
    Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-       sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+       sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
    ```
 
    The console's own container runs it as `dbdatakit-console setup invite host`. `--role` sets the ceiling (admin by default) and `--minutes` how long
@@ -1266,7 +1266,7 @@ After that the host joins each service at its start, and a service added to `ser
    echo, or reads the first line piped in:
 
    ```
-   $ sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+   $ sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
    This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
    The host read /etc/dbdatakit/host.yaml again and starts the services from it.
    ```

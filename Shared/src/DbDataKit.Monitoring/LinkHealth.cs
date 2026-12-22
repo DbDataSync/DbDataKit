@@ -100,7 +100,7 @@ public sealed record LinkFinding(string Link, string Peer, Severity Severity, st
 /// <summary>
 /// A member's record of its links, in memory: each call over a link says whether it worked, and the code that knows a link's freshness sets its deadline.
 /// The member reports <see cref="All"/> with its status, and the console's Monitoring evaluates them (<see cref="LinkHealth.Evaluate"/>).
-/// Design: docs/monitoring.md#link-health
+/// Design: docs/suite-trust.md#link-health
 /// </summary>
 public sealed class LinkBook(TimeProvider? clock = null)
 {

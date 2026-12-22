@@ -538,17 +538,17 @@ public sealed class HostProgramTests : IDisposable
     public async Task Join_takes_its_token_after_the_option_or_from_standard_input_and_refuses_what_it_cannot_use_before_anything_is_sent()
     {
         var path = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
-        string[] Join(params string[] more) => ["join", "--console", "https://console.example.com:7800", "--console-thumbprint", ConsoleThumbprint, "--settings", path, .. more];
+        string[] Join(params string[] more) => ["join", "--console", "https://console.example.com:7800", "--suite-root", ConsoleThumbprint, "--settings", path, .. more];
 
         var (code, _, error) = await RunWith("", ["join", "--console", "https://console.example.com:7800", "--token", "-"]);
         Assert.Equal(2, code);
-        Assert.Contains("join needs --console, --token and --console-thumbprint", error);
-        (code, _, error) = await RunWith("", ["join", "--console", "http://console:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint]);
+        Assert.Contains("join needs --console, --token and --suite-root", error);
+        (code, _, error) = await RunWith("", ["join", "--console", "http://console:7800", "--token", "-", "--suite-root", ConsoleThumbprint]);
         Assert.Equal(2, code);
         Assert.Contains("--console is 'http://console:7800'", error);
-        (code, _, error) = await RunWith("", ["join", "--console", "https://console:7800", "--token", "-", "--console-thumbprint", "sha1:00"]);
+        (code, _, error) = await RunWith("", ["join", "--console", "https://console:7800", "--token", "-", "--suite-root", "sha1:00"]);
         Assert.Equal(2, code);
-        Assert.Contains("--console-thumbprint is 'sha1:00', which is not sha256: and 64 hex digits", error);
+        Assert.Contains("--suite-root is 'sha1:00', which is not sha256: and 64 hex digits", error);
         if (!OperatingSystem.IsLinux()) return;
         (code, _, error) = await RunWith("not a token\n", Join("--token", "-", "--machine", "m1.example.com"));
         Assert.Equal(2, code);
@@ -563,13 +563,13 @@ public sealed class HostProgramTests : IDisposable
         // a console that does not answer: nothing is written into the settings
         var before = File.ReadAllText(path);
         (code, _, error) = await RunWith(DbDataKit.Web.Trust.JoinTokenText.New() + "\n",
-            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"]);
+            ["join", "--console", "https://127.0.0.1:1", "--suite-root", ConsoleThumbprint, "--settings", path, "--token", "-", "--machine", "m1.example.com"]);
         Assert.Equal(1, code);
         Assert.Contains("this machine did not join the console. https://127.0.0.1:1 could not be reached", error);
         Assert.Equal(before, File.ReadAllText(path));
         // the command as the console prints it, the token after --token, reaches the console the same way
         (code, _, error) = await RunWith("",
-            ["join", "--console", "https://127.0.0.1:1", "--console-thumbprint", ConsoleThumbprint, "--settings", path, "--token", DbDataKit.Web.Trust.JoinTokenText.New(), "--machine", "m1.example.com"]);
+            ["join", "--console", "https://127.0.0.1:1", "--suite-root", ConsoleThumbprint, "--settings", path, "--token", DbDataKit.Web.Trust.JoinTokenText.New(), "--machine", "m1.example.com"]);
         Assert.Equal(1, code);
         Assert.Contains("https://127.0.0.1:1 could not be reached", error);
         Assert.Equal(before, File.ReadAllText(path));
@@ -581,12 +581,12 @@ public sealed class HostProgramTests : IDisposable
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var token = DbDataKit.Web.Trust.JoinTokenText.New() + "\n";
         var local = Settings($"schema: host/1\nfolders: {root}\nservices:\n  console:\n    image: {Digest}\n");
-        var (code, _, error) = await RunWith(token, ["join", "--console", "https://console.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--settings", local]);
+        var (code, _, error) = await RunWith(token, ["join", "--console", "https://console.example.com:7800", "--token", "-", "--suite-root", ConsoleThumbprint, "--settings", local]);
         Assert.Equal(1, code);
         Assert.Contains("`services.console` runs a console on this machine", error);
 
-        var joined = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://first.example.com:7800\n  thumbprint: {ConsoleThumbprint}\n  machine: m1.example.com\n");
-        (code, _, error) = await RunWith(token, ["join", "--console", "https://second.example.com:7800", "--token", "-", "--console-thumbprint", ConsoleThumbprint, "--machine", "m1.example.com", "--settings", joined]);
+        var joined = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://first.example.com:7800\n  suite_root: {ConsoleThumbprint}\n  machine: m1.example.com\n");
+        (code, _, error) = await RunWith(token, ["join", "--console", "https://second.example.com:7800", "--token", "-", "--suite-root", ConsoleThumbprint, "--machine", "m1.example.com", "--settings", joined]);
         Assert.Equal(1, code);
         Assert.Contains("names the console at https://first.example.com:7800", error);
         Assert.Contains("host forget m1.example.com", error);
@@ -640,7 +640,7 @@ public sealed class HostProgramTests : IDisposable
         Assert.Equal($"docker.io/library/postgres@{Digest}", settings.State.Image);
         Assert.Equal(["console", "gateway", "runner", "workspace"], settings.Services.Select(s => s.Name));
         Assert.Equal($"ghcr.io/example/dbdatakit-runner@{Digest}", settings.Services.Single(s => s.Name == "runner").Image);
-        Assert.Equal([7800], settings.Services.Single(s => s.Name == "console").Publish);
+        Assert.Equal([7800, 7802], settings.Services.Single(s => s.Name == "console").Publish);
         // the runtime image sandboxed runs start from, from the release too
         Assert.Contains($"runtime: ghcr.io/example/dbdatakit-runtime@{Digest}\n", File.ReadAllText(path));
         // the egress sidecar's image, which the gateway network starts; the file keeps the relay, so naming it starts nothing

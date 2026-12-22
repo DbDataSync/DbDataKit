@@ -87,6 +87,23 @@ public sealed class ConsoleTrustUpkeep(ConsoleSuiteTrust trust, InstanceRegistry
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _changed = new(0, 1);
 
+    /// <summary>
+    /// Opens the suite's authority before the console's listeners serve, so the first join command or join finds the root; a failure here is logged and
+    /// retried by the loop, and the console still starts.
+    /// </summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await trust.EnsureAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log?.LogWarning(ex, "The suite's authority could not be opened at the start; it is tried again every ten minutes: {Message}", ex.Message);
+        }
+        await base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         trust.Changed += Signal;

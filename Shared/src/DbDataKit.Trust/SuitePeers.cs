@@ -203,7 +203,7 @@ public static class SuiteRootPin
         if (found != fingerprint || !root.SubjectName.RawData.AsSpan().SequenceEqual(root.IssuerName.RawData))
         {
             root.Dispose();
-            throw new SuiteRootException($"gave the suite's root {found}, which is not the root the command named", found);
+            throw new SuiteRootException($"gave the suite's root sha256:{found}, which is not the root the command named", found);
         }
         return root;
     }

@@ -39,7 +39,7 @@ namespace DbDataHost;
 /// <item><c>release check &lt;folder&gt; [--settings &lt;file&gt;]</c>: checks a release's files in the folder (<c>install.sh</c> keeps them in
 /// <c>/etc/dbdatakit/releases/&lt;version&gt;</c>) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
-/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
+/// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --suite-root sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
 /// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
 /// or the first line of standard input), writes the console into the settings' <c>console:</c> section, and starts the host service again, so each service joins
 /// at its start and a service added later joins with no command (<see cref="RemoteServiceJoins"/>).</item>
@@ -69,7 +69,7 @@ public static partial class HostProgram
         "       dbdatakit release check <folder> [--settings <file>]   (a release's images.json, SHA256SUMS and attestation)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
-        "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
+        "       dbdatakit join --console <address> --token <token|-> --suite-root sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
         "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";

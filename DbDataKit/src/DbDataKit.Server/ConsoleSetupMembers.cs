@@ -85,9 +85,9 @@ public static class ConsoleSetupMembers
     /// token a person cancelled on the Add a server screen. The token has the administrator ceiling and is audited
     /// as <see cref="ConsoleJoins.InviteVerb"/> by the console itself.
     /// </summary>
-    /// <param name="console">The address the members reach the console at.</param>
-    /// <param name="certificateFingerprint">The fingerprint of the certificate the console presents.</param>
-    public static IReadOnlyList<string> WriteRequests(IReadOnlyList<Member> members, ConsoleJoins joins, Uri console, string certificateFingerprint, TimeProvider? clock = null)
+    /// <param name="console">The address the members reach the console's listener for members at.</param>
+    /// <param name="rootFingerprint">The fingerprint of the suite's root, which the request pins.</param>
+    public static IReadOnlyList<string> WriteRequests(IReadOnlyList<Member> members, ConsoleJoins joins, Uri console, string rootFingerprint, TimeProvider? clock = null)
     {
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var written = new List<string>();
@@ -100,7 +100,7 @@ public static class ConsoleSetupMembers
             if (last is not null && last.StateAt(now) != JoinTokenState.Expired) continue;
             var minted = joins.Mint(new JoinScope(member.Server, ServerRole.Admin, member.Group), ConsoleSettings.Product, label, actorKind: "service");
             var path = ServerJoin.RequestPath(member.Folder);
-            JoinRequestFile.From(console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(certificateFingerprint), minted.Token).Write(path);
+            JoinRequestFile.From(console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(rootFingerprint), minted.Token).Write(path);
             written.Add(path);
         }
         return written;

@@ -160,7 +160,6 @@ public static class ConsoleHost
         // state databases as connections of kind state, and the move of a server's state onto one (plan 29b, C06)
         builder.Services.AddSingleton(settings);
         builder.Services.AddSingleton(_ => ConsoleHostServices.FromEnvironment());   // what the host service runs, for the posture page
-        builder.Services.AddSingleton(_ => ConsoleFront.FromEnvironment());   // the certificates the host on Windows serves in front of the console, which joins pin
         // what restoring the suite depends on, for the restore screens: the console's own report and each server's, the last one of each kept in the volume
         builder.Services.AddSingleton(sp => new ConsoleRecovery(settings, certificate, sp.GetRequiredService<ConsoleInstances>(), sp.GetRequiredService<ConsoleRelay>(),
             sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<StateDatabase>(), sp.GetService<TimeProvider>(), sp.GetService<ILogger<ConsoleRecovery>>())

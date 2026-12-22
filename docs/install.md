@@ -182,7 +182,7 @@ A join command for a console on Windows names the thumbprint of the certificate 
 machine or a server on another machine reaches the console through that front. This holds for a machine's join command (`setup invite host`,
 [host-service.md](host-service.md#joining-a-console-on-another-machine)) and for a server's `pair` command (`setup invite runner`, Add a server).
 For example, `setup invite runner --url https://suite.example.com:7800` on a console whose front serves `suite.example.com` prints
-`dbdatakit-runner pair --host https://suite.example.com:7800 ... --console-thumbprint sha256:<the front's>`, and the console takes the join
+`dbdatakit-runner pair --host https://suite.example.com:7802 ... --suite-root sha256:<the front's>`, and the console takes the join
 pinned to it. A command made before the front's certificate was renewed names the old thumbprint and fails the same way.
 
 ## The services in containers on Linux
@@ -482,7 +482,7 @@ run on the other machine:
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
 ```
 
 The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
@@ -495,7 +495,7 @@ call is the console calling the server. All automation is a subcommand of our pr
 
 ```
 console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
- invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --console-thumbprint ...
+ invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --suite-root ...
    keeps a verifier made from the token     POST /api/v1/join/host, TLS pinned to the thumbprint
                                             {token proof, services, machine name, machine's public key}
    checks the token (services, groups,  ◄──
@@ -660,7 +660,7 @@ console's Add a server screen makes the same call.
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --role operator --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
 ```
 
 `--url` is the address the other machine reaches the console at; without it the command names the console's `listen:` address, and a loopback
@@ -688,7 +688,7 @@ folder and restarts its service; the service joins at its start. A service of th
 this way:
 
 ```
-$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
+$ dbdatakit-runner pair --host https://localhost:7802 --token <single-use> --suite-root sha256:<hex> --repo /srv/runner-dev --no-restart
 Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
 Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```

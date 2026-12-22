@@ -60,13 +60,14 @@ must be atomic for one record, so two joins cannot both spend a token). `StateJo
 on SQLite, SQL Server and PostgreSQL and for two consoles on one database. The table's `ended_at` (the earliest of the expiry, the spend and the
 cancel) is the module's retention column, so the state's housekeeping removes a token 30 days after it stopped working.
 
-**The join request file.** `JoinRequestFile` reads and writes `join-request.yaml` in the server's data folder, format `join-request/1`:
+**The join request file.** `JoinRequestFile` reads and writes `join-request.yaml` in the server's data folder, format `join-request/2`. `suite_root`
+is the fingerprint of the suite's root; the console's address is its listener for members (port 7802 by default):
 
 ```yaml
 # A join this server makes at its next start; the service deletes this file once it has joined. It holds a single-use token: do not copy it.
-schema: join-request/1
-console: https://console.example.com:7800
-console_thumbprint: sha256:3f0c9a5e7d1b2c4f6a8e0d2c4b6a8f0e1d3c5b7a9f1e3d5c7b9a1f3e5d7c9b1e
+schema: join-request/2
+console: https://console.example.com:7802
+suite_root: sha256:3f0c9a5e7d1b2c4f6a8e0d2c4b6a8f0e1d3c5b7a9f1e3d5c7b9a1f3e5d7c9b1e
 token: k7d2mq4x5vbn6r3ta2wq4zj7pa
 address: https://runner1.example.com:7841
 ```
@@ -79,11 +80,12 @@ not right, and the message names the file. `Delete` removes the file.
 
 1. It derives the key from the token and signs a `JoinRequest` with it. The request names a random join id, the token's verifier, the product,
    the server's group if it has one, its instance id and name, the address the console calls it at, the fingerprint of the certificate it presents
-   there, its own Ed25519 public key and its compatibility generation. The signature also covers the console's thumbprint from the file, so a
-   request signed for one console is refused by any other. The token itself is never sent.
-2. It posts the request to the console's `POST /api/v1/join` (`JoinEndpoint.MapJoin`) over TLS that accepts the certificate with the file's
-   thumbprint and no other. When the console presents another certificate, the TLS handshake fails before anything is sent, and the error
-   names both thumbprints.
+   there, its own Ed25519 public key, its compatibility generation and a certificate request for its suite key. The signature also covers the
+   suite root's fingerprint from the file, so a request signed for one suite is refused by any other. The token itself is never sent.
+2. It reads the suite's root from the console's `GET /api/v1/trust/root` (`SuiteRootPin.FetchAsync`) and keeps it only when its fingerprint is
+   the one in the file; TLS sends a chain without its root, so the root is read this way once. It then posts the request to the console's
+   `POST /api/v1/join` (`JoinEndpoint.MapJoin`) over TLS that accepts only a certificate chaining to that root. When the console gives another
+   root, nothing is sent, and the error names both fingerprints.
 3. `JoinService.JoinAsync` on the console checks, in order: the request's shape, the compatibility generation, the token's verifier, the
    signature, that the token is waiting (not spent, expired or cancelled), the product and the group. The request's group must be empty or the
    token's.
@@ -91,8 +93,8 @@ not right, and the message names the file. `Delete` removes the file.
    server's `POST /management/v1/join/callback` (`JoinCallbackEndpoint.MapJoinCallback`) answers only for a join id that `PendingJoins` holds,
    and signs the join id, the console, the address and the certificate with the server's key. The console checks that signature with the public
    key the request carried.
-5. Only then does the console spend the token. It answers with its id, its name, the key its tokens are signed with, the ceiling and the group
-   (`JoinAnswer`), and hands the host the `JoinedServer` to record and pin. The server gets back a `JoinedConsole`; `AsPairedClient()` turns it
+5. Only then does the console spend the token. It answers with its id, its name, the key its tokens are signed with, the ceiling, the group and
+   the server's suite certificate (`JoinAnswer`), and hands the host the `JoinedServer` to record and pin. The server gets back a `JoinedConsole`; `AsPairedClient()` turns it
    into the paired client that validates the console's tokens.
 
 **The server's group.** A console that passes `IJoinGroups` to `JoinService` is asked about the server's group once the token's checks passed and
@@ -109,7 +111,7 @@ The join route takes no credentials, because a joining server has nothing but it
 apply.
 
 **The server's side: `pair` and the join step.** `JoinPairCommand` is the one-word command `<program> pair --host --token
---console-thumbprint [--address] [--repo]` (`--token -` asks for the token without echo at a terminal, or reads the first line piped in). It writes `join-request.yaml` into the server's data
+--suite-root [--address] [--repo]` (`--token -` asks for the token without echo at a terminal, or reads the first line piped in). It writes `join-request.yaml` into the server's data
 folder and restarts the server's registered service (`ServiceRestarter` of `DbDataKit.Hosting.Cli`: the Windows service, or the systemd unit when it
 is installed), then waits up to 90 seconds for the service to delete the request. With no service registered it prints the `server run` command
 to start. `ServerJoin.RunAsync` is the join step: with a request in the data folder it joins while the server's listener is up (so it answers
@@ -119,10 +121,10 @@ the callback), adds the console as a paired client, keeps the console's address 
 start stops and `startup-failure-<program>.txt` names the console and what it said.
 
 ```
-$ dbdatakit-runner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
-Wrote the join request /var/lib/dbdatakit/runner/join-request.yaml; the server joins https://console.example.com:7800 at its next start.
+$ dbdatakit-runner pair --host https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c...
+Wrote the join request /var/lib/dbdatakit/runner/join-request.yaml; the server joins https://console.example.com:7802 at its next start.
 Restarted the service; waiting for it to join ...
-Joined https://console.example.com:7800.
+Joined https://console.example.com:7802.
 ```
 
 **Refusals.** Each refusal is a `403`, except a request that is not a join (`400`) and a server more than one compatibility generation away

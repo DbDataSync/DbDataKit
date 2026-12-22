@@ -237,7 +237,7 @@ public sealed class ServiceHostTests : IDisposable
         var request = DbDataKit.Web.Trust.JoinRequestFile.Read(Path.Combine(root, "runner", "join-request.yaml"))!;
         Assert.Equal(new Uri("https://console.example.com:7800"), request.Console);
         Assert.Equal(new Uri("https://m1.example.com:7840"), request.Address);
-        Assert.Equal(new string('c', 64), request.ConsoleThumbprint);
+        Assert.Equal(new string('c', 64), request.SuiteRoot);
 
         // the runner joined: a host that starts again asks with its id and writes nothing
         File.Delete(Path.Combine(root, "runner", "join-request.yaml"));

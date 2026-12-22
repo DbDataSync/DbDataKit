@@ -26,22 +26,27 @@ public sealed class ProxyTests : IAsyncLifetime
     private WebApplication _consoleHost = null!;
     private Uri _consoleUrl = null!;
     private string _consoleFingerprint = "";
+    private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
-        var certificate = SelfSigned("console");
+        // the console's listener for members presents a certificate of the suite, with the issuing key's and the root after it
+        using var credential = _suite.Member(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
+        var certificate = credential.WithKey();
+        var chain = credential.Chain();
         _consoleFingerprint = PairingProof.CertificateFingerprint(certificate);
+        _suite.ConsoleThumbprint = _consoleFingerprint;
         _consoleHost = await TestPorts.StartAsync(() =>
         {
             var port = TestPorts.Free();
             _consoleUrl = new Uri($"https://127.0.0.1:{port}");
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
-            builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(certificate)));
+            builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, port, l => l.UseHttps(https => { https.ServerCertificate = certificate; https.ServerCertificateChain = chain; })));
             var app = builder.Build();
-            app.MapJoin(new JoinService(_console, "Test console", () => _consoleFingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
+            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)),
                 new FileAuditLog(Path.Combine(_folder.FullName, "console-audit.log"))));
             return app;
         });
@@ -51,6 +56,7 @@ public sealed class ProxyTests : IAsyncLifetime
     {
         await _consoleHost.DisposeAsync();
         _folder.Delete(recursive: true);
+        _suite.Dispose();
     }
 
     private static X509Certificate2 SelfSigned(string name)
@@ -73,7 +79,7 @@ public sealed class ProxyTests : IAsyncLifetime
         _tokens.Add(minted.Record);
         var (output, error) = (new StringWriter(), new StringWriter());
         var exit = await ProxyCli.Router(service).RunAsync(
-            ["pair", "--host", _consoleUrl.ToString(), "--token", minted.Token, "--console-thumbprint", Thumbprints.Format(_consoleFingerprint), "--repo", _folder.FullName],
+            ["pair", "--host", _consoleUrl.ToString(), "--token", minted.Token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint), "--repo", _folder.FullName],
             new CliContext(output, error, TextReader.Null, Ct));
         Assert.True(exit == 0, error.ToString());
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));

@@ -161,11 +161,14 @@ public static class ConsoleCli
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, announce is null ? null : [announce.Port], ct))
             // the console joins no console: its join step writes the join requests of the members its settings list
-            .Step(StartupStep.Join, _ =>
+            .Step(StartupStep.Join, async (_, ct) =>
             {
                 var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
-                var written = ConsoleSetupMembers.WriteRequests(members, app!.Services.GetRequiredService<ConsoleJoins>(), ServerJoin.AddressFor(listen!.Address),
-                    PairingProof.CertificateFingerprint(certificate!), app.Services.GetService<TimeProvider>());
+                if (members.Count == 0) return;
+                // each member joins at the console's listener for members, pinned to the suite's root
+                var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
+                var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsoleMembersListener>().Port }.Uri;
+                var written = ConsoleSetupMembers.WriteRequests(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>());
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
             .RunAsync(context.Cancellation);
@@ -739,8 +742,8 @@ public static class ConsoleCli
             "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
             DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
-                ("console", DataSchemas.String), ("console_thumbprint", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
-                "command", "product", "token_id", "expires", "role", "console", "console_thumbprint")),
+                ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
+                "command", "product", "token_id", "expires", "role", "console", "suite_root")),
     ]);
 
     /// <summary>
@@ -788,20 +791,6 @@ public static class ConsoleCli
         }
 
         var directory = DirectoryOf(parsed, environment);
-        // the console makes its certificate at its first start, as its own account; this command only reads it
-        if (!File.Exists(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName)))
-        {
-            await context.Error.WriteLineAsync($"The console in {directory} has no certificate yet. Start it once (dbdatakit-console server run), then make the command.");
-            return CliExit.Failure;
-        }
-        string fingerprint;
-        try { fingerprint = PairingProof.CertificateFingerprint(ConsoleHost.Certificate(directory)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        {
-            await context.Error.WriteLineAsync($"The console's certificate in {directory} cannot be read: {ex.Message} Run the command as an account that can read the console's folder.");
-            return CliExit.Failure;
-        }
-
         var given = (parsed.Get("url") ?? AddressOf(directory)).TrimEnd('/');
         if (!Uri.TryCreate(given, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || address.AbsolutePath != "/")
         {
@@ -810,13 +799,25 @@ public static class ConsoleCli
         }
         address = ServerJoin.AddressFor(address);
         var database = OpenState(parsed, environment);
-        var joins = new ConsoleJoins(database);
+        // a joining server or machine pins the suite's root, which the console makes at its first start
+        string fingerprint;
+        try
+        {
+            using var trust = OpenTrust(parsed, environment, database);
+            fingerprint = (await trust.StatusAsync(context.Cancellation)).Root;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or InvalidDataException)
+        {
+            await context.Error.WriteLineAsync($"The suite's authority of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
+            return CliExit.Failure;
+        }
+        // servers and machines join at the console's listener for members, two ports above its web address
+        var joins = new ConsoleJoins(database, membersPort: () => new ConsoleSettings(directory, address).MembersAddress.Port);
+        address = joins.MembersAddress(address);
         var minted = host
             ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
             : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
-        // a machine or a server that reaches the console through the front of the console's machine is served the front's certificate, and pins that one
-        var pinned = ConsoleFront.FromEnvironment().FingerprintFor(address.Host) ?? fingerprint;
-        var command = host ? ConsoleHosts.Command(address, minted.Token, pinned) : ConsoleJoins.Command(product, address, minted.Token, pinned);
+        var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
         if (host)
         {
             await context.Out.WriteLineAsync($"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
@@ -835,7 +836,7 @@ public static class ConsoleCli
         // the same join as the text of join-request.yaml, for a caller that writes the file itself: the host service, into the server's host folder
         if (!host) context.Data["request"] = JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Text();
         context.Data["console"] = address.GetLeftPart(UriPartial.Authority);
-        context.Data["console_thumbprint"] = Thumbprints.Format(fingerprint);
+        context.Data["suite_root"] = Thumbprints.Format(fingerprint);
         context.Data["product"] = product;
         context.Data["token_id"] = minted.Record.Id;
         context.Data["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O");

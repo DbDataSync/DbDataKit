@@ -84,14 +84,14 @@ curl --noproxy "*" -skf "$console_url/version" | grep -q '"product":"dbdatakit-c
 invite() { "$program" setup invite host "$@" --url "$console_url" --format json --settings "$root/one.yaml"; }
 made=$(invite runner gateway)
 token=$(jq -r .data.token <<< "$made")
-thumbprint=$(jq -r .data.console_thumbprint <<< "$made")
-jq -e --arg c "sudo dbdatakit join --console $console_url --token $token --console-thumbprint $thumbprint" '.data.command == $c' <<< "$made" > /dev/null \
+thumbprint=$(jq -r .data.suite_root <<< "$made")
+jq -e --arg c "sudo dbdatakit join --console $console_url --token $token --suite-root $thumbprint" '.data.command == $c' <<< "$made" > /dev/null \
   || { echo "the console printed another command: $made"; exit 1; }
 # a token that ends in a minute, spent at the end of the check once it has ended
 expiring=$(invite runner --minutes 1 | jq -r .data.token)
 expiring_made=$SECONDS
 # join reads the token piped in (--token -); the machine's own join below runs the command as printed, the token after --token
-join() { "$program" join --console "$console_url" --token - --console-thumbprint "$thumbprint" --machine "$machine" --settings "$root/two.yaml"; }
+join() { "$program" join --console "$console_url" --token - --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"; }
 
 # a token for the Workspace alone does not join a machine that runs a Runner, and the refusal names both
 workspace=$(invite workspace | jq -r .data.token)
@@ -100,7 +100,7 @@ grep -q "the runner is not among the services the token names (workspace)" "$roo
 ! grep -q '^console:' "$root/two.yaml" || { echo "a refused join wrote the console into the settings"; exit 1; }
 echo "a token that names another service is refused, naming the services it names"
 
-"$program" join --console "$console_url" --token "$token" --console-thumbprint "$thumbprint" --machine "$machine" --settings "$root/two.yaml"
+"$program" join --console "$console_url" --token "$token" --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"
 grep -q "^  address: $console_url\$" "$root/two.yaml" && grep -q "^  thumbprint: $thumbprint\$" "$root/two.yaml" && grep -q "^  machine: $machine\$" "$root/two.yaml" \
   || { echo "the join did not write the console into the settings:"; cat "$root/two.yaml"; exit 1; }
 echo "the second machine joined the console, and its settings name the console and its thumbprint"

@@ -37,7 +37,7 @@ public sealed class HostSettingsFileTests
         Assert.Equal(5, settings.WatchSeconds);
         // in the suite's start order, the console first
         Assert.Equal(["console", "gateway", "runner"], settings.Services.Select(s => s.Name));
-        Assert.Equal([7800], settings.Services[0].Publish);
+        Assert.Equal([7800, 7802], settings.Services[0].Publish);   // its web address and its listener for members
         Assert.Equal([7821, 7820], settings.Services[1].Publish);
         Assert.Empty(settings.Services[2].Publish);
         Assert.Equal(SuiteServices.Runner, settings.Services[2].Service);
@@ -87,15 +87,15 @@ public sealed class HostSettingsFileTests
     private const string Thumbprint = "sha256:3f0c4b1e2d5a6978877665544332211000ffeeddccbbaa998877665544332211";
 
     private static string RemoteConsole(string machine = "runner-1.example.com") =>
-        $"console:\n  address: https://console.example.com:7800\n  thumbprint: {Thumbprint}\n  machine: {machine}\n";
+        $"console:\n  address: https://console.example.com:7802\n  suite_root: {Thumbprint}\n  machine: {machine}\n";
 
     [Fact]
-    public void A_console_on_another_machine_is_kept_with_its_thumbprint_and_each_service_then_publishes_the_port_the_console_calls_it_at()
+    public void A_console_on_another_machine_is_kept_with_the_suites_root_and_each_service_then_publishes_the_port_the_console_calls_it_at()
     {
         var settings = Read($"schema: host/1\nservices:\n  gateway:\n    image: {Digest}\n  runner:\n    image: {Digest}\n  workspace:\n    image: {Digest}\n" + RemoteConsole());
         var console = settings.Console!;
-        Assert.Equal(new Uri("https://console.example.com:7800"), console.Address);
-        Assert.Equal(Thumbprint["sha256:".Length..], console.Thumbprint);
+        Assert.Equal(new Uri("https://console.example.com:7802"), console.Address);
+        Assert.Equal(Thumbprint["sha256:".Length..], console.SuiteRoot);
         Assert.Equal("runner-1.example.com", console.Machine);
         Assert.Equal([7820, 7821, 7822], settings.Services.Single(s => s.Name == "gateway").Publish);
         Assert.Equal([7840], settings.Services.Single(s => s.Name == "runner").Publish);
@@ -108,14 +108,17 @@ public sealed class HostSettingsFileTests
     [Fact]
     public void A_console_on_another_machine_beside_one_on_this_machine_or_a_publish_line_without_its_port_is_refused_naming_the_lines()
     {
-        Assert.Contains("`console` names the console at https://console.example.com:7800 and `services.console` (line 3) runs a console on this machine",
+        Assert.Contains("`console` names the console at https://console.example.com:7802 and `services.console` (line 3) runs a console on this machine",
             Refusal($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n" + RemoteConsole()));
-        Assert.Contains("`services.runner.publish` names 7841, and the console at https://console.example.com:7800 calls the runner at port 7840; add 7840",
+        Assert.Contains("`services.runner.publish` names 7841, and the console at https://console.example.com:7802 calls the runner at port 7840; add 7840",
             Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n    publish: [7841]\n" + RemoteConsole()));
-        Assert.Contains("`console.thumbprint` (line 7) is not sha256: and 64 hex digits",
-            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: sha1:00\n  machine: m1\n"));
-        Assert.Contains("`console.machine` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: {Thumbprint}\n"));
-        Assert.Contains("`console.address` (line 6) is 'http://c:7800'", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: http://c:7800\n  thumbprint: {Thumbprint}\n  machine: m1\n"));
+        Assert.Contains("`console.suite_root` (line 7) is not sha256: and 64 hex digits",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7802\n  suite_root: sha1:00\n  machine: m1\n"));
+        // a section written before the suite had a root pins the console's own certificate, and says how to join again
+        Assert.Contains("`console.thumbprint` (line 7) pins the console's own certificate",
+            Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7800\n  thumbprint: {Thumbprint}\n  machine: m1\n"));
+        Assert.Contains("`console.machine` is missing", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: https://c:7802\n  suite_root: {Thumbprint}\n"));
+        Assert.Contains("`console.address` (line 6) is 'http://c:7802'", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\nconsole:\n  address: http://c:7802\n  suite_root: {Thumbprint}\n  machine: m1\n"));
         Assert.Contains("`console.port` (line 9) is not a setting of the host service", Refusal($"schema: host/1\nservices:\n  runner:\n    image: {Digest}\n" + RemoteConsole() + "  port: 1\n"));
     }
 
