@@ -1,5 +1,6 @@
 using DbDataKit.Semantic;
 using DbDataKit.Serving.Semantic;
+using DbDataKit.OdbcProxy;
 using DbDataKit.Semantic.Ssas;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Secrets;
@@ -12,7 +13,8 @@ namespace DbDataGateway.Server.Serving;
 /// </summary>
 public static class SemanticModelsLoader
 {
-    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null)
+    /// <param name="proxyCredentials">The certificate and credential this Gateway presents to the ODBC proxy a model's Analysis Services connection names (<c>proxy=https://host:port;certificate=sha256:...;source=name</c>); null: it holds none, and such a connection cannot be read.</param>
+    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null, Func<OdbcProxyTarget, OdbcProxyCredentials?>? proxyCredentials = null)
     {
         DbDataKit.Semantic.Sandbox.Limits = options.Semantic.Combine.ToLimits();
         var models = new SemanticModels
@@ -23,7 +25,14 @@ public static class SemanticModelsLoader
             {
                 if (model.Ssas is null || !model.Ssas.TryGetValue(source, out var connection))
                     throw new InvalidOperationException($"Model '{model.Name}' has no Analysis Services connection for source '{source}'.");
-                return new SsasExecutor(secrets?.ResolveConnectionString($"Semantic.Ssas.{source}", connection, "ssas") ?? connection, fallback);
+                var resolved = secrets?.ResolveConnectionString($"Semantic.Ssas.{source}", connection, "ssas") ?? connection;
+                // a connection that names a proxy is read through the proxy, which runs the queries with ADOMD.NET on its Windows machine
+                if (OdbcProxyTarget.IsProxy(resolved))
+                {
+                    var target = OdbcProxyTarget.Parse(resolved);
+                    return new ProxySsasExecutor(target, () => proxyCredentials?.Invoke(target), fallback);
+                }
+                return new SsasExecutor(resolved, fallback);
             },
         };
         foreach (var entry in options.Semantic.Models)

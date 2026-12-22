@@ -175,7 +175,7 @@ public static class ProxyServer
             builder.Logging.AddProvider(new LineLoggerProvider(log));
             builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, listen.Port, () => certificate.Current, ListenPorts.AddressOf(listen)));
             // the sources a console published, read from the data folder on each call; a source no console published is refused as unknown-source
-            builder.Services.AddOdbcProxy(grants, sources, new OdbcProxyServerOptions { Audit = audit });
+            builder.Services.AddOdbcProxy(grants, sources, new OdbcProxyServerOptions { Audit = audit, Ssas = new DbDataKit.Semantic.Ssas.AdomdSsasRunner() });
             _app = builder.Build();
             _app.MapOdbcProxy();
             await _app.StartAsync(cancellationToken).ConfigureAwait(false);

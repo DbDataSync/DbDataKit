@@ -13,6 +13,7 @@
     <PackageReference Include="Grpc.Net.Client" />
     <Using Include="DbDataKit.Connections" />
     <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
+    <ProjectReference Include="..\DbDataKit.Semantic.Ssas\DbDataKit.Semantic.Ssas.csproj" />   <!-- the queries a proxy runs on Analysis Services, and the executor a Gateway reads them with -->
     <ProjectReference Include="..\DbDataKit.Connections.FlightSql\DbDataKit.Connections.FlightSql.csproj" />   <!-- reading compressed record batches, and a failure's trailers -->
     <ProjectReference Include="..\DbDataKit.Serving.FlightSql\DbDataKit.Serving.FlightSql.csproj" />   <!-- the compression plan of a result stream -->
     <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />   <!-- the console's signing key and the paired clients -->

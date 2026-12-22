@@ -1,9 +1,9 @@
 # Configuration, keys and joins
 
-Where each part of the suite keeps its settings, who writes them and what backs them up. Then every key, key ring and certificate: what it protects,
+Where each member of the suite (a service, the host service, the ODBC proxy) keeps its settings, who writes them and what backs them up. Then every key, key ring and certificate: what it protects,
 how it is kept, how it is made, whether it expires, and what losing it costs. Read it before you plan a backup, move a machine or rebuild one.
 
-Four kinds of place hold what a part keeps:
+Four kinds of place hold what a member keeps:
 
 - **The data folder** holds what a person reads or edits: the settings file, the join request until the join, `FIRST-RUN.txt` and the startup logs.
   Under the host service it is the host folder `/etc/dbdatakit/<service>/`, mounted at `/data` in the service's container.
@@ -29,7 +29,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 ## What a state database keeps
 
-A setting a person chooses is configuration. It is kept in the console's configuration repository, with its history, and reaches the part that uses
+A setting a person chooses is configuration. It is kept in the console's configuration repository, with its history, and reaches the member that uses
 it from there: a connection, an outbound list, a binding and its confirmation, a Runner group's limits. A state database keeps only:
 
 - what a server derives from the configuration or from published content, such as its copies of connections and what each channel serves;
@@ -45,7 +45,7 @@ administrator gives the Runners of a machine are the `labels` section of the gro
 (`runner.instance_label`, a derived copy). The setup checklist's skipped items (`setup.item`) are a screen's reading state, like how far a person has
 read the notification feed: losing them only shows the skipped items on the Home banner again.
 
-## What each part keeps
+## What each member keeps
 
 ### The console
 
@@ -129,7 +129,7 @@ settings file ([install.md](install.md#the-state-database-of-a-service-run-as-a-
 `secret:dbdatakit:server:state:host`, which `<program> secret set` stores in the service's own store. Its data folder and volume are one folder,
 the one `--repo` or `DBDATAKIT_DATA_<SERVICE>` names.
 
-### What a part reads before it reaches its state or the console
+### What a member reads before it reaches its state or the console
 
 These are on the machine only, and a rebuilt machine needs them again before anything starts:
 

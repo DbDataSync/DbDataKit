@@ -418,6 +418,16 @@ A Runner task reads a source through the ODBC proxy (`docs/odbc-proxy.md`, "Read
 4. Pair the lab's console key: `testenv/windows-domain/odbc-proxy-read` holds the tool (a console project with `Program.cs.txt` as its `Program.cs` and a reference to `DbDataKit.Runner.Connectors`); `dotnet run -- pub` prints the key's public half, which goes into the `pairedClients:` list of `server.yaml` as `{id: lab-console, name: lab console, kind: console, publicKey: <the key>, ceiling: [admin], paired: '2026-12-22T00:00:00Z'}`; restart the service.
 5. From this machine run `dotnet run -- read https://192.168.150.20:7881 <the proxy's instanceId> sales sha256:<the SHA-256 of C:\ProgramData\DbDataKit\proxy-x64\tls.cer>`. It opens the connection through the Runner's connector runtime, reads `sys.objects`, and shows what is refused: a proxy that is not on the outbound list, a runner with no credential, a write, and a proxy that presents another certificate than the pin.
 
+### Analysis Services through the proxy
+
+A source of the proxy whose engine is `ssas` reads `ssas1` as the account the proxy runs as (`docs/odbc-proxy.md`, "Analysis Services through the proxy"). Steps on `srv1`, after the Analysis Services setup above and with the proxy installed as in the section before:
+
+1. Run the proxy's service as the domain account of the role (`LAB\ssas-proxy` reads): give the account the right to sign in as a service, set it with `sc.exe config DbDataOdbcProxy64 obj= LAB\ssas-proxy password= ...`, and give it, with the owner and no other account, the proxy's data folder and its logs folder (`icacls <folder> /inheritance:r /grant:r SYSTEM:(OI)(CI)F Administrators:(OI)(CI)F LAB\ssas-proxy:(OI)(CI)F`, `/setowner`). The proxy refuses to start on a folder that another account may write or that an account it does not know holds. A new account starts on a new folder: remove the old one first, so the proxy makes its key and certificate again (the pin changes).
+2. Write `sources\budget.yaml` with `engine: ssas`, `access: readonly` and `connection_string: 'Data Source=ssas1.lab.test;Catalog=qis_budget'`, and pair the lab's console key as above.
+3. Run `dotnet run -- ssas https://192.168.150.20:7881 <the proxy's instanceId> budget sha256:<the pin>` of the tool. It reads the `Budget` table's rows with the Gateway's executor, and sends a TMSL command, an XMLA command, a DMV query and a DAX query.
+
+What the roles give, as the check showed it: `ssas-proxy` (read) reads 12 rows and has the TMSL and XMLA commands refused with `not-a-query`; `ssas-processor` (read and process) and `ssas-dbadmin` (administrator) are refused with `read-only` before any query runs.
+
 ## Passwords
 
 `lab.sh init` makes six passwords and keeps them in `~/.local/share/dbdatakit-lab/secrets.yml`, which only your account can read. The file is

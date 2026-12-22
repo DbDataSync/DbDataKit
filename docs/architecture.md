@@ -81,6 +81,21 @@ secret store as that person. The Workspace service never sees the login.
 - **A missing partner only warns.** When a Gateway group has no linked Runner group, or the reverse, both still start, Monitoring shows a warning, and
   requests wait in the outbox until the partner is there.
 
+## Where the suite runs
+
+The suite runs its services as Linux containers in each of these places:
+
+- On a physical machine:
+  1. Linux, with the services as containers on the machine.
+  2. Linux, with the services as containers in a Linux VM the VM keeper runs on the machine.
+- On a virtual machine, under VMware ESXi, Hyper-V or another hypervisor:
+  3. Windows Server 2025, with the services as containers in the VM keeper's Linux VM, which needs nested virtualization.
+  4. Linux, with the services as containers, as on a physical machine.
+  5. Linux, with the services as containers in the VM keeper's Linux VM, which needs nested virtualization.
+
+3 and 4 come first. CI tests 3 on Windows Server 2025 runners and 4 on Linux runners; 1, 2 and 5 are tested on lab machines.
+The suite is built for x64; arm64 is planned. The ODBC proxy is the exception to all of these: it runs on Windows itself.
+
 ## Sign-in
 
 - **The identity home** keeps people, groups and role assignments, and signs people in (OpenID Connect). It is the identity module of every Gateway
@@ -159,16 +174,19 @@ Each service's program only runs and configures its service. Everything else is 
   volume, a network for each pair of services that call each other), joins them to the console, on the same machine or, with `dbdatakit join` and a single-use token for the machine, on another, gives each container an endpoint to the host and a
   key of its own, derived from the host's master key, and gives each service a login to its state database, in a PostgreSQL the host starts or on an
   external server, with the password kept only in the service's own secret store, and it can keep its master key sealed to the machine's TPM. It also starts the sandboxed runs the Runner and the Workspace ask
-  for through their endpoints. `install.sh` installs it as one systemd unit, with the release's images pinned by digest, and starts the suite on a PostgreSQL
+  for through their endpoints. `install.sh` installs it from its image, with the release's images pinned by digest, and starts the suite on a PostgreSQL
   the host runs unless told to use another database. Every release carries a Sigstore attestation signed by the suite's release workflow run on `main`
   or on a version tag (`dist/release-trust.json`); `install.sh`, every upgrade and every image the host pulls are checked against it, and the commit in the
   signing certificate must be the commit the release's `images.json` records. A test machine may also trust the workflow at commits it lists in `host.yaml`.
   An image already on the machine starts as it is, and the host's status and the console show it as an unreleased build, with the commit each release
   was built from. An upgrade moves the state container to the release's PostgreSQL image of the same major version. `dbdatakit upgrade` moves the services to a new release's images and keeps a way back to the old
-  images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. The primary target on Windows is a Windows VM. Linux with containers, and the keeper's Linux VM with containers, stay supported. On Windows the host service runs the suite in the VM keeper's VM by default; the host on wslc waits for a more stable wslc. The
-  per-service installers go away now that the container install works on Windows through the VM.
+  images and state until the administrator drops it. An administrator can also start an upgrade, a rollback or its finish from the console, except where the state is on an external server. On Windows the host service runs the suite in the VM keeper's VM, the one supported way (see "Where the suite runs"), and
+  `dbdatakit` for Windows x64 installs with Scoop. The host on wslc is paused until Microsoft releases a stable wslc. The ODBC proxy is the one program
+  that runs on Windows itself, as a Windows service, also on versions with no VM such as Windows Server 2016.
 - **In progress.** A host can run its services on a gateway network (`network: gateway` in host.yaml) instead of the relay. Each service sits on internal-only networks whose only route out is an egress sidecar the host starts (`dbdatakit-egress`, the one container with NET_ADMIN). Its DNS server answers only the names on that service's list, and its firewall forwards only to the addresses those names resolved to and to the listed ports, including ports of the machine itself. Sandboxed runs keep no network, and the host API stays on the relay. It is built on Docker 28 and later on Linux; Podman and Windows (wslc) are planned.
-- **Planned.** The host service runs from an image of its own, like the services, on every Linux machine and in the keeper's VM: the container platform's restart policy keeps it running, a small `dbdatakit` command on the machine runs the host's commands in its container, and every upgrade, from the console, the machine or Windows, is a handover from the running host to a host of the new image, which takes over the services and leaves the old one a way back.
+- **Built.** The host runs only from its image, kept running by the container platform's restart policy, with no systemd unit, and a small
+  `dbdatakit` command on the machine runs the host's commands in its container. Every upgrade, from the console, the machine or Windows, is a
+  handover to a host of the new image, with a way back.
 - **In progress.** The host service can run in a VM of its own that the VM keeper (`dbdatakit vm`, the library `DbDataKit.VmKeeper`) runs, on Linux
   with KVM and QEMU and on Windows with Hyper-V. The VM boots Fedora CoreOS from the vendor's published image, pinned by version and sha256 and used
   read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
@@ -222,6 +240,14 @@ Each service's program only runs and configures its service. Everything else is 
   from it, and still enforces its bindings. Secrets are managed from the console, which keeps each one's name, where it is bound and its dates, and
   passes the value straight to the stores of the groups that use it, keeping no copy. Content and history (projects, published packages, runs, audit,
   the people directory) keep their own stores.
+- **Planned.** Programs of the suite trust each other one way (`planning/TRUST.md`). The signer, a program with no web listener reached only
+  from the console's container, holds the issuing and policy keys under an offline root; every call between them is mutual TLS checked by
+  `DbDataKit.Trust`, and one signed policy, split by zone, says which kind and group may call which service, read which source and which secret.
+- **Planned.** Secrets live in a vault, never in a service's store, group state or configuration (`planning/OPENBAO.md`): an OpenBao cluster per
+  zone, or the customer's HashiCorp Vault or Azure Key Vault. A service reads only what the policy grants and keeps its last value through an
+  outage; the console never reads a value.
+- **Planned.** Every link between the suite's programs reports its last success, its last failure with its reason class, and its deadline
+  through one model in `DbDataKit.Monitoring`, shown together on the console's Monitoring.
 
 ## Where the conventions live
 
