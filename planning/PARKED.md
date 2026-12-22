@@ -230,14 +230,6 @@ decided when it is built, after scripts and compiled projects; first check that 
 
 rendering RDL files in the suite (Majorsilence Reporting, or FastReport if its spike fails); verifying the Flight SQL ODBC driver on a report server; published semantic views in semantic SQL. Known gaps: Majorsilence refuses matrices, gauges, sparklines, maps and `Lookup`, so a sample of real reports goes through its `rdl-doctor` and renders on Linux and Windows with pushed data before anything is promised; its own data providers stay off and code in a report (`<Code>`, `<Classes>`, `<CodeModules>`) is refused; the decompiled `ReportViewerCore` is not recommended (`docs/bi-tools-on-semantic-models.md` has the routes).
 
-## Console-started pairing
-
-For networks where a server cannot reach the console (low priority; the join by token works). Moved from INSTALLER's tasks.
-
-**What.** Console-started pairing for networks where a server cannot reach the console (low priority): `setup invite` and the Add a server screen offer it; the console still generates the command for the remote, code included; it then either takes the remote's address up front, or waits for the user to run the command there and enter the address the command prints; it then connects to the server and pins it, with the token's scope and single use
-
-**Done when (as it was written).** Servers suite: a Runner whose calls to the console are blocked joins by this path and is listed ready, once with its address given up front and once with the address the command printed entered afterwards; a reused or expired code is refused; a Playwright story of entering the address
-
 ## Creating a service's login and database on request
 
 A convenience, parked: the administrator creates the login and database today, and `state grants` prints what is needed. Moved from TRUSTZONES' tasks.
@@ -264,3 +256,37 @@ network access to a service's database (SQL Server Express, a private container 
 **Open questions.** Where the option is switched on (the console's state settings, per service); how the grant is made (`state grants` for the console's
 login, limited to those three modules); how the console falls back to the API when the database is unreachable; and a test on SQL Server and PostgreSQL that the grant is
 read-only and limited to those modules, which is the "Done when" of a task made when the owner schedules this.
+
+## wslc, paused until Microsoft releases a stable version
+
+Parked (owner, 2026-12-21): on Windows the suite runs in the VM keeper's VM (`docs/vm-keeper.md`), and wslc, WSL's containers, waits for a stable
+release from Microsoft. In the lab, an image loaded into a live session and many concurrent connections to a published port leave a session that
+cannot end, and nothing the host does avoids it (`docs/sandbox.md`, "When a session does not end"). What is built stays: the libraries
+`DbDataKit.Sandbox.Wslc` and `DbDataKit.Sandbox` with its wslc launcher (`docs/sandbox.md`, "Windows (wslc)"), `dist/wsl-install.ps1` and
+`dist/wsl.json`, and the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe`. The work below left its subjects; the whole text of each is in the
+history of the subject's file at commit e534cbe66.
+
+- **The host service on Windows with wslc** (from CTRHOST's tasks): the Windows host program that starts the services in a wslc session under a
+  virtual account, with the host's process and memory calls on wslc, the master key under DPAPI, Scoop's install turning on WSL, the host folders'
+  access lists checked, "Windows must be restarted" shown, and the front accepting only each service's own certificate. Done when a job of
+  `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks.
+- **The gateway network on wslc** (from CTRHOST's tasks; the rootful Podman half stays there): the lab runs the checks of `docs/host-service.md`,
+  "On Windows (wslc)", and writes there whether the gateway network can be built on wslc.
+- **wslc's hang counted in the lab** (from CTRHOST's task on the nested Windows hypervisor): `wslc load` then `wslc system session terminate`,
+  counted for each change the lab tries, beside the repeated `check-vm.ps1`.
+- **Sandboxed runs from the containers on Windows with wslc** (from CTRSANDBOX's tasks): the Runner's container asks the host for a run in the wslc
+  session, with a volume per run and the relay carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes.
+- **A separate wslc session for runs** (from CTRSANDBOX's open designs): a second session, a second VM, keeps a container escape from a run away
+  from the services.
+- **The launcher's end of a wslc session bounded** (from SANDBOX's tasks): `Session.Terminate` and the session's `Dispose` get 60 seconds on a
+  thread of their own, then the session is recorded as left and the next run starts a new one; the default memory and CPUs of a session fit a
+  hosted Windows runner.
+- **SANDBOX's wslc findings** (from "The sandbox"): what the CI check found on Windows Server 2025, what is known of wslc from its package and
+  source, the check by hand on Windows 11 and wslc's start times.
+- **The wslc job's lost steps** (from CI's tasks): a step of `sandbox-wslc / wslc on Windows Server 2025` runs past its own limit, the job is
+  cancelled at 40 minutes and its log is lost (`docs/ci-flakes.md`). The job is reported, not required (`REPORTED_ONLY` in
+  `scripts/ci_required.py`). While wslc is paused, `sandbox-wslc.yml` is meant to run only when dispatched by hand; today the workflow Pull request
+  still calls it for a change to the sandbox library, and the promotion run calls it.
+- **wslc as the production path on Windows** (from CI's section on the plan CONTAINERS): the wslc jobs of `sandbox-wslc.yml` matter again when
+  wslc is un-parked.
+- **The installed-suite fixture on Windows with wslc** (from TESTING's tasks).

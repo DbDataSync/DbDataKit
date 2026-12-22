@@ -11,7 +11,7 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 - The Gateway runs `Bitness: x86` ODBC sources in `dbdatagateway-worker.exe` (`DbDataGateway.Worker`, published `win-x86`, framework-dependent). The
   Gateway starts it, talks to it over loopback Arrow Flight guarded by a secret per launch, and restarts it (`DbDataGateway/README.md`, "32-bit ODBC").
 - Arrow IPC compresses column buffers with LZ4 or ZSTD.
-- Joining a server to the console by the command the console gives (a join token and the console's certificate thumbprint), and Scoop installs of Windows services through the shared service code.
+- Joining a server to the console by the command the console gives (a join token and the root's fingerprint), and Scoop installs of Windows services through the shared service code.
 - The proxy's protocol, its server and its client connection: the library `DbDataKit.OdbcProxy` (`docs/odbc-proxy.md`).
 - The proxy's two programs, `dbdatakit-proxy-x64` and `dbdatakit-proxy-x32` (`DbDataOdbcProxy/`): each a Windows service installed with Scoop and
   joined to a console by the command the console prints (`docs/odbc-proxy.md`, "The proxy as a Windows service").

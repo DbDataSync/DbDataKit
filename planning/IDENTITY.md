@@ -35,7 +35,8 @@ None left: what is open is the designs below.
 
 A person's roles on a server are bounded twice today: by the home's assignment on that server and by the ceiling the server gave the console when it
 joined. To settle: whether the ceiling stays as the server's own limit on what any console may ask for (a server's protection against a console
-that is taken over) or the home's assignments alone decide.
+that is taken over) or the home's assignments alone decide. Under TRUST the ceiling is set at the join and carried in the member's suite certificate, which the
+signer issues from the join (`planning/TRUST.md`, "A member's certificate").
 
 ### Groups and roles on the Gateway
 
@@ -48,12 +49,6 @@ when they ask what a person may read.
 Roles an administrator defines (AGENTTOOLS, the open design on a permissions model) and the principal an action runs as in each channel (ACTIONS-3)
 both need a home. With one directory the home is the natural place; to settle with those subjects: the shape of a user-defined role, and where the
 approval records of an action's grants are kept.
-
-### An identity for the console itself
-
-The console has no identity of its own toward a server: it calls as the person it relays for, or as itself at a fixed level. Unattended work (the
-renewal of certificates, scheduled agents, knowledge runs) needs one. To settle: whether the console gets a service account in the home, and what it
-may do.
 
 ## Needs from other subjects
 

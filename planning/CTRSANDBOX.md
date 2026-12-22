@@ -2,7 +2,7 @@
 
 ## Goal
 
-The host service starts sandboxed runs beside the service containers, in the same Docker daemon or wslc session, from a minimal runtime image with
+The host service starts sandboxed runs beside the service containers, in the same Docker daemon, on Linux or in the keeper's VM, from a minimal runtime image with
 its own user; each run sees only its own folder and reaches the Runner's socket directly on both platforms. The overall design is the plan
 [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRECTION.md).
 
@@ -26,7 +26,6 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CTRSANDBOX-3 | gVisor on Linux: when `runsc` is registered with Docker, the host uses it for runs (with `--host-uds=open`, SANDBOX-29's registration); when it is not, the host warns once at start | SANDBOX-29 | S | tests of both cases |
-| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay stays as the run's channel, carried by the host as on Linux, and the relay's old path through a folder shared from Windows goes. Why not now: wslc is paused until Microsoft releases a more stable wslc; the keeper's VM is the default on Windows (owner, 2026-12-21) | CTRHOST-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
 
 ## Open designs
 
@@ -44,11 +43,6 @@ with no alternative when it causes a problem. Sync and Build run as provided by 
 
 **Open questions.** Whether a reused volume is emptied by the host service or by the run's start; how the console and the audit label a task whose
 runs share a volume; whether a warm container per task (started once, given runs) is a third option.
-
-### A separate session for runs on Windows
-
-A second wslc session (a second VM) for sandboxed runs would keep a container escape from a run away from the services. The run's socket then has no
-shared volume to cross, the host carries the run's relay across sessions, as it does within one. Later hardening (`planning/plans/CONTAINERS/DIRECTION.md`, "Security").
 
 ## Needs from other subjects
 

@@ -10,7 +10,7 @@ definition that reads a blocked dataset is refused.
 
 - The shared API, its registry and client (`DefinitionsClient`); the Runner and the Gateway mount it; Build's data sources and models and the
   Workspace's models and data-source documents publish through it; data-source secrets are slots bound per channel. Those bindings are system
-  configuration, kept in the server's `bindings.yaml` of the console's central configuration repository; the secret values stay in the group's secret store.
+  configuration, kept in the server's `bindings.yaml` of the console's central configuration repository; the secret values are kept in the zone's vault (OPENBAO).
 - Signatures, trust stores and the Publishers screens; instances verify at preparation; no second signature by an approver.
 - Prune: built for runner versions and the serving kinds through the management API, with screens for runner versions and semantic models; none for
   entity models and apps, and the semantic models' prune is not called from the console (old 14a SL07).
