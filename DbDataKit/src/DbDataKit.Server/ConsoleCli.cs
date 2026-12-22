@@ -57,10 +57,10 @@ public static class ConsoleCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "members-listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--members-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -72,6 +72,13 @@ public static class ConsoleCli
                 await context.Error.WriteLineAsync($"--listen is an https address or a list of them, such as https://localhost:7800. {e.Message}");
                 return CliExit.Usage;
             }
+        }
+
+        Uri? membersListen = null;
+        if (parsed.Get("members-listen") is { } membersText && (!Uri.TryCreate(membersText, UriKind.Absolute, out membersListen) || membersListen.Scheme != Uri.UriSchemeHttps))
+        {
+            await context.Error.WriteLineAsync("--members-listen is the https address of the console's listener for members, such as https://0.0.0.0:7802.");
+            return CliExit.Usage;
         }
 
         Uri? publicUrl = null;
@@ -131,7 +138,7 @@ public static class ConsoleCli
                     throw;
                 }
                 settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings)
-                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, MembersListen = membersListen, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);

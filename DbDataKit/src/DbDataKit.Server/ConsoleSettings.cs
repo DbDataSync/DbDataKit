@@ -11,6 +11,17 @@ namespace DbDataKit.Server;
 /// <param name="PublicUrl">The address people open it at, when that is not the address it listens on (a container listens on every address; a gateway answers on a name of its own). A passkey is bound to this name and port, and an invitation link is made from it, so it has to be the one in the browser's address bar. Null: the address it listens on, or <c>localhost</c> on the same port where that is every address.</param>
 public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUrl = null, Uri? AnnounceListen = null, StateSettings? State = null)
 {
+    /// <summary>
+    /// The address of its listener for members (<c>--members-listen</c>): where servers and machines join and renew their suite certificates, over TLS
+    /// with the console's suite certificate. Null: the host of <see cref="Listen"/> on its port plus two (7802 beside 7800), or any free port when
+    /// <see cref="Listen"/> asks for one (port 0).
+    /// Design: docs/suite-trust.md#the-consoles-listener-for-members
+    /// </summary>
+    public Uri? MembersListen { get; init; }
+
+    /// <summary>The address the listener for members listens on: <see cref="MembersListen"/>, or the one it defaults to.</summary>
+    public Uri MembersAddress => MembersListen ?? new UriBuilder(Listen) { Port = Listen.Port == 0 ? 0 : Listen.Port + 2, Path = "" }.Uri;
+
     /// <summary>Every address it listens on (<c>listen</c> as a list): <see cref="Listen"/> is the first, the one people are sent to. Empty: <see cref="Listen"/> alone.</summary>
     public IReadOnlyList<Uri> ListenAll { get; init; } = [];
 
@@ -93,7 +104,7 @@ public static class ConsoleState
     /// </summary>
     public static StateScope Scope { get; } = new(Group: "console");
 
-    public static IReadOnlyList<StateModule> Modules { get; } = [IdentityModule.Module, NotificationsModule.Module, DbDataKit.Identity.FederationModule.Module, RunsModule.Module, AuditModule.Module, AgentsModule.Module, SetupModule.Module, DeliveryModule.Module, BindingPostureModule.Module, QualityModule.Module, BacklogModule.Module, ReleasesModule.Module, DbDataKit.Web.Trust.TrustModule.Module, DeploysModule.Module, HostsModule.Module];
+    public static IReadOnlyList<StateModule> Modules { get; } = [IdentityModule.Module, NotificationsModule.Module, DbDataKit.Identity.FederationModule.Module, RunsModule.Module, AuditModule.Module, AgentsModule.Module, SetupModule.Module, DeliveryModule.Module, BindingPostureModule.Module, QualityModule.Module, BacklogModule.Module, ReleasesModule.Module, DbDataKit.Web.Trust.TrustModule.Module, DeploysModule.Module, HostsModule.Module, SuiteTrustModule.Module];
 
     private static string AppliedBy => $"{ConsoleSettings.Product} {typeof(ConsoleState).Assembly.GetName().Version}";
 

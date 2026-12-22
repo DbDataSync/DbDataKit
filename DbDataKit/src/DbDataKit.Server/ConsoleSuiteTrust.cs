@@ -75,7 +75,7 @@ public sealed class SuiteTrustRefusedException(string message) : Exception(messa
 /// <c>console</c>) for its listener for members.
 /// Design: docs/suite-trust.md
 /// </summary>
-public sealed class ConsoleSuiteTrust : ISuiteIssuer
+public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 {
     public static readonly SecretName AuthorityName = new("server", "trust", "authority");
     public static readonly SecretName RootName = new("server", "trust", "root");
@@ -118,6 +118,12 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
         _addresses = addresses;
         _clock = clock ?? TimeProvider.System;
         Own = new SuiteTrustFolder(SuiteTrustFolder.In(volume), new SecretStoreSuiteKeys(secrets, provider), _clock);
+    }
+
+    public void Dispose()
+    {
+        _gate.Dispose();
+        _authority?.Dispose();
     }
 
     /// <summary>The console's own trust folder: its certificate for its listener for members.</summary>
@@ -202,8 +208,11 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
         {
             ServerCertificateContext = served.Context,
             ClientCertificateRequired = true,
-            // a joining member has no certificate yet: each route checks the one it was given, or that it needs none
-            RemoteCertificateValidationCallback = (_, _, _, _) => true,
+            // a joining member has no certificate yet, so none is taken; one that is presented must chain to the suite's root through an issuing key it
+            // knows. Whether the console issued it and still stands by it is each route's check, which says why to the member
+            RemoteCertificateValidationCallback = (_, certificate, chain, _) => certificate is null
+                || SuitePeers.ChainProblem(certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), Authority.Root,
+                    [Authority.Issuing, .. SuitePeers.SentBy(chain)], _clock.GetUtcNow()) is null,
         };
     }
 

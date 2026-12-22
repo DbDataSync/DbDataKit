@@ -89,7 +89,7 @@ public static partial class HostSettingsFile
     /// <summary>The ports each service publishes when its entry names none: the console's web address, and the Gateway's public listener (its identity home, where people sign in) and Flight SQL port.</summary>
     public static IReadOnlyList<int> DefaultPublish(SuiteService service) => HostedService.NameOf(service) switch
     {
-        "console" => [7800],
+        "console" => [7800, 7802],
         "gateway" => [7820, 7821],
         _ => [],
     };

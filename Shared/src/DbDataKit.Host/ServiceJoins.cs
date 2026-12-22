@@ -27,8 +27,8 @@ public sealed class ServiceJoinException(string message, Exception? inner = null
 /// in the console's container as the console's account, whether it lists that id. A server the console lists at an address that names the
 /// service, under another id, is another machine's and counts for nothing; a service the console lists under its id is joined wherever its address
 /// is now. When the console does not list the id, or the service has not started yet and has none, the host has the console make a single-use join token (<c>setup invite</c>) and writes the join request the console gives back into the
-/// service's host folder, owned by the service's account and readable by it alone. The service joins the console at its start, at the address
-/// <c>https://console:7800</c>, and the console calls it back at its container's host name, the service's name.
+/// service's host folder, owned by the service's account and readable by it alone. The service joins the console at its start, at the console's
+/// listener for members (<c>https://console:7802</c>, which the console puts in the request), and the console calls it back at its container's host name, the service's name.
 /// Design: docs/host-service.md#joining-the-services
 /// </summary>
 public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? clock = null)

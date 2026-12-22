@@ -119,6 +119,15 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         RemoteCertificateValidationCallback = ValidateServer(expect, observe),
     };
 
+    /// <summary>
+    /// Null when <paramref name="peer"/>, a member's certificate, chains to <paramref name="root"/> through one of <paramref name="extra"/> and is valid
+    /// at <paramref name="now"/>; otherwise why not. It says nothing of revocation, the list of issued certificates or the name: <see cref="Check"/> does.
+    /// </summary>
+    public static string? ChainProblem(X509Certificate2 peer, X509Certificate2 root, IEnumerable<X509Certificate2> extra, DateTimeOffset now) => Chain(peer, root, extra, now, length: 3);
+
+    /// <summary>The certificates a TLS handshake's peer sent with its own, from the chain the platform handed over.</summary>
+    public static IEnumerable<X509Certificate2> SentBy(X509Chain? chain) => Sent(chain);
+
     // the certificates the peer sent with its own, as the platform put them in the chain it handed over
     internal static IEnumerable<X509Certificate2> Sent(X509Chain? chain) =>
         chain is null ? [] : [.. chain.ChainPolicy.ExtraStore, .. chain.ChainElements.Select(e => e.Certificate)];
