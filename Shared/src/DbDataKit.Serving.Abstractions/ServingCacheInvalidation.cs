@@ -17,6 +17,17 @@ namespace DbDataKit.Serving;
 public sealed record DataChangedNotice(string Dataset, string Product, DateTimeOffset At, string? Run = null, bool OnlyIfServed = false);
 
 /// <summary>
+/// The areas of a Gateway's management API that trusted suite peers other than the console call, as the trust policy's rules name them in <c>areas</c>:
+/// <see cref="Data"/> for a data-change notice, <see cref="Lineage"/> for the lineage graph.
+/// </summary>
+public static class GatewayPeerAreas
+{
+    public const string Data = "data";
+
+    public const string Lineage = "lineage";
+}
+
+/// <summary>
 /// The <c>data.changed/1</c> message (24a UC13): a JSON object with <c>message</c>, <c>dataset</c>, <c>product</c> and optionally <c>run</c> and <c>at</c>, sent over the management channel a producer already has to the serving group (a signed
 /// management call, so a forged or replayed one is refused by the channel before it gets here). Any other key is refused by name: the message names a dataset and nothing else, so no row data and no statement text can travel in it.
 /// </summary>

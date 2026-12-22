@@ -375,7 +375,7 @@ public static class GatewayHost
         // the Gateway's own certificate, made from its settings on first use; a group of instances shares it through the state. Without TLS nothing is
         // resolved, so the state is not opened here and a start fails at the step that is really wrong (a literal secret, say)
         builder.Services.AddSingleton(sp => new GatewayOwnCertificate(() => options.Tls.Mode == TlsMode.None ? null : GatewayTls.Manage(options, dataDirectory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
-            secrets: sp.GetRequiredService<SecretsRuntime>(), group: sp.GetRequiredService<GroupCertificate>())));
+            secrets: sp.GetRequiredService<SecretsRuntime>())));
         // the slots' bindings of the group's definitions are a file of its part, which every publisher over the state reads
         builder.Services.AddSingleton(sp => GatewayDefinitionsManagement.UseBindings(DbDataGateway.Server.State.GatewayState.Open(dataDirectory, options.State.ToSettings(),
             text => sp.GetRequiredService<SecretsRuntime>().ResolveConnectionString("Gateway:State:Connection", text, "state")), sp.GetRequiredService<DbDataKit.Config.Git.LocalConfigCopy>()));
@@ -404,12 +404,9 @@ public static class GatewayHost
         builder.Services.AddSingleton<DbDataGateway.Server.State.ServingInstanceLease>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DbDataGateway.Server.State.ServingInstanceLease>());
         builder.Services.AddSingleton<IReadinessProbe>(sp => new CertificateReadinessProbe(() => sp.GetRequiredService<GatewayOwnCertificate>().Current, GatewayTls.RenewBeforeDays));
-        // a group of self-signed instances presents one certificate, kept in its state
-        builder.Services.AddSingleton<GroupCertificate>();
-        // a gateway that joined no console renews its own certificate; once a console is paired, the console renews it (Design: docs/install.md#renewing-the-management-certificates)
+        // the Gateway's own certificate, which it presents until it holds its suite certificate, is renewed by the Gateway itself
         if (options.Tls.Mode != TlsMode.None)
-            builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!,
-                () => sp.GetRequiredService<Management.GatewayJoinTarget>().Clients is not { } clients || !clients.All().Any(c => c.Kind == DbDataKit.Web.Trust.ClientKind.Console),
+            builder.Services.AddHostedService(sp => new DbDataKit.Web.Trust.ManagementCertificateUpkeep(sp.GetRequiredService<GatewayOwnCertificate>().Management!, () => true,
                 sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls")));
         // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
         // the configuration folder is this Gateway's local copy of its part of the console's configuration; one object records the changes made to it here
@@ -443,7 +440,7 @@ public static class GatewayHost
                             https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                         });
                     });
-            GatewayManagementHost.Listen(kestrel, options, certificate);
+            GatewayManagementHost.Listen(kestrel, options, certificate, kestrel.ApplicationServices.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder);
         });
     }
 

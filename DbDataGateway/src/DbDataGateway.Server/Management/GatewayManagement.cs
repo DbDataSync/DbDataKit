@@ -21,7 +21,6 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// <list type="bullet">
 /// <item><c>GET /api/v1/about</c>: which server this is (viewer).</item>
 /// <item><c>GET /api/v1/config</c>: every effective setting with where it came from, secrets masked, and what the validator says about the current configuration (admin).</item>
-/// <item><c>GET /api/v1/clients</c>: the paired server clients, by id and name, for handing a data source over (admin).</item>
 /// <item><c>GET /api/v1/lineage</c>: the Gateway's part of the lineage graph, in the wire form every server's lineage has (viewer; <see cref="GatewayLineage"/>).</item>
 /// <item><c>GET /api/v1/state</c> (viewer), <c>GET</c> and <c>POST /api/v1/state/maintenance</c> (viewer, admin): the state and its pending migrations, and the maintenance mode (<c>DbDataKit.State.Api</c>).</item>
 /// <item><c>GET</c>, <c>PUT</c> <c>/api/v1/config/server.yaml</c> and <c>POST .../check</c>, <c>.../edit</c>: the serving settings with secrets masked, checked as a draft and written as a commit (admin; <see cref="GatewayServerSettings"/>).</item>
@@ -29,7 +28,7 @@ public sealed record ManagementResult(int Status, JsonNode Body)
 /// </list>
 /// A secret is never part of an answer: the settings are shown the way <c>config show</c> shows them, and the sentinel test puts a value in every place a secret can be and looks for it in every answer.
 /// </summary>
-public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, IPairingCodeStore? pairingCodes = null, GatewaySemanticModels? semanticModels = null, Func<IReadOnlyList<PairedClient>>? pairedClients = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null)
+public sealed partial class GatewayManagement(IConfigurationRoot configuration, string configDirectory, string instanceId, string version, GatewayDataSources? dataSources = null, GatewayIdentities? identities = null, GatewayActivity? activity = null, GatewayCertificate? certificate = null, GatewaySecrets? secrets = null, GatewaySemanticModels? semanticModels = null, DbDataKit.Identity.IdentityAdminApi? identityAdmin = null, GatewayEntityModels? entityModels = null, DbDataKit.State.Api.StateManagement? stateApi = null, GatewayApps? apps = null, GatewayViewsManagement? views = null, IAuditLog? audit = null, GatewayServerSettings? serverSettings = null, GatewayUserQueries? userQueries = null, GatewaySemanticRuns? semanticRuns = null, GatewayLineage? lineage = null, GatewayDefinitionsManagement? definitions = null, GatewayCacheManagement? cache = null, GatewayExportManagement? export = null, GatewayAccessManagement? accessKeys = null, GatewayHostNamesManagement? hostNames = null, GatewayKerberosAccounts? kerberos = null, DbDataKit.Config.Git.LocalConfigCopy? copy = null, Action? reload = null, DbDataKit.Config.Git.GroupConfigCopy? group = null, Func<JsonObject>? identityHome = null, GatewayGroupKeyManagement? groupKey = null)
 {
     /// <summary>The Gateway's lineage graph as the cache maps a data change to what it serves (24a UC13); null when the lineage is not wired.</summary>
     public DbDataKit.Lineage.LineageGraph? BuildLineage() => lineage?.Build(readers: false, out _);
@@ -68,17 +67,6 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
                 return caller.Holds(ServerRole.Viewer) ? ManagementResult.Ok(About()) : Denied(ServerRole.Viewer);
             case ("GET", Prefix + "/config"):
                 return caller.Holds(ServerRole.Admin) ? ManagementResult.Ok(Config()) : Denied(ServerRole.Admin);
-            case ("GET", Prefix + "/clients") when pairedClients is not null:
-                // T13: the server clients (a Build server) a data source can be handed to; ids and names only, never a key
-                return caller.Holds(ServerRole.Admin)
-                    ? ManagementResult.Ok(new JsonObject { ["clients"] = new JsonArray([.. pairedClients().Where(c => c.Kind == ClientKind.Server).Select(c => (JsonNode)new JsonObject { ["id"] = c.Id, ["name"] = c.Name })]) })
-                    : Denied(ServerRole.Admin);
-            case ("POST", PairingCodeIssuer.Path) when pairingCodes is not null:
-            {
-                // T11: the code a console asks for so that another server (a Build server) can pair as a publisher without anyone typing it
-                var (status, answer) = PairingCodeIssuer.Issue(pairingCodes, caller.Holds(ServerRole.Admin), body);
-                return new ManagementResult(status, answer);
-            }
             case ("POST", Prefix + "/config/validate"):
                 return caller.Holds(ServerRole.Admin) ? Validate(body) : Denied(ServerRole.Admin);
             case (_, Prefix + "/config/server.yaml" or Prefix + "/config/server.yaml/check" or Prefix + "/config/server.yaml/edit"):

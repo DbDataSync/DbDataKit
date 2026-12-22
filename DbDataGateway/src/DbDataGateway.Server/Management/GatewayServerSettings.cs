@@ -27,7 +27,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
     private const int MaxBytes = 256 * 1024;
 
     /// <summary>Keys the pairing commands keep: a change here would lock a console out or unpair it, so it is made by <c>server pair</c>, not by this editor.</summary>
-    public static readonly IReadOnlyList<string> Protected = ["instanceId", "pairedClients"];
+    public static readonly IReadOnlyList<string> Protected = ["instanceId"];
 
     /// <summary>Top-level keys a running Gateway reads when it starts (listeners, certificates, the modules it mounts, the state it opens, the hosts it runs): a change to one takes effect at the next start.</summary>
     public static readonly IReadOnlyList<string> RestartKeys =

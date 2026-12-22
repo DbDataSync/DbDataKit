@@ -38,12 +38,6 @@ public static class GatewayCalls
     /// <summary>What a call to a Gateway takes of its certificate: a Gateway of any group (the address chose which).</summary>
     public static SuiteExpectation Expect { get; } = SuiteExpectation.Of(SuiteKinds.Gateway);
 
-    /// <summary>The area of a data-change notice on a Gateway, as the policy's rules name it.</summary>
-    public const string DataArea = "data";
-
-    /// <summary>The area of a Gateway's lineage, as the policy's rules name it.</summary>
-    public const string LineageArea = "lineage";
-
     /// <summary>A handler for one call to a Gateway, presenting <paramref name="client"/>'s certificate; with <paramref name="outbound"/>, every connection is checked by the server's outbound gate under <paramref name="operation"/> first.</summary>
     public static Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> Handler(SuiteClient client, DbDataKit.Outbound.OutboundGate? outbound = null, string? operation = null) =>
         async (_, ct) =>
