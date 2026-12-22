@@ -43,7 +43,13 @@ public static class RunnerCli
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
-        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
+        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
+            .With([ServerIdVerb.Create(args =>
+            {
+                // the group's id: every instance of a group shares one, kept in its state
+                var directory = DirectoryOf(args, environment);
+                return ServerIdVerb.Known(Path.Combine(directory, "server.yaml"), RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment));
+            })]),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment))),
         RunsNoun(environment),
         TasksNoun(environment),

@@ -20,9 +20,19 @@ public static class Cli
         DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
             () => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error), context.Error);
 
+    /// <summary>The instance id of the Gateway <c>--repo</c> names: its group's, kept in the group's state, so every instance answers the same.</summary>
+    private static string? KnownIdOf(string[] args)
+    {
+        var at = Array.LastIndexOf(args, "--repo");
+        var dataDirectory = at >= 0 && at + 1 < args.Length ? Path.GetFullPath(args[at + 1]) : GatewayConfigFile.ResolveDataDirectory();
+        var options = GatewayConfiguration.LoadOptions(dataDirectory);
+        options.DataDirectory = dataDirectory;
+        return DbDataKit.Web.Trust.ServerIdVerb.Known(GatewayConfigFile.PathIn(dataDirectory), IdentityCommand.OpenState(options));
+    }
+
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
-        ServerNoun.Create(RunServerAsync),
+        ServerNoun.Create(RunServerAsync).With([DbDataKit.Web.Trust.ServerIdVerb.Create(KnownIdOf)]),
         DbDataKit.Web.Trust.JoinPairCommand.Create(new DbDataKit.Web.Trust.PairCommandOptions(Program,
             args => args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : GatewayConfigFile.ResolveDataDirectory())),
         CertNoun(),

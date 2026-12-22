@@ -75,6 +75,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         // an instance of the Runner group, as the caller: its suite certificate from the same console
         caller = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(root, "runner-trust"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "runner-key.pem")));
         await TestJoins.IssueAsync(console, caller, "127.0.0.1", "runner-1", DbDataKit.Trust.SuiteKinds.Runner, Group);
+        await PublishAsync();
         viewerId = TestPeople.Create(console.Services, "Val Viewer", ConsoleRole.Viewer).Id;
     }
 
@@ -82,6 +83,13 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
     private Task<RegisteredInstance> JoinProxyAsync(string name) =>
         TestJoins.JoinAsync(console, proxy!.Services.GetRequiredService<SuiteTrustService>().Folder, settings.Listen[0], settings.InstanceId(), DbDataKit.Trust.SuiteKinds.Proxy, ProxyGroup,
             ServerRole.Admin, name, ProxyServer.JoinProduct(SuiteServices.OdbcProxy32));
+
+    /// <summary>The console's policy now, kept by the proxy and the caller as the console's push keeps it: it lists every certificate the console issued.</summary>
+    private async Task PublishAsync()
+    {
+        await TestJoins.PublishToAsync(console, proxy!.Services.GetRequiredService<SuiteTrustService>().Folder);
+        await TestJoins.PublishToAsync(console, caller);
+    }
 
     /// <summary>Starts the 32-bit program's host on its folder, as a service start does: its sources, its suite certificate and the policy come from the folder.</summary>
     private async Task StartProxyAsync()
@@ -187,6 +195,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         // an instance of another Runner group, with a suite certificate from the same console: the policy lists no rule for its group
         var other = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(root, "other-trust"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "other-key.pem")));
         await TestJoins.IssueAsync(console, other, "127.0.0.1", "runner-9", DbDataKit.Trust.SuiteKinds.Runner, "runner-group-2");
+        await PublishAsync();
         var refused = await Assert.ThrowsAnyAsync<Exception>(() => ReadRegionsAsync(other));
         Assert.Contains("the source 'sales'", refused.Message, StringComparison.Ordinal);
         Assert.Contains("runner group runner-group-2", refused.Message, StringComparison.Ordinal);
@@ -227,6 +236,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         proxyCertificate = ProxyServer.Certificate(SuiteServices.OdbcProxy32, ProxyDirectory);
         await StartProxyAsync();
         proxyId = (await JoinProxyAsync("Access proxy 2")).InstanceId;
+        await PublishAsync();
         Assert.NotEqual(lost, proxyId);
         var (early, refusedEarly) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");
         Assert.True(early == HttpStatusCode.Conflict && ((string?)refusedEarly!["error"])!.Contains("is still registered", StringComparison.Ordinal), $"{early} {refusedEarly}");

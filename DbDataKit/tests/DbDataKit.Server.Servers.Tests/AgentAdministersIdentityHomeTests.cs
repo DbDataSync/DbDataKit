@@ -43,7 +43,7 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
         var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
         started.Add(gateway);
-        await Programs.JoinedAsync(console, gatewayUrl, gateway);
+        await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
         var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);

@@ -112,11 +112,10 @@ public sealed class ChannelConnectionOnRunnerTests
             var (_, again) = await relay.CallAsAsync(instance, ada.Id, ada.Name, HttpMethod.Get, "/api/v1/connection-copies", null, default);
             Assert.Contains(again!["copies"]![0]!["used_by"]!.AsArray().OfType<JsonObject>(), u => (string?)u["package"] == "orders-to-dw" && (string?)u["channel"] == Channel);
 
-            // the runner holds the password, and the copy names the person who sent it
+            // the runner holds the password (in its group's store: a Runner joined by a token holds its group's key), and the copy names the person who sent it
             Assert.Contains(ada.Id, (string?)copy["sent_by"] ?? "");
-            var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(runnerDirectory), SecretKeys.Open(runnerDirectory, new SecretKeyOptions()));
-            using (var held = await store.TryResolveAsync(new SecretRef(SecretRefKind.Secret, Secret)))
-                Assert.Equal(Password, held!.RevealString());
+            var held = await DbDataKit.Runner.Client.RunnerPublishClient.ForLink(new TestServerLink(console, instance, ada.Id, ServerRole.Admin)).SecretNamesAsync();
+            Assert.Contains(Secret, held);
         }
         finally
         {

@@ -146,14 +146,12 @@ public sealed class ManagementApiVersionTests
     [Fact]
     public async Task ARealServerReportsItsVersionOnEveryResponseEvenANotFound()
     {
-        await using var server = await TestServer.StartAsync();
-        using var http = new HttpClient(PairingClient.Pinned(server.Fingerprint));
-        var known = await http.GetAsync(new Uri(server.Url, ManagementApi.PairingPath), TestContext.Current.CancellationToken);
-        Assert.Equal("1", known.Headers.GetValues(ManagementApi.VersionHeader).Single());
-
+        await using var server = await TestServer.StartAsync((app, _) => app.MapGet("/known", () => "here"));
         #pragma warning disable CA5359 // a test server with a certificate made for the test; the test checks what it serves, not who it is
         using var raw = new HttpClient(new SocketsHttpHandler { SslOptions = new() { RemoteCertificateValidationCallback = (_, _, _, _) => true } });
         #pragma warning restore CA5359
+        var known = await raw.GetAsync(new Uri(server.Url, "/known"), TestContext.Current.CancellationToken);
+        Assert.Equal("1", known.Headers.GetValues(ManagementApi.VersionHeader).Single());
         var missing = await raw.GetAsync(new Uri(server.Url, "/nothing/here"), TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("1", missing.Headers.GetValues(ManagementApi.VersionHeader).Single());
@@ -189,39 +187,5 @@ public sealed class ManagementApiVersionTests
         Assert.StartsWith("HTTP/1.1 408", text);
         Assert.DoesNotContain(ManagementApi.VersionHeader, text, StringComparison.OrdinalIgnoreCase);
         await app.StopAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static Task<TestServer> ServerOfVersion(int version, Action<int>? posted = null) =>
-        TestServer.StartAsync((app, _) =>
-        {
-            app.MapGet(ManagementApi.PairingPath, () => Results.Json(new { instanceId = TestServer.InstanceId, apiVersion = version }));
-            app.MapPost(ManagementApi.PairingPath, () => { posted?.Invoke(version); return Results.Json(new { }); });
-        });
-
-    [Fact]
-    public async Task PairingWithAServerTwoVersionsAheadIsRefusedBeforeAnythingIsSent()
-    {
-        var posts = 0;
-        await using var server = await ServerOfVersion(3, _ => posts++);
-        var error = await Assert.ThrowsAsync<IncompatibleServerException>(() =>
-            PairingClient.PairAsync(server.Url, "AAAAA-AAAAA-AAAAA-AAAAA", new ConsoleIdentity("one", ConsoleSigningKey.Generate()), ct: TestContext.Current.CancellationToken));
-        Assert.EndsWith("Upgrade this console.", error.Message);
-        Assert.Equal(0, posts);
-    }
-
-    [Fact]
-    public async Task PairingTellsTheServerOfOneVersionAheadToUpgradeTheConsoleToo()
-    {
-        await using var server = await ServerOfVersion(ManagementApi.Version + 1);
-        await Assert.ThrowsAsync<IncompatibleServerException>(() =>
-            PairingClient.PairAsync(server.Url, "AAAAA-AAAAA-AAAAA-AAAAA", new ConsoleIdentity("one", ConsoleSigningKey.Generate()), ct: TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task TheVersionIsReportedAtPairing()
-    {
-        await using var server = await TestServer.StartAsync();
-        var paired = await PairingClient.PairAsync(server.Url, server.Codes.Create(ServerRole.Viewer).Code, new ConsoleIdentity("one", ConsoleSigningKey.Generate()), ct: TestContext.Current.CancellationToken);
-        Assert.Equal(ManagementApi.Version, paired.ApiVersion);
     }
 }

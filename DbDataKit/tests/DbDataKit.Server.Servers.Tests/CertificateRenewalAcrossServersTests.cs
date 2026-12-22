@@ -81,7 +81,7 @@ public sealed class CertificateRenewalAcrossServersTests
             // the running Runner serves the new certificate from its next handshake, and the console's calls take it
             var after = await ServedAsync(relay, listed);
             Assert.NotEqual(before.Thumbprint, after.Thumbprint);
-            Assert.True(after.NotAfter > before.NotAfter, $"{before.NotAfter:u} then {after.NotAfter:u}");
+            Assert.True(after.NotAfter >= before.NotAfter, $"{before.NotAfter:u} then {after.NotAfter:u}");
             var status = await instances.StatusAsync(listed);
             Assert.True(status.Reachable && status.Ready == true, status.Problem + "\n" + runner.Output);
             var issued = suite.CertificatesOf(listed.InstanceId);

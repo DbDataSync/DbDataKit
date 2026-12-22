@@ -33,7 +33,12 @@ public static class WorkspaceCli
 
     public static NounRouter Router(Func<string, string?>? environment = null, string[]? invocation = null) => new(Program,
     [
-        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
+        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
+            .With([ServerIdVerb.Create(args =>
+            {
+                var directory = DirectoryOf(args, environment);
+                return ServerIdVerb.Known(Path.Combine(directory, "server.yaml"), WorkspaceState.Open(directory, environment: environment));
+            })]),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf([.. args.Get("repo") is { } repo ? new[] { "--repo", repo } : []], environment))),
         WorkspaceAdminCommand.Project(environment),
         WorkspaceAdminCommand.Workspace(environment),

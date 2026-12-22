@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace DbDataKit.Web.Tests;
 
-/// <summary>The token check in front of a server's management API (plan 13, W12): who may reach what is decided by the endpoint, but nobody without a good token reaches it.</summary>
+/// <summary>The token check in front of a server's management API : who may reach what is decided by the endpoint, but nobody without a good token reaches it.</summary>
 public sealed class ManagementAuthenticationTests : IAsyncLifetime
 {
     private readonly ConsoleSigningKey _key = ConsoleSigningKey.Generate();
@@ -18,12 +18,11 @@ public sealed class ManagementAuthenticationTests : IAsyncLifetime
     {
         _server = await TestServer.StartAsync((app, holder) =>
         {
-            app.UseManagementAuthentication(new ConsoleTokenValidator(TestServer.InstanceId, holder.Clients, new MemoryReplayCache()), _refusals.Add);
+            app.UseManagementAuthentication(new ConsoleTokenValidator(TestServer.InstanceId, new Consoles(new PairedClient("console-1", "Console", _key.PublicKey, ServerRole.Operator)), new MemoryReplayCache()), _refusals.Add);
             app.MapGet("/api/v1/whoami", (HttpContext context) => Results.Ok(new { who = context.ManagementToken().SubjectId, roles = context.ManagementToken().Roles.ToString() }));
             app.MapGet("/open", () => Results.Ok("open"));
-            holder.Clients.Upsert(new PairedClient("console-1", "Console", _key.PublicKey, ServerRole.Operator));
         });
-        _http = new HttpClient(PairingClient.Pinned(_server.Fingerprint)) { BaseAddress = _server.Url };
+        _http = new HttpClient(TestServer.Pinned(_server.Fingerprint)) { BaseAddress = _server.Url };
     }
 
     public async ValueTask DisposeAsync()

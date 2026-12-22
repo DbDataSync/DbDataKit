@@ -5,13 +5,11 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// Where a server's management API starts and which version of it this code speaks (plan 13, D17). Products release on their own, so a console and a server can differ in version; the management API has its own
-/// integer version, reported at pairing and in a header of every response, and a client supports its own version and the one before. Anything else is refused with a message that says which side to upgrade.
+/// integer version, reported at the join and in a header of every response, and a client supports its own version and the one before. Anything else is refused with a message that says which side to upgrade.
 /// </summary>
 public static class ManagementApi
 {
     public const int Version = 1;
-    public const string PairingPath = "/management/v1/pairing";
-    public const string RotationPath = "/management/v1/pairing/rotate";
 
     /// <summary>Where a joining server answers the console's callback (outside <c>/api/</c>: the console holds no token for the server yet).</summary>
     public const string JoinCallbackPath = "/management/v1/join/callback";

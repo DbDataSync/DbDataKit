@@ -183,7 +183,7 @@ public sealed class OdbcProxyConnection : IDatabaseConnection
             return new ConnectionApiException(new ConnectionApiFailure(kind, failure.Code ?? failure.Kind.ToString().ToLowerInvariant()), ex);
         }
         if (Causes(ex).Any(e => e is AuthenticationException))
-            return new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), "The ODBC proxy did not present its pinned certificate, or refused the caller's.", ex);
+            return new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), "The ODBC proxy did not present a suite certificate of the group the connection names, or refused the caller's: " + string.Join(" ", Causes(ex).OfType<AuthenticationException>().Select(e => e.Message)), ex);
         return ex.StatusCode switch
         {
             StatusCode.Unavailable => new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Network, "odbc-proxy-unreachable"), ex),
