@@ -306,36 +306,52 @@ public sealed class VaultProviderTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_cache_with_a_fallback_answers_a_read_the_vault_could_not()
+    public async Task The_last_read_cache_answers_while_the_vault_is_stopped_and_fails_naming_the_secret_past_its_limit()
     {
-        _vault.AddToken("s.root").Put("secret", "app", new Dictionary<string, string> { ["key"] = "kept" });
-        var fallback = new FallbackCache();
-        var (chain, _) = Chain(new VaultProviderOptions { Cache = fallback });
+        _vault.AddToken("s.root").Put("secret", "db/orders", new Dictionary<string, string> { ["password"] = "kept-value" });
+        var storeDir = Path.Combine(_dir, "store");
+        Directory.CreateDirectory(storeDir);
+        var store = new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(storeDir), DbDataKit.Secrets.Store.SecretKeys.Open(storeDir, new DbDataKit.Secrets.Store.SecretKeyOptions()));
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse("2026-12-22T10:00:00Z"));
+        TimeSpan? limit = TimeSpan.FromHours(2);
+        var cache = new LastReadVaultCache(store, store, _ => limit);
+        var (chain, _) = Chain(new VaultProviderOptions { Cache = cache, Time = time });
         TokenConnection(cache: "off");
-        Assert.Equal("kept", await Read(chain, "vault:corp/app"));
+        Assert.Equal("kept-value", await Read(chain, "vault:corp/db/orders#password"));
+        Assert.DoesNotContain("kept-value", File.ReadAllText(store.FilePath));
 
         await _vault.DisposeAsync();
-        Assert.Equal("kept", await Read(chain, "vault:corp/app"));
-        Assert.Equal(1, fallback.Fallbacks);
+        time.Advance(TimeSpan.FromMinutes(90));
+        Assert.Equal("kept-value", await Read(chain, "vault:corp/db/orders#password"));
+
+        time.Advance(TimeSpan.FromMinutes(31));
+        var old = await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:corp/db/orders#password"));
+        Assert.Contains("'db/orders'", old.Message);
+        Assert.Contains("older than its limit of 2h", old.Message);
+
+        // a rule that no longer lets the secret be kept: the copy goes at the next read
+        limit = null;
+        await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:corp/db/orders#password"));
+        Assert.Empty(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
     }
 
-    /// <summary>A cache that keeps the last value of each key and gives it when the vault does not answer.</summary>
-    private sealed class FallbackCache : IVaultCache
+    [Fact]
+    public async Task A_limit_above_the_ceiling_is_held_to_the_ceiling_and_drop_forgets_one_secret()
     {
-        private readonly Dictionary<VaultCacheKey, IReadOnlyDictionary<string, string>> _last = [];
+        _vault.AddToken("s.root").Put("secret", "app", new Dictionary<string, string> { ["key"] = "kept" });
+        var storeDir = Path.Combine(_dir, "store");
+        Directory.CreateDirectory(storeDir);
+        var store = new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(storeDir), DbDataKit.Secrets.Store.SecretKeys.Open(storeDir, new DbDataKit.Secrets.Store.SecretKeyOptions()));
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse("2026-12-22T10:00:00Z"));
+        var cache = new LastReadVaultCache(store, store, _ => TimeSpan.FromDays(30));
+        var (chain, _) = Chain(new VaultProviderOptions { Cache = cache, Time = time });
+        TokenConnection(cache: "off");
+        Assert.Equal("kept", await Read(chain, "vault:corp/app"));
+        await _vault.DisposeAsync();
+        time.Advance(VaultCacheLimits.Ceiling + TimeSpan.FromMinutes(1));
+        Assert.Contains("older than its limit of 72h", (await Assert.ThrowsAsync<VaultReadException>(() => Read(chain, "vault:corp/app"))).Message);
 
-        public int Fallbacks { get; private set; }
-
-        public IReadOnlyDictionary<string, string>? Fresh(VaultCacheKey key, DateTimeOffset now) => null;
-
-        public void Put(VaultCacheKey key, IReadOnlyDictionary<string, string> fields, DateTimeOffset now, TimeSpan freshFor) => _last[key] = fields;
-
-        public IReadOnlyDictionary<string, string>? Fallback(VaultCacheKey key, DateTimeOffset now)
-        {
-            Fallbacks++;
-            return _last.GetValueOrDefault(key);
-        }
-
-        public void Forget() => _last.Clear();
+        await cache.DropAsync("corp", "app", TestContext.Current.CancellationToken);
+        Assert.Empty(await store.ListInfoAsync("dbdatakit:server:vault-cache:"));
     }
 }

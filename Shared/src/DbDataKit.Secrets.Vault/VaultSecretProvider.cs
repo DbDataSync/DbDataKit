@@ -78,19 +78,19 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
         var client = Client(target.Connection, stamp, definition);
         var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Path);
         var cacheFor = CacheTime(definition);
-        IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? _cache.Fresh(cacheKey, _options.Time.GetUtcNow()) : null;
+        IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? await _cache.FreshAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
         if (fields is null)
         {
             Interlocked.Increment(ref _reads);
             try
             {
                 fields = await client.ReadAsync(text, target.Path, ct).ConfigureAwait(false);
-                _cache.Put(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor);
+                await _cache.PutAsync(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor, ct).ConfigureAwait(false);
             }
             // a vault that does not answer: what the cache keeps for that case, if it keeps anything; otherwise the failure, naming the connection and the path
             catch (VaultReadException e) when (e.IsTemporary)
             {
-                fields = _cache.Fallback(cacheKey, _options.Time.GetUtcNow());
+                fields = await _cache.FallbackAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false);
                 if (fields is null) throw;
             }
         }
@@ -122,14 +122,13 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
         }
     }
 
-    /// <summary>Forgets every value kept in memory (a person changed a secret and wants it read now).</summary>
-    public void Forget() => _cache.Forget();
+    /// <summary>Forgets every value the cache keeps (a person changed a secret and wants it read now).</summary>
+    public ValueTask ForgetAsync(CancellationToken ct = default) => _cache.ForgetAsync(ct);
 
     public void Dispose()
     {
         foreach (var (_, (_, client)) in _clients) client.Dispose();
         _clients.Clear();
-        _cache.Forget();
     }
 
     /// <summary>How long a value read through <paramref name="definition"/> is kept in memory: its <c>vault.cache</c> (five minutes when left out), zero for <c>off</c>.</summary>

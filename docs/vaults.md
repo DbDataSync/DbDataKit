@@ -79,11 +79,35 @@ A token got by signing in is kept in memory until shortly before its lease ends.
 
 The service reads `GET /secrets/<name>` of the vault's address (`https://myvault.vault.azure.net`). It signs in with one of these:
 
+- `workload_identity`: the part signs in as its group's own application of Microsoft Entra ID with a token the suite issues for the group, and no
+  secret is kept for the sign-in. `token_url` is the tenant's token address and `client_id` the group's application. The token's issuer is the
+  suite's parts issuer, its subject is `dbdatakit:<kind>:<group>` (`dbdatakit:gateway:cloud`) and its audience `api://AzureADTokenExchange`; write
+  the same three into the application's federated credential. Give each group its own application and its own key vault, so a group reads only its
+  own secrets.
 - `oauth2_client_credentials`: an application of Microsoft Entra ID. `token_url` is the tenant's token address
   (`https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token`), `client_id` the application's id and `client_secret_secret` its secret.
   Give the application the role "Key Vault Secrets User" on the vault.
 - `integrated`: the managed identity of the machine the service runs on, with no secret in the file. Use it on an Azure virtual machine that has
   a managed identity with access to the vault.
+
+```yaml
+schema: connection/2
+kind: azure-key-vault
+name: cloud
+endpoint: https://dbdatakit-cloud.vault.azure.net
+sign_in:
+  method: workload_identity
+  token_url: https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token
+  client_id: 6b1f0e9a-...      # the group's application
+```
+
+### The parts issuer
+
+Microsoft Entra ID checks a part's token against the issuer's two published documents: the discovery document at
+`<issuer>/.well-known/openid-configuration` and the key set at `<issuer>/openid/v1/jwks`. Entra reads them from the internet, so the issuer's
+address is a place of its own that serves two static files, such as a static web site in an Azure storage account. The console's own address stays
+private. The issuer signs with an RSA key (RS256), because Entra takes no other algorithm, and the key is its own: it is neither a key of the
+identity home nor the suite's issuing key. A token is good for 10 minutes.
 
 ## Where a service finds its vault connections
 
@@ -109,6 +133,19 @@ master key, the console's authority key and the group keys.
 A value read from a vault is kept in the reading service's memory for the connection's `vault.cache` time: `90s`, `5m` (the default), `2h`, up to
 `24h`. `off` reads the vault every time. A value is never written to disk by the service. A changed connection file is read again on the next use,
 and the values kept for the old file are not used.
+
+## When the vault does not answer
+
+A part can keep the last value it read of each secret in its own encrypted store and run on it while its vault does not answer: the vault is not
+reached, or it answers 5xx or 429. Each secret has an age limit, 24 hours unless its rule names another, and no rule may name more than 72 hours. A
+rule can also turn the copy off for a secret, and the part then deletes what it kept at the next read. Past its limit, the read fails:
+
+```
+The vault connection 'corp' did not answer, and the last value of 'db/orders' this part read (2026-12-22 10:00:00Z) is older than its limit of 2h.
+```
+
+The copy is one entry of the part's store per secret (`dbdatakit:server:vault-cache:<hash>`), encrypted like every other entry. The vault provider
+writes nothing to disk itself; the part decides whether it keeps a copy.
 
 ## When a read fails
 

@@ -10,8 +10,11 @@ name, signs in to the vault as the connection says, reads the secret and keeps w
 - One client per connection: `OpenBaoClient` for OpenBao and HashiCorp Vault (key-value engine version 2; sign-in `token`, `approle`,
   `client_certificate`), `AzureKeyVaultClient` for Azure Key Vault (`oauth2_client_credentials`, `integrated`: the managed identity). The TLS rules,
   the client certificate and OAuth 2 client credentials are the shared HTTP client's (`DbDataKit.Connections.Http`).
-- `IVaultCache`: where what was read is kept. `Fresh` answers a read before the vault is asked; `Fallback` answers one the vault could not (not
-  reached, 5xx, 429). The default, `MemoryVaultCache`, keeps values in memory for the cache time and has no fallback.
+- `IVaultCache`: where what was read is kept. `FreshAsync` answers a read before the vault is asked; `FallbackAsync` answers one the vault could not
+  (not reached, 5xx, 429). The default, `MemoryVaultCache`, keeps values in memory for the cache time and has no fallback. `LastReadVaultCache`
+  also keeps the last value of each secret in the part's own encrypted store, with an age limit per secret under `VaultCacheLimits.Ceiling`.
+- `IWorkloadIdentity`, `WorkloadTokenIssuer`: the token a part signs in to Azure Key Vault with (`workload_identity`), and the parts issuer that
+  signs it (RS256) and writes its discovery and key set documents.
 - `VaultReadException` (a `SecretNotFoundException`): names the connection and the path, says whether trying again may help (`IsTemporary`) and
   whether the vault was reached (`Reached`); never a value.
 - `VaultSecretProvider.TestAsync`: the Test of a vault connection: sign in and ask the vault one question that needs the sign-in.
