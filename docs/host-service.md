@@ -2089,6 +2089,171 @@ characters. The file is the secret store's key backup
 import makes the imported key the one the services' keys come from; the master key the host had stays in its folder, so importing its own export
 undoes the import.
 
+## The host in its own image
+
+The host service also runs from an image of its own, `dbdatakit-host`, in a container it makes for itself from `host.yaml`. The release pushes the
+image beside the services' images, and its `images.json` names it as `host`, by its digest, under the release's attestation. Installs and the keeper's
+VM still run the host from the zip under the unit `dbdatakit.service`, as the sections above describe; the
+[planned change](#planned-changes) moves them to the image.
+
+The image holds the program and its relay in `/opt/dbdatakit` on Ubuntu, with `systemd-creds` and the TPM libraries that seal the master key
+(`master_key: tpm`). Its entry point is the program, and its command is `serve`.
+
+### Install from the image
+
+One `docker run` of the image installs the host. The command needs the platform's socket and the host's folders, at the same paths as on the
+machine:
+
+```
+sudo docker run --rm --security-opt label=disable \
+  --volume /var/run/docker.sock:/var/run/docker.sock --volume /etc/dbdatakit:/etc/dbdatakit \
+  ghcr.io/dbdatasync/dbdatakit-host@sha256:... host install
+```
+
+`host install` reads `/etc/dbdatakit/host.yaml`, creates the host's container `dbdatakit` (the settings' `prefix`) from the image it runs in, starts
+it, and waits until the host is ready. It prints how long that took and the command that puts the machine's `dbdatakit` command in place. It refuses
+to run when the host's container is there already. `--image` names another image, `--settings` another settings file, and `--wait` the seconds to
+wait (900 by default).
+
+The host's container gets what the host needs, and nothing it does not:
+
+- The platform's socket, at its own path, since the host starts the services' containers.
+- The host's folders (`folders`, `/etc/dbdatakit` by default) at the same path inside and out, since the host hands these paths to the platform
+  for the services' mounts. The settings file's folder is mounted too when it lies outside them.
+- `/dev/tpmrm0`, when the master key is sealed to the TPM.
+- `/etc/dbdatakit-vm`, read-only, when the settings name the keeper's channel.
+- The machine's network (`--network host`), so the services' published ports and the keeper's channel are the machine's.
+- `--security-opt label=disable`: on a machine that enforces SELinux, a container with the default label may not connect to the platform's socket.
+- The restart policy `unless-stopped` on Docker, and `always` on Podman (below).
+- The variable `DBDATAKIT_HOST_CONTAINER` with the container's name, which tells the program it runs in its own container.
+- A health check, `dbdatakit host health`, asked every second until the host is ready and every 30 seconds after.
+- Docker's `json-file` log, at most five files of 10 MB.
+
+The host's own container carries the label `dbdatakit.host.self`, and the containers it manages keep `dbdatakit.host`, so the host never takes its
+own container for a service's.
+
+### What the host in its container does differently
+
+In its own container, `serve` does what the unit's `serve` does, with these differences:
+
+- It waits for the lock `host.lock` in the host's folders, where the unit's `serve` stops when another host holds it. A host that takes over in a
+  [handover](#a-handover) starts while the other one still holds it.
+- It copies its relay from `/opt/dbdatakit/relay` to `relay` in the host's folders, and the services' containers mount that copy, a folder of the
+  machine.
+- Once every service it started runs and answers its health check, it is ready: it writes the record of its container (below), and
+  `host health` answers 0, which the platform reports as `healthy`.
+- It writes each entry of its log as one line of JSON with its level ([below](#the-hosts-record-in-its-own-image)).
+- With a `channel` section in the settings, it listens on the keeper's channel ([below](#the-keepers-channel-in-the-hosts-container)).
+- It takes a handover through its control socket, `/run/dbdatakit-host/control.sock`, which only commands run in its container reach.
+
+### Kept running by the platform
+
+No unit of ours and no compose file keeps the host running: the platform's restart policy does.
+
+- The host's process ends: the platform starts its container again. In CI the host was ready again 7 s after its process was killed, with the services
+  it adopted still running.
+- Docker restarts, or the machine starts: Docker starts the container again (`unless-stopped`).
+- An administrator stops the container (`docker stop dbdatakit`): it stays stopped, through a restart of Docker or of the machine, until
+  `docker start dbdatakit`. The services' containers keep running meanwhile, as when the unit stops.
+
+Rootful Podman has no daemon that outlives a restart. At the machine's start its unit `podman-restart.service` starts the containers whose policy is
+`always`, and leaves those with `unless-stopped` stopped. So on Podman the host's container has the policy `always`, and the machine needs
+`podman-restart.service` enabled: `sudo systemctl enable podman-restart.service`. Ubuntu 24.04's Podman 4.9 installs the unit enabled; check it with
+`systemctl is-enabled podman-restart.service`. On Podman, a container an administrator stopped starts again at the next start of the machine.
+
+### The command on the machine
+
+`dbdatakit host wrapper` prints the machine's `dbdatakit` command, a short bash script:
+
+```
+sudo docker run --rm ghcr.io/dbdatasync/dbdatakit-host@sha256:... host wrapper > /usr/local/bin/dbdatakit
+sudo chmod 0755 /usr/local/bin/dbdatakit
+sudo dbdatakit status
+```
+
+The script reads the record the host writes in `/etc/dbdatakit/host-container/` when it is ready: the container's name, the image it runs by its id,
+and the options it runs with. Then:
+
+- The host's container runs: the command runs in it (`docker exec`), so `dbdatakit status`, `dbdatakit logs runner` and every command the console
+  answers work as with the unit.
+- No host runs: the command runs in a one-off container of the recorded image with the same options, removed when the command ends. The record names
+  the image the host last ran ready, so a rollback still works when a new host's container fails at every start.
+
+The script uses `docker`, or `podman` where Docker is not installed. The record is readable by root alone, so the command runs as root.
+
+### A handover
+
+The host moves to another image by a handover, in which the running host starts the next host and gives the services to it:
+
+```
+sudo dbdatakit host handover --image ghcr.io/dbdatasync/dbdatakit-host@sha256:...
+```
+
+The command runs in the host's container and asks `serve` there, which prints each step:
+
+1. The host pulls the image when it is not on the machine.
+2. It stops the services' containers, the console last. The state container and the egress sidecar keep running.
+3. It keeps the way back in `/etc/dbdatakit/host-container/way-back/`: a copy of `host.yaml` and of each service's host folder. The image of
+   before stays named in the host's record.
+4. It lets the lock go and starts the next host in a container under its second name: `dbdatakit-next` from `dbdatakit`, and `dbdatakit` from
+   `dbdatakit-next`.
+5. The next host takes the lock, starts the services, waits for them to answer, and becomes ready.
+6. The host that handed over removes its own container. It removes it, where a stop would leave it to the restart policy.
+
+When the next host is not ready within the limit (600 s by default, `--wait` sets it), the handover is refused: the running host removes the next
+host's container, takes the lock back, puts `host.yaml` and the services' host folders back from the way back, and starts the services itself. The
+command then exits with 1 and prints why, for example `the next host in dbdatakit was not ready within 45 s (other (exit code 1, started again 9
+times))`.
+
+The lock makes sure two hosts never manage the containers at once: the next host waits for it while the running host stops the services, and a
+refused next host is removed before the running host takes the lock back. A host that waits for the lock is not ready, so the platform reports it
+`starting`.
+
+On the runner of CI, a handover to a second image took 11 s from the command to the next host's ready, with the console, the Gateway and the Runner.
+A handover to an image whose host fails at its start was refused after its limit of 45 s, and the services answered again 11 s later.
+
+### The host's record in its own image
+
+The host in its container writes each entry to its standard output as one line of JSON, with its level:
+
+```
+{"EventId":0,"LogLevel":"Warning","Category":"DbDataKit.Host.ServiceHost","Message":"The runner's container dbdatakit-runner stopped (exit code 0); the host starts it again.","State":{...}}
+```
+
+The platform keeps these lines as the container's log, and `dbdatakit journal` reads them back through the platform's API. It prints each entry as
+a line of the systemd journal's JSON, as it does with the unit, so the host on Windows reads either one the same way:
+
+```
+$ sudo dbdatakit journal --since 2026-12-21T10:00:00Z --no-follow
+{"MESSAGE":"DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 0); the host starts it again.","PRIORITY":"4","__CURSOR":"f4c0b2...@2026-12-21T10:00:03.123456789Z"}
+```
+
+- `--since <time>`: the entries from that time on.
+- `--boot`: the entries since the machine started.
+- `--after <cursor>`: the entries after that one. A cursor names the container, so after a handover a cursor of the host before gives every entry of
+  the host that took over.
+- Without `--no-follow`, the command then prints each new entry until it is stopped.
+
+A line the program writes as plain text is an entry at the level of its stream: information on standard output, error on standard error.
+
+### The keeper's channel in the host's container
+
+In the keeper's VM, the host's container listens on the keeper's channel itself, in place of the unit `dbdatakit-channel.service`. The settings name
+the channel as the keeper sets it up:
+
+```
+channel:
+  listen: vsock          # QEMU; on Hyper-V: listen: tcp, from: 10.78.70.1
+```
+
+The host reads the channel's key from `/etc/dbdatakit-vm/channel.key`, mounted read-only, and runs each command the keeper sends with its own
+program, in its container. `dbdatakit vm run --folder <vm> -- status` on the machine then reaches the host in its container. Docker's default
+seccomp profile refuses a vsock socket, so with `listen: vsock` the host's container runs with `--security-opt seccomp=unconfined`.
+
+### SELinux and the host's container
+
+SELINUX_RESULTS
+
 ## The host on Windows (wslc)
 
 The default way to run the suite on Windows is the keeper's VM ([On Windows, in the VM keeper's VM](#on-windows-in-the-vm-keepers-vm)). The services'
@@ -2236,6 +2401,11 @@ account.
 
 ## Planned changes
 
+- **Planned:** the host runs only from [its image](#the-host-in-its-own-image), on every Linux machine and in the keeper's VM. The install is one
+  `docker run` of the image, and `install.sh`'s unit, the VM's units `dbdatakit.service` and `dbdatakit-channel.service`, and the host program in
+  `/opt/dbdatakit` go. Every upgrade, on the machine, from the console and from Windows, is a [handover](#a-handover), and its way back is the image
+  of before. The keeper's seed disk carries images and settings only. `dbdatakit journal` reads the container's log on every machine, and the host
+  on Windows copies those entries into the Application event log.
 - **Planned:** a SQL Server container the host starts as the state database.
 - **Planned, once wslc is stable:** the host service runs on Windows on wslc as well as in the keeper's VM, with [the Windows front](#the-windows-front) in front of it. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process

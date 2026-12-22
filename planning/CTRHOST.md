@@ -169,6 +169,26 @@ job builds its keeper with `dotnet publish ... -p:ReleaseTrustFile=<the test tru
 
 Recommendation: A.
 
+### CTRHOST-P66: on rootful Podman the host's container has the restart policy `always` (awaiting the owner)
+
+The design keeps the host running with the restart policy `unless-stopped`. On Docker that brings the host back after a crash, a restart of Docker
+and a restart of the machine, and leaves it stopped when an administrator stops it. Rootful Podman has no daemon that outlives a restart: at the
+machine's start its unit `podman-restart.service` runs `podman start --all --filter restart-policy=always`, so a container with `unless-stopped`
+stays stopped after a reboot. The CI job `host-image` checks this on Ubuntu's Podman: after a power cut and the unit's start, the container with
+`always` runs and the one with `unless-stopped` does not.
+
+Example: an administrator installs the suite on a RHEL machine with rootful Podman (`platform: /run/podman/podman.sock`) and reboots it. With
+`unless-stopped` the services' containers keep their own policy, but no host runs: nothing restarts a crashed service and `dbdatakit status` runs in a
+one-off container. With `always` the host is back at the machine's start.
+
+- **A. `always` on Podman, `unless-stopped` on Docker, and the machine needs `podman-restart.service` enabled (built).** The host asks the platform
+  which it is when it creates its container. The cost: on Podman a host an administrator stopped starts again at the next boot.
+- **B. `unless-stopped` everywhere**, and the install enables a unit of ours that starts the host's container at boot on Podman. That brings back a
+  unit, which the design removes.
+- **C. `always` everywhere.** The same on both platforms, but on Docker a stopped host also comes back when Docker restarts.
+
+Recommendation: A. The switch-over's install checks `systemctl is-enabled podman-restart.service` on Podman and enables it.
+
 ## Needs from other subjects
 
 ## Shared areas touched
