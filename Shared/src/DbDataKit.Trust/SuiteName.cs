@@ -1,0 +1,73 @@
+using System.Text.RegularExpressions;
+using DbDataKit.Hosting.Startup;
+
+namespace DbDataKit.Trust;
+
+/// <summary>
+/// The kinds of the suite's parts, as a suite certificate names them. A join names its product (<c>runner</c>, <c>proxy-x64</c>); <see cref="ForProduct"/>
+/// turns it into the kind its certificate carries, so the ODBC proxy's two programs are both <see cref="Proxy"/>.
+/// Design: docs/suite-trust.md#a-parts-certificate
+/// </summary>
+public static class SuiteKinds
+{
+    public const string Console = "console";
+    public const string Gateway = "gateway";
+    public const string Runner = "runner";
+    public const string Workspace = "workspace";
+    public const string Proxy = "proxy";
+    public const string Host = "host";
+
+    /// <summary>Every kind, in the order the docs list them.</summary>
+    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host];
+
+    /// <summary>The kind of a part that joins as <paramref name="product"/> (a service's data folder: <c>gateway</c>, <c>proxy-x32</c>); null for a product that is no part.</summary>
+    public static string? ForProduct(string? product) =>
+        product == SuiteServices.Gateway.DataFolder ? Gateway
+        : product == SuiteServices.Runner.DataFolder ? Runner
+        : product == SuiteServices.Workspace.DataFolder ? Workspace
+        : product == SuiteServices.OdbcProxy64.DataFolder || product == SuiteServices.OdbcProxy32.DataFolder ? Proxy
+        : product == Host ? Host
+        : null;
+}
+
+/// <summary>
+/// Who a suite certificate is: the URI name <c>dbdatakit:&lt;kind&gt;:&lt;group&gt;:&lt;instance&gt;</c> it carries, such as
+/// <c>dbdatakit:runner:eu:runner-4f2a</c>. A part with no group has an empty group (<c>dbdatakit:workspace::workspace-91c0</c>). The instance is the
+/// rest of the name, so an instance id with a colon in it reads back whole.
+/// Design: docs/suite-trust.md#a-parts-certificate
+/// </summary>
+/// <param name="Kind">One of <see cref="SuiteKinds.All"/>.</param>
+/// <param name="Group">The part's group; null when it has none.</param>
+/// <param name="Instance">The instance id the console knows the part by (a host's id for a host).</param>
+public sealed partial record SuiteName(string Kind, string? Group, string Instance)
+{
+    public const string Scheme = "dbdatakit";
+
+    /// <summary>A name from its parts; throws <see cref="ArgumentException"/> naming the part that is not one.</summary>
+    public static SuiteName Of(string kind, string? group, string instance)
+    {
+        if (!SuiteKinds.All.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of the suite's parts: {string.Join(", ", SuiteKinds.All)}.", nameof(kind));
+        if (group is { Length: > 0 } g && !GroupPattern().IsMatch(g)) throw new ArgumentException($"The group '{g}' is not letters, digits and . _ -, up to 64.", nameof(group));
+        if (!InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ : -, up to 64.", nameof(instance));
+        return new SuiteName(kind, string.IsNullOrEmpty(group) ? null : group, instance);
+    }
+
+    /// <summary>The name as the certificate carries it.</summary>
+    public override string ToString() => $"{Scheme}:{Kind}:{Group}:{Instance}";
+
+    /// <summary>The name in <paramref name="text"/>, or null when it is not one.</summary>
+    public static SuiteName? Parse(string? text)
+    {
+        if (text is null || !text.StartsWith(Scheme + ":", StringComparison.Ordinal)) return null;
+        var parts = text[(Scheme.Length + 1)..].Split(':', 3);
+        if (parts.Length != 3) return null;
+        try { return Of(parts[0], parts[1], parts[2]); }
+        catch (ArgumentException) { return null; }
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
+    private static partial Regex GroupPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]{1,64}$")]
+    private static partial Regex InstancePattern();
+}
