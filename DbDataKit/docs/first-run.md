@@ -41,11 +41,9 @@ After you sign in, **Setup** (under **Settings** in the navigation on the left; 
 | Send failed checks to a channel | Quality | the section `quality: alerts:` of `settings.yaml` names a channel this install has |
 | Connect a git remote | | not available yet: it is listed so it is not forgotten, and never counts as left |
 
-A step is **finished by what the install has**, never by a click: pairing a server finishes its step whatever was pressed before. **Skip** takes a step off the Home banner; it stays on the list, where **Put back** returns it. A step that is finished stays finished even if it was skipped earlier.
+A step is **finished by what the install has**, never by a click: joining a server finishes its step whatever was pressed before. **Skip** takes a step off the Home banner; it stays on the list, where **Put back** returns it. A step that is finished stays finished even if it was skipped earlier.
 
 ## What is not built yet
-
-A single-machine bundle that installs the console and the servers together and pairs them with nobody typing a code is planned (plan 23a, FQ18). Today a server joins the console by the command an administrator makes on the **Add a server** screen (in the Servers group) and runs on the server's machine, or it announces itself and waits for an administrator to confirm it on the All servers page.
 
 ### Alerts of failed checks
 
@@ -61,14 +59,9 @@ quality:
 
 The Quality page says what is set, whether the channel exists and what is wrong with the file. The message names the check, the dataset, the measure and the keys of a few failing rows, and says whether what depends on the dataset waits.
 
-## The single-machine bundle
+## One machine
 
-When the console and its back-ends (Sync, Build, the Gateway, the Store, a runner) are installed on **one machine**, nobody has to confirm each server. `dbdatakit-console bundle init` makes a **bundle token** (a file only your account can read, `bundle.token` in the console's directory) and `bundle.json` (which products the bundle holds; none named means any). A server that is given the token file as `DBDATAKIT_BUNDLE_TOKEN_FILE` puts the token in its announcement, and the console pairs with it when it announces, as if an administrator had pressed Confirm, and records `pairing.auto` in the audit (never the token):
-
-```
-dbdatakit-console bundle init --members dbdatasync,dbdatabuild
-DBDATAKIT_ANNOUNCE_URL=http://127.0.0.1:7801 DBDATAKIT_BUNDLE_TOKEN_FILE=/var/lib/dbdatakit/server/bundle.token dbdatakit-runner server run   # each server on this machine
-dbdatakit-console bundle show
-```
-
-The rules that keep it from being a way in: the token is accepted **only from this machine** (a loopback address); a server on another machine, or one that holds no token or another, still announces and waits in the pending list for a person; a token file that other accounts can read is not used (the console says so in the log) and `dbdatakit-console bundle init --rotate` makes a new one; a server that cannot read the file simply waits. Scaling out later is not a reinstall: move state with `state move`, add servers on other machines and pair them as before.
+When the console and the other services run on **one machine**, the host service starts them and joins the Gateway, the Runner and the Workspace
+to the console beside them, so nobody types a command or confirms a server ([docs/host-service.md](../../docs/host-service.md#joining-the-services)).
+Scaling out later is not a reinstall: a server on another machine joins the console by the command an administrator makes on the **Add a server**
+screen (in the Servers group) and runs on the server's machine.

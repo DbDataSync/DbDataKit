@@ -11,7 +11,7 @@ what needs a look first, such as a key ring no backup covers or a state backup t
 | Part of the suite | How it is protected | Command or setting |
 | --- | --- | --- |
 | **The host's master key**, on a machine the host service runs | An export sealed under a passphrase, made by hand. **Never in git**, and the passphrase is kept apart from the file | `dbdatakit key export <file>`, `dbdatakit key import <file>` |
-| **A service's key ring**, on a service installed without the host | A backup of the data keys under a passphrase, made by hand. Kept like the master key's export | `<program> secret key-backup <file>`, `<program> secret key-restore <file>` |
+| **The ODBC proxy's secret store**, on its Windows machine | Its key is bound to the machine by Windows DPAPI, so a copy does not open on another machine. A new proxy gets its sources and their logins again when the console publishes them | [odbc-proxy.md](odbc-proxy.md) |
 | **The state databases**: users and passkeys, join tokens, paired clients, audit, approvals, run history, published packages and definitions, bindings | The database's own backups **and** `state backup` of each service | `state backup --to <folder>`, `state restore --from <folder>`; each service does it on a schedule when `state.housekeeping.backup_directory` is set |
 | **The console's configuration repository** (connections, bindings, agents, skills) and **the Gateway's** (`config/`) | Git history on the machine. No product pushes it to a remote | push it yourself, or copy the volume |
 | **The console's `instances.yaml`**, the **services' certificates**, **`dataprotection/`** | Only a copy of the volume | copy the volume while the service is stopped |
@@ -72,7 +72,8 @@ dbdatakit vm run --folder <dir> -- key export /var/lib/dbdatakit/master-export.y
 ssh core@<the VM's address> sudo cat /var/lib/dbdatakit/master-export.yaml > master-export.yaml    # vm status prints the address
 ```
 
-On a service installed without the host, back up the service's own key ring, run as the account that owns the service's folder:
+A program that keeps its own key ring outside the host, such as a service run from a build folder for development, backs it up with the shared
+secret verbs, run as the account that owns the program's folder:
 
 ```
 secret key-backup D:\vault\dbdatakit-secret-key.yaml          # asks for a passphrase of at least 12 characters, twice

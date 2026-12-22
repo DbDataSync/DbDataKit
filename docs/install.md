@@ -2,7 +2,7 @@
 
 How the four services (console, Gateway, Runner, Workspace) are installed, start and join the console. The host service, `dbdatakit`, runs them
 as containers from their images: on Linux on Docker or Podman, on Windows in the VM keeper's VM ([host-service.md](host-service.md)). Installing the
-host service is the one way to install them. [dist/README.md](../dist/README.md) lists every package. Where a part is still planned, its section says
+host service is the one way to install them. [dist/README.md](../dist/README.md) lists every package. Where something is still planned, its section says
 so.
 
 Each file of a service is created and used by the service's own account. The host service makes only the service's host folder, owned by the
@@ -62,7 +62,7 @@ ana, for example with: sudo -u ana <the command>.
 
 A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
 everything else the service writes for itself.
-[configuration.md](configuration.md) lists what each part keeps in each place, who writes it and what backs it up.
+[configuration.md](configuration.md) lists what each member of the suite keeps in each place, who writes it and what backs it up.
 
 - **The data folder** (`--repo`, `DBDATAKIT_DATA_<SERVICE>`, or the service's folder under `DBDATAKIT_DATA`): the settings file (`settings.yaml` for
   the console, `config/` with `server.yaml` for the Gateway, `server.yaml` for the Runner and the Workspace), `join-request.yaml` until the join, the

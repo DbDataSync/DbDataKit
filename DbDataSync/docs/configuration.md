@@ -177,10 +177,10 @@ A replication's run never gets the read login: where a channel binds a `read` ro
 that connection's login in the engine's environment under both `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>` and `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>_RUN` (the engine reads whichever its connection names; it opens with the run role only). The
 value reaches the runner from the Runner's Packages page (a run login set there is kept in the group's state, plan 28c E20d; step 2 below is then not needed), or by hand. For each connection of the set:
 
-1. Write `<runner directory>/connections/<name>.yaml`, a `connection/1` file of the same name as the Sync connection, whose login is the run login: `auth: {mode: sql, user: <run user>, password_secret: env:<NAME>_RUN_PASSWORD}` (or
-   `secret:dbdatakit:sync:connection:<name>:run`, which the runner reads from its encrypted store when it was sent there, else from its environment as `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_<NAME>_RUN`, or from a file of that name in `CREDENTIALS_DIRECTORY`).
-2. Put the password where that reference looks: in the environment of the runner's service (a systemd unit's `LoadCredential=` and `CREDENTIALS_DIRECTORY`, or an `EnvironmentFile=` readable by the service account only; on Windows the service's environment), never in the file and never on a
-   command line. Restart the runner after setting an environment variable; a credentials file is read at each run.
+1. Write `<runner directory>/connections/<name>.yaml`, a `connection/1` file of the same name as the Sync connection, whose login is the run login: `auth: {mode: sql, user: <run user>, password_secret: secret:dbdatakit:sync:connection:<name>:run}`, which the
+   runner reads from its encrypted store.
+2. Put the password in the runner's encrypted store: `dbdatakit-runner secret set dbdatakit:sync:connection:<name>:run`, run in the Runner's
+   container (`docs/install.md`), asks for the value. It is never in the file and never on a command line.
 3. Bind the slot to that connection (the Runner's Packages page) and check it: a run whose login is not found fails naming the slot, the connection and the reference, and never falls back to another login.
 
 See the runner's README ("Logins of a Sync replication set") for the same steps from the runner's side.
