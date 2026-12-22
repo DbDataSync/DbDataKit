@@ -85,13 +85,28 @@ public static class JoinClient
         using var waiting = pending.Begin(joinId, file.SuiteRoot, address, self.CertificateFingerprint, self.Key);
         var seen = "";
         // through the server's outbound gate when it has one: the console is on its list as the console it joins (ServerJoin adds it)
-        var socket = DbDataKit.Trust.SuiteRootPin.Socket(file.SuiteRoot, f => seen = f, clock);
-        using var http = new HttpClient(outbound is null ? socket : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.JoinOperation, socket)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        SocketsHttpHandler Gated(SocketsHttpHandler socket) => outbound is null ? socket : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.JoinOperation, socket);
+        System.Security.Cryptography.X509Certificates.X509Certificate2 root;
+        using (var reader = Gated(DbDataKit.Trust.SuiteRootPin.Reader()))
+        {
+            try { root = await DbDataKit.Trust.SuiteRootPin.FetchAsync(file.Console, file.SuiteRoot, reader, timeout ?? TimeSpan.FromSeconds(60), ct); }
+            catch (DbDataKit.Trust.SuiteRootException ex)
+            {
+                throw new JoinFailedException($"{console} {ex.Message} ({Thumbprints.Format(file.SuiteRoot)}), so nothing was sent. " +
+                    "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                throw new JoinFailedException($"{console} could not be reached to join ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
+            }
+        }
+        using var pinned = root;
+        using var http = new HttpClient(Gated(DbDataKit.Trust.SuiteRootPin.Socket(root, f => seen = f, clock))) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
         HttpResponseMessage response;
         try { response = await http.PostAsJsonAsync(new Uri(file.Console, JoinEndpoint.Path), request, Json, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            if (seen.Length > 0 && seen != file.SuiteRoot)
+            if (seen.Length > 0)
                 throw new JoinFailedException($"{console} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(file.SuiteRoot)} the join command named, so nothing was sent. " +
                     "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
             throw new JoinFailedException($"{console} could not be reached to join ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);

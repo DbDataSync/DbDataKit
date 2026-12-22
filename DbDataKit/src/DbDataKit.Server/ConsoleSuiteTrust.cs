@@ -140,6 +140,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 
     public string RootFingerprint => Authority.Fingerprint;
 
+    public string RootPem => Authority.Root.ExportCertificatePem();
+
     public string? ConsoleThumbprint => _consoleThumbprint();
 
     /// <summary>

@@ -119,12 +119,27 @@ public static class HostJoinClient
     private static async Task<T?> PostAsync<T>(Uri console, string thumbprint, string path, object request, CancellationToken ct, TimeSpan? timeout)
     {
         var seen = "";
-        using var http = new HttpClient(DbDataKit.Trust.SuiteRootPin.Socket(thumbprint, f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        System.Security.Cryptography.X509Certificates.X509Certificate2 root;
+        using (var reader = DbDataKit.Trust.SuiteRootPin.Reader())
+        {
+            try { root = await DbDataKit.Trust.SuiteRootPin.FetchAsync(console, thumbprint, reader, timeout ?? TimeSpan.FromSeconds(60), ct); }
+            catch (DbDataKit.Trust.SuiteRootException ex)
+            {
+                throw new HostJoinException($"{Text(console)} {ex.Message} ({Thumbprints.Format(thumbprint)}), so nothing was sent. " +
+                    "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                throw new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
+            }
+        }
+        using var pinned = root;
+        using var http = new HttpClient(DbDataKit.Trust.SuiteRootPin.Socket(root, f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
         HttpResponseMessage response;
         try { response = await http.PostAsJsonAsync(new Uri(console, path), request, Json, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            if (seen.Length > 0 && seen != thumbprint)
+            if (seen.Length > 0)
                 throw new HostJoinException($"{Text(console)} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(thumbprint)} the command named, so nothing was sent. " +
                     "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
             throw new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);

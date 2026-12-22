@@ -84,9 +84,15 @@ public sealed class SuiteCredential : IDisposable
         return X509CertificateLoader.LoadPkcs12(joined.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.Exportable);
     }
 
-    /// <summary>What a listener presents: the certificate with its key, and the issuing key's certificate after it, so a peer that holds only the root builds the chain.</summary>
+    /// <summary>
+    /// What a listener presents: the certificate with its key, then the issuing key's certificate and the root, so a peer that holds the root builds
+    /// the chain, and a joining member that holds only the root's fingerprint finds the root to compare.
+    /// </summary>
     public System.Net.Security.SslStreamCertificateContext ServerContext() =>
-        System.Net.Security.SslStreamCertificateContext.Create(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData)], offline: true);
+        System.Net.Security.SslStreamCertificateContext.Create(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData), X509CertificateLoader.LoadCertificate(Root.RawData)], offline: true);
+
+    /// <summary>The certificates a listener sends after its own: the issuing key's and the root (<see cref="ServerContext"/>).</summary>
+    public X509Certificate2Collection Chain() => [X509CertificateLoader.LoadCertificate(Issuing.RawData), X509CertificateLoader.LoadCertificate(Root.RawData)];
 
     /// <summary>Signs <paramref name="data"/> with the member's key (ECDSA, SHA-256): the proof of a call to the console that carries its own proof.</summary>
     public byte[] Sign(byte[] data) => _key.SignData(data, HashAlgorithmName.SHA256);

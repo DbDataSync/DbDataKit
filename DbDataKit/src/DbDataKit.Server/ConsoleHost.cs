@@ -352,6 +352,7 @@ public static class ConsoleHost
                 // its configuration is taken into the central repository and its part sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
             }).AllowAnonymous().OnMembersListener(members);
+        app.MapSuiteRoot(() => app.Services.GetRequiredService<ConsoleSuiteTrust>().RootPem).AllowAnonymous().OnMembersListener(members);
         // a machine's host service has no sign-in either, only the signature of the machine's token, then of its own key: the routes check them themselves
         foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnMembersListener(members);
         // a member's renewal and its fetch of the policy, with the certificate its TLS handshake presented

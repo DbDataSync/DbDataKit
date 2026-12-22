@@ -129,13 +129,13 @@ public static class ServerJoin
         outbound?.Add(DbDataKit.Outbound.OutboundReasons.Console, file.Console);
         var me = self();
         // the key of the server's suite certificate is made here and never leaves the server; only its request is sent
-        using var suiteKey = trust is null ? null : DbDataKit.Trust.SuiteCredential.NewKey();
-        if (suiteKey is not null) me = me with { CertificateRequest = DbDataKit.Trust.SuiteCredential.Request(suiteKey) };
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        me = me with { CertificateRequest = DbDataKit.Trust.SuiteCredential.Request(suiteKey) };
         try { joined = await JoinClient.JoinAsync(file, me, pending, ct, timeout: timeout, outbound: outbound).ConfigureAwait(false); }
         catch (JoinFailedException ex) { throw new ServerJoinException(console, ex.Message, ex.Answer, ex); }
         try
         {
-            if (trust is not null && suiteKey is not null && joined.Suite is { } issued) await trust.KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", file.Console, ct).ConfigureAwait(false);
+            if (trust is not null && joined.Suite is { } issued) await trust.KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", file.Console, ct).ConfigureAwait(false);
             keep?.Invoke(joined);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

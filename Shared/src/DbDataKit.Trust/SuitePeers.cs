@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
@@ -163,13 +164,17 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
 }
 
 /// <summary>
-/// The check a joining member makes of the console before it holds the suite's root: the console's certificate must chain, through the certificates its
-/// handshake sent, to a self-signed root whose SHA-256 is the fingerprint the join command named. A console that presents anything else is refused
-/// before anything is sent.
+/// A joining member's check of the console it joins, by the root's fingerprint the join command names. TLS never sends a root (the platform trims a
+/// self-signed certificate from the chain a listener sends), so the member first reads the root from the console's listener for members
+/// (<see cref="RootPath"/>), takes it only when its fingerprint is the one named, and then checks every call's chain against it. Reading the root
+/// sends nothing: the root is public, and its fingerprint is what proves it.
 /// Design: docs/suite-trust.md#joining
 /// </summary>
 public static class SuiteRootPin
 {
+    /// <summary>The route of the console's listener for members that answers the suite's root certificate, PEM, to anyone.</summary>
+    public const string RootPath = "/api/v1/trust/root";
+
     /// <summary>The root the handshake's certificates hold with <paramref name="fingerprint"/>, when the server's certificate chains to it; otherwise null.</summary>
     public static X509Certificate2? Find(X509Certificate2 server, X509Chain? chain, string fingerprint, DateTimeOffset now)
     {
@@ -179,10 +184,41 @@ public static class SuiteRootPin
     }
 
     /// <summary>
-    /// An HTTP handler that takes only a server whose certificate chains to the root with <paramref name="fingerprint"/>, and tells
-    /// <paramref name="observe"/> the fingerprint of the root it found, or of the certificate it was shown when it found none.
+    /// Reads the suite's root from the console at <paramref name="console"/> through <paramref name="handler"/> (one that takes any server, made by
+    /// <see cref="Reader"/>, so the root can be read before it is known), and returns it when its SHA-256 is <paramref name="fingerprint"/>. Throws
+    /// <see cref="SuiteRootException"/> naming the fingerprint it found otherwise; the network's own errors (<see cref="System.Net.Http.HttpRequestException"/>,
+    /// <see cref="TaskCanceledException"/>) pass through.
     /// </summary>
-    public static System.Net.Http.SocketsHttpHandler Socket(string fingerprint, Action<string>? observe = null, TimeProvider? clock = null) => new()
+    public static async Task<X509Certificate2> FetchAsync(Uri console, string fingerprint, System.Net.Http.HttpMessageHandler handler, TimeSpan timeout, CancellationToken ct)
+    {
+        using var http = new System.Net.Http.HttpClient(handler, disposeHandler: false) { Timeout = timeout };
+        using var response = await http.GetAsync(new Uri(console, RootPath), ct);
+        if (!response.IsSuccessStatusCode)
+            throw new SuiteRootException($"answered {(int)response.StatusCode} for the suite's root at {RootPath}, so it is not a console's listener for members", null);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        X509Certificate2 root;
+        try { root = X509Certificate2.CreateFromPem(text.Length > 16384 ? text[..16384] : text); }
+        catch (CryptographicException ex) { throw new SuiteRootException("answered something that is not a certificate for the suite's root", null, ex); }
+        var found = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(root);
+        if (found != fingerprint || !root.SubjectName.RawData.AsSpan().SequenceEqual(root.IssuerName.RawData))
+        {
+            root.Dispose();
+            throw new SuiteRootException($"gave the suite's root {found}, which is not the root the command named", found);
+        }
+        return root;
+    }
+
+    /// <summary>The handler that reads the root: it takes any server, since the root's own fingerprint proves what it reads, and it sends nothing else.</summary>
+    public static System.Net.Http.SocketsHttpHandler Reader() => new()
+    {
+        SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate is not null },
+    };
+
+    /// <summary>
+    /// An HTTP handler that takes only a server whose certificate chains to <paramref name="root"/>, and tells <paramref name="observe"/> the
+    /// fingerprint of the certificate it was shown when it does not.
+    /// </summary>
+    public static System.Net.Http.SocketsHttpHandler Socket(X509Certificate2 root, Action<string>? observe = null, TimeProvider? clock = null) => new()
     {
         SslOptions = new SslClientAuthenticationOptions
         {
@@ -190,10 +226,16 @@ public static class SuiteRootPin
             {
                 if (certificate is null) return false;
                 var server = certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
-                var root = Find(server, chain, fingerprint, (clock ?? TimeProvider.System).GetUtcNow());
-                observe?.Invoke(root is null ? DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(server) : fingerprint);
-                return root is not null;
+                var good = SuitePeers.Chain(server, root, SuitePeers.Sent(chain).Append(root), (clock ?? TimeProvider.System).GetUtcNow(), length: 3) is null;
+                if (!good) observe?.Invoke(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(server));
+                return good;
             },
         },
     };
+}
+
+/// <summary>The suite's root a console gave is not the one a join command named, or could not be read; <see cref="Found"/> is the fingerprint it gave.</summary>
+public sealed class SuiteRootException(string message, string? found, Exception? inner = null) : Exception(message, inner)
+{
+    public string? Found { get; } = found;
 }

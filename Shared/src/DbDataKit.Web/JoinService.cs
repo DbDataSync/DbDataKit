@@ -91,6 +91,9 @@ public sealed partial class JoinService(
     TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null)
 {
     public const string AuditCommand = "server.join";
+
+    /// <summary>The suite's root, PEM, that the join pins by its fingerprint.</summary>
+    public string SuiteRootPem => suite.RootPem;
     private const string Unknown = "unknown";
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -179,7 +182,7 @@ public sealed partial class JoinService(
             request.CertificateFingerprint!, serverKey, record.Ceiling, joinedGroup, record.Id, record.MadeBy, now, request.Generation, request.ProgramVersion)
         { Listeners = request.Listeners };
         var answer = new JoinAnswer(console.Id, consoleName, Base64Url.Encode(console.Key.PublicKey), [.. ServerRoles.Names(record.Ceiling)], joinedGroup, server.InstanceId,
-            handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link, issued, suite.ConsoleThumbprint);
+            handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link, issued, suite.ConsoleThumbprint is { } own ? Thumbprints.Format(own) : null);
         Audit(now, record, target, "joined");
         return new JoinOutcome(200, server, answer, null, null);
     }
