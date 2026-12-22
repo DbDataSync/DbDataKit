@@ -3,10 +3,11 @@
 ## Goal
 
 The secrets people set for the suite (database logins, a data source's password, an outside system's key, an ODBC proxy source's login) are kept in
-a vault server, never in the services' own stores or in group state. Every install runs OpenBao: a node on every machine, one cluster per suite, so
-a part reads its secrets from its own machine's node even when the cluster's leader is unreachable. A customer that runs its own vault (HashiCorp
+a vault server, never in the services' own stores or in group state. Every install runs OpenBao: one cluster per zone the administrator defines (a single node by default), on
+machines the administrator chooses, so a secret is kept only on the machines of its zone. Each part keeps the last value it read, so it runs
+through an outage of its vault. A customer that runs its own vault (HashiCorp
 Vault, Azure Key Vault) can keep the values there instead. Each part signs in to OpenBao with its suite certificate (TRUST) and reads only what the
-suite's policy lets it read. The console sets values but cannot read them back.
+suite's policy lets it read. No code path of the console and no person reads a value back.
 
 ## What exists today
 
@@ -24,13 +25,23 @@ suite's policy lets it read. The console sets values but cannot read them back.
 - **Providers.** A reference `vault:<connection>/<path>#<field>` names a secret in a vault connection. One provider speaks OpenBao's and HashiCorp
   Vault's API (their key-value engine and certificate sign-in are the same), one speaks Azure Key Vault. A value read is kept in the part's memory for
   the connection's cache time and is never written to disk by the provider.
-- **OpenBao on every install.** The release carries an OpenBao image, pinned and attested like the services'. The host runs a node on every
-  machine; the nodes form one Raft cluster per suite (up to five voters, then non-voters), joined by the console as machines join. Each node unseals
-  itself with a key the host derives from its master key (OpenBao's static seal), so a restart needs no person. The cluster's recovery keys go into
-  the console's backup. A node answers reads itself, so a part reads its secrets while the leader is unreachable; writes need the cluster's quorum.
+- **One cluster per zone.** The release carries an OpenBao image, pinned and attested like the services'. An administrator defines zones (a
+  small install has one) and chooses the machines that hold each zone's nodes: one, three or five voters (Raft accepts writes while a majority is up,
+  so three survive one lost machine and five survive two), and other machines as non-voters if wanted. The clusters never sync with each other, so a
+  zone's secrets are only on its machines. Example: a work zone of three nodes holds the Runners' logins and the ODBC proxy's sources' logins, and a
+  Gateway in a DMZ holds none of them. The host runs a zone's node on its machine (in the keeper's VM on Windows).
+- **Seal and recovery.** A cluster's nodes share one seal key (OpenBao's static seal): the console makes it per cluster and gives it to each host
+  of that cluster wrapped under the host's master key, so a node unseals with no person. The seal key and the cluster's recovery keys are kept only in
+  the passphrase-sealed key export (`dbdatakit key export`), never on the console's volume: losing the seal key loses the cluster's store.
+- **Reads through an outage.** A part keeps the last value it read of each secret in its own encrypted store, with an age limit, and uses it when
+  the vault does not answer; a value past its limit fails naming the secret. A part on a machine with no node (a Gateway in a DMZ, the ODBC proxy on a
+  Windows machine with no VM, such as Windows Server 2016) reads over mutual TLS and runs on these values through an outage.
+- **Starting order.** The console starts from its own store, issues the hosts' and nodes' certificates (a kind `vault` of TRUST's certificates),
+  then the nodes start, then the other parts sign in. The nodes' Raft traffic between themselves uses OpenBao's own certificates.
 - **Sign-in and rules.** A part signs in with its suite certificate (OpenBao's certificate sign-in); the OpenBao rules are made from the suite's
   policy (TRUST): a group reads the secrets the policy gives it, the ODBC proxy reads its sources' logins, and the console may write a value but not
-  read it.
+  read it, and each write names the person who made it in the console's audit. Forgetting an instance or a host ends its sign-ins and removes
+  its node from its cluster.
 - **What stays local.** A part's own store keeps only what it needs before it can reach anything: its state login, its certificate's key and
   password, the host's master key, the authority key on the console, and the group keys that encrypt group state.
 - **The ODBC proxy keeps its logins**, now in OpenBao under rules only the proxy may read; who may read a source through it is TRUST's policy.
@@ -42,8 +53,8 @@ suite's policy lets it read. The console sets values but cannot read them back.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | OPENBAO-1 | **The vault providers** (owner, 2026-12-22): the `vault:` reference and its providers for OpenBao and HashiCorp Vault (one API) and for Azure Key Vault, as connection kinds with their editor in the console's connection screen; values cached in memory for the connection's time; each provider tested against a fake or a recording, so no live vault is needed | none | M | every service resolves a `vault:` reference through its chain in a test against the fake; an unreachable vault fails naming the connection and the path |
-| OPENBAO-2 | **OpenBao on every install** (owner, 2026-12-22): the OpenBao image in the release (pinned, attested, its native parts and licence listed); the host runs a node per machine, the console joins the nodes into one cluster, each node unseals with the host's key, and the recovery keys go to the console's backup; the node's TLS uses its suite certificate; `dbdatakit status` shows the node | OPENBAO-1, TRUST-1 | L | the `host-image` and `vm` CI jobs run a node from the release; a three-machine test reads a secret from a node whose leader is stopped; a restarted node unseals with no person |
-| OPENBAO-3 | **The suite's secrets in OpenBao** (owner, 2026-12-22): parts sign in by certificate with rules made from TRUST's policy; the console sets, rotates and expires values from its screens and `secret set` (typed at a prompt, never an argument) and cannot read them; connection logins, a Runner group's logins and the ODBC proxy's source logins move to OpenBao, and `RunnerGroupSecrets`, the logins in group state and the proxy's logins in `ProxySecretStore` go; an expiry date on each secret, warned of before it ends | OPENBAO-2, TRUST-2 | L | a Runner task and a proxy read use logins from OpenBao; the console's sign-in is refused reading a value; a group the policy does not list is refused a secret naming it |
+| OPENBAO-2 | **OpenBao clusters per zone** (owner, 2026-12-22): the OpenBao image in the release (pinned, attested, its native parts and licence listed); zones defined in the console's configuration with the machines of each, one node by default; the host runs a zone's node on its machine; the console makes each cluster's seal key, gives it to that cluster's hosts wrapped under their master keys, joins the nodes, and puts the seal and recovery keys only in the sealed key export; a part's last-read values kept in its own store with an age limit; the nodes' TLS uses their suite certificates (kind `vault`); `dbdatakit status` shows the node; the nodes' ports in the outbound lists | OPENBAO-1, TRUST-1 | L | the `host-image` and `vm` CI jobs run a node from the release; a three-node cluster keeps accepting writes with one node stopped; two zones' clusters hold no copy of each other's secrets; a part reads a cached value while its vault is stopped and fails naming the secret once the value is past its limit; a restarted node unseals with no person |
+| OPENBAO-3 | **The suite's secrets in OpenBao** (owner, 2026-12-22): parts sign in by certificate with rules made from TRUST's policy; the console sets, rotates and expires values from its screens and `secret set` (typed at a prompt, never an argument) and cannot read them; connection logins, a Runner group's logins and the ODBC proxy's source logins move to OpenBao, and `RunnerGroupSecrets`, the logins in group state and the proxy's logins in `ProxySecretStore` go; the secrets behind outside protocols move too (webhook keys, object-store account keys, HTTP and email logins, a Gateway's client secrets in `GroupSecretStore`, the Flight JWT's shared secrets, the agents' provider keys: their protocols stay); the Runner group key goes once nothing is left under it; an expiry date on each secret, warned of before it ends | OPENBAO-2, TRUST-2 | L | a Runner task and a proxy read use logins from OpenBao; the console's sign-in is refused reading a value; a group the policy does not list is refused a secret naming it |
 
 ## Proposed decisions
 
