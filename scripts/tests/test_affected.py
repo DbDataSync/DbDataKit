@@ -101,8 +101,7 @@ class TheRepositoryTests(unittest.TestCase):
         bump = {"Directory.Packages.props": ['    <PackageVersion Include="Npgsql" Version="9.0.3" />', '    <PackageVersion Include="Npgsql" Version="9.0.4" />']}
         result = affected.affected(REPO, ["Directory.Packages.props"], changed_lines=bump)
         self.assertTrue(result["everything"])
-        windows_only = {name for name, suite in affected.SUITES.items() if suite.windows_only}
-        self.assertEqual(set(affected.SUITES) - windows_only, runs(result))
+        self.assertEqual(set(affected.SUITES), runs(result))
         self.assertFalse(any(legs["windows"] for legs in result["suites"].values()))
 
     def test_a_root_change_to_a_windows_sensitive_line_runs_every_windows_leg(self):
@@ -139,12 +138,14 @@ class TheRepositoryTests(unittest.TestCase):
             self.assertTrue(result["suites"]["shared"]["windows"], path)
             self.assertIn("Windows-sensitive", result["suites"]["shared"]["windows_why"], path)
 
-    def test_the_wslc_check_runs_only_for_its_windows_sensitive_files(self):
+    def test_the_sandbox_files_run_the_windows_legs_and_no_suite_calls_the_wslc_check(self):
         relay = "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs"
         result = affected.affected(REPO, [relay], changed_lines={relay: ["// a comment"]})
-        self.assertTrue(result["suites"]["sandbox-wslc"]["run"] and result["suites"]["sandbox-wslc"]["windows"])
-        other = "Shared/src/DbDataKit.Runner/RunnerHost.cs"
-        self.assertFalse(affected.affected(REPO, [other], changed_lines={other: ["// a comment"]})["suites"]["sandbox-wslc"]["run"])
+        self.assertTrue(result["suites"]["shared"]["windows"])
+        self.assertNotIn("sandbox-wslc", result["suites"])
+        # wslc is paused: its check runs only when started by hand, and a change to it runs only tier 1
+        wslc = ".github/workflows/sandbox-wslc.yml"
+        self.assertFalse(affected.affected(REPO, [wslc])["tier2"])
 
     def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
         path = ".github/workflows/dbdatagateway-ci.yml"
@@ -293,7 +294,7 @@ class RulesTests(unittest.TestCase):
     def test_a_file_no_rule_places_selects_everything(self):
         result = self.run_on("somewhere/new.txt")
         self.assertIn("somewhere/new.txt", result["everything"])
-        self.assertTrue(all(legs["run"] for name, legs in result["suites"].items() if not affected.SUITES[name].windows_only))
+        self.assertTrue(all(legs["run"] for legs in result["suites"].values()))
         self.assertFalse(result["windows"])
 
     def test_the_changed_lines_come_from_the_diff_of_each_file(self):

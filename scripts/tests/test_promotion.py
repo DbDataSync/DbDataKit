@@ -18,6 +18,7 @@ import zipfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 import affected  # noqa: E402
+import ci_required  # noqa: E402
 import promotion  # noqa: E402
 from gitenv import clean_env  # noqa: E402
 
@@ -187,22 +188,24 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn("console / dotnet\n", text)
         self.assertIn("No test was retried", text)
 
-    def test_a_failed_wslc_job_alone_is_a_warning_and_the_run_stays_green(self):
-        gh = FakeGitHub(jobs=[{"name": "sandbox-wslc / wslc on Windows Server 2025", "conclusion": "cancelled"},
-                              {"name": "sandbox-wslc / The container spike on wslc (no domain)", "conclusion": "success"}])
-        code, text = self.run_report({"sandbox-wslc": {"result": "failure"}, "sync": {"result": "success"}}, gh)
+    # REPORTED_ONLY names no job today: these tests give it one, a Windows job of the distribution files whose runner is lost at times
+    @unittest.mock.patch.dict(ci_required.REPORTED_ONLY, {"dist": ("windows install",)})
+    def test_a_failed_reported_only_job_alone_is_a_warning_and_the_run_stays_green(self):
+        gh = FakeGitHub(jobs=[{"name": "dist / windows install", "conclusion": "cancelled"},
+                              {"name": "dist / linux install", "conclusion": "success"}])
+        code, text = self.run_report({"dist": {"result": "failure"}, "sync": {"result": "success"}}, gh)
         self.assertEqual(0, code)
         self.assertIn("Tier 3 is green", text)
-        self.assertIn("::warning::Sandbox wslc check / wslc on Windows Server 2025: failure (reported, not required)", text)
+        self.assertIn("::warning::Distribution files / windows install: failure (reported, not required)", text)
         self.assertIn("### Reported, not required", text)
 
-    def test_a_failed_spike_job_makes_the_run_red(self):
-        gh = FakeGitHub(jobs=[{"name": "sandbox-wslc / wslc on Windows Server 2025", "conclusion": "cancelled"},
-                              {"name": "sandbox-wslc / The container spike on wslc (no domain)", "conclusion": "failure"}])
-        code, text = self.run_report({"sandbox-wslc": {"result": "failure"}}, gh)
+    @unittest.mock.patch.dict(ci_required.REPORTED_ONLY, {"dist": ("windows install",)})
+    def test_a_failed_job_of_the_same_suite_that_is_not_listed_makes_the_run_red(self):
+        gh = FakeGitHub(jobs=[{"name": "dist / windows install", "conclusion": "cancelled"},
+                              {"name": "dist / linux install", "conclusion": "failure"}])
+        code, text = self.run_report({"dist": {"result": "failure"}}, gh)
         self.assertEqual(1, code)
-        self.assertIn("::error::Sandbox wslc check: failure", text)
-
+        self.assertIn("::error::Distribution files: failure", text)
 
 FLAKES = """# Known flaky tests
 

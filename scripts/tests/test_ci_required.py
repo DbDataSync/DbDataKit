@@ -3,13 +3,16 @@ import json
 import os
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import ci_required  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-WSLC = "sandbox-wslc / wslc on Windows Server 2025"
-SPIKE = "sandbox-wslc / The container spike on wslc (no domain)"
+# REPORTED_ONLY names no job today: the tests give it one, a Windows job of the distribution files whose runner is lost at times
+LOST = "dist / windows install"
+OTHER = "dist / linux install"
+REPORTED = unittest.mock.patch.dict(ci_required.REPORTED_ONLY, {"dist": ("windows install",)})
 
 
 class FakeJobs:
@@ -28,21 +31,22 @@ def check(needs, jobs, skipped_passes=True, run_id="7"):
     return code, out.getvalue()
 
 
+@REPORTED
 class SplitTests(unittest.TestCase):
-    def test_a_failed_wslc_job_alone_is_reported_not_blocking(self):
-        blocking, reported = ci_required.split({"sandbox-wslc": {"result": "failure"}, "sync": {"result": "success"}}, [WSLC])
+    def test_a_failed_reported_only_job_alone_is_reported_not_blocking(self):
+        blocking, reported = ci_required.split({"dist": {"result": "failure"}, "sync": {"result": "success"}}, [LOST])
         self.assertEqual([], blocking)
-        self.assertEqual([("sandbox-wslc", "failure", ["wslc on Windows Server 2025"])], reported)
+        self.assertEqual([("dist", "failure", ["windows install"])], reported)
 
-    def test_a_failed_spike_job_still_blocks(self):
-        blocking, reported = ci_required.split({"sandbox-wslc": {"result": "failure"}}, [WSLC, SPIKE])
-        self.assertEqual([("sandbox-wslc", "failure")], blocking)
+    def test_a_failed_job_of_the_same_suite_that_is_not_listed_still_blocks(self):
+        blocking, reported = ci_required.split({"dist": {"result": "failure"}}, [LOST, OTHER])
+        self.assertEqual([("dist", "failure")], blocking)
         self.assertEqual([], reported)
 
     def test_without_the_job_list_or_when_skipped_the_suite_blocks(self):
-        self.assertEqual([("sandbox-wslc", "cancelled")], ci_required.split({"sandbox-wslc": {"result": "cancelled"}}, None)[0])
-        self.assertEqual([("sandbox-wslc", "skipped")], ci_required.split({"sandbox-wslc": {"result": "skipped"}}, [])[0])
-        self.assertEqual([("sandbox-wslc", "failure")], ci_required.split({"sandbox-wslc": {"result": "failure"}}, [])[0])
+        self.assertEqual([("dist", "cancelled")], ci_required.split({"dist": {"result": "cancelled"}}, None)[0])
+        self.assertEqual([("dist", "skipped")], ci_required.split({"dist": {"result": "skipped"}}, [])[0])
+        self.assertEqual([("dist", "failure")], ci_required.split({"dist": {"result": "failure"}}, [])[0])
 
     def test_other_suites_are_never_reported_only(self):
         blocking, reported = ci_required.split({"console": {"result": "failure"}}, ["console / servers"])
@@ -50,12 +54,13 @@ class SplitTests(unittest.TestCase):
         self.assertEqual([], reported)
 
 
+@REPORTED
 class CheckTests(unittest.TestCase):
-    def test_a_cancelled_wslc_job_passes_with_a_warning(self):
-        code, text = check({"sandbox-wslc": {"result": "cancelled"}, "dist": {"result": "skipped"}},
-                           [{"name": WSLC, "conclusion": "cancelled"}, {"name": SPIKE, "conclusion": "success"}])
+    def test_a_cancelled_reported_only_job_passes_with_a_warning(self):
+        code, text = check({"dist": {"result": "cancelled"}, "store": {"result": "skipped"}},
+                           [{"name": LOST, "conclusion": "cancelled"}, {"name": OTHER, "conclusion": "success"}])
         self.assertEqual(0, code)
-        self.assertIn(f"::warning::{WSLC}: cancelled (reported, not required)", text)
+        self.assertIn(f"::warning::{LOST}: cancelled (reported, not required)", text)
         self.assertNotIn("::error::", text)
 
     def test_a_failed_suite_fails_and_a_skipped_one_only_without_skipped_passes(self):
@@ -65,8 +70,8 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(0, check({"dist": {"result": "skipped"}}, [])[0])
         self.assertEqual(1, check({"dist": {"result": "skipped"}}, [], skipped_passes=False)[0])
 
-    def test_the_wslc_job_blocks_when_the_run_has_no_id(self):
-        self.assertEqual(1, check({"sandbox-wslc": {"result": "failure"}}, [{"name": WSLC, "conclusion": "failure"}], run_id="")[0])
+    def test_a_reported_only_job_blocks_when_the_run_has_no_id(self):
+        self.assertEqual(1, check({"dist": {"result": "failure"}}, [{"name": LOST, "conclusion": "failure"}], run_id="")[0])
 
 
 class WorkflowTests(unittest.TestCase):
