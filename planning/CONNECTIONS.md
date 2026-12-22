@@ -19,7 +19,7 @@ Each kind is proven against a real system before it is called supported.
 
 ## Direction
 
-One connection system for the whole suite. Build and Sync run only as libraries, in the Workspace and in Runner tasks, and today each still turns
+One connection system for the whole suite. Build and Sync run only as libraries, in the Workspace and in Runner tasks, and each currently turns
 the shared connection file into a model of its own and gets its login its own way. They move onto the shared connection code: a project's
 connection says what the project needs (engine, dialect, access and the engine's own settings), and in a Runner task the engine opens the
 connection and login the Runner's channel binding gives it, as every other Runner task does. Settings that only one engine uses stay in that
