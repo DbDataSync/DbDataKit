@@ -193,6 +193,14 @@ public static class ConsoleCli
         return (new ConsoleInstances(registry, keys), keys, registry);
     }
 
+    // the console's suite authority, opened by a command that revokes or reads it while the console may be stopped
+    private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment, StateDatabase database)
+    {
+        var directory = DirectoryOf(parsed, environment);
+        var store = ConsoleSecrets.Open(directory, environment);
+        return new ConsoleSuiteTrust(database, store, store, new ConsoleKeyStore(store, store), ConsoleSettings.VolumeOf(directory, environment), () => null, () => []);
+    }
+
     private static Noun InstanceNoun(Func<string, string?>? environment) => new("instance", "The servers this console manages",
     [
         new Verb("add", "Pair this console with a server, using the single-use code its administrator made with 'server pair'", EffectClass.RepoFilesOnly, "<https address> --code <code> [--name <label>] [--repo <console directory>]",
@@ -356,7 +364,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: host forget <id or machine> [--repo <console directory>]"); return CliExit.Usage; }
         var database = OpenState(parsed, environment);
         JoinedHost? forgot;
-        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
+        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database), trust: OpenTrust(parsed, environment, database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
         catch (ArgumentException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         if (forgot is null) { await context.Error.WriteLineAsync($"No machine is called '{parsed.Words[0]}'. 'host list' shows them."); return CliExit.Failure; }
         await context.Out.WriteLineAsync($"Forgot the machine {forgot.Machine} ({forgot.Id}): its host gets no more join tokens. Its services stay listed until 'instance remove'.");
@@ -368,7 +376,9 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (instances, _, registry) = OpenInstances(parsed, environment);
+        var (_, keys, registry) = OpenInstances(parsed, environment);
+        // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
+        var instances = new ConsoleInstances(registry, keys, OpenTrust(parsed, environment, OpenState(parsed, environment)));
         var found = registry.Find(parsed.Words[0]);
         if (found is null || !instances.Remove(found.InstanceId))
         {
