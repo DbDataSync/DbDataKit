@@ -59,13 +59,14 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>: the part serves and warns.</summary>
     public bool Stale(DateTimeOffset now) => now - Issued > StaleAfter + SuiteClock.Tolerance;
 
-    /// <summary>
-    /// Why a part that holds this policy at <paramref name="now"/> refuses secret reads, source reads and calls from peers: it is more than the
-    /// policy's <see cref="TrustPolicy.StaleDays"/> past its next update. Null while it is not.
-    /// </summary>
+    /// <summary>When a part that holds this policy starts refusing secret reads, source reads and calls from peers: its issue time and the policy's
+    /// <see cref="TrustPolicy.StaleDays"/>. The console signs the policy again every hour, so the time counts from the part's last contact with it.</summary>
+    public DateTimeOffset ExpiresAt => Issued + TimeSpan.FromDays(Policy.StaleDays);
+
+    /// <summary>Why a part that holds this policy at <paramref name="now"/> refuses secret reads, source reads and calls from peers; null while it does not.</summary>
     public string? Expired(DateTimeOffset now) =>
-        now > NextUpdate + TimeSpan.FromDays(Policy.StaleDays) + SuiteClock.Tolerance
-            ? $"this part's policy (number {Sequence}) was due to be replaced at {NextUpdate:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
+        now > ExpiresAt + SuiteClock.Tolerance
+            ? $"this part's policy (number {Sequence}) was issued at {Issued:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
             : null;
 
     /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a part keeps it.</summary>

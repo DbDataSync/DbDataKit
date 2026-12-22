@@ -314,6 +314,7 @@ public sealed class SuiteTrustTests : IDisposable
         clock.Now = Now.AddDays(3);
         var refused = trust.Peers()!.CheckCaller(runner.Certificate);
         Assert.Contains("more than 2 days ago", refused.Problem);
+        Assert.Equal(Now.AddDays(2), trust.Policy()!.ExpiresAt);
         Assert.True(trust.Peers()!.CheckCaller(console.Certificate).Ok);
         // a client's own check of a server it calls is not refused: it fetches the newer policy from the console
         Assert.True(trust.Peers()!.Check(runner.Certificate).Ok);
@@ -403,11 +404,22 @@ public sealed class SuiteTrustTests : IDisposable
             await trust.KeepAsync(key, first, _authority.Issuing, _authority.Root);
         var console = new FakeConsole(_authority, clock);
 
-        var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), c => { console.Caller = X509CertificateLoader.LoadCertificate(c.Certificate.RawData); return console.Shared(); }, clock);
+        var links = new DbDataKit.Monitoring.LinkBook(clock);
+        var keeper = new SuiteTrustKeeper(trust, () => new Uri("https://console:7802"), c => { console.Caller = X509CertificateLoader.LoadCertificate(c.Certificate.RawData); return console.Shared(); }, clock, links);
         await keeper.RunOnceAsync(default);
         Assert.Equal([TrustPaths.Policy], console.Calls);
         Assert.NotNull(trust.Policy());
         Assert.Null(keeper.Problem);
+        var policyLink = links.All().Single(l => l.Link == "policy");
+        Assert.Equal(Now, policyLink.LastSuccess);
+        Assert.Equal(Now.AddDays(TrustPolicy.DefaultStaleDays), policyLink.Deadline);
+        // within the hour the policy held is fresh enough: no call
+        clock.Now = Now.AddMinutes(30);
+        await keeper.RunOnceAsync(default);
+        Assert.Single(console.Calls);
+        clock.Now = Now.AddMinutes(61);
+        await keeper.RunOnceAsync(default);
+        Assert.Equal(2, console.Calls.Count);
 
         clock.Now = Now.AddDays(20);
         await keeper.RunOnceAsync(default);
@@ -424,6 +436,19 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.True(refused.Refused);
         Assert.Contains("was revoked", refused.Message);
         Assert.Equal(refused.Message, keeper.Problem);
+        var renewal = links.All().Single(l => l.Link == "renewal");
+        Assert.Equal(DbDataKit.Monitoring.LinkFailure.Refused, renewal.Reason);
+        Assert.Equal(Now.AddDays(40), renewal.FailingSince);
+        Assert.Equal(Now.AddDays(50), renewal.Deadline);
+
+        // a console out of reach: the renewal fails on the network, and Monitoring warns after an hour and errs a day before the certificate ends
+        console.Unreachable = true;
+        clock.Now = Now.AddDays(41);
+        await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.RunOnceAsync(default));
+        var cut = links.All().Single(l => l.Link == "renewal");
+        Assert.Equal(DbDataKit.Monitoring.LinkFailure.Network, cut.Reason);
+        Assert.Equal(DbDataKit.Monitoring.Severity.Warning, cut.Evaluate(clock.Now.AddHours(2))!.Severity);
+        Assert.Equal(DbDataKit.Monitoring.Severity.Error, cut.Evaluate(cut.Deadline!.Value.AddHours(-12))!.Severity);
     }
 
     private string NewFolder()
@@ -456,12 +481,15 @@ public sealed class SuiteTrustTests : IDisposable
 
         public X509Certificate2? Caller { get; set; }
 
+        public bool Unreachable { get; set; }
+
         // the keeper disposes the handler it is given after each pass
         public HttpMessageHandler Shared() => new Undisposed(this);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (Unreachable) throw new HttpRequestException("Connection refused (console:7802)", new System.Net.Sockets.SocketException(111));
             Calls.Add(path);
             var call = (await request.Content!.ReadFromJsonAsync<TrustCall>(cancellationToken))!;
             var now = clock.GetUtcNow();
