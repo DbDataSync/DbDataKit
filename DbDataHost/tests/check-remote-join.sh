@@ -8,7 +8,7 @@
 # Run as root (the hosts make each host folder for its service's account), with the images built and the host's program published:
 #   sudo DbDataHost/tests/check-remote-join.sh <the dbdatakit program> console=<image> runner=<image> gateway=<image>
 # The state containers' image is postgres:17 unless DBDATAKIT_TEST_STATE_IMAGE names another. The second host's services publish the ports the console
-# calls them at (7840, 7822), and the console 7800, on this machine's addresses; it removes what it made when it ends.
+# calls them at (7840, 7822), and the console 7800 and its listener for members 7802, on this machine's addresses; it removes what it made when it ends.
 set -euo pipefail
 program=$1; shift
 [[ $(id -u) == 0 ]] || { echo "check-remote-join.sh runs as root, as the host service does" >&2; exit 2; }
@@ -44,6 +44,8 @@ state_image=$(docker image inspect --format '{{.Id}}' "${DBDATAKIT_TEST_STATE_IM
 # the address the console and the services reach this machine at, as two machines would reach each other
 machine=$(hostname -I | awk '{ print $1 }')
 console_url=https://$machine:7800
+# where a member joins: the console's listener for members
+members_url=https://$machine:7802
 mkdir -m 0755 "$root/one" "$root/two"
 
 cat > "$root/one.yaml" <<EOF
@@ -85,13 +87,13 @@ invite() { "$program" setup invite host "$@" --url "$console_url" --format json 
 made=$(invite runner gateway)
 token=$(jq -r .data.token <<< "$made")
 thumbprint=$(jq -r .data.suite_root <<< "$made")
-jq -e --arg c "sudo dbdatakit join --console $console_url --token $token --suite-root $thumbprint" '.data.command == $c' <<< "$made" > /dev/null \
+jq -e --arg c "sudo dbdatakit join --console $members_url --token $token --suite-root $thumbprint" '.data.command == $c' <<< "$made" > /dev/null \
   || { echo "the console printed another command: $made"; exit 1; }
 # a token that ends in a minute, spent at the end of the check once it has ended
 expiring=$(invite runner --minutes 1 | jq -r .data.token)
 expiring_made=$SECONDS
 # join reads the token piped in (--token -); the machine's own join below runs the command as printed, the token after --token
-join() { "$program" join --console "$console_url" --token - --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"; }
+join() { "$program" join --console "$members_url" --token - --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"; }
 
 # a token for the Workspace alone does not join a machine that runs a Runner, and the refusal names both
 workspace=$(invite workspace | jq -r .data.token)
@@ -100,10 +102,10 @@ grep -q "the runner is not among the services the token names (workspace)" "$roo
 ! grep -q '^console:' "$root/two.yaml" || { echo "a refused join wrote the console into the settings"; exit 1; }
 echo "a token that names another service is refused, naming the services it names"
 
-"$program" join --console "$console_url" --token "$token" --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"
-grep -q "^  address: $console_url\$" "$root/two.yaml" && grep -q "^  thumbprint: $thumbprint\$" "$root/two.yaml" && grep -q "^  machine: $machine\$" "$root/two.yaml" \
+"$program" join --console "$members_url" --token "$token" --suite-root "$thumbprint" --machine "$machine" --settings "$root/two.yaml"
+grep -q "^  address: $members_url\$" "$root/two.yaml" && grep -q "^  suite_root: $thumbprint\$" "$root/two.yaml" && grep -q "^  machine: $machine\$" "$root/two.yaml" \
   || { echo "the join did not write the console into the settings:"; cat "$root/two.yaml"; exit 1; }
-echo "the second machine joined the console, and its settings name the console and its thumbprint"
+echo "the second machine joined the console, and its settings name the console and the suite's root"
 
 if join <<< "$token" > "$root/refused.txt" 2>&1; then echo "the token joined a second time"; exit 1; fi
 grep -q "The join token was already used" "$root/refused.txt" || { echo "the refusal does not say why:"; cat "$root/refused.txt"; exit 1; }

@@ -36,6 +36,9 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
     /// <summary>The address the services reach the console at: its container's host name on their shared network, and the port its image listens on.</summary>
     public const string ConsoleAddress = "https://console:7800";
 
+    /// <summary>Where the services join: the console's listener for members, which the console names in each join request it writes.</summary>
+    public static string ConsoleMembersAddress => $"https://console:{DbDataKit.Hosting.Startup.SuiteServices.ConsoleMembersPort}";
+
     /// <summary>How long a token the host has made works, in minutes. A request older than this is replaced at the service's next start.</summary>
     public const int TokenMinutes = 15;
 
