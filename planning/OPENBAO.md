@@ -89,6 +89,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
     otherwise every secret of its DbDataKit security zone. A node's host should keep its master key in the TPM; a node on `master_key: file` warns on Monitoring.
   - Every cluster's audit log, which records reads by instance, is sent off the console's machine.
   - OpenBao sign-ins last an hour or less, and the revocation list reaches every cluster.
+  - A DbDataKit service keeps a cached value 24 hours by default, under a ceiling of 72 hours, and never past its policy staleness.
   - A DbDataKit service drops a cached value as soon as a newer policy no longer grants it. The policy sets each secret's cache limit, under a ceiling, and can
     turn the cache off. Forgetting an instance lists the secrets it could read, to be changed at their source.
   - A service reads an exact version: a copy is read at the version the sync wrote, so a copy changed at its target is never used.
