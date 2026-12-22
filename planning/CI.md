@@ -220,7 +220,7 @@ check and the Shared job `kerberos-domain`; `scripts/tests/test_affected.py` cov
 
 - **Windows runners in a test domain**, rebuilt on a schedule from the lab's Packer image with the runner's role of the playbook added, joined to
   the lab's domain controller. They run what GitHub's hosted runners cannot: Kerberos and Windows sign-in against a real domain controller,
-  SQL Server and IIS with Windows authentication, wslc on a domain member, and the host service's install with a restart.
+  SQL Server and IIS with Windows authentication, the keeper's VM on nested Hyper-V and on ESXi, and the host service's install with a restart.
 - **Linux runners** on the same machine, with Docker, KVM and `testenv`'s images already pulled, for the suites that spend most of their time
   starting engines, and for the CONTAINERS images and the host service's install tests.
 
@@ -239,7 +239,8 @@ checks in CI rather than by hand, and engines that do not have to be pulled and 
 - How often the Windows image is rebuilt (the evaluation licence lasts 180 days; Windows updates monthly), and what job checks a rebuilt image
   before runners use it.
 - Which suites move to the Linux runners first, and what stays on GitHub's hosted runners so a lab outage does not stop CI.
-- The machine's capacity: how many Windows and Linux runners at once, with nested virtualization for wslc.
+- The machine's capacity: how many Windows and Linux runners at once, with nested virtualization for the keeper's VM on nested
+  Hyper-V, and an ESXi host for the same VM.
 
 ### The test-domain lab's files and the engine jobs
 
