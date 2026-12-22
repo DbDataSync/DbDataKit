@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DbDataKit.Host;
 
 namespace DbDataKit.VmKeeper;
 
@@ -23,8 +24,30 @@ public sealed record VmCreate(
     public IReadOnlyList<PortForward> Ports { get; init; } = [];
 }
 
-/// <summary>The host's release the seed disk carries, with the commits the host in the VM trusts a release of besides the suite's own (<c>trusted_release_commits</c>).</summary>
-public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files, IReadOnlyList<string>? TrustedCommits = null);
+/// <summary>
+/// The host's release the keeper checks and the seed disk carries: the release's zip, which names its version and which the release's files list, and
+/// those files (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>). The seed carries the files, not the zip: the host in the VM runs
+/// from the host image <c>images.json</c> names. <c>TrustedCommits</c> are the commits the host in the VM trusts a release of besides the suite's
+/// own (<c>trusted_release_commits</c>).
+/// </summary>
+public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files, IReadOnlyList<string>? TrustedCommits = null)
+{
+    /// <summary>The host image the release's <c>images.json</c> names; a release without one is refused naming the file.</summary>
+    public string HostImage()
+    {
+        var images = Files.FirstOrDefault(f => Path.GetFileName(f) == "images.json")
+            ?? throw new VmKeeperException("The release's images.json is not among its files (--release-file images.json): it names the host image the VM runs.");
+        try
+        {
+            return HostInstall.ReadImages(images).Host
+                ?? throw new VmKeeperException($"{images} names no host image (`images.host`), which the VM runs the host from.");
+        }
+        catch (HostSettingsException e)
+        {
+            throw new VmKeeperException(e.Message, e);
+        }
+    }
+}
 
 /// <summary>The keeper's record of a VM (<c>vm.json</c> in the VM's folder, schema <c>vm/1</c>).</summary>
 public sealed record VmRecord
@@ -127,7 +150,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.Zip, create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
+        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.HostImage(), create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -224,54 +247,61 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     }
 
     /// <summary>
-    /// How long the keeper waits for the guest's channel after a start that applies a seed: the seed loads its images and upgrades the services before
-    /// the channel listens.
+    /// How long the keeper waits for the seed's work after a start that applies a seed: the seed loads its images, and the host applies the release by an
+    /// upgrade and a handover once it is ready.
     /// </summary>
     public static readonly TimeSpan SeedWait = TimeSpan.FromMinutes(45);
 
     /// <summary>
-    /// Moves the host in the VM to <paramref name="release"/>: shuts the VM down (never forcing it), writes a new seed disk with the release and
-    /// <paramref name="imageArchives"/>, and starts the VM, whose seed installs the program, loads the images and upgrades the services to the
-    /// release's images with a way back before the host starts; then waits for the seed's report. The VM is left running. A VM an earlier keeper
-    /// made, or the release it runs, is refused before anything changes.
+    /// Moves the host in the VM to <paramref name="release"/>: shuts the VM down (never forcing it), writes a new seed disk with the release's files and
+    /// <paramref name="imageArchives"/>, and starts the VM, whose seed loads the images and leaves the release for the host; the host applies it at its
+    /// start by an upgrade with a way back and a handover to the release's host image. The keeper waits for the seed's report to settle. The VM is
+    /// left running. A VM an earlier keeper made, or the release it runs, is refused before anything changes.
     /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
     /// </summary>
     public async Task<(VmRecord Record, SeedReport Report)> UpgradeReleaseAsync(HostRelease release, IReadOnlyList<string> imageArchives, TimeSpan grace, CancellationToken ct)
     {
         var record = ReadForRelease();
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
+        var hostImage = release.HostImage();
         await StopAsync(Machine(record), grace, force: false, ct);
-        SeedDisk.Write(SeedArchive, release.Version, release.Zip, release.Files, null, imageArchives, release.TrustedCommits);
+        var seedId = SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
-        var report = await SeedReportAsync(ct);
+        var report = await SettledReportAsync(ct, seedId);
         var now = record with { Release = report.Release ?? record.Release };
         Write(now);
         return (now, report);
     }
 
     /// <summary>
-    /// Goes back from the host's last release upgrade in the VM: shuts the VM down, writes a seed disk that holds the host service back for one boot,
-    /// starts the VM and runs <c>dbdatakit seed rollback</c> with <paramref name="options"/> through the channel, which rolls the services back with
-    /// the host's way back and leaves the mark for the program of before. Then it shuts the VM down and starts it again, and the seed puts that
-    /// program back before the host starts. A rollback the guest refuses changes nothing: the VM is shut down, and its next start runs the host as
-    /// before. The VM is left running after a rollback.
+    /// Goes back from the host's last release upgrade in the VM: runs <c>dbdatakit upgrade rollback</c> with <paramref name="options"/> in the VM
+    /// through the channel, which puts the way back of the services' state and host folders in place and hands the host back to the host image of
+    /// before. The VM runs on; nothing restarts it. A rollback the guest refuses changes nothing.
     /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
     /// </summary>
     /// <returns>The record, the seed's report after the rollback (null when the guest refused it), and the exit code of the guest's rollback.</returns>
-    public async Task<(VmRecord Record, SeedReport? Report, int Code)> RollbackReleaseAsync(IReadOnlyList<string> options, Stream? input, Stream output, Stream error,
-        TimeSpan grace, CancellationToken ct)
+    public async Task<(VmRecord Record, SeedReport? Report, int Code)> RollbackReleaseAsync(IReadOnlyList<string> options, Stream? input, Stream output, Stream error, CancellationToken ct)
     {
         var record = ReadForRelease();
-        await StopAsync(Machine(record), grace, force: false, ct);
-        SeedDisk.WriteHold(SeedArchive, record.Release);
-        platform.MakeSeedDisk(SeedArchive);
-        await platform.StartAsync(Machine(record), ct);
-        var code = await RunAsync(["seed", "rollback", .. options], input, output, error, SeedWait, ct);
-        await StopAsync(Machine(record), grace, force: false, ct);
+        int code;
+        SeedReport? settled = null;
+        try
+        {
+            code = await RunAsync(["upgrade", "rollback", .. options], input, output, error, SeedWait, ct);
+        }
+        catch (VmKeeperException e) when (e.CommandEndUnknown)
+        {
+            // the host that ran the rollback hands over to the host of before and stops, and the channel it served can close before the exit code
+            // came: the seed's report says whether the rollback happened
+            var after = await SettledReportAsync(ct);
+            if (after.Outcome != "rolled-back" || after.Release == record.Release)
+                throw new VmKeeperException($"{e.Message} The seed in the VM says {after.Outcome}, and its host runs release {after.Release ?? "(none)"}: {after.Log.Trim()}", e);
+            (code, settled) = (0, after);
+        }
         if (code != 0) return (record, null, code);
-        await platform.StartAsync(Machine(record), ct);
-        var report = await SeedReportAsync(ct);
+        // the host that handed back runs now: its channel answers once the host of before has taken over
+        var report = settled ?? await SettledReportAsync(ct);
         var now = record with { Release = report.Release ?? record.Release };
         Write(now);
         return (now, report, 0);
@@ -287,6 +317,31 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         if (text.Trim().Length == 0)
             throw new VmKeeperException($"The host in the VM answered `seed show` with exit code {code} and no report: {Encoding.UTF8.GetString(problem.ToArray()).Trim()}");
         return SeedReport.Parse(text);
+    }
+
+    // the seed's report once the host has applied the seed or it failed, asked every five seconds within the seed's wait; with the id of a seed
+    // disk the keeper just wrote, the report of an earlier seed is not this one's, so the keeper waits until the seed script has applied that disk
+    private async Task<SeedReport> SettledReportAsync(CancellationToken ct, string? seedId = null)
+    {
+        var deadline = DateTime.UtcNow + SeedWait;
+        while (true)
+        {
+            SeedReport report;
+            try
+            {
+                report = await SeedReportAsync(ct);
+            }
+            catch (VmKeeperException) when (DateTime.UtcNow < deadline)
+            {
+                // a host hands over to the next one: the channel goes away for a moment
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                continue;
+            }
+            if (report.Settled && (seedId is null || report.Applied == seedId)) return report;
+            if (DateTime.UtcNow >= deadline)
+                throw new VmKeeperException($"The host in the VM has not applied the seed's release within {SeedWait.TotalMinutes:0} minutes (the seed says {report.Outcome}): {report.Log.Trim()}");
+            await Task.Delay(TimeSpan.FromSeconds(5), ct);
+        }
     }
 
     // the record of a VM whose seed script upgrades the host's release

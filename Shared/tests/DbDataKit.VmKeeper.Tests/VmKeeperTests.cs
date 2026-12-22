@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace DbDataKit.VmKeeper.Tests;
 
@@ -22,14 +24,17 @@ public sealed class VmKeeperTests : IDisposable
         return (file, new OsImage(os, version, "qemu", $"https://example.invalid/{os}/{version}", Convert.ToHexStringLower(SHA256.HashData(stream)), null, null));
     }
 
-    private HostRelease Release()
+    // a release whose images.json names the host image the seed carries
+    private HostRelease Release(string version = "7")
     {
-        var zip = Path.Combine(root, "dbdatakit-v7-linux-x64.zip");
-        if (File.Exists(zip)) return new HostRelease("7", zip, []);
-        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(archive.CreateEntry("dbdatakit").Open()))
-            writer.Write("program");
-        return new HostRelease("7", zip, []);
+        var zip = Path.Combine(root, $"dbdatakit-v{version}-linux-x64.zip");
+        var images = Path.Combine(root, "images.json");
+        if (!File.Exists(zip)) File.WriteAllText(zip, "program");
+        var digest = "@sha256:" + new string('4', 64);
+        var names = string.Join(",", new[] { "console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host" }
+            .Select(n => $"\"{n}\":\"ghcr.io/example/dbdatakit-{n}{digest}\""));
+        File.WriteAllText(images, $"{{\"schema\":\"release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{new string('a', 40)}\",\"images\":{{{names}}}}}");
+        return new HostRelease(version, zip, [images]);
     }
 
     private (VmKeeper Keeper, FakePlatform Platform, Dictionary<string, (string File, OsImage Pin)> Images) Keeper()
@@ -122,15 +127,39 @@ public sealed class VmKeeperTests : IDisposable
         var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
         Assert.True(record.Remove("seed_script"));
         File.WriteAllText(file, record.ToJsonString());
-        var release = new HostRelease("8", Release().Zip, []);
+        var release = Release("8");
         var refused = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeReleaseAsync(release, [], TimeSpan.Zero, Cancel));
         Assert.Contains("made by an earlier keeper", refused.Message);
         Assert.Contains("Make the VM again", refused.Message);
         Assert.Contains("dbdatakit key export", refused.Message);
-        var rollback = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, TimeSpan.Zero, Cancel));
+        var rollback = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, Cancel));
         Assert.Contains("made by an earlier keeper", rollback.Message);
         Assert.DoesNotContain(platform.Calls, c => c.Kind == "shutdown");
         Assert.Equal("7", keeper.Read().Release);
+    }
+
+    [Fact]
+    public async Task A_rollback_whose_channel_closes_at_the_handover_reads_the_seeds_report_and_follows_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the keeper keeps its VMs on Linux so far");
+        var (keeper, platform, images) = Keeper();
+        await keeper.CreateAsync(new VmCreate("suite", OsSystems.FedoraCoreOs, "1", images["1"].File, Release("8"), null, [], null), Cancel);
+
+        // the host that rolled back handed over and stopped before the exit code came; the seed says the host of before runs release 7
+        platform.Answers.Enqueue(Answer("Rolled back the upgrade to release 8.\n", null));
+        platform.Answers.Enqueue(Answer(new SeedReport("rolled-back", "7", null, "").ToJson(), 0));
+        var output = new MemoryStream();
+        var (record, report, code) = await keeper.RollbackReleaseAsync([], null, output, Stream.Null, Cancel);
+        Assert.Equal((0, "7", "rolled-back"), (code, record.Release, report!.Outcome));
+        Assert.Equal("7", keeper.Read().Release);
+        Assert.Contains("Rolled back the upgrade", Encoding.UTF8.GetString(output.ToArray()));
+
+        // a channel that closes while the seed still says the upgrade runs: the rollback's end is not known, and the keeper says so
+        platform.Answers.Enqueue(Answer("", null));
+        platform.Answers.Enqueue(Answer(new SeedReport("upgraded", "7", "6", "upgraded to 7").ToJson(), 0));
+        var unknown = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, Cancel));
+        Assert.Contains("The channel closed before the command's exit code came. The seed in the VM says upgraded, and its host runs release 7", unknown.Message);
+        Assert.True(Assert.IsType<VmKeeperException>(unknown.InnerException).CommandEndUnknown);
     }
 
     [Theory]
@@ -276,6 +305,41 @@ public sealed class VmKeeperTests : IDisposable
 
         public Task<bool> IsRunningAsync(VirtualMachine machine, CancellationToken ct) => Task.FromResult(Running);
 
-        public IGuestConnector Channel(VirtualMachine machine, uint port) => throw new NotSupportedException();
+        // what the guest's channel answers, one connection after the other: the bytes the host in the VM sends back
+        public Queue<byte[]> Answers { get; } = new();
+
+        public IGuestConnector Channel(VirtualMachine machine, uint port) => new Answering(Answers);
+    }
+
+    private sealed class Answering(Queue<byte[]> answers) : IGuestConnector
+    {
+        public Task<GuestConnection> ConnectAsync(CancellationToken ct) =>
+            Task.FromResult(new GuestConnection(new AnsweredStream(answers.Dequeue()), () => { }));
+    }
+
+    // a connection whose guest sends the bytes given and then closes; what the keeper sends is dropped
+    private sealed class AnsweredStream(byte[] answer) : MemoryStream(answer)
+    {
+        public override void Write(ReadOnlySpan<byte> buffer) { }
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) => ValueTask.CompletedTask;
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    private static byte[] Frame(byte kind, byte[] payload)
+    {
+        var frame = new byte[5 + payload.Length];
+        frame[0] = kind;
+        BinaryPrimitives.WriteInt32BigEndian(frame.AsSpan(1), payload.Length);
+        payload.CopyTo(frame, 5);
+        return frame;
+    }
+
+    // the channel's answer to a command that printed text and ended with the exit code given, or with none when the channel closed first
+    private static byte[] Answer(string text, int? code)
+    {
+        var exit = new byte[4];
+        if (code is { } value) BinaryPrimitives.WriteInt32BigEndian(exit, value);
+        return [.. Frame(GuestChannel.Out, Encoding.UTF8.GetBytes(text)), .. code is null ? [] : Frame(GuestChannel.Exit, exit)];
     }
 }

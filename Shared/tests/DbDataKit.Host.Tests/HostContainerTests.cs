@@ -140,8 +140,16 @@ public sealed class HostContainerTests
             File.SetUnixFileMode(wrapper, (UnixFileMode)0b111_101_101);
 
             Assert.Equal("docker exec --interactive dbdatakit /opt/dbdatakit/dbdatakit status --json", Run(wrapper, bin, "true", "status", "--json"));
-            Assert.Equal("docker run --rm --interactive --network host --volume /etc/dbdatakit:/etc/dbdatakit sha256:feed status --json",
+            Assert.Equal($"docker run --rm --interactive --env {HostContainerSpec.ImageVariable}=sha256:feed --network host --volume /etc/dbdatakit:/etc/dbdatakit sha256:feed status --json",
                 Run(wrapper, bin, "false", "status", "--json"));
+
+            // before the host's first start there is no record: the install's image and options, written into the script, run the command
+            var first = Path.Combine(root, "first");
+            File.WriteAllText(first, HostContainerSpec.Wrapper(Path.Combine(root, "nothing"),
+                new HostContainerRecord("dbdatakit", "ghcr.io/example/dbdatakit-host@sha256:beef", ["--network", "host", "--volume", "/etc/it's:/etc/it's"])));
+            File.SetUnixFileMode(first, (UnixFileMode)0b111_101_101);
+            Assert.Equal($"docker run --rm --interactive --env {HostContainerSpec.ImageVariable}=ghcr.io/example/dbdatakit-host@sha256:beef --network host --volume /etc/it's:/etc/it's ghcr.io/example/dbdatakit-host@sha256:beef container install --wait 0",
+                Run(first, bin, "false", "container", "install", "--wait", "0"));
         }
         finally
         {
@@ -241,6 +249,63 @@ public sealed class HostContainerTests
         Assert.True(held.Held);
         Assert.Empty(machine.Platform.Hosts);
         Assert.Contains(machine.Platform.Removed, id => id.StartsWith("host", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_handovers_work_runs_with_the_services_stopped_before_the_next_host_starts()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var machine = new Machine();
+        machine.Platform.NextHealth = "healthy";
+        using var held = new HostLockHold(machine.Folders);
+        held.Take();
+        var stoppedAtPrepare = -1;
+        var hostsAtPrepare = -1;
+        var work = new HandoverWork((say, _) =>
+        {
+            stoppedAtPrepare = machine.Platform.Stopped.Count;
+            hostsAtPrepare = machine.Platform.Hosts.Count;
+            say("the upgrade keeps its way back");
+            return Task.CompletedTask;
+        }, (_, _) => throw new InvalidOperationException("the work is undone only when the next host is refused"));
+        var said = new List<string>();
+
+        var result = await machine.Handover().RunAsync("dbdatakit", "dbdatakit-host:2", TimeSpan.FromSeconds(5), held, said.Add, TestContext.Current.CancellationToken, work);
+
+        Assert.True(result.HandedOver, result.Message);
+        Assert.Equal((2, 0), (stoppedAtPrepare, hostsAtPrepare));
+        Assert.Contains("the upgrade keeps its way back", said);
+    }
+
+    [Fact]
+    public async Task A_refused_next_host_has_the_handovers_work_undone_and_a_failed_work_starts_no_next_host()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var machine = new Machine();
+        machine.Platform.NextHealth = "starting";
+        using var held = new HostLockHold(machine.Folders);
+        held.Take();
+        var undone = false;
+        var work = new HandoverWork((_, _) => Task.CompletedTask, (_, _) =>
+        {
+            undone = true;
+            return Task.CompletedTask;
+        });
+
+        var result = await machine.Handover().RunAsync("dbdatakit", "dbdatakit-host:broken", TimeSpan.FromSeconds(2), held, _ => { }, TestContext.Current.CancellationToken, work);
+        Assert.False(result.HandedOver);
+        Assert.True(undone);
+        Assert.True(held.Held);
+
+        using var again = new Machine();
+        using var lockOfAgain = new HostLockHold(again.Folders);
+        lockOfAgain.Take();
+        var failing = new HandoverWork((_, _) => throw new HostUpgradeException("the release's images did not pull"), null);
+        var refusal = await Assert.ThrowsAsync<HostUpgradeException>(() =>
+            again.Handover().RunAsync("dbdatakit", "dbdatakit-host:2", TimeSpan.FromSeconds(2), lockOfAgain, _ => { }, TestContext.Current.CancellationToken, failing));
+        Assert.Contains("the release's images did not pull", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(again.Platform.Hosts);
+        Assert.True(lockOfAgain.Held);
     }
 
     [Fact]

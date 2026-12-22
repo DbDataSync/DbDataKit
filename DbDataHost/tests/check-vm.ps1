@@ -12,7 +12,7 @@ Run as an administrator of a machine with the Hyper-V role, with the images save
 Windows program published and the sample package published:
   pwsh DbDataHost/tests/check-vm.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> `
     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
+The archive is `docker save` of the five images and the host image the release's images.json names. The check boots the first release of the system pinned for Hyper-V and upgrades to the second
 (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 #>
 param(
@@ -168,11 +168,10 @@ function Dump {
     if (Test-Path $consoleLog) { Write-Host '--- the serial console so far'; Get-Content $consoleLog -Tail 120 | Write-Host }
     Write-HyperVEvents
     Write-Host '--- the guest''s TPM and vsock'; Guest 'ls -l /dev/tpm* 2>&1; sudo dmesg | grep -i -E "tpm|vsock|hv_sock|hv_vmbus"; lsmod | grep -E "vsock|hv_sock"; sudo ss -a --vsock 2>&1; modinfo -n hv_sock 2>&1; ls -d /sys/module/hv* 2>&1; grep -i -E "vsock|hv_" /lib/modules/$(uname -r)/modules.builtin 2>&1; zcat /proc/config.gz 2>/dev/null | grep -i -E "VSOCK|HYPERV"; uname -r; sudo journalctl -b --no-pager -u systemd-modules-load 2>&1 | tail -n 5' 2>&1 | Write-Host
-    Write-Host '--- the guest''s channel'; Guest 'sudo systemctl status --no-pager -n 20 dbdatakit-channel.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the seed'; Guest 'sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s journal of the data disk''s file system'; Guest 'sudo journalctl --no-pager -n 20 -u dbdatakit-format.service' 2>&1 | Write-Host
     Write-Host '--- the guest''s images'; Guest 'sudo docker images --no-trunc' 2>&1 | Write-Host
-    Write-Host '--- the guest''s journal of the host service'; Guest 'sudo journalctl --no-pager -n 100 -u dbdatakit.service' 2>&1 | Write-Host
+    Write-Host '--- the host''s container'; Guest 'sudo docker logs --tail 100 $(sudo docker ps -aq --filter label=dbdatakit.host.self | head -n 1)' 2>&1 | Write-Host
     Write-Host '--- the guest''s containers'; Guest 'sudo docker ps -a' 2>&1 | Write-Host
     foreach ($name in 'dbdatakit-console', 'dbdatakit-runner', 'dbdatakit-gateway') { Write-Host "--- $name"; Guest "sudo docker logs --tail 40 $name" 2>&1 | Write-Host }
 }
@@ -209,9 +208,10 @@ try {
     $extra = @{ ignition = @{ version = '3.3.0' }; passwd = @{ users = @(@{ name = 'core'; sshAuthorizedKeys = @($publicKey) }) } } | ConvertTo-Json -Depth 6 -Compress
     Set-Content -Path (Join-Path $work 'extra.ign') -Value $extra -Encoding utf8NoBOM
 
-    # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
+    # the release's images.json (which names the host image), SHA256SUMS and attestation beside its zip, which the keeper checks before it puts
+    # them on the seed disk
     & $Program vm create --folder $vm --os $os --os-version $from --image $fromImage --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
+        --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20
     $status = Keeper status
     $address = ($status | Select-String '^address\s+(\S+),').Matches[0].Groups[1].Value
     $consolePipe = ($status | Select-String '^console\s+(\S+)$').Matches[0].Groups[1].Value

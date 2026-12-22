@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DbDataKit.Sandbox;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -15,6 +16,10 @@ namespace DbDataKit.Host;
 /// call's status until the next one.
 /// An external state server's way back needs an administrator's login, which the host keeps nowhere, so on such a server the host refuses the
 /// console's request and names the command to run on the machine.
+/// The machine's own <c>dbdatakit upgrade</c>, <c>upgrade rollback</c> and <c>upgrade finish</c>, run in the host's container, reach the same work through
+/// the host's control socket (<see cref="AskAsync"/>), with the administrator's login when they name one. A host in its own container moves to the
+/// release's host image by a handover (<see cref="Handover"/>), with the upgrade as the handover's work, and a rollback hands it back to the image
+/// of before; a host started by hand upgrades its services in place.
 /// Design: docs/host-service.md#upgrade-from-the-console
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
@@ -45,6 +50,18 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
 
     /// <summary>The releases the host holds, for the status's release the services run; none when null.</summary>
     public HostAttestedImages? Releases { get; init; }
+
+    /// <summary>The container of the host when it runs from its image (<see cref="HostContainerSelf.Name"/>); null for a host started by hand.</summary>
+    public string? Self { get; init; }
+
+    /// <summary>
+    /// Hands the host over to another host image with the work given, run by <c>serve</c> with its watch stopped (<see cref="HostHandover.RunAsync"/>);
+    /// null for a host started by hand, which upgrades its services in place and keeps its program.
+    /// </summary>
+    public Func<HandoverRequest, CancellationToken, Task<HostHandoverResult>>? Handover { get; init; }
+
+    /// <summary>Told when a handover went through: the next host runs the services, and this host's container is removed.</summary>
+    public Action<HostHandoverResult>? HandedOver { get; init; }
 
     /// <summary>The work that runs now, or null; a test waits for it.</summary>
     public Task Settled { get; private set; } = Task.CompletedTask;
@@ -127,10 +144,11 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 return Error(e.Message);
             }
             var changes = upgrade.Changes(release);
-            if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release))
+            if (changes.Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release) && await HostTargetAsync(release.Host, cancel) is null)
                 return Error($"the services run the images of release {release.Version} already");
             string? kept = null;
-            if (!Start("release", release.Version, release.Commit, ct => upgrade.CheckImagesAsync(release, ct), async ct => kept = (await upgrade.UpgradeAsync(release, null, ct)).StateKept, () => kept))
+            void Say(string text) => log.LogInformation("{Step}", text);
+            if (Begin("release", release.Version, release.Commit, ct => CheckReleaseAsync(upgrade, release, ct), async ct => kept = await ReleaseStoppedAsync(release, null, Say, ct), () => kept) is null)
                 return Error("the host runs another piece of work; ask again once it has ended");
             return new JsonObject
             {
@@ -154,9 +172,9 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         }
         if (record is null) return Error("the host keeps no way back of an upgrade");
         var started = action == "rollback"
-            ? Start("rollback", record.Release, record.Commit, null, async ct => await upgrade.RollbackAsync(null, ct))
-            : Start("finish", record.Release, record.Commit, async ct => await upgrade.FinishAsync(null, ct), null);
-        if (!started) return Error("the host runs another piece of work; ask again once it has ended");
+            ? Begin("rollback", record.Release, record.Commit, null, ct => RollbackStoppedAsync(null, text => log.LogInformation("{Step}", text), ct))
+            : Begin("finish", record.Release, record.Commit, async ct => await upgrade.FinishAsync(null, ct), null);
+        if (started is null) return Error("the host runs another piece of work; ask again once it has ended");
         return new JsonObject { ["accepted"] = new JsonObject { ["action"] = action, ["version"] = record.Release, ["commit"] = record.Commit } };
     }
 
@@ -189,7 +207,11 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         }
         Work? now;
         Outcome? then;
-        lock (gate) (now, then) = (running, last);
+        lock (gate)
+        {
+            last ??= Outcome.TakeLeft(Settings.Folders, log);
+            (now, then) = (running, last);
+        }
         var refused = Refusal();
         ReleaseImages? release = null;
         try
@@ -232,14 +254,14 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         _ => null,
     };
 
-    // starts a piece of work: `before` runs while the services run, `stopped` with the watch stopped; false when one runs already
-    // `note` reads what the work has to say once it went through, such as why the state container kept its image
-    private bool Start(string action, string version, string commit, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped, Func<string?>? note = null)
+    // starts a piece of work: `before` runs while the services run, `stopped` with the watch stopped; null when one runs already, else the work,
+    // which ends once its outcome is kept. `note` reads what the work has to say once it went through, such as why the state container kept its image
+    private Task? Begin(string action, string version, string commit, Func<CancellationToken, Task>? before, Func<CancellationToken, Task>? stopped, Func<string?>? note = null)
     {
         var work = new Work(action, version, commit, clock.GetUtcNow());
         lock (gate)
         {
-            if (running is not null) return false;
+            if (running is not null) return null;
             running = work;
         }
         log.LogInformation("The console asked the host for {Work}; the host starts it.", Words(action, version));
@@ -251,7 +273,8 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
                 if (before is not null) await before(Stopping);
                 if (stopped is not null) await HandToServeAsync(stopped);
             }
-            catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException
+                or ContainerPlatformUnavailableException)
             {
                 problem = e.Message;
                 log.LogError(e, "The host could not run {Work}: {Problem}", Words(action, version), e.Message);
@@ -265,19 +288,207 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
             lock (gate)
             {
                 running = null;
-                last = new Outcome(action, version, commit, clock.GetUtcNow(), problem, problem is null ? note?.Invoke() : null);
+                last = new Outcome(action, version, commit, clock.GetUtcNow(), problem, problem is null ? note?.Invoke() : null) { HandedOver = handedOver };
                 if (last.Note is { } said) log.LogWarning("{Note}", said);
+                // the next host answers the console from now on: it reads how the work ended from the host's folders
+                if (handedOver) last.Leave(Settings.Folders, log);
+                handedOver = false;
             }
         });
-        return true;
+        return Settled;
+    }
+
+    private bool handedOver;
+
+    /// <summary>
+    /// The machine's own commands, run in the host's container, through the host's control socket: <c>{"upgrade":{"images":&lt;path&gt;}}</c> upgrades to
+    /// the release whose <c>images.json</c> the path names (the host checks it against the trust and the machine's listed commits), <c>{"rollback":{}}</c>
+    /// goes back and <c>{"finish":{}}</c> drops the way back, each with <c>"admin":{"login","password"}</c> for an external state server's way back, and
+    /// <c>{"reload":{}}</c> has <c>serve</c> read its settings again and start the services from them, as a join that changed them asks. The answer is
+    /// <c>{"ok":true|false,"message":...,"handedOver":true|false}</c>; each step goes to <paramref name="progress"/> while the work runs.
+    /// </summary>
+    public async Task<JsonObject> AskAsync(JsonObject request, Action<string> progress, CancellationToken cancel)
+    {
+        void Say(string text)
+        {
+            log.LogInformation("{Step}", text);
+            progress(text);
+        }
+        var admin = (request.FirstOrDefault().Value as JsonObject)?["admin"] is JsonObject given
+            && given["login"] is JsonValue l && l.TryGetValue<string>(out var login) && given["password"] is JsonValue w && w.TryGetValue<string>(out var password)
+            ? new HostAdminLogin(login, password) : null;
+        var current = Settings;
+        var upgrade = new HostUpgrade(current, settingsPath, platform, log) { LockHeld = true };
+        Task? work;
+        string? kept = null;
+        string done;
+        if (request["reload"] is JsonObject)
+        {
+            work = Begin("reload", "", "", null, _ => Task.CompletedTask);
+            done = $"The host read {settingsPath} again and starts the services from it.";
+        }
+        else if (request["upgrade"] is JsonObject asked)
+        {
+            if (current.State is null) return Answer(false, $"{settingsPath} names no state database (`state`), so the host keeps no way back of the services' state; change the images in the settings by hand");
+            if (asked["images"] is not JsonValue named || !named.TryGetValue<string>(out var images)) return Answer(false, "the upgrade names no images.json");
+            ReleaseImages release;
+            try
+            {
+                release = HostRelease.Read(images, TrustNow());
+            }
+            catch (HostSettingsException e)
+            {
+                return Answer(false, e.Message);
+            }
+            if (upgrade.Changes(release).Count == 0 && release.Runtime == current.Runtime && !upgrade.EgressChanges(release) && !upgrade.StateChanges(release)
+                && await HostTargetAsync(release.Host, cancel) is null)
+                return Answer(true, $"The services in {settingsPath} run the images of release {release.Version} already; nothing changed.");
+            work = Begin("release", release.Version, release.Commit, ct => CheckReleaseAsync(upgrade, release, ct), async ct => kept = await ReleaseStoppedAsync(release, admin, Say, ct), () => kept);
+            done = $"Upgraded the services in {settingsPath} to the images of release {release.Version} (commit {release.Commit}), with a way back. Each service's new image migrates the state at its first start. " +
+                "`dbdatakit upgrade rollback` goes back to the images, the state and the host folders of before; `dbdatakit upgrade finish` keeps the upgrade and drops the way back.";
+        }
+        else if (request["finish"] is JsonObject)
+        {
+            HostRollbackRecord record;
+            try
+            {
+                record = upgrade.Pending() ?? throw new HostUpgradeException("There is no way back to drop: the host keeps no way back of an upgrade.");
+            }
+            catch (HostUpgradeException e)
+            {
+                return Answer(false, e.Message);
+            }
+            work = Begin("finish", record.Release, record.Commit, async ct => await upgrade.FinishAsync(admin, ct), null);
+            done = $"Kept the upgrade to release {record.Release}: the way back ({record.Copy} and the copies of the host folders) is dropped.";
+        }
+        else if (request["rollback"] is JsonObject)
+        {
+            HostRollbackRecord record;
+            try
+            {
+                record = upgrade.Pending() ?? throw new HostUpgradeException("There is no upgrade to roll back: the host keeps no way back of an upgrade.");
+            }
+            catch (HostUpgradeException e)
+            {
+                return Answer(false, e.Message);
+            }
+            work = Begin("rollback", record.Release, record.Commit, null, ct => RollbackStoppedAsync(admin, Say, ct));
+            done = $"Rolled back the upgrade to release {record.Release}: the state database {record.Database} and the host folders are as they were before it, and {settingsPath} names the images the services ran then.";
+        }
+        else return Answer(false, "the request names no upgrade, rollback, finish or reload");
+        if (work is null)
+        {
+            Work? now;
+            lock (gate) now = running;
+            return Answer(false, now is null ? "the host runs another piece of work; ask again once it has ended" : $"the host runs {Words(now.Action, now.Version)} since {now.Since:yyyy-MM-dd HH:mm} UTC; ask again once it has ended");
+        }
+        await work;
+        Outcome? outcome;
+        lock (gate) outcome = last;
+        if (outcome?.Problem is { } problem) return Answer(false, problem);
+        if (outcome?.Note is { } note) progress(note);
+        return Answer(true, done, outcome?.HandedOver == true);
+
+        static JsonObject Answer(bool ok, string message, bool handedOver = false) => new() { ["ok"] = ok, ["message"] = message, ["handedOver"] = handedOver };
+    }
+
+    // the images of the release, and its host image when the host moves to it, pulled and checked while the services still run
+    private async Task CheckReleaseAsync(HostUpgrade upgrade, ReleaseImages release, CancellationToken cancel)
+    {
+        await upgrade.CheckImagesAsync(release, cancel);
+        if (Handover is null || release.Host is not { } host) return;
+        if (await HostRelease.CheckImageAsync(platform, host, release.Attested, cancel) is { } problem)
+            throw new HostUpgradeException($"The host image of release {release.Version} does not match what it names, so the host upgrades nothing: {problem}.");
+    }
+
+    // the host image the host runs and the one it moves to, or null when it stays: a host started by hand, a release that names no host image, or the
+    // image the host runs already
+    private async Task<(string Before, string After)?> HostTargetAsync(string? image, CancellationToken cancel)
+    {
+        if (Handover is null || Self is null || image is null) return null;
+        var own = await OwnImageAsync(cancel);
+        if (await platform.ImageAsync(image, cancel) is { } held && held.Id == own) return null;
+        return (own, image);
+    }
+
+    private async Task<string> OwnImageAsync(CancellationToken cancel) =>
+        (await platform.FindAsync(Self!, cancel))?.ImageId ?? throw new HostUpgradeException($"The platform does not say which image the host's container {Self} runs, so the host hands nothing over.");
+
+    // the part of an upgrade to a release that runs with the services stopped: in place, or as the work of a handover to the release's host image
+    private async Task<string?> ReleaseStoppedAsync(ReleaseImages release, HostAdminLogin? admin, Action<string> say, CancellationToken cancel)
+    {
+        var move = await HostTargetAsync(release.Host, cancel);
+        var upgrade = new HostUpgrade(Settings, settingsPath, platform, log) { LockHeld = true, HostMove = move };
+        if (move is not { } target)
+        {
+            var result = await upgrade.UpgradeAsync(release, admin, cancel);
+            Report(result, say);
+            return result.StateKept;
+        }
+        HostUpgradeResult? kept = null;
+        var handed = await Handover!(new HandoverRequest(target.After, say, new HandoverWork(
+            async (s, ct) =>
+            {
+                kept = await upgrade.UpgradeAsync(release, admin, ct);
+                Report(kept, s);
+            },
+            async (s, ct) =>
+            {
+                // the settings name the release's images now, so the rollback reads them again
+                var written = new HostUpgrade(HostSettingsFile.Load(settingsPath), settingsPath, platform, log) { LockHeld = true };
+                if (written.Pending() is null) return;
+                s($"The host rolls the upgrade to release {release.Version} back.");
+                await written.RollbackAsync(admin, ct);
+            })), cancel);
+        if (!handed.HandedOver) throw new HostUpgradeException($"{handed.Message} The upgrade to release {release.Version} is rolled back.");
+        lock (gate) handedOver = true;
+        HandedOver?.Invoke(handed);
+        return kept?.StateKept;
+    }
+
+    // a rollback with the services stopped: in place, or as the work of a handover back to the host image of before the upgrade
+    private async Task RollbackStoppedAsync(HostAdminLogin? admin, Action<string> say, CancellationToken cancel)
+    {
+        var upgrade = new HostUpgrade(Settings, settingsPath, platform, log) { LockHeld = true };
+        var record = upgrade.Pending() ?? throw new HostUpgradeException("There is no upgrade to roll back: the host keeps no way back of an upgrade.");
+        var back = Handover is not null && Self is not null && record.BeforeHost is { } before && before != await OwnImageAsync(cancel) ? before : null;
+        if (back is null)
+        {
+            await upgrade.RollbackAsync(admin, cancel);
+            say($"The host rolled the upgrade to release {record.Release} back: the state database and the host folders are as they were before it.");
+            return;
+        }
+        var handed = await Handover!(new HandoverRequest(back, say, new HandoverWork(
+            async (s, ct) =>
+            {
+                await upgrade.RollbackAsync(admin, ct);
+                s($"The host rolled the upgrade to release {record.Release} back: the state database and the host folders are as they were before it. The host image of before, {back}, takes over.");
+            },
+            (s, _) =>
+            {
+                s("The services stay on their images of before the upgrade, run by this host.");
+                return Task.CompletedTask;
+            })), cancel);
+        if (!handed.HandedOver)
+            throw new HostUpgradeException($"The services run their images of before the upgrade on their state of before, and the host image of before did not take over: {handed.Message}");
+        lock (gate) handedOver = true;
+        HandedOver?.Invoke(handed);
+    }
+
+    private static void Report(HostUpgradeResult result, Action<string> say)
+    {
+        foreach (var (service, from, to) in result.Changes) say($"{service,-10} {from} -> {to}");
+        if (result.StateKept is { } stays) say(stays);
     }
 
     /// <summary>
-    /// Runs a handover to another host image (<see cref="HostHandover"/>) with <c>serve</c>'s watch stopped, as one piece of work: no upgrade, rollback
-    /// or other handover runs meanwhile. Returns how it ended; a refused handover leaves <c>serve</c> to read its settings again and start the services.
+    /// Runs a handover to another host image (<see cref="HostHandover"/>) with no release, as <c>dbdatakit container handover</c> asks, with
+    /// <c>serve</c>'s watch stopped, as one piece of work: no upgrade, rollback or other handover runs meanwhile. Returns how it ended; a refused
+    /// handover leaves <c>serve</c> to read its settings again and start the services.
     /// </summary>
-    public async Task<HostHandoverResult> HandOverAsync(string image, Func<CancellationToken, Task<HostHandoverResult>> stopped)
+    public async Task<HostHandoverResult> HandOverAsync(string image, TimeSpan limit, Action<string> progress)
     {
+        if (Handover is null) throw new HostUpgradeException("The host runs from its program, not from its image, so it hands nothing over.");
         var work = new Work("handover", image, "", clock.GetUtcNow());
         lock (gate)
         {
@@ -287,7 +498,12 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         try
         {
             HostHandoverResult? result = null;
-            await HandToServeAsync(async ct => result = await stopped(ct));
+            // serve reads whether the host handed over as soon as the work returns, so it is told within the work
+            await HandToServeAsync(async ct =>
+            {
+                result = await Handover(new HandoverRequest(image, progress, null) { Limit = limit }, ct);
+                if (result.HandedOver) HandedOver?.Invoke(result);
+            });
             return result!;
         }
         finally
@@ -321,6 +537,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         "release" => $"the upgrade to release {version}",
         "rollback" => $"the rollback of the upgrade to release {version}",
         "handover" => $"the handover to the host image {version}",
+        "reload" => "reading the settings again",
         _ => $"the finish of the upgrade to release {version}",
     };
 
@@ -336,5 +553,50 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
 
     private sealed record Work(string Action, string Version, string Commit, DateTimeOffset Since);
 
-    private sealed record Outcome(string Action, string Version, string Commit, DateTimeOffset Finished, string? Problem, string? Note);
+    private sealed record Outcome(string Action, string Version, string Commit, DateTimeOffset Finished, string? Problem, string? Note)
+    {
+        /// <summary>Whether the work handed the host over to another host image.</summary>
+        public bool HandedOver { get; init; }
+
+        private static string PathIn(string folders) => Path.Combine(HostContainerRecord.FolderIn(folders), "last-work.json");
+
+        // the outcome a host that handed over leaves for the next one, readable by root alone
+        public void Leave(string folders, ILogger log)
+        {
+            try
+            {
+                var path = PathIn(folders);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var node = new JsonObject { ["action"] = Action, ["version"] = Version, ["commit"] = Commit, ["finished"] = Finished.ToString("O"), ["problem"] = Problem, ["note"] = Note };
+                File.WriteAllText(path + ".new", node.ToJsonString());
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path + ".new", UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                File.Move(path + ".new", path, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log.LogWarning(e, "The host could not leave how its work ended for the next host: {Problem}", e.Message);
+            }
+        }
+
+        // the outcome a host that handed over left, once: it is removed as it is read
+        public static Outcome? TakeLeft(string folders, ILogger log)
+        {
+            var path = PathIn(folders);
+            try
+            {
+                if (!File.Exists(path)) return null;
+                var node = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+                File.Delete(path);
+                string? Text(string name) => node?[name] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+                return node is null || Text("finished") is not { } finished ? null
+                    : new Outcome(Text("action") ?? "", Text("version") ?? "", Text("commit") ?? "", DateTimeOffset.Parse(finished, System.Globalization.CultureInfo.InvariantCulture),
+                        Text("problem"), Text("note")) { HandedOver = true };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or FormatException)
+            {
+                log.LogWarning(e, "The host could not read how the host before it ended its work: {Problem}", e.Message);
+                return null;
+            }
+        }
+    }
 }

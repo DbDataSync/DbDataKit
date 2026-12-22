@@ -1,9 +1,9 @@
 namespace DbDataKit.VmKeeper.Tests;
 
 /// <summary>
-/// The guest's vsock listener stops when it is disposed, as <c>dbdatakit channel listen</c> does at the SIGTERM of the guest's shutdown: Linux's
+/// The guest's vsock listener stops when it is disposed, as the host's channel does when its container stops at the guest's shutdown: Linux's
 /// vsock does not end an accept that waits on another thread at a shutdown or a close of the listening socket, and a listener that kept waiting
-/// held the guest's shutdown until systemd's stop timeout.
+/// held the shutdown until its stop timeout.
 /// </summary>
 public sealed class VsockListenerTests
 {

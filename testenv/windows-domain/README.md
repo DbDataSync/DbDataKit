@@ -385,9 +385,12 @@ The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keep
 
 1. Take a snapshot of the lab (`lab.sh snapshot NAME` starts every VM again, `cli1` and `ssas1` too: stop them with `lab.sh stop cli1 ssas1`).
 2. Install Scoop on `srv1` as an administrator (`irm https://get.scoop.sh` with `-RunAsAdmin`), and the host's Windows package from the release
-   (`scoop install -g <the release's dbdatakit.json>`). To check a build that is not released, make a release as CI does (`DbDataHost/scripts/package.sh`
-   for `linux-x64` and, with `--rid win-x64 --release-trust <a test trust>`, for Windows; `SHA256SUMS`; `dist/tests/sign_release.py trust` and
-   `sign`), bind its manifest with `dist/dist.py bind --meta DbDataHost/dist.json --version <version> --sums <SHA256SUMS> --base-url http://192.168.150.1:8099
+   (`scoop install -g <the release's dbdatakit.json>`). To check a build that is not released, make a release as CI's job `vm-inputs` does
+   (`dist/tests/sign_release.py trust` for a test trust; the host image `dist/images/Dockerfile.host` from a program published with
+   `-p:ReleaseTrustFile=<the test trust>`, and the services' images, saved together with `docker save` as the images' archive;
+   `DbDataHost/scripts/package.sh` for `linux-x64` and, with `--rid win-x64 --release-trust <the test trust>`, for Windows; `images.json` written by
+   `dist/release_images.py write` with the digest each image has in the archive's `index.json`, the host image's among them; `SHA256SUMS`;
+   `dist/tests/sign_release.py sign` over the zips, `images.json`, `SHA256SUMS` and each image), bind its manifest with `dist/dist.py bind --meta DbDataHost/dist.json --version <version> --sums <SHA256SUMS> --base-url http://192.168.150.1:8099
    --out <folder>`, and serve the files and the manifest from this machine (`python3 -I -m http.server 8099 --bind 192.168.150.1`, a folder with
    `dbdatakit/v<version>/<each file>` and the manifest) for `scoop install -g http://192.168.150.1:8099/<manifest>`.
 3. Make a certificate for `srv1.lab.test` with `New-SelfSignedCertificate -Subject CN=srv1.lab.test -DnsName srv1.lab.test,srv1 -CertStoreLocation Cert:\LocalMachine\My`,

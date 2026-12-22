@@ -371,7 +371,7 @@ public sealed class HostProgramTests : IDisposable
         using var sigstore = new TestSigstore();
         File.WriteAllText(Path.Combine(root, ReleaseTrust.BundleFile),
             sigstore.Sign([.. TestSigstore.Files(images, Path.Combine(root, "SHA256SUMS")), .. TestSigstore.Images([.. DbDataKit.Host.HostInstall.ReadImages(images).Images.Values,
-                $"ghcr.io/example/dbdatakit-runtime@{Digest}", $"ghcr.io/example/dbdatakit-egress@{Digest}", $"docker.io/library/postgres@{Digest}"])], gitRef: "refs/heads/feature-x"));
+                $"ghcr.io/example/dbdatakit-runtime@{Digest}", $"ghcr.io/example/dbdatakit-egress@{Digest}", $"docker.io/library/postgres@{Digest}", $"ghcr.io/example/dbdatakit-host@{Digest}"])], gitRef: "refs/heads/feature-x"));
         var plain = Settings($"schema: host/1\nfolders: {root}\nservices:\n  runner:\n    image: {Digest}\n");
 
         var (code, _, error) = await Run(sigstore.Trust, "release", "check", root, "--settings", plain);
@@ -615,7 +615,8 @@ public sealed class HostProgramTests : IDisposable
                 "workspace": "ghcr.io/example/dbdatakit-workspace@{{Digest}}",
                 "runtime": "ghcr.io/example/dbdatakit-runtime@{{Digest}}",
                 "egress": "ghcr.io/example/dbdatakit-egress@{{Digest}}",
-                "state": "docker.io/library/postgres@{{Digest}}"
+                "state": "docker.io/library/postgres@{{Digest}}",
+                "host": "ghcr.io/example/dbdatakit-host@{{Digest}}"
               }
             }
             """);
@@ -657,7 +658,7 @@ public sealed class HostProgramTests : IDisposable
         var newer = "ghcr.io/example/dbdatakit-runner@sha256:" + new string('b', 64);
         (code, output, _) = await Run("settings", "init", "--images", Images(runner: newer), "--settings", path);
         Assert.Equal(0, code);
-        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, stop the host service and run `dbdatakit upgrade --images", output);
+        Assert.Contains("It names other images than release 2026.12.14.1200 for runner; to run this release's, run `dbdatakit upgrade --images", output);
         Assert.Equal(before, File.ReadAllText(path));
     }
 
@@ -709,28 +710,6 @@ public sealed class HostProgramTests : IDisposable
         Assert.EndsWith("and no state database: name yours in its state: section before the first start.", output.Trim());
         Assert.Null(DbDataKit.Host.HostSettingsFile.Load(path).State);
         Assert.DoesNotContain("state:", File.ReadAllText(path));
-    }
-
-    [Fact]
-    public async Task Service_unit_runs_the_host_as_root_writing_only_its_folders_and_waits_for_its_first_start()
-    {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
-        var path = Settings($"schema: host/1\nfolders: {root}/services\nservices:\n  runner:\n    image: {Digest}\n");
-
-        var (code, unit, error) = await Run("service", "unit", "--settings", path);
-
-        Assert.True(code == 0, error);
-        Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory, "dbdatakit")} serve --settings {path}\n", unit);
-        foreach (var line in new[] { "Type=notify", "User=root", $"ReadWritePaths={root}/services", "TimeoutStartSec=900", "ProtectSystem=strict",
-                     "CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", "After=network-online.target docker.service podman.socket",
-                     // the private /dev keeps the TPM, which `master_key: tpm` seals with
-                     "PrivateDevices=yes", "BindPaths=-/dev/tpmrm0", "DeviceAllow=/dev/tpmrm0 rw" })
-            Assert.Contains(line + "\n", unit);
-
-        // before the install wrote the settings, the unit names the default folder
-        (code, unit, _) = await Run("service", "unit", "--settings", Path.Combine(root, "none.yaml"));
-        Assert.Equal(0, code);
-        Assert.Contains("ReadWritePaths=/etc/dbdatakit\n", unit);
     }
 
     [Fact]
@@ -815,16 +794,16 @@ public sealed class HostProgramTests : IDisposable
     public async Task The_seed_commands_answer_only_in_the_keepers_vm_and_name_their_usage()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the seed is applied in the keeper's Linux VM");
-        Assert.SkipWhen(File.Exists(DbDataKit.VmKeeper.GuestLayout.SeedScript), "this machine is a VM the keeper keeps");
+        Assert.SkipWhen(new DbDataKit.VmKeeper.GuestSeed().InVm, "this machine is a VM the keeper keeps");
         var (code, _, error) = await Run("seed", "show");
         Assert.Equal(1, code);
         Assert.Contains("is not a VM the keeper keeps", error);
         (code, _, error) = await Run("seed", "list");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: seed takes show or rollback", error);
-        (code, _, error) = await Run("seed", "rollback", "--force");
+        Assert.StartsWith("dbdatakit: seed takes show [--json]", error);
+        (code, _, error) = await Run("seed", "rollback");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: '--force' is not an option of seed rollback", error);
+        Assert.StartsWith("dbdatakit: seed takes show [--json]", error);
     }
 
     [Fact]
@@ -853,16 +832,6 @@ public sealed class HostProgramTests : IDisposable
         (code, _, error) = await Run("config", "list");
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: config takes show.", error);
-    }
-
-    [Fact]
-    public void Join_reads_which_settings_the_host_unit_runs_on_so_it_restarts_only_a_unit_on_the_settings_it_changed()
-    {
-        const string shown = "{ path=/usr/local/bin/dbdatakit ; argv[]=/usr/local/bin/dbdatakit serve --settings /etc/dbdatakit/host.yaml ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
-        Assert.Equal("/etc/dbdatakit/host.yaml", HostProgram.UnitSettingsPath(shown));
-        Assert.Equal("/srv/host.yaml", HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve --settings /srv/host.yaml ; ignore_errors=no }"));
-        Assert.Equal(HostSettingsFile.DefaultPath, HostProgram.UnitSettingsPath("{ path=/usr/bin/dbdatakit ; argv[]=/usr/bin/dbdatakit serve ; ignore_errors=no }"));
-        Assert.Null(HostProgram.UnitSettingsPath(""));
     }
 
     [Fact]

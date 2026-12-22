@@ -14,14 +14,13 @@
   <ItemGroup>
     <DbDataKitReference Include="Host" />
     <DbDataKitReference Include="Secrets.Cli" />
-    <!-- the VM keeper (`dbdatakit vm`) and, inside a VM it keeps, the guest side of its channel (`dbdatakit channel serve`) -->
+    <!-- the VM keeper (`dbdatakit vm`) and, in the host's container inside a VM it keeps, the guest side of its channel -->
     <DbDataKitReference Include="VmKeeper" />
     <!-- on Windows: the front, which serves the services in the keeper's VM on this machine's addresses, and the Windows service the host runs as -->
     <DbDataKitReference Include="Host.Front" />
     <DbDataKitReference Include="Hosting.WindowsService" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataHost.Tests" />
   </ItemGroup>
   <Import Project="../../relay-beside.targets" />

@@ -67,6 +67,22 @@ public sealed class HostLockHold(string folders) : IDisposable
 /// <param name="Message">What happened, in words.</param>
 public sealed record HostHandoverResult(bool HandedOver, string Next, string Image, TimeSpan Took, string Message);
 
+/// <summary>A handover <c>serve</c> runs: to <paramref name="Image"/>, telling <paramref name="Progress"/> each step, with the work it carries.</summary>
+public sealed record HandoverRequest(string Image, Action<string> Progress, HandoverWork? Work)
+{
+    /// <summary>How long the next host may take to become ready; the host's default when null.</summary>
+    public TimeSpan? Limit { get; init; }
+}
+
+/// <summary>
+/// What a handover does with the services stopped, before the next host starts, and how it is undone when the next host is refused: an upgrade to a
+/// release keeps its way back and writes the release's images into the settings (<see cref="HostUpgrade.UpgradeAsync"/>), and a refused next host
+/// has the upgrade rolled back; a rollback puts the way back in place and leaves it there. Each step is told what to say.
+/// </summary>
+/// <param name="Prepare">Runs with every service's lock held and every service stopped.</param>
+/// <param name="Undo">Runs when the next host is refused, with the locks held again; null puts the handover's own copies back.</param>
+public sealed record HandoverWork(Func<Action<string>, CancellationToken, Task> Prepare, Func<Action<string>, CancellationToken, Task>? Undo);
+
 /// <summary>
 /// A handover from the running host to a host of another image: this host stops the services, keeps the way back, lets the lock go and starts the
 /// next host under the other of its two names; the next host takes the lock, starts the services and becomes ready, which the platform's health check
@@ -74,7 +90,8 @@ public sealed record HostHandoverResult(bool HandedOver, string Next, string Ima
 /// services again. Run inside <c>serve</c> with its watch stopped (<see cref="HostUpgrades.HandOverAsync"/>); once the next host is ready, <c>serve</c>
 /// removes its own container, so the platform's restart policy does not bring it back.
 /// The way back of a handover is the host image of before and a copy of the settings file and of each service's host folder in
-/// <c>&lt;folders&gt;/host-container/way-back/</c>; a handover with a release keeps the upgrade's way back as well (<see cref="HostUpgrade"/>).
+/// <c>&lt;folders&gt;/host-container/way-back/</c>; a handover with a release keeps the upgrade's way back as well (<see cref="HandoverWork"/>,
+/// <see cref="HostUpgrade"/>), and a refused next host has the upgrade rolled back.
 /// Design: docs/host-service.md#a-handover
 /// </summary>
 [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
@@ -93,7 +110,8 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
     /// <paramref name="limit"/> for it to become ready. <paramref name="held"/> is the lock this host holds; it is held again when the handover is
     /// refused. <paramref name="progress"/> hears each step.
     /// </summary>
-    public async Task<HostHandoverResult> RunAsync(string self, string image, TimeSpan limit, HostLockHold held, Action<string> progress, CancellationToken cancel)
+    public async Task<HostHandoverResult> RunAsync(string self, string image, TimeSpan limit, HostLockHold held, Action<string> progress, CancellationToken cancel,
+        HandoverWork? work = null)
     {
         var clock = Stopwatch.StartNew();
         void Say(string text)
@@ -125,8 +143,21 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
         {
             await StopServicesAsync(Say, cancel);
             KeepWayBack(wayBack);
+            Say($"The host keeps the way back: the host image it runs, and copies of {settingsPath} and of the services' host folders in {wayBack}.");
+            if (work is not null)
+            {
+                try
+                {
+                    await work.Prepare(Say, cancel);
+                }
+                catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    // nothing was handed over: the settings and the host folders are put back, and serve starts the services again
+                    RestoreWayBack(wayBack);
+                    throw new HostUpgradeException($"{e.Message} The host hands nothing over: {settingsPath} and the services' host folders are as they were.", e);
+                }
+            }
         }
-        Say($"The host keeps the way back: the host image it runs, and copies of {settingsPath} and of the services' host folders in {wayBack}.");
 
         held.Release();
         var spec = HostContainerSpec.For(settings, settingsPath, next, image);
@@ -163,9 +194,22 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
         using (await TakeServiceLocksAsync(Say, cancel))
         {
             await StopServicesAsync(Say, cancel);
-            RestoreWayBack(wayBack);
+            if (work?.Undo is { } undo)
+            {
+                try
+                {
+                    await undo(Say, cancel);
+                }
+                catch (Exception e) when (e is HostUpgradeException or HostSettingsException or IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    log.LogError(e, "Undoing the handover's work failed: {Problem}. The host puts its own copies of the settings and the host folders back.", e.Message);
+                    progress($"Undoing the handover's work failed: {e.Message} The host puts its own copies of {settingsPath} and the services' host folders back.");
+                    RestoreWayBack(wayBack);
+                }
+            }
+            else RestoreWayBack(wayBack);
         }
-        Say($"The host put the way back in place: {settingsPath} and the services' host folders are as they were, and it starts the services again.");
+        Say($"The host put the way back in place, and it starts the services again.");
         return new HostHandoverResult(false, next, image, clock.Elapsed, $"The handover to {image} is refused: {why}. The host in {self} runs the services again on its own image.");
     }
 

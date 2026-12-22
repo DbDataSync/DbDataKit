@@ -1,8 +1,8 @@
 # The host service
 
-The host service, the program `dbdatakit`, runs the suite's services in containers on one Linux machine. It runs outside the containers, holds the
-container platform's socket (Docker, or rootful Podman), and starts the console, the Gateway, the Runner and the Workspace from their images. It
-watches the containers and starts one again when it stops. No service container gets the platform's socket, so a service can never start, stop or
+The host service, the program `dbdatakit`, runs the suite's services in containers on one Linux machine. It runs in a container of its own image
+([The host in its own image](#the-host-in-its-own-image)), holds the container platform's socket (Docker, or rootful Podman), and starts the
+console, the Gateway, the Runner and the Workspace from their images. It watches the containers and starts one again when it stops. No service container gets the platform's socket, so a service can never start, stop or
 read another one.
 
 The host service is built from `DbDataHost/` (the program) and `Shared/src/DbDataKit.Host` (the library). The sandbox launcher
@@ -15,13 +15,14 @@ The same program can also keep the host service in a VM of its own, on a contain
 
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
 
-- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime, so
-  the machine needs Docker or rootful Podman and nothing else.
+- `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime.
+  A Linux machine runs the host from its image instead, so the zip is what the host image is built from, what the keeper runs on Linux, and what
+  Windows names a release by.
 - `dbdatakit-v<version>-win-x64.zip`: the program for Windows, with its relay and its own .NET runtime. A Windows machine needs the Hyper-V role and
   nothing else. It runs the Linux release above in the VM it keeps, so a Windows machine installs both zips: the Scoop package carries them
   ([On Windows](#on-windows-in-the-vm-keepers-vm)).
-- `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)), and the
-  PostgreSQL image the host starts as the state database.
+- `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)): the services',
+  the PostgreSQL image the host starts as the state database (`state`), and the host's own image (`host`), which the host runs from.
 - `SHA256SUMS`, which lists the zips and `images.json`.
 - `release.sigstore.json`: the release's attestation, which shows that the suite's release workflow made the zips, `images.json`, `SHA256SUMS`
   and every image `images.json` names ([Signed releases](#signed-releases)).
@@ -42,9 +43,10 @@ $ cat images.json
 
 ## Install it on Linux
 
-`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, `openssl`
-to check the release's attestation, and no .NET runtime. The program does not need the ICU library either, so it runs on a minimal system
-that has none.
+`install.sh` installs the host service from its release. Run it as root with `--system`. The machine needs Docker or rootful Podman, and `openssl`
+to check the release's attestation. The host runs in a container of the release's host image, so the install puts no program and no systemd unit
+on the machine; the platform's restart policy starts the host's container at each boot ([Kept running by the
+platform](#kept-running-by-the-platform)).
 
 The services keep their state in one SQL Server or PostgreSQL database, each with a login of its own ([The state database](#the-state-database)).
 Choose where with `--state-database`:
@@ -61,12 +63,17 @@ With the default, the install ends with the suite running:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system
-The release's attestation names dbdatakit-v2026.12.14.1200-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
-Installing DbDataKit 2026.12.14.1200 to /opt/dbdatakit
-Installed DbDataKit 2026.12.14.1200.
+Installing DbDataKit 2026.12.14.1200 from its image
+The release's attestation names the host image, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main.
+Kept the release's images.json, SHA256SUMS and attestation in /etc/dbdatakit/releases/2026.12.14.1200.
+Pulling the host image ghcr.io/example/dbdatakit-host@sha256:7d2e...
 Wrote /etc/dbdatakit/host.yaml: the console, the Gateway, the Runner and the Workspace, each from its image of release 2026.12.14.1200, and their state database in a PostgreSQL container the host starts (ghcr.io/example/dbdatakit-state@sha256:2a3f...).
-Wrote the unit /etc/systemd/system/dbdatakit.service: the host service runs as root.
+Wrote the machine's command /usr/local/bin/dbdatakit: it runs each command in the host's container.
 Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes.
+Started the host service in the container dbdatakit (ghcr.io/example/dbdatakit-host@sha256:7d2e...), from /etc/dbdatakit/host.yaml; it starts the services and becomes ready, which takes some minutes at its first start.
+The host service is ready after 212 s.
+release    2026.12.14.1200, built from the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194)
+host       dbdatakit, from the host image sha256:7d2e...
 console    running, healthy
 gateway    running, starting
 runner     running, starting
@@ -77,15 +84,18 @@ The host service runs and joins the Gateway, the Runner and the Workspace to the
 
 The install does these things:
 
-1. It downloads the release's zip, `images.json`, `SHA256SUMS` and `release.sigstore.json`. It checks the attestation and that it names the
-   zip, `images.json` and `SHA256SUMS` ([Signed releases](#signed-releases)), and checks the zip and `images.json` against `SHA256SUMS`. A
+1. It downloads the release's `images.json`, `SHA256SUMS` and `release.sigstore.json`. It checks the attestation and that it names `images.json`,
+   `SHA256SUMS` and the host image `images.json` names ([Signed releases](#signed-releases)), and checks `images.json` against `SHA256SUMS`. A
    release without an attestation, an attestation the suite's release workflow did not sign, or a file whose hash differs stops the install before
-   anything is copied.
-2. It puts the program in `/opt/dbdatakit` and links it as `/usr/local/bin/dbdatakit`, and the release's `images.json`, `SHA256SUMS` and
-   `release.sigstore.json` in `/opt/dbdatakit/release`.
-3. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`.
-   The file names the four services, each with its image of the release by its digest, and the release's runtime image of sandboxed runs as
-   `runtime`. With `postgres` it also has the `state:` section of the state container, from the release's `state` image:
+   anything is written.
+2. It finds the container platform: Docker when `docker info` answers, else rootful Podman. With neither, it stops and says to install one.
+3. It keeps the release's files in `/etc/dbdatakit/releases/<version>`, which only root reads. The host reads the attestation there, and
+   `dbdatakit upgrade --images` and `dbdatakit release check` read the files there.
+4. It pulls the host image by its digest.
+5. When `/etc/dbdatakit/host.yaml` is not there, it writes the file with `dbdatakit settings init --images images.json --state-database <choice>`,
+   run in a one-off container of the host image. The file names the four services, each with its image of the release by its digest, and the
+   release's runtime image of sandboxed runs as `runtime`. With `postgres` it also has the `state:` section of the state container, from the
+   release's `state` image:
 
    ```yaml
    state:
@@ -93,34 +103,31 @@ The install does these things:
      image: ghcr.io/example/dbdatakit-state@sha256:2a3f...
    ```
 
-   The install makes the folder `/etc/dbdatakit` owned by root, with mode 0755.
-4. It writes the unit `/etc/systemd/system/dbdatakit.service`, which `dbdatakit service unit` prints, and has systemd read it again.
-5. With `postgres`, it enables and starts the unit, and prints `dbdatakit status`. The start returns once the host has started the state container
-   and the services and the console answers its health check. The host then joins the Gateway, the Runner and the Workspace to the console.
+   On rootful Podman the file also names Podman's socket, `platform: /run/podman/podman.sock`. The install makes the folder `/etc/dbdatakit` owned
+   by root, with mode 0755.
+6. It writes the machine's command `/usr/local/bin/dbdatakit` ([The command on the machine](#the-command-on-the-machine)), with
+   `dbdatakit container wrapper` in a one-off container of the host image.
+7. On rootful Podman it enables `podman-restart.service`, which starts the host's container at each boot.
+8. With `postgres`, it creates and starts the host's container with `dbdatakit container install`, waits until the host is ready, and prints
+   `dbdatakit status`. The host has then started the state container and the services, and the console answers its health check. The host joins
+   the Gateway, the Runner and the Workspace to the console.
 
-The unit runs `dbdatakit serve` as root. The host service may write only in `/etc/dbdatakit`, where the services' host folders and the master key
-are. It keeps the three capabilities it needs to make each host folder for its service's account and to write the join request into it. It sees a
-private `/dev` with the basic nodes (`/dev/null` and the like) and one device of the machine, the TPM's resource manager `/dev/tpmrm0`, which `master_key: tpm` seals the master key with
-([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)). systemd waits up to 15 minutes for the host's first start, which pulls the images and waits for the console's health check.
+The host's container runs `dbdatakit serve` as root, with the platform's socket and `/etc/dbdatakit` mounted, and the TPM's resource manager
+`/dev/tpmrm0` when `master_key: tpm` seals the master key with it ([The master key sealed to the TPM](#the-master-key-sealed-to-the-tpm)).
 
-The install does not start the unit in these cases, and prints the command that starts it instead:
-
-- Neither Docker nor rootful Podman answers on the machine. Install one, then run `systemctl enable --now --no-block dbdatakit`.
-- systemd does not run on the machine.
-- `--state-database none` was given.
-
-When the start fails, the install stops with `the host service did not start; 'journalctl -u dbdatakit' says why`. The program, `host.yaml` and the
-unit stay in place: fix what the journal names, then run `systemctl start dbdatakit`.
+When the host does not become ready, the install stops with `the host service did not become ready; 'dbdatakit journal --boot' says why`. The
+container stays, and the platform keeps it running: fix what the journal names, and the host becomes ready at its next start
+(`docker restart dbdatakit`).
 
 ### Your own database server
 
-With `--state-database none` the install writes `host.yaml` without a `state:` section and leaves the unit stopped:
+With `--state-database none` the install writes `host.yaml` without a `state:` section and the machine's command, and creates no container:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --state-database none
 ...
 Before the first start, name the state database in host.yaml (docs/host-service.md, "Install it on Linux").
-Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block dbdatakit
+Then start the host service in its container, which starts the services and joins them to the console: dbdatakit container install --wait 0
 Then make each service's login through an administrator's login of that server (it asks for the login's password): dbdatakit state logins --admin <login>
 ```
 
@@ -136,11 +143,11 @@ Before the first start:
 
 2. Make the database on the server, if it is not there yet.
 
-Then start the host service without waiting for it. At its first start each service writes its own `state:` section and waits up to 3 minutes for
-its login's password:
+Then start the host service in its container without waiting for it. At its first start each service writes its own `state:` section and waits up
+to 3 minutes for its login's password:
 
 ```
-$ sudo systemctl enable --now --no-block dbdatakit
+$ sudo dbdatakit container install --wait 0
 ```
 
 Once `dbdatakit status` lists the services' containers, have the host make each service's login through an administrator's login of the server.
@@ -168,16 +175,20 @@ workspace  running, healthy
 
 ### Installing again
 
-Running the install again puts the program of the release in place and keeps the files that are already there:
+Running the install again keeps the release's files in their folder, pulls the release's host image and writes the machine's command again. It keeps
+the rest:
 
 - `host.yaml` is there: the install keeps it, since the administrator may have changed it. When the file names other images than the release's, the
-  install says which services differ. To run the release's images, upgrade to them with `dbdatakit upgrade` ([Upgrade to a
-  release](#upgrade-to-a-release)).
-- The unit is the same: the install says `The unit /etc/systemd/system/dbdatakit.service is up to date.` and changes nothing.
-- The install starts nothing, whatever `--state-database` says: a host service that runs keeps running. When it is not running, start it with
-  `systemctl enable --now --no-block dbdatakit`.
+  install says which services differ.
+- The host's container is there: the install starts nothing, whatever `--state-database` says, and the host keeps running. It prints the upgrade to
+  the release, which moves the host and the services to the release's images with a way back ([Upgrade to a release](#upgrade-to-a-release)):
 
-An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and writes neither file.
+  ```
+  The install started nothing: the host service runs in its container. To move it and the services to release 2026.12.20.900, with a way back:
+    dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.900/images.json
+  ```
+
+An install without `--system`, or on another system than Linux, puts the program in place for the user who ran it and sets up no host service.
 
 ## Signed releases
 
@@ -204,11 +215,13 @@ attestation to match, so the install and the host refuse the change.
 
 The host service checks it before it uses a release:
 
-- `install.sh` checks the attestation, and that it names the zip, `images.json` and `SHA256SUMS`, before it copies anything.
+- `install.sh` checks the attestation, and that it names `images.json`, `SHA256SUMS` and the host image (on Linux) or the zip (elsewhere), before
+  it writes anything.
 - `dbdatakit upgrade` and an upgrade from the console check the attestation beside `images.json`, and that it names every image of the release,
   before they pull an image.
-- `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are the
-  installed release's, in `/opt/dbdatakit/release`, and each release an upgrade from the console fetched, in `/etc/dbdatakit/releases/`.
+- `dbdatakit serve` pulls an image the machine does not hold only when an attestation the host keeps names its digest. Those attestations are in
+  `/etc/dbdatakit/releases/<version>`: the installed release's, which `install.sh` or the VM's seed put there, and each release an upgrade from
+  the console fetched.
 
 The check has five parts:
 
@@ -233,8 +246,8 @@ host accept another signer's release.
 
 `install.sh` checks parts 1, 2, 4 and 5 and the chain of the certificate with `openssl`, which the install of the host service requires. For part 3
 it checks the transparency log's signed entry timestamp (a log of Rekor version 1, where GitHub's attestations are logged) or the timestamp
-authority's token (a log of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry. The program the install puts in
-place checks that proof at each upgrade and with `dbdatakit release check`. A machine without `openssl` stops the install before it copies anything:
+authority's token (a log of Rekor version 2). It does not walk the Merkle inclusion proof of a Rekor version 2 entry. The host checks that proof at
+each upgrade and with `dbdatakit release check`. A machine without `openssl` stops the install before it copies anything:
 
 ```
 error: openssl is required to check the release's attestation.
@@ -243,20 +256,20 @@ error: openssl is required to check the release's attestation.
 A refused release names the file and what the host trusts:
 
 ```
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
-dbdatakit: /opt/dbdatakit/release/images.json has the SHA-256 4f1c..., which the release's attestation /opt/dbdatakit/release/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made. The host upgrades nothing.
+$ sudo dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.14.1200/images.json
+dbdatakit: /etc/dbdatakit/releases/2026.12.14.1200/images.json has the SHA-256 4f1c..., which the release's attestation /etc/dbdatakit/releases/2026.12.14.1200/release.sigstore.json does not name: the file is not the one https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml on refs/heads/main or refs/tags/dbdatakit/v* made. The host upgrades nothing.
 ```
 
 `dbdatakit release check` prints who signed a release folder's attestation, at which commit, and what it names:
 
 ```
-$ dbdatakit release check
-/opt/dbdatakit/release/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main at the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194).
+$ sudo dbdatakit release check /etc/dbdatakit/releases/2026.12.14.1200
+/etc/dbdatakit/releases/2026.12.14.1200/release.sigstore.json: attested by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml@refs/heads/main at the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194).
 SHA256SUMS                               attested
-dbdatakit-v2026.12.14.1200-linux-x64.zip attested
 images.json                              attested
 console                                  ghcr.io/example/dbdatakit-console@sha256:5b1f... attested
 ...
+host                                     ghcr.io/example/dbdatakit-host@sha256:7d2e... attested
 ```
 
 Some releases have no attestation the host trusts, and the host refuses them:
@@ -284,7 +297,7 @@ prints the line to add.
 
 ```
 $ sudo ./install.sh --system --version 2026.12.16.1400-snapshot.g0123456 --trust-release-commit 0123456789abcdef0123456789abcdef01234567
-The release's attestation names dbdatakit-v2026.12.16.1400-snapshot.g0123456-linux-x64.zip, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml at the commit 0123456789abcdef0123456789abcdef01234567 (https://github.com/DbDataSync/DbDataKit/commit/0123456789abcdef0123456789abcdef01234567), which --trust-release-commit lists.
+The release's attestation names the host image, images.json and SHA256SUMS, signed by https://github.com/DbDataSync/DbDataKit/.github/workflows/suite-release.yml at the commit 0123456789abcdef0123456789abcdef01234567 (https://github.com/DbDataSync/DbDataKit/commit/0123456789abcdef0123456789abcdef01234567), which --trust-release-commit lists.
 ```
 
 Without the option the install stops and names the commit to list:
@@ -313,12 +326,14 @@ Without the option the install stops before the VM is made, naming the commit an
 ### The release a machine runs
 
 `dbdatakit status` names the release the services run and the commit it was built from, with a link to the commit on GitHub. It is the release
-the host holds, in `/opt/dbdatakit/release` or `/etc/dbdatakit/releases/`, whose `images.json` names every service's image in `host.yaml`. The
+the host holds in `/etc/dbdatakit/releases/` whose `images.json` names every service's image in `host.yaml`. The line `host` names the host's
+container and the host image it runs from. The
 console's posture page shows the same, and the commit of each upgrade, its way back and the last upgrade's outcome.
 
 ```
 $ sudo dbdatakit status
 release    2026.12.14.1200, built from the commit 26d16513386ffaa790b1c32f927544f1322e4194 (https://github.com/DbDataSync/DbDataKit/commit/26d16513386ffaa790b1c32f927544f1322e4194)
+host       dbdatakit, from the host image sha256:7d2e...
 console    running, healthy
 gateway    running, healthy
 runner     running, healthy
@@ -345,7 +360,6 @@ dbdatakit status [--settings <file>]     # prints the release the services run, 
 dbdatakit key export <file> [--settings <file>]   # writes the host's master key, sealed under a passphrase
 dbdatakit key import <file> [--settings <file>]   # reads a master key another host exported
 dbdatakit key rotate [--settings <file>]          # makes a new master key and writes every service's key ring again under it
-dbdatakit service unit [--settings <file>]        # prints the host service's systemd unit
 dbdatakit settings init --images <images.json> [--state-database postgres|none] [--trusted-release-commit <commit>]... [--settings <file>]   # writes the settings file for a release's images, when there is none
 dbdatakit state logins [<service>] --admin <login> [--settings <file>]   # makes each service's login on an external server through an administrator's login
 dbdatakit state grants [<service>] [--settings <file>]     # prints the statements that make each service's login on an external server
@@ -354,13 +368,14 @@ dbdatakit state reset <service> [--admin <login>] [--settings <file>]   # gives 
 dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]   # upgrades the services to a release's images, with a way back
 dbdatakit upgrade rollback [--admin <login>] [--settings <file>]   # goes back to the images, the state and the host folders of before the upgrade
 dbdatakit upgrade finish [--admin <login>] [--settings <file>]     # keeps the upgrade and drops its way back
-dbdatakit release check [<folder>] [--settings <file>]   # checks a release's files and images against its attestation (default: /opt/dbdatakit/release)
+dbdatakit release check <folder> [--settings <file>]   # checks a release's files and images against its attestation
 dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last lines of a service's output, or the state container's (state); 100 unless --lines says
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 ```
 
-Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. The host service runs as root, since the platform's socket
-amounts to root on the machine.
+Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. On a machine where the host runs from its image, the
+machine's `dbdatakit` command runs each of them in the host's container ([The command on the machine](#the-command-on-the-machine)). The host
+service runs as root, since the platform's socket amounts to root on the machine.
 
 ```
 $ dbdatakit serve
@@ -375,8 +390,9 @@ workspace  running, healthy
 master key last rotated on 2026-12-01 09:12 UTC
 ```
 
-Under systemd, `serve` tells systemd it is ready once the containers are started, and what it prints goes to the journal. Stopping the host
-service (SIGTERM or Ctrl+C) stops its watch and leaves the containers running.
+In the host's container, what `serve` prints is the container's log, as JSON lines that `dbdatakit journal` reads ([The host's
+record](#the-hosts-record)). Stopping the host service (SIGTERM or Ctrl+C) stops its watch and leaves the containers running. `serve` run by hand
+from the program, outside a container, is how the suite's development instance and some of its checks run the host.
 
 ## The settings file
 
@@ -975,7 +991,7 @@ With a zip that does not come from the package, give it and its files:
 
 ```
 PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
-      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --release-file .\SHA256SUMS --release-file .\release.sigstore.json `
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --release-file .\images.json --release-file .\SHA256SUMS --release-file .\release.sigstore.json `
       --host-settings .\vm-host.yaml --load-images .\images.tar
 ```
 
@@ -1067,47 +1083,49 @@ token may be given on the command line.
 
 ### Upgrade the host in the VM
 
-There are two ways to upgrade the suite on Windows:
+There are two ways to upgrade the suite on Windows. Both move the host in the VM to the release's host image by a handover
+([A handover](#a-handover)) and the services to the release's images, with a way back that returns both:
 
-- From the console ([Upgrade from the console](#upgrade-from-the-console)): the host in the VM fetches the release from its `releases` address and
-  upgrades the services' images. Its own program stays as it is. Use it when the VM reaches the releases address and the registry.
-- With `dbdatakit upgrade --release` on Windows: the host's program and the services' images move to a release whose files are on this machine.
-  The VM needs no access to the releases address or to a registry, since the image archives go in with the release. Use it to move the host's
-  program, or on a machine without that access.
+- From the console ([Upgrade from the console](#upgrade-from-the-console)): the host in the VM fetches the release from its `releases` address.
+  Use it when the VM reaches the releases address and the registry.
+- With `dbdatakit upgrade --release` on Windows: the release's files and image archives are on this machine, and go into the VM on a seed disk.
+  The VM needs no access to the releases address or to a registry. Use it on a machine without that access.
 
-`dbdatakit upgrade --release` runs with the service stopped. It shuts the VM down, writes a new seed disk, and starts the VM, whose seed installs
-the new program and upgrades the services before the host starts, keeping the way back ([Upgrading the host's release](vm-keeper.md#upgrading-the-hosts-release)).
-It prints the seed's output and leaves the VM running; start the service again, and it serves the VM that runs:
+`dbdatakit upgrade --release` runs with the service stopped. It shuts the VM down, writes a new seed disk with the release's files and image
+archives, and starts the VM. The seed loads the images and leaves the release for the host, which applies it at its start: it upgrades the services
+with a way back, as the work of a handover to the release's host image ([Upgrading the host's release](vm-keeper.md#upgrading-the-hosts-release)).
+The command waits for the host's outcome, prints the seed's output and the host's, and leaves the VM running; start the service again, and it
+serves the VM that runs:
 
 ```
 PS> Stop-Service DbDataKit
 PS> dbdatakit upgrade --release .\dbdatakit-v2026.12.21.0900-linux-x64.zip --release-file .\images.json --release-file .\SHA256SUMS `
       --release-file .\release.sigstore.json --load-images .\images.tar
-The VM dbdatakit shuts down, and starts again on a seed disk of release 2026.12.21.0900, which installs it before the host starts. This takes a few minutes.
+The VM dbdatakit shuts down, and starts again on a seed disk of release 2026.12.21.0900; the host in it applies the release by an upgrade and a handover. This takes a few minutes.
 loading the images of images.tar
-keeping the host's program of release 2026.12.20.0900 for a rollback
-installing release 2026.12.21.0900 from the seed disk
-upgrading the services to the images of release 2026.12.21.0900
+putting the files of release 2026.12.21.0900 in /etc/dbdatakit/releases/2026.12.21.0900
+the host applies release 2026.12.21.0900 at its start, by an upgrade and a handover to ghcr.io/example/dbdatakit-host@sha256:7d2e...
 ...
-Upgraded the host in the VM dbdatakit from release 2026.12.20.0900 to 2026.12.21.0900, and its services to the release's images with a way back. `dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service DbDataKit
+Upgraded the host in the VM dbdatakit from release 2026.12.20.0900 to 2026.12.21.0900: the host moved to the release's host image by a handover, and its services to the release's images, with a way back. `dbdatakit upgrade rollback` goes back. The VM runs; start the service: Start-Service DbDataKit
 PS> Start-Service DbDataKit
 ```
 
-`images.json`, `SHA256SUMS` and `release.sigstore.json` are the release's files. Before the VM shuts down, `dbdatakit upgrade` checks the zip
-and each file as `install.sh` does: the attestation names each of them, and `SHA256SUMS` lists each with its hash. A release that does not check
-changes nothing. The new program in the VM then checks `images.json` and the images as `upgrade --images` does on any machine
-([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names; an image
-the VM holds already needs no archive.
+`images.json`, `SHA256SUMS` and `release.sigstore.json` are the release's files; `images.json` names the host image. Before the VM shuts down,
+`dbdatakit upgrade` checks the zip and each file as `install.sh` does: the attestation names each of them, and `SHA256SUMS` lists each with its
+hash. A release that does not check changes nothing. The host in the VM then checks `images.json` and the images as `upgrade --images` does on any
+machine ([Signed releases](#signed-releases)). `--load-images` names archives made with `docker save` of the images `images.json` names, the host
+image among them; an image the VM holds already needs no archive. The zip names the release's version; the VM runs no program from it.
 
-`dbdatakit upgrade rollback` goes back, also with the service stopped: the host in the VM rolls its services back with the way back, and the next
-boot puts the program of before back. For a state database on another server, `--admin <login>` names its administrator, and the command asks for
-the password. Keep the upgrade from the console's Bindings page ("What the host runs", Keep the upgrade); `dbdatakit upgrade finish` is refused on
-Windows and says so.
+`dbdatakit upgrade rollback` goes back, also with the service stopped: it starts the VM and asks the host in it, through the keeper's channel, for
+`upgrade rollback`. The host stops the services, puts the state and the host folders of before back, and hands over to the host image of before,
+which starts the services on their images of before. For a state database on another server, `--admin <login>` names its administrator, and the
+command asks for the password. Keep the upgrade from the console's Bindings page ("What the host runs", Keep the upgrade); `dbdatakit upgrade
+finish` is refused on Windows and says so.
 
 ```
 PS> Stop-Service DbDataKit
 PS> dbdatakit upgrade rollback
-The VM dbdatakit starts with its host service held back, and the host in it rolls back.
+The host in the VM dbdatakit rolls back, and hands over to its host image of before.
 ...
 Rolled the host in the VM dbdatakit back from release 2026.12.21.0900 to 2026.12.20.0900. The VM runs; start the service: Start-Service DbDataKit
 PS> Start-Service DbDataKit
@@ -1117,12 +1135,13 @@ What the commands refuse:
 
 - The service runs: `the service DbDataKit runs; stop it first (Stop-Service DbDataKit), then run the command again.`
 - `--images`: on Windows, the release goes in with `--release` and its files.
+- A release whose `images.json` names no host image: `... names no host image (images.host), which the VM runs the host from.`
 - The release the VM runs already, and a VM an earlier keeper made, which needs to be made again
   ([What the keeper refuses](vm-keeper.md#what-the-keeper-refuses)).
 - A guest that does not shut down: the command stops before the seed disk changes, as `vm stop` without `--force` does.
 
-When the upgrade fails in the VM, the seed rolls back what it changed and the host starts on the release it had. The command prints the seed's
-output with the reason and exits with 1.
+When the upgrade fails in the VM, the host rolls back what it changed, the release's host image does not take over, and the host runs on as it
+was. The command prints the seed's output with the reason and exits with 1.
 
 ## The host folders
 
@@ -1249,14 +1268,14 @@ After that the host joins each service at its start, and a service added to `ser
    ```
    $ sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
    This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
-   The host service started again (`systemctl restart dbdatakit`); each service joins the console at its start.
+   The host read /etc/dbdatakit/host.yaml again and starts the services from it.
    ```
 
    The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
-   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. When
-   systemd does not run the host service, start it with `dbdatakit serve`. The command starts the host service again only when its unit reads the
-   settings the command changed: `join --settings /etc/dbdatakit-test/host.yaml` on a machine whose unit reads `/etc/dbdatakit/host.yaml` leaves
-   the unit's services running and says to start a host on the other file.
+   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. The
+   running host reads its settings again, and each service joins at its start. A host with other settings and folders, such as `join --settings
+   /etc/dbdatakit/test/host.yaml` next to the host of `/etc/dbdatakit/host.yaml`, is not the running one: the command leaves the running host's
+   services as they are and says to start the host of the other file.
 3. At each start of a service, the host asks the console for that service's join token, signed with the machine's key, and writes the join request
    into the service's host folder as it does for a console on the same machine. The request names the address the console calls the service back
    at: the machine at the service's port, such as `https://runner-1.example.com:7840`. A service the console lists already gets no token.
@@ -1527,28 +1546,33 @@ password.
 
 ## Upgrade to a release
 
-An upgrade moves the services of the machine to the images of a release and keeps a way back. An administrator runs it in one of two ways:
+An upgrade moves the host and the services of the machine to the images of a release and keeps a way back. The host moves to the release's host
+image by a handover ([A handover](#a-handover)): the running host stops the services, keeps the way back and writes the release's images into
+`host.yaml`, then the release's host image takes over and starts the services from their new images. The way back returns both: a rollback hands
+back to the host image of before. An administrator runs an upgrade in one of two ways:
 
-- On the machine, with `dbdatakit upgrade` and the host service stopped. This works with every state database, and is the way when the state
-  database is on an external server.
+- On the machine, with `dbdatakit upgrade`. The machine's command asks the running host, which does the work and reports each step. This works
+  with every state database, and is the way when the state database is on an external server.
 - From the console, which asks the host service for a release by its version ([Upgrade from the console](#upgrade-from-the-console)). The host
-  fetches and checks the release itself, and runs the same steps while it serves. This works when the host starts the state database.
+  fetches and checks the release itself. This works when the host starts the state database.
 
-`dbdatakit upgrade` needs the release's files on the machine. First install the release's program, which
-puts its `images.json`, `SHA256SUMS` and `release.sigstore.json` in `/opt/dbdatakit/release` and keeps `host.yaml`. The services keep running while the program is replaced.
-Then stop the host service, upgrade, and start it again:
+`dbdatakit upgrade` needs the release's files on the machine. Run the install of the release: it keeps the running host and `host.yaml`, puts the
+release's `images.json`, `SHA256SUMS` and `release.sigstore.json` in `/etc/dbdatakit/releases/<version>`, and prints the upgrade. Then run it:
 
 ```
 $ curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/install.sh | sudo bash -s -- --system --version 2026.12.20.0900
-$ sudo systemctl stop dbdatakit
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json
-info: DbDataKit.Host.HostUpgrade[0] The host stops the runner's container dbdatakit-runner.
-info: DbDataKit.Host.HostUpgrade[0] The host keeps the state database dbdatakit as it is, in dbdatakit_before_upgrade.
+...
+  dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.0900/images.json
+$ sudo dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.0900/images.json
+The handover to ghcr.io/example/dbdatakit-host@sha256:7d2e... waits for nothing; the host stops the services.
 console    ghcr.io/example/dbdatakit-console@sha256:5b1f... -> ghcr.io/example/dbdatakit-console@sha256:77a0...
 runner     ghcr.io/example/dbdatakit-runner@sha256:9c1e... -> ghcr.io/example/dbdatakit-runner@sha256:e4d2...
-Upgraded /etc/dbdatakit/host.yaml to the images of release 2026.12.20.0900, with a way back. Start the host service: systemctl start dbdatakit. ...
-$ sudo systemctl start dbdatakit
+...
+Upgraded the services in /etc/dbdatakit/host.yaml to the images of release 2026.12.20.0900 (commit 26d1...), with a way back. ...
 ```
+
+A host started by hand from the program, with no container of its own, upgrades the services in place and stays on its program. Stop it first;
+the command then refuses nothing and leaves the services stopped for the host's next start.
 
 The upgrade goes in this order, and stops at the first step that fails:
 
@@ -1567,7 +1591,10 @@ The upgrade goes in this order, and stops at the first step that fails:
 6. With a state container the host starts, it moves the container to the release's PostgreSQL image when that image has the same major version
    ([The state container's image](#the-state-containers-image)).
 
-When the host service starts, it makes each service's container from its new image, and each service migrates its state at its first start.
+7. It hands over to the release's host image, which reads `host.yaml`, makes each service's container from its new image, and each service migrates
+   its state at its first start. When the release's host image is the one the host runs, the host starts the services itself. When the next host
+   does not become ready within its limit, the handover is refused: the running host rolls the upgrade back with the way back and starts the
+   services on their images of before.
 
 #### The state container's image
 
@@ -1593,13 +1620,9 @@ message on the Bindings page, under the outcome of the upgrade.
 
 An external state server is the administrator's to upgrade; the upgrade never changes it.
 
-The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so `dbdatakit upgrade` and a host service never run at the same time. Run while the
-host service runs, the command stops before it changes anything:
-
-```
-dbdatakit: The host service runs (it holds /etc/dbdatakit/host.lock); stop it first (`systemctl stop dbdatakit`), then run the command again. The
-service containers keep running while it is stopped.
-```
+The host service holds the file `/etc/dbdatakit/host.lock` while it runs, so an upgrade outside the host's container and a running host never work
+at the same time. The machine's `dbdatakit` command runs the upgrade in the host's container, where the host does it. Run from the program outside
+the container while the host runs, the command stops before it changes anything and says to use the machine's `dbdatakit` command.
 
 The upgrade needs the `state` section in `host.yaml`, which names where the services keep their state. Without it the upgrade stops; change the
 images in `host.yaml` by hand instead, with no way back.
@@ -1614,8 +1637,8 @@ Before the new images first start, the upgrade keeps three things:
   - An external SQL Server: a database snapshot, `<database>_before_upgrade`, made through an administrator's login. Its sparse files are beside
     the database's data files.
 - A copy of each service's host folder, with the owner and mode of each file, in `/etc/dbdatakit/rollback/folders/`.
-- The images each service ran, the state container's image, and the release upgraded to with the commit it was built from, in
-  `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
+- The images each service ran, the state container's image, the host image the host ran and the one it moved to, and the release upgraded to
+  with the commit it was built from, in `/etc/dbdatakit/rollback/rollback.json`, which only root can read.
 
 The services' volumes are not copied. A rollback leaves in each volume what the new image wrote there.
 
@@ -1624,7 +1647,7 @@ echo (a script pipes it in instead), and keeps it nowhere. On SQL Server the log
 state database. On PostgreSQL it needs to create a database and own the state database, or be a superuser:
 
 ```
-$ sudo dbdatakit upgrade --images /opt/dbdatakit/release/images.json --admin dbadmin
+$ sudo dbdatakit upgrade --images /etc/dbdatakit/releases/2026.12.20.0900/images.json --admin dbadmin
 Password of dbadmin:
 ```
 
@@ -1644,11 +1667,10 @@ The way back stays until one of these:
 ### Roll back
 
 ```
-$ sudo systemctl stop dbdatakit
 $ sudo dbdatakit upgrade rollback
+...
 Rolled back the upgrade to release 2026.12.20.0900: the state database dbdatakit and the host folders are as they were before it, and
-/etc/dbdatakit/host.yaml names the images the services ran then. Start the host service: systemctl start dbdatakit
-$ sudo systemctl start dbdatakit
+/etc/dbdatakit/host.yaml names the images the services ran then.
 ```
 
 The rollback stops every service. When the upgrade moved the state container to the release's PostgreSQL image, the rollback starts the container
@@ -1659,8 +1681,9 @@ on its old image again, on the same volume. Then it puts the state database back
   backup of it afterwards. SQL Server reverts a database only while it has one snapshot; the rollback names any other snapshot of it, to drop first.
 
 Then it puts each host folder back as it was, writes the old images into `host.yaml`, the state container's among them, and removes
-`/etc/dbdatakit/rollback`. When the host service
-starts, each service runs its old image on its old state. What the services wrote after the upgrade is lost.
+`/etc/dbdatakit/rollback`. When the upgrade moved the host to the release's host image, the rollback is the work of a handover back to the host
+image of before, which then starts the services; otherwise the host starts them itself. Each service runs its old image on its old state. What the
+services wrote after the upgrade is lost.
 
 ### Upgrade from the console
 
@@ -1687,15 +1710,17 @@ The console sends the host only the version. The host does the rest:
 3. It answers that it accepted the upgrade, with each service whose image changes, and goes on in the background. It pulls each new image and
    checks its digest while the services still run.
 4. It pauses its watch of the containers, then stops every service, keeps the way back and writes the new images into `host.yaml`, as
-   [`dbdatakit upgrade`](#upgrade-to-a-release) does.
-5. It reads `host.yaml` again and starts each service from its new image. The console is stopped for this too, so the page stops answering for a
-   moment and then shows the outcome.
+   [`dbdatakit upgrade`](#upgrade-to-a-release) does, as the work of a handover to the release's host image.
+5. The release's host image takes over, reads `host.yaml` and starts each service from its new image. The console is stopped for this too, so the
+   page stops answering for a moment and then shows the outcome.
 
 A rollback goes the same way: the host stops every service, puts the state database and the host folders back, writes the old images into
-`host.yaml`, and starts the services again. Keeping the upgrade drops the way back while the services run.
+`host.yaml`, and hands back to the host image of before, which starts the services again. Keeping the upgrade drops the way back while the services
+run.
 
 The host runs one of these at a time. While one runs, the section says which and since when, and the host refuses another. The section shows how
-the last one ended until the host service restarts; the host's output has each step, as for `dbdatakit upgrade`.
+the last one ended; the host that took over in a handover reads it from `/etc/dbdatakit/host-container/last-work.json`, which the host before it
+left. The host's output has each step, as for `dbdatakit upgrade`.
 
 Only the console's container may ask the host for an upgrade (the call `upgrade`, [The host API](#the-host-api)), and only an administrator of the
 console may ask the console for one. The console's audit records each request as `host.upgrade`, `host.rollback` or `host.finish`.
@@ -1752,15 +1777,16 @@ The host writes each container's start, stop, restart after a crash and change o
 
 Where the record goes:
 
-- **On Linux under systemd**, in the journal of the unit `dbdatakit`, with each entry's level as its priority:
+- **On Linux**, in the log of the host's container, one line of JSON an entry with its level. `dbdatakit journal` reads it through the platform's
+  API, with each entry's level as its priority ([The host's record in its own image](#the-hosts-record-in-its-own-image)):
 
   ```
-  $ journalctl -u dbdatakit -p warning --since today
-  Dec 20 09:14:02 srv-1 dbdatakit[812]: DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.
+  $ sudo dbdatakit journal --boot --no-follow
+  {"MESSAGE":"DbDataKit.Host.ServiceHost[0] The runner's container dbdatakit-runner stopped (exit code 137); the host starts it again.","PRIORITY":"4","__CURSOR":"..."}
   ```
 
 - **On Windows**, in the Application event log under the source `DbDataKit`. The service writes its own entries (the VM's start and shutdown,
-  the front), and follows the journal of the host in the VM through the keeper's channel and writes each of its entries there at its level, under
+  the front), and follows `dbdatakit journal` of the host in the VM through the keeper's channel and writes each of its entries there at its level, under
   the category `DbDataKit.Host.Vm`. When the service started the VM, it writes the VM's entries from its boot; when the VM ran already, the entries
   from then on. When the channel ends, the service follows the journal again 30 seconds later from the last entry it wrote.
 
@@ -2044,8 +2070,8 @@ The host could not copy the run's files into its volume (tar exited with 2): tar
 
 ## Other commands through the console
 
-The host's own commands are `serve`, `check`, `status`, `key`, `service unit`, `settings init`, `state`, `upgrade`, `join`, `vm` and `channel`
-([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
+The host's own commands are `serve`, `check`, `status`, `key`, `settings`, `state`, `upgrade`, `release`, `join`, `vm`, `seed`, `container` and
+`journal` ([vm-keeper.md](vm-keeper.md)). Any other command given to `dbdatakit`
 is the console's: the host runs `dbdatakit-console` with the same words in the console's running container, as the console's account, and prints what
 the console answers. The console's exit code is the command's exit code.
 
@@ -2190,10 +2216,9 @@ undoes the import.
 
 ## The host in its own image
 
-The host service also runs from an image of its own, `dbdatakit-host`, in a container it makes for itself from `host.yaml`. The release pushes the
-image beside the services' images, and its `images.json` names it as `host`, by its digest, under the release's attestation. Installs and the keeper's
-VM still run the host from the zip under the unit `dbdatakit.service`, as the sections above describe; the
-[planned change](#planned-changes) moves them to the image.
+The host service runs from an image of its own, `dbdatakit-host`, in a container it makes for itself from `host.yaml`. The release pushes the
+image beside the services' images, and its `images.json` names it as `host`, by its digest, under the release's attestation. `install.sh` on Linux
+and the keeper's VM install the host from it; no program and no unit of the host is on the machine.
 
 The image holds the program and its relay in `/opt/dbdatakit`, with `systemd-creds` and the TPM libraries that seal the master key
 (`master_key: tpm`). It is built on ASP.NET Core's runtime image, the one the services' base image starts from, so one update of .NET reaches the
@@ -2203,8 +2228,8 @@ needs, without DuckDB, Bun, the ODBC drivers or the Kerberos and LDAP tools. Its
 
 ### Install from the image
 
-One `docker run` of the image installs the host. The command needs the platform's socket and the host's folders, at the same paths as on the
-machine:
+`install.sh` installs the host this way ([Install it on Linux](#install-it-on-linux)); so does the seed of the keeper's VM. By hand, one `docker run`
+of the image installs the host. The command needs the platform's socket and the host's folders, at the same paths as on the machine:
 
 ```
 sudo docker run --rm --security-opt label=disable \
@@ -2213,9 +2238,9 @@ sudo docker run --rm --security-opt label=disable \
 ```
 
 `container install` reads `/etc/dbdatakit/host.yaml`, creates the host's container `dbdatakit` (the settings' `prefix`) from the image it runs in, starts
-it, and waits until the host is ready. It prints how long that took and the command that puts the machine's `dbdatakit` command in place. It refuses
-to run when the host's container is there already. `--image` names another image, `--settings` another settings file, and `--wait` the seconds to
-wait (900 by default).
+it, and waits until the host is ready. It prints how long that took. It refuses to run when the host's container is there already. `--image` names
+another image, `--settings` another settings file, and `--wait` the seconds to wait (900 by default); `--wait 0` returns once the container is
+started. Run through the machine's command before any host runs, it creates the host's container from the image the command names.
 
 The host's container gets what the host needs, and nothing it does not:
 
@@ -2239,9 +2264,9 @@ own container for a service's.
 
 ### What the host in its container does differently
 
-In its own container, `serve` does what the unit's `serve` does, with these differences:
+In its own container, `serve` does what `serve` run by hand does, with these differences:
 
-- It waits for the lock `host.lock` in the host's folders, where the unit's `serve` stops when another host holds it. A host that takes over in a
+- It waits for the lock `host.lock` in the host's folders, where `serve` run by hand stops when another host holds it. A host that takes over in a
   [handover](#a-handover) starts while the other one still holds it.
 - It copies its relay from `/opt/dbdatakit/relay` to `relay` in the host's folders, and the services' containers mount that copy, a folder of the
   machine.
@@ -2249,7 +2274,10 @@ In its own container, `serve` does what the unit's `serve` does, with these diff
   `container health` answers 0, which the platform reports as `healthy`.
 - It writes each entry of its log as one line of JSON with its level ([below](#the-hosts-record-in-its-own-image)).
 - With a `channel` section in the settings, it listens on the keeper's channel ([below](#the-keepers-channel-in-the-hosts-container)).
-- It takes a handover through its control socket, `/run/dbdatakit-host/control.sock`, which only commands run in its container reach.
+- It takes a handover, an upgrade, a rollback, the finish of an upgrade and a new read of its settings (after `dbdatakit join`) through its control
+  socket, `/run/dbdatakit-host/control.sock`, which only commands run in its container reach. The machine's `dbdatakit upgrade` and `dbdatakit
+  join` ask it there.
+- In the keeper's VM it applies a release the seed left at its start ([Upgrading the host's release](vm-keeper.md#upgrading-the-hosts-release)).
 
 Each service's lock, `<folders>/<service>.lock` ([Commands that stop a service](#commands-that-stop-a-service)), works across containers, since
 every container that runs the program mounts the host's folders at the same path: the host's container, a one-off container of the machine's
@@ -2265,32 +2293,39 @@ No unit of ours and no compose file keeps the host running: the platform's resta
 - Docker restarts, or the machine starts: Docker starts the container again (`unless-stopped`). In CI the services answered again 14 s after
   `systemctl restart docker`.
 - An administrator stops the container (`docker stop dbdatakit`): it stays stopped, through a restart of Docker or of the machine, until
-  `docker start dbdatakit`. The services' containers keep running meanwhile, as when the unit stops.
+  `docker start dbdatakit`. The services' containers keep running meanwhile.
 
 Rootful Podman has no daemon that outlives a restart. At the machine's start its unit `podman-restart.service` starts the containers whose policy is
 `always`, and leaves those with `unless-stopped` stopped. So on Podman the host's container has the policy `always`, and the machine needs
 `podman-restart.service` enabled: `sudo systemctl enable podman-restart.service`. Ubuntu's Podman 5.7 installs the unit disabled; check it with
-`systemctl is-enabled podman-restart.service`. On Podman, a container an administrator stopped starts again at the next start of the machine.
+`systemctl is-enabled podman-restart.service`. `install.sh` enables it on a machine with Podman. On Podman, a container an administrator stopped starts
+again at the next start of the machine.
 
 ### The command on the machine
 
-`dbdatakit container wrapper` prints the machine's `dbdatakit` command, a short bash script:
+`dbdatakit container wrapper` prints the machine's `dbdatakit` command, a short bash script, which `install.sh` and the VM's seed write as
+`/usr/local/bin/dbdatakit`. By hand:
 
 ```
-sudo docker run --rm ghcr.io/dbdatasync/dbdatakit-host@sha256:... container wrapper > /usr/local/bin/dbdatakit
+sudo docker run --rm --volume /etc/dbdatakit:/etc/dbdatakit ghcr.io/dbdatasync/dbdatakit-host@sha256:... \
+  container wrapper --image ghcr.io/dbdatasync/dbdatakit-host@sha256:... > /usr/local/bin/dbdatakit
 sudo chmod 0755 /usr/local/bin/dbdatakit
 sudo dbdatakit status
 ```
+
+`--image` names the host image the command runs a one-off container of before any host has been ready, so the first `dbdatakit container install`
+and `dbdatakit settings init` work through it too.
 
 The script reads the record the host writes in `/etc/dbdatakit/host-container/` when it is ready: the container's name, the image it runs by its id,
 and the options it runs with. Then:
 
 - The host's container runs: the command runs in it (`docker exec`), so `dbdatakit status`, `dbdatakit logs runner` and every command the console
-  answers work as with the unit.
+  answers work.
 - No host runs: the command runs in a one-off container of the recorded image with the same options, removed when the command ends. The record names
   the image the host last ran ready, so a rollback still works when a new host's container fails at every start.
 
-The script uses `docker`, or `podman` where Docker is not installed. The record is readable by root alone, so the command runs as root.
+The script uses `docker`, or `podman` where Docker is not installed. The record is readable by root alone, so the command runs as root. The
+program outside a container is not on the machine; run every command through this one. `dbdatakit journal` run outside the host's container says so.
 
 ### A handover
 
@@ -2334,7 +2369,8 @@ The host in its container writes each entry to its standard output as one line o
 ```
 
 The platform keeps these lines as the container's log, and `dbdatakit journal` reads them back through the platform's API. It prints each entry as
-a line of the systemd journal's JSON, as it does with the unit, so the host on Windows reads either one the same way:
+a line of the systemd journal's JSON, which the host on Windows reads over the keeper's channel and copies into the Application event log at each
+entry's level:
 
 ```
 $ sudo dbdatakit journal --since 2026-12-21T10:00:00Z --no-follow
@@ -2351,8 +2387,8 @@ A line the program writes as plain text is an entry at the level of its stream: 
 
 ### The keeper's channel in the host's container
 
-In the keeper's VM, the host's container listens on the keeper's channel itself, in place of the unit `dbdatakit-channel.service`. The settings name
-the channel as the keeper sets it up:
+In the keeper's VM, the host's container listens on the keeper's channel itself. The seed names the channel in the settings as the keeper sets it
+up:
 
 ```
 channel:
@@ -2361,7 +2397,8 @@ channel:
 
 The host reads the channel's key from `/etc/dbdatakit-vm/channel.key`, mounted read-only, and runs each command the keeper sends with its own
 program, in its container. `dbdatakit vm run --folder <vm> -- status` on the machine then reaches the host in its container. Docker's default
-seccomp profile refuses a vsock socket, so with `listen: vsock` the host's container runs with `--security-opt seccomp=unconfined`.
+seccomp profile refuses a vsock socket, so with `listen: vsock` the host's container runs with `--security-opt seccomp=unconfined`. In a handover
+the next host listens once the host before it has let the channel's port go; it tries again each second.
 
 ### SELinux and the host's container
 
@@ -2527,11 +2564,6 @@ account.
 
 ## Planned changes
 
-- **Planned:** the host runs only from [its image](#the-host-in-its-own-image), on every Linux machine and in the keeper's VM. The install is one
-  `docker run` of the image, and `install.sh`'s unit, the VM's units `dbdatakit.service` and `dbdatakit-channel.service`, and the host program in
-  `/opt/dbdatakit` go. Every upgrade, on the machine, from the console and from Windows, is a [handover](#a-handover), and its way back is the image
-  of before. The keeper's seed disk carries images and settings only. `dbdatakit journal` reads the container's log on every machine, and the host
-  on Windows copies those entries into the Application event log.
 - **Planned:** a SQL Server container the host starts as the state database.
 - **Planned, once wslc is stable:** the host service runs on Windows on wslc as well as in the keeper's VM, with [the Windows front](#the-windows-front) in front of it. There the containers end when the host's session ends, so the host starts them again at
   its start instead of adopting them. The host keeps its master key under DPAPI for the machine, and starts each container's relay with wslc's process

@@ -39,6 +39,12 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
     /// </summary>
     public bool LockHeld { get; init; }
 
+    /// <summary>
+    /// The host image the host runs (by its id) and the one a handover moves it to with this upgrade, which the way back records, so a rollback hands the
+    /// host back to the image of before; null when the host stays on its image.
+    /// </summary>
+    public (string Before, string After)? HostMove { get; init; }
+
     private IDisposable? Lock() => LockHeld ? null : HostLock.Acquire(settings.Folders);
 
     /// <summary>The services whose image <paramref name="release"/> changes, with the old and the new image.</summary>
@@ -105,12 +111,13 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
         using var held = Lock();
         var changes = Changes(release);
         var runtimeChanges = release.Runtime != settings.Runtime;
-        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !StateChanges(release)) return new([], null, false);
+        var hostMoves = HostMove is { } move && move.Before != move.After;
+        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !StateChanges(release) && !hostMoves) return new([], null, false);
 
         // the release, checked by the host itself: each image the platform holds after the pull is the one the release names
         await CheckImagesAsync(release, cancel);
         var (moveState, kept) = await StateMoveAsync(release, cancel);
-        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !moveState) return new([], kept, false);
+        if (changes.Count == 0 && !runtimeChanges && !EgressChanges(release) && !moveState && !hostMoves) return new([], kept, false);
         var stateBefore = settings.State?.Image;
         var stateAfter = moveState ? release.State : stateBefore;
 
@@ -135,6 +142,8 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
             {
                 BeforeState = stateBefore,
                 AfterState = stateAfter,
+                BeforeHost = HostMove?.Before,
+                AfterHost = HostMove?.After,
             }.Write(RecordPath);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -246,8 +255,8 @@ public sealed partial class HostUpgrade(HostSettings settings, string settingsPa
 /// <summary>
 /// The host's record of a way back, <c>&lt;folders&gt;/rollback/rollback.json</c> (<c>host-rollback/1</c>): the release upgraded to and the commit it
 /// was built from, when, the images
-/// each service ran before and after (with the runtime image, the egress sidecar's image and the state container's image), the way back of the state
-/// database and the services whose host folders were copied.
+/// each service ran before and after (with the runtime image, the egress sidecar's image, the state container's image and the host's own image), the
+/// way back of the state database and the services whose host folders were copied.
 /// </summary>
 public sealed record HostRollbackRecord(
     string Release, string Commit, DateTimeOffset Taken, IReadOnlyDictionary<string, string> Before, string? BeforeRuntime, IReadOnlyDictionary<string, string> After,
@@ -261,6 +270,12 @@ public sealed record HostRollbackRecord(
 
     /// <summary>The image of the state container after the upgrade: the release's when it moved, else the one before.</summary>
     public string? AfterState { get; init; }
+
+    /// <summary>The host image the host ran before the upgrade, by its id; null when the host did not run from its image or did not move.</summary>
+    public string? BeforeHost { get; init; }
+
+    /// <summary>The host image the upgrade handed the host over to; null when the host stayed on its image.</summary>
+    public string? AfterHost { get; init; }
 
     /// <summary>Reads a record; another schema, or a record that is not whole, fails naming the file.</summary>
     public static HostRollbackRecord Read(string path)
@@ -278,6 +293,8 @@ public sealed record HostRollbackRecord(
             {
                 BeforeState = root["before"]!["state"]?.GetValue<string>(),
                 AfterState = root["after"]!["state"]?.GetValue<string>(),
+                BeforeHost = root["before"]!["host"]?.GetValue<string>(),
+                AfterHost = root["after"]!["host"]?.GetValue<string>(),
             };
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException)
@@ -296,8 +313,8 @@ public sealed record HostRollbackRecord(
             ["release"] = Release,
             ["commit"] = Commit,
             ["taken"] = Taken.ToString("O"),
-            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress, ["state"] = BeforeState },
-            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress, ["state"] = AfterState },
+            ["before"] = new JsonObject { ["images"] = Node(Before), ["runtime"] = BeforeRuntime, ["egress"] = BeforeEgress, ["state"] = BeforeState, ["host"] = BeforeHost },
+            ["after"] = new JsonObject { ["images"] = Node(After), ["runtime"] = AfterRuntime, ["egress"] = AfterEgress, ["state"] = AfterState, ["host"] = AfterHost },
             ["state"] = new JsonObject { ["kind"] = StateKind, ["database"] = Database, ["copy"] = Copy },
             ["folders"] = new JsonArray([.. Folders.Select(f => (JsonNode)f)]),
         };
@@ -334,7 +351,7 @@ public static class HostLock
         }
         catch (IOException e) when (e is not FileNotFoundException and not DirectoryNotFoundException)
         {
-            throw new HostUpgradeException($"The host service runs (it holds {PathIn(folders)}); stop it first (`systemctl stop {HostInstall.UnitName}`), then run the command again. The service containers keep running while it is stopped.", e);
+            throw new HostUpgradeException($"The host service runs (it holds {PathIn(folders)}): run the command through the machine's dbdatakit command, which hands it to the host in its container, or stop the host started by hand first. The service containers keep running while it is stopped.", e);
         }
     }
 }

@@ -44,9 +44,6 @@ public sealed class TcpGuestConnector(string address, uint port) : IGuestConnect
 /// </summary>
 public sealed class TcpChannelListener : IDisposable
 {
-    /// <summary>The option of <c>dbdatakit channel listen</c> that names the keeper's address and makes the channel listen on TCP.</summary>
-    public const string FromOption = "--tcp-from";
-
     private readonly Socket socket;
     private readonly IPAddress from;
     private readonly TextWriter log;

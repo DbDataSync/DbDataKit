@@ -11,7 +11,8 @@
 #   curl -fsSL .../install.sh | bash -s -- --version 2026.10.19.1200
 #   ./install.sh --dry-run --prerelease
 #
-# Needs: curl or wget, awk, sha256sum or shasum, and one of unzip / python3 / bsdtar; the host service's release also openssl and base64.
+# Needs: curl or wget, awk, sha256sum or shasum, and one of unzip / python3 / bsdtar; the host service's release also openssl and base64, and its
+# system install on Linux Docker or rootful Podman, since the host service runs from its own image.
 set -euo pipefail
 
 # >>> bound by dist/dist.py when a release is published: edit <Product>/dist.json, not this block <<<
@@ -27,7 +28,6 @@ SYSTEM=0
 NO_LINK=0
 WITH_PDF_EXPORT=0
 EXPORT_SOURCE=''
-SYSTEMD_DIR=''
 INSTALL_DIR=''
 STATE_DATABASE=postgres
 STATE_DATABASE_GIVEN=0
@@ -46,11 +46,13 @@ Usage: install.sh [options]
   --prerelease        let 'latest' pick a prerelease
   --dry-run           show what would be installed, change nothing
   --system            install for all users (/opt, /usr/local/bin); needs root. Running it again changes nothing that is already in place.
-                      For the host service (dbdatakit) it writes /etc/dbdatakit/host.yaml from the release's images.json when there is none, and the unit
-                      /etc/systemd/system/dbdatakit.service, which runs as root; with the state database postgres it then starts the unit
+                      For the host service (dbdatakit) on Linux it installs no program: it pulls the release's host image, keeps the release's files in
+                      /etc/dbdatakit/releases/<version>, writes /etc/dbdatakit/host.yaml from the release's images.json when there is none and the
+                      machine's dbdatakit command; with the state database postgres it then creates and starts the host's container
   --state-database <d>  for the host service, with --system: where the services keep their state. postgres (the default): a PostgreSQL container the
                       host starts from the release's image, making each service's login itself, so the install starts the suite with nothing more to do.
-                      none: host.yaml names no state database and the unit is not started; name your own database server in host.yaml first
+                      none: host.yaml names no state database and the host's container is created but not ready; name your own database server in
+                      host.yaml first
   --trust-release-commit <commit>  for the host service: also trust a release the suite's release workflow built at this commit (a full commit id)
                       on any branch, such as a snapshot of a feature branch on a test machine. Repeat it for several; a new host.yaml lists them as
                       trusted_release_commits, so the host trusts the release's images too
@@ -59,7 +61,6 @@ Usage: install.sh [options]
   --with-pdf-export   also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own; only for a product that has
                       one): runs '<program> export install' for this release after the install. Without it, run that command later, or use the console's button
   --export-source <s> with --with-pdf-export: where the release's files are, a folder (an offline copy) or an https address, instead of the release on GitHub
-  --systemd-dir <d>   for the host service: where its unit goes instead of /etc/systemd/system (systemd is not asked to reload)
   --repo <owner/repo> --api-base <url>
 USAGE
 }
@@ -74,7 +75,6 @@ while [ $# -gt 0 ]; do
     --no-link) NO_LINK=1; shift ;;
     --with-pdf-export) WITH_PDF_EXPORT=1; shift ;;
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
-    --systemd-dir) [ $# -ge 2 ] || die "--systemd-dir needs a value"; SYSTEMD_DIR="$2"; shift 2 ;;
     --state-database) [ $# -ge 2 ] || die "--state-database needs a value"; STATE_DATABASE="$2"; STATE_DATABASE_GIVEN=1; shift 2 ;;
     --trust-release-commit) [ $# -ge 2 ] || die "--trust-release-commit needs a value"
       case "$2" in *[!0-9a-fA-F]*|'') die "--trust-release-commit is a full commit id (40 hex digits), not '$2'." ;; esac
@@ -120,6 +120,9 @@ esac
 EXE=''
 for p in $PLATFORMS; do [ "${p%%=*}" = "$RID" ] && EXE="${p#*=}"; done
 [ -n "$EXE" ] || die "$DISPLAY_NAME has no $RID package"
+# the host service's system install on Linux runs the host from its own image: the release's zip is not installed
+HOST_IMAGE_INSTALL=0
+if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then HOST_IMAGE_INSTALL=1; fi
 
 # --- Find the release ---
 TAG_PREFIX="$PRODUCT/v"
@@ -185,7 +188,7 @@ fi
 if [ "$DRY_RUN" = 1 ]; then
   suffix=''; [ "$RELEASE_PRE" = true ] && suffix=' [prerelease]'
   echo "$DISPLAY_NAME $RELEASE_VERSION ($RELEASE_TAG)$suffix"
-  echo "  package   $ZIP_URL"
+  if [ "$HOST_IMAGE_INSTALL" = 1 ]; then echo "  runs from the host image images.json names (the zip is not installed)"; else echo "  package   $ZIP_URL"; fi
   echo "  checksums $SUMS_URL"
   [ -z "$IMAGES_URL" ] || echo "  images    $IMAGES_URL"
   [ -z "$ATTESTATION_URL" ] || echo "  attested  $ATTESTATION_URL (by $TRUST_SIGNER)"
@@ -196,7 +199,10 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 
 # --- Where ---
-if [ "$SYSTEM" = 1 ]; then
+if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
+  [ "$(id -u)" = 0 ] || die "--system needs root (try sudo)."
+  echo "Installing $DISPLAY_NAME $RELEASE_VERSION from its image"
+elif [ "$SYSTEM" = 1 ]; then
   [ "$(id -u)" = 0 ] || die "--system needs root (try sudo)."
   [ -n "$INSTALL_DIR" ] || INSTALL_DIR="/opt/$PRODUCT"
   LINK_DIR=/usr/local/bin
@@ -204,12 +210,12 @@ else
   [ -n "$INSTALL_DIR" ] || INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/$PRODUCT"
   LINK_DIR="$HOME/.local/bin"
 fi
-echo "Installing $DISPLAY_NAME $RELEASE_VERSION to $INSTALL_DIR"
+[ "$HOST_IMAGE_INSTALL" = 1 ] || echo "Installing $DISPLAY_NAME $RELEASE_VERSION to $INSTALL_DIR"
 
 # --- Download and verify ---
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-fetch "$ZIP_URL" "$WORK/$ZIP_NAME"
+[ "$HOST_IMAGE_INSTALL" = 1 ] || fetch "$ZIP_URL" "$WORK/$ZIP_NAME"
 fetch "$SUMS_URL" "$WORK/SHA256SUMS"
 verify() { # verify <file name in $WORK>: its hash must be the one SHA256SUMS lists
   local expected actual
@@ -220,7 +226,7 @@ verify() { # verify <file name in $WORK>: its hash must be the one SHA256SUMS li
   else die "sha256sum or shasum is required"; fi
   [ "$actual" = "$expected" ] || die "Checksum mismatch for $1: expected $expected, got $actual."
 }
-verify "$ZIP_NAME"
+[ "$HOST_IMAGE_INSTALL" = 1 ] || verify "$ZIP_NAME"
 if [ -n "$IMAGES_URL" ]; then
   fetch "$IMAGES_URL" "$WORK/images.json"
   verify images.json
@@ -336,9 +342,22 @@ check_attestation() { # check_attestation <bundle> <file>...: each file must be 
 if [ -n "$TRUSTED_COMMITS" ] && [ "${HOST_SERVICE:-0}" != 1 ]; then
   echo "Note: --trust-release-commit is for the host service (dbdatakit) and is ignored." >&2
 fi
+HOST_IMAGE=''
+if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
+  # the image the host runs from, named by its digest, which the attestation must name too
+  HOST_IMAGE="$(attest_field host "$WORK/images.json")"
+  case "$HOST_IMAGE" in *@sha256:*) ;; *) die "images.json names no host image by its digest (images.host), which the host service runs from." ;; esac
+fi
 if [ -n "$ATTESTATION_URL" ]; then
   fetch "$ATTESTATION_URL" "$WORK/release.sigstore.json"
-  check_attestation "$WORK/release.sigstore.json" "$ZIP_NAME" images.json SHA256SUMS
+  if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
+    check_attestation "$WORK/release.sigstore.json" images.json SHA256SUMS
+    tr -d ' \n' < "$WORK/attest/payload" | grep -qF "\"sha256\":\"${HOST_IMAGE##*@sha256:}\"" ||
+      attest_refuse "it does not name the host image $HOST_IMAGE: the image is not the one $TRUST_SIGNER made"
+    ZIP_NAME="the host image"
+  else
+    check_attestation "$WORK/release.sigstore.json" "$ZIP_NAME" images.json SHA256SUMS
+  fi
   # the release is the one that run built: images.json records the commit the certificate names
   recorded="$(attest_field commit "$WORK/images.json" | tr 'A-F' 'a-f')"
   [ "$recorded" = "$ATTESTED_COMMIT" ] ||
@@ -350,6 +369,9 @@ if [ -n "$ATTESTATION_URL" ]; then
   fi
 fi
 
+# the host service's system install on Linux takes it from here: it installs no program
+[ "$HOST_IMAGE_INSTALL" = 0 ] || NO_FILES=1
+if [ "${NO_FILES:-0}" = 0 ]; then
 mkdir "$WORK/files"
 if command -v unzip >/dev/null 2>&1; then unzip -q "$WORK/$ZIP_NAME" -d "$WORK/files"
 elif command -v bsdtar >/dev/null 2>&1; then bsdtar -xf "$WORK/$ZIP_NAME" -C "$WORK/files"
@@ -381,10 +403,11 @@ if [ "$NO_LINK" = 0 ]; then
   ln -sf "$INSTALL_DIR/$EXE" "$LINK_DIR/$EXE"
   case ":$PATH:" in *":$LINK_DIR:"*) ;; *) echo "Note: $LINK_DIR is not on your PATH; add it to use '$EXE' directly." ;; esac
 fi
+fi
 
 echo
-echo "Installed $DISPLAY_NAME $RELEASE_VERSION."
-if [ -n "$REQUIRES_DOTNET" ]; then
+[ "$HOST_IMAGE_INSTALL" = 1 ] || echo "Installed $DISPLAY_NAME $RELEASE_VERSION."
+if [ -n "$REQUIRES_DOTNET" ] && [ "$HOST_IMAGE_INSTALL" = 0 ]; then
   major="${REQUIRES_DOTNET%%.*}"
   if ! { command -v dotnet >/dev/null 2>&1 && dotnet --list-runtimes 2>/dev/null | grep -q "^Microsoft\.NETCore\.App $major\."; }; then
     echo "Warning: $DISPLAY_NAME needs the .NET $REQUIRES_DOTNET runtime, which was not found. Install it from https://dotnet.microsoft.com/download" >&2
@@ -402,64 +425,69 @@ if [ "$WITH_PDF_EXPORT" = 1 ]; then
     "$INSTALL_DIR/$EXE" "${export_args[@]}" || die "$DISPLAY_NAME is installed, but its PDF export was not (see the message above). Run '$EXE ${export_args[*]}' again when it can be reached, or use the console's Server settings."
   fi
 fi
-# --- The host service's settings and unit (Linux, --system) ---
-# The host service runs as root and starts the suite's services from the images its settings name. The first install writes those settings from the
-# release's images.json, with the state database chosen: the state container the host starts (postgres), or none. A settings file that is there is
-# the administrator's and is kept. With the state container the install starts the unit, since the host makes every service's login itself; with no
-# state database the unit is written but not started, as the administrator names the database and makes the logins first.
+# --- The host service from its own image (Linux, --system) ---
+# The host service runs as root in a container of its own image, which the container platform's restart policy starts at each boot; there is no
+# unit and no program on the machine. The install keeps the release's files in /etc/dbdatakit/releases/<version>, where the host reads its
+# attestation, pulls the host image, writes the settings from the release's images.json with the state database chosen (the state container the
+# host starts, postgres, or none) through a one-off container of the image, and writes the machine's dbdatakit command, which runs each command in
+# the host's container. A settings file that is there is the administrator's and is kept. With the state container the install creates the host's
+# container and waits until the host is ready; with no state database it creates nothing, as the administrator names the database and makes the
+# logins first. Over a host that runs already, it starts nothing: the upgrade to this release is the host's own `dbdatakit upgrade`.
 # Design: docs/host-service.md#install-it-on-linux
-if [ "${HOST_SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
-  HOST_SETTINGS=/etc/dbdatakit/host.yaml
+if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
+  HOST_FOLDERS=/etc/dbdatakit
+  HOST_SETTINGS=$HOST_FOLDERS/host.yaml
+  HOST_COMMAND=/usr/local/bin/$EXE
   SETTINGS_KEPT=0
   [ ! -e "$HOST_SETTINGS" ] || SETTINGS_KEPT=1
-  # the release's image list and its hashes stay beside the program, where `dbdatakit upgrade --images` reads and checks them
-  mkdir -p "$INSTALL_DIR/release"
-  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$WORK/release.sigstore.json" "$INSTALL_DIR/release/"
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then ENGINE=docker
+  elif command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then ENGINE=podman
+  else die "neither Docker nor rootful Podman answers on this machine, and the host service runs in a container of its own image. Install one, then run the install again."; fi
+  RELEASE_FILES=$HOST_FOLDERS/releases/$RELEASE_VERSION
+  mkdir -p "$HOST_FOLDERS"
+  chmod 0755 "$HOST_FOLDERS"
+  install -d -m 0700 "$HOST_FOLDERS/releases" "$RELEASE_FILES"
+  cp -f "$WORK/images.json" "$WORK/SHA256SUMS" "$WORK/release.sigstore.json" "$RELEASE_FILES/"
+  echo "Kept the release's images.json, SHA256SUMS and attestation in $RELEASE_FILES."
+  echo "Pulling the host image $HOST_IMAGE"
+  "$ENGINE" pull -q "$HOST_IMAGE" >/dev/null || die "the host image $HOST_IMAGE could not be pulled ($ENGINE pull)."
+  # a command of the host image with the host's folders, before the host's container is there
+  one_off() { "$ENGINE" run --rm --network host --security-opt label=disable --volume "$HOST_FOLDERS:$HOST_FOLDERS" "$HOST_IMAGE" "$@"; }
   trust_args=()
   for commit in $TRUSTED_COMMITS; do trust_args+=(--trusted-release-commit "$commit"); done
-  "$INSTALL_DIR/$EXE" settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS" ||
+  one_off settings init --images "$RELEASE_FILES/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS" ||
     die "the host service's settings could not be written (see the message above)."
+  # on rootful Podman the host reaches Podman's socket, which a new host.yaml names
+  if [ "$SETTINGS_KEPT" = 0 ] && [ "$ENGINE" = podman ]; then echo "platform: /run/podman/podman.sock" >> "$HOST_SETTINGS"; fi
   # a kept host.yaml that does not trust this release: the host would refuse to pull its images
-  if [ "$SETTINGS_KEPT" = 1 ] && [ "$ATTESTED_BY_LIST" = 1 ] && ! "$INSTALL_DIR/$EXE" release check "$INSTALL_DIR/release" --settings "$HOST_SETTINGS" >/dev/null 2>&1; then
-    echo "Note: $HOST_SETTINGS was kept, and it does not list $ATTESTED_COMMIT in trusted_release_commits, so the host service refuses this release's images. Add it there:" >&2
-    echo "  trusted_release_commits: [$ATTESTED_COMMIT]" >&2
+  if [ "$SETTINGS_KEPT" = 1 ] && [ "$ATTESTED_BY_LIST" = 1 ] && ! one_off release check "$RELEASE_FILES" --settings "$HOST_SETTINGS" >/dev/null 2>&1; then
+    echo "Note: $HOST_SETTINGS was kept, and it does not list $ATTESTED_COMMIT in trusted_release_commits, so the host service refuses this release's images. Add it:" >&2
+    echo "  $EXE settings trust $ATTESTED_COMMIT" >&2
   fi
-  UNIT_DIR="${SYSTEMD_DIR:-/etc/systemd/system}"
-  UNIT="$UNIT_DIR/$EXE.service"
-  unit_text="$("$INSTALL_DIR/$EXE" service unit --settings "$HOST_SETTINGS")" || die "the host service's unit could not be made (see the message above)."
-  if [ -f "$UNIT" ] && [ "$(cat "$UNIT")" = "$unit_text" ]; then
-    echo "The unit $UNIT is up to date."
+  one_off container wrapper --image "$HOST_IMAGE" --settings "$HOST_SETTINGS" > "$HOST_COMMAND.installing" ||
+    die "the machine's $EXE command could not be written (see the message above)."
+  chmod 0755 "$HOST_COMMAND.installing"
+  mv -f "$HOST_COMMAND.installing" "$HOST_COMMAND"
+  echo "Wrote the machine's command $HOST_COMMAND: it runs each command in the host's container."
+  if [ -n "$("$ENGINE" ps -aq --filter label=dbdatakit.host.self)" ]; then
+    # the host runs already: the release is the host's to upgrade to, with a way back
+    echo "The install started nothing: the host service runs in its container. To move it and the services to release $RELEASE_VERSION, with a way back:"
+    echo "  $EXE upgrade --images $RELEASE_FILES/images.json"
   else
-    mkdir -p "$UNIT_DIR"
-    printf '%s\n' "$unit_text" > "$UNIT"
-    chmod 644 "$UNIT"
-    echo "Wrote the unit $UNIT: the host service runs as root."
-    if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-      systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the host service." >&2
+    # rootful Podman brings a container back at the machine's start only through its own unit
+    if [ "$ENGINE" = podman ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+      systemctl enable podman-restart.service >/dev/null 2>&1 || echo "Note: podman-restart.service could not be enabled; the host's container does not start again at the machine's start until it is (systemctl enable podman-restart.service)." >&2
     fi
-  fi
-  PLATFORM_ANSWERS=1
-  if ! { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } && [ ! -S /run/podman/podman.sock ]; then
-    PLATFORM_ANSWERS=0
-    echo "Note: neither Docker nor rootful Podman answers on this machine; the host service starts the services on one of them. Install one before you start it." >&2
-  fi
-  if [ "$SETTINGS_KEPT" = 1 ]; then
-    # the administrator's file: what it names and whether the host service runs are left as they are
-    [ "$STATE_DATABASE_GIVEN" = 0 ] || echo "Note: --state-database is for a new host.yaml; the one that is there was kept as it is." >&2
-    echo "The install started nothing. If the host service is not running, start it: systemctl enable --now --no-block $EXE"
-  elif [ "$STATE_DATABASE" = none ]; then
-    echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
-    echo "Then start the host service, which starts the services and joins them to the console: systemctl enable --now --no-block $EXE"
-    echo "Then make each service's login through an administrator's login of that server (it asks for the login's password): $EXE state logins --admin <login>"
-  elif [ -n "$SYSTEMD_DIR" ] || [ ! -d /run/systemd/system ] || ! command -v systemctl >/dev/null 2>&1 || [ "$PLATFORM_ANSWERS" = 0 ]; then
-    echo "Start the host service, which starts the state database and the services and joins them to the console: systemctl enable --now --no-block $EXE"
-  else
-    # the start returns once the host has started the state database and the services and the console answers its health check
-    echo "Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes."
-    systemctl enable "$EXE" >/dev/null 2>&1 || die "the unit $EXE could not be enabled (systemctl enable $EXE)."
-    systemctl start "$EXE" || die "the host service did not start; 'journalctl -u $EXE' says why. Run 'systemctl start $EXE' once it is fixed."
-    "$INSTALL_DIR/$EXE" status --settings "$HOST_SETTINGS" || true
-    echo "The host service runs and joins the Gateway, the Runner and the Workspace to the console; 'dbdatakit status' shows each service's health."
+    if [ "$STATE_DATABASE" = none ] && [ "$SETTINGS_KEPT" = 0 ]; then
+      echo "Before the first start, name the state database in host.yaml (docs/host-service.md, \"Install it on Linux\")."
+      echo "Then start the host service in its container, which starts the services and joins them to the console: $EXE container install --wait 0"
+      echo "Then make each service's login through an administrator's login of that server (it asks for the login's password): $EXE state logins --admin <login>"
+    else
+      echo "Starting the host service: its first start pulls the images, starts the state database and the services, and waits for the console; this takes some minutes."
+      "$HOST_COMMAND" container install || die "the host service did not become ready; '$EXE journal --boot' says why."
+      "$HOST_COMMAND" status || true
+      echo "The host service runs and joins the Gateway, the Runner and the Workspace to the console; '$EXE status' shows each service's health."
+    fi
   fi
 elif [ "${HOST_SERVICE:-0}" = 1 ]; then
   echo "Note: only a system install on Linux (--system, as root) sets up the host service; this one put the program in place only." >&2

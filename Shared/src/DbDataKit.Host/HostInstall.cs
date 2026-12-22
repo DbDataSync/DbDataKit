@@ -1,55 +1,23 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using DbDataKit.Hosting.Systemd;
 using DbDataKit.Secrets.Store;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataKit.Host;
 
 /// <summary>
-/// What the install on Linux writes for the host service: its systemd unit, and a first settings file that names the images of the release it was
-/// installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/3</c>) lists them, with the state database the install
+/// What the install on Linux writes for the host service: a first settings file that names the images of the release it was installed from, each by its digest, as the release's <c>images.json</c> (<c>release-images/3</c>) lists them, with the state database the install
 /// chose: the PostgreSQL container the host starts from the release's <c>state</c> image, or none.
 /// Design: docs/host-service.md#install-it-on-linux
 /// </summary>
 public static partial class HostInstall
 {
-    /// <summary>The name of the host service's systemd unit, <c>dbdatakit.service</c>.</summary>
-    public const string UnitName = "dbdatakit";
-
     /// <summary>The schema of a release's image list.</summary>
     public const string ImagesSchema = "release-images/3";
 
-    /// <summary>
-    /// How long systemd waits for the host to say it is ready. Its first start pulls the services' images and waits for the console's health check
-    /// before it starts the others, which takes far longer than systemd's default of 90 seconds on a new machine.
-    /// </summary>
-    public static readonly TimeSpan StartTimeout = TimeSpan.FromMinutes(15);
-
-    /// <summary>The TPM's resource manager, the one device the host's unit lets it open.</summary>
+    /// <summary>The TPM's resource manager, the one device of the machine the host's container gets, when the master key is sealed to the TPM.</summary>
     public const string TpmDevice = SystemdCredsKeyProtector.DefaultTpmDevice;
-
-    /// <summary>
-    /// The host service's unit. The host runs as root, as access to the container platform's socket amounts to, and may write only the folder of
-    /// the services' host folders and its master key (<see cref="HostSettings.Folders"/>). It keeps the capabilities that make each host folder for
-    /// its service's account and write the service's join request into it.
-    /// </summary>
-    public static string Unit(string program, string settingsFile, string folders) => SystemdUnitGenerator.Generate(new SystemdUnitOptions
-    {
-        Name = UnitName,
-        Description = "DbDataKit: runs the suite's services in containers",
-        ExecStart = $"{program} serve --settings {settingsFile}",
-        DynamicUser = false,
-        User = "root",
-        Capabilities = ["CAP_CHOWN", "CAP_FOWNER", "CAP_DAC_OVERRIDE"],
-        ReadWritePaths = [folders],
-        // the TPM's resource manager, which `master_key: tpm` seals the master key with (systemd-creds runs as the host's child)
-        Devices = [TpmDevice],
-        After = ["network-online.target", "docker.service", "podman.socket"],
-        Wants = ["network-online.target", "docker.service"],
-        TimeoutStartSec = StartTimeout,
-    });
 
     /// <summary>
     /// The state databases the install can choose, by the engine names connections use: <c>postgres</c>, a PostgreSQL container the host starts from
@@ -65,7 +33,7 @@ public static partial class HostInstall
 
     /// <summary>
     /// The images a release's <c>images.json</c> lists: each service's, by the names the settings file uses, the runtime image of sandboxed runs, the
-    /// image of the state container and the egress sidecar's image. A file of another schema, or one that lacks one of them or names one by anything but its digest, fails
+    /// image of the state container, the egress sidecar's image and the host service's own image. A file of another schema, or one that lacks one of them or names one by anything but its digest, fails
     /// naming the file and what is wrong.
     /// </summary>
     public static ReleaseImages ReadImages(string path)
@@ -104,7 +72,10 @@ public static partial class HostInstall
             found[name] = text;
         }
         return new ReleaseImages(version, commit.ToLowerInvariant(), found, Image("runtime", "the runtime image of sandboxed runs"),
-            Image("state", "the PostgreSQL image of the state container the host starts"), Image("egress", "the image of the egress sidecar"));
+            Image("state", "the PostgreSQL image of the state container the host starts"), Image("egress", "the image of the egress sidecar"))
+        {
+            Host = Image("host", "the host service's own image"),
+        };
 
         string Image(string name, string what)
         {
@@ -247,7 +218,7 @@ public static partial class HostInstall
 
 /// <summary>
 /// The images of one release: its version, the commit it was built from, each service's image by the names the settings file uses, the runtime image of sandboxed runs, the
-/// PostgreSQL image of the state container the host starts and the image of the egress sidecar. <see cref="Attested"/> holds the digests the
+/// PostgreSQL image of the state container the host starts, the image of the egress sidecar and the host's own image. <see cref="Attested"/> holds the digests the
 /// release's attestation names (<see cref="HostRelease.Read"/> fills it), and an upgrade pulls and runs only an image whose digest is among them.
 /// </summary>
 public sealed record ReleaseImages(string Version, string Commit, IReadOnlyDictionary<string, string> Images, string Runtime, string State, string Egress)
@@ -257,4 +228,10 @@ public sealed record ReleaseImages(string Version, string Commit, IReadOnlyDicti
 
     /// <summary>Whether the host trusts the release only because <c>trusted_release_commits</c> lists its commit, on a ref it does not trust by itself.</summary>
     public bool ByListedCommit { get; init; }
+
+    /// <summary>
+    /// The host service's own image of the release, which an upgrade hands the host over to (<see cref="HostHandover"/>); null for images that name
+    /// none, which leave the host on the image it runs.
+    /// </summary>
+    public string? Host { get; init; }
 }

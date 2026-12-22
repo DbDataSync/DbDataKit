@@ -160,19 +160,19 @@ public static class HostRelease
 
 /// <summary>
 /// The images the host service may pull as it starts the services, the state container and sandboxed runs: those the attestations of the releases it
-/// holds name by their digest. The releases are the installed program's (<c>/opt/dbdatakit/release</c>, which <c>install.sh</c> fills) and those
-/// it fetched for an upgrade the console asked for (<c>&lt;folders&gt;/releases/&lt;version&gt;</c>). An image the platform already holds is not
-/// pulled and not checked, so an administrator who means to run an image no release attests pulls it before the host starts it.
+/// holds name by their digest. The releases are in <c>&lt;folders&gt;/releases/&lt;version&gt;</c>: the one <c>install.sh</c> or the VM's seed put
+/// there, and those the host fetched for an upgrade the console asked for. An image the platform already holds is not pulled and not checked, so an
+/// administrator who means to run an image no release attests pulls it before the host starts it.
 /// Design: docs/host-service.md#signed-releases
 /// </summary>
 public sealed class HostAttestedImages(ReleaseTrust trust, IReadOnlyList<string> releaseFolders)
 {
     /// <summary>
-    /// The releases a host with these settings holds: the program's own <paramref name="programRelease"/> and the fetched ones, checked against
-    /// <paramref name="trust"/> (the suite's by default) with the commits the settings list.
+    /// The releases a host with these settings holds, checked against <paramref name="trust"/> (the suite's by default) with the commits the
+    /// settings list.
     /// </summary>
-    public static HostAttestedImages For(HostSettings settings, string programRelease, ReleaseTrust? trust = null) =>
-        new((trust ?? ReleaseTrust.Suite).For(settings), [programRelease, Path.Combine(settings.Folders, "releases")]);
+    public static HostAttestedImages For(HostSettings settings, ReleaseTrust? trust = null) =>
+        new((trust ?? ReleaseTrust.Suite).For(settings), [Path.Combine(settings.Folders, "releases")]);
 
     /// <summary>
     /// Throws an <see cref="InvalidOperationException"/>, naming the image and the attestations the host holds, when none of them names

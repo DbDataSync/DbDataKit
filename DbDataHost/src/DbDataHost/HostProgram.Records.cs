@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text;
 using DbDataKit.Host;
 using DbDataKit.VmKeeper;
-using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataHost;
@@ -10,16 +9,14 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     /// <summary>
-    /// The logging of a command that is given none: under systemd, lines with the syslog priority of each entry's level, so the journal keeps the
-    /// levels (<c>journalctl -u dbdatakit -p warning</c> lists the containers that stopped); in the host's own container, one line of JSON per entry
-    /// with its level (<see cref="HostContainerJournal"/>); elsewhere, one plain line per entry.
+    /// The logging of a command that is given none: in the host's own container, one line of JSON per entry with its level
+    /// (<see cref="HostContainerJournal"/>); elsewhere, such as a host started by hand, one plain line per entry.
     /// Design: docs/host-service.md#the-hosts-record
     /// </summary>
     private static ILoggerFactory OwnLogging(LogLevel minimum) => LoggerFactory.Create(b =>
     {
         // in its own container, one line of JSON an entry with its level, which the platform keeps as the container's log and `journal` reads back
         if (HostContainerSelf.Name is not null) b.AddJsonConsole(o => o.JsonWriterOptions = new System.Text.Json.JsonWriterOptions { Indented = false });
-        else if (SystemdHelpers.IsSystemdService()) b.AddSystemdConsole();
         else b.AddSimpleConsole(o => o.SingleLine = true);
         b.SetMinimumLevel(minimum);
     });
@@ -82,9 +79,9 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>journal [--boot] [--since &lt;time&gt;] [--after &lt;cursor&gt;] [--no-follow]</c>, in the keeper's VM: follows the host service's journal and
-    /// prints each entry as a line of JSON (<see cref="HostJournal"/>) until it is stopped; in the host's own container, the container's log read through
-    /// the platform's API (<see cref="ContainerJournalAsync"/>). The host's Windows service reads it through the keeper's channel.
+    /// <c>journal [--boot] [--since &lt;time&gt;] [--after &lt;cursor&gt;] [--no-follow]</c>, in the host's own container: the container's log read
+    /// through the platform's API (<see cref="ContainerJournalAsync"/>), each entry printed as a line of the systemd journal's JSON, until it is
+    /// stopped. The host's Windows service reads it through the keeper's channel.
     /// Design: docs/host-service.md#the-hosts-record
     /// </summary>
     private static async Task<int> JournalAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
@@ -112,33 +109,12 @@ public static partial class HostProgram
         }
         if (!OperatingSystem.IsLinux())
         {
-            await error.WriteLineAsync("dbdatakit: journal follows the host's systemd journal on Linux; on Windows the service writes the Application event log.");
+            await error.WriteLineAsync("dbdatakit: journal reads the host's record on Linux; on Windows the service writes the Application event log.");
             return 2;
         }
         if (HostContainerSelf.Name is { } self) return await ContainerJournalAsync(self, boot, after, since, follow, output, error, stop);
-        var start = new ProcessStartInfo("journalctl") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var word in HostJournal.Arguments(boot, after, since, follow)) start.ArgumentList.Add(word);
-        using var journal = Process.Start(start) ?? throw new InvalidOperationException("journalctl did not start.");
-        try
-        {
-            var problems = journal.StandardError.ReadToEndAsync(stop);
-            while (await journal.StandardOutput.ReadLineAsync(stop) is { } line)
-            {
-                await output.WriteLineAsync(line);
-                await output.FlushAsync(stop);
-            }
-            await journal.WaitForExitAsync(stop);
-            if (journal.ExitCode != 0) await error.WriteLineAsync($"dbdatakit: journalctl exited with {journal.ExitCode}: {(await problems).Trim()}");
-            return journal.ExitCode == 0 ? 0 : 1;
-        }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested)
-        {
-            return 0;
-        }
-        finally
-        {
-            if (!journal.HasExited) journal.Kill(entireProcessTree: true);
-        }
+        await error.WriteLineAsync("dbdatakit: the host's record is the log of its container: run journal through the machine's dbdatakit command, which runs it in the host's container. A host started by hand writes its record on its standard output.");
+        return 1;
     }
 
     /// <summary>

@@ -19,7 +19,7 @@ def ref(name, digit="a"):
 
 STATE = ref("state", "c")
 EVERY = {"console": ref("console"), "gateway": ref("gateway"), "runner": ref("runner"), "workspace": ref("workspace"), "runtime": ref("runtime"),
-         "egress": ref("egress"), "state": STATE}
+         "egress": ref("egress"), "state": STATE, "host": ref("host")}
 
 
 def run(*args):
@@ -77,6 +77,14 @@ class WriteTests(unittest.TestCase):
         out, r = self.write(images)
         self.assertNotEqual(0, r.returncode)
         self.assertIn("`images` has no `state`", r.stderr)
+        self.assertFalse(out.exists())
+
+    def test_a_release_without_the_host_s_image_is_refused(self):
+        images = dict(EVERY)
+        del images["host"]
+        out, r = self.write(images)
+        self.assertNotEqual(0, r.returncode)
+        self.assertIn("`images` has no `host`", r.stderr)
         self.assertFalse(out.exists())
 
     def test_an_unknown_image_is_refused(self):

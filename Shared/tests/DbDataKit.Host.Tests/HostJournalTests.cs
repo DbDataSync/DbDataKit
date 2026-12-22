@@ -2,18 +2,9 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Host.Tests;
 
-/// <summary>The host's journal as the Windows service reads it from the host in its VM: the words that follow it, and each entry's level and text.</summary>
+/// <summary>The host's journal as the Windows service reads it from the host in its VM: each entry's level and text.</summary>
 public sealed class HostJournalTests
 {
-    [Fact]
-    public void The_journal_is_followed_from_a_cursor_from_the_boot_or_from_now()
-    {
-        Assert.Equal(["--unit", "dbdatakit.service", "--follow", "--output", "json", "--output-fields", "PRIORITY,MESSAGE", "--after-cursor", "s=1;i=2"],
-            HostJournal.Arguments(boot: true, after: "s=1;i=2"));
-        Assert.Equal(["--boot", "--lines", "all"], HostJournal.Arguments(boot: true, after: null).TakeLast(3));
-        Assert.Equal(["--lines", "0"], HostJournal.Arguments(boot: false, after: null).TakeLast(2));
-    }
-
     [Fact]
     public void Each_entry_keeps_its_level_its_text_and_its_cursor()
     {

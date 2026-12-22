@@ -71,7 +71,7 @@ public static class GuestChannel
             var header = new byte[5];
             while (true)
             {
-                if (!await ReadFullyAsync(connection, header, ct)) throw new VmKeeperException("The channel closed before the command's exit code came.");
+                if (!await ReadFullyAsync(connection, header, ct)) throw new VmKeeperException("The channel closed before the command's exit code came.") { CommandEndUnknown = true };
                 var size = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(1));
                 if (size < 0 || size > 1 << 20) throw new VmKeeperException($"The channel sent a frame of {size} bytes, which is not one of its frames.");
                 var payload = new byte[size];
@@ -89,7 +89,7 @@ public static class GuestChannel
         catch (IOException e)
         {
             // the connection failed while the command ran (the VM stopped, its network went away): the command's end is not known
-            throw new VmKeeperException($"The channel closed during the command, so its end and exit code are not known: {e.Message}", e);
+            throw new VmKeeperException($"The channel closed during the command, so its end and exit code are not known: {e.Message}", e) { CommandEndUnknown = true };
         }
         finally
         {

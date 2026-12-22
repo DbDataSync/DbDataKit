@@ -118,8 +118,8 @@ public sealed class HyperVLayoutTests : IDisposable
         Assert.Contains("/dev/disk/dbdatakit/seed", FileText(GuestLayout.SeedScript));
 
         var units = config["systemd"]!["units"]!.AsArray().Select(u => u!.AsObject()).ToList();
-        var channel = units.Single(u => u["name"]!.GetValue<string>() == Ignition.ChannelUnit)["contents"]!.GetValue<string>();
-        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen --tcp-from 10.78.70.1\n", channel);
+        // the host's container serves the channel over TCP from the keeper's address, which the seed writes into the settings
+        Assert.Contains("'  listen: tcp' '  from: 10.78.70.1'", FileText(GuestLayout.SeedScript));
         var format = units.Single(u => u["name"]!.GetValue<string>() == Ignition.FormatUnit)["contents"]!.GetValue<string>();
         Assert.Contains("Before=var-lib-dbdatakit.mount", format);
         var mount = units.Single(u => u["name"]!.GetValue<string>() == "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>();

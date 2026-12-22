@@ -243,7 +243,7 @@ The host joins the Gateway, the Runner and the Workspace to the console that run
 ([host-service.md](host-service.md#joining-the-services)). A service whose console runs on another machine joins it with the `pair` command that
 console prints ([Pairing](#pairing)).
 
-The host makes each service's login and stores its password, and `install.sh` installs the host as a systemd unit ([host-service.md](host-service.md#the-state-database)).
+The host makes each service's login and stores its password, and `install.sh` runs the host in a container of its own image ([host-service.md](host-service.md#the-state-database)).
 
 ## One startup sequence
 
@@ -620,7 +620,9 @@ VM keeper's VM and registers the Windows service `DbDataKit`, which runs the sam
 ### On Windows
 
 The host service installs with Scoop from an elevated prompt. Scoop puts the program `dbdatakit` on the machine's path, and the release it belongs to
-beside it: the Linux zip the VM runs, `SHA256SUMS`, `release.sigstore.json` and, for a release that has one, `images.json`.
+beside it: the Linux zip that names the release, `SHA256SUMS`, `release.sigstore.json` and `images.json`, which names the host image the VM runs
+the host from. `--load-images` gives the VM the release's images, the host image among them, saved with `docker save`; without it the VM pulls them
+from the release's registry.
 
 ```
 PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/dbdatakit.json

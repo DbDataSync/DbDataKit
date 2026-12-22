@@ -138,7 +138,8 @@ public sealed class ReleaseAttestationTests : IDisposable
                 "workspace": "{{images[0].Replace("console", "workspace", StringComparison.Ordinal)}}",
                 "runtime": "{{images[1]}}",
                 "egress": "{{images[3]}}",
-                "state": "{{images[2]}}"
+                "state": "{{images[2]}}",
+                "host": "{{images[0].Replace("console", "host", StringComparison.Ordinal)}}"
               }
             }
             """);

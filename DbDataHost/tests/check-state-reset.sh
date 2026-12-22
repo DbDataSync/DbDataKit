@@ -25,7 +25,9 @@ echo "with another password in its store, the Runner stops at its state step: pa
 dbdatakit state reset runner
 healthy=false
 for _ in $(seq 1 100); do
-  if dbdatakit status 2> /dev/null | grep -qE "^runner +running, healthy"; then healthy=true; break; fi
+  # the status is read whole before grep: the machine's command streams it from the host's container, and a grep that stops at its match would
+  # end that stream, which pipefail counts as a failure
+  if grep -qE "^runner +running, healthy" <<< "$(dbdatakit status 2> /dev/null)"; then healthy=true; break; fi
   sleep 3
 done
 [[ $healthy == true ]] || { echo "the Runner did not answer its health check after the reset:"; dbdatakit status || true; docker logs --tail 60 "$runner"; exit 1; }

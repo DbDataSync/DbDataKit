@@ -41,12 +41,12 @@ public sealed class HostUpgradesTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\",\n    \"host\": \"ghcr.io/example/dbdatakit-host@sha256:{new string('9', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{hash}  images.json\n");
         var release = HostInstall.ReadImages(path);
         sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, "SHA256SUMS")),
-            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress, release.Host!])]);
     }
 
     // the host's settings with the Runner on the old image, the mirror as its releases, and the state section given
@@ -172,6 +172,31 @@ public sealed class HostUpgradesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_release_whose_host_image_the_host_does_not_run_is_an_upgrade_of_the_host_even_with_the_services_on_its_images()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var (settings, path) = Settings();
+        var platform = new Images { Own = new ServiceContainer("c1", "dbdatakit", new Dictionary<string, string>(), ServiceContainerState.Running, "healthy", 0) { ImageId = "sha256:before" } };
+        var upgrades = new HostUpgrades(settings, path, platform)
+        {
+            Stopping = Cancel,
+            Trust = sigstore.Trust,
+            Self = "dbdatakit",
+            Handover = (request, _) => Task.FromResult(new HostHandoverResult(false, "dbdatakit-next", request.Image, TimeSpan.Zero, "not run in this test")),
+        };
+        Publish(Version, Old);
+
+        // the services run the release's images, and the host runs another host image: the upgrade moves the host
+        Assert.NotNull((await upgrades.AnswerAsync(new JsonObject { ["action"] = "release", ["version"] = Version }, Cancel))["accepted"]);
+        await upgrades.Settled;
+
+        // once the host runs the release's host image, the release is the one the host runs
+        platform.Held["ghcr.io/example/dbdatakit-host@sha256:" + new string('9', 64)] = new ServiceImage("sha256:before", "root");
+        Assert.Equal($"the services run the images of release {Version} already",
+            Error(await upgrades.AnswerAsync(new JsonObject { ["action"] = "release", ["version"] = Version }, Cancel)));
+    }
+
+    [Fact]
     public void The_releases_address_is_an_https_address_or_a_file_folder()
     {
         var path = Path.Combine(root, "host.yaml");
@@ -193,6 +218,9 @@ public sealed class HostUpgradesTests : IDisposable
         /// <summary>When set, a look at an image waits for it.</summary>
         public TaskCompletionSource? Gate { get; set; }
 
+        /// <summary>The host's own container, which the platform finds by its name.</summary>
+        public ServiceContainer? Own { get; init; }
+
         public string Name => "fake";
 
         public async Task<ServiceImage?> ImageAsync(string image, CancellationToken cancel)
@@ -205,7 +233,7 @@ public sealed class HostUpgradesTests : IDisposable
 
         public Task<IReadOnlyList<ServiceContainer>> ListAsync(string host, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ServiceContainer>>([]);
 
-        public Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) => Task.FromResult<ServiceContainer?>(null);
+        public Task<ServiceContainer?> FindAsync(string name, CancellationToken cancel) => Task.FromResult(Own is { } own && own.Name == name ? own : null);
 
         public Task<string> CreateAsync(ServiceContainerSpec spec, CancellationToken cancel) => throw new InvalidOperationException("not expected");
 

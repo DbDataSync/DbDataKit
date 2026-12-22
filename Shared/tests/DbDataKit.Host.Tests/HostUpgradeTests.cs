@@ -26,6 +26,8 @@ public sealed class HostUpgradeTests : IDisposable
         Directory.Delete(root, recursive: true);
     }
 
+    private static readonly string HostImage = "ghcr.io/example/dbdatakit-host@sha256:" + new string('9', 64);
+
     // a release's images.json, its SHA256SUMS listing the hash given (the file's own unless another is named), and the attestation of both and every image
     private string Release(string runner, string? listedHash = null, bool sums = true)
     {
@@ -33,12 +35,12 @@ public sealed class HostUpgradeTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"2026.12.20.0900\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"docker.io/library/postgres@sha256:{new string('6', 64)}\",\n    \"host\": \"{HostImage}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         if (sums) File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{new string('5', 64)}  dbdatakit-v2026.12.20.0900-linux-x64.zip\n{hash}  images.json\n");
         var release = HostInstall.ReadImages(path);
         sigstore.SignInto(folder, [.. TestSigstore.Files([.. new[] { path, Path.Combine(folder, "SHA256SUMS") }.Where(File.Exists)]),
-            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress, release.Host!])]);
         return path;
     }
 

@@ -105,13 +105,6 @@ public static class OsSystems
     public const string IgnitionFirmwareItem = "opt/com.coreos/config";
 
     /// <summary>
-    /// The path a mount unit names for <paramref name="path"/> on the system: systemd mounts only at a path without a link in it, and Fedora CoreOS
-    /// keeps <c>/opt</c> as a link to <c>/var/opt</c>, so <c>/opt/dbdatakit</c> is mounted at <c>/var/opt/dbdatakit</c> and reached through the link
-    /// at its usual path.
-    /// </summary>
-    public static string RealPath(string path) => path.StartsWith("/opt/", StringComparison.Ordinal) ? "/var" + path : path;
-
-    /// <summary>
     /// The units that would update the system in place, which the keeper turns off: an upgrade is the keeper's swap of the image, so the data disk
     /// always sits under a release that was pinned and tested.
     /// </summary>
@@ -124,4 +117,10 @@ public sealed class VmKeeperException : Exception
     public VmKeeperException(string message) : base(message) { }
 
     public VmKeeperException(string message, Exception inner) : base(message, inner) { }
+
+    /// <summary>
+    /// The channel closed after the command started and before its exit code came, so whether it ran to its end is not known (the VM stopped, or
+    /// the host that served the channel stopped, as a host does when it hands over).
+    /// </summary>
+    public bool CommandEndUnknown { get; init; }
 }
