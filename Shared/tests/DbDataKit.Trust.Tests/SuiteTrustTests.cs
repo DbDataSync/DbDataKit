@@ -164,7 +164,7 @@ public sealed class SuiteTrustTests : IDisposable
     // a TLS connection over loopback: the client presents `caller`, the server `service`, and each end checks the other with `peers`
     private static async Task<(SuiteName? Client, SuiteName? Server)> HandshakeAsync(SuiteCredential caller, SuiteCredential service, SuitePeers peers)
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);   // held for the whole handshake, so no other test takes its port
         listener.Start();
         SuiteName? seenByClient = null, seenByServer = null;
         var serverContext = service.ServerContext();

@@ -766,21 +766,9 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await Run("front", "list");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: front takes show or served", error);
-
-        // the certificates the front serves go into the configuration report, which the console reads to name them in its join commands
-        var thumbprint = "sha256:" + new string('a', 64);
-        (code, _, error) = await Run("front", "served", "Suite.Example.com=" + thumbprint, "--settings", path);
-        Assert.True(code == 0, error);
-        Assert.Equal([new HostFrontCertificate("suite.example.com", thumbprint)], HostFrontCertificates.Load(folders));
-        var (_, report, _) = await Run("config", "show", "--settings", path);
-        Assert.Contains($"suite.example.com {thumbprint}", report);
-        (code, _, error) = await Run("front", "served", "suite.example.com=sha1:abc", "--settings", path);
+        Assert.StartsWith("dbdatakit: front takes show,", error);
+        (code, _, error) = await Run("front", "served", "suite.example.com=sha256:" + new string('a', 64), "--settings", path);
         Assert.Equal(2, code);
-        Assert.Contains("is not a name the front answers on and its certificate's thumbprint", error);
-        (code, _, error) = await Run("front", "served", "--settings", path);
-        Assert.True(code == 0, error);
-        Assert.Empty(HostFrontCertificates.Load(folders));
 
         (code, _, error) = await Run("logs", "--lines", "5");
         Assert.Equal(2, code);

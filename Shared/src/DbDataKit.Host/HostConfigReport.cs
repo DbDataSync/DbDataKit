@@ -45,7 +45,6 @@ public static class HostConfigReport
             ["rollback_folder"] = settings.RollbackFolder,
             ["releases"] = settings.Releases,
             ["trusted_release_commits"] = new JsonArray([.. settings.TrustedReleaseCommits.Select(c => (JsonNode)c)]),
-            ["front"] = Front(settings),
         },
         ["services"] = new JsonArray([.. settings.Services.Where(s => services is null || services.Contains(s.Name)).Select(s => (JsonNode)new JsonObject
         {
@@ -67,16 +66,6 @@ public static class HostConfigReport
         {
             var (given, entries) = EgressLists.Load(settings.Folders).Given(service);
             return !given ? new JsonArray() : entries is null ? JsonValue.Create("every destination (the sidecar forwards none)") : new JsonArray([.. entries.Select(e => (JsonNode)e)]);
-        }
-        catch (InvalidDataException e) { return JsonValue.Create(e.Message); }
-    }
-
-    // the certificates the host on Windows serves in front of this host, by the name each is served for; none on a machine with no front
-    private static JsonNode Front(HostSettings settings)
-    {
-        try
-        {
-            return new JsonArray([.. HostFrontCertificates.Load(settings.Folders).Select(c => (JsonNode)new JsonObject { ["name"] = c.Name, ["thumbprint"] = c.Thumbprint })]);
         }
         catch (InvalidDataException e) { return JsonValue.Create(e.Message); }
     }
@@ -113,7 +102,6 @@ public static class HostConfigReport
             Line("state container", machine["state"]?["container"]?["image"]);
             Line("way back folder", machine["rollback_folder"]);
             Line("trusted commits", machine["trusted_release_commits"]);
-            Line("front certificates", machine["front"] is JsonArray front ? new JsonArray([.. front.OfType<JsonObject>().Select(c => (JsonNode)$"{c["name"]} {c["thumbprint"]}")]) : machine["front"]);
         }
         foreach (var service in (report["services"] as JsonArray ?? []).OfType<JsonObject>())
         {

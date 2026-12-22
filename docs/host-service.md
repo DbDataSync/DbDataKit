@@ -413,7 +413,7 @@ prefix: dbdatakit                       # the start of the names of the host's c
 services:
   console:
     image: ghcr.io/example/dbdatakit-console@sha256:<digest>
-    publish: [7800]                     # ports published on the machine's addresses
+    publish: [7800, 7802]               # ports published on the machine's addresses
   gateway:
     image: ghcr.io/example/dbdatakit-gateway@sha256:<digest>
   runner:
@@ -425,8 +425,8 @@ state:                                  # the state database of every service ("
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
-  address: https://console.example.com:7800
-  thumbprint: sha256:<64 hex digits>    # the console's certificate, pinned by every call to it
+  address: https://console.example.com:7802   # the console's listener for members
+  suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
   machine: runner-1.example.com         # where the console calls this machine's services
 ```
 
@@ -436,7 +436,8 @@ console:                                # a console on another machine, written 
   machine is named by its id (`sha256:<id>`), which `docker image inspect --format '{{.Id}}' dbdatakit-runner:dev` prints. A tag such as
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
-  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800, the Gateway publishes 7820 (its public listener, where
+  ([install.md](install.md#ports)). When the line is missing, the console publishes 7800 (its web address) and 7802 (its listener for
+  members, where machines and services join), the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing. On a machine whose settings name a `console:` section, each service also publishes the port the console calls
   it at: the Gateway 7822, the Runner 7840 and the Workspace 7860. A `publish` line that leaves that port out stops the host, naming the line.
@@ -468,8 +469,8 @@ console:                                # a console on another machine, written 
   `dbdatakit`. Two host services on one container platform, each with its own settings file, `folders` and prefix, leave each other's containers
   alone. A test machine uses this to stand for two machines, and a person who wants two hosts on one machine uses the same key.
 - `console` names a console on another machine that this machine's services join ([Joining a console on another
-  machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the console's
-  https address; `thumbprint`, `sha256:` and the 64 hex digits of the console's certificate; and `machine`, the name or address the console calls
+  machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the https address of the
+  console's listener for members; `suite_root`, `sha256:` and the 64 hex digits of the suite's root; and `machine`, the name or address the console calls
   this machine's services at. The section and `services.console` together stop the host, naming both lines, since the services join one console.
 - `platform`, `folders`, `watch_seconds`, `releases`, `network`, `master_key` and `prefix` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
@@ -810,14 +811,15 @@ service:
 | Service | Port | Listener | How the front serves it |
 | --- | --- | --- | --- |
 | console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
+| console | 7802 | the listener for members ([suite-trust.md](suite-trust.md#the-consoles-listener-for-members)) | passed through |
 | gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
 | gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
 | gateway | 7822 | the management API | passed through |
 | runner | 7840 | the management API | passed through |
 | workspace | 7860 | the management API | passed through |
 
-The front passes the connections of a management API through unopened: TLS runs from the console to the service, so the console checks the
-service's own certificate, as it does on Linux, and renews it as usual. The service sees the front's address on those connections.
+The front passes the connections of a management API and of the console's listener for members through unopened: TLS runs from end to end, so
+each side checks the other's own certificate, as it does on Linux. The service sees the front's address on those connections.
 
 On the ports it serves through HTTP.sys, the front reaches the service over TLS and accepts the certificate the service presents without checking
 it. In the keeper's VM the service answers at the VM's address on the keeper's internal network, where no other program on the machine can take
@@ -1033,12 +1035,10 @@ The service depends on Hyper-V's `vmms` service, so Windows starts it after Hype
    (`dbdatakit front show`; the keys are derived from each service's key, never the service's key itself). It asks again while the host in the
    VM starts, for up to five minutes;
 3. starts the front on each published port, forwarding to the same port at the VM's address on the keeper's network, and makes the ports'
-   firewall rules and certificate bindings;
-4. tells the host in the VM the SHA-256 thumbprint of the certificate the front serves for each name (`dbdatakit front served`), which the console
-   in the VM puts in its join commands ([Joining a console on another machine](#joining-a-console-on-another-machine)).
+   firewall rules and certificate bindings.
 
 While it runs, it asks the host in the VM for the keys again each minute, so a rotation of the master key reaches the front. It binds a renewed
-certificate within an hour, and tells the host in the VM its thumbprint.
+certificate within an hour.
 
 When the service stops, it stops the front, asks the guest to shut down and gives it two minutes. A VM still not off then is turned off once
 its guest has shut down; a guest that still runs is left running, since turning it off would be a power cut of its disks, and Hyper-V shuts it
@@ -1210,12 +1210,13 @@ The host joins every service it starts to the console that runs on the same mach
    the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
    service's account and readable by it alone, and starts the service.
-5. At its start the service joins the console at `https://console:7800`, which is the console's container on their shared network, and deletes the
+5. At its start the service joins the console at `https://console:7802`, the console's listener for members in its container on their shared
+   network, and deletes the
    request. The console calls the service back at its container's host name and lists it as ready.
 
 ```
 info: DbDataKit.Host.ServiceHost[0] The host started the console (sha256:5b1f…) in the container dbdatakit-console.
-info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request into /etc/dbdatakit/runner; the runner joins the console at https://console:7800 at its start.
+info: DbDataKit.Host.ServiceHost[0] The host wrote the runner's join request into /etc/dbdatakit/runner; the runner joins the console at https://console:7802 at its start.
 info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…) in the container dbdatakit-runner.
 
 $ docker exec dbdatakit-console dbdatakit-console instance list
@@ -1267,12 +1268,14 @@ After that the host joins each service at its start, and a service added to `ser
 
    ```
    $ sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
-   This machine joined the console dbdatakit console at https://console.example.com:7800 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
+   This machine joined the console dbdatakit console at https://console.example.com:7802 as runner-1.example.com; it may join runner (group eu), gateway. /etc/dbdatakit/host.yaml names the console now.
    The host read /etc/dbdatakit/host.yaml again and starts the services from it.
    ```
 
-   The command spends the token for every service the settings name, pinned to the console's thumbprint, and writes the `console:` section into the
-   settings. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. The
+   The command reads the suite's root from the console and keeps it only when its fingerprint is the one in the command. It then spends the token
+   for every service the settings name, over TLS that takes only a console certificate chaining to that root, and writes the `console:` section
+   into the settings. The console also issues the host its suite certificate ([suite-trust.md](suite-trust.md#a-members-certificate)), which the
+   host keeps in `host-keys/suite`. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. The
    running host reads its settings again, and each service joins at its start. A host with other settings and folders, such as `join --settings
    /etc/dbdatakit/test/host.yaml` next to the host of `/etc/dbdatakit/host.yaml`, is not the running one: the command leaves the running host's
    services as they are and says to start the host of the other file.
@@ -1293,15 +1296,11 @@ What the console refuses, with what `dbdatakit join` prints:
 - A token made for one server, such as `setup invite runner`: `The join token was made for a runner, not for a machine's services.`
 - A service in the settings that the token does not name, or a Runner of another group: `The console refused: the workspace is not among the
   services the token names (runner (group eu), gateway).` Nothing is spent: change `services`, or make a token that names what the machine runs.
-- A certificate other than the thumbprint: the command sends nothing and names both thumbprints.
+- An address that gives another suite's root: the command sends nothing and names both fingerprints.
 
-A console that runs on Windows, in the VM keeper's VM, is reached through [the Windows front](#the-windows-front), which serves the machine's
-certificate for the name the client asks for. The console's join command for a machine names that certificate's thumbprint: the one the front
-serves for the name in `--url`, or the front's first name's for another name or an address. The console reads them from the host's
-[configuration report](#the-configuration-report). It accepts a join pinned to its own certificate or to one the front serves.
-A machine that joined through the front keeps that thumbprint in its `console:` section. When the front serves a renewed certificate, that
-machine's requests for its services' tokens fail on the pinned thumbprint, and its host logs both thumbprints: forget the machine on the console,
-remove the `console:` section and run a new join command.
+A console that runs on Windows, in the VM keeper's VM, is reached through [the Windows front](#the-windows-front). The front passes the console's
+listener for members (7802) through unopened, as it passes 7822, 7840 and 7860, so a joining machine sees the console's own suite certificate. The
+join pins the suite's root, so a renewed certificate of the front or of the console never breaks a machine's join.
 
 The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their
 `console:` section; to move a machine to another console, forget it on the first one, remove the section and run the new command.
@@ -1822,7 +1821,6 @@ machine
   state container         ghcr.io/example/postgres@sha256:41aa...
   way back folder         /etc/dbdatakit/rollback
   trusted commits         (none)
-  front certificates      (none)
 runner
   image                   ghcr.io/example/dbdatakit-runner@sha256:9c1e...
   host folder             /etc/dbdatakit/runner
@@ -1833,10 +1831,7 @@ runner
   outbound                (none)
 ```
 
-On Windows, `config show` is passed to the host in the VM and reports its settings. Its `front certificates` line lists each name the front
-on Windows answers on with the SHA-256 thumbprint of the certificate it serves there, such as `suite.example.com sha256:9b41…`. The host on
-Windows tells the host in the VM these when its front starts and when it binds a renewed certificate, and the host in the VM keeps them in
-`<folders>/front-certificates.json`. A machine without a front lists none.
+On Windows, `config show` is passed to the host in the VM and reports its settings.
 
 ## The host API
 
