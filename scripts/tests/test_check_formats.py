@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import json
 import os
 import sys
@@ -93,6 +95,74 @@ class CheckFormats(unittest.TestCase):
     def test_the_repository_agrees_with_its_registry(self):
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         self.assertEqual([], check.check(root))
+
+
+class ReleaseCheck(unittest.TestCase):
+    """`--release`: a stable release ships only frozen formats; `--release --warn` lists the open ones and passes (a beta, a snapshot, a dry run)."""
+
+    def run_main(self, args, root, env=None):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check.main(["check_formats.py", *args, root], env or {})
+        return code, out.getvalue()
+
+    def open_entry(self):
+        return entry(id="draft", title="A draft format", status="open", files=[{"path": SCHEMA, "sha256": None}])
+
+    def test_a_release_with_every_format_frozen_passes(self):
+        code, out = self.run_main(["--release"], tree([entry()]))
+        self.assertEqual(0, code)
+        self.assertIn("every format", out)
+
+    def test_a_stable_release_with_an_open_format_fails_naming_it(self):
+        code, out = self.run_main(["--release"], tree([entry(), self.open_entry()]))
+        self.assertEqual(1, code)
+        self.assertIn("draft (A draft format)", out)
+        self.assertNotIn("thing", out)
+
+    def test_a_beta_or_snapshot_lists_the_open_format_and_goes_on(self):
+        code, out = self.run_main(["--release", "--warn"], tree([entry(), self.open_entry()]))
+        self.assertEqual(0, code)
+        self.assertIn("draft (A draft format)", out)
+        self.assertIn("goes on", out)
+
+    def test_under_github_actions_each_open_format_is_an_annotation_and_in_the_summary(self):
+        root = tree([self.open_entry()])
+        for args, level, heading, want in [(["--release"], "::error::", "Stopped", 1), (["--release", "--warn"], "::warning::", "Warning", 0)]:
+            with self.subTest(level):
+                summary = os.path.join(tempfile.mkdtemp(), "summary.md")
+                code, out = self.run_main(args, root, {"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": summary})
+                self.assertEqual(want, code)
+                self.assertIn(f"{level}format draft (A draft format) is open", out)
+                with open(summary, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn(f"### {heading}: open formats", text)
+                self.assertIn("- `draft`: A draft format", text)
+
+    def test_a_release_without_a_registry_fails_even_with_warn(self):
+        code, out = self.run_main(["--release", "--warn"], tempfile.mkdtemp())
+        self.assertEqual(1, code)
+        self.assertIn("registry is missing", out)
+
+    def test_warn_alone_is_a_usage_error(self):
+        code, out = self.run_main(["--warn"], tree([entry()]))
+        self.assertEqual(2, code)
+        self.assertIn("usage", out)
+
+
+class ReleaseGuard(unittest.TestCase):
+    """The release guard runs the release check once per release: strict for a stable release, a warning for a beta, a snapshot or a dry run."""
+
+    def test_the_guard_stops_a_stable_release_and_warns_otherwise(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        with open(os.path.join(root, ".github", "actions", "release-guard", "action.yml"), encoding="utf-8") as f:
+            text = f.read()
+        step = text[text.index("- name: Require every format to be frozen"):]
+        step = step[:step.index("\n    - name:")]
+        self.assertIn("if: ${{ contains(github.workflow_ref, format('/{0}@', inputs.workflow-file)) }}", step)
+        self.assertIn("STABLE: ${{ inputs.dry-run != 'true' && inputs.snapshot != 'true' && inputs.beta != 'true' }}", step)
+        self.assertIn('if [ "$STABLE" = "true" ]; then\n          "$py" -I scripts/check_formats.py --release\n', step)
+        self.assertIn('"$py" -I scripts/check_formats.py --release --warn', step)
 
 
 if __name__ == "__main__":

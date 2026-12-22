@@ -3,7 +3,7 @@ description: >
   The guard of a product's release (docs/releases.md, "Cutting a release"): picks the commit (the commit the run was dispatched against on main,
   or `sha`, which must be on main; with `tag-prefix`, a run dispatched against a tag of that prefix releases the tag's commit, which must be on
   main; a snapshot takes any commit), checks it out detached, requires a green run of the product's CI that covers it and, for a stable release, a green
-  tier 3 run, and computes the CalVer version (YYYY.M.D.HHmm from the UTC clock, -beta or -snapshot.g<sha>, or the version handed in). A dry run and
+  tier 3 run and every format of docs/formats.json frozen (a beta, a snapshot or a dry run lists the open formats as a warning), and computes the CalVer version (YYYY.M.D.HHmm from the UTC clock, -beta or -snapshot.g<sha>, or the version handed in). A dry run and
   a snapshot skip the green-run checks. The commit is also SHA in the job's environment. Runs on Linux and Windows runners. Needs a checkout with the
   full history (fetch-depth 0).
 
@@ -118,6 +118,23 @@ runs:
       run: |
         py=python3; [ "$RUNNER_OS" = Windows ] && py=python
         "$py" -I scripts/promotion.py require-green --sha "$SHA"
+
+    # A stable release ships only frozen formats (docs/formats.json): it stops naming each open one. A beta, a snapshot and a dry run list
+    # them in the summary as a warning and go on. It runs once per release: in the guard of the workflow that was dispatched, not again in each
+    # product release the suite release calls (there github.workflow_ref names the caller, suite-release.yml, not this workflow-file).
+    - name: Require every format to be frozen (a stable release)
+      if: ${{ contains(github.workflow_ref, format('/{0}@', inputs.workflow-file)) }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        STABLE: ${{ inputs.dry-run != 'true' && inputs.snapshot != 'true' && inputs.beta != 'true' }}
+      run: |
+        py=python3; [ "$RUNNER_OS" = Windows ] && py=python
+        if [ "$STABLE" = "true" ]; then
+          "$py" -I scripts/check_formats.py --release
+        else
+          "$py" -I scripts/check_formats.py --release --warn
+        fi
 
     - name: Compute the version
       id: version
