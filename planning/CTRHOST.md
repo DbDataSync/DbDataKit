@@ -167,7 +167,7 @@ job builds its keeper with `dotnet publish ... -p:ReleaseTrustFile=<the test tru
 
 Recommendation: A.
 
-### CTRHOST-P66: on rootful Podman the host's container has the restart policy `always` (awaiting the owner)
+### CTRHOST-P67: on rootful Podman the host's container has the restart policy `always` (awaiting the owner)
 
 The design keeps the host running with the restart policy `unless-stopped`. On Docker that brings the host back after a crash, a restart of Docker
 and a restart of the machine, and leaves it stopped when an administrator stops it. Rootful Podman has no daemon that outlives a restart: at the
