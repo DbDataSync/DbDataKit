@@ -126,18 +126,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P69: the feature checks run the host's program by hand, the install runs it from its image (awaiting the owner)
-
-The `images` job installs the host with `install.sh` and checks it runs only from its image (`DbDataHost/tests/check-install.sh`). Its other
-checks (`check-images.sh`, `check-remote-join.sh`, `check-state.sh`, the apps host) start the published program with `dbdatakit serve` as a
-process, as `scripts/dev-instance.sh` does, and test what the host does: joining, the state database, the services' keys. Example: a change to how
-the host joins a remote console is tried by `check-remote-join.sh` in about a minute, with no host image built for it.
-
-- A (built, recommended): keep them so. `serve` outside a container stays a way to run the host for development and these checks; the install,
-  the handover, the VM and the Windows upgrade are checked from the image. The task's "only from its image" holds for the install and the VM.
-- B: move every check to the host image: each starts the host with `container install` and its commands through the machine's command. It tests
-  the host as a machine runs it everywhere, at the cost of each script rewritten and the job's time.
-
 ## Needs from other subjects
 
 ## Shared areas touched

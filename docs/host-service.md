@@ -373,6 +373,11 @@ dbdatakit logs <service> [--lines <n>] [--settings <file>]   # prints the last l
 dbdatakit config show [<service>] [--json] [--settings <file>]   # prints the host's report of the machine and its services
 ```
 
+A machine runs the host from its image ([Install it on Linux](#install-it-on-linux)). `dbdatakit serve` also runs the host as a plain process,
+which development (`scripts/dev-instance.sh`) and the CI checks of what the host does use: joining a remote console, the state database, the
+services' keys. Example: `DbDataHost/tests/check-remote-join.sh` tries a change to the host's join in about a minute, with no host image built.
+The install, the handover, the keeper's VM and the Windows upgrade are checked from the image. No install runs the host as a plain process.
+
 Every command reads `/etc/dbdatakit/host.yaml` unless `--settings` names another file. On a machine where the host runs from its image, the
 machine's `dbdatakit` command runs each of them in the host's container ([The command on the machine](#the-command-on-the-machine)). The host
 service runs as root, since the platform's socket amounts to root on the machine.
