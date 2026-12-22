@@ -146,7 +146,7 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P65: a test build of the host may embed another release trust (awaiting the owner)
+### CTRHOST-P66: a test build of the host may embed another release trust (awaiting the owner)
 
 The host's program checks every release it upgrades to against the trust it is built with (`dist/release-trust.json`: the suite's release
 workflow and Sigstore's roots). CI cannot sign a release as that workflow, so `windows-host-hyperv` could not move the host in the VM to a second
