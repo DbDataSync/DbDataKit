@@ -17,5 +17,4 @@ UAC relaunch is not implemented (message only).
 `SuiteServiceRegistration` is how the ODBC proxy registers its Windows service: `Context(service, program, data folder, ...)` gives its command line,
 start mode, failure actions and folders, and the proxy's `service install` calls it (`docs/odbc-proxy.md`, "The proxy as a Windows service").
 
-The suite's four services register no service: the host service runs them in containers, so their command lines have no `service` noun, and
-`dbdatakit-console service` answers as any unknown command does: "'service' is not a command", exit code 2.
+The suite's four services register no service: the host service runs them in containers, so their command lines have no `service` noun.

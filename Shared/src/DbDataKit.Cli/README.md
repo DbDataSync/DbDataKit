@@ -31,9 +31,8 @@ A noun that exists in several command lines is built once and means the same thi
 
 ## Unknown commands
 
-A command the router does not have gets one answer and exit code 2: `dbdatakit-gateway ui mcp` answers
-`dbdatakit-gateway: 'ui' is not a command. Run 'dbdatakit-gateway help' for the list.` No command line serves MCP: an agent connects to an
-MCP endpoint (`docs/agent-tools.md`).
+A command the router does not have gets one answer and exit code 2: for a first word `ui`, the Gateway answers
+`dbdatakit-gateway: 'ui' is not a command. Run 'dbdatakit-gateway help' for the list.`
 
 ## Verbs made from operations
 
