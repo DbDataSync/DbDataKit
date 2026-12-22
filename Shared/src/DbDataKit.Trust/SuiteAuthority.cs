@@ -70,7 +70,12 @@ public sealed class SuiteRoot : IDisposable
         var request = new CertificateRequest(new X500DistinguishedName($"CN={name}"), key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(ca, ca, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(ca ? X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign : X509KeyUsageFlags.DigitalSignature, true));
-        if (!ca) request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(SuiteCertificates.PolicySigning)], true));
+        if (!ca)
+        {
+            var names = new SubjectAlternativeNameBuilder();
+            names.AddUri(new Uri(SuiteCertificates.PolicyKey));
+            request.CertificateExtensions.Add(names.Build());
+        }
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Certificate, includeKeyIdentifier: true, includeIssuerAndSerial: false));
         using var signed = request.Create(Certificate.SubjectName, X509SignatureGenerator.CreateForECDsa(_key), now - SuiteClock.Tolerance, Certificate.NotAfter, Serial());
@@ -217,7 +222,7 @@ public sealed class SuiteAuthority : IDisposable
     /// <summary>
     /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
     /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a member
-    /// with no roles) in its own extension, client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
+    /// with no roles) as a second URI (<see cref="SuiteCertificates.CeilingScheme"/>), client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
     /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
     /// </summary>
     public X509Certificate2 Issue(byte[] signingRequest, SuiteName name, IEnumerable<string> addresses, IReadOnlyList<string> ceiling, DateTimeOffset now)
@@ -229,9 +234,9 @@ public sealed class SuiteAuthority : IDisposable
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension([new Oid(SuiteCertificates.ServerAuth), new Oid(SuiteCertificates.ClientAuth)], false));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(asked.PublicKey, false));
         request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(Issuing, includeKeyIdentifier: true, includeIssuerAndSerial: false));
-        request.CertificateExtensions.Add(SuiteCertificates.CeilingExtension(ceiling));
         var names = new SubjectAlternativeNameBuilder();
         names.AddUri(new Uri(name.ToString()));
+        if (SuiteCertificates.CeilingUri(ceiling) is { } roles) names.AddUri(roles);
         foreach (var address in addresses.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase))
             if (IPAddress.TryParse(address.Trim('[', ']'), out var ip)) names.AddIpAddress(ip);
             else names.AddDnsName(address);
@@ -265,11 +270,16 @@ public static class SuiteCertificates
     public const string ServerAuth = "1.3.6.1.5.5.7.3.1";
     public const string ClientAuth = "1.3.6.1.5.5.7.3.2";
 
-    /// <summary>The extended key use of the policy key's certificate, and the extension that carries a member's role ceiling: object ids under the UUID arc (2.25), which need no registration.</summary>
-    public const string PolicySigning = "2.25.215604837221953917418905226453372108513.1";
+    /// <summary>
+    /// The URI the policy key's certificate carries, and the scheme of the URI that carries a member's role ceiling (<c>dbdatakit-ceiling:admin,operator</c>).
+    /// Both are names in the subject alternative name rather than private object ids: an id under the UUID arc (2.25) has an arc wider than 32 bits,
+    /// which Windows cannot turn into text, so reading such a certificate's extensions throws there.
+    /// Design: docs/suite-trust.md#a-members-certificate
+    /// </summary>
+    public const string PolicyKey = "dbdatakit-policy:key";
 
-    /// <inheritdoc cref="PolicySigning"/>
-    public const string Ceiling = "2.25.215604837221953917418905226453372108513.2";
+    /// <inheritdoc cref="PolicyKey"/>
+    public const string CeilingScheme = "dbdatakit-ceiling";
 
     private const string SubjectAlternativeName = "2.5.29.17";
 
@@ -297,30 +307,31 @@ public static class SuiteCertificates
     /// <summary>The role names of the ceiling the certificate carries (the join's); empty when it carries none.</summary>
     public static IReadOnlyList<string> CeilingOf(X509Certificate2 certificate)
     {
-        if (certificate.Extensions[Ceiling] is not { } extension) return [];
-        try
-        {
-            var reader = new AsnReader(extension.RawData, AsnEncodingRules.DER).ReadSequence();
-            var roles = new List<string>();
-            while (reader.HasData) roles.Add(reader.ReadCharacterString(UniversalTagNumber.UTF8String));
-            return roles;
-        }
+        List<string> uris;
+        try { uris = [.. Uris(certificate).Where(u => u.StartsWith(CeilingScheme + ":", StringComparison.Ordinal))]; }
         catch (AsnContentException) { return []; }
+        return uris.Count == 1 ? [.. uris[0][(CeilingScheme.Length + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries)] : [];
     }
 
-    internal static X509Extension CeilingExtension(IReadOnlyList<string> roles)
+    // the ceiling as one URI, the role names separated by commas; none for a member with no roles
+    internal static Uri? CeilingUri(IReadOnlyList<string> roles)
     {
-        var writer = new AsnWriter(AsnEncodingRules.DER);
-        using (writer.PushSequence())
-            foreach (var role in roles) writer.WriteCharacterString(UniversalTagNumber.UTF8String, role);
-        return new X509Extension(Ceiling, writer.Encode(), critical: false);
+        if (roles.Count == 0) return null;
+        foreach (var role in roles)
+            if (role.Length == 0 || !role.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                throw new ArgumentException($"'{role}' is not a role name: a role name is letters, digits, '-' and '_'.", nameof(roles));
+        return new Uri(CeilingScheme + ":" + string.Join(',', roles));
     }
 
     /// <summary>Whether the certificate may be used for both ends of a TLS connection.</summary>
     public static bool ForClientAndServer(X509Certificate2 certificate) => Uses(certificate) is var uses && uses.Contains(ServerAuth) && uses.Contains(ClientAuth);
 
     /// <summary>Whether the certificate is a policy key's.</summary>
-    public static bool ForPolicy(X509Certificate2 certificate) => Uses(certificate).Contains(PolicySigning);
+    public static bool ForPolicy(X509Certificate2 certificate)
+    {
+        try { return Uris(certificate).Contains(PolicyKey, StringComparer.Ordinal); }
+        catch (AsnContentException) { return false; }
+    }
 
     private static List<string?> Uses(X509Certificate2 certificate) =>
         [.. certificate.Extensions.OfType<X509EnhancedKeyUsageExtension>().SelectMany(e => e.EnhancedKeyUsages.Cast<Oid>()).Select(o => o.Value)];

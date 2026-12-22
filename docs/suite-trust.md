@@ -54,7 +54,11 @@ The certificate also carries:
 
 - the member's DNS names and addresses, so its listeners can serve it;
 - client and server use, so the member presents the same certificate when it calls and when it is called;
-- the role ceiling of the join token it joined with.
+- the role ceiling of the join token it joined with, as a second URI: `dbdatakit-ceiling:admin,operator`.
+
+Every fact the certificate carries is a standard field: the policy key's certificate is marked by the URI `dbdatakit-policy:key`, not by a key use of
+its own. A private object id under the UUID arc has a number wider than 32 bits, which Windows cannot read, and a certificate holding one cannot be
+used there.
 
 Its start is backdated by five minutes, the one clock tolerance every check uses, so a member whose clock is a little behind accepts a certificate
 issued a moment ago.

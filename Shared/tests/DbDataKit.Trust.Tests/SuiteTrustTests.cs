@@ -60,6 +60,44 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
+    public void Every_object_id_in_the_suites_certificates_has_arcs_Windows_can_read_and_the_policy_key_is_marked_by_its_uri()
+    {
+        using var runner = Issue(SuiteName.Of("runner", "eu", "runner-4f2a"));
+        foreach (var certificate in new[] { _authority.Root, _authority.Issuing, _authority.Policy, runner.Certificate })
+            foreach (var oid in ObjectIds(certificate))
+                Assert.True(oid.Split('.').All(arc => ulong.TryParse(arc, out var n) && n <= uint.MaxValue), $"{certificate.Subject} holds {oid}, which Windows cannot read");
+        Assert.True(SuiteCertificates.ForPolicy(_authority.Policy));
+        Assert.False(SuiteCertificates.ForPolicy(runner.Certificate));
+        Assert.False(SuiteCertificates.ForPolicy(_authority.Issuing));
+        Assert.Equal("dbdatakit:runner:eu:runner-4f2a", SuiteCertificates.NameOf(runner.Certificate)?.ToString());
+    }
+
+    // what Windows turns into text when a certificate is read: each extension's id and each key use
+    private static List<string> ObjectIds(X509Certificate2 certificate)
+    {
+        var found = new List<string>();
+        var reader = new System.Formats.Asn1.AsnReader(certificate.RawData, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence().ReadSequence();   // the certificate's to-be-signed part
+        var extensions = new System.Formats.Asn1.Asn1Tag(System.Formats.Asn1.TagClass.ContextSpecific, 3, isConstructed: true);
+        while (reader.HasData)
+        {
+            if (!reader.PeekTag().HasSameClassAndValue(extensions)) { reader.ReadEncodedValue(); continue; }
+            var list = reader.ReadSequence(extensions).ReadSequence();
+            while (list.HasData)
+            {
+                var extension = list.ReadSequence();
+                var id = extension.ReadObjectIdentifier();
+                found.Add(id);
+                if (extension.PeekTag().HasSameClassAndValue(System.Formats.Asn1.Asn1Tag.Boolean)) extension.ReadBoolean();
+                var value = extension.ReadOctetString();
+                if (id != "2.5.29.37") continue;
+                var uses = new System.Formats.Asn1.AsnReader(value, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence();
+                while (uses.HasData) found.Add(uses.ReadObjectIdentifier());
+            }
+        }
+        return found;
+    }
+
+    [Fact]
     public void A_name_without_a_group_reads_back_whole_and_a_colon_or_a_glob_character_is_never_in_a_name()
     {
         var name = SuiteName.Of("workspace", null, "ws-1");
