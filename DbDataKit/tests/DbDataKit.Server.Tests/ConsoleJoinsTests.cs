@@ -108,7 +108,9 @@ public sealed class ConsoleJoinsTests : IDisposable
     [Fact]
     public async Task The_join_route_answers_without_a_sign_in_on_the_listener_for_members_only()
     {
-        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        // the console's log, shown when the answer is not the one expected
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), log.Enqueue, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         try
         {
@@ -118,8 +120,9 @@ public sealed class ConsoleJoinsTests : IDisposable
                 Assert.Equal(HttpStatusCode.NotFound, people.StatusCode);
             var members = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsoleMembersListener>().Port, Path = JoinEndpoint.Path }.Uri;
             using var response = await http.PostAsync(members, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Contains("not a join", await response.Content.ReadAsStringAsync());
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{(int)response.StatusCode} {body}; the console's log: {string.Join(Environment.NewLine, log)}");
+            Assert.Contains("not a join", body);
             Assert.NotNull(app.Services.GetRequiredService<ConsoleJoins>());
         }
         finally
