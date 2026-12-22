@@ -61,8 +61,7 @@ keep that model from being a rework (R1 to R8).
   planning/CLI.md are still commands on the home's state (CLI-5).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
   traits. An agent's tools made of commands (`CommandTools.From`, which the console's built-in agent no longer uses) are generated from it
-  (`OfferedCommands`). These are command-line verbs, run in process. No code starts a stdio MCP server: every command line refuses `ui mcp` with the way to
-  connect an agent (`RemovedCommands` in `DbDataKit.Cli`).
+  (`OfferedCommands`). These are command-line verbs, run in process. No code starts a stdio MCP server: `ui mcp` is an unknown command.
 - **Web controllers do not use the command surface.** They call host services (`KnowledgeController` → `ConsoleKnowledge`, `BacklogController` →
   `ConsoleBacklog`), which some verbs also call; an operation's input schema, permission check and approval rule are written separately for the API and for
   the command.

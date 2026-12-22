@@ -745,14 +745,8 @@ The old ways of pairing still work today: a code made with `<program> server pai
 page), a server that announces itself to a console's `--announce-listen` port, and the single-machine bundle (`bundle init`). The old default
 ports are gone: nothing listens on them.
 
-**Planned.** The code pairing, the announcement and the bundle are being removed. Installs made before this design will then be set up again:
-existing pairings and clients set to the old ports. Nothing will be silent: each thing an old install leaves behind will be found by someone, who says what they found and what to do. None of these messages is built yet.
-
-| What is found | Who will say it | What it will say |
-| --- | --- | --- |
-| `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning); the pairing is not used | the console and the command that pairs it again |
-| `instances.yaml` with entries paired the old way | the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
-| `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it |
-| `DBDATAKIT_ANNOUNCE_URL` set | the service, a warning at every start | the variable, that it is not read, and how to remove it |
-| a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
-| `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |
+**Planned.** The code pairing, the announcement and the bundle are being removed. An install made before then is set up again: its server is
+joined to the console again, and clients set to an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815
+to 8822) are moved to the new ones; the release notes list the old ports. Nothing answers for what is removed: `server pair`, `instance add
+--code`, `instance pending`, `instance confirm`, `publisher pair --code` and `bundle init` become unknown commands, `--announce-listen` an unknown
+option, `bundle.json` and `DBDATAKIT_ANNOUNCE_URL` are no longer read, and an old pairing in `server.yaml` or `instances.yaml` is not used.
