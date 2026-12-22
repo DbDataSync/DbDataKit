@@ -739,7 +739,7 @@ public static class ConsoleCli
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
         new Verb("invite", "Make a single-use join token for the services of a machine's host service (host), or for one server, and print the command to run on that machine", EffectClass.RepoFilesOnly,
-            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
+            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
             DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
                 ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
@@ -752,13 +752,13 @@ public static class ConsoleCli
     /// </summary>
     private static async Task<int> SetupInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url" });
+        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "members-url" });
         var host = parsed.Words.Count > 0 && parsed.Words[0].Equals(ConsoleHosts.Product, StringComparison.OrdinalIgnoreCase);
         if (parsed.Unknown.Count > 0 || (host ? parsed.Words.Count < 2 || parsed.Get("group") is not null : parsed.Words.Count != 1))
         {
             await context.Error.WriteLineAsync(usage);
-            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
+            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
             return CliExit.Usage;
         }
         var product = parsed.Words[0].ToLowerInvariant();
@@ -798,6 +798,18 @@ public static class ConsoleCli
             return CliExit.Usage;
         }
         address = ServerJoin.AddressFor(address);
+        // the listener for members is two ports above the web address unless the console was started with --members-listen elsewhere, which --members-url names
+        int? membersPort = null;
+        if (parsed.Get("members-url") is { } membersText)
+        {
+            if (!Uri.TryCreate(membersText.TrimEnd('/'), UriKind.Absolute, out var membersUrl) || membersUrl.Scheme != Uri.UriSchemeHttps || membersUrl.AbsolutePath != "/"
+                || !string.Equals(membersUrl.Host, address.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                await context.Error.WriteLineAsync($"--members-url '{membersText}' cannot be used: it is https://, the host of the console's address ({address.Host}) and the port of its listener for members.");
+                return CliExit.Usage;
+            }
+            membersPort = membersUrl.Port;
+        }
         var database = OpenState(parsed, environment);
         // a joining server or machine pins the suite's root, which the console makes at its first start
         string fingerprint;
@@ -811,8 +823,8 @@ public static class ConsoleCli
             await context.Error.WriteLineAsync($"The suite's authority of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
             return CliExit.Failure;
         }
-        // servers and machines join at the console's listener for members, two ports above its web address
-        var joins = new ConsoleJoins(database, membersPort: () => new ConsoleSettings(directory, address).MembersAddress.Port);
+        // servers and machines join at the console's listener for members
+        var joins = new ConsoleJoins(database, membersPort: () => membersPort ?? new ConsoleSettings(directory, address).MembersAddress.Port);
         address = joins.MembersAddress(address);
         var minted = host
             ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")

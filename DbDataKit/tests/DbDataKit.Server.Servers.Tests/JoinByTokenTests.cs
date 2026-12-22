@@ -28,11 +28,17 @@ public sealed class JoinByTokenTests
         }
     }
 
+    /// <summary>The port the console's listener for members is bound on: a console started on port 0 binds it on a port of its own.</summary>
+    internal static int MembersPort(WebApplication console) => console.Services.GetRequiredService<ConsoleMembersListener>().Port;
+
+    /// <summary>The address of the console's listener for members, for <c>setup invite --members-url</c>.</summary>
+    internal static string MembersUrl(Uri consoleUrl, int members) => new UriBuilder(consoleUrl.GetLeftPart(UriPartial.Authority)) { Port = members }.Uri.GetLeftPart(UriPartial.Authority);
+
     /// <summary>What <c>setup invite</c> printed: the arguments of the <c>pair</c> command after the program's name.</summary>
-    internal static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, string product)
+    internal static async Task<string[]> InviteAsync(NounRouter console, string directory, Uri consoleUrl, int members, string product)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = await console.RunAsync(["setup", "invite", product, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--repo", directory], new CliContext(output, error, TextReader.Null));
+        var exit = await console.RunAsync(["setup", "invite", product, "--url", consoleUrl.GetLeftPart(UriPartial.Authority), "--members-url", MembersUrl(consoleUrl, members), "--repo", directory], new CliContext(output, error, TextReader.Null));
         Assert.True(exit == 0, $"setup invite {product} exited {exit}:\n{output}\n{error}");
         var line = output.ToString().Split('\n').Select(l => l.Trim()).Single(l => l.StartsWith(ConsoleJoins.Products[product] + " pair ", StringComparison.Ordinal));
         return line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..];
@@ -114,7 +120,7 @@ public sealed class JoinByTokenTests
             // the Runner: pair, then start; it joins at its start
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
-            var runnerPair = await InviteAsync(cli, consoleDirectory, consoleUrl, "runner");
+            var runnerPair = await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.MembersPort(console!), "runner");
             var said = await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", runnerDirectory]);
             Assert.Contains("Start the server to join: dbdatakit-runner server run --repo", said);
             var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
@@ -127,7 +133,7 @@ public sealed class JoinByTokenTests
             // the Workspace
             var workspaceDirectory = Path.Combine(root, "workspace");
             Directory.CreateDirectory(workspaceDirectory);
-            await RealProcess.RunAsync(Workspace, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "workspace"), "--repo", workspaceDirectory]);
+            await RealProcess.RunAsync(Workspace, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.MembersPort(console!), "workspace"), "--repo", workspaceDirectory]);
             var (workspace, workspaceUrl) = await RealProcess.StartOnFreePortsAsync(
                 () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
                 url => RealProcess.Start(Workspace, ["server", "run", "--repo", workspaceDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')]),
@@ -141,7 +147,7 @@ public sealed class JoinByTokenTests
             Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config", "gateway"));
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
-            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway"), "--repo", gatewayDirectory]);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.MembersPort(console!), "gateway"), "--repo", gatewayDirectory]);
             // the Gateway joins before its listeners start, on a listener that answers only the console's call back: it serves once that one has stopped
             var (gateway, management) = await RealProcess.StartGatewayAsync(gatewayDirectory, health: "/health");
             started.Add(gateway);
