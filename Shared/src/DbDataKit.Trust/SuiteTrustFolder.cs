@@ -37,6 +37,25 @@ public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider pro
 }
 
 /// <summary>
+/// The key of a member's certificate in a file of its own, readable by its owner alone: for a program that keeps its keys in a folder of files (the host
+/// service's key folder) rather than a secret store.
+/// </summary>
+public sealed class FileSuiteKeys(string path) : ISuiteKeyStore
+{
+    public async Task<string?> ReadAsync(CancellationToken ct) => File.Exists(path) ? await File.ReadAllTextAsync(path, ct) : null;
+
+    public async Task WriteAsync(string pem, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        var temporary = path + ".new";
+        await File.WriteAllTextAsync(temporary, "", ct);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await File.WriteAllTextAsync(temporary, pem, ct);
+        File.Move(temporary, path, overwrite: true);
+    }
+}
+
+/// <summary>
 /// A member's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
 /// (<c>authority.pem</c>), the issuing key's certificate (<c>issuing.pem</c>), a copy of its own certificate (<c>certificate.pem</c>, for other programs
 /// on the machine to read), the newest published policy it was given (<c>policy.json</c>) and every revocation it has seen and that has not ended

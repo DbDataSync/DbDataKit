@@ -143,7 +143,7 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
 
     /// <summary>The joins of a machine whose requests are signed with <paramref name="key"/>.</summary>
     public static RemoteServiceJoins For(HostConsole console, Func<ConsoleSigningKey> key, TimeProvider? clock = null) =>
-        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, console.Thumbprint, key(), service.Name, service.Group, id, cancel, clock), clock);
+        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, console.SuiteRoot, key(), service.Name, service.Group, id, cancel, clock), clock);
 
     /// <summary>
     /// Makes sure <paramref name="service"/> joins the console when it starts, as <see cref="ServiceJoins.PrepareAsync"/> does for a console on this
@@ -167,7 +167,7 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
         string text;
         try
         {
-            text = JoinRequestFile.From(console.Address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(console.Thumbprint), answer.Token!, console.AddressOf(service.Service)).Text();
+            text = JoinRequestFile.From(console.Address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(console.SuiteRoot), answer.Token!, console.AddressOf(service.Service)).Text();
         }
         catch (ArgumentException e)
         {

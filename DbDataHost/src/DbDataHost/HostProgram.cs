@@ -372,10 +372,13 @@ public static partial class HostProgram
                     return 1;
                 }
                 api.Runs = runs;
+                // the host's links to the console it joined: its renewal and its policy, recorded by the keeper
+                var hostLinks = new DbDataKit.Monitoring.LinkBook();
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
                     RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, () => machineKey.Value) : null,
+                    Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
                 };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));
                 api.Logs = host.LogsAsync;

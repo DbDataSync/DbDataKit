@@ -68,6 +68,14 @@ public sealed record HostSettings(string Platform, string Folders, IReadOnlyList
     /// </summary>
     public string KeyFolder => Path.Combine(Folders, "host-keys");
 
+    /// <summary>
+    /// The host's suite trust when it joined a console on another machine: its certificate (<c>dbdatakit:host::&lt;id&gt;</c>), the suite's root and the
+    /// published policy in <c>suite/</c> of <see cref="KeyFolder"/>, its key in <c>suite/key.pem</c>, readable by root alone.
+    /// Design: docs/host-service.md#joining-a-console-on-another-machine
+    /// </summary>
+    public DbDataKit.Trust.SuiteTrustFolder SuiteTrust() =>
+        new(Path.Combine(KeyFolder, "suite"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(KeyFolder, "suite", "key.pem")));
+
     /// <summary>The folder of an upgrade's way back, <c>&lt;Folders&gt;/rollback</c>: the record and the copies of the host folders. Only root reaches it.</summary>
     public string RollbackFolder => Path.Combine(Folders, RollbackFolderName);
 
@@ -163,14 +171,14 @@ public sealed record HostChannel(System.Net.IPAddress? From)
 public sealed record HostFrontName(string Name, string Certificate);
 
 /// <summary>
-/// The console on another machine that this machine's services join: its address, the thumbprint of its certificate, which every call to it pins,
-/// and the name or address the console calls this machine's services at.
+/// The console on another machine that this machine's services join: the address of its listener for members, the fingerprint of the suite's root,
+/// which the console's certificate there must chain to on every call, and the name or address the console calls this machine's services at.
 /// Design: docs/host-service.md#joining-a-console-on-another-machine
 /// </summary>
-/// <param name="Address">The console's https address, such as <c>https://console.example.com:7800</c>.</param>
-/// <param name="Thumbprint">The SHA-256 of the console's certificate, 64 hex digits in lower case.</param>
+/// <param name="Address">The https address of the console's listener for members, such as <c>https://console.example.com:7802</c>.</param>
+/// <param name="SuiteRoot">The SHA-256 of the suite's root certificate, 64 hex digits in lower case.</param>
 /// <param name="Machine">This machine's name or address as the console reaches it, such as <c>runner-1.example.com</c>.</param>
-public sealed record HostConsole(Uri Address, string Thumbprint, string Machine)
+public sealed record HostConsole(Uri Address, string SuiteRoot, string Machine)
 {
     /// <summary>
     /// The address the console calls <paramref name="service"/> back at: this machine at the port of the service's management listener, which the
