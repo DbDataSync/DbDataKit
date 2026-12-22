@@ -35,7 +35,7 @@ public class SecretRefTests
     {
         Assert.Equal("dpapi:<blob>", SecretRef.Parse("dpapi:AAAA").ToAuditString());
         Assert.False(SecretRef.TryParse("keyring:svc/item", out _, out var error));          // no OS keychain (plan 13, D10)
-        Assert.Contains("expected secret:, env:, file: or dpapi:", error);
+        Assert.Contains("expected secret:, env:, file:, dpapi: or vault:", error);
     }
 }
 
