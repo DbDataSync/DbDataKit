@@ -101,12 +101,16 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>The runner's secrets, which the connections' references resolve against; null: <see cref="DefaultSecrets"/> (the runner's environment and the credentials directory).</summary>
     public ISecretResolver? Secrets { get; init; }
 
-    /// <summary>The environment and the credentials directory (<c>CREDENTIALS_DIRECTORY</c>, systemd and container secret mounts), the providers of the shared secret library that need no key.</summary>
-    public static ISecretResolver DefaultSecrets(ISecretProvider? store = null)
+    /// <summary>
+    /// The environment and the credentials directory (<c>CREDENTIALS_DIRECTORY</c>, systemd and container secret mounts), the providers of the shared secret library that need no key,
+    /// then the store, then the vaults (<c>vault:</c> references, over <paramref name="vaults"/>; none: no vault connection).
+    /// </summary>
+    public static ISecretResolver DefaultSecrets(ISecretProvider? store = null, DbDataKit.Secrets.Vault.IVaultConnections? vaults = null)
     {
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         List<ISecretProvider> providers = [new EnvSecretProvider(), new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials })];
-        if (store is not null) providers.Add(store);   // last: what an operator put in the environment or the credentials directory wins over what a product sent (plan 28c E20d)
+        if (store is not null) providers.Add(store);   // what an operator put in the environment or the credentials directory wins over what a product sent (plan 28c E20d)
+        if (vaults is not null) providers = DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults);
         return new SecretResolverChain(providers);
     }
 
@@ -126,6 +130,9 @@ public sealed record RunnerHostSettings(string Directory)
     public DbDataKit.Kerberos.KerberosSignInStep? KerberosSignIn { get; init; }
 
     public string ConnectionsDirectory => Path.Combine(Directory, "connections");
+
+    /// <summary>The runner's own vault connections (<c>vaults/</c>): a file here wins over a copy of the same name the console handed over.</summary>
+    public string VaultsDirectory => DbDataKit.Secrets.Vault.VaultChains.FolderIn(Directory);
 
     public string CacheDirectory => Path.Combine(Directory, "cache");
 

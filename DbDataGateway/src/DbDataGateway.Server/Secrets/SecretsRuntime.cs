@@ -47,8 +47,8 @@ public sealed class SecretsRuntime
             new DelegateSecretAudit(line => _log.LogDebug("{Audit}", line)), redactor);
     }
 
-    /// <summary>The providers in the order they answer: the store, inline DPAPI (Windows), the environment, the credentials directory. The server and the <c>secret</c> command use the same list.</summary>
-    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null)
+    /// <summary>The providers in the order they answer: the store, inline DPAPI (Windows), the environment, the credentials directory, the vaults. The server and the <c>secret</c> command use the same list.</summary>
+    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         // secret:<name> is the encrypted store's first; the environment and the credentials directory answer what it does not have
         var providers = new List<ISecretProvider> { store ?? OpenStore(options) };
@@ -58,7 +58,8 @@ public sealed class SecretsRuntime
         // systemd LoadCredential= and container secret mounts: secret:<name> resolves to a file in that directory.
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         providers.Add(new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials }));
-        return providers;
+        // vault:<connection>/<path>: the vault connections in vaults/ of the data directory, signed in to with the providers above
+        return DbDataKit.Secrets.Vault.VaultChains.With(providers, Hosting.GatewayHost.ResolveDataDirectory(options), vault);
     }
 
     /// <summary>

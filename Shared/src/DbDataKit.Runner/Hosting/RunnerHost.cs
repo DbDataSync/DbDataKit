@@ -138,7 +138,11 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         // connection slots (plan 28c E02): the bindings are the publisher's, the connections a directory of connection/1 files, the secrets the runner's own providers; every secret the resolver reveals is registered with the redactor the run log uses
         var redactor = new Redactor();
         var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
-        var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore);
+        // vault: references read the vault connections in the runner's vaults/ folder, then those the console handed over (a copy of a vault kind)
+        var copies = new ConnectionCopies(state);
+        var vaults = new DbDataKit.Secrets.Vault.LayeredVaultConnections(new DbDataKit.Secrets.Vault.VaultConnectionFolder(settings.VaultsDirectory),
+            new DbDataKit.Secrets.Vault.VaultConnectionLookup(name => copies.Get(name) is { } copy ? new DbDataKit.Secrets.Vault.VaultConnectionText(copy.Definition, $"the copy of the connection '{name}' (sent by {copy.SentBy})") : null));
+        var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore, vaults);
         var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, settings.Kerberos, settings.KerberosSignIn);
         Slots = slots;
         Resolver = slots;

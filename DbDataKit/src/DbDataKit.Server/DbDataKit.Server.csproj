@@ -47,6 +47,7 @@
     <DbDataKitReference Include="Delivery" />   <!-- the outbox, channels and subscriptions behind the Delivery screens; plan 22a GP07 to GP09, GP17, GP18 -->
     <DbDataKitReference Include="Secrets.Abstractions" />   <!-- the key the console signs for its servers with -->
     <DbDataKitReference Include="Secrets" />
+    <DbDataKitReference Include="Secrets.Vault" />   <!-- vault: references (OpenBao, HashiCorp Vault, Azure Key Vault) -->
     <DbDataKitReference Include="Secrets.Store" />
     <DbDataKitReference Include="Secrets.Cli" />   <!-- the secret noun over the console's own store -->
     <DbDataKitReference Include="Secrets.Windows" />   <!-- sign-in, passkeys, invitations, users: the controllers the console serves -->

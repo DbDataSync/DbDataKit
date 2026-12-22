@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />   <!-- secret names and references -->
     <ProjectReference Include="..\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />   <!-- the provider chain and the environment provider -->
+    <ProjectReference Include="..\DbDataKit.Secrets.Vault\DbDataKit.Secrets.Vault.csproj" />   <!-- vault: references -->
     <ProjectReference Include="..\DbDataKit.Secrets.Store\DbDataKit.Secrets.Store.csproj" />   <!-- the encrypted store -->
     <ProjectReference Include="..\DbDataKit.Secrets.Windows\DbDataKit.Secrets.Windows.csproj" />   <!-- DPAPI protection of the store's key -->
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />   <!-- identifier quoting and name splitting for the built-in engines -->

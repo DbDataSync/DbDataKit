@@ -267,4 +267,38 @@ public sealed class VaultProviderTests : IAsyncLifetime
         TokenConnection();
         Assert.Equal("one", await Read(chain, "vault:corp/app"));
     }
+
+    [Fact]
+    public async Task A_cache_with_a_fallback_answers_a_read_the_vault_could_not()
+    {
+        _vault.AddToken("s.root").Put("secret", "app", new Dictionary<string, string> { ["key"] = "kept" });
+        var fallback = new FallbackCache();
+        var (chain, _) = Chain(new VaultProviderOptions { Cache = fallback });
+        TokenConnection(cache: "off");
+        Assert.Equal("kept", await Read(chain, "vault:corp/app"));
+
+        await _vault.DisposeAsync();
+        Assert.Equal("kept", await Read(chain, "vault:corp/app"));
+        Assert.Equal(1, fallback.Fallbacks);
+    }
+
+    /// <summary>A cache that keeps the last value of each key and gives it when the vault does not answer.</summary>
+    private sealed class FallbackCache : IVaultCache
+    {
+        private readonly Dictionary<VaultCacheKey, IReadOnlyDictionary<string, string>> _last = [];
+
+        public int Fallbacks { get; private set; }
+
+        public IReadOnlyDictionary<string, string>? Fresh(VaultCacheKey key, DateTimeOffset now) => null;
+
+        public void Put(VaultCacheKey key, IReadOnlyDictionary<string, string> fields, DateTimeOffset now, TimeSpan freshFor) => _last[key] = fields;
+
+        public IReadOnlyDictionary<string, string>? Fallback(VaultCacheKey key, DateTimeOffset now)
+        {
+            Fallbacks++;
+            return _last.GetValueOrDefault(key);
+        }
+
+        public void Forget() => _last.Clear();
+    }
 }

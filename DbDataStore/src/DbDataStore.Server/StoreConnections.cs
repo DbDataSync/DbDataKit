@@ -19,7 +19,7 @@ public sealed class StoreConnections(string directory, ISecretResolver? secrets 
     public const string Application = "store";
 
     private readonly ProviderRegistry providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider());
-    private readonly ISecretResolver secretResolver = secrets ?? new SecretResolverChain([new EnvSecretProvider(), new FileSecretProvider()]);
+    private readonly ISecretResolver secretResolver = secrets ?? new SecretResolverChain(DbDataKit.Secrets.Vault.VaultChains.With([new EnvSecretProvider(), new FileSecretProvider()], directory));
 
     public static string FileOf(string directory, string name) => Path.Combine(directory, Folder, name + ".yaml");
 

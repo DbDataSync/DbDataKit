@@ -16,6 +16,9 @@ public sealed record VaultProviderOptions
 
     /// <summary>The address of the machine's managed identity (Azure's instance metadata service), which an <c>integrated</c> Azure Key Vault connection gets its token from.</summary>
     public Uri ManagedIdentityEndpoint { get; init; } = new("http://169.254.169.254/metadata/identity/oauth2/token");
+
+    /// <summary>Where what was read is kept; null: <see cref="MemoryVaultCache"/> (memory only, no fallback).</summary>
+    public IVaultCache? Cache { get; init; }
 }
 
 /// <summary>A <c>vault:</c> reference could not be read: the vault was not reached, refused the sign-in, or has no such secret. Names the connection and the path, never a value.</summary>
@@ -40,7 +43,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
 {
     private readonly VaultProviderOptions _options = options ?? new();
     private readonly ConcurrentDictionary<string, (string Stamp, IVaultClient Client)> _clients = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, (DateTimeOffset Until, IReadOnlyDictionary<string, string> Fields)> _cache = new(StringComparer.Ordinal);
+    private readonly IVaultCache _cache = options?.Cache ?? new MemoryVaultCache();
 
     public string Name => "vault";
 
@@ -64,15 +67,23 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
 
         var stamp = Stamp(found.Yaml);
         var client = Client(target.Connection, stamp, definition);
-        var cacheKey = $"{target.Connection}\n{stamp}\n{target.Path}";
+        var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Path);
         var cacheFor = CacheTime(definition);
-        IReadOnlyDictionary<string, string> fields;
-        if (cacheFor > TimeSpan.Zero && _cache.TryGetValue(cacheKey, out var cached) && cached.Until > _options.Time.GetUtcNow()) fields = cached.Fields;
-        else
+        IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? _cache.Fresh(cacheKey, _options.Time.GetUtcNow()) : null;
+        if (fields is null)
         {
             Interlocked.Increment(ref _reads);
-            fields = await client.ReadAsync(text, target.Path, ct).ConfigureAwait(false);
-            if (cacheFor > TimeSpan.Zero) _cache[cacheKey] = (_options.Time.GetUtcNow() + cacheFor, fields);
+            try
+            {
+                fields = await client.ReadAsync(text, target.Path, ct).ConfigureAwait(false);
+                _cache.Put(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor);
+            }
+            // a vault that does not answer: what the cache keeps for that case, if it keeps anything; otherwise the failure, naming the connection and the path
+            catch (VaultReadException e) when (e.IsTemporary)
+            {
+                fields = _cache.Fallback(cacheKey, _options.Time.GetUtcNow());
+                if (fields is null) throw;
+            }
         }
 
         if (target.Field is { } field)
@@ -83,13 +94,13 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
     }
 
     /// <summary>Forgets every value kept in memory (a person changed a secret and wants it read now).</summary>
-    public void Forget() => _cache.Clear();
+    public void Forget() => _cache.Forget();
 
     public void Dispose()
     {
         foreach (var (_, (_, client)) in _clients) client.Dispose();
         _clients.Clear();
-        _cache.Clear();
+        _cache.Forget();
     }
 
     /// <summary>How long a value read through <paramref name="definition"/> is kept in memory: its <c>vault.cache</c> (five minutes when left out), zero for <c>off</c>.</summary>
