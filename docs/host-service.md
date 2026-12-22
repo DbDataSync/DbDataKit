@@ -16,11 +16,15 @@ The same program can also keep the host service in a VM of its own, on a contain
 Each suite release releases the host service as `dbdatakit/v<version>` on GitHub. The release holds:
 
 - `dbdatakit-v<version>-linux-x64.zip`: the program `dbdatakit`, and the relay in `relay/` beside it. The program carries its own .NET runtime.
-  A Linux machine runs the host from its image instead, so the zip is what the program is built from and what Windows names a release by.
+  A Linux machine runs the host from its image instead, so the zip is what the host image is built from, what the keeper runs on Linux, and what
+  Windows names a release by.
+- `dbdatakit-v<version>-win-x64.zip`: the program for Windows, with its relay and its own .NET runtime. A Windows machine needs the Hyper-V role and
+  nothing else. It runs the Linux release above in the VM it keeps, so a Windows machine installs both zips: the Scoop package carries them
+  ([On Windows](#on-windows-in-the-vm-keepers-vm)).
 - `images.json`: the images of the same release, each named by its digest ([releases.md](releases.md#the-images-of-a-release)): the services',
   the PostgreSQL image the host starts as the state database (`state`), and the host's own image (`host`), which the host runs from.
-- `SHA256SUMS`, which lists both.
-- `release.sigstore.json`: the release's attestation, which shows that the suite's release workflow made the zip, `images.json`, `SHA256SUMS`
+- `SHA256SUMS`, which lists the zips and `images.json`.
+- `release.sigstore.json`: the release's attestation, which shows that the suite's release workflow made the zips, `images.json`, `SHA256SUMS`
   and every image `images.json` names ([Signed releases](#signed-releases)).
 
 The services in `images.json` have the names the settings file uses, so each image is copied from it into `/etc/dbdatakit/host.yaml` as it is:
@@ -303,6 +307,21 @@ error: the release's attestation does not check: it was signed by https://github
 ```
 
 `dbdatakit status` and the console's posture page show the listed commits, so the extra trust is visible on the machine and in the console.
+
+On Windows the same option goes on `dbdatakit service install`, `dbdatakit vm create` and `dbdatakit upgrade --release`. The program checks the
+release against the suite's trust and the listed commits before it changes anything, and the seed disk has the host in the VM add the commits to the
+`trusted_release_commits` of its own `host.yaml` (`dbdatakit settings trust <commit>...` does it, and keeps every other line), so the host in the VM
+trusts the release's images too. The Windows `host.yaml` takes no such list; give the option again with each `upgrade --release`.
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --host-settings .\vm-host.yaml --trust-release-commit 0123456789abcdef0123456789abcdef01234567
+PS> dbdatakit config show
+  trusted commits         0123456789abcdef0123456789abcdef01234567
+```
+
+Without the option the install stops before the VM is made, naming the commit and the option:
+`C:\ProgramData\scoop\apps\dbdatakit\current\release.sigstore.json: it was signed by ...suite-release.yml@refs/heads/feature-x at the commit 0123...4567, and the host trusts that workflow only on refs/heads/main or refs/tags/dbdatakit/v*.`
 
 ### The release a machine runs
 
@@ -946,16 +965,38 @@ naming the line: ``C:\ProgramData\DbDataKit\host.yaml: `services` (line 3) is a 
 
 ### Install
 
+The program comes from the Windows release with Scoop, from an elevated prompt:
+
+```
+PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/dbdatakit.json
+```
+
+The package puts the program `dbdatakit` on the machine's path, with the relay beside it and the files of the release it belongs to: the Linux zip
+`dbdatakit-v<version>-linux-x64.zip` the VM installs, `SHA256SUMS`, `release.sigstore.json` and `images.json`. A per-user `scoop install` is refused
+with the command to use. The package registers no service, since the install needs the options of the VM and the images, which you choose.
+
 `dbdatakit service install` makes the VM from the options of [`dbdatakit vm create`](vm-keeper.md#its-commands), without `--folder`, registers the
-Windows service and starts it:
+Windows service and starts it. Without `--release` it takes the release zip beside the program and `SHA256SUMS`, `release.sigstore.json` and
+`images.json` with it, and checks them against the release's attestation before it makes anything. `--release` names a zip of your own, with
+`--release-file` for each of its files:
 
 ```
 PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
-      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --release-file .\images.json --release-file .\SHA256SUMS --release-file .\release.sigstore.json `
       --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
 Made the VM dbdatakit in C:\ProgramData\DbDataKit\vm: fedora-coreos 45.20261118.3.1, 4 CPUs, 8192 MiB, a data disk of 100 GiB, the host's release 2026.12.20.0900.
 Registered and started the service DbDataKit, writing to the Application event log as DbDataKit. `dbdatakit status` shows the services once they run.
 ```
+
+With a zip that does not come from the package, give it and its files:
+
+```
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --release .\dbdatakit-v2026.12.20.0900-linux-x64.zip --release-file .\images.json --release-file .\SHA256SUMS --release-file .\release.sigstore.json `
+      --host-settings .\vm-host.yaml --load-images .\images.tar
+```
+
+A folder with more than one release zip beside the program (a package copied over another) is refused: `<folder> holds 2 release zips (...); name the one to
+install with --release.`
 
 The install:
 
@@ -965,7 +1006,21 @@ The install:
   rules, and registers the event-log source `DbDataKit`.
 
 `dbdatakit service uninstall` stops and removes the service, the front's firewall rules and its certificate bindings. It keeps the VM and its data
-in the host's folder.
+in the host's folder. `scoop uninstall -g dbdatakit` runs it first, so removing the package leaves no service pointing at a program that is gone.
+
+The service runs the program from Scoop's folder for the installed version, `C:\ProgramData\scoop\apps\dbdatakit\current`.
+`scoop update -g dbdatakit` refuses to run while the service does (`The following instances of "dbdatakit" are still running`), so stop it first and
+the update starts it again from the new version:
+
+```
+PS> Stop-Service DbDataKit
+PS> scoop update -g dbdatakit
+PS> Get-Service DbDataKit
+Running  DbDataKit  DbDataKit
+```
+
+The VM and the host in it stay on the release they run until `dbdatakit upgrade --release` moves them ([Upgrade the host in the VM](#upgrade-the-host-in-the-vm));
+the zip and the files the update puts beside the program are the release it moves them to.
 
 ### What the service does
 

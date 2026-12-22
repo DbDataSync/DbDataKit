@@ -165,6 +165,45 @@ public static partial class HostInstall
         return true;
     }
 
+    /// <summary>
+    /// Adds the commits <paramref name="commits"/> (full commit ids) to <c>trusted_release_commits</c> of the settings file <paramref name="path"/>,
+    /// which keeps every other line as it is; a commit the file lists already is not added again. The file is read back before it takes its place.
+    /// </summary>
+    /// <returns>The commits that were added.</returns>
+    public static IReadOnlyList<string> AddTrustedCommits(string path, IEnumerable<string> commits)
+    {
+        var wanted = new List<string>();
+        foreach (var commit in commits)
+        {
+            if (!ReleaseAttestation.IsCommit(commit)) throw new HostSettingsException($"'{commit}' is not a full commit id (40 hex digits).");
+            if (!wanted.Contains(commit.ToLowerInvariant())) wanted.Add(commit.ToLowerInvariant());
+        }
+        var have = HostSettingsFile.Load(path).TrustedReleaseCommits;
+        var added = wanted.Where(c => !have.Contains(c)).ToList();
+        if (added.Count == 0) return added;
+        var lines = File.ReadAllLines(path).ToList();
+        var key = lines.FindIndex(l => l.TrimEnd().Equals("trusted_release_commits:", StringComparison.Ordinal));
+        if (key >= 0) lines.InsertRange(key + 1, added.Select(c => "  - " + c));
+        else
+        {
+            lines.Add("trusted_release_commits:");
+            lines.AddRange(added.Select(c => "  - " + c));
+        }
+        var temporary = path + ".new";
+        File.WriteAllLines(temporary, lines);
+        try
+        {
+            HostSettingsFile.Load(temporary);
+        }
+        catch (HostSettingsException)
+        {
+            File.Delete(temporary);
+            throw;
+        }
+        File.Move(temporary, path, overwrite: true);
+        return added;
+    }
+
     // the suite's CalVer, with -beta or -snapshot.g<sha> (docs/releases.md)
     /// <summary>Whether <paramref name="version"/> is written as a release's version: YYYY.M.D.HHmm, with -beta or -snapshot.g&lt;sha&gt;.</summary>
     public static bool IsReleaseVersion(string? version) => version is { Length: > 0 and <= 64 } && ReleaseVersion().IsMatch(version);

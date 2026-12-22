@@ -214,7 +214,8 @@ public static class Ignition
     /// disk, since an upgrade boots a fresh system disk. Then it applies the seed disk once, by its id: it loads the images the seed carries and puts
     /// the release's files in <c>/etc/dbdatakit/releases/&lt;version&gt;/</c>. On a new VM it writes <c>/etc/dbdatakit/host.yaml</c> from the seed's
     /// settings, or from the release's <c>images.json</c> with <c>dbdatakit settings init</c> in a one-off container of the host image, adds the
-    /// keeper's channel (<paramref name="channelFrom"/>, vsock when null) when the settings name none, writes the machine's command
+    /// keeper's channel (<paramref name="channelFrom"/>, vsock when null) when the settings name none, adds the commits the seed lists to the settings'
+    /// <c>trusted_release_commits</c> (<c>dbdatakit settings trust</c>), writes the machine's command
     /// (<c>dbdatakit container wrapper</c>) and creates the host's container (<c>dbdatakit container install</c>), which the platform then starts at
     /// each boot. Over an installed release it leaves the release for the host, which applies it at its start by an upgrade and a handover
     /// (<see cref="GuestSeed.Pending"/>). A seed whose release is the one the host runs changes nothing. The script writes how the seed ended and its
@@ -307,6 +308,11 @@ public static class Ignition
             printf '%s\n' '{{HostSettingsFile.ChannelKey}}:' {{(channelFrom is null ? $"'  listen: {HostChannel.Vsock}'" : $"'  listen: {HostChannel.Tcp}' '  from: {channelFrom}'")}} >> "$settings"
             echo "named the keeper's channel in {{HostSettingsFile.DefaultPath}}"
           fi
+        fi
+        # the commits the keeper was told to trust a release of go into the settings before the host checks the release against them
+        if [[ -f $work/{{SeedDisk.TrustedCommitsFile}} ]]; then
+          mapfile -t commits < "$work/{{SeedDisk.TrustedCommitsFile}}"
+          one_off settings trust --settings {{HostSettingsFile.DefaultPath}} "${commits[@]}"
         fi
         one_off container wrapper --image "$image" --settings {{HostSettingsFile.DefaultPath}} > "$command.new"
         chmod 0755 "$command.new"

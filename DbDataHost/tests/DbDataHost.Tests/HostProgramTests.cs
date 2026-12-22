@@ -43,6 +43,100 @@ public sealed class HostProgramTests : IDisposable
         Assert.Contains("(default /etc/dbdatakit/host.yaml)", output);
     }
 
+    private const string Commit = "26d16513386ffaa790b1c32f927544f1322e4194";
+
+    [Fact]
+    public async Task Settings_trust_lists_a_commit_in_the_settings_once_and_keeps_every_other_line()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var path = Settings($"# mine\nschema: host/1\nruntime: {Digest}\nservices:\n  runner:\n    image: {Digest}\n");
+        var (code, output, error) = await Run("settings", "trust", Commit.ToUpperInvariant(), "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Contains($"Added {Commit} to trusted_release_commits", output);
+        var text = File.ReadAllText(path);
+        Assert.StartsWith("# mine\nschema: host/1\n", text);
+        Assert.Equal([Commit], HostSettingsFile.Load(path).TrustedReleaseCommits);
+
+        // again, and a second commit into the list the file has
+        (code, output, _) = await Run("settings", "trust", Commit, "--settings", path);
+        Assert.Equal(0, code);
+        Assert.Contains("lists the commit already", output);
+        const string other = "0123456789abcdef0123456789abcdef01234567";
+        (code, _, error) = await Run("settings", "trust", other, "--settings", path);
+        Assert.True(code == 0, error);
+        Assert.Equal([other, Commit], HostSettingsFile.Load(path).TrustedReleaseCommits.Order());
+        Assert.Equal(1, File.ReadAllLines(path).Count(l => l.StartsWith("trusted_release_commits:", StringComparison.Ordinal)));
+
+        (code, _, error) = await Run("settings", "trust", "abc", "--settings", path);
+        Assert.Equal(1, code);
+        Assert.Contains("is not a full commit id", error);
+        (code, _, error) = await Run("settings", "trust", "--settings", path);
+        Assert.Equal(2, code);
+        Assert.Contains("needs at least one commit", error);
+    }
+
+    [Fact]
+    public void The_commits_service_install_and_vm_create_are_told_to_trust_are_full_commit_ids_in_lower_case()
+    {
+        Assert.Equal([Commit], HostProgram.TrustedCommits([Commit.ToUpperInvariant(), Commit]));
+        var e = Assert.Throws<DbDataKit.VmKeeper.VmKeeperException>(() => HostProgram.TrustedCommits(["26d1651"]));
+        Assert.Contains("--trust-release-commit is a full commit id (40 hex digits), not '26d1651'", e.Message);
+    }
+
+    [Fact]
+    public void Service_install_takes_the_release_the_package_put_beside_the_program()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        foreach (var name in new[] { "dbdatakit-v2026.12.21.1000-linux-x64.zip", "SHA256SUMS", "release.sigstore.json", "images.json", "dbdatakit-v2026.12.21.1000-win-x64.zip" })
+            File.WriteAllText(Path.Combine(folder, name), name);
+        var single = new Dictionary<string, string>();
+        var many = new Dictionary<string, List<string>>();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), single["--release"]);
+        Assert.Equal(["SHA256SUMS", "release.sigstore.json", "images.json"], many["--release-file"].Select(Path.GetFileName));
+
+        // a release without images.json (a snapshot) goes in without it
+        File.Delete(Path.Combine(folder, "images.json"));
+        single.Clear();
+        many.Clear();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(["SHA256SUMS", "release.sigstore.json"], many["--release-file"].Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Service_install_uses_the_release_and_the_files_its_options_name_as_given()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), "zip");
+        var single = new Dictionary<string, string> { ["--release"] = "other.zip" };
+        var many = new Dictionary<string, List<string>>();
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal("other.zip", single["--release"]);
+        Assert.Empty(many);
+
+        // files named without a release go with the release beside the program as they are
+        single.Clear();
+        many["--release-file"] = ["mine.json"];
+        HostProgram.UseReleaseBesideProgram(folder, single, many);
+        Assert.Equal(["mine.json"], many["--release-file"]);
+    }
+
+    [Fact]
+    public void Service_install_refuses_to_pick_among_several_releases_beside_the_program()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "program")).FullName;
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.21.1000-linux-x64.zip"), "a");
+        File.WriteAllText(Path.Combine(folder, "dbdatakit-v2026.12.22.1000-linux-x64.zip"), "b");
+        var single = new Dictionary<string, string>();
+        var e = Assert.Throws<DbDataKit.VmKeeper.VmKeeperException>(() => HostProgram.UseReleaseBesideProgram(folder, single, []));
+        Assert.Contains("2 release zips", e.Message);
+        Assert.Contains("name the one to install with --release", e.Message);
+
+        // a folder with no release leaves the options as they are, so the install says what it needs
+        HostProgram.UseReleaseBesideProgram(Path.Combine(root, "nothing"), single, []);
+        Assert.Empty(single);
+    }
+
     [Fact]
     public async Task A_command_that_is_not_the_host_s_own_is_asked_of_the_console_of_the_machine_the_settings_describe()
     {

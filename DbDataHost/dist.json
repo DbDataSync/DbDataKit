@@ -1,14 +1,35 @@
 {
   "product": "dbdatakit",
   "displayName": "DbDataKit",
-  "description": "The host service: runs the suite's services (the console, the Gateway, the Runner and the Workspace) in containers on one Linux machine, from their images pinned by digest, on Docker or rootful Podman. It carries its own .NET runtime.",
+  "description": "The host service: runs the suite's services (the console, the Gateway, the Runner and the Workspace) in containers, from their images pinned by digest. On Linux it runs them on Docker or rootful Podman; on Windows it runs them in a Linux VM on Hyper-V that its keeper makes, and serves them on the machine's addresses. It carries its own .NET runtime.",
   "homepage": "https://github.com/DbDataSync/DbDataKit/blob/main/docs/host-service.md",
   "license": "MIT",
   "platforms": {
     "linux-x64": {
       "exe": "dbdatakit"
+    },
+    "win-x64": {
+      "exe": "dbdatakit.exe"
     }
   },
   "hostService": true,
-  "notes": "The host service runs as root. A system install (--system) writes /etc/dbdatakit/host.yaml from the release's images.json, each image by its digest, and the systemd unit dbdatakit, and starts the unit with the state database in a PostgreSQL container the host runs. With --state-database none it names no state database and leaves the unit stopped. Check the settings with: dbdatakit check."
+  "notes": "The host service runs as root on Linux. A system install (--system) needs Docker or rootful Podman: it checks the release's attestation, writes /etc/dbdatakit/host.yaml from the release's images.json, each image by its digest, writes the command /usr/local/bin/dbdatakit and starts the host in a container of the release's host image, with the state database in a PostgreSQL container the host runs; it installs no program and no systemd unit. With --state-database none it names no state database and does not start the host. Check the settings with: dbdatakit check.\nOn Windows, install it with scoop install -g dbdatakit from an elevated prompt, then run dbdatakit service install with the options of the VM (docs/host-service.md, 'On Windows, in the VM keeper's VM'): the package carries the release's Linux zip, SHA256SUMS, release.sigstore.json and images.json beside the program, and the install finds them there. Uninstalling the package removes the service and keeps the VM and its data.",
+  "windowsScope": "machine",
+  "service": {
+    "name": "DbDataKit",
+    "unregister": "service uninstall"
+  },
+  "scoopKeepsService": true,
+  "scoopWith": {
+    "zips": [
+      "linux-x64"
+    ],
+    "files": [
+      "SHA256SUMS",
+      "release.sigstore.json"
+    ],
+    "optionalFiles": [
+      "images.json"
+    ]
+  }
 }

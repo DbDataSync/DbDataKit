@@ -12,7 +12,7 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     private const string VmUsage =
-        "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> --release-file SHA256SUMS --release-file release.sigstore.json [--release-file <file>]...\n" +
+        "Usage: dbdatakit vm create --folder <dir> --os fedora-coreos --os-version <version> --image <file> --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--trust-release-commit <commit>]...\n" +
         "                           [--host-settings <host.yaml>] [--load-images <archive>]... [--ignition <file>] [--name <name>] [--cpus <n>] [--memory-mib <n>]\n" +
         "                           [--data-gib <n>] [--publish [<address>:]<port>[:<guest port>]]... [--accel kvm|tcg]\n" +
         "       dbdatakit vm start|status --folder <dir> [--accel kvm|tcg]\n" +
@@ -155,7 +155,7 @@ public static partial class HostProgram
 
     // the options that make a VM, which `vm create` and, on Windows, `service install` take
     private static readonly string[] VmCreateSingles = ["--os", "--os-version", "--image", "--release", "--host-settings", "--ignition", "--name", "--cpus", "--memory-mib", "--data-gib"];
-    private static readonly string[] VmCreateRepeated = ["--release-file", "--load-images", "--publish"];
+    private static readonly string[] VmCreateRepeated = ["--release-file", "--load-images", "--publish", "--trust-release-commit"];
 
     private static int Number(IReadOnlyDictionary<string, string> single, string option, int fallback) => single.TryGetValue(option, out var text)
         ? int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : throw new VmKeeperException($"{option} is a whole number above 0, not '{text}'.")
@@ -174,8 +174,9 @@ public static partial class HostProgram
         var version = ReleaseZipName().Match(Path.GetFileName(zip)) is { Success: true } match
             ? match.Groups[1].Value
             : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
-        var release = new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file"));
-        CheckRelease(release, single.TryGetValue("--host-settings", out var hostSettings) ? Trusted(trust, hostSettings) : trust);
+        var commits = TrustedCommits(Many("--trust-release-commit"));
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip, Many("--release-file"), commits);
+        CheckRelease(release, (single.TryGetValue("--host-settings", out var hostSettings) ? Trusted(trust, hostSettings) : trust).WithCommits(commits));
         return new VmCreate(single.GetValueOrDefault("--name", "dbdatakit"), single["--os"], single["--os-version"], single["--image"],
             release, single.GetValueOrDefault("--host-settings"), Many("--load-images"),
             single.GetValueOrDefault("--ignition"))
@@ -202,6 +203,22 @@ public static partial class HostProgram
         {
             throw new VmKeeperException(e.Message, e);
         }
+    }
+
+    /// <summary>
+    /// The commits of <c>--trust-release-commit</c>, in lower case: full commit ids. The keeper's own check of the release accepts a release signed at
+    /// each, and the seed has the host in the VM list them in its <c>trusted_release_commits</c>.
+    /// Design: docs/host-service.md#trusting-a-branchs-release-on-a-test-machine
+    /// </summary>
+    internal static List<string> TrustedCommits(IEnumerable<string> given)
+    {
+        var commits = new List<string>();
+        foreach (var commit in given)
+        {
+            if (!ReleaseAttestation.IsCommit(commit)) throw new VmKeeperException($"--trust-release-commit is a full commit id (40 hex digits), not '{commit}'.");
+            if (!commits.Contains(commit.ToLowerInvariant())) commits.Add(commit.ToLowerInvariant());
+        }
+        return commits;
     }
 
     // the trust with the further commits the host settings at path trust (trusted_release_commits)
@@ -330,7 +347,7 @@ public static partial class HostProgram
     /// Design: docs/vm-keeper.md#upgrading-the-hosts-release
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static async Task WatchSeedAsync(Task ready, HostUpgrades upgrades, Action answered, ILogger log, CancellationToken stop)
+    private static async Task WatchSeedAsync(Task ready, HostUpgrades upgrades, string settingsPath, Action answered, ILogger log, CancellationToken stop)
     {
         var seed = new GuestSeed();
         if (!seed.InVm) return;
@@ -344,11 +361,11 @@ public static partial class HostProgram
         {
             return;
         }
-        await ApplySeedAsync(seed, seed.Pending!, upgrades, answered, log, stop);
+        await ApplySeedAsync(seed, seed.Pending!, upgrades, settingsPath, answered, log, stop);
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static async Task ApplySeedAsync(GuestSeed seed, string version, HostUpgrades upgrades, Action answered, ILogger log, CancellationToken stop)
+    private static async Task ApplySeedAsync(GuestSeed seed, string version, HostUpgrades upgrades, string settingsPath, Action answered, ILogger log, CancellationToken stop)
     {
         seed.Take(version);
         seed.Say($"the host applies release {version} from the seed");
@@ -356,6 +373,8 @@ public static partial class HostProgram
         System.Text.Json.Nodes.JsonObject answer;
         try
         {
+            // the seed adds the commits the keeper was told to trust to the settings while this host runs; the release is checked against them
+            upgrades.Settings = upgrades.Settings with { TrustedReleaseCommits = HostSettingsFile.Load(settingsPath).TrustedReleaseCommits };
             answer = await upgrades.AskAsync(new System.Text.Json.Nodes.JsonObject
             {
                 ["upgrade"] = new System.Text.Json.Nodes.JsonObject { ["images"] = GuestSeed.ImagesOf(version) },

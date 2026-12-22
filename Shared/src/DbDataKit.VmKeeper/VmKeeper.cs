@@ -27,9 +27,10 @@ public sealed record VmCreate(
 /// <summary>
 /// The host's release the keeper checks and the seed disk carries: the release's zip, which names its version and which the release's files list, and
 /// those files (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>). The seed carries the files, not the zip: the host in the VM runs
-/// from the host image <c>images.json</c> names.
+/// from the host image <c>images.json</c> names. <c>TrustedCommits</c> are the commits the host in the VM trusts a release of besides the suite's
+/// own (<c>trusted_release_commits</c>).
 /// </summary>
-public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files)
+public sealed record HostRelease(string Version, string Zip, IReadOnlyList<string> Files, IReadOnlyList<string>? TrustedCommits = null)
 {
     /// <summary>The host image the release's <c>images.json</c> names; a release without one is refused naming the file.</summary>
     public string HostImage()
@@ -149,7 +150,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         var guest = platform.Guest(Machine(record));
         WriteOwnerOnly(IgnitionFile, Encoding.UTF8.GetBytes(Ignition.Write(create.Name, create.Os, key, extra, guest)));
         if (extra is not null) WriteOwnerOnly(Path.Combine(Folder, "ignition-extra.json"), Encoding.UTF8.GetBytes(extra));
-        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.HostImage(), create.Release.Files, create.HostSettings, create.ImageArchives);
+        SeedDisk.Write(SeedArchive, create.Release.Version, create.Release.HostImage(), create.Release.Files, create.HostSettings, create.ImageArchives, create.Release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
 
         await platform.CreateOverlayAsync(baseImage, Path.Combine(Folder, system.Disk), ct);
@@ -264,7 +265,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
         var hostImage = release.HostImage();
         await StopAsync(Machine(record), grace, force: false, ct);
-        SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives);
+        SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
         var report = await SettledReportAsync(ct);

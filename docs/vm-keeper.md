@@ -138,6 +138,7 @@ It holds, in this order:
 - `host-image`: the host image the release's `images.json` names;
 - `release/`: the files `--release-file` names: `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
+- `trusted-commits`: the commits `--trust-release-commit` names, one a line, when given;
 - `images/`: the image archives `--load-images` names, each made with `docker save`. They hold the host image and the services' images.
 
 The seed carries images and settings only, and no program: the release's zip names its version, and the VM runs the host from its image.
@@ -148,12 +149,13 @@ id, the seed was applied at an earlier boot and the service stops there. Otherwi
 
 - On a new VM: it loads each image archive with `docker load`, puts the release's files in `/etc/dbdatakit/releases/<version>/`, writes
   `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's `images.json` when the seed has none,
-  in a one-off container of the host image), adds the keeper's channel to the settings, writes the machine's `dbdatakit` command
+  in a one-off container of the host image), adds the keeper's channel to the settings, adds the seed's `trusted-commits` to
+  `trusted_release_commits` of that file (`dbdatakit settings trust`), writes the machine's `dbdatakit` command
   (`dbdatakit container wrapper`), and creates the host's container (`dbdatakit container install --wait 0`). Docker starts that container at
   each boot from then on.
 - The release installed already: nothing changes.
-- Another release over an installed one: it loads the image archives first and puts the release's files in place, then leaves the release for
-  the host, which applies it at its start ([Upgrading the host's release](#upgrading-the-hosts-release)).
+- Another release over an installed one: it loads the image archives first, puts the release's files in place and adds the seed's
+  `trusted-commits` to the settings, then leaves the release for the host, which applies it at its start ([Upgrading the host's release](#upgrading-the-hosts-release)).
 
 The service writes what it did into `/etc/dbdatakit/seed/`: `outcome` (such as `installed 0.9.0`, `pending 0.9.1` or `upgraded 0.9.1`), `log`
 (its own output, and the host's when it applies a release) and `applied`. `dbdatakit seed show` in the VM prints them. An upgrade of the system

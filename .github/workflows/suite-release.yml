@@ -411,8 +411,10 @@ jobs:
           path: ${{ runner.temp }}/images/images.json
           if-no-files-found: error
 
-  # The host service, dbdatakit (DbDataHost/): its linux-x64 zip with the relay beside the program, and images.json, the digests of the images
-  # this release pushed (none for a snapshot that is not a dry run), with checksums, the tag and the GitHub Release. The release name is the program's.
+  # The host service, dbdatakit (DbDataHost/): its linux-x64 zip with the relay beside the program, its win-x64 zip (the program of a Windows machine,
+  # which runs the suite in the keeper's VM from the Linux zip), and images.json, the digests of the images this release pushed (none for a snapshot
+  # that is not a dry run), with checksums, the tag and the GitHub Release. The release name is the program's. The Scoop package of the Windows program
+  # (DbDataHost/dist.json) carries the Linux zip, SHA256SUMS, release.sigstore.json and images.json beside it.
   host:
     needs: [guard, images]
     if: ${{ !cancelled() && needs.guard.result == 'success' && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
@@ -442,14 +444,20 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataHost/global.json
-      - name: Package linux-x64
-        run: DbDataHost/scripts/package.sh "$VERSION" "$PWD/assets"
-      - name: Smoke test the zip
+      - name: Package linux-x64 and win-x64
         run: |
-          mkdir "$RUNNER_TEMP/zip-smoke"
+          DbDataHost/scripts/package.sh "$VERSION" "$PWD/assets"
+          DbDataHost/scripts/package.sh "$VERSION" "$PWD/assets" --rid win-x64
+      - name: Smoke test the zips
+        run: |
+          mkdir "$RUNNER_TEMP/zip-smoke" "$RUNNER_TEMP/zip-smoke-win"
           unzip -q "assets/$PRODUCT-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/relay/dbdatakit-relay.dll"
           "$RUNNER_TEMP/zip-smoke/dbdatakit" help | grep -q 'Usage: dbdatakit serve'
+          # the Windows program cannot run here: its files are what the package promises
+          unzip -q "assets/$PRODUCT-v$VERSION-win-x64.zip" -d "$RUNNER_TEMP/zip-smoke-win"
+          test -f "$RUNNER_TEMP/zip-smoke-win/$PRODUCT.exe"
+          test -f "$RUNNER_TEMP/zip-smoke-win/relay/dbdatakit-relay.dll"
       - uses: actions/download-artifact@v8
         if: ${{ needs.images.result == 'success' }}
         with:
@@ -506,7 +514,7 @@ jobs:
             --verify-tag \
             --latest=false \
             --title "$PRODUCT $VERSION (the host service)" \
-            --notes "The host service, $PRODUCT $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. It runs the suite's services from their images on one Linux machine, needs Docker or rootful Podman, and carries its own .NET runtime. images.json lists the images of this release, each by its digest. The version is the UTC date and time this release was built." \
+            --notes "The host service, $PRODUCT $VERSION, built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SHA. It runs the suite's services from their images: on a Linux machine, which needs Docker or rootful Podman, and on a Windows machine with the Hyper-V role, in a Linux VM its keeper makes (install it there with Scoop: scoop install -g $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PRODUCT/dist/$PRODUCT.json). It carries its own .NET runtime. images.json lists the images of this release, each by its digest. The version is the UTC date and time this release was built." \
             "${prerelease_flag[@]}" \
             assets/*
       - uses: ./.github/actions/publish-dist
@@ -545,8 +553,8 @@ jobs:
             wants=('-linux-x64.zip')
             # the command-line tools and Runner runtimes whose servers plan 33 SC23 deleted: a zip each, no installer
             case "$product" in dbdatastore|dbdatabuild|dbdatasync) wants=('-win-x64.zip' '-linux-x64.zip') ;; esac
-            # the host service: a Linux zip, and the digest of every image this release built (a dry run always builds them)
-            case "$product" in dbdatakit) wants=('-linux-x64.zip' 'images.json') ;; esac
+            # the host service: a zip each for Linux and Windows, and the digest of every image this release built (a dry run always builds them)
+            case "$product" in dbdatakit) wants=('-linux-x64.zip' '-win-x64.zip' 'images.json') ;; esac
             # the ODBC proxy: one Windows zip per program, of its own bitness, and no installer (Scoop registers the service)
             case "$product" in dbdatakit-proxy-x64) wants=('-win-x64.zip') ;; dbdatakit-proxy-x32) wants=('-win-x86.zip') ;; esac
             for want in "${wants[@]}"; do

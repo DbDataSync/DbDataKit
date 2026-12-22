@@ -140,7 +140,7 @@ public static partial class HostProgram
     }
 
     private const string WindowsUpgradeUsage =
-        "Usage: dbdatakit upgrade --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--load-images <archive>]... [--settings <file>]\n" +
+        "Usage: dbdatakit upgrade --release <zip> --release-file images.json --release-file SHA256SUMS --release-file release.sigstore.json [--load-images <archive>]... [--trust-release-commit <commit>]... [--settings <file>]\n" +
         "       dbdatakit upgrade rollback [--admin <login>] [--settings <file>]";
 
     /// <summary>
@@ -168,6 +168,7 @@ public static partial class HostProgram
         string? zip = null, admin = null;
         var files = new List<string>();
         var archives = new List<string>();
+        var trusted = new List<string>();
         for (var i = verb.Length == 0 ? 1 : 2; i < words.Count; i++)
         {
             var value = i + 1 < words.Count ? words[i + 1] : null;
@@ -176,6 +177,7 @@ public static partial class HostProgram
                 case "--release" when verb.Length == 0 && value is not null && zip is null: zip = value; i++; break;
                 case "--release-file" when verb.Length == 0 && value is not null: files.Add(value); i++; break;
                 case "--load-images" when verb.Length == 0 && value is not null: archives.Add(value); i++; break;
+                case "--trust-release-commit" when verb.Length == 0 && value is not null: trusted.Add(value); i++; break;
                 case "--admin" when verb == "rollback" && value is not null && admin is null: admin = value; i++; break;
                 case "--images" when verb.Length == 0:
                     await error.WriteLineAsync("dbdatakit: on Windows, upgrade takes the host's release zip and its files, which the VM installs from its seed disk: " +
@@ -230,8 +232,9 @@ public static partial class HostProgram
         var version = ReleaseZipName().Match(Path.GetFileName(zip!)) is { Success: true } match
             ? match.Groups[1].Value
             : throw new VmKeeperException($"{zip} is not named as the host's release zip is (dbdatakit-v<version>-linux-x64.zip).");
-        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files);
-        CheckRelease(release, trust);
+        var commits = TrustedCommits(trusted);
+        var release = new DbDataKit.VmKeeper.HostRelease(version, zip!, files, commits);
+        CheckRelease(release, trust.WithCommits(commits));
         var from = keeper.Read().Release;
         await output.WriteLineAsync($"The VM {name} shuts down, and starts again on a seed disk of release {version}; the host in it applies the release by an upgrade and a handover. This takes a few minutes.");
         await output.FlushAsync(stop);
@@ -449,7 +452,8 @@ public static partial class HostProgram
     [SupportedOSPlatform("windows")]
     private static async Task<int> WindowsServiceCommandAsync(List<string> words, HostSettings settings, string path, VmKeeper keeper, TextWriter output, TextWriter error, CancellationToken stop, ReleaseTrust trust)
     {
-        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n       dbdatakit service uninstall [--settings <file>]";
+        const string usage = "Usage: dbdatakit service install [--settings <file>] [<the options of vm create but --folder>]\n" +
+            "       (without --release, the release beside this program: the Scoop package carries its Linux zip, SHA256SUMS, release.sigstore.json and images.json)\n       dbdatakit service uninstall [--settings <file>]";
         if (words.Count < 2 || words[1] is not ("install" or "uninstall"))
         {
             await error.WriteLineAsync("dbdatakit: on Windows, service takes install or uninstall.\n" + usage);
@@ -489,6 +493,7 @@ public static partial class HostProgram
         }
         else
         {
+            UseReleaseBesideProgram(AppContext.BaseDirectory, single, many);
             var record = await keeper.CreateAsync(VmCreateOf("service install", single, many, trust), stop);
             await output.WriteLineAsync($"Made the VM {record.Name} in {keeper.Folder}: {record.Os} {record.System.Version}, {record.Cpus} CPUs, {record.MemoryMib} MiB, a data disk of {record.DataGib} GiB, the host's release {record.Release}.");
         }
@@ -500,6 +505,26 @@ public static partial class HostProgram
         scm.Start(WindowsServiceName);
         await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
         return 0;
+    }
+
+    /// <summary>
+    /// The release the Scoop package puts beside the program (the Linux zip with <c>SHA256SUMS</c>, <c>release.sigstore.json</c> and
+    /// <c>images.json</c>), which <c>service install</c> takes for <c>--release</c> and its files when it is given neither. A release the options name is
+    /// used as given, with the files they name. Several release zips beside the program are refused, since the program cannot tell which one is its own.
+    /// Design: docs/host-service.md#install
+    /// </summary>
+    internal static void UseReleaseBesideProgram(string folder, Dictionary<string, string> single, Dictionary<string, List<string>> many)
+    {
+        if (single.ContainsKey("--release")) return;
+        var zips = Directory.Exists(folder)
+            ? Directory.GetFiles(folder, "dbdatakit-v*-linux-x64.zip").Where(z => ReleaseZipName().IsMatch(Path.GetFileName(z))).Order(StringComparer.Ordinal).ToList()
+            : new List<string>();
+        if (zips.Count == 0) return;
+        if (zips.Count > 1)
+            throw new VmKeeperException($"{folder} holds {zips.Count} release zips ({string.Join(", ", zips.Select(Path.GetFileName))}); name the one to install with --release.");
+        single["--release"] = zips[0];
+        if (!many.ContainsKey("--release-file"))
+            many["--release-file"] = new[] { "SHA256SUMS", "release.sigstore.json", "images.json" }.Select(f => Path.Combine(folder, f)).Where(File.Exists).ToList();
     }
 
     /// <summary>

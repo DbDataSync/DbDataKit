@@ -26,7 +26,7 @@ public sealed class SeedScriptTests : IDisposable
 
     private string Calls => File.Exists(Path_("/calls")) ? File.ReadAllText(Path_("/calls")) : "";
 
-    private string Seed(string version, bool images = false, string? settings = null)
+    private string Seed(string version, bool images = false, string? settings = null, IReadOnlyList<string>? trusted = null)
     {
         var device = Path_(Device);
         Directory.CreateDirectory(Path.GetDirectoryName(device)!);
@@ -40,7 +40,7 @@ public sealed class SeedScriptTests : IDisposable
         }
         string? hostYaml = null;
         if (settings is not null) File.WriteAllText(hostYaml = Path.Combine(work, "host.yaml"), settings);
-        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives);
+        return SeedDisk.Write(device, version, HostImage, [imagesJson], hostYaml, archives, trusted);
     }
 
     private (int Code, string Output) Boot(string? channelFrom = null)
@@ -111,6 +111,34 @@ public sealed class SeedScriptTests : IDisposable
         Assert.True(code == 0, output);
         Assert.Equal("schema: host/1\nservices: {}\nchannel:\n  listen: tcp\n  from: 10.78.70.1\n", SettingsText);
         Assert.DoesNotContain("settings init", Calls);
+    }
+
+    [Fact]
+    public void The_commits_a_seed_lists_go_into_the_new_settings_and_into_the_settings_before_the_host_applies_a_newer_release()
+    {
+        Skip();
+        const string first = "26d16513386ffaa790b1c32f927544f1322e4194";
+        const string second = "0123456789abcdef0123456789abcdef01234567";
+        Seed("1.0.0", trusted: [first]);
+        var (code, output) = Boot();
+        Assert.True(code == 0, output);
+        Assert.Contains($"{HostImage} settings trust --settings {HostSettingsFile.DefaultPath} {first}", Calls);
+        Assert.True(Calls.IndexOf("settings init", StringComparison.Ordinal) < Calls.IndexOf("settings trust", StringComparison.Ordinal));
+        File.Delete(Path_("/calls"));
+
+        Seed("1.1.0", trusted: [first, second]);
+        (code, output) = Boot();
+        Assert.True(code == 0, output);
+        // the trust is in the settings before the host takes the release the seed leaves it
+        Assert.Contains($"{HostImage} settings trust --settings {HostSettingsFile.DefaultPath} {first} {second}", Calls);
+        Assert.Equal("1.1.0", Guest.Pending);
+        File.Delete(Path_("/calls"));
+
+        // a seed that lists no commit trusts none
+        Seed("1.2.0");
+        (code, output) = Boot();
+        Assert.True(code == 0, output);
+        Assert.DoesNotContain("settings trust", Calls);
     }
 
     [Fact]

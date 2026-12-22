@@ -7,14 +7,17 @@ namespace DbDataKit.VmKeeper;
 /// (<see cref="Ignition.SeedScript"/>). Its first four entries are small, so the guest reads them without reading the rest: <c>version</c> (the
 /// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once), <c>action</c> (<see cref="Install"/>) and
 /// <c>host-image</c> (the host image the host's container runs). Then come the release's files in <c>release/</c> (<c>images.json</c>,
-/// <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when
-/// given): images and settings, and no program, since the host runs from its image. A disk needs whole sectors, so the archive is padded with zeros
-/// to a whole MiB, which tar reads as the end of the archive.
+/// <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), <c>host.yaml</c> (the first settings, when given), <c>trusted-commits</c> (commits to trust a
+/// release of, when given) and <c>images/*.tar</c> (images to load, when given): images and settings, and no program, since the host runs from its
+/// image. A disk needs whole sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the archive.
 /// Design: docs/vm-keeper.md#the-seed-disk
 /// </summary>
 public static class SeedDisk
 {
     private const int Padding = 1 << 20;
+
+    /// <summary>The file of a seed that lists, one a line, the commits the host in the VM trusts a release of; the guest adds them to its settings (<c>dbdatakit settings trust</c>).</summary>
+    public const string TrustedCommitsFile = "trusted-commits";
 
     /// <summary>The action of a seed that installs its release on a new VM, or leaves it for the host to apply over an installed one.</summary>
     public const string Install = "install";
@@ -22,10 +25,11 @@ public static class SeedDisk
     /// <summary>
     /// Writes the seed disk <paramref name="path"/> of release <paramref name="version"/> whose host runs from <paramref name="hostImage"/>, with the
     /// release's files <paramref name="releaseFiles"/> (<c>images.json</c>, <c>SHA256SUMS</c>, <c>release.sigstore.json</c>), the first settings
-    /// <paramref name="hostSettings"/> and the image archives <paramref name="imageArchives"/>.
+    /// <paramref name="hostSettings"/>, the image archives <paramref name="imageArchives"/> and the commits <paramref name="trustedCommits"/> the host in
+    /// the VM trusts a release of.
     /// </summary>
     /// <returns>The seed's id.</returns>
-    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
+    public static string Write(string path, string version, string hostImage, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null)
     {
         CheckVersion(version);
         if (string.IsNullOrWhiteSpace(hostImage) || hostImage.Any(char.IsWhiteSpace)) throw new VmKeeperException($"'{hostImage}' is not an image.");
@@ -54,6 +58,16 @@ public static class SeedDisk
                 {
                     using var content = File.OpenRead(hostSettings);
                     AddFile(tar, "host.yaml", content, content.Length, 0x1A4);
+                }
+                if (trustedCommits is { Count: > 0 })
+                {
+                    var listed = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', trustedCommits) + "\n"));
+                    AddFile(tar, TrustedCommitsFile, listed, listed.Length, 0x1A4);
+                }
+                if (trustedCommits is { Count: > 0 })
+                {
+                    var listed = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', trustedCommits) + "\n"));
+                    AddFile(tar, TrustedCommitsFile, listed, listed.Length, 0x1A4);
                 }
                 if (imageArchives.Count > 0) AddFolder(tar, "images");
                 foreach (var archive in imageArchives)
