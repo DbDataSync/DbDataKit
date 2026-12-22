@@ -7,26 +7,27 @@ namespace DbDataKit.Web.Trust;
 public sealed class JoinRequestFileException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The join a server makes at its next start, <c>join-request.yaml</c> in its data folder (format <c>join-request/1</c>): the console's address and the
-/// thumbprint of its certificate, the single-use token, and optionally the address the console should call the server at. The <c>pair</c> command writes
+/// The join a server makes at its next start, <c>join-request.yaml</c> in its data folder (format <c>join-request/2</c>): the address of the console's
+/// listener for parts and the fingerprint of the suite's root, which the console's certificate there must chain to, the single-use token, and optionally
+/// the address the console should call the server at. The <c>pair</c> command writes
 /// it and the service reads it at its join step and deletes it once joined. It holds the token, so on Linux it is written readable by its owner only.
 /// </summary>
-/// <param name="Console">The console's https address.</param>
-/// <param name="ConsoleThumbprint">The SHA-256 of the console's certificate, 64 lower-case hex digits (written <c>sha256:</c> and the digits).</param>
+/// <param name="Console">The https address of the console's listener for parts.</param>
+/// <param name="SuiteRoot">The SHA-256 of the suite's root certificate, 64 lower-case hex digits (written <c>sha256:</c> and the digits).</param>
 /// <param name="Token">The join token, as <see cref="JoinTokenText.Normalize"/> writes it.</param>
 /// <param name="Address">The address the console calls this server at; null to let the server say its own.</param>
-public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, string Token, Uri? Address = null)
+public sealed record JoinRequestFile(Uri Console, string SuiteRoot, string Token, Uri? Address = null)
 {
-    public const string Schema = "join-request/1";
+    public const string Schema = "join-request/2";
     public const string FileName = "join-request.yaml";
 
-    private static readonly string[] Keys = ["schema", "console", "console_thumbprint", "token", "address"];
+    private static readonly string[] Keys = ["schema", "console", "suite_root", "token", "address"];
 
     /// <summary>A request from what a person typed; throws <see cref="ArgumentException"/> naming the value that is not right.</summary>
-    public static JoinRequestFile From(string console, string consoleThumbprint, string token, string? address = null)
+    public static JoinRequestFile From(string console, string suiteRoot, string token, string? address = null)
     {
         if (JoinAddresses.Problem(console) is { } c) throw new ArgumentException($"The console's address '{console}' cannot be used: {c}.", nameof(console));
-        var thumbprint = Thumbprints.Parse(consoleThumbprint) ?? throw new ArgumentException($"The console's thumbprint is written {Thumbprints.Prefix} and 64 hex digits, as the console printed it.", nameof(consoleThumbprint));
+        var thumbprint = Thumbprints.Parse(suiteRoot) ?? throw new ArgumentException($"The suite's root is written {Thumbprints.Prefix} and 64 hex digits, as the console printed it.", nameof(suiteRoot));
         var normal = JoinTokenText.Normalize(token) ?? throw new ArgumentException("That is not a join token (26 letters and digits, as the console printed it).", nameof(token));
         if (address is not null && JoinAddresses.Problem(address) is { } a) throw new ArgumentException($"The address '{address}' cannot be used: {a}.", nameof(address));
         return new JoinRequestFile(new Uri(console), thumbprint, normal, address is null ? null : new Uri(address));
@@ -42,7 +43,7 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
             .Append("# A join this server makes at its next start; the service deletes this file once it has joined. It holds a single-use token: do not copy it.\n")
             .Append("schema: ").Append(Schema).Append('\n')
             .Append("console: ").Append(YamlText.Scalar(Text(Console))).Append('\n')
-            .Append("console_thumbprint: ").Append(YamlText.Scalar(Thumbprints.Format(ConsoleThumbprint))).Append('\n')
+            .Append("suite_root: ").Append(YamlText.Scalar(Thumbprints.Format(SuiteRoot))).Append('\n')
             .Append("token: ").Append(YamlText.Scalar(Token)).Append('\n');
         if (Address is not null) text.Append("address: ").Append(YamlText.Scalar(Text(Address))).Append('\n');
         return text.ToString();
@@ -104,7 +105,7 @@ public sealed record JoinRequestFile(Uri Console, string ConsoleThumbprint, stri
             throw new JoinRequestFileException($"The join request '{path}' has the key '{unknown.Key.Value}', which {Schema} does not have. Run the pair command again.");
         try
         {
-            return From(Value("console") ?? throw Missing("console"), Value("console_thumbprint") ?? throw Missing("console_thumbprint"), Value("token") ?? throw Missing("token"), Value("address"));
+            return From(Value("console") ?? throw Missing("console"), Value("suite_root") ?? throw Missing("suite_root"), Value("token") ?? throw Missing("token"), Value("address"));
         }
         catch (ArgumentException ex) { throw new JoinRequestFileException($"The join request '{path}' cannot be used: {ex.Message.Split(" (Parameter")[0]}", ex); }
 

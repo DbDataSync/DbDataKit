@@ -72,13 +72,13 @@ public interface IJoinCallback
 /// <summary>
 /// The console's half of the join. A server sends a <see cref="JoinRequest"/>: the console finds the token by its verifier, checks the proof, the token's
 /// state, product and group, calls the server back at the address it gave with that certificate pinned, and only then spends the token and answers with
-/// its own identity. Every refusal is audited with who made the token and the token's id, never its value; a refused try counts against the token, and
+/// its own identity and the server's suite certificate, which names its kind, group and instance and carries the token's role ceiling. Every refusal is audited with who made the token and the token's id, never its value; a refused try counts against the token, and
 /// <see cref="JoinTokens.MaxTries"/> of them cancel it. The joining server is told why only once it has proved it holds the token.
 /// Design: docs/install.md#pairing
 /// </summary>
 /// <param name="console">The console's identity: its id and the key its tokens are signed with.</param>
 /// <param name="consoleName">The console's name, as servers list it.</param>
-/// <param name="certificate">The fingerprint of the certificate the console presents, read at each join (the joining server pinned it).</param>
+/// <param name="suite">The console's suite authority: the root the joining server pinned, and the certificate it is issued.</param>
 /// <param name="tokens">The join tokens.</param>
 /// <param name="callback">How the console calls a joining server back.</param>
 /// <param name="audit">Where every join and refusal is recorded.</param>
@@ -86,12 +86,9 @@ public interface IJoinCallback
 /// <param name="generation">The console's compatibility generation; tests replace it.</param>
 /// <param name="programVersion">The console's program version; the running program's by default.</param>
 /// <param name="groups">The console's groups: what a joining server is handed about its group, and whether it may join it; null hands nothing.</param>
-/// <param name="servedInFront">The fingerprints of the certificates a front on the console's machine serves for the console's addresses, read at each
-/// join: a server that reaches the console through the front pins one of them, and the console takes a proof made over it. Null: no front.</param>
 public sealed partial class JoinService(
-    ConsoleIdentity console, string consoleName, Func<string> certificate, IJoinTokenStore tokens, IJoinCallback callback, IAuditLog audit,
-    TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null,
-    Func<IReadOnlyList<string>>? servedInFront = null)
+    ConsoleIdentity console, string consoleName, DbDataKit.Trust.ISuiteIssuer suite, IJoinTokenStore tokens, IJoinCallback callback, IAuditLog audit,
+    TimeProvider? clock = null, int generation = SuiteCompatibility.Generation, string? programVersion = null, IJoinGroups? groups = null)
 {
     public const string AuditCommand = "server.join";
     private const string Unknown = "unknown";
@@ -121,13 +118,10 @@ public sealed partial class JoinService(
         const string NotAccepted = "The console did not accept the join. Make a new command on the console (dbdatakit-console setup invite) and run it on this machine.";
         if (record is null) return Refuse(403, "no join token has this verifier", NotAccepted, counts: false);
 
-        // the certificate the server pinned: the console's own, or one the front serves; the call back names the one the proof was made over
-        var own = certificate();
-        var proof = Base64Url.Decode(request.Proof!);
-        var ownFingerprint = (servedInFront?.Invoke() ?? []).Where(f => f != own).Prepend(own)
-            .FirstOrDefault(f => ConsoleSigningKey.Verify(key, JoinProof.Request(f, request), proof));
-        if (ownFingerprint is null)
-            return Refuse(403, $"the proof does not match token {record.Id} (made for another console, or not made with the token)", NotAccepted, counts: true);
+        // the proof covers the suite's root the server pinned, so a proof made for another suite does not hold here
+        var ownFingerprint = suite.RootFingerprint;
+        if (!ConsoleSigningKey.Verify(key, JoinProof.Request(ownFingerprint, request), Base64Url.Decode(request.Proof!)))
+            return Refuse(403, $"the proof does not match token {record.Id} (made for another suite's console, or not made with the token)", NotAccepted, counts: true);
 
         switch (record.StateAt(now))
         {
@@ -168,11 +162,24 @@ public sealed partial class JoinService(
         if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
 
         var joinedGroup = request.Group ?? record.Group ?? handover?.Group;
+        DbDataKit.Trust.SuiteIssued issued;
+        try
+        {
+            var name = DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.ForProduct(record.Product)!, joinedGroup, request.InstanceId!);
+            issued = await suite.IssueAsync(Convert.FromBase64String(request.CertificateRequest!), name, [address.IdnHost], ServerRoles.Names(record.Ceiling), ct);
+        }
+        catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)
+        {
+            // the token is spent: the server is told to make a new command once what stopped the certificate is fixed
+            Audit(now, record, target, "refused after the token was spent: the certificate was not issued: " + ex.Message);
+            return new JoinOutcome(500, null, null, "the certificate was not issued: " + ex.Message,
+                $"The console accepted the token but could not issue this server's certificate: {ex.Message}. Make a new command on the console once this is fixed.");
+        }
         var server = new JoinedServer(request.InstanceId!, string.IsNullOrWhiteSpace(request.Name) ? request.InstanceId! : request.Name!, record.Product, address,
             request.CertificateFingerprint!, serverKey, record.Ceiling, joinedGroup, record.Id, record.MadeBy, now, request.Generation, request.ProgramVersion)
         { Listeners = request.Listeners };
         var answer = new JoinAnswer(console.Id, consoleName, Base64Url.Encode(console.Key.PublicKey), [.. ServerRoles.Names(record.Ceiling)], joinedGroup, server.InstanceId,
-            handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link);
+            handover?.GroupKey, handover?.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, handover?.Link, issued, suite.ConsoleThumbprint);
         Audit(now, record, target, "joined");
         return new JoinOutcome(200, server, answer, null, null);
     }
@@ -203,6 +210,7 @@ public sealed partial class JoinService(
         : r.TokenKey is null || Base64Url.Decode(r.TokenKey) is not { Length: ConsoleSigningKey.PublicKeyLength } ? "the token key is missing or not a 32-byte key"
         : r.Proof is null || Base64Url.Decode(r.Proof) is not { Length: 64 } ? "the proof is missing or not a signature"
         : r.Product is not { } p || !ProductPattern().IsMatch(p) ? "the product is missing or not a lower-case name"
+        : DbDataKit.Trust.SuiteKinds.ForProduct(p) is null or DbDataKit.Trust.SuiteKinds.Host ? $"'{p}' is not a server that joins"
         : r.Group is { } g && !GroupPattern().IsMatch(g) ? "the group is not letters, digits and . _ -, up to 64"
         : r.InstanceId is not { } i || !IdPattern().IsMatch(i) ? "the instance id is missing or not valid (letters, digits and . _ : -, up to 64)"
         : r.Name is { } n && (n.Length > 100 || n.Any(char.IsControl)) ? "the name is too long or has control characters"
@@ -212,6 +220,7 @@ public sealed partial class JoinService(
         : ListenersProblem(r.Listeners) is { } l ? l
         : r.GroupKey is { } k && !IsKey(k) ? "the group key is not base64 of 32 bytes"
         : r.GroupCheck is { } c && !IsCheck(c) ? "the group's check value is not base64 of a value a group key wrote"
+        : DbDataKit.Trust.SuiteAuthority.RequestProblem(r.CertificateRequest) is { } q ? q
         : null;
 
     // a check value is the version byte, the nonce, the tag and a short known text: well under 256 bytes

@@ -13,12 +13,12 @@ namespace DbDataKit.Server;
 /// </summary>
 /// <param name="keys">The key the console signs with; needed to answer a join, not to make a token.</param>
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>
-/// <param name="certificateFingerprint">The fingerprint of the certificate the console presents now; needed to make the command of a token (<see cref="Invite"/>).</param>
+/// <param name="suite">The console's suite authority: the root a command pins, and the certificate a joining server is issued; needed to make the
+/// command of a token (<see cref="Invite"/>) and to answer a join.</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
-/// <param name="front">The certificates a front on the console's machine serves (the host on Windows): a command for an address the front serves
-/// names the front's certificate, and a join pinned to it is taken. Null: no front.</param>
-public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, Func<string>? certificateFingerprint = null,
-    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, ConsoleFront? front = null)
+/// <param name="partsPort">The port of the console's listener for parts, where a server joins; null: the default.</param>
+public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, DbDataKit.Trust.ISuiteIssuer? suite = null,
+    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, Func<int>? partsPort = null)
 {
     /// <summary>
     /// The servers that join the console by a token, in the order the Add a server screen offers them, with the name the screen shows for each and the
@@ -71,17 +71,19 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     }
 
     /// <summary>
-    /// Makes a token and the command that spends it, for a server that reaches the console at <paramref name="address"/>: what the Add a server screen
-    /// shows once. The command names the certificate the server is served at that address: the front's, when a front serves it, else the console's. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
+    /// Makes a token and the command that spends it, for a server that reaches the console at the host of <paramref name="address"/>: what the Add a
+    /// server screen shows once. The command names the console's listener for parts on that host, and the suite's root, which the console's certificate
+    /// there chains to. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
     /// </summary>
     public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
     {
-        var own = certificateFingerprint?.Invoke() ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
-        // a server that reaches the console through the front of the console's machine is served the front's certificate, and pins that one
-        var fingerprint = front?.FingerprintFor(address.Host) ?? own;
+        var root = RootFingerprint ?? throw new InvalidOperationException("This console's joins were opened without its suite authority.");
         var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
-        return (minted, Command(scope.Product, address, minted.Token, fingerprint));
+        return (minted, Command(scope.Product, PartsAddress(address), minted.Token, root));
     }
+
+    /// <summary>The console's listener for parts on the host of <paramref name="address"/>: where a server or a machine joins.</summary>
+    public Uri PartsAddress(Uri address) => new UriBuilder(address) { Port = partsPort?.Invoke() ?? DbDataKit.Hosting.Startup.SuiteServices.ConsolePartsPort, Path = "" }.Uri;
 
     /// <summary>The tokens still waiting to be used, oldest first: what the Add a server screen lists (never a token's value or verifier).</summary>
     public IReadOnlyList<JoinTokenRecord> Waiting() =>
@@ -97,19 +99,19 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
         return Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
     }
 
-    /// <summary>The fingerprint of the certificate the console presents now; null when the joins were opened without it.</summary>
-    public string? CertificateFingerprint => certificateFingerprint?.Invoke();
+    /// <summary>The fingerprint of the suite's root, which a join command pins; null when the joins were opened without the suite authority.</summary>
+    public string? RootFingerprint => suite?.RootFingerprint;
 
-    /// <summary>The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
-    public static string Command(string product, Uri console, string token, string certificateFingerprint) =>
-        $"{Products[product]} {JoinPairCommand.Name} --host {console.GetLeftPart(UriPartial.Authority)} --token {token} --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
+    /// <summary>The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7802 --token ... --suite-root sha256:...</c>.</summary>
+    public static string Command(string product, Uri console, string token, string rootFingerprint) =>
+        $"{Products[product]} {JoinPairCommand.Name} --host {console.GetLeftPart(UriPartial.Authority)} --token {token} --suite-root {Thumbprints.Format(rootFingerprint)}";
 
     /// <summary>The console's half of the join for one request: made with the key the console signs with now.</summary>
-    public async Task<JoinService> ServiceAsync(Func<string> certificateFingerprint, CancellationToken ct)
+    public async Task<JoinService> ServiceAsync(CancellationToken ct)
     {
         var identity = await Keys.GetOrCreateAsync(ct);
-        return new JoinService(identity, ConsoleInstances.ClientName, certificateFingerprint, Tokens, new HttpJoinCallback(), new JoinAudit(state), _clock, groups: Groups,
-            servedInFront: front is null ? null : () => [.. front.Served().Select(s => s.Fingerprint)]);
+        return new JoinService(identity, ConsoleInstances.ClientName, suite ?? throw new InvalidOperationException("This console's joins were opened without its suite authority."),
+            Tokens, new HttpJoinCallback(), new JoinAudit(state), _clock, groups: Groups);
     }
 
     /// <summary>

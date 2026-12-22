@@ -16,12 +16,13 @@ namespace DbDataKit.Web.Trust;
 /// <param name="Listeners">The server's listen settings by their name in its settings file, which the console hands on to further instances of its group; null for none.</param>
 /// <param name="GroupKey">The key the server's group already holds, sent so a console that holds none for the group keeps it; null when the server holds none.</param>
 /// <param name="GroupCheck">The group's check value in the state the server shares, so the console refuses the join when its copy of the key does not open it; null when the group has no key.</param>
+/// <param name="CertificateRequest">A PKCS#10 request (DER) for the key the server made for its suite certificate.</param>
 public sealed record JoiningServer(string Product, string InstanceId, string? Name, Uri? Address, string CertificateFingerprint, ConsoleSigningKey Key, string? Group = null,
-    IReadOnlyDictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null);
+    IReadOnlyDictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null, byte[]? CertificateRequest = null);
 
 /// <summary>The console a server joined: whom it trusts from now on, and the console's certificate it pins.</summary>
-/// <param name="Url">The console's address.</param>
-/// <param name="CertificateFingerprint">The console's certificate, as the join command named it.</param>
+/// <param name="Url">The address of the console's listener for parts, as the join command named it.</param>
+/// <param name="CertificateFingerprint">The certificate the console presents on its own listener, as the console's answer named it.</param>
 /// <param name="Ceiling">The console's role ceiling on this server.</param>
 /// <param name="Group">The group this server is in now; null for none.</param>
 /// <param name="ConsoleId">The console's id, the issuer of its tokens.</param>
@@ -39,6 +40,9 @@ public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicK
     /// <summary>The link of this server's group with its partner group; null when the console made none.</summary>
     public JsonObject? Link { get; init; }
 
+    /// <summary>The server's suite certificate the console issued, with what it chains to and the published policy; null when the join asked for none.</summary>
+    public DbDataKit.Trust.SuiteIssued? Suite { get; init; }
+
     /// <summary>The console as a paired client of this server, which validates the console's tokens.</summary>
     public PairedClient AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
 }
@@ -53,7 +57,8 @@ public sealed class JoinFailedException(string message, bool refused, Exception?
 }
 
 /// <summary>
-/// The joining server's half of the join: it sends the console a <see cref="JoinRequest"/> over TLS pinned to the console's thumbprint, signed with the key
+/// The joining server's half of the join: it sends the console a <see cref="JoinRequest"/> over TLS whose certificate must chain to the suite's root the
+/// command named (<see cref="DbDataKit.Trust.SuiteRootPin"/>), signed with the key
 /// made from the token (the token itself is never sent), waits for the console's callback (<see cref="PendingJoins"/>, which the server's
 /// <see cref="JoinCallbackEndpoint"/> answers), and returns the console it now trusts.
 /// Design: docs/install.md#pairing
@@ -72,22 +77,23 @@ public static class JoinClient
         var joinId = Base64Url.Encode(RandomNumberGenerator.GetBytes(16));
         var unsigned = new JoinRequest(joinId, Base64Url.Encode(key.PublicKey), null, self.Product, self.Group, self.InstanceId, self.Name, address,
             self.CertificateFingerprint, Base64Url.Encode(self.Key.PublicKey), ownGeneration, ownProgramVersion ?? SuiteCompatibility.ProgramVersion,
-            self.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, self.GroupKey, self.GroupCheck);
-        var request = unsigned with { Proof = Base64Url.Encode(key.Sign(JoinProof.Request(file.ConsoleThumbprint, unsigned))) };
+            self.Listeners is { } listeners ? new Dictionary<string, string[]>(listeners) : null, self.GroupKey, self.GroupCheck,
+            self.CertificateRequest is { } asked ? Convert.ToBase64String(asked) : null);
+        var request = unsigned with { Proof = Base64Url.Encode(key.Sign(JoinProof.Request(file.SuiteRoot, unsigned))) };
         var console = JoinRequestFile.Text(file.Console);
 
-        using var waiting = pending.Begin(joinId, file.ConsoleThumbprint, address, self.CertificateFingerprint, self.Key);
+        using var waiting = pending.Begin(joinId, file.SuiteRoot, address, self.CertificateFingerprint, self.Key);
         var seen = "";
         // through the server's outbound gate when it has one: the console is on its list as the console it joins (ServerJoin adds it)
-        var socket = PairingClient.PinnedSocket(file.ConsoleThumbprint, f => seen = f);
+        var socket = DbDataKit.Trust.SuiteRootPin.Socket(file.SuiteRoot, f => seen = f, clock);
         using var http = new HttpClient(outbound is null ? socket : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.JoinOperation, socket)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
         HttpResponseMessage response;
         try { response = await http.PostAsJsonAsync(new Uri(file.Console, JoinEndpoint.Path), request, Json, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            if (seen.Length > 0 && seen != file.ConsoleThumbprint)
-                throw new JoinFailedException($"{console} presented the certificate {Thumbprints.Format(seen)}, not {Thumbprints.Format(file.ConsoleThumbprint)} as the join command said, so nothing was sent. " +
-                    "Check the address; something may be answering in the console's place. If the console's certificate was renewed, make a new command on the console.", refused: false, inner: ex);
+            if (seen.Length > 0 && seen != file.SuiteRoot)
+                throw new JoinFailedException($"{console} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(file.SuiteRoot)} the join command named, so nothing was sent. " +
+                    "Check that the address is the console's listener for parts (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
             throw new JoinFailedException($"{console} could not be reached to join ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
         }
         using (response)
@@ -104,11 +110,12 @@ public static class JoinClient
             try { answer = await response.Content.ReadFromJsonAsync<JoinAnswer>(Json, ct); }
             catch (JsonException) { answer = null; }
             var consoleKey = answer?.ConsolePublicKey is { } k ? Base64Url.Decode(k) : null;
-            if (answer?.ConsoleId is null || consoleKey is not { Length: ConsoleSigningKey.PublicKeyLength } || !ServerRoles.TryParse(answer.Ceiling ?? [], out var ceiling))
+            if (answer?.ConsoleId is null || consoleKey is not { Length: ConsoleSigningKey.PublicKeyLength } || !ServerRoles.TryParse(answer.Ceiling ?? [], out var ceiling)
+                || Thumbprints.Parse(answer.ConsoleThumbprint) is not { } consoleThumbprint || (self.CertificateRequest is not null && answer.Suite is null))
                 throw new JoinFailedException($"{console} answered the join with something that is not a join's answer.", refused: false);
-            return new JoinedConsole(answer.ConsoleId, answer.ConsoleName ?? answer.ConsoleId, consoleKey, new Uri(console), file.ConsoleThumbprint, ceiling, answer.Group,
+            return new JoinedConsole(answer.ConsoleId, answer.ConsoleName ?? answer.ConsoleId, consoleKey, new Uri(console), consoleThumbprint, ceiling, answer.Group,
                 (clock ?? TimeProvider.System).GetUtcNow())
-            { GroupKey = answer.GroupKey, Listeners = answer.Listeners, Link = answer.Link };
+            { GroupKey = answer.GroupKey, Listeners = answer.Listeners, Link = answer.Link, Suite = answer.Suite };
         }
     }
 }

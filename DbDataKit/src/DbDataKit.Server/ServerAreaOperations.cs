@@ -221,12 +221,11 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
             IReadOnlyList<HostGrant> grants = [.. (input.Services ?? []).Select(w => w.Trim().Split(':', 2)).Select(p => new HostGrant(p[0].ToLowerInvariant(), p.Length > 1 ? p[1] : null, [.. ServerRoles.Names(ceiling)]))];
             try { ConsoleHosts.Check(grants); }
             catch (ArgumentException ex) { throw new OperationFailedException($"The machine's join token cannot be made: {ex.Message}", ex); }
-            // a machine that reaches the console through the front of the console's machine is served the front's certificate, and pins that one
-            var fingerprint = services.GetService<ConsoleFront>()?.FingerprintFor(address.Host) ?? joins.CertificateFingerprint
-                ?? throw new OperationFailedException("The console has no certificate to name in the command yet.");
+            // the machine joins at the console's listener for parts, whose certificate chains to the suite's root the command names
+            var fingerprint = joins.RootFingerprint ?? throw new OperationFailedException("The console has no suite authority to name in the command yet.");
             // the operation records its own entry, so the token is not audited twice
             var hostToken = services.GetRequiredService<ConsoleHosts>().Mint(grants, caller.Person, users.Get(caller.Person)?.DisplayName, lifetime, audited: false);
-            return new JoinTokenMade(ConsoleHosts.Command(address, hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
+            return new JoinTokenMade(ConsoleHosts.Command(joins.PartsAddress(address), hostToken.Token, fingerprint), hostToken.Record.Id, product, [.. ServerRoles.Names(ceiling)], null, hostToken.Record.ExpiresAt, address.IsLoopback)
             {
                 Token = hostToken.Token,
                 Services = [.. grants.Select(g => g.Group is { } group ? $"{g.Service}:{group}" : g.Service)],

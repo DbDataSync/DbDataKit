@@ -127,6 +127,27 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         Write(CertificateFile, certificate.ExportCertificatePem() + "\n");
     }
 
+    /// <summary>Keeps what the console answered a join with: the certificate issued for <paramref name="key"/>, what it chains to and the published policy.</summary>
+    public async Task KeepIssuedAsync(ECDsa key, SuiteIssued issued, string source, CancellationToken ct = default)
+    {
+        X509Certificate2 certificate, issuing, root;
+        try
+        {
+            certificate = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Certificate));
+            issuing = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Issuing));
+            root = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(issued.Authority));
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            throw new InvalidDataException($"The suite certificate {source} is not base64 of a certificate.", ex);
+        }
+        using (certificate)
+        using (issuing)
+        using (root)
+            await KeepAsync(key, certificate, issuing, root, ct);
+        if (issued.Policy is { } policy) KeepPolicy(policy, source);
+    }
+
     /// <summary>The policy the part holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/> naming it.</summary>
     public PublishedPolicy? Policy()
     {

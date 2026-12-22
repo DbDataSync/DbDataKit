@@ -25,10 +25,12 @@ namespace DbDataKit.Web.Trust;
 /// another one. Null otherwise.</param>
 /// <param name="GroupCheck">The group's check value from the state the server shares with its group (<see cref="GroupKey.CheckValue"/>), when the group has a key: the console
 /// refuses the join when its copy of the group's key does not open it, before the token is spent. Null when the group has no key yet.</param>
+/// <param name="CertificateRequest">A PKCS#10 request (base64 DER) for the key the server made for its suite certificate, which the console issues once
+/// the token is spent.</param>
 public sealed record JoinRequest(
     string? JoinId, string? TokenKey, string? Proof, string? Product, string? Group, string? InstanceId, string? Name, string? Address,
     string? CertificateFingerprint, string? PublicKey, int? Generation = null, string? ProgramVersion = null,
-    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null);
+    Dictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null, string? CertificateRequest = null);
 
 /// <summary>The console's answer to a join it accepted: who the console is, the key its tokens are signed with, and what it may do on the server.</summary>
 /// <param name="Ceiling">The role names of the console's ceiling on the server.</param>
@@ -40,8 +42,11 @@ public sealed record JoinRequest(
 /// <param name="GroupKey">The key of the server's group (base64 of 32 bytes), which the server keeps in its own secret store; null when its product keeps no group key.</param>
 /// <param name="Listeners">The listen settings of the group's first instance, for a further instance of the group to listen on the same ports; null otherwise.</param>
 /// <param name="Link">The link of the server's group with its partner group, when the console made one; null otherwise.</param>
+/// <param name="Suite">The server's suite certificate and what it chains to, with the published policy; null when the join sent no certificate request.</param>
+/// <param name="ConsoleThumbprint">The SHA-256 of the certificate the console presents on its own listener (64 lower-case hex digits), which the
+/// server pins for its other calls to the console.</param>
 public sealed record JoinAnswer(string ConsoleId, string ConsoleName, string ConsolePublicKey, string[] Ceiling, string? Group, string InstanceId,
-    string? GroupKey = null, Dictionary<string, string[]>? Listeners = null, JsonObject? Link = null);
+    string? GroupKey = null, Dictionary<string, string[]>? Listeners = null, JsonObject? Link = null, DbDataKit.Trust.SuiteIssued? Suite = null, string? ConsoleThumbprint = null);
 
 /// <summary>The console's callback to the joining server, made before the token is spent.</summary>
 public sealed record JoinCallbackRequest(string? JoinId, string? ConsoleId, string? ConsoleThumbprint);
@@ -50,8 +55,8 @@ public sealed record JoinCallbackRequest(string? JoinId, string? ConsoleId, stri
 public sealed record JoinCallbackAnswer(string? JoinId, string? Signature);
 
 /// <summary>
-/// The texts the two signatures of a join cover. The request's covers the console's certificate as the joining server pinned it, so a proof made for one
-/// console is refused by another; the callback's covers the address and the certificate the console reached, so only the process that sent the join
+/// The texts the two signatures of a join cover. The request's covers the suite's root as the joining server pinned it, so a proof made for one
+/// suite is refused by another; the callback's covers the address and the certificate the console reached, so only the process that sent the join
 /// can confirm it.
 /// </summary>
 public static class JoinProof
@@ -60,7 +65,7 @@ public static class JoinProof
 
     public static byte[] Request(string consoleFingerprint, JoinRequest request) => Text(
         Version + "-request", consoleFingerprint, request.JoinId, request.Product, request.Group ?? "", request.InstanceId, request.Name ?? "",
-        request.Address, request.CertificateFingerprint, request.PublicKey);
+        request.Address, request.CertificateFingerprint, request.PublicKey, request.CertificateRequest ?? "");
 
     public static byte[] Callback(string joinId, string consoleId, string consoleFingerprint, string address, string certificateFingerprint) =>
         Text(Version + "-callback", joinId, consoleId, consoleFingerprint, address, certificateFingerprint);
