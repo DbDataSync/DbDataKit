@@ -10,7 +10,7 @@ namespace DbDataBuild.Cli.Mcp;
 internal sealed class ToolSurface
 {
     /// <summary>Per command, the options a client cannot use: the ones that show values or read data the project's operator supplied.</summary>
-    private static readonly string[] SemanticWithheld = ["--address", "--insecure", "--ca-file", "--server-dir"];
+    private static readonly string[] SemanticWithheld = ["--address", "--insecure", "--ca-file"];
 
     private static readonly Dictionary<string, string[]> WithheldOptions = new()
     {

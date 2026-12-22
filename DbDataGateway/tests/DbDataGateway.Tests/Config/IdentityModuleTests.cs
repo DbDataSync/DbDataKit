@@ -97,14 +97,14 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        // the home is on in every Gateway that serves https: the setting that turned it on is refused, naming it
-        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled" && d.Message.Contains("not a setting any more", StringComparison.Ordinal));
+        // the home is on in every Gateway that serves https: it has no switch, so `enabled` is an unknown key
+        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.Message.Contains("Unknown key `enabled`", StringComparison.Ordinal));
         Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
         Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
-        // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
-        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
+        Assert.Contains(Load("identity: { address: 'everywhere' }\n"), d => d.Message.Contains("Unknown key `address`", StringComparison.Ordinal));
+        // the home's address is the sign-in host of the host-name list: `publicUrl` is not a key of the section
+        Assert.Contains(Load("identity: { publicUrl: 'https://identity.example' }\n"), d => d.Message.Contains("Unknown key `publicUrl`", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
         Assert.Contains(Load("identity: { accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");
@@ -309,10 +309,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             Assert.Equal(before, await again.GetStringAsync("/identity/jwks"));
         }
         await StopAsync();
-        // the signing keys are protected with the group's key: no secret of the identity home's own is made
         var store = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dataDirectory });
-        using (var none = await store.TryResolveAsync(SecretRef.Parse("secret:" + GatewayIdentityModule.RetiredSigningKeySecret)))
-            Assert.Null(none);
 
         // another group key in this instance's store: what an instance given another group's key would have
         using (var other = SecretValue.From(KeySigningKeyProtector.NewKey()))
@@ -324,24 +321,14 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_start_refuses_signing_keys_another_key_protected_naming_the_group_key_and_a_store_that_holds_the_earlier_secret_naming_it()
+    public async Task A_start_refuses_signing_keys_another_key_protected_naming_the_group_key()
     {
-        // signing keys protected with a key of their own, as an earlier build left them: the start stops, naming the group's key
-        var options = new GatewayOptions { DataDirectory = dataDirectory };
+        // signing keys protected with another key: the start stops, naming the group's key
         var state = TestGateway.StateOf(dataDirectory);
         _ = new SigningKeys(state, KeySigningKeyProtector.FromBase64(KeySigningKeyProtector.NewKey())).Current();
         var failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
         Assert.Contains(DbDataGateway.Server.State.GroupSessionKey.Secret, failed.Message);
         Assert.Contains("do not open", failed.Message);
-        if (app is not null) { await app.DisposeAsync(); app = null; }
-
-        // the secret an earlier build kept that key in is not read: the start stops, naming it
-        var store = SecretsRuntime.OpenStore(options);
-        using (var value = SecretValue.From(KeySigningKeyProtector.NewKey()))
-            await store.SetAsync(SecretName.Parse(GatewayIdentityModule.RetiredSigningKeySecret), value);
-        failed = await Assert.ThrowsAnyAsync<SecretConfigurationException>(() => StartAsync());
-        Assert.Contains(GatewayIdentityModule.RetiredSigningKeySecret, failed.Message);
-        Assert.Contains("no longer read", failed.Message);
         if (app is not null) { await app.DisposeAsync(); app = null; }
     }
 

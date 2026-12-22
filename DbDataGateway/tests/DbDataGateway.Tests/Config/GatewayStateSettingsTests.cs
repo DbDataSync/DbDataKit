@@ -163,27 +163,21 @@ public sealed class GatewayStateSettingsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_file_with_the_old_state_key_is_refused_naming_the_file_and_the_key_and_showing_the_new_shape()
+    public async Task A_key_the_state_section_does_not_have_is_refused_naming_the_file_and_the_key()
     {
-        foreach (var key in new[] { "connectionString", "connection_string" })
+        foreach (var key in new[] { "connectionString", "connection_string", "definitionPollSeconds" })
         {
-            WriteFile($"state:\n  engine: postgres\n  {key}: Host=db;Database=x;Username=u;Password=secret:state-db\n");
+            WriteFile($"state:\n  engine: postgres\n  {key}: x\n");
 
             var refused = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
             Assert.Contains(ServerYaml, refused.Message);
-            Assert.Contains($"state.{key}", refused.Message);
-            Assert.Contains("  connection: ", refused.Message);   // the new shape
+            Assert.Contains(key, refused.Message);
 
             var shown = await Run("state", "show");
             Assert.Equal(10, shown.Exit);
             Assert.Contains(ServerYaml, shown.Err);
-            Assert.Contains($"state.{key}", shown.Err);
+            Assert.Contains(key, shown.Err);
         }
-
-        WriteFile("state:\n  definitionPollSeconds: 1\n");
-        var moved = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0"]));
-        Assert.Contains(ServerYaml, moved.Message);
-        Assert.Contains("top level", moved.Message);
     }
 
     [Fact]

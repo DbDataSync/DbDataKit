@@ -26,17 +26,6 @@ public class CliTests
     }
 
     [Fact]
-    public void Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
-    {
-        var (o, e) = (new StringWriter(), new StringWriter());
-        var exit = CliApp.Run(["ui", "mcp", "--allow-apply"], o, e);
-
-        Assert.Equal(CliApp.ExitUsage, exit);
-        Assert.Equal($"dbdatabuild: {DbDataKit.Cli.RemovedCommands.UiMcp}", e.ToString().TrimEnd());
-        Assert.Equal("", o.ToString());
-    }
-
-    [Fact]
     public void Command_surface_matches_the_design_document()
     {
         string[] expected = ["project create", "project model create", "project model update", "project compile", "project tests run", "project tests list", "project sample", "project sample-data", "project import", "project update", "project show loads", "project show graph", "project show metadata", "project show semantic", "dashboard validate", "report validate", "dashboard new", "report new", "project show plan", "project show refresh", "project file list", "project publish", "project file read", "project file write", "project file move", "project file delete", "project agent-kit", "connection inspect", "connection init", "connection status", "connection deploy", "connection refresh", "connection monitor", "connection compare", "connection check", "connection sample-data", "connection key-map show", "connection key-map repair", "connection publish", "ui terminal", "help code", "help dialects", "help matrix", "semantic describe", "semantic query", "semantic explain", "semantic members"];

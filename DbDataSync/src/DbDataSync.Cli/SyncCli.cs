@@ -46,7 +46,7 @@ public static class SyncCli
                 a => PackageCommand.RunAsync(["publish", .. a])),
         ]),
         LineageCommand.Noun(),
-    ], version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
+    ], version);
 
     private static Verb Forward(string name, string summary, EffectClass effect, string usage, Func<string[], Task<int>> run) =>
         new(name, summary, effect, usage, async (args, context) =>
@@ -60,7 +60,6 @@ public static class SyncCli
         using var _ = ContextScope.Enter(context);
         return await ScriptCommand.RunAsync([verb, .. args], context.Data);
     }
-
 }
 
 /// <summary>While a verb runs, <see cref="Console.Out"/>, <see cref="Console.Error"/> and <see cref="Console.In"/> are the command context's, so output goes where the router put it (the JSON form's <c>messages</c> and <c>errors</c>).</summary>

@@ -206,20 +206,4 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.EndsWith(Path.Combine("dbdatakit-console", "server"), ConsoleSettings.DefaultDirectory(_ => null));
         await Task.CompletedTask;
     }
-
-    [Fact]
-    public async Task The_removed_service_verbs_and_setup_single_server_are_refused_naming_the_host_service()
-    {
-        foreach (var (args, removed) in new[] { (new[] { "service", "check" }, ContainerServiceCommands.Service), (["service", "unit", "--name", "dbdatakit"], ContainerServiceCommands.Service),
-                     (["setup", "single-server"], ContainerServiceCommands.SingleServer), (["setup", "single-server", "--stop"], ContainerServiceCommands.SingleServer) })
-        {
-            var refused = await Run(args);
-            Assert.Equal(CliExit.Usage, refused.Exit);
-            Assert.Equal($"dbdatakit-console: {removed.Refusal}", refused.Err.Trim());
-            Assert.Contains("host service (dbdatakit)", refused.Err);
-        }
-        // the setup noun keeps its other verbs
-        Assert.DoesNotContain("single-server", (await Run("setup", "help")).Out);
-        Assert.Contains("setup invite", (await Run("setup", "help")).Out);
-    }
 }

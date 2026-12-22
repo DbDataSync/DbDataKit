@@ -37,13 +37,13 @@ public static class RunnerLabelVerbs
     private static StateDatabase Open(CliArgs parsed, Func<string, string?>? environment)
     {
         var directory = DirectoryOf(parsed, environment);
-        return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(directory, parsed.Get("group")));
+        return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(directory));
     }
 
     private static async Task<int> ChangeAsync(bool add, string[] args, CliContext context, Func<string, string?>? environment)
     {
         var verb = add ? "add" : "remove";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "instance", "host", "repo", "group" });
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "instance", "host", "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1 || (parsed.Get("instance") is null) == (parsed.Get("host") is null))
         {
             await context.Error.WriteLineAsync($"Usage: label {verb} <label> --instance <id|this> | --host <machine> {Where}");
@@ -123,7 +123,7 @@ public static class RunnerLabelVerbs
 
     private static async Task<int> ListAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "instance", "repo", "group" });
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "instance", "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
             await context.Error.WriteLineAsync($"Usage: label list [--instance <id|this>] {Where}");

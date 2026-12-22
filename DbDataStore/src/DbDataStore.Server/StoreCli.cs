@@ -20,7 +20,7 @@ public static class StoreCli
     /// <summary>The command line on a folder (<c>--repo</c>, by default <see cref="StoreSettings.DefaultDirectory"/>): <c>model put|publish|unpublish</c>, <c>storage create</c>, <c>gateway add|list|remove</c>.</summary>
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
         [StoreAdminCommand.Model(), StoreAdminCommand.Storage(), StoreAdminCommand.Proxy()],
-        typeof(StoreCli).Assembly.GetName().Version?.ToString() ?? "0", () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
+        typeof(StoreCli).Assembly.GetName().Version?.ToString() ?? "0");
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
     {

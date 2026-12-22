@@ -45,47 +45,29 @@ public class BuildSemanticNounTests : IDisposable
     }
 
     [Fact]
-    public void Without_a_token_piped_or_typed_the_verb_is_refused_and_a_gateway_by_pairing_name_answers_that_the_server_is_gone()
+    public void Without_a_token_piped_or_typed_the_verb_is_refused()
     {
         var noToken = Run("semantic", "describe", "shop", "--address", "https://gateway.example.com:8815");
         Assert.NotEqual(0, noToken.Exit);
         Assert.Contains("standard input", noToken.Err + noToken.Out);
-
-        var (o, e) = (new StringWriter(), new StringWriter());
-        var paired = CliApp.Run(["semantic", "describe", "shop", "--gateway", "nobody"], o, e, new StringReader("t0ken\n"), environment: _ => null);
-        Assert.NotEqual(0, paired);
-        Assert.Contains("plan 33 SC23", e.ToString() + o.ToString());
-        Assert.Contains("--address", e.ToString() + o.ToString());
-        Assert.DoesNotContain("t0ken", e.ToString() + o.ToString());
     }
 
     [Fact]
-    public void The_token_is_read_from_standard_input_and_a_variable_that_once_held_it_is_refused_naming_it()
+    public void The_token_is_read_from_standard_input()
     {
         string? given = null;
         BuildSemantic.Connect = (_, context) => { given = SemanticCredential.Token(context); return Task.FromResult<ISemanticSession>(new FakeSession()); };
         var (o, e) = (new StringWriter(), new StringWriter());
         Assert.Equal(0, CliApp.Run(["semantic", "describe", "shop", "--address", "https://gateway.example.com:8815"], o, e, new StringReader("t0ken\n"), environment: _ => null));
         Assert.Equal("t0ken", given);
-
-        foreach (var variable in SemanticCredential.RemovedVariables)
-        {
-            given = null;
-            var (ro, re) = (new StringWriter(), new StringWriter());
-            var exit = CliApp.Run(["semantic", "describe", "shop", "--address", "https://gateway.example.com:8815"], ro, re, new StringReader("t0ken\n"), environment: name => name == variable ? "old" : null);
-            Assert.NotEqual(0, exit);
-            Assert.Contains(variable, re.ToString() + ro.ToString());
-            Assert.Null(given);
-        }
     }
 
     [Fact]
-    public void The_flight_address_is_the_one_given_and_a_pairing_name_is_refused_with_the_sentence()
+    public void The_flight_address_is_the_one_given()
     {
         CliArgs Parse(params string[] args) => CliArgs.Parse(args, new HashSet<string> { "insecure" }, new HashSet<string>(BuildSemantic.Options));
         Assert.Equal("https://other:1/", BuildSemantic.AddressOf(Parse("--address", "https://other:1")).ToString());
-        Assert.Equal(BuildSemantic.GatewayGone, Assert.Throws<InvalidOperationException>(() => BuildSemantic.AddressOf(Parse("--gateway", "gw"))).Message);
-        Assert.Throws<InvalidOperationException>(() => BuildSemantic.AddressOf(Parse("--flight-port", "9000")));
+        Assert.Throws<InvalidOperationException>(() => BuildSemantic.AddressOf(Parse()));
     }
 
     [Fact]
@@ -129,7 +111,6 @@ public class BuildSemanticNounTests : IDisposable
         var agent = new DbDataBuild.Cli.Mcp.ToolSurface(root, catalog.Where(c => c.Name is not "ui terminal"));
         Assert.All(new[] { "semantic_describe", "semantic_query", "semantic_explain", "semantic_members" }, name => Assert.Contains(name, agent.Tools.Keys));
         var properties = agent.Describe(agent.Tools["semantic_query"])["inputSchema"]!["properties"]!.AsObject().Select(p => p.Key).ToList();
-        Assert.Contains("gateway", properties);
         Assert.Contains("sql", properties);
         Assert.DoesNotContain("address", properties);
         Assert.DoesNotContain("insecure", properties);

@@ -16,7 +16,7 @@ public static class GatewayConfiguration
             .AddEnvironmentVariables(GatewayConfigFile.EnvironmentPrefix)
             .Build();
 
-    /// <summary>The options. A state section with a key of the earlier release, or a setting that is not one, stops with a message naming the file (<see cref="GatewayConfigException"/>).</summary>
+    /// <summary>The options. A setting that is not one stops with a message naming the file (<see cref="GatewayConfigException"/>).</summary>
     public static GatewayOptions LoadOptions(string? dataDirectory = null)
     {
         var configuration = Build(dataDirectory);

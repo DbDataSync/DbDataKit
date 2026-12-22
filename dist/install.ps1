@@ -31,9 +31,6 @@ param(
   [switch]$Machine,
   # Leave the user's PATH alone.
   [switch]$NoPath,
-  # Removed: refused with what replaces them. The suite's services run under the host service, and no product installed by this script is a service.
-  [switch]$InstallService,
-  [string]$AnnounceUrl,
   # Also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own), for a product that has one: runs `<program> export install`
   # for this release after the install. -ExportSource is where the release's files are (a folder, for an offline copy, or an https address) instead of the release on GitHub.
   [switch]$WithPdfExport,
@@ -53,8 +50,6 @@ $Bound = @{
 
 if (-not $Bound.Product) { throw 'This copy of install.ps1 is not bound to a product. Use the one attached to a release.' }
 $product = $Bound.Product
-if ($InstallService) { throw "-InstallService was removed: install.ps1 registers no Windows service. On Windows the host service (dbdatakit service install) runs the suite's services in the VM keeper's VM (docs/host-service.md); the ODBC proxy installs with Scoop (scoop install -g $product, docs/odbc-proxy.md)." }
-if ($AnnounceUrl) { throw "-AnnounceUrl was removed: a server joins the console with the single-use command the console's Add a server page prints (docs/install.md)." }
 if ($ExportSource -and -not $WithPdfExport) { throw '-ExportSource goes with -WithPdfExport.' }
 $display = $Bound.DisplayName
 if (-not $Repo) { $Repo = $Bound.Repo }

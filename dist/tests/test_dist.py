@@ -582,16 +582,12 @@ class BashInstallerTests(DistTestCase):
         return subprocess.run(["bash", str(self.tmp / "install.sh"), "--api-base", self.gh.base, *args],
                               capture_output=True, text=True, env=env)
 
-    def test_the_removed_options_are_refused_naming_what_replaces_them(self):
-        for args, words in ((("--announce-url", "http://console:8481"), "Add a server page"),
-                            (("--bundle-token-file", "/x/bundle.token"), "Add a server page"),
-                            (("--sandbox-gvisor",), "host service (dbdatakit) starts the sandboxed runs")):
-            home = self.fresh()
-            r = self.run_sh(home, *args)
-            self.assertNotEqual(r.returncode, 0, args)
-            self.assertIn(f"{args[0]} was removed", r.stderr)
-            self.assertIn(words, r.stderr)
-            self.assertFalse((home / "data" / "widget").exists(), args)
+    def test_an_unknown_option_is_refused_before_anything_is_fetched(self):
+        home = self.fresh()
+        r = self.run_sh(home, "--no-such-option", "x")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("unknown option --no-such-option", r.stderr)
+        self.assertFalse((home / "data" / "widget").exists())
 
     def test_latest_is_the_newest_stable_release_of_this_product(self):
         r = self.run_sh(self.fresh(), "--dry-run")
@@ -871,20 +867,17 @@ class Win32InstallerTests(unittest.TestCase):
 
 
 @unittest.skipUnless(PWSH, "pwsh not available")
-class RemovedPowerShellOptionsTests(DistTestCase):
-    """install.ps1 registers no Windows service and sets no announcement: the options that did are refused with what replaces them, before anything is fetched."""
+class UnknownPowerShellOptionTests(DistTestCase):
+    """install.ps1 refuses a parameter it does not have, as PowerShell refuses any, before anything is fetched."""
 
-    def test_the_removed_options_are_refused_naming_what_replaces_them(self):
+    def test_an_unknown_option_is_refused_before_anything_is_fetched(self):
         env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
-        for args, words in ((["-InstallService"], "dbdatakit service install"), (["-AnnounceUrl", "http://console:7801"], "Add a server page")):
-            target = self.fresh() / "inst"
-            r = subprocess.run([PWSH, "-NoProfile", "-File", str(self.tmp / "install.ps1"), "-ApiBase", self.gh.base, "-InstallDir", str(target), "-NoPath", *args],
-                               capture_output=True, text=True, env=env)
-            self.assertNotEqual(r.returncode, 0, args)
-            said = self.message(r.stdout + r.stderr)
-            self.assertIn(f"{args[0]} was removed", said)
-            self.assertIn(words, said)
-            self.assertFalse(target.exists(), args)
+        target = self.fresh() / "inst"
+        r = subprocess.run([PWSH, "-NoProfile", "-File", str(self.tmp / "install.ps1"), "-ApiBase", self.gh.base, "-InstallDir", str(target), "-NoPath", "-NoSuchOption"],
+                           capture_output=True, text=True, env=env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("NoSuchOption", self.message(r.stdout + r.stderr))
+        self.assertFalse(target.exists())
 
     @staticmethod
     def message(output):

@@ -415,11 +415,9 @@ listen: [https://0.0.0.0:7841, https://127.0.0.1:9443]   # a list: the server li
 - `https` uses the service's certificate. The Gateway's Flight SQL listener is the one that takes `http`, and only when `tls.mode` is `None`.
 - A list and a single address mean the same thing in every file, on the command line (`--listen https://127.0.0.1:7841;https://127.0.0.1:9443`) and in an
   environment variable. The first address of a list is the one a server reports to the console.
-- A file with `port` or `address` in place of `listen` is refused naming the file and the setting; there is no other spelling.
-- The Gateway has no top-level `listen`: Flight SQL's address is `flightsql.listen`, and a file, an environment variable or a flag that sets the top-level one is refused naming `flightsql.listen`.
-  A Gateway of an earlier release wrote the Flight SQL port it chose at its first start as a top-level `listen` (`listen: https://0.0.0.0:7821`). After
-  the upgrade that Gateway does not start, and its startup-failure file says to move the address under `flightsql:`. The Gateway never rewrites the
-  line itself: write `flightsql: { listen: https://0.0.0.0:7821 }` in `config/server.yaml` in its place and start the Gateway again.
+- A listener has no `port` or `address` setting: `listen` is the only spelling.
+- The Gateway has no top-level `listen`: Flight SQL's address is `flightsql.listen`. A top-level `listen` is refused as any setting the Gateway does not
+  have is, naming the file and the line.
 
 **The Gateway's listeners.** A Gateway has three listeners by default: the public HTTPS listener (`public.listen`), Flight SQL (`flightsql.listen`) and the management
 API (`management.listen`, on the loopback address). None has a fixed port. A listener with no `listen` takes the first free port of the Gateway's block, 7820 to
@@ -754,7 +752,7 @@ existing pairings and clients set to the old ports. Nothing will be silent: each
 | --- | --- | --- |
 | `server.yaml` listing a console paired the old way (a code, an announcement or the bundle) | the service at start (a warning); the pairing is not used | the console and the command that pairs it again |
 | `instances.yaml` with entries paired the old way | the Servers page (the entry says "paired the old way" with the generated command) | the server and the command |
-| `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it (as the console refuses the removed `runner:` section) |
+| `bundle.json` in the console's folder, `--announce-listen` | the console refuses to start | the file or option and what replaced it |
 | `DBDATAKIT_ANNOUNCE_URL` set | the service, a warning at every start | the variable, that it is not read, and how to remove it |
 | a client, a connection string or an `instances.yaml` entry using an old default port (console 8480, identity home 8482, Workspace 8471, Runner 8495, Gateway 8815 to 8822) | nobody at run time (nothing listens there any more); the release notes list the old and the new defaults; the Servers page shows each server's reported address | the old and the new port |
 | `server pair`, `instance add --code`, `instance pending`, `instance confirm`, `publisher pair --code`, `bundle init` | the program, which answers each as an unknown command (exit 2) | the program's usual answer for an unknown command |

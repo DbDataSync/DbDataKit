@@ -111,9 +111,8 @@ file the product lists as `preserve` (none today: the ODBC proxy keeps its setti
 | leave PATH alone | `-NoPath` | `--no-link` |
 | a fork or mirror | `-Repo`, `-ApiBase` | `--repo`, `--api-base` |
 
-Neither installer registers a service of the suite: the host service runs them. `install.ps1 -InstallService` and `-AnnounceUrl`, and
-`install.sh --announce-url` and `--bundle-token-file`, stop with a message that names what replaces them: the host service on Windows and Linux, the
-ODBC proxy's Scoop package, and the single-use join command the console's Add a server page prints.
+Neither installer registers a service of the suite: the host service runs them, and a server joins the console with the single-use command the
+console's Add a server page prints. An option an installer does not have stops it before anything is fetched.
 
 Defaults: per-user (`%LOCALAPPDATA%\Programs\<product>` + user PATH; `~/.local/share/<product>` + a symlink in `~/.local/bin`), unless the
 product's `windowsScope` is `machine` (`%ProgramFiles%\<product>`, elevated; `/opt/<product>` with `--system`), as for the ODBC proxy, which is a Windows service.

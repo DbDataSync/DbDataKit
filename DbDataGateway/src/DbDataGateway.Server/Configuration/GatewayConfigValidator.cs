@@ -272,8 +272,6 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
 
     private static void ValidateIdentity(GatewayOptions o, IConfigValidationContext cx)
     {
-        if (o.Identity.Enabled is not null)
-            cx.Error("Identity.Enabled", "`identity.enabled` is not a setting any more: the identity home is on in every Gateway that serves https.", "Remove the line.");
         if (!GatewayModules.Has(o, GatewayModules.Identity)) return;
         ParseListen(cx, "Identity.Listen", o.Identity.Listen);
         var entra = o.Identity.Entra;

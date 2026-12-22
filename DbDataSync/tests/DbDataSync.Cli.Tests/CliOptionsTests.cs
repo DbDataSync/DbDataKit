@@ -30,15 +30,4 @@ public sealed class CliOptionsTests
             !string.IsNullOrEmpty(perUser)
             && CliOptions.DefaultRoot.StartsWith(perUser, StringComparison.OrdinalIgnoreCase));
     }
-
-    [Fact]
-    public void LegacyDefaultRoot_IsStillThePreviousPerUserLocation()
-    {
-        var expected = Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
-            "DbDataSync");
-
-        Assert.Equal(expected, CliOptions.LegacyDefaultRoot);
-    }
 }

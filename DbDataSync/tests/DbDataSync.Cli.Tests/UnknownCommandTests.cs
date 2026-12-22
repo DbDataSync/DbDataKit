@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace DbDataSync.Cli.Tests;
 
-/// <summary><c>dbdatasync</c> answers a noun it does not have, <c>server</c> among them, as any unknown command, and refuses the removed <c>ui mcp</c> with what to do instead.</summary>
+/// <summary><c>dbdatasync</c> answers a noun it does not have, <c>server</c> among them, as any unknown command.</summary>
 public sealed class UnknownCommandTests
 {
     [Fact]
@@ -21,14 +21,12 @@ public sealed class UnknownCommandTests
     }
 
     [Fact]
-    public void Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
+    public void Ui_is_an_unknown_command()
     {
-        var removed = Run("ui", "mcp");
+        var unknown = Run("ui", "mcp");
 
-        Assert.Equal(2, removed.Exit);
-        Assert.Contains("'ui mcp' was removed", removed.Error);
-        Assert.Contains("https://<gateway>/mcp", removed.Error);
-        Assert.Contains("registered MCP client", removed.Error);
+        Assert.Equal(2, unknown.Exit);
+        Assert.Contains("'ui' is not a command", unknown.Error);
     }
 
     private static (int Exit, string Error) Run(params string[] args)

@@ -1,8 +1,5 @@
 namespace DbDataKit.State;
 
-/// <summary>Raised when an environment variable of an earlier release is set (plan 33 D14): the message names it and the one that replaces it.</summary>
-public sealed class SuiteEnvironmentException(string message) : InvalidOperationException(message);
-
 /// <summary>
 /// The one reader of the variables that say where a service keeps its data and which database holds its state (plan 33 section 6c), so no product spells its own:
 /// <list type="bullet">
@@ -14,7 +11,6 @@ public sealed class SuiteEnvironmentException(string message) : InvalidOperation
 /// </list>
 /// A folder is, in this order: the service's variable, the root's folder for it, the default the product passes (what it used before: an interactive run keeps its own, a registered service uses <see cref="MachineFolder"/>).
 /// The state is the service's variables, then the install's, then what the product's own file and default say. A command-line option still wins over all of it; that is the product's, not this class's.
-/// The variables of earlier releases are <b>not</b> read and have no alias: <see cref="RefuseOldNames"/> stops a service that has one set, naming the new one (decision D14, a clean break with no migration).
 /// </summary>
 public static class SuiteEnvironment
 {
@@ -120,148 +116,5 @@ public static class SuiteEnvironment
         foreach (var name in names)
             if (environment(name) is { } value && !string.IsNullOrWhiteSpace(value)) return value;
         return null;
-    }
-
-    // ---- the names of earlier releases
-
-    /// <summary>One variable of an earlier release and the one that replaces it.</summary>
-    public sealed record OldName(string Old, string New);
-
-    private static IEnumerable<OldName> OldNameList()
-    {
-        yield return new("DBDATAKIT_CONSOLE_DIR", FolderVariable("server"));
-        yield return new("DBDATARUNNER_SERVER_DIR", FolderVariable("runner"));
-        yield return new("DBDATASTORE_SERVER_DIR", FolderVariable("store"));
-        yield return new("DBDATAWORKSPACE_SERVER_DIR", FolderVariable("workspace"));
-        yield return new("DBDATABUILD_SERVER_DIR", FolderVariable("build"));
-        // Sync's and the Gateway's folders were ASP.NET configuration, written as environment variables in the framework's spelling
-        yield return new("DbDataSync__App__RepoRoot", FolderVariable("sync"));
-        yield return new("DBGATEWAY_Gateway__DataDirectory", FolderVariable("gateway"));
-        foreach (var (prefix, service) in new[]
-        {
-            ("DBDATAKIT_CONSOLE_STATE", "server"), ("DBDATARUNNER_STATE", "runner"), ("DBDATASTORE_STATE", "store"),
-            ("DBDATAWORKSPACE_STATE", "workspace"), ("DBDATABUILD_STATE", "build"),
-        })
-        {
-            yield return new($"{prefix}_ENGINE", StateEngineVariableOf(service));
-            yield return new($"{prefix}_CONNECTION", StateConnectionVariableOf(service));
-        }
-
-        yield return new("DBGATEWAY_Gateway__State__Engine", StateEngineVariableOf("gateway"));
-        yield return new("DBGATEWAY_Gateway__State__Connection", StateConnectionVariableOf("gateway"));
-
-        // SC31a: announcing and pairing (the last two lose CONSOLE; DBDATAKIT_ADVERTISE_URL and DBDATAKIT_INSTANCE_NAME stay)
-        yield return new("DBDATAKIT_CONSOLE_URL", "DBDATAKIT_URL");
-        yield return new("DBDATAKIT_CONSOLE_ANNOUNCE_URL", "DBDATAKIT_ANNOUNCE_URL");
-        yield return new("DBDATAKIT_CONSOLE_ANNOUNCE_LISTEN", "DBDATAKIT_ANNOUNCE_LISTEN");
-        // keys, passwords and upgrade (the DBDATA_SECRET_<NAME> variables are a prefix rule, below)
-        yield return new("DBDATA_SECRETS_KEY_FILE", "DBDATAKIT_SECRETS_KEY_FILE");
-        yield return new("DBDATA_SIGNING_KEY", "DBDATAKIT_SIGNING_KEY");
-        yield return new("DBGATEWAY_WORKER_SECRET", "DBDATAKIT_GATEWAY_WORKER_SECRET");
-        foreach (var setting in new[] { "CHANNEL", "MIRROR", "REPO" })
-            yield return new($"DBDATA_UPGRADE_{setting}", $"DBDATAKIT_UPGRADE_{setting}");
-        // a setting of one service: DBDATAKIT_<SERVICE>_<NAME>
-        foreach (var setting in new[] { "MAX_ARTIFACT_BYTES", "ACTIVATION_MAX_WAIT_SECONDS", "TASK_ENVIRONMENT", "CLIENT_DIR" })
-            yield return new($"DBDATARUNNER_{setting}", $"DBDATAKIT_RUNNER_{setting}");
-        yield return new("DBDATAGATEWAY_CLIENT_DIR", "DBDATAKIT_GATEWAY_CLIENT_DIR");
-        foreach (var setting in new[] { "API_URL", "RUNNER_TOKEN", "STATE_ENDPOINT" })
-            yield return new($"DBDATASYNC_{setting}", $"DBDATAKIT_SYNC_{setting}");
-        foreach (var setting in new[] { "ACTOR", "CHECK_RESULTS", "DUCKDB_CLOCK_OVERRIDES", "POLYGLOT_PATH", "STATEMENT_LOG_DIR" })
-            yield return new($"DBDATABUILD_{setting}", $"DBDATAKIT_BUILD_{setting}");
-    }
-
-    /// <summary>A family of variables of an earlier release that share a prefix: the prefix becomes <see cref="NewPrefix"/> and the rest of the name stays (<c>DBGATEWAY_Gateway__Listen__Port</c> is <c>DBDATAKIT_Gateway__Listen__Port</c>).</summary>
-    /// <param name="Prefix">The old prefix, matched without regard to case (a Windows environment has none).</param>
-    /// <param name="NewPrefix">What replaces it.</param>
-    /// <param name="Rename">The rest of the name in the new spelling, when more than the prefix changed.</param>
-    public sealed record OldPrefix(string Prefix, string NewPrefix, Func<string, string>? Rename = null)
-    {
-        /// <summary>The replacement for a variable that has this prefix.</summary>
-        public string Replacement(string name)
-        {
-            var rest = name[Prefix.Length..];
-            return NewPrefix + (Rename?.Invoke(rest) ?? rest);
-        }
-
-        /// <summary>True when the variable belongs to this family (the prefix and at least one more character).</summary>
-        public bool Matches(string name) => name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && name.Length > Prefix.Length;
-    }
-
-    /// <summary>Every family of earlier variables that is refused by prefix, after <see cref="OldNames"/> has had its say. This is the one list.</summary>
-    public static IReadOnlyList<OldPrefix> OldPrefixes { get; } =
-    [
-        new("DBDATA_SECRET_", "DBDATAKIT_SECRET_"),
-        new("DBDATA_BUILD_", "DBDATAKIT_BUILD_"),
-        new("DBGATEWAY_", "DBDATAKIT_"),
-        new("DBPROXY_", "DBDATAKIT_", rest => rest.StartsWith("Proxy__", StringComparison.OrdinalIgnoreCase) ? "Gateway__" + rest["Proxy__".Length..] : rest),
-    ];
-
-    /// <summary>Every variable of an earlier release that is refused, with the one that replaces it. This is the one list.</summary>
-    public static IReadOnlyList<OldName> OldNames { get; } = [.. OldNameList()];
-
-    /// <summary>A variable of an earlier release whose setting is no longer a variable at all, and where the setting is kept now.</summary>
-    public sealed record MovedName(string Old, string Where);
-
-    /// <summary>Every variable that is refused because its setting moved into the console's configuration. This is the one list.</summary>
-    public static IReadOnlyList<MovedName> MovedNames { get; } =
-    [
-        .. new[] { "DBDATARUNNER_CHANNELS", "DBDATAKIT_RUNNER_CHANNELS" }.Select(old =>
-            new MovedName(old, "the list `channels` of the Runner group's runner.yaml, in its part of the console's configuration")),
-        .. new[] { "DBDATARUNNER_GROUP", "DBDATAKIT_RUNNER_GROUP" }.Select(old =>
-            new MovedName(old, "the line `group:` of the Runner's server.yaml, which the host service writes from the Runner's entry in host.yaml")),
-    ];
-
-    private static string MovedMessage(string old, string where) =>
-        $"The environment variable {old} is no longer read: its setting is kept in {where}, and no variable replaces it. Unset {old} and start again.";
-
-    /// <summary>One variable that is no longer read and has no replacement, and why.</summary>
-    public sealed record RemovedName(string Name, string Why);
-
-    /// <summary>The variables of the identity home that ran on its own: the install's identity home is the identity module of its Gateway, which reads the Gateway's folder and state.</summary>
-    private const string HomeOnItsOwn = "the identity home no longer runs on its own (dbdatakit-console identity run is gone); the install's identity home is the identity module of its Gateway, in the Gateway's folder and state.";
-
-    /// <summary>Every variable that is refused with no replacement. This is the one list.</summary>
-    public static IReadOnlyList<RemovedName> RemovedNames { get; } =
-    [
-        new("DBDATAKIT_DATA_IDENTITY", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_ENGINE", HomeOnItsOwn), new("DBDATAKIT_STATE_IDENTITY_CONNECTION", HomeOnItsOwn),
-        new("DBDATAKIT_IDENTITY_DIR", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_ENGINE", HomeOnItsOwn), new("DBDATAKIT_IDENTITY_STATE_CONNECTION", HomeOnItsOwn),
-        new("DBGATEWAY_PASSWORD", "a password is never kept in the environment; the Gateway's semantic commands ask for it when they run."),
-    ];
-
-    private static string Message(string old, string replacement) =>
-        $"The environment variable {old} is no longer read: it was renamed to {replacement}, and there is no alias for the old name. Set {replacement} (and unset {old}) and start again.";
-
-    /// <summary>
-    /// The message for the first old variable that is set (to anything, an empty value included, since a script that sets it means it), or null when none is. It names both variables and says there is no alias.
-    /// The exact names of <see cref="OldNames"/> are asked of <paramref name="environment"/>; the families of <see cref="OldPrefixes"/> need the names that are set, which are
-    /// <paramref name="names"/>, or those of the process when no <paramref name="environment"/> is given (an injected environment that cannot list its names is checked for the exact names only).
-    /// </summary>
-    public static string? OldNameProblem(Func<string, string?>? environment = null, Func<IEnumerable<string>>? names = null)
-    {
-        names ??= environment is null ? ProcessNames : null;
-        environment ??= Environment.GetEnvironmentVariable;
-        foreach (var (name, why) in RemovedNames)
-            if (environment(name) is not null)
-                return $"The environment variable {name} is no longer read: {why} Unset {name} and start again.";
-        foreach (var (old, replacement) in OldNames)
-            if (environment(old) is not null)
-                return Message(old, replacement);
-        foreach (var (old, where) in MovedNames)
-            if (environment(old) is not null)
-                return MovedMessage(old, where);
-        if (names is not null)
-            foreach (var name in names().Order(StringComparer.Ordinal))
-                foreach (var rule in OldPrefixes)
-                    if (rule.Matches(name) && environment(name) is not null)
-                        return Message(name, rule.Replacement(name));
-        return null;
-    }
-
-    private static IEnumerable<string> ProcessNames() => Environment.GetEnvironmentVariables().Keys.OfType<string>().ToList();
-
-    /// <summary>Stops with <see cref="SuiteEnvironmentException"/> when a variable of an earlier release is set (<see cref="OldNameProblem"/>). Every server's <c>server run</c> and every command that takes <c>--repo</c> calls it first.</summary>
-    public static void RefuseOldNames(Func<string, string?>? environment = null, Func<IEnumerable<string>>? names = null)
-    {
-        if (OldNameProblem(environment, names) is { } problem) throw new SuiteEnvironmentException(problem);
     }
 }

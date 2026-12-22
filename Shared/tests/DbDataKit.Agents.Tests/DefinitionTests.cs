@@ -272,41 +272,17 @@ public sealed class DefinitionTests
     }
 
     [Fact]
-    public void The_earlier_nested_form_is_refused_naming_the_file_and_cloud_providers_is_told_to_use_model_location_cloud()
+    public void A_data_rules_mapping_is_refused_as_not_a_list_and_a_key_match_does_not_have_as_unknown()
     {
-        var result = AgentPolicyLoader.Load("""
-            agent-policy: 1
-            data-rules:
-              channels:
-                prod: { reads-data: refuse }
-              mcp-clients:
-                claude-desktop: { reads-data: refuse }
-              cloud-providers: { reads-data: ask, fallback: refuse }
-            """, "agent-policy.yml");
+        var mapping = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  channels:\n    prod: { reads-data: refuse }\n", "agent-policy.yml");
+        Assert.False(mapping.Ok);
+        Assert.Contains(mapping.Diagnostics, d => d.Severity == ConfigSeverity.Error && d.Message.Contains("`data-rules` is a list of rules", StringComparison.Ordinal));
 
-        Assert.False(result.Ok);
-        Assert.Null(result.Policy);
-        var errors = result.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).ToList();
-        Assert.All(errors, e => Assert.Equal("agent-policy.yml", e.Path));
-        Assert.Contains(errors, e => e.Message.Contains("`data-rules` in agent-policy.yml is a mapping", StringComparison.Ordinal) && e.Message.Contains("list of rules", StringComparison.Ordinal));
-        var cloud = Assert.Single(errors, e => e.Message.Contains("`cloud-providers` in agent-policy.yml is no longer read", StringComparison.Ordinal));
-        Assert.Contains("use `match: { model-location: cloud }`", cloud.Message, StringComparison.Ordinal);
-        Assert.Contains("`- { match: { model-location: cloud }, actions: { reads-data: ask } }`", cloud.Fix, StringComparison.Ordinal);
-        Assert.Contains("`fallback: { cloud: refuse }`", cloud.Fix, StringComparison.Ordinal);
-        Assert.Equal(7, cloud.Line);
-        var clients = Assert.Single(errors, e => e.Message.Contains("`mcp-clients` in agent-policy.yml is no longer read", StringComparison.Ordinal));
-        Assert.Contains("`match: { agent: outside }`", clients.Fix, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void The_mcp_client_key_of_a_match_is_refused_naming_the_file_and_saying_outside_agents_are_matched_by_their_connection()
-    {
         var result = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - match: { mcp-client: claude-desktop, channel: prod }\n    actions: { reads-data: refuse }\n", "agent-policy.yml");
         Assert.False(result.Ok);
         var error = Assert.Single(result.Diagnostics, d => d.Severity == ConfigSeverity.Error);
         Assert.Equal(("agent-policy.yml", 3), (error.Path, error.Line));
-        Assert.Contains("`mcp-client` in `match` of the rule 1 of `data-rules` in agent-policy.yml is no longer read: an outside agent is matched by the connection it comes through (`model-provider`)", error.Message, StringComparison.Ordinal);
-        Assert.Contains("agent: outside", error.Fix, StringComparison.Ordinal);
+        Assert.Contains("mcp-client", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

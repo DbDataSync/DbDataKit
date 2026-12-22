@@ -228,15 +228,12 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     /// <summary>
     /// The group the <c>group:</c> line of <c>server.yaml</c> in <paramref name="directory"/> names (<see cref="DbDataKit.Hosting.Startup.ServerGroup"/>),
-    /// <c>main</c> without the line. <paramref name="flag"/> is the <c>--group</c> flag, which is no longer read: given, it stops the command naming the line.
+    /// <c>main</c> without the line.
     /// </summary>
-    /// <exception cref="ArgumentException">The flag is given, or the line names no group.</exception>
-    public static string GroupOf(string directory, string? flag = null)
+    /// <exception cref="ArgumentException">The line names no group.</exception>
+    public static string GroupOf(string directory)
     {
         var file = RunnerState.SettingsFile(directory);
-        if (flag is not null)
-            throw new ArgumentException($"--group is no longer read: the runner's group is the line `{DbDataKit.Hosting.Startup.ServerGroup.SettingsKey}:` of {file}, which the host service writes from its settings. " +
-                "Leave the flag out and start again.");
         try
         {
             return DbDataKit.Hosting.Startup.ServerGroup.Read(file) ?? RunnerState.DefaultGroup;
@@ -249,12 +246,10 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
 
     /// <summary>
     /// The channels the group's <c>runner.yaml</c> names, in this runner's copy of the console's configuration under <paramref name="volume"/>
-    /// (<see cref="RunnerGroupConfig.Channels"/>). <paramref name="flag"/> is the <c>--channels</c> flag, which is no longer read: given, it stops the start naming the file.
+    /// (<see cref="RunnerGroupConfig.Channels"/>).
     /// </summary>
-    public static IReadOnlyList<string> ChannelsOf(string volume, string? flag = null)
+    public static IReadOnlyList<string> ChannelsOf(string volume)
     {
-        if (flag is not null)
-            throw new ArgumentException($"--channels is no longer read: the runner's channels are the list `{RunnerGroupConfig.ChannelsKey}` of the group's {RunnerGroupConfig.FileName}, in its part of the console's configuration. Leave the flag out and start again.");
         return RunnerGroupConfig.Channels(RunnerGroupConfig.Open(RunnerConfigCopyApi.Open(volume)));
     }
 }

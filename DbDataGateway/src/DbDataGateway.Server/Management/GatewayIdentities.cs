@@ -29,12 +29,10 @@ public sealed partial class GatewayIdentities(
 
     public async Task<ManagementResult> HandleAsync(string method, string[] rest, string? body, string? expectedVersion, ManagementCaller caller, CancellationToken cancellationToken)
     {
-        // rest[0] is "identities", "users" or "auth"
+        // rest[0] is "identities" or "auth"
         switch (rest)
         {
             case ["identities"] when method == "GET": return ManagementResult.Ok(View());
-            // Gateway's own users are retired (plan 13a P13): people are the identity home's, and the home's groups named in the data source files decide the data sources
-            case ["users", ..]: return ManagementResult.Problem(410, "Gateway's own users are retired: people sign in with the identity home (a home token, their user name with a personal access token, or Windows), and the data sources they may use are the ones whose files name their home groups (extensions.gateway.groups).");
             case ["auth"] when method == "PUT": return await WriteAuthAsync(body, caller, cancellationToken);
             default: return ManagementResult.Problem(404, "There is no such call.");
         }

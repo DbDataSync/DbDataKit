@@ -66,22 +66,20 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
     }
 
     [Theory]
-    [InlineData("tls: { mode: selfSigned, hostnames: [gateway.example.com] }", "Tls.Hostnames", "`tls.hostnames` is gone")]
-    [InlineData("apps: { domain: apps.example.com }", "Apps.Domain", "`apps.domain` is gone")]
-    [InlineData("identity: { publicUrl: 'https://identity.example.com' }", "Identity.PublicUrl", "sign-in host")]
-    [InlineData("apps: { publicUrl: 'https://apps.example.com' }", "Apps.PublicUrl", "default app host")]
-    public void An_old_host_setting_stops_the_start_naming_the_file_and_the_host_name_list(string section, string keyPath, string expected)
+    [InlineData("tls: { mode: selfSigned, hostnames: [gateway.example.com] }", "hostnames")]
+    [InlineData("apps: { domain: apps.example.com }", "domain")]
+    [InlineData("identity: { publicUrl: 'https://identity.example.com' }", "publicUrl")]
+    [InlineData("apps: { publicUrl: 'https://apps.example.com' }", "publicUrl")]
+    public void A_host_name_outside_the_host_name_list_is_an_unknown_key_naming_the_file(string section, string key)
     {
+        // the names the Gateway answers for are the group's host-name list only
         var file = GatewayConfigFile.PathIn(_dir);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, $"schemaVersion: 2\n{section}\n");
         var load = Config.ConfigTestSupport.LoadDirectory(GatewayConfigFile.DirectoryIn(_dir));
-        Assert.Null(load.Value);
         var refusal = Assert.Single(load.Diagnostics, d => d.Severity == ConfigSeverity.Error);
-        Assert.Equal(keyPath, refusal.KeyPath);
         Assert.EndsWith("server.yaml", refusal.Path, StringComparison.Ordinal);
-        Assert.Contains(expected, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("host-name list", refusal.Fix, StringComparison.Ordinal);
+        Assert.Contains($"Unknown key `{key}`", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

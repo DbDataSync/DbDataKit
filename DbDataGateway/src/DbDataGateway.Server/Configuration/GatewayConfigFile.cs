@@ -22,27 +22,6 @@ public static class GatewayConfigFile
 
     public static string DirectoryIn(string dataDirectory) => Path.Combine(dataDirectory, DirectoryName);
 
-    /// <summary>
-    /// Files of earlier releases that the Gateway no longer reads, found where those releases kept them: a <c>semantic-models</c> folder in a data
-    /// folder (published models are in the state database), a <c>*.pfx.pwd</c> password file beside a certificate in a data folder (the password of the
-    /// self-signed certificate is in the secret store), and an <c>appsettings*.json</c> in a data folder, its <c>config</c> folder or beside the executable
-    /// (the settings are the YAML files of the <c>config</c> folder). The start logs each one, so a stale file is easy to spot.
-    /// </summary>
-    public static IReadOnlyList<string> IgnoredFiles(IEnumerable<string> dataFolders, string programDirectory)
-    {
-        var folders = dataFolders.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).ToList();
-        var found = new List<string>();
-        foreach (var data in folders)
-        {
-            if (Directory.Exists(Path.Combine(data, "semantic-models"))) found.Add(Path.Combine(data, "semantic-models"));
-            if (Directory.Exists(data)) found.AddRange(Directory.EnumerateFiles(data, "*.pfx.pwd").Order(StringComparer.Ordinal));
-        }
-        foreach (var folder in folders.SelectMany(d => new[] { d, DirectoryIn(d) }).Append(Path.GetFullPath(programDirectory)).Distinct(StringComparer.Ordinal))
-            if (Directory.Exists(folder))
-                found.AddRange(Directory.EnumerateFiles(folder, "appsettings*.json").Order(StringComparer.Ordinal));
-        return found;
-    }
-
     /// <summary>The path of <c>server.yaml</c> for this data directory.</summary>
     public static string PathIn(string dataDirectory) => Path.Combine(DirectoryIn(dataDirectory), ServerFileName);
 
@@ -119,19 +98,6 @@ public static class GatewayConfigFile
             if (string.Equals((variable.Value as string)?.Trim(), "true", StringComparison.OrdinalIgnoreCase)) return name;
         }
         return null;
-    }
-
-    /// <summary>
-    /// The message for a configuration folder that an earlier release made a git repository of (its <c>.git</c> folder), or null when it is none. The
-    /// console's configuration repository keeps the Gateway's configuration and its history now; the old repository is not read and not converted, so
-    /// the server stops until its <c>.git</c> folder is deleted. Design: DbDataKit/README.md#the-servers-configuration
-    /// </summary>
-    public static string? EarlierRepositoryMessage(string dataDirectory)
-    {
-        var git = Path.Combine(DirectoryIn(dataDirectory), ".git");
-        if (!Directory.Exists(git) && !File.Exists(git)) return null;
-        return $"'{git}' is the configuration history of an earlier release, which this release does not read: the console keeps the Gateway's " +
-               "configuration and its history now. Delete that .git folder (copy it elsewhere first to keep the old history), then start the Gateway again.";
     }
 
     /// <summary>

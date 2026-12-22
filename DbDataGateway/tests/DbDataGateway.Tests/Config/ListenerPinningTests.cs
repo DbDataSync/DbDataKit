@@ -147,40 +147,32 @@ public sealed class ListenerPinningTests : IDisposable
     }
 
     [Theory]
-    [InlineData("listen: { address: 127.0.0.1, port: 9000 }\n", "Listen:Port")]
-    [InlineData("management: { port: 8816 }\n", "Management:Port")]
-    [InlineData("public: { address: 0.0.0.0 }\n", "Public:Address")]
-    [InlineData("modules: [apps]\napps: { port: 8818 }\n", "Apps:Port")]
-    [InlineData("rest: { port: 8821 }\n", "Rest:Port")]
-    public void A_file_with_port_or_address_is_refused_naming_the_file_and_the_setting(string text, string setting)
+    [InlineData("listen: { address: 127.0.0.1, port: 9000 }\n", "listen")]
+    [InlineData("management: { port: 8816 }\n", "port")]
+    [InlineData("public: { address: 0.0.0.0 }\n", "address")]
+    [InlineData("modules: [apps]\napps: { port: 8818 }\n", "port")]
+    [InlineData("rest: { port: 8821 }\n", "port")]
+    [InlineData("listen: https://127.0.0.1:9000\n", "listen")]
+    [InlineData("listen: [https://127.0.0.1:9000, https://127.0.0.1:9001]\n", "listen")]
+    public void A_port_an_address_or_a_top_level_listen_is_an_unknown_key_naming_the_file(string text, string key)
     {
+        // a listener has only `listen`, and the Flight SQL listener's is `flightsql.listen`: anything else is a key the settings do not have
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings, text);
         var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
-        Assert.Contains(setting, error.Message);
+        Assert.Contains($"Unknown key `{key}`", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("server.yaml", error.Message);
-        Assert.Contains("`listen`", error.Message);
-    }
-
-    [Theory]
-    [InlineData("listen: https://127.0.0.1:9000\n")]
-    [InlineData("listen: [https://127.0.0.1:9000, https://127.0.0.1:9001]\n")]
-    public void A_top_level_listen_is_refused_naming_flightsql_listen(string text)
-    {
-        Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
-        File.WriteAllText(Settings, text);
-        var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
-        Assert.Contains("flightsql.listen", error.Message);
-        Assert.Contains("server.yaml", error.Message);
-        Assert.DoesNotContain(_dir, error.Message);
     }
 
     [Fact]
-    public void A_top_level_listen_flag_is_refused_naming_flightsql_listen()
+    public void A_top_level_listen_flag_or_a_port_in_the_environment_is_an_unknown_key()
     {
         var error = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Listen=http://127.0.0.1:0"]));
-        Assert.Contains("flightsql.listen", error.Message);
-        Assert.Contains("the command line", error.Message);
+        Assert.Contains("Unknown key `listen`", error.Message, StringComparison.OrdinalIgnoreCase);
+
+        using var env = new EnvScope(("DBDATAKIT_Gateway__Management__Port", "8816"));
+        var fromEnvironment = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
+        Assert.Contains("Unknown key `port`", fromEnvironment.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -195,15 +187,6 @@ public sealed class ListenerPinningTests : IDisposable
         await client.ConnectAsync(System.Net.IPAddress.Loopback, port);
         Assert.True(client.Connected);
         await app.StopAsync();
-    }
-
-    [Fact]
-    public void An_old_environment_variable_or_flag_is_refused_naming_where_it_came_from()
-    {
-        using var env = new EnvScope(("DBDATAKIT_Gateway__Management__Port", "8816"));
-        var fromEnvironment = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={_dir}"]));
-        Assert.Contains("the environment variables", fromEnvironment.Message);
-        Assert.Contains("Management:Port", fromEnvironment.Message);
     }
 
     [Fact]

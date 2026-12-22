@@ -50,18 +50,6 @@ public sealed class WorkspaceSyncScriptTests
     }
 
     [Fact]
-    public async Task The_route_that_tested_a_script_says_it_runs_on_a_Runner()
-    {
-        await using var server = await WorkspaceHarness.StartAsync();
-        var id = await DraftAsync(server);
-
-        var tested = await Post(server, id, "script-test", """{"name":"upper-name","rows":3}""");
-        Assert.Equal(HttpStatusCode.Gone, tested.Response.StatusCode);
-        Assert.Equal(WorkspaceManagement.ScriptTestMoved, (string)tested.Body!["error"]!);
-        Assert.Contains("on a Runner", WorkspaceManagement.ScriptTestMoved);
-    }
-
-    [Fact]
     public async Task A_build_project_has_no_sync_scripts()
     {
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: FakeBuild.Create());

@@ -288,10 +288,5 @@ public class ProjectPublishOnRunnerTests
         Assert.Null(first["owner_old"]);
         Assert.Null(owners.Get("sales", "dev", "sqlserver-hourly"));
         await runner.WaitActiveAsync("sales", "dev", first["version"]!.GetValue<int>());
-
-        // --runner-schedules is still accepted, and changes nothing
-        var plain = Data(Publish(project, client, "--server", runner.Url, "--channel", "test", "--bind", "sqlserver=wh_test", "--runner-schedules"));
-        Assert.Null(plain["owner_old"]);
-        Assert.Null(owners.Get("sales", "test", "sqlserver-hourly"));
     }
 }
