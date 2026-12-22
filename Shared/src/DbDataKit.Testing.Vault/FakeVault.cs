@@ -22,12 +22,10 @@ namespace DbDataKit.Testing.Vault;
 public sealed class FakeVault : IAsyncDisposable
 {
     private readonly WebApplication _app;
-    private readonly ConcurrentDictionary<string, Dictionary<string, string>> _kv = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _azure = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, List<Dictionary<string, string>>> _kv = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, List<string>> _azure = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string?> _tokens = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _appRoles = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _certificates = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, string> _azureClients = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Role, string? Mount)> _certificates = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (string Issuer, string Subject, string Jwks)> _federated = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _azureTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _requests = new();
@@ -52,29 +50,34 @@ public sealed class FakeVault : IAsyncDisposable
     /// <summary>How many reads of a key-value secret or an Azure secret were answered.</summary>
     public int SecretReads => _requests.Count(r => r.StartsWith("GET ", StringComparison.Ordinal) && (r.Contains("/data/", StringComparison.Ordinal) || r.Contains("/secrets/", StringComparison.Ordinal)));
 
-    /// <summary>A token the fake accepts; with <paramref name="mount"/> it reads (and writes) only that engine.</summary>
-    public FakeVault AddToken(string token, string? mount = null) { _tokens[token] = mount; return this; }
+    /// <summary>The fake's own TLS certificate (https only): what a member's check of a node's certificate is given.</summary>
+    public X509Certificate2? ServerCertificate => _certificate;
 
-    /// <summary>An AppRole whose role id and secret id sign in.</summary>
-    public FakeVault AddAppRole(string roleId, string secretId) { _appRoles[roleId] = secretId; return this; }
+    /// <summary>The zone the fake stands for as a suite-run vault node (https only).</summary>
+    public const string Zone = "main";
 
-    /// <summary>A client certificate the certificate sign-in accepts (by its SHA-256 thumbprint), and the role it is.</summary>
-    public FakeVault TrustCertificate(X509Certificate2 certificate, string role = "default") { _certificates[certificate.GetCertHashString(HashAlgorithmName.SHA256)] = role; return this; }
+    /// <summary>
+    /// A member's check of a node, as the suite's makes it, with the fake as the one vault node of <see cref="Zone"/>: null when <paramref name="node"/> is the fake's
+    /// certificate and <paramref name="zone"/> is its zone, otherwise what is wrong.
+    /// </summary>
+    public string? NodeProblem(X509Certificate2 node, string zone) =>
+        _certificate is null || node.GetCertHashString(HashAlgorithmName.SHA256) != _certificate.GetCertHashString(HashAlgorithmName.SHA256) ? "not a suite certificate of the kind vault"
+        : zone != Zone ? $"a vault node of the zone '{Zone}', not '{zone}'" : null;
 
-    /// <summary>A Microsoft Entra ID application whose client credentials get a token for the vault.</summary>
-    public FakeVault AddAzureClient(string clientId, string clientSecret) { _azureClients[clientId] = clientSecret; return this; }
+    /// <summary>A client certificate the certificate sign-in takes, as the role <paramref name="role"/>; its token reads <paramref name="mount"/> only when given.</summary>
+    public FakeVault TrustCertificate(X509Certificate2 certificate, string role = "default", string? mount = null) { _certificates[certificate.GetCertHashString(HashAlgorithmName.SHA256)] = (role, mount); return this; }
 
     /// <summary>A Microsoft Entra ID application with a federated credential: it takes a client assertion from <paramref name="issuer"/> for <paramref name="subject"/>, signed with a key of <paramref name="jwks"/> (RS256), as Entra checks one.</summary>
     public FakeVault AddFederatedClient(string clientId, string issuer, string subject, string jwks) { _federated[clientId] = (issuer, subject, jwks); return this; }
 
-    /// <summary>Puts a key-value secret (engine version 2) at <paramref name="mount"/>/<paramref name="path"/>.</summary>
-    public FakeVault Put(string mount, string path, IReadOnlyDictionary<string, string> fields) { _kv[mount + "/" + path] = new(fields, StringComparer.Ordinal); return this; }
+    /// <summary>Writes a new version of a key-value secret (the first is version 1).</summary>
+    public FakeVault Put(string mount, string path, IReadOnlyDictionary<string, string> fields) { _kv.GetOrAdd(mount + "/" + path, _ => []).Add(new(fields, StringComparer.Ordinal)); return this; }
 
-    /// <summary>What the key-value secret at <paramref name="mount"/>/<paramref name="path"/> holds now; null when there is none.</summary>
-    public IReadOnlyDictionary<string, string>? Get(string mount, string path) => _kv.TryGetValue(mount + "/" + path, out var f) ? f : null;
+    /// <summary>The newest version of a key-value secret, or null.</summary>
+    public IReadOnlyDictionary<string, string>? Get(string mount, string path) => _kv.TryGetValue(mount + "/" + path, out var f) && f.Count > 0 ? f[^1] : null;
 
-    /// <summary>Puts an Azure Key Vault secret.</summary>
-    public FakeVault PutAzure(string name, string value) { _azure[name] = value; return this; }
+    /// <summary>Writes a new version of an Azure Key Vault secret; its versions are named <c>v1</c>, <c>v2</c>, ...</summary>
+    public FakeVault PutAzure(string name, string value) { _azure.GetOrAdd(name, _ => []).Add(value); return this; }
 
     public static async Task<FakeVault> StartAsync(bool https = false)
     {
@@ -145,12 +148,7 @@ public sealed class FakeVault : IAsyncDisposable
         if (path.EndsWith("/oauth2/v2.0/token", StringComparison.Ordinal) && request.Method == "POST")
         {
             var form = await request.ReadFormAsync().ConfigureAwait(false);
-            var (id, secret) = ((string?)form["client_id"], (string?)form["client_secret"]);
-            if (request.Headers.Authorization.ToString() is { } auth && auth.StartsWith("Basic ", StringComparison.Ordinal))
-            {
-                var pair = Encoding.UTF8.GetString(Convert.FromBase64String(auth[6..])).Split(':', 2);
-                (id, secret) = (Uri.UnescapeDataString(pair[0]), Uri.UnescapeDataString(pair[1]));
-            }
+            var id = (string?)form["client_id"];
             if (id is not null && _federated.TryGetValue(id, out var trust))
             {
                 if ((string?)form["client_assertion_type"] != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" || !Federated((string?)form["client_assertion"], trust))
@@ -160,10 +158,8 @@ public sealed class FakeVault : IAsyncDisposable
                 await response.WriteAsJsonAsync(new JsonObject { ["access_token"] = federatedToken, ["expires_in"] = 3600, ["token_type"] = "Bearer" }).ConfigureAwait(false);
                 return;
             }
-            if (id is null || !_azureClients.TryGetValue(id, out var expected) || expected != secret) { response.StatusCode = 401; await response.WriteAsJsonAsync(new JsonObject { ["error"] = "invalid_client" }).ConfigureAwait(false); return; }
-            var token = NewToken();
-            _azureTokens[token] = 0;
-            await response.WriteAsJsonAsync(new JsonObject { ["access_token"] = token, ["expires_in"] = 3600, ["token_type"] = "Bearer" }).ConfigureAwait(false);
+            response.StatusCode = 401;
+            await response.WriteAsJsonAsync(new JsonObject { ["error"] = "invalid_client" }).ConfigureAwait(false);
             return;
         }
         if (path == "/secrets" && request.Method == "GET")
@@ -183,31 +179,32 @@ public sealed class FakeVault : IAsyncDisposable
         {
             var bearer = request.Headers.Authorization.ToString();
             if (!bearer.StartsWith("Bearer ", StringComparison.Ordinal) || !_azureTokens.ContainsKey(bearer[7..])) { response.StatusCode = 401; return; }
-            var name = path["/secrets/".Length..].Split('/')[0];
+            var parts = path["/secrets/".Length..].Split('/');
+            var name = parts[0];
             if (request.Method == "PUT")
             {
                 var body = await request.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
-                _azure[name] = body?["value"]?.GetValue<string>() ?? "";
-                await response.WriteAsJsonAsync(new JsonObject { ["id"] = $"{Address}/secrets/{name}" }).ConfigureAwait(false);
+                var versions = _azure.GetOrAdd(name, _ => []);
+                versions.Add(body?["value"]?.GetValue<string>() ?? "");
+                await response.WriteAsJsonAsync(new JsonObject { ["id"] = $"{Address}/secrets/{name}/v{versions.Count}" }).ConfigureAwait(false);
                 return;
             }
-            if (!_azure.TryGetValue(name, out var value)) { response.StatusCode = 404; return; }
-            await response.WriteAsJsonAsync(new JsonObject { ["value"] = value, ["id"] = $"{Address}/secrets/{name}" }).ConfigureAwait(false);
+            if (!_azure.TryGetValue(name, out var all) || all.Count == 0) { response.StatusCode = 404; return; }
+            var index = parts.Length > 1 && parts[1].StartsWith('v') && int.TryParse(parts[1][1..], out var n) ? n : all.Count;
+            if (index < 1 || index > all.Count) { response.StatusCode = 404; return; }
+            await response.WriteAsJsonAsync(new JsonObject { ["value"] = all[index - 1], ["id"] = $"{Address}/secrets/{name}/v{index}" }).ConfigureAwait(false);
             return;
         }
         if (path.StartsWith("/v1/auth/", StringComparison.Ordinal) && path.EndsWith("/login", StringComparison.Ordinal) && request.Method == "POST")
         {
             var body = await request.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false) ?? [];
-            bool ok;
-            if (body["role_id"] is { } roleId) ok = _appRoles.TryGetValue(roleId.GetValue<string>(), out var secretId) && secretId == body["secret_id"]?.GetValue<string>();
-            else
-            {
-                var presented = await context.Connection.GetClientCertificateAsync().ConfigureAwait(false);
-                ok = presented is not null && _certificates.TryGetValue(presented.GetCertHashString(HashAlgorithmName.SHA256), out var role) && (body["name"] is null || body["name"]!.GetValue<string>() == role);
-            }
+            var presented = await context.Connection.GetClientCertificateAsync().ConfigureAwait(false);
+            // a role is matched by its exact name, as the suite's rules name a certificate's role
+            var trusted = (Role: "", Mount: (string?)null);
+            var ok = presented is not null && _certificates.TryGetValue(presented.GetCertHashString(HashAlgorithmName.SHA256), out trusted) && (body["name"] is null || body["name"]!.GetValue<string>() == trusted.Role);
             if (!ok) { response.StatusCode = 400; await response.WriteAsJsonAsync(new JsonObject { ["errors"] = new JsonArray("invalid credentials") }).ConfigureAwait(false); return; }
             var token = NewToken();
-            _tokens[token] = null;
+            _tokens[token] = trusted.Mount;
             await response.WriteAsJsonAsync(new JsonObject { ["auth"] = new JsonObject { ["client_token"] = token, ["lease_duration"] = 3600, ["renewable"] = true } }).ConfigureAwait(false);
             return;
         }
@@ -221,15 +218,18 @@ public sealed class FakeVault : IAsyncDisposable
             switch (request.Method)
             {
                 case "GET":
-                    if (!_kv.TryGetValue(key, out var fields)) { response.StatusCode = 404; await response.WriteAsJsonAsync(new JsonObject { ["errors"] = new JsonArray() }).ConfigureAwait(false); return; }
+                    var wanted = int.TryParse(request.Query["version"], out var w) ? w : 0;
+                    if (!_kv.TryGetValue(key, out var history) || history.Count == 0 || wanted > history.Count || wanted < 0) { response.StatusCode = 404; await response.WriteAsJsonAsync(new JsonObject { ["errors"] = new JsonArray() }).ConfigureAwait(false); return; }
+                    var version = wanted == 0 ? history.Count : wanted;
                     var data = new JsonObject();
-                    foreach (var (k, v) in fields) data[k] = v;
-                    await response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonObject { ["data"] = data, ["metadata"] = new JsonObject { ["version"] = 1 } } }).ConfigureAwait(false);
+                    foreach (var (k, v) in history[version - 1]) data[k] = v;
+                    await response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonObject { ["data"] = data, ["metadata"] = new JsonObject { ["version"] = version } } }).ConfigureAwait(false);
                     return;
                 case "POST" or "PUT":
                     var body = await request.ReadFromJsonAsync<JsonObject>().ConfigureAwait(false);
-                    _kv[key] = (body?["data"] as JsonObject ?? []).ToDictionary(p => p.Key, p => p.Value?.ToString() ?? "", StringComparer.Ordinal);
-                    await response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonObject { ["version"] = 1 } }).ConfigureAwait(false);
+                    var written = _kv.GetOrAdd(key, _ => []);
+                    written.Add((body?["data"] as JsonObject ?? []).ToDictionary(p => p.Key, p => p.Value?.ToString() ?? "", StringComparer.Ordinal));
+                    await response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonObject { ["version"] = written.Count } }).ConfigureAwait(false);
                     return;
                 case "DELETE":
                     _kv.TryRemove(key, out _);

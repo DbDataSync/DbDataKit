@@ -9,11 +9,13 @@ namespace DbDataKit.Secrets.Vault;
 internal static class VaultHttp
 {
     /// <summary>
-    /// The client of a vault connection: its endpoint, timeouts and TLS rules, and the sign-in the shared HTTP client does itself (<paramref name="signIn"/>: a client
-    /// certificate, OAuth 2 client credentials, or none when the vault client adds its own token).
+    /// The client of a vault connection: its endpoint, timeouts and TLS rules. With <paramref name="member"/>, the member's suite certificate is offered, and for an
+    /// <c>openbao</c> connection the node's certificate is checked as a vault node of the connection's zone in place of the usual rules.
     /// </summary>
-    public static HttpConnectionClient Create(ConnectionDefinition definition, SignInSpec signIn, ISecretResolver secrets, VaultProviderOptions options)
+    public static HttpConnectionClient Create(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultMemberTrust? member = null)
     {
+        var zone = definition.Vault?.Zone;
+        var signIn = member is null ? new SignInSpec { Method = "none" } : new SignInSpec { Method = "client_certificate" };
         var http = new ConnectionDefinition
         {
             Name = definition.Name,
@@ -24,17 +26,23 @@ internal static class VaultHttp
             Timeouts = definition.Timeouts,
             SignIn = signIn,
         };
-        return HttpConnections.Create(http, secrets, new HttpConnectionOptions(options.InnerHandler, options.Time));
+        return HttpConnections.Create(http, secrets, new HttpConnectionOptions(options.InnerHandler, options.Time)
+        {
+            ClientCertificate = member?.Certificate(),
+            ServerCertificate = member is not null && definition.KindName == ConnectionKinds.OpenBao && zone is not null ? (node, _, _) => member.NodeProblem(node, zone) is null : null,
+        });
     }
 
     /// <summary>The failure of a request to a vault, in words that name the connection and the path; whether trying again may help.</summary>
     public static VaultReadException Failure(string reference, ConnectionDefinition d, string path, Exception e) => e switch
     {
         VaultReadException v => v,
+        HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException } =>
+            new(reference, d.Name, path, d.KindName == ConnectionKinds.OpenBao
+                ? $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate is not a vault node's of the zone '{d.Vault?.Zone}', so the member did not sign in there."
+                : $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate this member does not trust.", temporary: false, e),
         HttpRequestException { InnerException: SocketException } or HttpRequestException { StatusCode: null } or TaskCanceledException or TimeoutException =>
             new(reference, d.Name, path, $"The vault connection '{d.Name}' ({d.Endpoint}) could not be reached to read '{path}': {Reason(e)}", temporary: true, e, reached: false),
-        SecretNotSetException s =>
-            new(reference, d.Name, path, $"The vault connection '{d.Name}' cannot sign in to read '{path}': its secret `{s.Reference}` is not set.", temporary: false, e),
         ConnectionFailureException c =>
             new(reference, d.Name, path, $"The vault connection '{d.Name}' failed to read '{path}': {c.Failure.PublicMessage}", c.Failure.IsTemporary, e),
         _ => new(reference, d.Name, path, $"The vault connection '{d.Name}' failed to read '{path}': {e.GetType().Name}.", temporary: false, e),

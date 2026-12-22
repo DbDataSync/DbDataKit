@@ -80,12 +80,11 @@ describe('the form of a connection', () => {
     expect(kindOfText('kind: [')).toBeNull()
   })
 
-  it('edits OpenBao and HashiCorp Vault with one form, and shows the secret of the sign-in chosen', () => {
-    const vault = formOf('openbao')!
-    expect(formOf('hashicorp-vault')).toBe(vault)
-    const approle = 'schema: connection/2\nkind: openbao\nname: corp\nsign_in:\n  method: approle\n'
-    expect(vault.secrets.filter((s) => shown(approle, s)).map((s) => s.field)).toEqual(['client_secret'])
-    expect(vault.secrets.filter((s) => shown(approle.replace('approle', 'token'), s)).map((s) => s.field)).toEqual(['key'])
+  it('edits each vault kind with a form that keeps no secret: OpenBao names its zone', () => {
+    // no vault form asks for a secret: members sign in with their certificates or their workload identity
+    for (const kind of ['openbao', 'hashicorp-vault', 'azure-key-vault'] as const) expect(formOf(kind)!.secrets).toEqual([])
+    expect(formOf('openbao')!.fields.map((f) => f.path.join('.'))).toContain('vault.zone')
+    expect(formOf('hashicorp-vault')!.fields.map((f) => f.path.join('.'))).not.toContain('vault.zone')
     expect(formOf('azure-key-vault')!.fields.map((f) => f.path.join('.'))).toContain('sign_in.token_url')
   })
 

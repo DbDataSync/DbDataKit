@@ -10,13 +10,13 @@ public static class VaultChains
     public static string FolderIn(string directory) => Path.Combine(directory, FolderName);
 
     /// <summary>
-    /// <paramref name="providers"/> and, last, the provider of <c>vault:</c> references over <paramref name="connections"/>. A vault connection's own sign-in secrets
-    /// are read from <paramref name="providers"/> alone, so a vault's token is never read from a vault.
+    /// <paramref name="providers"/> and, last, the provider of <c>vault:</c> references over <paramref name="connections"/>. The member signs in to a vault as itself
+    /// (<see cref="VaultProviderOptions.Member"/>, <see cref="VaultProviderOptions.WorkloadIdentity"/>), so no provider is asked for a vault's sign-in.
     /// </summary>
     public static List<ISecretProvider> With(IEnumerable<ISecretProvider> providers, IVaultConnections connections, VaultProviderOptions? options = null)
     {
         var list = providers.ToList();
-        list.Add(new VaultSecretProvider(connections, new SecretResolverChain([.. list]), options));
+        list.Add(new VaultSecretProvider(connections, options));
         return list;
     }
 

@@ -103,14 +103,15 @@ public sealed record RunnerHostSettings(string Directory)
 
     /// <summary>
     /// The environment and the credentials directory (<c>CREDENTIALS_DIRECTORY</c>, systemd and container secret mounts), the providers of the shared secret library that need no key,
-    /// then the store, then the vaults (<c>vault:</c> references, over <paramref name="vaults"/>; none: no vault connection).
+    /// then the store, then the vaults (<c>vault:</c> references, over <paramref name="vaults"/>; none: no vault connection), signed in to as <paramref name="vault"/> says
+    /// (the runner's suite certificate, its workload identity).
     /// </summary>
-    public static ISecretResolver DefaultSecrets(ISecretProvider? store = null, DbDataKit.Secrets.Vault.IVaultConnections? vaults = null)
+    public static ISecretResolver DefaultSecrets(ISecretProvider? store = null, DbDataKit.Secrets.Vault.IVaultConnections? vaults = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         List<ISecretProvider> providers = [new EnvSecretProvider(), new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials })];
         if (store is not null) providers.Add(store);   // what an operator put in the environment or the credentials directory wins over what a product sent (plan 28c E20d)
-        if (vaults is not null) providers = DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults, DbDataKit.Secrets.Vault.VaultChains.LastReadIn(store));
+        if (vaults is not null) providers = DbDataKit.Secrets.Vault.VaultChains.With(providers, vaults, DbDataKit.Secrets.Vault.VaultChains.LastReadIn(store, vault));
         return new SecretResolverChain(providers);
     }
 

@@ -20,6 +20,9 @@ public sealed record VaultProviderOptions
     /// <summary>Where what was read is kept; null: <see cref="MemoryVaultCache"/> (memory only, no fallback).</summary>
     public IVaultCache? Cache { get; init; }
 
+    /// <summary>The member's suite certificate and its check of a vault node's certificate; null where this member holds none (it then reaches no <c>openbao</c> or <c>hashicorp-vault</c> connection).</summary>
+    public VaultMemberTrust? Member { get; init; }
+
     /// <summary>The tokens the suite issues for this member, which a vault that federates with the suite's issuer takes as the member's sign-in (<c>workload_identity</c>); null where this member has none.</summary>
     public IWorkloadIdentity? WorkloadIdentity { get; init; }
 }
@@ -43,12 +46,12 @@ public sealed class VaultReadException(string reference, string connection, stri
 }
 
 /// <summary>
-/// The provider of <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> references: it finds the vault connection by name, signs in to it as the connection says (its
-/// sign-in secrets are read from <paramref name="signInSecrets"/>, the member's other providers), reads the secret and keeps what it read in memory for the connection's
+/// The provider of <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> references: it finds the vault connection by name, signs in to it as the member (its suite
+/// certificate, or in Azure its managed identity or the suite's token: no secret is kept for the sign-in), reads the secret (at the version the reference pins) and keeps what it read in memory for the connection's
 /// <c>vault.cache</c> time. Nothing is written to disk. One client per connection speaks OpenBao's API (OpenBao and HashiCorp Vault) or Azure Key Vault's.
 /// Design: docs/vaults.md
 /// </summary>
-public sealed class VaultSecretProvider(IVaultConnections connections, ISecretResolver signInSecrets, VaultProviderOptions? options = null) : ISecretProvider, IDisposable
+public sealed class VaultSecretProvider(IVaultConnections connections, VaultProviderOptions? options = null) : ISecretProvider, IDisposable
 {
     private readonly VaultProviderOptions _options = options ?? new();
     private readonly ConcurrentDictionary<string, (string Stamp, IVaultClient Client)> _clients = new(StringComparer.Ordinal);
@@ -76,7 +79,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
 
         var stamp = Stamp(found.Yaml);
         var client = Client(target.Connection, stamp, definition);
-        var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Path);
+        var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Version is null ? target.Path : $"{target.Path}@{target.Version}");
         var cacheFor = CacheTime(definition);
         IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? await _cache.FreshAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
         if (fields is null)
@@ -84,7 +87,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
             Interlocked.Increment(ref _reads);
             try
             {
-                fields = await client.ReadAsync(text, target.Path, ct).ConfigureAwait(false);
+                fields = await client.ReadAsync(text, target.Path, target.Version, ct).ConfigureAwait(false);
                 await _cache.PutAsync(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor, ct).ConfigureAwait(false);
             }
             // a vault that does not answer: what the cache keeps for that case, if it keeps anything; otherwise the failure, naming the connection and the path
@@ -103,16 +106,16 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
     }
 
     /// <summary>
-    /// <b>Test</b> of a vault connection: signs in as it says and asks the vault one question that needs the sign-in (OpenBao: the token's own lookup; Azure Key Vault: a list of one
-    /// secret). The answer says in words whether the vault was reached and accepted the sign-in; it never holds a secret.
+    /// A member's check of its link to a vault: it signs in as itself and asks the vault one question that needs the sign-in (OpenBao: the token's own lookup; Azure Key
+    /// Vault: a list of one secret). The answer says in words whether the vault was reached and accepted the sign-in; it never holds a secret.
     /// </summary>
-    public static async Task<VaultTestResult> TestAsync(ConnectionDefinition definition, ISecretResolver signInSecrets, VaultProviderOptions? options = null, CancellationToken ct = default)
+    public static async Task<VaultTestResult> TestAsync(ConnectionDefinition definition, VaultProviderOptions? options = null, CancellationToken ct = default)
     {
         options ??= new();
         var started = options.Time.GetTimestamp();
-        using IVaultClient client = ConnectionKinds.SpeaksOpenBao(definition.KindName) ? new OpenBaoClient(definition, signInSecrets, options) : new AzureKeyVaultClient(definition, signInSecrets, options);
         try
         {
+            using var client = Make(definition, "(test)", "auth", options);
             var message = await client.TestAsync(ct).ConfigureAwait(false);
             return new VaultTestResult(true, true, message, false, (long)options.Time.GetElapsedTime(started).TotalMilliseconds);
         }
@@ -142,9 +145,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
     private IVaultClient Client(string name, string stamp, ConnectionDefinition definition)
     {
         if (_clients.TryGetValue(name, out var existing) && existing.Stamp == stamp) return existing.Client;
-        IVaultClient made = ConnectionKinds.SpeaksOpenBao(definition.KindName)
-            ? new OpenBaoClient(definition, signInSecrets, _options)
-            : new AzureKeyVaultClient(definition, signInSecrets, _options);
+        var made = Make(definition, $"vault:{name}", "", _options);
         var entry = _clients.AddOrUpdate(name, (stamp, made), (_, old) =>
         {
             if (old.Stamp == stamp) { made.Dispose(); return old; }
@@ -154,13 +155,25 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
         return entry.Client;
     }
 
+    private static readonly ISecretResolver NoSecrets = new SecretResolverChain([]);
+
+    /// <summary>The client of a connection's kind; a member with no suite certificate reaches no OpenBao or HashiCorp Vault connection, and says so.</summary>
+    private static IVaultClient Make(ConnectionDefinition definition, string reference, string path, VaultProviderOptions options)
+    {
+        if (!ConnectionKinds.SpeaksOpenBao(definition.KindName)) return new AzureKeyVaultClient(definition, NoSecrets, options);
+        var member = options.Member
+            ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this member's suite certificate, and this member holds none.", temporary: false);
+        return new OpenBaoClient(definition, NoSecrets, options, member);
+    }
+
     private static string Stamp(string yaml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)))[..16];
 }
 
 /// <summary>One vault connection's client: reads a secret's fields by path.</summary>
 internal interface IVaultClient : IDisposable
 {
-    Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, CancellationToken ct);
+    /// <summary>The fields of the secret at <paramref name="path"/>, at <paramref name="version"/> when given (the newest otherwise).</summary>
+    Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, string? version, CancellationToken ct);
 
     /// <summary>Signs in as the connection says and asks the vault one question that needs the sign-in; throws <see cref="VaultReadException"/> when either fails.</summary>
     Task<string> TestAsync(CancellationToken ct);

@@ -510,16 +510,9 @@ public static class ConnectionDefinitionLoader
                     NoOthers(("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     if (s.Name is { } hn && (hn.Length == 0 || hn.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == ':'))) Err("sign_in.name", "`name` is a header name: no spaces, no colon.");
                     break;
-                case "token":
-                    if (!ConnectionKinds.SpeaksOpenBao(d.KindName)) Err("sign_in.method", "`token` signs in to the kinds `openbao` and `hashicorp-vault`.", "Use another method for this kind.");
-                    Needs("key_secret", s.KeySecret is not null);
-                    NoOthers(("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
-                    break;
-                case "approle":
-                    if (!ConnectionKinds.SpeaksOpenBao(d.KindName)) Err("sign_in.method", "`approle` signs in to the kinds `openbao` and `hashicorp-vault`.", "Use another method for this kind.");
-                    Needs("client_id", !string.IsNullOrWhiteSpace(s.ClientId));
-                    Needs("client_secret_secret", s.ClientSecretSecret is not null);
-                    NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
+                case "client_certificate" when ConnectionKinds.IsVault(d.KindName):
+                    // a member signs in to a vault with its own suite certificate: the file names no certificate and no secret
+                    NoOthers(("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null), ("certificate_password_secret", s.CertificatePasswordSecret is not null), ("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null));
                     break;
                 case "client_certificate":
                     if ((s.CertificateFile is null) == (s.CertificateSecret is null)) Err("sign_in", "`sign_in.method: client_certificate` needs one of `certificate_file` and `certificate_secret`.", "Give the PKCS#12 file, or a secret that holds it as Base64.");
@@ -606,14 +599,15 @@ public static class ConnectionDefinitionLoader
                     Err("endpoint", "The address of a vault is https: a token or a secret read over plain http travels in clear text. Plain http is taken only on this machine's loopback address.", "Write `https://`.");
             }
             var method = d.SignIn?.Method ?? "none";
-            if (openBao && method is not ("token" or "approle" or "client_certificate"))
-                Err("sign_in.method", $"A `{d.KindName}` connection signs in with `client_certificate` (the certificate sign-in), `approle` (`client_id` is the role id, `client_secret_secret` the secret id) or `token` (`key_secret`), not `{method}`.");
-            if (!openBao && method is not ("oauth2_client_credentials" or "integrated" or "workload_identity"))
-                Err("sign_in.method", $"An `azure-key-vault` connection signs in with `workload_identity` (a token the suite issues for the part, which Microsoft Entra ID trusts: `token_url`, `client_id`), `integrated` (the managed identity of the machine) or `oauth2_client_credentials` (an application's `client_id` and `client_secret_secret`), not `{method}`.");
-            if (d.SignIn is { } signIn)
-                foreach (var (key, text) in new[] { ("key_secret", signIn.KeySecret), ("client_secret_secret", signIn.ClientSecretSecret), ("certificate_secret", signIn.CertificateSecret), ("certificate_password_secret", signIn.CertificatePasswordSecret) })
-                    if (text is not null && SecretRef.TryParse(text, out var r) && r.Kind == SecretRefKind.Vault)
-                        Err("sign_in." + key, "The sign-in of a vault is not read from a vault: it is what the part needs before it can reach one.", "Keep it in the part's own store (`secret:`), the environment or a file.");
+            // a member signs in with what it is, never with a secret kept for the vault: its suite certificate, or in Azure its managed identity or the suite's token
+            if (openBao && method != "client_certificate")
+                Err("sign_in.method", $"A `{d.KindName}` connection signs in with `client_certificate`: the member's own suite certificate, which the vault's certificate sign-in trusts. A token, an AppRole secret or a password kept for the vault is not taken.", "Write `sign_in: {{ method: client_certificate }}`.");
+            if (!openBao && method is not ("integrated" or "workload_identity"))
+                Err("sign_in.method", $"An `azure-key-vault` connection signs in with `workload_identity` (a token the suite issues for the member's group, which Microsoft Entra ID trusts: `token_url`, `client_id`) or `integrated` (the managed identity of the machine), not `{method}`. A client secret kept for the vault is not taken.");
+            if (d.KindName == ConnectionKinds.OpenBao && d.Vault?.Zone is null)
+                Err("vault.zone", "An `openbao` connection names its zone: a node's certificate must name the same zone, or the member does not connect.", "Write `vault: { zone: main }`.");
+            if (d.KindName != ConnectionKinds.OpenBao && d.Vault?.Zone is not null)
+                Err("vault.zone", "`zone` belongs to the kind `openbao`: the vaults the suite runs.", "Remove `zone`.");
         }
 
         void CheckReportCatalog()

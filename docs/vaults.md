@@ -10,10 +10,10 @@ The suite reads three kinds of vault:
 
 ## The vault reference
 
-A secret in a vault is written `vault:<connection>/<path>#<field>`:
+A secret in a vault is written `vault:<connection>/<path>[@<version>][#<field>]`:
 
 ```yaml
-# connections/crm.yml on the console
+# connections/crm.yml, sent by the console to the Runners that call the API
 schema: connection/2
 kind: http
 name: crm
@@ -25,19 +25,23 @@ sign_in:
 
 - `<connection>` is the name of a vault connection (below).
 - `<path>` is where the secret is in the vault. In OpenBao and HashiCorp Vault it is the secret's path in the key-value engine (`apis/crm`,
-  `db/orders`). In Azure Key Vault it is the secret's name, and optionally its version (`orders-password`, `orders-password/0123abcd`).
+  `db/orders`). In Azure Key Vault it is the secret's name (`orders-password`).
+- `@<version>` reads one version of the secret and no other: a number in OpenBao and HashiCorp Vault (`vault:corp/db/orders@3#password`), the
+  version's id in Azure Key Vault (`vault:cloud/orders-password@0123abcd`). Left out, the newest version is read. A copy written into another
+  vault is read at the version that was written, so a change made in the target vault by hand is not picked up.
 - `#<field>` is one field of an OpenBao or HashiCorp Vault secret, such as `#password`. A secret that has one field can leave it out. An Azure Key
   Vault secret has one value, so its reference has no field (or `#value`).
 
 A reference can stand wherever the file takes a secret reference: a login's `password_secret`, a sign-in's `key_secret`, a password inside a
 connection string (`Password=vault:corp/db/erp#password`).
 
-The reference holds names only. A path is letters, digits, `.`, `_`, `@` and `-` in segments separated by `/`; a `..` segment is refused.
+The reference holds names only. A path is letters, digits, `.`, `_` and `-` in segments separated by `/`; a `..` segment is refused. A version
+is letters and digits.
 
 ## A vault connection
 
 A vault connection is a `connection/2` file of kind `openbao`, `hashicorp-vault` or `azure-key-vault`. Its `endpoint` is the vault's address,
-`sign_in` says how the service signs in to the vault, and the optional `vault:` section says the rest:
+`sign_in` says how a member signs in to the vault, and the optional `vault:` section says the rest:
 
 ```yaml
 schema: connection/2
@@ -45,48 +49,53 @@ kind: openbao
 name: corp
 endpoint: https://vault.example.com:8200
 vault:
+  zone: main           # the zone whose nodes answer at the address
   mount: secret        # the key-value engine (version 2) the paths are in; secret when left out
-  namespace: team-a    # only when the vault uses namespaces
   cache: 5m            # how long a value read is kept in memory
 sign_in:
-  method: approle
-  client_id: 3f6c1d2e-...          # the role id
-  client_secret_secret: secret:dbdatakit:server:connection:corp:client_secret
+  method: client_certificate   # the member's own suite certificate
 ```
+
+No vault connection holds a secret. Each member signs in as itself: with its suite certificate in OpenBao and HashiCorp Vault, and with a token the
+suite issues for its group, or the machine's managed identity, in Azure Key Vault. A file that names a vault token, an AppRole secret id or an
+application's client secret is refused, so no such secret is kept on a machine or sent to a Runner.
 
 The rules the loader checks:
 
 - The address is https. Plain http is taken only on the machine's loopback address (`http://127.0.0.1:8200`).
-- The sign-in's own secrets are references to the service's store, the environment or a file. A vault's sign-in is never read from a vault,
-  because the service needs it before it can reach one.
-- `mount`, `namespace`, `auth_mount` and `role` belong to OpenBao and HashiCorp Vault.
+- `openbao` signs in with `client_certificate` and names its `zone`. `hashicorp-vault` signs in with `client_certificate`. `azure-key-vault` signs in
+  with `workload_identity` or `integrated`.
+- `client_certificate` on a vault connection names no certificate file or secret: the certificate is the member's own.
+- `mount`, `namespace`, `auth_mount` and `role` belong to OpenBao and HashiCorp Vault; `zone` belongs to OpenBao.
 
-### OpenBao and HashiCorp Vault
+### OpenBao
 
-The service reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`). It signs in with one of these:
+The suite runs OpenBao itself, one cluster per zone. The member reads the key-value engine, version 2 (`GET /v1/<mount>/data/<path>`, with
+`?version=<n>` for a pinned version), after signing in with its suite certificate through OpenBao's certificate method (`auth/cert/login`).
+`vault.role` names the role when the method has several; `vault.auth_mount` names the method's mount when it is not `cert`.
 
-- `approle`: `client_id` is the role id and `client_secret_secret` the secret id. Use it for a service that has no certificate the vault trusts.
-- `client_certificate`: the service presents a client certificate over TLS (`certificate_file`, or `certificate_secret` holding the PKCS#12 file
-  as Base64, and `certificate_password_secret`) and signs in with the vault's certificate method. `vault.role` names the role when the vault has
-  several; `vault.auth_mount` names the method's mount when it is not `cert`.
-- `token`: `key_secret` holds a vault token. Use it for a test or a short-lived setup, because a token has to be replaced by hand when it ends.
+Before it signs in, the member checks the node it reached: the node's certificate must be a suite certificate of the kind `vault` that names the
+connection's zone. A node of another zone, or a server with any other certificate, is not signed in to, and the read fails with words that say so.
+The member's certificate is offered to that node only.
 
-A token got by signing in is kept in memory until shortly before its lease ends. When the vault refuses it earlier, the service signs in again once.
+A token got by signing in is kept in memory until shortly before its lease ends. When the vault refuses it earlier, the member signs in again once.
 
-`tls.ca_file` trusts the vault's own authority for this connection only.
+### HashiCorp Vault
+
+A HashiCorp Vault your organisation runs is read the same way. Its certificate method trusts the suite's members authority, and a role there maps a
+member's certificate to the rules of what it may read. The member checks the vault's certificate with the machine's trusted authorities, or with
+`tls.ca_file` for this connection only.
 
 ### Azure Key Vault
 
-The service reads `GET /secrets/<name>` of the vault's address (`https://myvault.vault.azure.net`). It signs in with one of these:
+The member reads `GET /secrets/<name>[/<version>]` of the vault's address (`https://myvault.vault.azure.net`). It signs in with one of these:
 
 - `workload_identity`: the member signs in as its group's own application of Microsoft Entra ID with a token the suite issues for the group, and no
   secret is kept for the sign-in. `token_url` is the tenant's token address and `client_id` the group's application. The token's issuer is the
   suite's members issuer, its subject is `dbdatakit:<kind>:<group>` (`dbdatakit:gateway:cloud`) and its audience `api://AzureADTokenExchange`; write
   the same three into the application's federated credential. Give each group its own application and its own key vault, so a group reads only its
   own secrets.
-- `oauth2_client_credentials`: an application of Microsoft Entra ID. `token_url` is the tenant's token address
-  (`https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token`), `client_id` the application's id and `client_secret_secret` its secret.
-  Give the application the role "Key Vault Secrets User" on the vault.
+  Give the application the role "Key Vault Secrets User" on its key vault.
 - `integrated`: the managed identity of the machine the service runs on, with no secret in the file. Use it on an Azure virtual machine that has
   a managed identity with access to the vault.
 
@@ -111,8 +120,10 @@ identity home nor the suite's issuing key. A token is good for 10 minutes.
 
 ## Where a service finds its vault connections
 
-- **The console** keeps vault connections on its Connections page, beside the other connections it keeps (`connections/<name>.yml`). The page has a
-  form for each vault kind, and Test signs in to the vault and says whether the vault was reached and accepted the sign-in.
+- **The console** keeps vault connections on its Connections page, beside the other connections it keeps (`connections/<name>.yml`), and sends
+  them to the members that read from them. The page has a form for each vault kind. The console itself reads no value from a vault and does not
+  sign in to one: Test of a vault connection says so, and Monitoring shows whether each member reaches the vault. A connection the console uses
+  itself (mail, a webhook, a model provider) keeps its secret in the console's store, and a `vault:` reference in one fails with words that say so.
 - **A Runner** reads the files in the `vaults/` folder of its directory, then the copies the console handed it. When the console sends a Runner a
   connection whose secrets are in a vault, it sends the vault connection first, so the Runner can read the secret as soon as it has the copy. A file
   in `vaults/` wins over a copy of the same name.
@@ -154,8 +165,11 @@ The error names the vault connection and the path, never a value:
 | What happened | The message says |
 | --- | --- |
 | Nothing answers at the vault's address | "The vault connection 'corp' (https://vault.example.com:8200) could not be reached to read 'db/orders': the connection was refused" |
-| The sign-in is refused, or the vault's rules do not let it read the secret | "The vault connection 'corp' was refused reading 'db/orders' (HTTP 403)" |
-| There is no secret at that path | "The vault connection 'corp' has no secret at 'db/orders'." |
+| The node's certificate is not a vault node's of the connection's zone | "The vault connection 'corp' (https://vault.example.com:8200) reached a server whose certificate is not a vault node's of the zone 'main', so the member did not sign in there." |
+| The vault does not take the member's certificate | "The vault connection 'corp' was refused signing in with this member's certificate (at auth/cert; HTTP 400)." |
+| The member holds no suite certificate | "The vault connection 'corp' signs in with this member's suite certificate, and this member holds none." |
+| The vault's rules do not let the member read the secret | "The vault connection 'corp' was refused reading 'db/orders' (HTTP 403)" |
+| There is no secret at that path, or no such version | "The vault connection 'corp' has no secret at 'db/orders'." |
 | The secret has no such field | "The secret 'db/orders' in the vault connection 'corp' has no field 'pwd' (its fields: password, user)." |
 | The service has no vault connection of that name | "This member has no vault connection 'corp'." |
 | The vault answers 5xx or 429 (sealed, busy, no leader) | "... did not answer reading 'db/orders' (HTTP 503); it may be sealed, busy or without a leader." |
@@ -168,7 +182,7 @@ its rules or the connection.
 A cluster of three or five nodes keeps one leader, chosen by the Raft voters, and the other nodes are standbys. Checked with OpenBao 2.7.4, three
 nodes, each unsealed with the same static seal key:
 
-| What stops | A read with a token the member holds | A sign-in (certificate or AppRole) |
+| What stops | A read with a token the member holds | A sign-in with the member's certificate |
 | --- | --- | --- |
 | Nothing | Any node answers, standbys too, from their own copy | Any node |
 | The leader | The others choose a new leader within seconds; any node answers | Any node that is up |

@@ -42,12 +42,12 @@ public sealed class SecretReferenceTests : IDisposable
         return path;
     }
 
-    private (SecretsRuntime Runtime, Redactor Redactor) Runtime(bool require = false)
+    private (SecretsRuntime Runtime, Redactor Redactor) Runtime(bool require = false, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         var options = new GatewayOptions { DataDirectory = _dir, RequireReferencedSecrets = require };
         var redactor = new Redactor();
         var factory = LoggerFactory.Create(b => b.AddProvider(_logs));
-        return (new SecretsRuntime(redactor, new StaticMonitor(options), factory), redactor);
+        return (new SecretsRuntime(redactor, new StaticMonitor(options), factory, vault: vault), redactor);
     }
 
     [Fact]
@@ -73,12 +73,12 @@ public sealed class SecretReferenceTests : IDisposable
     public async Task Vault_reference_as_the_password_part_reads_a_vault_connection_in_the_data_directory()
     {
         await using var vault = await DbDataKit.Testing.Vault.FakeVault.StartAsync();
-        vault.AddToken("s.gw").Put("secret", "db/erp", new Dictionary<string, string> { ["password"] = "vault-pw" });
+        vault.PutAzure("db-erp", "vault-pw");
         Directory.CreateDirectory(Path.Combine(_dir, "vaults"));
-        File.WriteAllText(Path.Combine(_dir, "vaults", "corp.yaml"), $"schema: connection/2\nkind: openbao\nname: corp\nendpoint: {vault.Address}\nsign_in:\n  method: token\n  key_secret: file:{SecretFile("s.gw")}\n");
-        var (runtime, redactor) = Runtime();
+        File.WriteAllText(Path.Combine(_dir, "vaults", "corp.yaml"), $"schema: connection/2\nkind: azure-key-vault\nname: corp\nendpoint: {vault.Address}\nsign_in:\n  method: integrated\n");
+        var (runtime, redactor) = Runtime(vault: new() { ManagedIdentityEndpoint = new Uri(vault.Address + "/metadata/identity/oauth2/token") });
 
-        Assert.Equal("Server=db;User Id=u;Password=vault-pw;Database=d", runtime.ResolveConnectionString("k", "Server=db;User Id=u;Password=vault:corp/db/erp#password;Database=d", EngineNames.SqlServer));
+        Assert.Equal("Server=db;User Id=u;Password=vault-pw;Database=d", runtime.ResolveConnectionString("k", "Server=db;User Id=u;Password=vault:corp/db-erp;Database=d", EngineNames.SqlServer));
         Assert.Equal("login failed ***", redactor.Redact("login failed vault-pw"));
     }
 

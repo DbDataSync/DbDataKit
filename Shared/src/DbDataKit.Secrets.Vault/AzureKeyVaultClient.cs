@@ -8,9 +8,8 @@ using DbDataKit.Connections.Http;
 namespace DbDataKit.Secrets.Vault;
 
 /// <summary>
-/// Reads Azure Key Vault: <c>GET /secrets/&lt;name&gt;[/&lt;version&gt;]?api-version=7.4</c> with a bearer token for <c>https://vault.azure.net</c>, got with the client
-/// credentials of a Microsoft Entra ID application (<c>oauth2_client_credentials</c>, through the shared HTTP client), from the machine's managed identity (<c>integrated</c>),
-/// or by workload identity federation (<c>workload_identity</c>): a token the suite issues for this member is the application's client assertion, so no secret is kept for the sign-in.
+/// Reads Azure Key Vault: <c>GET /secrets/&lt;name&gt;[/&lt;version&gt;]?api-version=7.4</c> with a bearer token for <c>https://vault.azure.net</c>, got from the machine's
+/// managed identity (<c>integrated</c>) or by workload identity federation (<c>workload_identity</c>): a token the suite issues for this member is the application's client assertion, so no secret is kept for the sign-in.
 /// A secret of Azure Key Vault is one value: its only field is <c>value</c>.
 /// Design: docs/vaults.md#azure-key-vault
 /// </summary>
@@ -34,19 +33,16 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         _d = definition;
         _options = options;
         var spec = definition.SignIn ?? new SignInSpec();
-        var http = spec.Method == "oauth2_client_credentials"
-            ? new SignInSpec { Method = spec.Method, TokenUrl = spec.TokenUrl, ClientId = spec.ClientId, ClientSecretSecret = spec.ClientSecretSecret, ClientAuth = spec.ClientAuth, Scope = spec.Scope ?? Resource + "/.default" }
-            : new SignInSpec { Method = "none" };
-        _http = VaultHttp.Create(definition, http, secrets, options);
+        _http = VaultHttp.Create(definition, secrets, options);
         _federated = spec.Method == "workload_identity";
         if (spec.Method is "integrated" or "workload_identity") _identity = new HttpMessageInvoker(options.InnerHandler ?? new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(definition.Timeouts.ConnectS) }, disposeHandler: options.InnerHandler is null);
     }
 
-    public async Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, string? version, CancellationToken ct)
     {
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"secrets/{path}?api-version={ApiVersion}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"secrets/{path}{(version is null ? "" : "/" + version)}?api-version={ApiVersion}");
             if (_identity is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await IdentityTokenAsync(reference, path, ct).ConfigureAwait(false));
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Unauthorized && _identity is not null) _token = null;
