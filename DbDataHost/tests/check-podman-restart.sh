@@ -47,7 +47,8 @@ alive=/run/libpod/alive
 ids=$(podman ps --all --quiet --no-trunc --filter name=dbdatakit-check-)
 rm -f "$alive"
 for id in $ids; do
-  crun delete --force "$id" > /dev/null 2>&1 || runc delete --force "$id" > /dev/null 2>&1 || rm -rf "/run/crun/$id" "/run/runc/$id"
+  # the runtime keeps each container's record in a folder named by its id, under a folder crun or runc somewhere in /run
+  find /run -maxdepth 4 -type d -name "$id" \( -path '*/crun/*' -o -path '*/runc/*' \) -prune -print -exec rm -rf {} + | sed 's/^/removed the runtime record /'
 done
 rm -f /dev/shm/libpod_lock
 podman ps --all > /dev/null
