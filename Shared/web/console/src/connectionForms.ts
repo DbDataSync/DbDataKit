@@ -47,7 +47,7 @@ const OPENBAO_FORM: KindForm = {
     { path: ['endpoint'], label: 'Address of the vault', type: 'text', placeholder: 'https://vault.example.com:8200' },
     { path: ['vault', 'zone'], label: 'Zone', type: 'text', placeholder: 'main', hint: 'The zone whose nodes answer here: a service signs in only to a node whose certificate names it.' },
     { path: ['vault', 'mount'], label: 'Key-value engine (version 2)', type: 'text', placeholder: 'secret' },
-    VAULT_CACHE, MEMBER_CERTIFICATE,
+    VAULT_CACHE, SERVICE_CERTIFICATE,
   ],
   secrets: [],
 }
@@ -59,7 +59,7 @@ const HASHICORP_FORM: KindForm = {
     { path: ['vault', 'mount'], label: 'Key-value engine (version 2)', type: 'text', placeholder: 'secret' },
     { path: ['vault', 'namespace'], label: 'Namespace', type: 'text', hint: 'Only when the vault uses namespaces.' },
     { path: ['vault', 'role'], label: 'Certificate role', type: 'text', hint: 'Left out, the vault picks the role the service\'s certificate matches.' },
-    VAULT_CACHE, MEMBER_CERTIFICATE,
+    VAULT_CACHE, SERVICE_CERTIFICATE,
   ],
   secrets: [],
 }
