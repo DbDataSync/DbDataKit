@@ -355,10 +355,19 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (found is { State: ServiceContainerState.Running })
         {
             log.LogInformation("The host adopts the {Service}'s running container {Container}.", service.Name, found.Name);
+            // the endpoint first: the service's `server id` asks the host through it, and waits for it up to a minute
+            if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
             // a service the host started before the console could join it, under an earlier run of the host, is joined now
             var instance = JoinsConsole(service) ? await IdAsync(service, found.Id, cancel) : null;
-            if (await JoinAsync(service, account, folder, instance, waitForConsole: false, cancel) is JoinStep.Written) await RestartToJoinAsync(service, found.Id, cancel);
-            if (Endpoints is { } adopted) await adopted.EnsureAsync(service.Name, found.Id, cancel);
+            if (await JoinAsync(service, account, folder, instance, waitForConsole: false, cancel) is JoinStep.Written)
+            {
+                await RestartToJoinAsync(service, found.Id, cancel);
+                if (Endpoints is { } restarted)
+                {
+                    await restarted.CloseAsync(service.Name, cancel);
+                    await restarted.EnsureAsync(service.Name, found.Id, cancel);
+                }
+            }
             await LoginAsync(service, found.Id, cancel);
             refused.TryRemove(service.Name, out _);
             return new ServiceStatus(service.Name, found.Id, found.State, found.Health, null);

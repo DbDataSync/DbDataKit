@@ -1,0 +1,32 @@
+# The host service's image: the program `dbdatakit` (self-contained, with the relay of each service container's endpoint in relay/ beside it) in
+# /opt/dbdatakit on Ubuntu, with systemd-creds and the TPM libraries, which seal the master key to the machine's TPM (`master_key: tpm`). The host
+# runs from it in a container of its own, which it makes from its settings: `dbdatakit host install` in a short-lived container of this image creates
+# it, the platform's restart policy keeps it running, and a handover replaces it with a container of the next image. No file keeps its setuid or
+# setgid bit.
+# Design: docs/host-service.md#the-host-in-its-own-image
+# Built from the root of the repository, with the program published (or the release's zip unpacked) into a folder given as the build context
+# `program`:
+#   dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained -o <folder>
+#   docker build -f dist/images/Dockerfile.host --build-context program=<folder> -t dbdatakit-host:dev .
+# The packages (APT_PACKAGES) are installed by scripts/apt-install.sh from .apt-archives/images-host when CI saved them there
+# (.github/actions/apt-cache fills it from the stage apt-archives below), and from the package mirror with retries otherwise. docs/ci-lessons.md,
+# "Package mirror outages".
+ARG HOST_BASE=ubuntu:24.04@sha256:71ce974fca8456629225ce15108a7d8907a5a24da3afc1d45936d043dbf0d8eb
+ARG APT_PACKAGES="ca-certificates systemd libtss2-esys-3.0.2-0t64 libtss2-mu-4.0.1-0t64 libtss2-rc0t64 libtss2-tctildr0t64 libtss2-tcti-device0t64"
+
+# The saved packages, as files: `docker build -f dist/images/Dockerfile.host --target apt-archives --output type=local,dest=.apt-archives/images-host .`
+FROM ${HOST_BASE} AS apt-fill
+ARG APT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
+FROM ${HOST_BASE}
+ARG APT_PACKAGES
+# The whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error.
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/images-host --clean $APT_PACKAGES \
+ && find / -xdev -type f -perm /6000 -exec chmod ug-s {} +
+COPY --from=program --chmod=0755 dbdatakit /opt/dbdatakit/dbdatakit
+COPY --from=program . /opt/dbdatakit/
+ENTRYPOINT ["/opt/dbdatakit/dbdatakit"]
+CMD ["serve"]

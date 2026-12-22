@@ -72,7 +72,16 @@ public interface IContainerLogs
 {
     /// <summary>The last <paramref name="lines"/> lines of the container's output, both streams in the order it wrote them.</summary>
     Task<string> TailAsync(string id, int lines, CancellationToken cancel);
+
+    /// <summary>
+    /// The container's output line by line, each with the time the platform took it: the lines from <paramref name="since"/> on (all when null),
+    /// and with <paramref name="follow"/> each new line as the container writes it, until the container ends or <paramref name="cancel"/>.
+    /// </summary>
+    IAsyncEnumerable<ContainerLogLine> ReadAsync(string id, DateTimeOffset? since, bool follow, CancellationToken cancel);
 }
+
+/// <summary>One line of a container's output: when the platform took it, whether the container wrote it to its standard error, and its text.</summary>
+public sealed record ContainerLogLine(DateTimeOffset Time, string Timestamp, bool Error, string Text);
 
 /// <summary>
 /// The networks and the egress sidecar of the gateway network (<c>network: gateway</c>), on a platform that can carry them: each service's own
@@ -142,6 +151,12 @@ public sealed record ServiceImage(string Id, string User)
 /// <param name="ExitCode">Its process's exit code when it has stopped.</param>
 public sealed record ServiceContainer(string Id, string Name, IReadOnlyDictionary<string, string> Labels, ServiceContainerState State, string? Health, int ExitCode)
 {
+    /// <summary>The platform's id of the image it was made from, when the platform says.</summary>
+    public string? ImageId { get; init; }
+
+    /// <summary>How many times the platform's restart policy started it again.</summary>
+    public int RestartCount { get; init; }
+
     /// <summary>The service the host started it for, or null when the host did not start it.</summary>
     public string? Service => Labels.GetValueOrDefault(ServiceContainerSpec.ServiceLabel);
 

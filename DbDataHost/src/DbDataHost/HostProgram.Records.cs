@@ -11,12 +11,15 @@ public static partial class HostProgram
 {
     /// <summary>
     /// The logging of a command that is given none: under systemd, lines with the syslog priority of each entry's level, so the journal keeps the
-    /// levels (<c>journalctl -u dbdatakit -p warning</c> lists the containers that stopped); elsewhere, one plain line per entry.
+    /// levels (<c>journalctl -u dbdatakit -p warning</c> lists the containers that stopped); in the host's own container, one line of JSON per entry
+    /// with its level (<see cref="HostContainerJournal"/>); elsewhere, one plain line per entry.
     /// Design: docs/host-service.md#the-hosts-record
     /// </summary>
     private static ILoggerFactory OwnLogging(LogLevel minimum) => LoggerFactory.Create(b =>
     {
-        if (SystemdHelpers.IsSystemdService()) b.AddSystemdConsole();
+        // in its own container, one line of JSON an entry with its level, which the platform keeps as the container's log and `journal` reads back
+        if (HostContainerSelf.Name is not null) b.AddJsonConsole(o => o.JsonWriterOptions = new System.Text.Json.JsonWriterOptions { Indented = false });
+        else if (SystemdHelpers.IsSystemdService()) b.AddSystemdConsole();
         else b.AddSimpleConsole(o => o.SingleLine = true);
         b.SetMinimumLevel(minimum);
     });
@@ -79,21 +82,31 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>journal [--boot] [--after &lt;cursor&gt;]</c>, in the keeper's VM: follows the host service's journal and prints each entry as a line of JSON
-    /// (<see cref="HostJournal"/>) until it is stopped. The host's Windows service reads it through the keeper's channel.
+    /// <c>journal [--boot] [--since &lt;time&gt;] [--after &lt;cursor&gt;] [--no-follow]</c>, in the keeper's VM: follows the host service's journal and
+    /// prints each entry as a line of JSON (<see cref="HostJournal"/>) until it is stopped; in the host's own container, the container's log read through
+    /// the platform's API (<see cref="ContainerJournalAsync"/>). The host's Windows service reads it through the keeper's channel.
     /// Design: docs/host-service.md#the-hosts-record
     /// </summary>
     private static async Task<int> JournalAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
     {
         var boot = false;
+        var follow = true;
         string? after = null;
+        DateTimeOffset? since = null;
         for (var i = 1; i < args.Length; i++)
         {
             if (args[i] == "--boot") boot = true;
+            else if (args[i] == "--no-follow") follow = false;
             else if (args[i] == "--after" && i + 1 < args.Length) after = args[++i];
+            else if (args[i] == "--since" && i + 1 < args.Length
+                && DateTimeOffset.TryParse(args[i + 1], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var from))
+            {
+                since = from;
+                i++;
+            }
             else
             {
-                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of journal, which takes --boot and --after <cursor>.");
+                await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of journal, which takes --boot, --since <time> (such as 2026-12-21T09:00:00Z), --after <cursor> and --no-follow.");
                 return 2;
             }
         }
@@ -102,8 +115,9 @@ public static partial class HostProgram
             await error.WriteLineAsync("dbdatakit: journal follows the host's systemd journal on Linux; on Windows the service writes the Application event log.");
             return 2;
         }
+        if (HostContainerSelf.Name is { } self) return await ContainerJournalAsync(self, boot, after, since, follow, output, error, stop);
         var start = new ProcessStartInfo("journalctl") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var word in HostJournal.Arguments(boot, after)) start.ArgumentList.Add(word);
+        foreach (var word in HostJournal.Arguments(boot, after, since, follow)) start.ArgumentList.Add(word);
         using var journal = Process.Start(start) ?? throw new InvalidOperationException("journalctl did not start.");
         try
         {

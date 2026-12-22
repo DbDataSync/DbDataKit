@@ -73,6 +73,7 @@ public static partial class HostProgram
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
+        "       dbdatakit host install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit host` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -99,6 +100,7 @@ public static partial class HostProgram
         if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
+        if (command == "host") return await HostAsync(args, output, error, stop, logging);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;
@@ -249,18 +251,43 @@ public static partial class HostProgram
             return 0;
         }
 
-        // one serve at a time, and none while an upgrade or a rollback runs: each holds the lock until it ends
-        IDisposable running;
-        try
+        // one serve at a time, and none while an upgrade or a rollback runs: each holds the lock until it ends. A host in its own container waits for
+        // it, since the host it takes over from in a handover lets it go only once it has stopped the services
+        var self = HostContainerSelf.Name;
+        using var held = new HostLockHold(settings.Folders);
+        if (self is not null)
         {
-            running = HostLock.Acquire(settings.Folders);
+            try
+            {
+                File.Delete(HostContainerSelf.ReadyFile);
+            }
+            catch (IOException)
+            {
+                // no mark of an earlier start: nothing to remove
+            }
+            var waitLog = loggers.CreateLogger("DbDataKit.Host.HostContainer");
+            try
+            {
+                await held.WaitAsync(null, waited => waitLog.LogInformation("The host in {Container} waits for the lock {Lock}, which another host holds ({Seconds} so far).",
+                    self, HostLock.PathIn(settings.Folders), HostContainerSelf.Seconds(waited)), stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                return 0;
+            }
         }
-        catch (HostUpgradeException)
+        else
         {
-            await error.WriteLineAsync($"dbdatakit: another host service, or an upgrade or a rollback, runs on {settings.Folders} (it holds {HostLock.PathIn(settings.Folders)}); the host does not start a second time.");
-            return 1;
+            try
+            {
+                held.Take();
+            }
+            catch (HostUpgradeException)
+            {
+                await error.WriteLineAsync($"dbdatakit: another host service, or an upgrade or a rollback, runs on {settings.Folders} (it holds {HostLock.PathIn(settings.Folders)}); the host does not start a second time.");
+                return 1;
+            }
         }
-        using var held = running;
 
         // the master key the services' keys come from, made at the first start; and the relay that serves each container's endpoint
         var master = HostMasterKey.For(settings, path);
@@ -289,7 +316,10 @@ public static partial class HostProgram
             Config = only => ConfigReport(path, only, master.ReadRotation().LastRotated),
         };
         var processes = new DockerContainerProcesses(settings.Platform);
-        await using var endpoints = new HostEndpoints(RelayFolder, api, processes, loggers.CreateLogger<HostEndpoints>());
+        // a host in its own container gives the platform a relay folder of the machine: its own relay, copied into its folders
+        var relay = self is null ? RelayFolder : HostContainerSelf.RelayFolderIn(settings.Folders);
+        if (self is not null) HostContainerSelf.CopyRelay(RelayFolder, relay);
+        await using var endpoints = new HostEndpoints(relay, api, processes, loggers.CreateLogger<HostEndpoints>());
         if (endpoints.Check() is { } noRelay)
         {
             await error.WriteLineAsync(noRelay);
@@ -302,13 +332,19 @@ public static partial class HostProgram
         var upgrades = new HostUpgrades(settings, path, containers, loggers.CreateLogger<HostUpgrades>()) { Stopping = stop, Trust = releaseTrust, Releases = attested };
         api.Upgrades = upgrades;
         HostRuns? runs = null;
+        // the parts of a host in its own container: the control socket that takes a handover, and the keeper's channel in the keeper's VM
+        HostHandoverResult? handedOver = null;
+        using var parts = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        var containerParts = self is null ? [] : StartContainerParts(self, settings, path, containers, upgrades, held, done => handedOver = done, loggers, parts.Token);
         try
         {
             for (var firstStart = true; ; firstStart = false)
             {
+                // the next host of a refused handover may have put its own relay there
+                if (self is not null && !firstStart) HostContainerSelf.CopyRelay(RelayFolder, relay);
                 // the Runner's and the Workspace's sandboxed runs, from the runtime image the settings name; the runs an earlier host left are removed first
                 runs?.Dispose();
-                runs = new HostRuns(settings.Prefix, settings.Runtime, RelayFolder, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
+                runs = new HostRuns(settings.Prefix, settings.Runtime, relay, docker, processes, endpoints.OpenAsync, loggers.CreateLogger<HostRuns>())
                 {
                     BeforePull = attested.CheckAsync,
                 };
@@ -344,9 +380,18 @@ public static partial class HostProgram
                 }
                 await WriteAsync(output, attested.Mark(started));
                 if (firstStart && SystemdHelpers.IsSystemdService()) new SystemdNotifier().Notify(ServiceState.Ready);
-                await host.WatchAsync(upgrades.WatchToken(stop));
+                var watch = upgrades.WatchToken(stop);
+                var ready = self is null ? Task.CompletedTask : MarkReadyAsync(self, settings, path, host, containers, loggers.CreateLogger("DbDataKit.Host.HostContainer"), watch);
+                await host.WatchAsync(watch);
+                await ready;
                 if (stop.IsCancellationRequested) break;
                 if (!await upgrades.RunWaitingAsync(stop)) continue;
+                if (handedOver is not null)
+                {
+                    // the next host runs the services; this host waits to be removed once the command that asked has its answer
+                    await Task.Delay(Timeout.Infinite, stop).ContinueWith(_ => { }, TaskScheduler.Default);
+                    break;
+                }
                 try
                 {
                     settings = HostSettingsFile.Load(path);
@@ -362,6 +407,15 @@ public static partial class HostProgram
         finally
         {
             runs?.Dispose();
+            await parts.CancelAsync();
+            try
+            {
+                await Task.WhenAll(containerParts);
+            }
+            catch (Exception e) when (e is OperationCanceledException or IOException or System.Net.Sockets.SocketException)
+            {
+                loggers.CreateLogger("DbDataKit.Host.HostContainer").LogDebug(e, "A part of the host's container ended with: {Problem}", e.Message);
+            }
         }
         await output.WriteLineAsync("The host service stopped; the service containers keep running.");
         return 0;

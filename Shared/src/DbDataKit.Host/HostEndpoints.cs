@@ -105,6 +105,21 @@ public sealed class HostEndpoints : IAsyncDisposable
         }
     }
 
+    /// <summary>Stops serving the endpoint of <paramref name="service"/>: its relay is ended, so <see cref="EnsureAsync"/> starts a new one (after the host restarts its container).</summary>
+    public async Task CloseAsync(string service, CancellationToken cancel)
+    {
+        await gate.WaitAsync(cancel);
+        try
+        {
+            if (!relays.Remove(service, out var old)) return;
+            await old.DisposeAsync();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private async Task<(Relay? Relay, string? Problem)> StartAsync(string service, string container, CancellationToken cancel)
     {
         IContainerProcess process;

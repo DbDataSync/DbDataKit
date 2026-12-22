@@ -272,6 +272,30 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
         return true;
     }
 
+    /// <summary>
+    /// Runs a handover to another host image (<see cref="HostHandover"/>) with <c>serve</c>'s watch stopped, as one piece of work: no upgrade, rollback
+    /// or other handover runs meanwhile. Returns how it ended; a refused handover leaves <c>serve</c> to read its settings again and start the services.
+    /// </summary>
+    public async Task<HostHandoverResult> HandOverAsync(string image, Func<CancellationToken, Task<HostHandoverResult>> stopped)
+    {
+        var work = new Work("handover", image, "", clock.GetUtcNow());
+        lock (gate)
+        {
+            if (running is { } now) throw new HostUpgradeException($"The host runs {Words(now.Action, now.Version)} since {now.Since:yyyy-MM-dd HH:mm} UTC; ask again once it has ended.");
+            running = work;
+        }
+        try
+        {
+            HostHandoverResult? result = null;
+            await HandToServeAsync(async ct => result = await stopped(ct));
+            return result!;
+        }
+        finally
+        {
+            lock (gate) running = null;
+        }
+    }
+
     // hands the part that stops the services to serve, which stops its watch, runs it and reads its settings again
     private async Task HandToServeAsync(Func<CancellationToken, Task> stopped)
     {
@@ -296,6 +320,7 @@ public sealed class HostUpgrades(HostSettings settings, string settingsPath, ISe
     {
         "release" => $"the upgrade to release {version}",
         "rollback" => $"the rollback of the upgrade to release {version}",
+        "handover" => $"the handover to the host image {version}",
         _ => $"the finish of the upgrade to release {version}",
     };
 

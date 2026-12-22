@@ -38,6 +38,8 @@ namespace DbDataKit.Host;
 ///   thumbprint: sha256:&lt;64 hex digits&gt;   # the console's certificate, pinned by every call
 ///   machine: runner-1.example.com         # where the console calls this machine's services
 /// # on Windows, with the services in the VM keeper's VM: `platform: vm`, `folders`, `front` and `watch_seconds` only; the VM's host names the rest
+/// channel:                                # in the VM keeper's VM, with the host in its own image: the channel its container serves
+///   listen: vsock                         # or tcp, with from: the keeper's address, the one address it takes connections from
 /// front:                                  # Windows: the names the front answers on, each with its certificate of the machine's store
 ///   - name: suite.example.com
 ///     certificate: CN=suite.example.com   # or the certificate's thumbprint (40 hex digits)
@@ -64,11 +66,15 @@ public static partial class HostSettingsFile
     /// <summary>Where the host of this machine reads its settings unless told otherwise: <see cref="WindowsDefaultPath"/> on Windows, <see cref="DefaultPath"/> elsewhere.</summary>
     public static string MachineDefaultPath => OperatingSystem.IsWindows() ? WindowsDefaultPath : DefaultPath;
 
-    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey];
+    private static readonly string[] Keys = ["schema", "platform", "folders", "watch_seconds", "runtime", "releases", "network", "egress", "master_key", "trusted_release_commits", "services", "state", "prefix", ConsoleKey, FrontKey, ChannelKey];
     private static readonly string[] ConsoleKeys = ["address", "thumbprint", "machine"];
 
     /// <summary>The section that names a console on another machine (<see cref="HostConsole"/>).</summary>
     public const string ConsoleKey = "console";
+
+    /// <summary>The section that names the keeper's channel the host's container serves in the VM keeper's VM (<see cref="HostChannel"/>).</summary>
+    public const string ChannelKey = "channel";
+    private static readonly string[] ChannelKeys = ["listen", "from"];
 
     /// <summary>The section that names the Windows front's names and certificates (<see cref="HostFrontName"/>).</summary>
     public const string FrontKey = "front";
@@ -205,8 +211,34 @@ public static partial class HostSettingsFile
         return new HostSettings(platform, folders, [.. services.OrderBy(s => s.Service.StartOrder)])
         {
             WatchSeconds = watch, Runtime = runtime, Releases = releases, State = State(root, source), Network = network, Egress = egress, MasterKey = masterKey,
-            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source),
+            TrustedReleaseCommits = TrustedCommits(root, source), Prefix = prefix, Console = console, Front = Front(root, source), Channel = Channel(root, source),
         };
+    }
+
+    // the channel: section, the keeper's channel the host's container serves in the keeper's VM
+    private static HostChannel? Channel(YamlMapping root, string source)
+    {
+        if (root.Get(ChannelKey) is not { } node) return null;
+        if (node is not YamlMapping section)
+            throw new HostSettingsException($"{source}: `{ChannelKey}` (line {node.Line}) must be a mapping, like `{ChannelKey}: {{ listen: {HostChannel.Vsock} }}` or `{{ listen: {HostChannel.Tcp}, from: 10.78.70.1 }}`.");
+        Known(section, ChannelKeys, source, ChannelKey + ".");
+        var listen = section.Get("listen") is { } listenNode ? Text(listenNode, source, $"{ChannelKey}.listen")
+            : throw new HostSettingsException($"{source}: `{ChannelKey}.listen` is missing; it is {HostChannel.Vsock} or {HostChannel.Tcp}.");
+        var fromNode = section.Get("from");
+        if (listen == HostChannel.Vsock)
+        {
+            if (fromNode is not null)
+                throw new HostSettingsException($"{source}: `{ChannelKey}.from` (line {fromNode.Line}) names the keeper's address of a TCP channel, and `{ChannelKey}.listen` is {HostChannel.Vsock}.");
+            return new HostChannel(null);
+        }
+        if (listen != HostChannel.Tcp)
+            throw new HostSettingsException($"{source}: `{ChannelKey}.listen` (line {section.Get("listen")!.Line}) is '{listen}'; it is {HostChannel.Vsock} or {HostChannel.Tcp}.");
+        var from = fromNode is null
+            ? throw new HostSettingsException($"{source}: `{ChannelKey}.from` is missing; a TCP channel takes connections from the keeper's address alone, like `from: 10.78.70.1`.")
+            : Text(fromNode, source, $"{ChannelKey}.from");
+        if (!System.Net.IPAddress.TryParse(from, out var address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+            throw new HostSettingsException($"{source}: `{ChannelKey}.from` (line {fromNode.Line}) is '{from}', which is not an IPv4 address.");
+        return new HostChannel(address);
     }
 
     /// <summary>
