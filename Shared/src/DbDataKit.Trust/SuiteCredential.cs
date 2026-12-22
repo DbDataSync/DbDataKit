@@ -4,25 +4,25 @@ using System.Security.Cryptography.X509Certificates;
 namespace DbDataKit.Trust;
 
 /// <summary>
-/// A part's suite certificate with its key and the suite's root: what it presents on both ends of a call between parts. The key is made on the part
+/// A member's suite certificate with its key and the suite's root: what it presents on both ends of a call between members. The key is made on the member
 /// (<see cref="NewKey"/>), never leaves it, and is replaced at each renewal.
-/// Design: docs/suite-trust.md#a-parts-certificate
+/// Design: docs/suite-trust.md#a-members-certificate
 /// </summary>
 public sealed class SuiteCredential : IDisposable
 {
-    /// <summary>How long a part's certificate is valid.</summary>
+    /// <summary>How long a member's certificate is valid.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
 
     private readonly ECDsa _key;
 
     /// <summary>
-    /// A credential of <paramref name="certificate"/> (public part only), its key, the issuing key's certificate it was issued under and the root; throws
-    /// <see cref="InvalidDataException"/> when the key is not the certificate's or the certificate names no part.
+    /// A credential of <paramref name="certificate"/> (public member only), its key, the issuing key's certificate it was issued under and the root; throws
+    /// <see cref="InvalidDataException"/> when the key is not the certificate's or the certificate names no member.
     /// </summary>
     public SuiteCredential(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root)
     {
-        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this part's key.");
-        Name = SuiteCertificates.NameOf(certificate) ?? throw new InvalidDataException("The suite certificate names no part (no dbdatakit: URI).");
+        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this member's key.");
+        Name = SuiteCertificates.NameOf(certificate) ?? throw new InvalidDataException("The suite certificate names no member (no dbdatakit: URI).");
         _key = key;
         Certificate = X509CertificateLoader.LoadCertificate(certificate.RawData);
         Issuing = X509CertificateLoader.LoadCertificate(issuing.RawData);
@@ -32,26 +32,26 @@ public sealed class SuiteCredential : IDisposable
     /// <summary>The issuing key's certificate this certificate chains through.</summary>
     public X509Certificate2 Issuing { get; }
 
-    /// <summary>The part this certificate names.</summary>
+    /// <summary>The member this certificate names.</summary>
     public SuiteName Name { get; }
 
     /// <summary>The certificate, without its key.</summary>
     public X509Certificate2 Certificate { get; }
 
-    /// <summary>The suite's root, the only certificate this part trusts for calls between parts.</summary>
+    /// <summary>The suite's root, the only certificate this member trusts for calls between members.</summary>
     public X509Certificate2 Root { get; }
 
-    /// <summary>The key's PKCS#8 PEM, for the part's own secret store.</summary>
+    /// <summary>The key's PKCS#8 PEM, for the member's own secret store.</summary>
     public string KeyPem() => _key.ExportPkcs8PrivateKeyPem();
 
     /// <summary>A new key for a certificate: ECDSA P-256.</summary>
     public static ECDsa NewKey() => ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
-    /// <summary>The PKCS#10 request (DER) the console issues a certificate from: the key's public part, signed with the key. The console sets the names.</summary>
+    /// <summary>The PKCS#10 request (DER) the console issues a certificate from: the key's public member, signed with the key. The console sets the names.</summary>
     public static byte[] Request(ECDsa key) =>
-        new CertificateRequest(new X500DistinguishedName("CN=dbdatakit part"), key, HashAlgorithmName.SHA256).CreateSigningRequest();
+        new CertificateRequest(new X500DistinguishedName("CN=dbdatakit member"), key, HashAlgorithmName.SHA256).CreateSigningRequest();
 
-    /// <summary>The role names of the ceiling the join gave this part, which its certificate carries.</summary>
+    /// <summary>The role names of the ceiling the join gave this member, which its certificate carries.</summary>
     public IReadOnlyList<string> Ceiling => SuiteCertificates.CeilingOf(Certificate);
 
     /// <summary>When the certificate is due for renewal: two thirds of the way through its life.</summary>
@@ -82,7 +82,7 @@ public sealed class SuiteCredential : IDisposable
     public System.Net.Security.SslStreamCertificateContext ServerContext() =>
         System.Net.Security.SslStreamCertificateContext.Create(WithKey(), [X509CertificateLoader.LoadCertificate(Issuing.RawData)], offline: true);
 
-    /// <summary>Signs <paramref name="data"/> with the part's key (ECDSA, SHA-256): the proof of a call to the console that carries its own proof.</summary>
+    /// <summary>Signs <paramref name="data"/> with the member's key (ECDSA, SHA-256): the proof of a call to the console that carries its own proof.</summary>
     public byte[] Sign(byte[] data) => _key.SignData(data, HashAlgorithmName.SHA256);
 
     /// <summary>Whether <paramref name="signature"/> over <paramref name="data"/> was made with the key of <paramref name="certificate"/>.</summary>

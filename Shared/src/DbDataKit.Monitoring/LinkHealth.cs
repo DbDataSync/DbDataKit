@@ -2,25 +2,25 @@ using System.Collections.Concurrent;
 
 namespace DbDataKit.Monitoring;
 
-/// <summary>The links a part of the suite depends on, by name: every part reports each it has through <see cref="LinkBook"/>.</summary>
+/// <summary>The links a member of the suite depends on, by name: every member reports each it has through <see cref="LinkBook"/>.</summary>
 public static class LinkNames
 {
-    /// <summary>The part's calls to the console for its policy and the revocation list.</summary>
+    /// <summary>The member's calls to the console for its policy and the revocation list.</summary>
     public const string Policy = "policy";
 
-    /// <summary>The part's calls to the console to renew its certificate.</summary>
+    /// <summary>The member's calls to the console to renew its certificate.</summary>
     public const string Renewal = "renewal";
 
-    /// <summary>The part's vault, which it reads its secrets from.</summary>
+    /// <summary>The member's vault, which it reads its secrets from.</summary>
     public const string Vault = "vault";
 
-    /// <summary>An ODBC proxy the part reads sources through.</summary>
+    /// <summary>An ODBC proxy the member reads sources through.</summary>
     public const string Proxy = "proxy";
 
-    /// <summary>A Gateway the part notifies of changed data or lineage.</summary>
+    /// <summary>A Gateway the member notifies of changed data or lineage.</summary>
     public const string Gateway = "gateway";
 
-    /// <summary>The host service of the part's machine.</summary>
+    /// <summary>The host service of the member's machine.</summary>
     public const string Host = "host";
 }
 
@@ -36,13 +36,13 @@ public enum LinkFailure
     /// <summary>The other end answered and refused the call (403, a revoked or unknown certificate, a rule that does not allow it).</summary>
     Refused,
 
-    /// <summary>The other end answered with an error of its own (5xx), or an answer this part could not use.</summary>
+    /// <summary>The other end answered with an error of its own (5xx), or an answer this member could not use.</summary>
     Answer,
 }
 
 /// <summary>
-/// What a part knows of one link it depends on: when a call over it last worked, when one last failed and why, and the deadline the link's freshness
-/// sets (the policy's staleness ceiling, a certificate's end, a cached secret's limit), after which the part stops doing something.
+/// What a member knows of one link it depends on: when a call over it last worked, when one last failed and why, and the deadline the link's freshness
+/// sets (the policy's staleness ceiling, a certificate's end, a cached secret's limit), after which the member stops doing something.
 /// </summary>
 /// <param name="Link">One of <see cref="LinkNames"/>.</param>
 /// <param name="Peer">The other end, as a person recognises it (an address, a suite name).</param>
@@ -51,7 +51,7 @@ public enum LinkFailure
 /// <param name="FailingSince">The first failure after the last success; null while the link works.</param>
 /// <param name="Reason">The class of the last failure.</param>
 /// <param name="Message">The last failure's message.</param>
-/// <param name="Deadline">When the part stops doing something unless the link works before; null for no deadline.</param>
+/// <param name="Deadline">When the member stops doing something unless the link works before; null for no deadline.</param>
 /// <param name="AtDeadline">What stops at <paramref name="Deadline"/>, in words ("secret reads, source reads and calls from peers stop").</param>
 public sealed record LinkHealth(
     string Link,
@@ -98,8 +98,8 @@ public sealed record LinkHealth(
 public sealed record LinkFinding(string Link, string Peer, Severity Severity, string Message);
 
 /// <summary>
-/// A part's record of its links, in memory: each call over a link says whether it worked, and the code that knows a link's freshness sets its deadline.
-/// The part reports <see cref="All"/> with its status, and the console's Monitoring evaluates them (<see cref="LinkHealth.Evaluate"/>).
+/// A member's record of its links, in memory: each call over a link says whether it worked, and the code that knows a link's freshness sets its deadline.
+/// The member reports <see cref="All"/> with its status, and the console's Monitoring evaluates them (<see cref="LinkHealth.Evaluate"/>).
 /// Design: docs/monitoring.md#link-health
 /// </summary>
 public sealed class LinkBook(TimeProvider? clock = null)
@@ -125,7 +125,7 @@ public sealed class LinkBook(TimeProvider? clock = null)
             (_, held) => held with { LastFailure = now, FailingSince = held.FailingSince ?? now, Reason = reason, Message = message });
     }
 
-    /// <summary>Sets the link's deadline without a call: what the part holds now ends then (a certificate read at the start, a cached secret).</summary>
+    /// <summary>Sets the link's deadline without a call: what the member holds now ends then (a certificate read at the start, a cached secret).</summary>
     public void Deadline(string link, string peer, DateTimeOffset? deadline, string? atDeadline)
     {
         _links.AddOrUpdate((link, peer),
@@ -133,7 +133,7 @@ public sealed class LinkBook(TimeProvider? clock = null)
             (_, held) => held with { Deadline = deadline, AtDeadline = atDeadline });
     }
 
-    /// <summary>Every link the part recorded, by link and peer.</summary>
+    /// <summary>Every link the member recorded, by link and peer.</summary>
     public IReadOnlyList<LinkHealth> All() => [.. _links.Values.OrderBy(l => l.Link, StringComparer.Ordinal).ThenBy(l => l.Peer, StringComparer.Ordinal)];
 
     /// <summary>The classes of an exception a call over a link threw: the network, a refused certificate, or an answer.</summary>

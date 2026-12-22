@@ -21,7 +21,7 @@ public sealed record JoiningServer(string Product, string InstanceId, string? Na
     IReadOnlyDictionary<string, string[]>? Listeners = null, string? GroupKey = null, string? GroupCheck = null, byte[]? CertificateRequest = null);
 
 /// <summary>The console a server joined: whom it trusts from now on, and the console's certificate it pins.</summary>
-/// <param name="Url">The address of the console's listener for parts, as the join command named it.</param>
+/// <param name="Url">The address of the console's listener for members, as the join command named it.</param>
 /// <param name="CertificateFingerprint">The certificate the console presents on its own listener, as the console's answer named it.</param>
 /// <param name="Ceiling">The console's role ceiling on this server.</param>
 /// <param name="Group">The group this server is in now; null for none.</param>
@@ -93,7 +93,7 @@ public static class JoinClient
         {
             if (seen.Length > 0 && seen != file.SuiteRoot)
                 throw new JoinFailedException($"{console} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(file.SuiteRoot)} the join command named, so nothing was sent. " +
-                    "Check that the address is the console's listener for parts (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
+                    "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
             throw new JoinFailedException($"{console} could not be reached to join ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
         }
         using (response)

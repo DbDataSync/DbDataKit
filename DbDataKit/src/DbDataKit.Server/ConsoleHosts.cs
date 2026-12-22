@@ -165,7 +165,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
             using var cmd = state.Command(Module, connection, "DELETE FROM {table:joined_host} WHERE id = $id;");
             cmd.Bind(state, "id", host.Id).ExecuteNonQuery();
         });
-        // the host's suite certificate goes on the revocation list the parts hold
+        // the host's suite certificate goes on the revocation list the members hold
         trust?.Revoke(host.Id);
         Audit(actorKind, by, ForgetVerb, AuditEvent.Ok, host.Machine, new() { ["host"] = host.Id });
         return host;
@@ -377,7 +377,7 @@ public static class ConsoleHostJoinRoutes
 
     /// <param name="app">The console's routes.</param>
     /// <param name="suite">The console's suite authority: the root a host pinned, and the certificate a joining machine is issued.</param>
-    /// <returns>The two routes, for the console to serve them on its listener for parts only.</returns>
+    /// <returns>The two routes, for the console to serve them on its listener for members only.</returns>
     public static RouteHandlerBuilder[] Map(Microsoft.AspNetCore.Builder.WebApplication app, Func<DbDataKit.Trust.ISuiteIssuer> suite)
     {
         var join = app.MapPost(HostJoinPaths.Join, async (HttpContext http) =>

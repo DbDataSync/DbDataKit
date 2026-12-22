@@ -17,10 +17,10 @@ public static class SuiteClock
 }
 
 /// <summary>
-/// The suite's root: an ECDSA P-256 key and its self-signed certificate. The certificate is the one trust anchor every part keeps, and a join command
+/// The suite's root: an ECDSA P-256 key and its self-signed certificate. The certificate is the one trust anchor every member keeps, and a join command
 /// pins its fingerprint. The key signs two keys only, the issuing key and the policy key (<see cref="MakeAuthority"/>), and is then kept only in a
 /// passphrase-sealed export (<see cref="ExportSealed"/>), off the console's volume. With the export a person replaces a stolen issuing or policy key and
-/// no part joins again.
+/// no member joins again.
 /// Design: docs/suite-trust.md#the-suites-authority
 /// </summary>
 public sealed class SuiteRoot : IDisposable
@@ -53,7 +53,7 @@ public sealed class SuiteRoot : IDisposable
     }
 
     /// <summary>
-    /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign parts' certificates (a CA with no CA under
+    /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign members' certificates (a CA with no CA under
     /// it), the policy key's may sign the published policy and nothing else (no CA). They end with the root.
     /// </summary>
     public SuiteAuthority MakeAuthority(DateTimeOffset now)
@@ -124,7 +124,7 @@ public sealed class SuiteRoot : IDisposable
 }
 
 /// <summary>
-/// The keys the console holds for the suite: the issuing key, which issues every part's certificate (<see cref="Issue"/>), and the policy key, which
+/// The keys the console holds for the suite: the issuing key, which issues every member's certificate (<see cref="Issue"/>), and the policy key, which
 /// signs the published policy (<see cref="SignPolicy"/>), each with the certificate the root signed for it. Neither can make the other or a new root.
 /// Design: docs/suite-trust.md#the-suites-authority
 /// </summary>
@@ -216,7 +216,7 @@ public sealed class SuiteAuthority : IDisposable
 
     /// <summary>
     /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
-    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a part
+    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a member
     /// with no roles) in its own extension, client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
     /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
     /// </summary>
@@ -265,7 +265,7 @@ public static class SuiteCertificates
     public const string ServerAuth = "1.3.6.1.5.5.7.3.1";
     public const string ClientAuth = "1.3.6.1.5.5.7.3.2";
 
-    /// <summary>The extended key use of the policy key's certificate, and the extension that carries a part's role ceiling: object ids under the UUID arc (2.25), which need no registration.</summary>
+    /// <summary>The extended key use of the policy key's certificate, and the extension that carries a member's role ceiling: object ids under the UUID arc (2.25), which need no registration.</summary>
     public const string PolicySigning = "2.25.215604837221953917418905226453372108513.1";
 
     /// <inheritdoc cref="PolicySigning"/>

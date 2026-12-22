@@ -135,7 +135,7 @@ public static class ServerJoin
         catch (JoinFailedException ex) { throw new ServerJoinException(console, ex.Message, ex.Answer, ex); }
         try
         {
-            if (trust is not null && suiteKey is not null && joined.Suite is { } issued) await trust.KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", ct).ConfigureAwait(false);
+            if (trust is not null && suiteKey is not null && joined.Suite is { } issued) await trust.KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", file.Console, ct).ConfigureAwait(false);
             keep?.Invoke(joined);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

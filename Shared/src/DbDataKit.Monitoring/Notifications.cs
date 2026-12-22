@@ -43,10 +43,10 @@ public static class NotificationKinds
     /// <summary>A data source turned a caller away because every slot was in use — the Gateway (plan 13, P10).</summary>
     public const string LimitReached = "LimitReached";
 
-    /// <summary>The console issued a certificate to a part that joined the suite: the message names the part and who made its join token.</summary>
-    public const string PartJoined = "PartJoined";
+    /// <summary>The console issued a certificate to a member that joined the suite: the message names the member and who made its join token.</summary>
+    public const string MemberJoined = "MemberJoined";
 
-    /// <summary>A change of the trust policy lets a part read a secret or a source it could not read before: the message names each new grant.</summary>
+    /// <summary>A change of the trust policy lets a member read a secret or a source it could not read before: the message names each new grant.</summary>
     public const string PolicyWidened = "PolicyWidened";
 }
 

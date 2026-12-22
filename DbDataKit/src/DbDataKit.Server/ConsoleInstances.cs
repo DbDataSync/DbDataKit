@@ -68,7 +68,7 @@ public sealed class ConsoleInstances(InstanceRegistry registry, ConsoleKeyStore 
     public bool Remove(string idOrName)
     {
         if (registry.Find(idOrName) is not { } found || !registry.Remove(found.InstanceId)) return false;
-        // its suite certificates (every instance of its group) go on the revocation list the parts hold
+        // its suite certificates (every instance of its group) go on the revocation list the members hold
         trust?.Revoke(found.InstanceId);
         return true;
     }

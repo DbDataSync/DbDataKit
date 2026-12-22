@@ -4,7 +4,7 @@ namespace DbDataKit.Trust;
 public sealed record SuiteIssued(string Certificate, string Issuing, string Authority, string? Policy);
 
 /// <summary>
-/// The console's suite authority as a join sees it: the fingerprint of the root a joining part pinned, and a certificate for the part once its token is
+/// The console's suite authority as a join sees it: the fingerprint of the root a joining member pinned, and a certificate for the member once its token is
 /// spent. Throws <see cref="SuiteIssueException"/> for a request it does not issue for.
 /// </summary>
 public interface ISuiteIssuer

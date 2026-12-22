@@ -16,9 +16,9 @@ namespace DbDataKit.Server;
 /// <param name="suite">The console's suite authority: the root a command pins, and the certificate a joining server is issued; needed to make the
 /// command of a token (<see cref="Invite"/>) and to answer a join.</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
-/// <param name="partsPort">The port of the console's listener for parts, where a server joins; null: the default.</param>
+/// <param name="membersPort">The port of the console's listener for members, where a server joins; null: the default.</param>
 public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, DbDataKit.Trust.ISuiteIssuer? suite = null,
-    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, Func<int>? partsPort = null)
+    DbDataKit.Secrets.Store.EncryptedFileSecretStore? groupKeys = null, Func<int>? membersPort = null)
 {
     /// <summary>
     /// The servers that join the console by a token, in the order the Add a server screen offers them, with the name the screen shows for each and the
@@ -72,18 +72,18 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     /// <summary>
     /// Makes a token and the command that spends it, for a server that reaches the console at the host of <paramref name="address"/>: what the Add a
-    /// server screen shows once. The command names the console's listener for parts on that host, and the suite's root, which the console's certificate
+    /// server screen shows once. The command names the console's listener for members on that host, and the suite's root, which the console's certificate
     /// there chains to. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
     /// </summary>
     public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
     {
         var root = RootFingerprint ?? throw new InvalidOperationException("This console's joins were opened without its suite authority.");
         var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
-        return (minted, Command(scope.Product, PartsAddress(address), minted.Token, root));
+        return (minted, Command(scope.Product, MembersAddress(address), minted.Token, root));
     }
 
-    /// <summary>The console's listener for parts on the host of <paramref name="address"/>: where a server or a machine joins.</summary>
-    public Uri PartsAddress(Uri address) => new UriBuilder(address) { Port = partsPort?.Invoke() ?? DbDataKit.Hosting.Startup.SuiteServices.ConsolePartsPort, Path = "" }.Uri;
+    /// <summary>The console's listener for members on the host of <paramref name="address"/>: where a server or a machine joins.</summary>
+    public Uri MembersAddress(Uri address) => new UriBuilder(address) { Port = membersPort?.Invoke() ?? DbDataKit.Hosting.Startup.SuiteServices.ConsoleMembersPort, Path = "" }.Uri;
 
     /// <summary>The tokens still waiting to be used, oldest first: what the Add a server screen lists (never a token's value or verifier).</summary>
     public IReadOnlyList<JoinTokenRecord> Waiting() =>

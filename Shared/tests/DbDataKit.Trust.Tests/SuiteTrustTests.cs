@@ -86,10 +86,10 @@ public sealed class SuiteTrustTests : IDisposable
 
         Assert.Equal(gateway.Name, peers.Check(gateway.Certificate, SuiteExpectation.Of("gateway")).Peer);
         Assert.Contains("not issued by this suite's authority", peers.Check(stranger.Certificate).Problem);
-        Assert.Contains("is not a part this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
-        Assert.Contains("not a part this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
+        Assert.Contains("is not a member this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
+        Assert.Contains("not a member this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
         Assert.Contains("not valid at", new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: ClockAt(Now.AddDays(31))).Check(gateway.Certificate).Problem);
-        // the issuing key's certificate comes from the handshake when the checking part does not hold it
+        // the issuing key's certificate comes from the handshake when the checking member does not hold it
         Assert.True(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate, sent: [_authority.Issuing]).Ok);
         Assert.False(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate).Ok);
 
@@ -123,7 +123,7 @@ public sealed class SuiteTrustTests : IDisposable
         var sealedText = _root.ExportSealed("correct horse");
         Assert.DoesNotContain("BEGIN PRIVATE KEY", sealedText);
         Assert.Contains("wrong passphrase", Assert.Throws<InvalidDataException>(() => SuiteRoot.Load(sealedText, "wrong")).Message);
-        // a stolen issuing key is replaced from the root: a part issued under the new one is taken by a part that holds only the root
+        // a stolen issuing key is replaced from the root: a member issued under the new one is taken by a member that holds only the root
         using var opened = SuiteRoot.Load(sealedText, "correct horse");
         using var replaced = opened.MakeAuthority(Now);
         using var renewed = Issue(SuiteName.Of("runner", null, "r1"), by: replaced);
@@ -345,7 +345,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.True(trust.Peers()!.Check(renewed.Certificate).Ok);
     }
 
-    private static IssuedCertificate Listed(SuiteCredential part) => new(part.Certificate.SerialNumber, part.Name.Kind, part.Name.Group);
+    private static IssuedCertificate Listed(SuiteCredential member) => new(member.Certificate.SerialNumber, member.Name.Kind, member.Name.Group);
 
     [Fact]
     public void A_call_to_another_part_names_the_group_it_expects()
@@ -385,7 +385,7 @@ public sealed class SuiteTrustTests : IDisposable
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_source: erp\n    proxy: proxy/other\n", "p.yaml")).Message);
         Assert.Contains("copies to 'nowhere'",
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nzones:\n  - name: a\n    copy_to: [nowhere]\n", "p.yaml")).Message);
-        // a published policy carries the zones and the ceiling to every part
+        // a published policy carries the zones and the ceiling to every member
         var signed = PublishedPolicy.Verify(PublishedPolicy.Sign(_authority, 1, Now, policy with { StaleDays = 3 }, [], null), _authority.Root, "x", Now);
         Assert.Equal(["work", "dmz"], signed.Policy.Zones.Select(z => z.Name));
         Assert.Equal(3, signed.Policy.StaleDays);
@@ -429,7 +429,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(["admin"], renewed.Ceiling);
         Assert.NotEqual(key.ExportSubjectPublicKeyInfo(), renewed.Certificate.GetECDsaPublicKey()!.ExportSubjectPublicKeyInfo());
 
-        // once the console revoked it, the renewal is refused and the part keeps what it has
+        // once the console revoked it, the renewal is refused and the member keeps what it has
         console.Revoked.Add(new RevokedCertificate(renewed.Certificate.SerialNumber, renewed.Name.ToString(), Now.AddDays(200)));
         clock.Now = Now.AddDays(40);
         var refused = await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.RunOnceAsync(default));

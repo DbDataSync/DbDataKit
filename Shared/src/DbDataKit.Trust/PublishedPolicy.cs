@@ -7,7 +7,7 @@ using DbDataKit.Hosting.Certificates;
 
 namespace DbDataKit.Trust;
 
-/// <summary>A certificate the console issued, as the published policy lists it: a part refuses a peer's certificate the list does not hold.</summary>
+/// <summary>A certificate the console issued, as the published policy lists it: a member refuses a peer's certificate the list does not hold.</summary>
 /// <param name="Serial">Its serial (upper-case hex).</param>
 /// <param name="Kind">The kind it names.</param>
 /// <param name="Group">The group it names; null for none.</param>
@@ -17,20 +17,20 @@ public sealed record IssuedCertificate(string Serial, string Kind, string? Group
 public sealed class PublishedPolicyException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The policy as the console publishes it to every part (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
+/// The policy as the console publishes it to every member (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
 /// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the console's token key and
-/// the issuing keys' certificates, signed with the policy key. A part keeps the
+/// the issuing keys' certificates, signed with the policy key. A member keeps the
 /// newest it was given in <c>trust/policy.json</c> and decides by it while the console is down. It takes one only when its signer's certificate was
 /// signed by the root it holds, and never one with a lower number than it holds.
 /// Design: docs/suite-trust.md#the-policy
 /// </summary>
 /// <param name="Sequence">The number the console gave it; it only grows, also across a restore of the console.</param>
-/// <param name="Issued">When the console made it; a part warns on Monitoring when the one it holds is older than <see cref="StaleAfter"/>.</param>
+/// <param name="Issued">When the console made it; a member warns on Monitoring when the one it holds is older than <see cref="StaleAfter"/>.</param>
 /// <param name="Authority">The SHA-256 of the root certificate.</param>
 /// <param name="Policy">The rules.</param>
 /// <param name="Revoked">The certificates revoked and not yet ended.</param>
 /// <param name="ConsoleKey">The base64url Ed25519 key the console's tokens are signed with; null while the console gave none.</param>
-/// <param name="Issuing">The issuing keys' certificates, which parts' certificates chain through.</param>
+/// <param name="Issuing">The issuing keys' certificates, which members' certificates chain through.</param>
 /// <param name="NextUpdate">When the console publishes the next one at the latest.</param>
 /// <param name="Certificates">Every certificate the console issued that has not ended.</param>
 public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, string Authority, TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked,
@@ -42,7 +42,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     public const string Schema = "published-policy/1";
     public const string FileName = "policy.json";
 
-    /// <summary>How old a policy may be before the part that holds it warns.</summary>
+    /// <summary>How old a policy may be before the member that holds it warns.</summary>
     public static readonly TimeSpan StaleAfter = TimeSpan.FromDays(1);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -56,20 +56,20 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer);
 
-    /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>: the part serves and warns.</summary>
+    /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>: the member serves and warns.</summary>
     public bool Stale(DateTimeOffset now) => now - Issued > StaleAfter + SuiteClock.Tolerance;
 
-    /// <summary>When a part that holds this policy starts refusing secret reads, source reads and calls from peers: its issue time and the policy's
-    /// <see cref="TrustPolicy.StaleDays"/>. The console signs the policy again every hour, so the time counts from the part's last contact with it.</summary>
+    /// <summary>When a member that holds this policy starts refusing secret reads, source reads and calls from peers: its issue time and the policy's
+    /// <see cref="TrustPolicy.StaleDays"/>. The console signs the policy again every hour, so the time counts from the member's last contact with it.</summary>
     public DateTimeOffset ExpiresAt => Issued + TimeSpan.FromDays(Policy.StaleDays);
 
-    /// <summary>Why a part that holds this policy at <paramref name="now"/> refuses secret reads, source reads and calls from peers; null while it does not.</summary>
+    /// <summary>Why a member that holds this policy at <paramref name="now"/> refuses secret reads, source reads and calls from peers; null while it does not.</summary>
     public string? Expired(DateTimeOffset now) =>
         now > ExpiresAt + SuiteClock.Tolerance
-            ? $"this part's policy (number {Sequence}) was issued at {Issued:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
+            ? $"this member's policy (number {Sequence}) was issued at {Issued:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
             : null;
 
-    /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a part keeps it.</summary>
+    /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a member keeps it.</summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, string? consoleKey,
         IReadOnlyList<IssuedCertificate>? certificates = null)
     {

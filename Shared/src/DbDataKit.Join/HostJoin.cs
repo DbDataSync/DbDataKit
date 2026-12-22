@@ -79,7 +79,7 @@ public sealed class HostJoinException(string message, bool refused, string? answ
 
 /// <summary>
 /// The host's half of a machine's join: <see cref="JoinAsync"/> spends the machine's token, and <see cref="TokenAsync"/> asks for a service's join token
-/// later, signed with the host's own key. Both go to the console's listener for parts, whose certificate must chain to the suite's root the command
+/// later, signed with the host's own key. Both go to the console's listener for members, whose certificate must chain to the suite's root the command
 /// named (<see cref="DbDataKit.Trust.SuiteRootPin"/>).
 /// Design: docs/host-service.md#joining-a-console-on-another-machine
 /// </summary>
@@ -126,7 +126,7 @@ public static class HostJoinClient
         {
             if (seen.Length > 0 && seen != thumbprint)
                 throw new HostJoinException($"{Text(console)} presented the certificate {Thumbprints.Format(seen)}, which does not chain to the suite's root {Thumbprints.Format(thumbprint)} the command named, so nothing was sent. " +
-                    "Check that the address is the console's listener for parts (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
+                    "Check that the address is the console's listener for members (port 7802 by default); something else may be answering in the console's place.", refused: false, inner: ex);
             throw new HostJoinException($"{Text(console)} could not be reached ({ex.GetType().Name}). Check that the console's address answers from this machine.", refused: false, inner: ex);
         }
         using (response)
