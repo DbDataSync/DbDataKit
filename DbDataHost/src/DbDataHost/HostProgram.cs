@@ -36,8 +36,8 @@ namespace DbDataHost;
 /// images, keeps a way back of the state and the host folders, and writes the release's images into the settings; <c>upgrade rollback</c> puts the
 /// state, the host folders and the old images back, and <c>upgrade finish</c> drops the way back. An external state server's administrator login is
 /// named with <c>--admin</c>, its password asked without echo or the first line of piped standard input.</item>
-/// <item><c>release check [&lt;folder&gt;] [--settings &lt;file&gt;]</c>: checks a release's files in the folder (by default the installed release beside the
-/// program) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
+/// <item><c>release check &lt;folder&gt; [--settings &lt;file&gt;]</c>: checks a release's files in the folder (<c>install.sh</c> keeps them in
+/// <c>/etc/dbdatakit/releases/&lt;version&gt;</c>) against the release's attestation, as an upgrade does, with the further commits the settings trust when the file is there, and prints who
 /// signed it at which commit and each file and image the attestation names.</item>
 /// <item><c>join --console &lt;address&gt; --token &lt;token|-&gt; --console-thumbprint sha256:&lt;hex&gt; [--machine &lt;name&gt;] [--settings &lt;file&gt;]</c>: joins this
 /// machine to a console on another machine with the single-use token the console made for it (the argument, or with <c>-</c> asked without echo
@@ -65,7 +65,7 @@ public static partial class HostProgram
         "       dbdatakit state grants [<service>] [--settings <file>]\n" +
         "       dbdatakit state password <service> [--settings <file>]   (the password is asked twice without echo, or the first line of piped standard input)\n" +
         "       dbdatakit state reset <service> [--admin <login>] [--settings <file>]\n" +
-        "       dbdatakit release check [<folder>] [--settings <file>]   (default the installed release, beside the program)\n" +
+        "       dbdatakit release check <folder> [--settings <file>]   (a release's images.json, SHA256SUMS and attestation)\n" +
         "       dbdatakit upgrade --images <images.json> [--admin <login>] [--settings <file>]\n" +
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
@@ -238,7 +238,7 @@ public static partial class HostProgram
         if (command == "status")
         {
             var platform = new DockerServiceContainers(docker);
-            var releases = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+            var releases = HostAttestedImages.For(settings, releaseTrust);
             await WriteReleaseAsync(output, releases.Running(settings), releaseTrust.For(settings));
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
@@ -323,7 +323,7 @@ public static partial class HostProgram
         }
         // the upgrades the console asks for: the host runs each with its watch stopped, then reads its settings again and starts the services from them
         // an image the host pulls must be one a release it holds attests (docs/host-service.md, "Signed releases")
-        var attested = HostAttestedImages.For(settings, ReleaseFolder, releaseTrust);
+        var attested = HostAttestedImages.For(settings, releaseTrust);
         var containers = new DockerServiceContainers(docker) { BeforePull = attested.CheckAsync };
         // a host in its own container moves to another host image by a handover, with the upgrade as its work; a host started by hand upgrades in place
         HostHandoverResult? handedOver = null;
@@ -862,12 +862,12 @@ public static partial class HostProgram
                 return 2;
             }
         }
-        if (args.Length < 2 || args[1] != "check")
+        if (args.Length < 2 || args[1] != "check" || given is null)
         {
-            await error.WriteLineAsync($"dbdatakit: release takes check and, if not the installed release, its folder. {Usage}");
+            await error.WriteLineAsync($"dbdatakit: release takes check and the release's folder. {Usage}");
             return 2;
         }
-        var folder = Path.GetFullPath(given ?? ReleaseFolder);
+        var folder = Path.GetFullPath(given);
         try
         {
             // the machine's further trusted commits, from the settings file named or the default one when it is there
@@ -894,7 +894,7 @@ public static partial class HostProgram
             if (problems == 0 && File.Exists(Path.Combine(folder, "images.json")))
             {
                 var release = HostRelease.Read(Path.Combine(folder, "images.json"), trust);
-                foreach (var (name, image) in release.Images.Append(KeyValuePair.Create("runtime", release.Runtime)).Append(KeyValuePair.Create("state", release.State)).Append(KeyValuePair.Create("egress", release.Egress)))
+                foreach (var (name, image) in release.Images.Append(KeyValuePair.Create("runtime", release.Runtime)).Append(KeyValuePair.Create("state", release.State)).Append(KeyValuePair.Create("egress", release.Egress)).Append(KeyValuePair.Create("host", release.Host ?? "")).Where(p => p.Value.Length > 0))
                 {
                     var why = HostRelease.Unattested(image, release.Attested);
                     if (why is not null) problems++;
@@ -1049,9 +1049,6 @@ public static partial class HostProgram
 
     /// <summary>The host's relay folder: <c>relay</c> beside the program, where its release puts the relay of each container's endpoint.</summary>
     public static string RelayFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "relay");
-
-    /// <summary>The installed release's files beside the program: <c>images.json</c>, <c>SHA256SUMS</c> and the attestation, which <c>install.sh</c> puts there.</summary>
-    public static string ReleaseFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "release");
 
     private static async Task<int> KeyAsync(string command, string file, HostSettings settings, string path, TextReader? input, TextWriter output, TextWriter error, CancellationToken stop)
     {

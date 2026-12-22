@@ -6,8 +6,8 @@ namespace DbDataKit.VmKeeper.Tests;
 
 /// <summary>
 /// The Ignition configuration the keeper writes: the data disk's file system kept when it is there, its folders mounted where the container platform
-/// and the Linux host keep their files, the host's own unit as the install writes it, the channel's listener and key, the system's own updates turned off,
-/// and an administrator's configuration merged in only when it is Ignition 3.
+/// and the host keep their files, Docker started at each boot, the seed's unit and script, the channel's key, no unit that runs the host (its container
+/// does), the system's own updates turned off, and an administrator's configuration merged in only when it is Ignition 3.
 /// </summary>
 public sealed class IgnitionTests
 {
@@ -37,9 +37,9 @@ public sealed class IgnitionTests
         Assert.Null(disk["path"]);
         Assert.Null(config["storage"]!["directories"]);
         Assert.Contains("Where=/var/lib/dbdatakit", UnitOf(config, "var-lib-dbdatakit.mount")["contents"]!.GetValue<string>());
-        Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/containerd /var/lib/dbdatakit/etc /var/lib/dbdatakit/opt\n",
+        Assert.Contains("ExecStart=/usr/bin/mkdir -p -m 0755 /var/lib/dbdatakit/docker /var/lib/dbdatakit/containerd /var/lib/dbdatakit/etc\n",
             UnitOf(config, Ignition.FoldersUnit)["contents"]!.GetValue<string>());
-        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("containerd", "/var/lib/containerd", "var-lib-containerd.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount"), ("opt", "/var/opt/dbdatakit", "var-opt-dbdatakit.mount") })
+        foreach (var (folder, at, unit) in new[] { ("docker", "/var/lib/docker", "var-lib-docker.mount"), ("containerd", "/var/lib/containerd", "var-lib-containerd.mount"), ("etc", "/etc/dbdatakit", "etc-dbdatakit.mount") })
         {
             var contents = UnitOf(config, unit)["contents"]!.GetValue<string>();
             Assert.Contains($"What=/var/lib/dbdatakit/{folder}\n", contents);
@@ -50,46 +50,36 @@ public sealed class IgnitionTests
     }
 
     [Fact]
-    public void The_program_folder_is_mounted_where_the_opt_link_leads_and_the_units_wait_for_that_mount()
+    public void Docker_starts_at_each_boot_and_the_seed_waits_for_the_data_disk_and_no_unit_runs_the_host()
     {
         var config = Config();
-        Assert.Contains("Where=/var/opt/dbdatakit\n", UnitOf(config, "var-opt-dbdatakit.mount")["contents"]!.GetValue<string>());
-        Assert.DoesNotContain(config["systemd"]!["units"]!.AsArray(), u => u!["name"]!.GetValue<string>() == "opt-dbdatakit.mount");
-        Assert.Contains("RequiresMountsFor=/var/lib/dbdatakit /var/opt/dbdatakit /etc/dbdatakit", UnitOf(config, "dbdatakit-seed.service")["contents"]!.GetValue<string>());
-        // the program is still started at its usual path, through the link
-        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit serve", UnitOf(config, "dbdatakit.service")["contents"]!.GetValue<string>());
+        var docker = UnitOf(config, "docker.service");
+        Assert.True(docker["enabled"]!.GetValue<bool>());
+        Assert.Contains("RequiresMountsFor=/var/lib/dbdatakit /etc/dbdatakit", UnitOf(config, "dbdatakit-seed.service")["contents"]!.GetValue<string>());
+        var names = config["systemd"]!["units"]!.AsArray().Select(u => u!["name"]!.GetValue<string>()).ToList();
+        Assert.DoesNotContain("dbdatakit.service", names);
+        Assert.DoesNotContain("dbdatakit-channel.service", names);
+        Assert.DoesNotContain(names, n => n.Contains("opt", StringComparison.Ordinal));
     }
 
     [Fact]
     public void The_data_disks_folders_get_their_selinux_labels_once_before_docker_and_the_seed()
     {
         var labels = UnitOf(Config(), Ignition.LabelsUnit)["contents"]!.GetValue<string>();
-        Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /var/lib/containerd/ /etc/dbdatakit/ /var/opt/dbdatakit/\n", labels);
-        Assert.Contains("Before=docker.service dbdatakit-seed.service dbdatakit-channel.service", labels);
+        Assert.Contains("ExecStart=/usr/sbin/restorecon -R /var/lib/docker/ /var/lib/containerd/ /etc/dbdatakit/\n", labels);
+        Assert.Contains("Before=docker.service dbdatakit-seed.service\n", labels);
         Assert.Contains("ConditionPathExists=!/var/lib/dbdatakit/selinux-labelled", labels);
-        Assert.Contains("selinuxenabled; then restorecon -R \"$folder/\"; fi", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
     }
 
     [Fact]
-    public void The_host_runs_from_the_unit_the_install_writes_after_the_seed_and_the_channel_serves_one_command_per_connection_with_its_key()
+    public void The_seed_script_and_the_channels_key_are_written_and_the_seed_names_a_vsock_channel()
     {
         var config = Config();
-        var host = UnitOf(config, "dbdatakit.service");
-        var unit = HostInstall.Unit("/opt/dbdatakit/dbdatakit", "/etc/dbdatakit/host.yaml", "/etc/dbdatakit");
-        Assert.Equal(unit.TrimEnd('\n'), host["contents"]!.GetValue<string>().TrimEnd('\n'));
-        Assert.True(host["enabled"]!.GetValue<bool>());
-        var dropin = host["dropins"]!.AsArray().Single()!["contents"]!.GetValue<string>();
-        Assert.Contains("After=dbdatakit-seed.service", dropin);
-        Assert.Contains("ConditionPathExists=/etc/dbdatakit/host.yaml", dropin);
-        // a hold seed keeps the host's service back for the boot that applies it, while the channel serves a rollback
-        Assert.Contains($"ConditionPathExists=!{GuestLayout.HoldFile}", dropin);
-        var channel = UnitOf(config, "dbdatakit-channel.service")["contents"]!.GetValue<string>();
-        Assert.Contains("ExecStart=/opt/dbdatakit/dbdatakit channel listen\n", channel);
-        Assert.Contains("Restart=always", channel);
         Assert.Equal(Convert.ToBase64String(Key), FileText(config, GuestLayout.ChannelKeyFile));
         var key = config["storage"]!["files"]!.AsArray().Single(f => f!["path"]!.GetValue<string>() == GuestLayout.ChannelKeyFile)!;
         Assert.Equal(0x180, key["mode"]!.GetValue<int>());
         Assert.Equal(Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice), FileText(config, GuestLayout.SeedScript));
+        Assert.Contains("'  listen: vsock'", Ignition.SeedScript(GuestPlatform.Virtio.SeedDevice));
         Assert.Equal("dbdatakit\n", FileText(config, "/etc/hostname"));
     }
 

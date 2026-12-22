@@ -310,6 +310,7 @@ public static class Ignition
           fi
         fi
         one_off container wrapper --image "$image" --settings {{HostSettingsFile.DefaultPath}} > "$command.new"
+        chmod 0755 "$command.new"
         mv "$command.new" "$command"
         put_command
         if [[ ! -f $installed ]]; then

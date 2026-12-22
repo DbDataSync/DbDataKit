@@ -41,12 +41,12 @@ public sealed class HostUpgradesTests : IDisposable
         var path = Path.Combine(folder, "images.json");
         var images = string.Join(",\n", SuiteServices.All.Select(s => HostedService.NameOf(s)).Select(n =>
             $"    \"{n}\": \"{(n == "runner" ? runner : $"ghcr.io/example/dbdatakit-{n}@sha256:{new string('4', 64)}")}\""));
-        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\"\n  }}\n}}\n");
+        File.WriteAllText(path, $"{{\n  \"schema\": \"release-images/3\",\n  \"version\": \"{named ?? version}\",\n  \"commit\": \"{TestSigstore.Commit}\",\n  \"images\": {{\n{images},\n    \"runtime\": \"{Runtime}\",\n    \"egress\": \"ghcr.io/example/dbdatakit-egress@sha256:{new string('7', 64)}\",\n    \"state\": \"postgres@sha256:{new string('8', 64)}\",\n    \"host\": \"ghcr.io/example/dbdatakit-host@sha256:{new string('9', 64)}\"\n  }}\n}}\n");
         var hash = listedHash ?? Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
         File.WriteAllText(Path.Combine(folder, "SHA256SUMS"), $"{hash}  images.json\n");
         var release = HostInstall.ReadImages(path);
         sigstore.SignInto(folder, [.. TestSigstore.Files(path, Path.Combine(folder, "SHA256SUMS")),
-            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress])]);
+            .. TestSigstore.Images([.. release.Images.Values, release.Runtime, release.State, release.Egress, release.Host!])]);
     }
 
     // the host's settings with the Runner on the old image, the mirror as its releases, and the state section given

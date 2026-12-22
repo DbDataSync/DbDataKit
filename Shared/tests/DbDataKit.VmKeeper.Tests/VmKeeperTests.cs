@@ -22,14 +22,17 @@ public sealed class VmKeeperTests : IDisposable
         return (file, new OsImage(os, version, "qemu", $"https://example.invalid/{os}/{version}", Convert.ToHexStringLower(SHA256.HashData(stream)), null, null));
     }
 
-    private HostRelease Release()
+    // a release whose images.json names the host image the seed carries
+    private HostRelease Release(string version = "7")
     {
-        var zip = Path.Combine(root, "dbdatakit-v7-linux-x64.zip");
-        if (File.Exists(zip)) return new HostRelease("7", zip, []);
-        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
-        using (var writer = new StreamWriter(archive.CreateEntry("dbdatakit").Open()))
-            writer.Write("program");
-        return new HostRelease("7", zip, []);
+        var zip = Path.Combine(root, $"dbdatakit-v{version}-linux-x64.zip");
+        var images = Path.Combine(root, "images.json");
+        if (!File.Exists(zip)) File.WriteAllText(zip, "program");
+        var digest = "@sha256:" + new string('4', 64);
+        var names = string.Join(",", new[] { "console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host" }
+            .Select(n => $"\"{n}\":\"ghcr.io/example/dbdatakit-{n}{digest}\""));
+        File.WriteAllText(images, $"{{\"schema\":\"release-images/3\",\"version\":\"2026.12.20.900\",\"commit\":\"{new string('a', 40)}\",\"images\":{{{names}}}}}");
+        return new HostRelease(version, zip, [images]);
     }
 
     private (VmKeeper Keeper, FakePlatform Platform, Dictionary<string, (string File, OsImage Pin)> Images) Keeper()
@@ -122,12 +125,12 @@ public sealed class VmKeeperTests : IDisposable
         var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
         Assert.True(record.Remove("seed_script"));
         File.WriteAllText(file, record.ToJsonString());
-        var release = new HostRelease("8", Release().Zip, []);
+        var release = Release("8");
         var refused = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.UpgradeReleaseAsync(release, [], TimeSpan.Zero, Cancel));
         Assert.Contains("made by an earlier keeper", refused.Message);
         Assert.Contains("Make the VM again", refused.Message);
         Assert.Contains("dbdatakit key export", refused.Message);
-        var rollback = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, TimeSpan.Zero, Cancel));
+        var rollback = await Assert.ThrowsAsync<VmKeeperException>(() => keeper.RollbackReleaseAsync([], null, Stream.Null, Stream.Null, Cancel));
         Assert.Contains("made by an earlier keeper", rollback.Message);
         Assert.DoesNotContain(platform.Calls, c => c.Kind == "shutdown");
         Assert.Equal("7", keeper.Read().Release);
