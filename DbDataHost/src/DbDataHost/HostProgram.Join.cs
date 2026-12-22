@@ -9,8 +9,9 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     /// <summary>
-    /// <c>join</c>: spends the machine's single-use token on the console at <c>--console</c>, pinned to <c>--console-thumbprint</c>, for every service
-    /// the settings name; keeps the console in the settings' <c>console:</c> section; and starts the host service again when systemd runs it on those
+    /// <c>join</c>: spends the machine's single-use token on the console's listener for peers at <c>--console</c>, whose certificate must chain to the
+    /// suite's root <c>--suite-root</c>, for every service the settings name; keeps the host's suite certificate in its key folder and the console in
+    /// the settings' <c>console:</c> section; and starts the host service again when systemd runs it on those
     /// settings. The token
     /// is the value of <c>--token</c>, as the console prints the command, or, with <c>--token -</c>, asked for without echo at a terminal or read
     /// from the first line of standard input.
@@ -22,7 +23,7 @@ public static partial class HostProgram
         var path = HostSettingsFile.MachineDefaultPath;
         for (var i = 1; i < args.Length; i++)
         {
-            if (i + 1 == args.Length || args[i] is not ("--console" or "--console-thumbprint" or "--token" or "--machine" or "--settings"))
+            if (i + 1 == args.Length || args[i] is not ("--console" or "--suite-root" or "--token" or "--machine" or "--settings"))
             {
                 await error.WriteLineAsync($"dbdatakit: '{args[i]}' is not an option of join. {Usage}");
                 return 2;
@@ -31,7 +32,7 @@ public static partial class HostProgram
             switch (args[i - 1])
             {
                 case "--console": console = value; break;
-                case "--console-thumbprint": thumbprintText = value; break;
+                case "--suite-root": thumbprintText = value; break;
                 case "--token": token = value; break;
                 case "--machine": machine = value; break;
                 default: path = value; break;
@@ -39,7 +40,7 @@ public static partial class HostProgram
         }
         if (console is null || thumbprintText is null || token is null)
         {
-            await error.WriteLineAsync($"dbdatakit: join needs --console, --token and --console-thumbprint, as the console printed the command. {Usage}");
+            await error.WriteLineAsync($"dbdatakit: join needs --console, --token and --suite-root, as the console printed the command. {Usage}");
             return 2;
         }
         if (JoinAddresses.Problem(console) is { } wrongAddress)
@@ -49,7 +50,7 @@ public static partial class HostProgram
         }
         if (Thumbprints.Parse(thumbprintText) is not { } thumbprint)
         {
-            await error.WriteLineAsync($"dbdatakit: --console-thumbprint is '{thumbprintText}', which is not sha256: and 64 hex digits, as the console printed it.");
+            await error.WriteLineAsync($"dbdatakit: --suite-root is '{thumbprintText}', which is not sha256: and 64 hex digits, as the console printed it.");
             return 2;
         }
         machine ??= MachineName();
@@ -77,7 +78,7 @@ public static partial class HostProgram
             return 1;
         }
         var remote = new HostConsole(new Uri(new Uri(console).GetLeftPart(UriPartial.Authority)), thumbprint, machine);
-        if (settings.Console is { } named && (named.Address != remote.Address || named.Thumbprint != thumbprint || named.Machine != machine))
+        if (settings.Console is { } named && (named.Address != remote.Address || named.SuiteRoot != thumbprint || named.Machine != machine))
         {
             // the same refusal the settings writer gives, before the token is spent
             try { HostSettingsFile.WriteConsole(path, remote); }
@@ -117,9 +118,11 @@ public static partial class HostProgram
         }
         var services = settings.Services.Select(s => new HostJoinService(s.Name, s.Group)).ToList();
         HostJoinAnswer answer;
+        // the key of the host's suite certificate is made here and never leaves the machine; only its request is sent
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
         try
         {
-            answer = await HostJoinClient.JoinAsync(remote.Address, thumbprint, joinToken, machine, key, services, stop);
+            answer = await HostJoinClient.JoinAsync(remote.Address, thumbprint, joinToken, machine, key, services, stop, certificateRequest: DbDataKit.Trust.SuiteCredential.Request(suiteKey));
         }
         catch (HostJoinException e)
         {
@@ -128,11 +131,13 @@ public static partial class HostProgram
         }
         try
         {
+            if (answer.Suite is not { } issued) throw new InvalidDataException("the console's answer holds no suite certificate for this machine");
+            await settings.SuiteTrust().KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", remote.Address, stop);
             HostSettingsFile.WriteConsole(path, remote);
         }
-        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is HostSettingsException or IOException or UnauthorizedAccessException or InvalidDataException or DbDataKit.Trust.PublishedPolicyException)
         {
-            await error.WriteLineAsync($"dbdatakit: the console at {remote.Address.GetLeftPart(UriPartial.Authority)} took this machine as {answer.Machine}, and the host could not write it into {path}: {e.Message} " +
+            await error.WriteLineAsync($"dbdatakit: the console at {remote.Address.GetLeftPart(UriPartial.Authority)} took this machine as {answer.Machine}, and the host could not keep it in {path} and {settings.KeyFolder}: {e.Message} " +
                 "The token is spent: forget the machine on the console, make a new command, and run it once the file can be written.");
             return 1;
         }

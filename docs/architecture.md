@@ -1,13 +1,20 @@
 # Architecture of the suite
 <!-- reviewed: 2026-11-20 -->
 
-How the four services fit together, what runs where, and the changes planned. Details are in each product's README, the READMEs under
+How the suite's services fit together, what runs where, and the changes planned. Details are in each product's README, the READMEs under
 `Shared/src/`, `docs/suite-listeners-and-auth.md` (what listens where) and `docs/install.md`.
 
 ## Terms
 
-- **Service**: one of the four running server programs: the control service, the Workspace service, the Runner service and the Gateway service. Each
-  has its own process, state database, keys and network rules.
+- **DbDataKit service** (a service, for short): a program from our codebase that runs on its own, in its own container or as a Windows service,
+  with its own process and keys. The services are the control service (which serves the console), the Workspace service, the Runner service, the
+  Gateway service, the host service, the signer and the ODBC proxy. A sandboxed run is not a service: it runs author code.
+- **Application services**: the control, Workspace, Runner and Gateway services, the ones people work with through screens, each with its own
+  state database. The host service, the signer and the ODBC proxy are the services that install, secure and connect them.
+- **Trusted suite peer** (a peer, for short): anything that holds a DbDataKit suite certificate and is named in the trust policy: every DbDataKit
+  service and each OpenBao node. People and their command lines are not peers: they sign in with their own token.
+- **DbDataKit security zone** (a zone, for short): a named group of machines and services whose secrets and trust are kept apart from other
+  zones. Each zone has its own vault, and the trust policy says which groups belong to it. Example: an internal zone and a DMZ zone.
 - **Console**: the browser UI people work in. The control service serves it.
 - **Control service**: the `dbdatakit-console` program. It serves the console, relays its calls and deploys packages.
 - **Screens**: parts of the console, grouped by the work they are for: the Workspace screens, the Runner screens, the Gateway screens and the
@@ -22,7 +29,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **"Kit" is not a name on its own.** DbDataKit is the whole suite, `dbdatakit-console` is the control service's program, and `dbdatakit` is the host service's. Name the one you mean:
   "the control service's tests", not "Kit's tests".
 
-## The four services
+## The application services
 
 | Service | Program | What it does | Secrets it holds |
 | --- | --- | --- | --- |
@@ -38,7 +45,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **Management certificates are self-signed, and the control service renews them.** Each side keeps a list of the other's certificates. The control
   service adds a server's next certificate to its list before the server serves it, and adds its own next certificate to each server's list before it
   serves it, so a renewal never breaks a link (`docs/install.md`, "Renewing the management certificates").
-- **Installing**: all four services can be installed together on a single server, or on separate servers for greater control of security and
+- **Installing**: all the application services can be installed together on a single server, or on separate servers for greater control of security and
   load. On Linux, `install.sh` installs the host service, which starts all four as containers. To join a service on another server, you run a command that the control service generates
   for it, and the command works only once (`docs/install.md`).
 
@@ -94,7 +101,26 @@ The suite runs its services as Linux containers in each of these places:
   5. Linux, with the services as containers in the VM keeper's Linux VM, which needs nested virtualization.
 
 3 and 4 come first. CI tests 3 on Windows Server 2025 runners and 4 on Linux runners; 1, 2 and 5 are tested on lab machines.
-The suite is built for x64; arm64 is planned. The ODBC proxy is the exception to all of these: it runs on Windows itself.
+The suite is built for x64; arm64 is planned.
+
+## Linux containers and Windows programs
+
+- **Linux, in containers.** Almost all of the suite's code runs on Linux in containers, on a Linux machine or in the VM keeper's VM on Windows:
+  - the suite's services, each in its own container: the console (`dbdatakit-console`), the Workspace, the Runner, the Gateway, the host
+    service (`dbdatakit`, from its own image), which starts, joins and upgrades the others, and, planned, the signer;
+  - the state database (PostgreSQL), unless the state is on an external server;
+  - the egress sidecar (`dbdatakit-egress`), on a host whose services reach outside through our network gateway;
+  - each sandboxed run of author code, in a fresh container;
+  - planned: a zone's OpenBao node.
+- **Windows, as Windows services.** Only what needs Windows itself:
+  - the host service on Windows (the Windows service `DbDataKit`), which makes, starts and upgrades the keeper's Linux VM under Hyper-V, because
+    Windows cannot run the suite's Linux containers itself;
+  - the front, a web server inside that service on HTTP.sys, which answers on the machine's addresses with certificates from the Windows
+    certificate store and signs people in with Windows (Kerberos), which the containers in the VM cannot do, and passes each request to the
+    service in the VM;
+  - the ODBC proxy (`dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`). It lets the services in the containers reach sources that only Windows
+    can reach: Analysis Services (SSAS), and ODBC drivers that exist only for Windows, 64-bit or 32-bit. It can run on its own on older Windows
+    versions with no VM, such as Windows Server 2016.
 
 ## Sign-in
 
@@ -113,7 +139,7 @@ The suite is built for x64; arm64 is planned. The ODBC proxy is the exception to
 - **Every service reads the same formats** for connections (`connection/2`), secret references and identity, with the same code, so the console shows
   and edits them the same way everywhere. Today the console and the Gateway each keep a git-tracked configuration of their own, and the Runner and the
   Workspace keep some settings in their state; each service runs without the control service and without the other services.
-- **Where each part keeps its settings, keys and certificates**, what backs each up and what losing it costs: `docs/configuration.md`.
+- **Where each DbDataKit service keeps its settings, keys and certificates**, what backs each up and what losing it costs: `docs/configuration.md`.
 
 ## Screens
 
@@ -192,7 +218,7 @@ Each service's program only runs and configures its service. Everything else is 
   read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
   as the release builds it, and the keeper reaches it over vsock under KVM, and over TCP on the keeper's internal network under Hyper-V. An upgrade or a rollback swaps the system disk and keeps
   the data disk. It is the default platform on Windows; wslc stays a later option once it is stable.
-- **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
+- **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
   logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are its part
@@ -248,6 +274,9 @@ Each service's program only runs and configures its service. Everything else is 
   outage; the console never reads a value.
 - **Planned.** Every link between the suite's programs reports its last success, its last failure with its reason class, and its deadline
   through one model in `DbDataKit.Monitoring`, shown together on the console's Monitoring.
+- **Planned.** One connection system for the whole suite (`planning/CONNECTIONS.md`). Build and Sync currently turn the shared connection file
+  into models of their own and get their logins their own way; they move onto the shared connection code, and in a Runner task open the
+  connection and login the channel binding gives. Until then, Build's and Sync's connection code is not the pattern for new work.
 
 ## Where the conventions live
 
@@ -258,7 +287,7 @@ Each service's program only runs and configures its service. Everything else is 
 | Browser relay, instances, connections across services | `DbDataKit/README.md` |
 | Publishing, channels, bindings and signatures | `docs/publishing.md` |
 | Identity home, OpenID Connect, tokens | `Shared/src/DbDataKit.Identity/README.md` |
-| Where each part keeps its settings, keys and certificates, what backs them up, and what losing each costs | `docs/configuration.md` |
+| Where each DbDataKit service keeps its settings, keys and certificates, what backs them up, and what losing each costs | `docs/configuration.md` |
 | Schedules and the work queue; run model and health rules | `Shared/src/DbDataKit.Scheduling/README.md`, `Shared/src/DbDataKit.Monitoring/README.md` |
 | Secret store | `Shared/src/DbDataKit.Secrets.Store/README.md`, `Shared/src/DbDataKit.Secrets.Cli/README.md` |
 | Config layout, connection format | `Shared/src/DbDataKit.Config.Git/README.md`, `Shared/src/DbDataKit.Connections.Abstractions/README.md` |

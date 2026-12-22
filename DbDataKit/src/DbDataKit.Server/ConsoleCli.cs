@@ -34,6 +34,7 @@ public static class ConsoleCli
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         InstanceNoun(environment),
         HostNoun(environment),
+        TrustNoun(environment),
         GroupKeyNoun(environment),
         UserNoun(environment),
         SetupNoun(environment),
@@ -57,10 +58,10 @@ public static class ConsoleCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "peers-listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--peers-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -72,6 +73,13 @@ public static class ConsoleCli
                 await context.Error.WriteLineAsync($"--listen is an https address or a list of them, such as https://localhost:7800. {e.Message}");
                 return CliExit.Usage;
             }
+        }
+
+        Uri? peersListen = null;
+        if (parsed.Get("peers-listen") is { } peersText && (!Uri.TryCreate(peersText, UriKind.Absolute, out peersListen) || peersListen.Scheme != Uri.UriSchemeHttps))
+        {
+            await context.Error.WriteLineAsync("--peers-listen is the https address of the console's listener for peers, such as https://0.0.0.0:7802.");
+            return CliExit.Usage;
         }
 
         Uri? publicUrl = null;
@@ -115,6 +123,8 @@ public static class ConsoleCli
                 SkipFolderPermissions skip;
                 try
                 {
+                    // a section no reader takes is a mistake in the file (a misspelt name, a section of an earlier release): stop here, naming it
+                    ConsoleSettingsFile.RefuseUnknownSections(settingsFile);
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     state = ConsoleState.Resolve(directory, environment, parsed.Get("state-engine"), parsed.Get("state-connection"));
                     // in a host's container with no state named: the host's state database, written into settings.yaml with the console's own login
@@ -131,7 +141,7 @@ public static class ConsoleCli
                     throw;
                 }
                 settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings)
-                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, PeersListen = peersListen, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
@@ -153,11 +163,14 @@ public static class ConsoleCli
             })
             .Step(StartupStep.Ports, (step, ct) => step.BindAsync(listen!, app!.StartAsync, announce is null ? null : [announce.Port], ct))
             // the console joins no console: its join step writes the join requests of the members its settings list
-            .Step(StartupStep.Join, _ =>
+            .Step(StartupStep.Join, async (_, ct) =>
             {
                 var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
-                var written = ConsoleSetupMembers.WriteRequests(members, app!.Services.GetRequiredService<ConsoleJoins>(), ServerJoin.AddressFor(listen!.Address),
-                    PairingProof.CertificateFingerprint(certificate!), app.Services.GetService<TimeProvider>());
+                if (members.Count == 0) return;
+                // each peer joins at the console's listener for peers, pinned to the suite's root
+                var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
+                var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
+                var written = ConsoleSetupMembers.WriteRequests(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>());
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
             .RunAsync(context.Cancellation);
@@ -191,6 +204,14 @@ public static class ConsoleCli
         var keys = new ConsoleKeyStore(store, store);
         var registry = new InstanceRegistry(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), "instances.yaml"));
         return (new ConsoleInstances(registry, keys), keys, registry);
+    }
+
+    // the console's suite authority, opened by a command that revokes or reads it while the console may be stopped
+    private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment, StateDatabase database)
+    {
+        var directory = DirectoryOf(parsed, environment);
+        var store = ConsoleSecrets.Open(directory, environment);
+        return new ConsoleSuiteTrust(database, store, store, new ConsoleKeyStore(store, store), ConsoleSettings.VolumeOf(directory, environment), () => null, () => []);
     }
 
     private static Noun InstanceNoun(Func<string, string?>? environment) => new("instance", "The servers this console manages",
@@ -321,6 +342,101 @@ public static class ConsoleCli
         return CliExit.Ok;
     }
 
+    private static Noun TrustNoun(Func<string, string?>? environment) => new("trust", "The suite's authority: its root, the certificates of the peers and the policy it publishes",
+    [
+        new Verb("status", "The suite's root, whether the console still holds it, the policy's number, and the certificates issued and revoked", EffectClass.OfflineOnly, "[--repo <console directory>]",
+            (args, context) => TrustStatusAsync(args, context, environment),
+            DataSchemas.Object([("root", DataSchemas.String), ("root_held", DataSchemas.Boolean), ("sequence", DataSchemas.Integer), ("issued", DataSchemas.Integer), ("revoked", DataSchemas.Integer),
+                ("restored_at", DataSchemas.String), ("policy_problem", DataSchemas.String)], "root", "root_held", "sequence", "issued", "revoked")),
+        new Verb("export-root", "Write the suite's root, sealed with a passphrase read from standard input, to a file, and take it off the console", EffectClass.RepoFilesOnly, "<file> [--repo <console directory>]",
+            (args, context) => TrustExportRootAsync(args, context, environment), DataSchemas.Object([("file", DataSchemas.String)], "file")),
+        new Verb("replace-keys", "Make a new issuing key and policy key with the sealed root in a file (passphrase from standard input), when the console's were stolen", EffectClass.RepoFilesOnly,
+            "<file> [--repo <console directory>]", (args, context) => TrustReplaceKeysAsync(args, context, environment), DataSchemas.Object([("root", DataSchemas.String)], "root")),
+        new Verb("confirm-restore", "Confirm that the console, restored from a backup, may renew peers' certificates again", EffectClass.RepoFilesOnly, "[--repo <console directory>]",
+            (args, context) => TrustConfirmRestoreAsync(args, context, environment), DataSchemas.Object([("confirmed", DataSchemas.Boolean)], "confirmed")),
+    ]);
+
+    private static async Task<int> TrustStatusAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust status [--repo <console directory>]"); return CliExit.Usage; }
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        var status = await trust.StatusAsync(context.Cancellation);
+        await context.Out.WriteLineAsync($"The suite's root is {Thumbprints.Format(status.Root)}; " + (status.RootHeld
+            ? "this console still holds it: export it with `trust export-root <file>` and keep the file off this machine."
+            : "it is kept only in its sealed export."));
+        await context.Out.WriteLineAsync($"The policy is number {status.Sequence}; {status.Issued} certificates are current, {status.Revoked} of them revoked.");
+        if (status.RestoredAt is { } restored) await context.Out.WriteLineAsync($"The console was restored from a backup (found at {restored:u}); it renews no certificate until `trust confirm-restore`.");
+        if (status.PolicyProblem is { } problem) await context.Out.WriteLineAsync($"The policy file cannot be used, so the console publishes the last one that could: {problem}");
+        context.Data["root"] = Thumbprints.Format(status.Root);
+        context.Data["root_held"] = status.RootHeld;
+        context.Data["sequence"] = status.Sequence;
+        context.Data["issued"] = status.Issued;
+        context.Data["revoked"] = status.Revoked;
+        if (status.RestoredAt is { } at) context.Data["restored_at"] = at.ToString("O");
+        if (status.PolicyProblem is { } said) context.Data["policy_problem"] = said;
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustExportRootAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: trust export-root <file> [--repo <console directory>] (the passphrase is the first line of standard input)"); return CliExit.Usage; }
+        var file = Path.GetFullPath(parsed.Words[0]);
+        if (File.Exists(file)) { await context.Error.WriteLineAsync($"{file} is there already; name a new file."); return CliExit.Failure; }
+        if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        string sealedText;
+        try { sealedText = await trust.ExportRootAsync(passphrase, context.Cancellation); }
+        catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        try { await File.WriteAllTextAsync(file, sealedText, context.Cancellation); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the root left the console's store: it is printed rather than lost
+            await context.Error.WriteLineAsync($"{file} could not be written ({ex.Message}); the sealed root follows on standard output. Keep it.");
+            await context.Out.WriteLineAsync(sealedText);
+            return CliExit.Failure;
+        }
+        await context.Out.WriteLineAsync($"The suite's root is sealed in {file} and no longer on this console. Keep the file and its passphrase apart, off this machine.");
+        context.Data["file"] = file;
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustReplaceKeysAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: trust replace-keys <file> [--repo <console directory>] (the passphrase is the first line of standard input)"); return CliExit.Usage; }
+        if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.");
+        context.Data["root"] = Thumbprints.Format(trust.RootFingerprint);
+        return CliExit.Ok;
+    }
+
+    private static async Task<int> TrustConfirmRestoreAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    {
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
+        if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust confirm-restore [--repo <console directory>]"); return CliExit.Usage; }
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        var confirmed = trust.ConfirmRestore();
+        await context.Out.WriteLineAsync(confirmed
+            ? "Confirmed: the console renews peers' certificates again. Forget again any server or machine that was forgotten after the backup was made."
+            : "The console was not restored from a backup; there is nothing to confirm.");
+        context.Data["confirmed"] = confirmed;
+        return CliExit.Ok;
+    }
+
+    // the passphrase of a sealed root: the first line of standard input, never an argument (which other users of the machine can read)
+    private static async Task<string?> PassphraseAsync(CliContext context)
+    {
+        var line = await context.In.ReadLineAsync(context.Cancellation);
+        if (line is { Length: >= 12 }) return line;
+        await context.Error.WriteLineAsync("The passphrase is the first line of standard input, 12 characters or more.");
+        return null;
+    }
+
     private static Noun HostNoun(Func<string, string?>? environment) => new("host", "The machines whose host service joined this console with `dbdatakit join`",
     [
         new Verb("list", "The machines that joined: id, name, the services each may join, and when", EffectClass.OfflineOnly, "[--repo <console directory>]",
@@ -356,7 +472,7 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: host forget <id or machine> [--repo <console directory>]"); return CliExit.Usage; }
         var database = OpenState(parsed, environment);
         JoinedHost? forgot;
-        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
+        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database), trust: OpenTrust(parsed, environment, database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
         catch (ArgumentException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         if (forgot is null) { await context.Error.WriteLineAsync($"No machine is called '{parsed.Words[0]}'. 'host list' shows them."); return CliExit.Failure; }
         await context.Out.WriteLineAsync($"Forgot the machine {forgot.Machine} ({forgot.Id}): its host gets no more join tokens. Its services stay listed until 'instance remove'.");
@@ -368,7 +484,9 @@ public static class ConsoleCli
     {
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
-        var (instances, _, registry) = OpenInstances(parsed, environment);
+        var (_, keys, registry) = OpenInstances(parsed, environment);
+        // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
+        var instances = new ConsoleInstances(registry, keys, OpenTrust(parsed, environment, OpenState(parsed, environment)));
         var found = registry.Find(parsed.Words[0]);
         if (found is null || !instances.Remove(found.InstanceId))
         {
@@ -623,11 +741,11 @@ public static class ConsoleCli
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
         new Verb("invite", "Make a single-use join token for the services of a machine's host service (host), or for one server, and print the command to run on that machine", EffectClass.RepoFilesOnly,
-            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]",
+            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
             DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
-                ("console", DataSchemas.String), ("console_thumbprint", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
-                "command", "product", "token_id", "expires", "role", "console", "console_thumbprint")),
+                ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
+                "command", "product", "token_id", "expires", "role", "console", "suite_root")),
     ]);
 
     /// <summary>
@@ -636,13 +754,13 @@ public static class ConsoleCli
     /// </summary>
     private static async Task<int> SetupInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--repo <console directory>]";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url" });
+        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "peers-url" });
         var host = parsed.Words.Count > 0 && parsed.Words[0].Equals(ConsoleHosts.Product, StringComparison.OrdinalIgnoreCase);
         if (parsed.Unknown.Count > 0 || (host ? parsed.Words.Count < 2 || parsed.Get("group") is not null : parsed.Words.Count != 1))
         {
             await context.Error.WriteLineAsync(usage);
-            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
+            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
             return CliExit.Usage;
         }
         var product = parsed.Words[0].ToLowerInvariant();
@@ -675,20 +793,6 @@ public static class ConsoleCli
         }
 
         var directory = DirectoryOf(parsed, environment);
-        // the console makes its certificate at its first start, as its own account; this command only reads it
-        if (!File.Exists(Path.Combine(ConsoleSettings.VolumeOf(directory, environment), DbDataKit.Hosting.Certificates.DirectoryCertificate.PfxFileName)))
-        {
-            await context.Error.WriteLineAsync($"The console in {directory} has no certificate yet. Start it once (dbdatakit-console server run), then make the command.");
-            return CliExit.Failure;
-        }
-        string fingerprint;
-        try { fingerprint = PairingProof.CertificateFingerprint(ConsoleHost.Certificate(directory)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
-        {
-            await context.Error.WriteLineAsync($"The console's certificate in {directory} cannot be read: {ex.Message} Run the command as an account that can read the console's folder.");
-            return CliExit.Failure;
-        }
-
         var given = (parsed.Get("url") ?? AddressOf(directory)).TrimEnd('/');
         if (!Uri.TryCreate(given, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || address.AbsolutePath != "/")
         {
@@ -696,14 +800,38 @@ public static class ConsoleCli
             return CliExit.Usage;
         }
         address = ServerJoin.AddressFor(address);
+        // the listener for peers is two ports above the web address unless the console was started with --peers-listen elsewhere, which --peers-url names
+        int? peersPort = null;
+        if (parsed.Get("peers-url") is { } peersText)
+        {
+            if (!Uri.TryCreate(peersText.TrimEnd('/'), UriKind.Absolute, out var peersUrl) || peersUrl.Scheme != Uri.UriSchemeHttps || peersUrl.AbsolutePath != "/"
+                || !string.Equals(peersUrl.Host, address.Host, StringComparison.OrdinalIgnoreCase))
+            {
+                await context.Error.WriteLineAsync($"--peers-url '{peersText}' cannot be used: it is https://, the host of the console's address ({address.Host}) and the port of its listener for peers.");
+                return CliExit.Usage;
+            }
+            peersPort = peersUrl.Port;
+        }
         var database = OpenState(parsed, environment);
-        var joins = new ConsoleJoins(database);
+        // a joining server or machine pins the suite's root, which the console makes at its first start
+        string fingerprint;
+        try
+        {
+            using var trust = OpenTrust(parsed, environment, database);
+            fingerprint = (await trust.StatusAsync(context.Cancellation)).Root;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or InvalidDataException)
+        {
+            await context.Error.WriteLineAsync($"The suite's authority of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
+            return CliExit.Failure;
+        }
+        // servers and machines join at the console's listener for peers
+        var joins = new ConsoleJoins(database, peersPort: () => peersPort ?? new ConsoleSettings(directory, address).PeersAddress.Port);
+        address = joins.PeersAddress(address);
         var minted = host
             ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
             : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
-        // a machine or a server that reaches the console through the front of the console's machine is served the front's certificate, and pins that one
-        var pinned = ConsoleFront.FromEnvironment().FingerprintFor(address.Host) ?? fingerprint;
-        var command = host ? ConsoleHosts.Command(address, minted.Token, pinned) : ConsoleJoins.Command(product, address, minted.Token, pinned);
+        var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
         if (host)
         {
             await context.Out.WriteLineAsync($"Run this on the machine, as root, before {minted.Record.ExpiresAt.UtcDateTime:u}. It works once, and lets the machine join {string.Join(", ", grants.Select(g => g.Group is { } gr ? $"{g.Service} (group {gr})" : g.Service))}:");
@@ -722,7 +850,7 @@ public static class ConsoleCli
         // the same join as the text of join-request.yaml, for a caller that writes the file itself: the host service, into the server's host folder
         if (!host) context.Data["request"] = JoinRequestFile.From(address.GetLeftPart(UriPartial.Authority), Thumbprints.Format(fingerprint), minted.Token).Text();
         context.Data["console"] = address.GetLeftPart(UriPartial.Authority);
-        context.Data["console_thumbprint"] = Thumbprints.Format(fingerprint);
+        context.Data["suite_root"] = Thumbprints.Format(fingerprint);
         context.Data["product"] = product;
         context.Data["token_id"] = minted.Record.Id;
         context.Data["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O");

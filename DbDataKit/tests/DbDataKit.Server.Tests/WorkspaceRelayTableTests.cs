@@ -27,6 +27,7 @@ public sealed class WorkspaceRelayTableTests : IAsyncLifetime
         [("POST", "/api/v1/certificate/next")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
         [("POST", "/api/v1/certificate/switch")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
         [("PUT", "/api/v1/certificate/console")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
+        [("POST", "/api/v1/trust/policy")] = "the console pushes the signed policy itself, as the console (ConsoleTrustUpkeep); the server checks the policy's own signature",
     };
 
     /// <summary>A server's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>

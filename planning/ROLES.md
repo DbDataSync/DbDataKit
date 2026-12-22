@@ -184,10 +184,12 @@ anything changes, the session:
 1. asks what the owner means when the request could mean more than one thing (which product, which users, what "working" looks like), instead of
    guessing and offering to build;
 2. finds every subject in `planning/README.md` that covers or touches it, reads them, including their open designs and proposals, and reads the product
-   docs they name (`docs/architecture.md` first) and, when a design seems missing, the old plans (below);
+   docs they name (`docs/architecture.md` first) and, when a design seems missing, the old plans (below); checks the request against `docs/architecture.md`'s "Planned
+   architecture changes", and does not design against code those changes replace;
 3. tells the owner what exists, what is already planned, what overlaps and what contradicts the request, citing each;
 4. agrees with the owner where the work goes: tasks added to an existing subject, a subject reshaped, or a new subject (status "needs review"); a
-   contradiction with a decided design is a proposed decision, never a silent change;
+   contradiction with a decided design is a proposed decision, never a silent change; tasks are written only when the owner asks for them, and a direction the
+   owner wants held is written as a direction, without tasks;
 5. writes that planning on a branch for the owner to review, and only then starts workers.
 
 **One subject, one place.** Planning is broken up by subject before it is committed. Each task, open design and proposal goes in the subject that

@@ -7,6 +7,7 @@ using DbDataKit.Connections.Api.Database;
 using DbDataKit.Connections.FlightSql;
 using DbDataKit.Connectors;
 using DbDataKit.Dialect;
+using DbDataKit.Semantic.Ssas;
 using DbDataKit.Serving.FlightSql;
 using Google.Protobuf;
 using Grpc.Core;
@@ -26,6 +27,12 @@ public sealed record OdbcProxyServerOptions
 
     /// <summary>Where each call that reaches a source is recorded, with its caller and outcome; null records nothing beyond the log.</summary>
     public IOdbcProxyAudit? Audit { get; init; }
+
+    /// <summary>Runs queries on the Analysis Services sources of the proxy (a source whose engine is <see cref="SsasSource.Engine"/>); null: the proxy serves none, and a read of one is refused.</summary>
+    public ISsasQueryRunner? Ssas { get; init; }
+
+    // what an account may do on a source, asked once a minute: a probe is a round trip to the server
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, (DateTimeOffset At, string? Writes)> WritePermissions { get; } = new(StringComparer.Ordinal);
 
     /// <summary>The clock of the record's times.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
@@ -47,6 +54,11 @@ public sealed class OdbcProxyFlightServer(
         CheckVersion(context);
         var query = Read<OdbcProxyQuery>(ticket.Ticket.Span);
         var (caller, source) = Authorize(context, query.Source, OdbcProxyCalls.Query);
+        if (IsSsas(source))
+        {
+            await ServeSsasAsync(query, caller, source, responseStream, context).ConfigureAwait(false);
+            return;
+        }
         var provider = ProviderOf(source);
         var decision = ReadOnlyPolicy.Check(query.Sql, provider.Dialect(source.Context.Definition), options.Parser);
         if (!decision.Allowed)
@@ -93,6 +105,7 @@ public sealed class OdbcProxyFlightServer(
 
         var catalog = Read<OdbcProxyCatalogRequest>(request.Body.Span);
         var (caller, source) = Authorize(context, catalog.Source, OdbcProxyCalls.Catalog);
+        RefuseSsas(source, caller, context, OdbcProxyCalls.Catalog);
         log.LogInformation("ODBC proxy catalog read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
         try
         {
@@ -115,6 +128,7 @@ public sealed class OdbcProxyFlightServer(
     {
         var asked = Read<OdbcProxyFactsRequest>(request.Body.Span);
         var (caller, source) = Authorize(context, asked.Source, OdbcProxyCalls.ServerFacts);
+        RefuseSsas(source, caller, context, OdbcProxyCalls.ServerFacts);
         try
         {
             await using var connection = await DatabaseConnector.OpenAsync(source.Context, ProviderOf(source), cancellationToken: context.CancellationToken).ConfigureAwait(false);
@@ -195,6 +209,67 @@ public sealed class OdbcProxyFlightServer(
             throw Refuse(StatusCode.FailedPrecondition, OdbcProxyRules.ReadOnly, $"The source '{sourceName}' is not configured read-only, and the ODBC proxy serves read-only sources only.");
         }
         return (result.Caller!, source);
+    }
+
+    private static bool IsSsas(OdbcProxySource source) => string.Equals(source.Context.Definition.Engine, SsasSource.Engine, StringComparison.OrdinalIgnoreCase);
+
+    private void RefuseSsas(OdbcProxySource source, OdbcProxyCaller caller, ServerCallContext context, string call)
+    {
+        if (!IsSsas(source)) return;
+        Record(context, caller, call, "refused: " + OdbcProxyRules.BadRequest);
+        throw Refuse(StatusCode.InvalidArgument, OdbcProxyRules.BadRequest, $"The source '{source.Name}' is an Analysis Services database, which is read with queries only: it has no catalog or server facts to ask for.");
+    }
+
+    /// <summary>
+    /// A query on an Analysis Services source: the text must be a DAX, MDX or DMV query (an XMLA or TMSL command that processes or changes a model is refused), and the account the source signs in
+    /// with must be one that only reads (a role that can process or change the database is refused naming what it can do). The rows stream back as Arrow batches.
+    /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
+    /// </summary>
+    private async Task ServeSsasAsync(OdbcProxyQuery query, OdbcProxyCaller caller, OdbcProxySource source, FlightServerRecordBatchStreamWriter responseStream, ServerCallContext context)
+    {
+        var runner = options.Ssas;
+        if (runner is null)
+        {
+            Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.BadRequest);
+            throw Refuse(StatusCode.FailedPrecondition, OdbcProxyRules.BadRequest, $"The source '{source.Name}' is an Analysis Services database, and this proxy runs none: it has no Analysis Services client.");
+        }
+        if (SsasQueryGuard.Refusal(query.Sql) is { } why)
+        {
+            log.LogWarning("ODBC proxy refused a statement of group {Group} on {Source}: {Reason}", caller.Group, source.Name, why);
+            Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.NotAQuery);
+            throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.NotAQuery, $"The ODBC proxy runs a DAX, MDX or DMV query on an Analysis Services source, and this statement is not one: {why}.");
+        }
+        if (query.BatchRows < 1)
+        {
+            Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.BadRequest);
+            throw Refuse(StatusCode.InvalidArgument, OdbcProxyRules.BadRequest, "A query's batches hold at least one row.");
+        }
+        var connectionString = source.Context.Login?.ConnectionString is { IsEmpty: false } login ? login.RevealString() : source.Context.Definition.ConnectionString ?? "";
+        try
+        {
+            var now = options.Clock.GetUtcNow();
+            if (!options.WritePermissions.TryGetValue(connectionString, out var known) || now - known.At > TimeSpan.FromMinutes(1))
+                options.WritePermissions[connectionString] = known = (now, await runner.WritePermissionAsync(connectionString, context.CancellationToken).ConfigureAwait(false));
+            if (known.Writes is { } writes)
+            {
+                log.LogWarning("ODBC proxy refused the source {Source}: its account may {Writes}", source.Name, writes);
+                Record(context, caller, OdbcProxyCalls.Query, "refused: " + OdbcProxyRules.ReadOnly);
+                throw Refuse(StatusCode.PermissionDenied, OdbcProxyRules.ReadOnly,
+                    $"The source '{source.Name}' signs in to Analysis Services with an account that may {writes}, and the ODBC proxy serves only an account that can read: give the source a role that reads.");
+            }
+            log.LogInformation("ODBC proxy read of {Source} for group {Group} (credential {Grant} of console {Console})", source.Name, caller.Group, caller.GrantId, caller.ConsoleId);
+            var timeout = query.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+            var result = await runner.RunAsync(connectionString, query.Sql, timeout, OdbcProxyProtocol.MaxSsasRows, context.CancellationToken).ConfigureAwait(false);
+            var plan = CompressionPlan.Resolve(options.Compression, null, context.RequestHeaders.GetValue(OdbcProxyProtocol.CompressionHeader));
+            var batches = SsasArrow.ToBatches(result, Math.Min(query.BatchRows, OdbcProxyProtocol.MaxBatchRows));
+            await plan.StartStreamAsync(responseStream, batches.Schema, context).ConfigureAwait(false);
+            foreach (var batch in batches.Batches) await responseStream.WriteAsync(batch).ConfigureAwait(false);
+            Record(context, caller, OdbcProxyCalls.Query, Ok);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not RpcException)
+        {
+            throw Fail(ex, source.Name, caller, context, OdbcProxyCalls.Query);
+        }
     }
 
     private static IDbProvider ProviderOf(OdbcProxySource source)

@@ -68,7 +68,8 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
                 continue;
             }
             if (definition.Name != name) { problems.Add($"{path}: the source is named '{definition.Name}'; it is named for its file, '{name}'."); continue; }
-            if (!string.Equals(definition.Engine, EngineNames.Odbc, StringComparison.OrdinalIgnoreCase)) { problems.Add($"{path}: a source of the proxy has the engine {EngineNames.Odbc}."); continue; }
+            if (!string.Equals(definition.Engine, EngineNames.Odbc, StringComparison.OrdinalIgnoreCase) && !string.Equals(definition.Engine, DbDataKit.Semantic.Ssas.SsasSource.Engine, StringComparison.OrdinalIgnoreCase))
+            { problems.Add($"{path}: a source of the proxy has the engine {EngineNames.Odbc} (an ODBC data source) or {DbDataKit.Semantic.Ssas.SsasSource.Engine} (an Analysis Services database)."); continue; }
             if (definition.Access != AccessMode.Readonly) { problems.Add($"{path}: a source of the proxy is read-only (access: readonly)."); continue; }
             try { References(name!, definition.ConnectionString ?? ""); }
             catch (ProxySourceRefusedException ex) { problems.Add($"{path}: {ex.Message}"); }

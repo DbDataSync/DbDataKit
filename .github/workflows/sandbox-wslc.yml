@@ -12,18 +12,10 @@
 
 name: Sandbox wslc check (Windows Server 2025)
 
-# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when the sandbox library or the probe
-# changed (scripts/affected.py).
+# wslc is paused until Microsoft releases a stable version (docs/sandbox.md, "Windows (wslc)"), so no other workflow calls this one: it runs
+# only when someone starts it by hand (gh workflow run sandbox-wslc.yml --ref <branch>), and then runs every job and step.
 on:
-  # A pull request into `dev` and a push to it do not start this workflow: the workflow Pull request (pull-request.yml) calls it with
-  # the legs scripts/affected.py chose for the change. The promotion run calls it with every leg (tier 3).
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; the whole check runs when it is called."
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -33,17 +25,16 @@ jobs:
     name: wslc on Windows Server 2025
     runs-on: windows-2025
     # about 6 minutes for the probes and the launcher, and about 6 more to build the Runner's execution tests and run the hosted task; 7 more
-    # for Discover in a full run
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
+    # for Discover
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
       # What the runner image holds (WSL's version, features, packages, services): about 7 minutes, mostly the Win32_Product query, and it
-      # checks nothing, so a pull request leaves it out and the full run and a run started by hand keep it.
+      # checks nothing, so a failure in it does not fail the job.
       - name: Discover
-        if: ${{ inputs.selection == '' }}
         shell: pwsh
         continue-on-error: true
         run: |
@@ -194,7 +185,7 @@ jobs:
     name: The container spike on wslc (no domain)
     needs: spike-images
     runs-on: windows-2025
-    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6

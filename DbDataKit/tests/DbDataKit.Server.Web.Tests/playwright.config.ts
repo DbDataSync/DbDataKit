@@ -227,6 +227,8 @@ if (!isWorker) {
 // so the address is fixed here and the test opens exactly that.
 const port = 8481
 const origin = `https://localhost:${port}`
+// the console's listener for peers, where servers join and renew their suite certificates (8483 is the Gateway's public port here)
+export const peersOrigin = 'https://localhost:8480'
 
 export default defineConfig({
   testDir: './tests',
@@ -251,6 +253,7 @@ export default defineConfig({
       'server', 'run', '--repo', JSON.stringify(scratchDirectory), '--listen', origin,
       '--web-root', JSON.stringify(path.join(repoRoot, 'Shared/web/console/dist')),
       '--announce-listen', announceListen,
+      '--peers-listen', peersOrigin,
     ].join(' '),
     url: `${origin}/health/live`,
     ignoreHTTPSErrors: true,

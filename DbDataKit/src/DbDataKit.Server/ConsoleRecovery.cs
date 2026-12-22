@@ -58,6 +58,8 @@ public sealed class ConsoleRecovery(ConsoleSettings settings, X509Certificate2 c
             [
                 (RecoveryKeys.ConsoleSigningKey, "its signing key", ConsoleKeyStore.Name.ToString()),
                 (RecoveryKeys.ConsolePublisherKey, "its publisher key", ConsolePublisherKeyStore.Name.ToString()),
+                (RecoveryKeys.SuiteAuthority, "the suite's issuing and policy keys", ConsoleSuiteTrust.AuthorityName.ToString()),
+                (RecoveryKeys.SuiteAuthority, "the key of its own suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
             ],
             MoreKeys = async ct =>
             {

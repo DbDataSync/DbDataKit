@@ -10,24 +10,24 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Join.Tests;
 
 /// <summary>
-/// A console stand-in on loopback: TLS with a certificate of its own, one answer per connection, and the request it read. It answers whatever
-/// path is asked, so the tests check what the host sends and how it reads the answer.
+/// A console stand-in on loopback: TLS with a peer certificate of a suite of its own, one answer per connection, and the request it read. It
+/// answers the suite's root at its path and the same answer for any other path, so the tests check what the host sends and how it reads the answer.
 /// </summary>
 internal sealed class FakeConsole : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-    private readonly X509Certificate2 _certificate;
+    private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
+    private readonly DbDataKit.Trust.SuiteCredential _credential;
+    private readonly SslStreamCertificateContext _context;
     private readonly int _status;
     private readonly string _answer;
     private readonly Task _serving;
 
     public FakeConsole(int status, object answer)
     {
-        using var rsa = RSA.Create(2048);
-        var request = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var created = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-        _certificate = X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), null);
-        Thumbprint = Convert.ToHexString(SHA256.HashData(_certificate.RawData)).ToLowerInvariant();
+        _credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-1"), "127.0.0.1", "localhost");
+        _context = SslStreamCertificateContext.Create(_credential.WithKey(), _credential.Chain(), offline: true);
+        Thumbprint = _suite.RootFingerprint;
         _status = status;
         _answer = answer as string ?? JsonSerializer.Serialize(answer, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         _listener.Start();
@@ -36,10 +36,10 @@ internal sealed class FakeConsole : IAsyncDisposable
 
     public Uri Address => new($"https://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}");
 
-    /// <summary>The certificate's thumbprint as a join names it: 64 lower-case hex digits.</summary>
+    /// <summary>The suite root's fingerprint as a join names it: 64 lower-case hex digits.</summary>
     public string Thumbprint { get; }
 
-    /// <summary>The bodies of the requests read, in order; a connection whose TLS did not complete adds nothing.</summary>
+    /// <summary>The bodies of the requests read past the suite's root, in order; a connection whose TLS did not complete adds nothing.</summary>
     public List<string> Bodies { get; } = [];
 
     public string? Path { get; private set; }
@@ -57,12 +57,16 @@ internal sealed class FakeConsole : IAsyncDisposable
                 try
                 {
                     await using var tls = new SslStream(client.GetStream());
-                    await tls.AuthenticateAsServerAsync(_certificate);
+                    await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificateContext = _context });
                     var (path, body) = await ReadAsync(tls);
-                    Path = path;
-                    lock (Bodies) Bodies.Add(body);
-                    var bytes = Encoding.UTF8.GetBytes(_answer);
-                    var head = $"HTTP/1.1 {_status} X\r\nContent-Type: application/json\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n";
+                    var root = path == DbDataKit.Trust.SuiteRootPin.RootPath;
+                    if (!root)
+                    {
+                        Path = path;
+                        lock (Bodies) Bodies.Add(body);
+                    }
+                    var bytes = Encoding.UTF8.GetBytes(root ? _suite.RootPem : _answer);
+                    var head = $"HTTP/1.1 {(root ? 200 : _status)} X\r\nContent-Type: {(root ? "application/x-pem-file" : "application/json")}\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n";
                     await tls.WriteAsync(Encoding.ASCII.GetBytes(head));
                     await tls.WriteAsync(bytes);
                     await tls.FlushAsync();
@@ -89,15 +93,16 @@ internal sealed class FakeConsole : IAsyncDisposable
         var head = Encoding.ASCII.GetString([.. data.Take(end)]);
         var rest = data.Skip(end + 4).ToList();
         var path = head.Split(' ')[1];
+        if (head.StartsWith("GET ", StringComparison.Ordinal)) return (path, "");
         var length = head.Split("\r\n").Select(l => l.Split(':', 2)).Where(p => p.Length == 2 && p[0].Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
             .Select(p => (int?)int.Parse(p[1].Trim(), System.Globalization.CultureInfo.InvariantCulture)).FirstOrDefault();
         if (length is { } n)
         {
-            while (rest.Count < n) rest.AddRange(buffer.AsSpan(0, await stream.ReadAsync(buffer)).ToArray());
+            while (rest.Count < n) rest.AddRange(buffer.AsSpan(0, await ReadSomeAsync(stream, buffer)).ToArray());
             return (path, Encoding.UTF8.GetString([.. rest.Take(n)]));
         }
         // chunked: read to the last, empty chunk, then join the chunks
-        while (IndexOf(rest, "0\r\n\r\n"u8.ToArray()) < 0) rest.AddRange(buffer.AsSpan(0, await stream.ReadAsync(buffer)).ToArray());
+        while (IndexOf(rest, "0\r\n\r\n"u8.ToArray()) < 0) rest.AddRange(buffer.AsSpan(0, await ReadSomeAsync(stream, buffer)).ToArray());
         var text = Encoding.UTF8.GetString([.. rest]);
         var body = new StringBuilder();
         var at = 0;
@@ -112,6 +117,13 @@ internal sealed class FakeConsole : IAsyncDisposable
         return (path, body.ToString());
     }
 
+    // a read that ends the stream before the body did is an error, never a loop that waits for more
+    private static async Task<int> ReadSomeAsync(Stream stream, byte[] buffer)
+    {
+        var read = await stream.ReadAsync(buffer);
+        return read > 0 ? read : throw new IOException("the request ended before its body did");
+    }
+
     private static int IndexOf(List<byte> data, byte[] what)
     {
         for (var i = 0; i + what.Length <= data.Count; i++)
@@ -123,7 +135,8 @@ internal sealed class FakeConsole : IAsyncDisposable
     {
         _listener.Stop();
         await _serving;
-        _certificate.Dispose();
+        _credential.Dispose();
+        _suite.Dispose();
     }
 }
 
@@ -169,7 +182,7 @@ public sealed class HostJoinClientTests
     }
 
     [Fact]
-    public async Task A_console_with_another_certificate_gets_nothing_and_both_thumbprints_are_named()
+    public async Task A_console_of_another_suite_gets_nothing_and_both_roots_are_named()
     {
         await using var console = new FakeConsole(200, new { });
         var expected = new string('a', 64);

@@ -88,7 +88,8 @@ A refusal has a gRPC status, words a person can read and a rule in the trailer `
 | `credential-refused` | The credential is not signed by a paired console, or is for another proxy, another source or another certificate, or has expired. The proxy's log says which. | `PermissionDenied` |
 | `unknown-source` | The proxy serves no source of that name. | `NotFound` |
 | `not-a-select` | The statement is not one `SELECT`. | `PermissionDenied` |
-| `read-only` | The call would change data or send data, or the source is not configured read-only. | `PermissionDenied` |
+| `read-only` | The call would change data or send data, the source is not configured read-only, or an Analysis Services source signs in with an account that may process or change the database. | `PermissionDenied` |
+| `not-a-query` | The text sent to an Analysis Services source is not a DAX, MDX or DMV query. | `PermissionDenied` |
 | `bad-request` | The ticket or the action is not one the protocol describes. | `InvalidArgument` |
 
 A caller that presents no certificate does not get past the TLS handshake.
@@ -140,6 +141,50 @@ odbc_proxy:
 The certificate and the credential a Runner presents to the proxy come from the host that starts the Runner's connector runtime. A Runner host that gives it
 none refuses the connection with the code `odbc-proxy-no-credential`. Until the suite's policy decides who may read a source, a credential is made by
 hand with the library (`OdbcProxyGrantIssuer`) for a lab check: the credential is a lab step until then.
+
+## Analysis Services through the proxy
+
+A Gateway runs on Linux, where ADOMD.NET does not run, so an Analysis Services (Tabular) database is read through a proxy on a Windows machine. The proxy
+serves it as a source whose engine is `ssas`, in its `sources` folder beside the ODBC sources:
+
+```yaml
+schema: connection/2
+name: budget
+engine: ssas
+access: readonly
+connection_string: 'Data Source=ssas1.lab.test;Catalog=qis_budget'
+```
+
+The proxy signs in as the account it runs as (a domain account, with Kerberos), so give the proxy's service the account of a database role that reads. A source
+file is written on the proxy's machine or kept in the console's configuration; the proxy's screen publishes ODBC sources only.
+
+The proxy answers a query of the source: a DAX query (`EVALUATE` or `DEFINE`), an MDX query (`SELECT`, `WITH`, `DRILLTHROUGH`) or a DMV query
+(`SELECT ... FROM $SYSTEM.<table>`). It refuses the rest, naming the rule:
+
+| What the caller sends | The answer |
+| --- | --- |
+| An XMLA command (`<Batch>...`, which can process or change a model) | `not-a-query`: `The ODBC proxy runs a DAX, MDX or DMV query on an Analysis Services source, and this statement is not one: it is an XMLA command, which can process or change a model.` |
+| A TMSL command (`{"refresh": ...}`) | `not-a-query`, naming a TMSL command |
+| Any other statement (`CREATE MEMBER ...`, an empty text) | `not-a-query`, naming how it starts |
+| A query, when the account of the source may process or change the database | `read-only`: `The source 'budget' signs in to Analysis Services with an account that may process or change the database, and the ODBC proxy serves only an account that can read: give the source a role that reads.` |
+| A catalog or server facts of the source | `bad-request`: an Analysis Services source is read with queries only |
+
+The proxy finds out what the account may do by asking the server to refresh a table that does not exist. An account that may not process is told the
+database is not there (`database 'qis_budget' cannot be found`). An account that may (a role with the process permission, a database administrator, a server
+administrator) is told the table is not there, and nothing is processed. The proxy asks again after a minute. An answer that is neither refuses the source, naming
+the server's words.
+
+A query returns Arrow batches: whole numbers as `Int64`, other numbers as `Double`, dates as timestamps in UTC, text as text, at most 1,000,000 rows.
+
+A Gateway's model names the proxy in the connection of its Analysis Services source (`ssas:` of the model, or its secret reference) in place of an ADOMD.NET connection string:
+
+```
+proxy=https://winsrv01.example.com:7881;certificate=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef;source=budget
+```
+
+The Gateway then sends the DAX the engine emits to the proxy (`ProxySsasExecutor`) and reads the rows as the executor on ADOMD.NET gives them. A Gateway whose
+host gives no certificate and credential for the proxy cannot read the source: its query fails with `This host holds no certificate and credential for the ODBC
+proxy winsrv01.example.com:7881`. The credential is a lab step until the suite's policy decides each read: it is made by hand with the library.
 
 ## When a source fails
 
@@ -211,7 +256,7 @@ The proxy is managed by a console on another machine. A person who administers t
 2. Run that command on the proxy's machine, in an elevated prompt:
 
    ```
-   dbdatakit-proxy-x64 pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
+   dbdatakit-proxy-x64 pair --host https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c...
    ```
 
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
@@ -360,4 +405,3 @@ Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
 ## Planned
 
 - **Planned.** The Runner presenting its suite certificate to the proxy, and the proxy deciding each read by the suite's policy, in place of the signed credential. The Gateway reading a proxy source.
-- **Planned.** SQL Server Analysis Services read through the proxy with ADOMD.NET.

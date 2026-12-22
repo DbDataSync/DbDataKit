@@ -3,10 +3,10 @@
 ## Goal
 
 The secrets people set for the suite (database logins, a data source's password, an outside system's key, an ODBC proxy source's login) are kept in
-a vault server, never in the services' own stores or in group state. Every install runs OpenBao: one cluster per zone the administrator defines (a single node by default), on
-machines the administrator chooses, so a secret is kept only on the machines of its zone. Each member keeps the last value it read, so it runs
+a vault server, never in the services' own stores or in group state. Every install runs OpenBao: one cluster per DbDataKit security zone the administrator defines (a single node by default), on
+machines the administrator chooses, so a secret is kept only on the machines of its zone. Each DbDataKit service keeps the last value it read, so it runs
 through an outage of its vault. A customer that runs its own vault (HashiCorp
-Vault, Azure Key Vault) can keep the values there instead. Each member signs in to OpenBao with its suite certificate (TRUST) and reads only what the
+Vault, Azure Key Vault) can keep the values there instead. Each service signs in to OpenBao with its suite certificate (TRUST) and reads only what the
 suite's policy lets it read. No code path of the console and no person reads a value back.
 
 ## What exists today
@@ -15,7 +15,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
   `SecretResolverChain` in `Shared/src/DbDataKit.Secrets`) with the schemes `secret:`, `env:`, `file:` and `dpapi:`; each service builds its chain
   (`SecretsRuntime` in the Gateway, `RunnerHostSettings` and `RunnerState`, `ConsoleConnections`, `StoreConnections`, `BuildState`, Sync's
   `SecretStore`).
-- Each member has its own encrypted store (`EncryptedFileSecretStore`, `Shared/src/DbDataKit.Secrets.Store/README.md`).
+- Each DbDataKit service has its own encrypted store (`EncryptedFileSecretStore`, `Shared/src/DbDataKit.Secrets.Store/README.md`).
 - A Runner group's logins and a Gateway group's secrets are kept in the group's state under the group key (`RunnerGroupSecrets`,
   `GroupStateSecretStore`, `GroupSecretStore`; `docs/configuration.md`, "The group keys").
 - The ODBC proxy keeps its sources' logins in its own store (`ProxySecretStore`, `docs/odbc-proxy.md`).
@@ -23,87 +23,97 @@ suite's policy lets it read. No code path of the console and no person reads a v
 ## The design
 
 - **Providers.** A reference `vault:<connection>/<path>#<field>` names a secret in a vault connection. One provider speaks OpenBao's and HashiCorp
-  Vault's API (their key-value engine and certificate sign-in are the same), one speaks Azure Key Vault. A value read is kept in the member's memory for
-  the connection's cache time; the provider writes nothing to disk, and the last-read cache below is the member's own.
-- **One cluster per zone.** The release carries an OpenBao image, pinned and attested like the services'. An administrator defines zones (a
+  Vault's API (their key-value engine and certificate sign-in are the same), one speaks Azure Key Vault. A value read is kept in the DbDataKit service's memory for
+  the connection's cache time; the provider writes nothing to disk, and the last-read cache below is the service's own.
+- **One cluster per zone.** The release carries an OpenBao image, pinned and attested like the services'. An administrator defines DbDataKit security zones (a
   small install has one) and chooses the machines that hold each zone's nodes: one, three or five voters (Raft accepts writes while a majority is up,
   so three survive one lost machine and five survive two), and other machines as non-voters if wanted. The clusters never sync with each other, so a
   zone's secrets are only on its machines. Example: a work zone of three nodes holds the Runners' logins and the ODBC proxy's sources' logins, and a
   Gateway in a DMZ holds none of them. The host runs a zone's node on its machine (in the keeper's VM on Windows).
-- **A zone's provider.** Each zone names its vault: an OpenBao cluster the suite runs, or a vault the customer runs (HashiCorp Vault, Azure Key
-  Vault). Example: the internal zones are OpenBao and a cloud zone is Azure Key Vault. A member signs in to Azure Key Vault with a managed identity in
-  Azure, or elsewhere by workload identity federation: Entra trusts tokens a members issuer of the suite issues, so no secret is stored for the
-  sign-in. The members issuer is not the identity home (whose keys a Gateway group holds) and not TRUST's issuing key: its own key, held by the signer (TRUST),
-  with only its discovery and key documents published where Entra reads them. A token is issued only over the member's mutual TLS, for the audience
-  `api://AzureADTokenExchange`, with the subject `dbdatakit:<kind>:<group>` and a life of 10 minutes; each group has its own Entra identity, allowed
-  only its own key vault. Azure Key Vault grants per vault, so a zone on it has one key vault per group to keep the policy's separation.
-- **The console never sees a value.** On an OpenBao zone the person's browser encrypts a value to the zone's transit key (OpenBao's transit
+- **A zone's provider.** Each DbDataKit security zone names its vault: an OpenBao cluster the suite runs, or a vault the customer runs
+  (HashiCorp Vault, Azure Key Vault). Example: the internal zones are OpenBao and a cloud zone is Azure Key Vault. A service in Azure reads Azure
+  Key Vault with its VM's managed identity, so no secret is stored for the sign-in. Azure Key Vault grants per vault, so a zone on it has one key
+  vault per group, and copies have key vaults of their own.
+- **The console never sees a value.** On an OpenBao DbDataKit security zone the person's browser encrypts a value to the zone's transit key (OpenBao's transit
   engine; its public key is exported to the console's screen) before sending it; the console may only encrypt and store that ciphertext, and only
-  members the policy lets read the secret may decrypt it. A value set from the command line is encrypted the same way before it leaves the person's
+  DbDataKit services the policy lets read the secret may decrypt it. A value set from the command line is encrypted the same way before it leaves the person's
   machine. An Azure Key Vault zone has no such engine, so its values pass through the console in the clear on their way in, and its secret screen
   says so.
-- **Who writes a vault's rules.** A reconciler beside each zone's nodes applies OpenBao's rules and certificate roles only from the signed
-  policy. No member's sign-in, the console's included, may write under `sys/` or `auth/`; secret writes come from the signer.
-- **A transit key per reading group**, named in the signed policy, so decrypting a value needs the reading group's key and a member of the zone
-  cannot decrypt another group's ciphertext; the copy task holds only the keys of secrets with copy rules; rotating a transit key rewraps values,
+- **Who writes a vault's rules.** A reconciler beside each DbDataKit security zone's nodes applies OpenBao's rules and certificate roles only from the signed
+  policy. No trusted suite peer's sign-in, the console's included, may write under `sys/` or `auth/`; secret writes come from the signer.
+- **A transit key per reading group**, named in the signed policy, so decrypting a value needs the reading group's key and a DbDataKit service of the DbDataKit security zone
+  cannot decrypt another group's ciphertext; the secret copier holds only the keys of secrets with copy rules; rotating a transit key rewraps values,
   a right the signer holds. `secret set` on the command line checks the transit key against the policy signed under the pinned root. The browser
   path does not hold against a taken-over console, which serves the page's script; `docs/security.md` says so, and high-value secrets are set from
   the command line.
 - **The console reads no value.** The console resolves no `vault:` reference and keeps no last-read value; where the console itself needs a
-  secret (its state login, its sign-in to the identity home) it stays in its own store. Members sign in to vaults only with their certificates or
+  secret (its state login, its sign-in to the identity home) it stays in its own store. Trusted suite peers sign in to vaults only with their certificates or
   managed identities: no static token, AppRole secret or client secret is stored for a vault sign-in.
-- **Upgrades keep a zone's majority.** The host upgrades one voter of a zone at a time and waits for Raft health before the next; the signer and
+- **Upgrades keep a zone's majority.** The host upgrades one voter of a DbDataKit security zone at a time and waits for Raft health before the next; the signer and
   a node stay running through a handover, like the state container. The host refuses a release older than the one running when the console asks
   for it, so a taken-over console cannot downgrade the signer or a node.
 - **Small installs.** On one machine with one administrator, root on that machine holds everything, and the docs say so. Setup needs a snapshot
   place before it finishes. A signer or node on Windows (DPAPI, no TPM) or on `master_key: file` warns on Monitoring.
-- **Copies between zones.** A secret has one authoritative zone; the policy may name zones it is copied to, only where the source zone allows that
-  target, and a copy is never itself a source (no chains, no loops). Example: an on-premises database
-  login is set in the internal OpenBao zone and copied to the Azure Key Vault zone for a Gateway that runs in Azure. The copy task runs in the
-  authoritative zone under its own identity (certificate kind `sync`), separate from any package's runs, with rights to exactly the secrets that
-  have copy rules; it never caches a value, and the console never reads one. Removing a copy rule deletes and purges the copy. A copy is read-only: in OpenBao only the sync
-  may write it, and where the target cannot enforce that (Azure Key Vault), the sync compares the copy's version with the one it wrote and fails
-  naming the secret and the zone when someone changed it there, never overwriting it. A copy is opt-in per secret, and the console shows every zone
-  that holds each secret. A copy to Azure Key Vault also exposes the value to that tenant's Entra and Key Vault administrators, and the copy
-  screen says so.
+- **Copies between zones.** A secret has one authoritative DbDataKit security zone, which owns its writes and its backups. The policy may name
+  zones it is copied to, only where the source zone allows that target, and a copy is never itself a source (no chains, no loops). Example: an
+  on-premises database login is set in the internal OpenBao zone and copied to the Azure Key Vault zone for a Gateway in Azure, which then needs no
+  OpenBao node. Copies are pushed from the source zone, so a target never needs a route into the source's network. The zone's secret copier does
+  it: a job beside the source zone's reconciler, on the cluster's active node, never a Runner task. It never caches a value, and the console never
+  reads one.
+  - The target zone's reconciler makes the copier's write role from the signed copy rules alone; the target zone's part of the policy carries the
+    rules that copy into it, and the source never writes the target's rules.
+  - The copier writes only the paths the copy rules name, under a prefix kept for copies. At the target it reads only a copy's version
+    information, never its value. No one else writes a copy path, the copier writes nothing else, and a target zone gets no rights in the source
+    zone.
+  - At the source, the copier reads only secrets that have copy rules, under its own role, apart from the reconciler's sign-in.
+  - Into an OpenBao zone it signs in with its node's suite certificate. Into an Azure Key Vault zone it signs in as a dedicated Entra app for that
+    pair of zones, with a certificate whose key the source node's host keeps under its master key. An administrator uploads the public
+    certificate to the app once; the app's role can set, delete and read the version information of secrets, but not read their values;
+    Monitoring warns before the certificate expires.
+  - Each copy write is audited in the target zone, and a node that leaves the cluster loses the right at once.
+  - Removing a copy rule deletes and purges the copy. Where the target cannot stop others writing a copy (Azure Key Vault), the copier compares the
+    copy's version with the one it wrote, and fails naming the secret and the zone when someone changed it there, never overwriting it. A copy is
+    opt-in per secret, the console shows every zone that holds each secret, and the copy screen says that a copy to Azure Key Vault exposes the
+    value to that tenant's Entra and Key Vault administrators.
 - **Seal and recovery.** A cluster's nodes share one seal key (OpenBao's static seal): the signer makes it once per cluster and gives it to the
   cluster's first host wrapped under that host's master key (later hosts get it from a host already in the cluster), so a node unseals with no person. The seal key and the cluster's recovery keys are kept only in
   the passphrase-sealed key export (`dbdatakit key export`), never on the console's volume: losing the seal key loses the cluster's store.
-- **Reads through an outage.** A member keeps the last value it read of each secret in its own encrypted store, with an age limit, and uses it when
-  the vault does not answer; a value past its limit fails naming the secret. A member on a machine with no node (a Gateway in a DMZ, the ODBC proxy on a
+- **Reads through an outage.** A DbDataKit service keeps the last value it read of each secret in its own encrypted store, with an age limit, and uses it when
+  the vault does not answer; a value past its limit fails naming the secret. A service on a machine with no node (a Gateway in a DMZ, the ODBC proxy on a
   Windows machine with no VM, such as Windows Server 2016) reads over mutual TLS and runs on these values through an outage.
 - **Hardening.**
   - The seal key is made once per cluster and never kept by the console: a new node's host receives it wrapped for that host's key by a host already
     in the cluster. The root and the seal and recovery keys are in two separate sealed exports, each under a generated passphrase, and setup does
     not finish until each export is written and read back. The initial root token is revoked after setup.
   - Every cluster takes scheduled Raft snapshots to a place the administrator names, and CI restores one; a one-node cluster's lost disk is
-    otherwise every secret of its zone. A node's host should keep its master key in the TPM; a node on `master_key: file` warns on Monitoring.
+    otherwise every secret of its DbDataKit security zone. A node's host should keep its master key in the TPM; a node on `master_key: file` warns on Monitoring.
   - Every cluster's audit log, which records reads by instance, is sent off the console's machine.
   - OpenBao sign-ins last an hour or less, and the revocation list reaches every cluster.
-  - A member drops a cached value as soon as a newer policy no longer grants it. The policy sets each secret's cache limit, under a ceiling, and can
+  - A DbDataKit service keeps a cached value 24 hours by default, under a ceiling of 72 hours, and never past its policy staleness.
+  - A DbDataKit service drops a cached value as soon as a newer policy no longer grants it. The policy sets each secret's cache limit, under a ceiling, and can
     turn the cache off. Forgetting an instance lists the secrets it could read, to be changed at their source.
-  - A member reads an exact version: a copy is read at the version the sync wrote, so a copy changed at its target is never used.
+  - A service reads an exact version: a copy is read at the version the sync wrote, so a copy changed at its target is never used.
   - A client of a vault requires the node's certificate kind `vault` and the zone it expects; roles match a certificate's name exactly.
 - **Starting order.** The console starts from its own store, the signer issues the hosts' and nodes' certificates (a kind `vault` of TRUST's certificates)
-  and the console passes them on, then the nodes start, then the other members sign in. The nodes' Raft traffic between themselves uses OpenBao's own certificates.
-- **Sign-in and rules.** A member signs in with its suite certificate (OpenBao's certificate sign-in); the OpenBao rules are made from the suite's
+  and the console passes them on, then the nodes start, then the other trusted suite peers sign in. The nodes' Raft traffic between themselves uses OpenBao's own certificates.
+- **Sign-in and rules.** A trusted suite peer signs in with its suite certificate (OpenBao's certificate sign-in); the OpenBao rules are made from the suite's
   policy (TRUST): a group reads the secrets the policy gives it, the ODBC proxy reads its sources' logins, secret writes come from the signer, and the
   console only carries the ciphertext to it and cannot read a value; each write names the person who made it in the console's audit. Forgetting an instance or a host ends its sign-ins and removes
   its node from its cluster.
-- **What stays local.** A member's own store keeps only what it needs before it can reach anything: its state login, its certificate's key and
+- **What stays local.** A DbDataKit service's own store keeps only what it needs before it can reach anything: its state login, its certificate's key and
   password, the host's master key, the signer's keys on the signer (the root is offline), and the group keys that encrypt group state.
 - **The ODBC proxy keeps its logins**, now in OpenBao under rules only the proxy may read; who may read a source through it is TRUST's policy.
-- **Author code never sees a value**: a member's own code opens the connection (`planning/SANDBOX.md`); the suite's Sync and Build engines get only
+- **Author code never sees a value**: a DbDataKit service's own code opens the connection (`planning/SANDBOX.md`); the suite's Sync and Build engines get only
   the logins of the slots they are bound to.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| OPENBAO-1 | **The vault providers** (owner, 2026-12-22): the `vault:` reference and its providers for OpenBao and HashiCorp Vault (one API) and for Azure Key Vault (signed in by managed identity or by workload identity federation with tokens of the suite's members issuer), as connection kinds with their editor in the console's connection screen; values cached in memory for the connection's time; each provider tested against a fake or a recording, so no live vault is needed | none | M | every service resolves a `vault:` reference through its chain in a test against the fake; an unreachable vault fails naming the connection and the path |
-| OPENBAO-2 | **OpenBao clusters per zone** (owner, 2026-12-22): the OpenBao image in the release (pinned, attested, its native parts and licence listed); zones defined in the console's configuration, each naming its provider (an OpenBao cluster the suite runs, HashiCorp Vault or Azure Key Vault) and, for OpenBao, the machines of its nodes, one node by default; the host runs a zone's node on its machine; the signer makes each cluster's seal key and gives it to the cluster's first host wrapped under its master key (later hosts get it from a host already in the cluster), the console joins the nodes, and puts the seal and recovery keys only in the sealed key export; a member's last-read values kept in its own store with an age limit; the nodes' TLS uses their suite certificates (kind `vault`); `dbdatakit status` shows the node; the nodes' ports in the outbound lists | OPENBAO-1, TRUST-1 | L | the `host-image` and `vm` CI jobs run a node from the release; a three-node cluster keeps accepting writes with one node stopped; two zones' clusters hold no copy of each other's secrets; a member reads a cached value while its vault is stopped and fails naming the secret once the value is past its limit; a restarted node unseals with no person |
-| OPENBAO-3 | **The suite's secrets in OpenBao** (owner, 2026-12-22): members sign in by certificate with rules made from TRUST's policy; the console sets, rotates and expires values from its screens and `secret set` (typed at a prompt, never an argument), the value encrypted in the person's browser or command line to the zone's transit key so the console handles only ciphertext (an Azure Key Vault zone excepted, which its screen says), and cannot read them; connection logins, a Runner group's logins and the ODBC proxy's source logins move to OpenBao, and `RunnerGroupSecrets`, the logins in group state and the proxy's logins in `ProxySecretStore` go; the secrets behind outside protocols move too (webhook keys, object-store account keys, HTTP and email logins, a Gateway's client secrets in `GroupSecretStore`, the Flight JWT's shared secrets, the agents' provider keys, Kerberos keytabs, the Gateway's certificate values: their protocols stay); the Runner group key goes once nothing is left under it; an expiry date on each secret, warned of before it ends | OPENBAO-2, TRUST-2 | L | a Runner task and a proxy read use logins from OpenBao; the console's sign-in is refused reading a value; a group the policy does not list is refused a secret naming it |
-| OPENBAO-4 | **Copies between zones** (owner, 2026-12-22): the policy names a secret's authoritative zone and the zones it is copied to; the copy task, under its own `sync` identity and apart from any package's runs, copies a changed value with rights to read the source and write the copies, never through the console; a copy is read-only (OpenBao rules), and where the target cannot enforce that the sync compares versions and fails loudly naming the secret and the zone instead of overwriting; the console shows every zone that holds each secret and whether each copy is current Why not now: it copies secrets that only OPENBAO-3 puts in the vaults; the same worker builds it next (owner, 2026-12-22) | OPENBAO-3 | M | a test copies a secret from an OpenBao zone to an Azure Key Vault zone (its fake); a changed source reaches the copy; a copy changed at the target fails the sync naming it and is left as it is; the console's screen lists both zones for the secret |
+| OPENBAO-1 | **The vault providers** (owner, 2026-12-22): the `vault:` reference and its providers for OpenBao and HashiCorp Vault (one API) and for Azure Key Vault (signed in by a managed identity in Azure; the members issuer built earlier on the branch is removed), as connection kinds with their editor in the console's connection screen; values cached in memory for the connection's time; each provider tested against a fake or a recording, so no live vault is needed | none | M | every service resolves a `vault:` reference through its chain in a test against the fake; an unreachable vault fails naming the connection and the path |
+| OPENBAO-2 | **OpenBao clusters per zone** (owner, 2026-12-22): the OpenBao image in the release (pinned, attested, its native parts and licence listed); DbDataKit security zones defined in the console's configuration, each naming its provider (an OpenBao cluster the suite runs, HashiCorp Vault or Azure Key Vault) and, for OpenBao, the machines of its nodes, one node by default; the host runs a zone's node on its machine; the signer makes each cluster's seal key and gives it to the cluster's first host wrapped under its master key (later hosts get it from a host already in the cluster), the console joins the nodes, and puts the seal and recovery keys only in the sealed key export; a DbDataKit service's last-read values kept in its own store with an age limit; the nodes' TLS uses their suite certificates (kind `vault`); `dbdatakit status` shows the node; the nodes' ports in the outbound lists | OPENBAO-1, TRUST-1 | L | the `host-image` and `vm` CI jobs run a node from the release; a three-node cluster keeps accepting writes with one node stopped; two DbDataKit security zones' clusters hold no copy of each other's secrets; a DbDataKit service reads a cached value while its vault is stopped and fails naming the secret once the value is past its limit; a restarted node unseals with no person |
+| OPENBAO-3 | **The suite's secrets in OpenBao** (owner, 2026-12-22): trusted suite peers sign in by certificate with rules made from TRUST's policy; the console sets, rotates and expires values from its screens and `secret set` (typed at a prompt, never an argument), the value encrypted in the person's browser or command line to the DbDataKit security zone's transit key so the console handles only ciphertext (an Azure Key Vault zone excepted, which its screen says), and cannot read them; connection logins, a Runner group's logins and the ODBC proxy's source logins move to OpenBao, and `RunnerGroupSecrets`, the logins in group state and the proxy's logins in `ProxySecretStore` go; the secrets behind outside protocols move too (webhook keys, object-store account keys, HTTP and email logins, a Gateway's client secrets in `GroupSecretStore`, the Flight JWT's shared secrets, the agents' provider keys, Kerberos keytabs, the Gateway's certificate values: their protocols stay); the Runner group key goes once nothing is left under it; an expiry date on each secret, warned of before it ends | OPENBAO-2, TRUST-2 | L | a Runner task and a proxy read use logins from OpenBao; the console's sign-in is refused reading a value; a group the policy does not list is refused a secret naming it |
+| OPENBAO-4 | **Copies between zones** (owner, 2026-12-22): the policy names a secret's authoritative DbDataKit security zone and the zones it is copied to; the zone's secret copier, a job beside the source zone's reconciler on the cluster's active node, pushes a changed value with the rules of "Copies between zones": its write role made by the target's reconciler from the signed rules, writes only to the rules' paths under the copy prefix, only version information read at the target, its own read role at the source, an OpenBao target signed in with the node's suite certificate and an Azure Key Vault target as a dedicated Entra app per pair of zones with a certificate whose key the source host keeps, each write audited in the target zone; where the target cannot enforce read-only copies the copier compares versions and fails loudly naming the secret and the zone instead of overwriting; the console shows every zone that holds each secret and whether each copy is current Why not now: it copies secrets that only OPENBAO-3 puts in the vaults; the same worker builds it next (owner, 2026-12-22) | OPENBAO-3 | M | a test copies a secret from an OpenBao DbDataKit security zone to an Azure Key Vault zone (its fake); a changed source reaches the copy; a copy changed at the target fails the sync naming it and is left as it is; the console's screen lists both zones for the secret |
 
 ## Proposed decisions
 

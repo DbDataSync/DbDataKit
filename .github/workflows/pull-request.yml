@@ -146,19 +146,12 @@ jobs:
     with:
       selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).dist) }}
 
-  sandbox-wslc:
-    needs: affected
-    if: ${{ fromJSON(needs.affected.outputs.suites)['sandbox-wslc'].run }}
-    uses: ./.github/workflows/sandbox-wslc.yml
-    with:
-      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites)['sandbox-wslc']) }}
-
   # Green when every job above passed or was skipped as not needed; red when one failed or was cancelled, or the answer could not be worked out.
-  # A job scripts/ci_required.py lists in REPORTED_ONLY (`sandbox-wslc / wslc on Windows Server 2025`) is reported as a warning and in the
-  # run's summary when it does not pass, and does not make this check red.
+  # A job scripts/ci_required.py lists in REPORTED_ONLY (none today) is reported as a warning and in the run's summary when it does not pass,
+  # and does not make this check red.
   done:
     name: Pull request passed
-    needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, odbcproxy, dist, sandbox-wslc]
+    needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, odbcproxy, dist]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

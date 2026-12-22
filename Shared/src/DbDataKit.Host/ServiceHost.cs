@@ -113,6 +113,14 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     public RemoteServiceJoins? RemoteJoins { get; init; }
 
     /// <summary>
+    /// The host's suite trust when it joined a console on another machine: the keeper renews the host's certificate and fetches the policy, and the
+    /// host's link health records each call; null when the console runs here.
+    /// </summary>
+    public DbDataKit.Trust.SuiteTrustKeeper? Trust { get; init; }
+
+    private DateTimeOffset trustKept = DateTimeOffset.MinValue;
+
+    /// <summary>
     /// Brings the platform to what the settings ask, and returns each service's state. A service whose image or host folder is not right is not started,
     /// and its state says why; the other services start all the same.
     /// </summary>
@@ -236,6 +244,16 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     /// </summary>
     public async Task CheckAsync(CancellationToken cancel)
     {
+        if (Trust is not null && clock.GetUtcNow() - trustKept >= DbDataKit.Trust.SuiteTrustKeeper.Interval)
+        {
+            trustKept = clock.GetUtcNow();
+            try { await Trust.RunOnceAsync(cancel); }
+            catch (Exception e) when (e is DbDataKit.Trust.SuiteTrustException or DbDataKit.Trust.PublishedPolicyException or InvalidDataException or IOException)
+            {
+                // the link health holds it; the next look tries again
+                log.LogWarning(e, "The host's suite certificate or policy could not be kept current: {Message}", e.Message);
+            }
+        }
         if (egress is not null)
         {
             // networks that could not be made are made first; while the platform cannot carry the gateway network no service starts
@@ -500,7 +518,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             unverified.Remove(service.Name);
             if (step == JoinStep.Written)
                 log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start.",
-                    service.Name, folder, service.Name, ServiceJoins.ConsoleAddress);
+                    service.Name, folder, service.Name, ServiceJoins.ConsolePeersAddress);
             return step;
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)

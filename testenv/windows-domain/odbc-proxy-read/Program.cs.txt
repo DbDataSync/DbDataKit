@@ -6,6 +6,7 @@ using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
+using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Jobs;
 using DbDataKit.OdbcProxy;
 using DbDataKit.Outbound;
@@ -19,6 +20,7 @@ using DbDataKit.Web.Trust;
 var key = ConsoleSigningKey.FromSeed(SHA256.HashData("lab-odbcproxy-check"u8.ToArray()));
 if (args[0] == "pub") { Console.WriteLine(Convert.ToBase64String(key.PublicKey).TrimEnd((char)61).Replace((char)43,(char)45).Replace((char)47,(char)95)); return 0; }
 
+if (args[0] == "ssas") return await SsasMode.Run(args);
 var address = new Uri(args[1]);
 var instance = args[2];
 var source = args[3];
@@ -91,4 +93,40 @@ sealed class NoLogins : ISlotResolver
 sealed class NoAudit : IOutboundAudit
 {
     public void Refused(OutboundRefusal refusal) { }
+}
+
+static class SsasMode
+{
+ public static async Task<int> Run(string[] args)
+ {
+    var key = ConsoleSigningKey.FromSeed(SHA256.HashData("lab-odbcproxy-check"u8.ToArray()));
+    var address = new Uri(args[1]); var instance = args[2]; var source = args[3]; var pin = args[4];
+    using var holderKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    var req = new CertificateRequest("CN=lab-gateway-group", holderKey, HashAlgorithmName.SHA256);
+    using var made = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+    var holder = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
+    string Credential() => new OdbcProxyGrantIssuer("lab-console", key).Issue(new OdbcProxyGrantRequest(instance, "lab-gateway-group", source, OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromHours(1));
+    var connection = $"proxy=https://{address.Host}:{address.Port};certificate={pin};source={source}";
+    var target = OdbcProxyTarget.Parse(connection);
+    var executor = new ProxySsasExecutor(target, () => new OdbcProxyCredentials(holder, Credential()), null!);
+    try
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var rows = await Task.Run(() => executor.ExecuteNativeText(source, new DbDataKit.Semantic.Abstractions.NativeQuery("dax", "EVALUATE ROW(\"n\", COUNTROWS('Budget'))"), 100));
+        Console.WriteLine($"DAX through the proxy: {string.Join(",", rows.Columns)} = {string.Join(" | ", rows.Rows.Select(r => string.Join(",", r.Values)))} in {sw.ElapsedMilliseconds} ms");
+    }
+    catch (Exception e) { Console.WriteLine("DAX through the proxy failed: " + (e.InnerException ?? e).Message); }
+    await using var raw = new OdbcProxyConnection(new OdbcProxyEndpoint(address, pin.Replace("sha256:", "")), source, holder, Credential());
+    foreach (var text in new[] { "{\"refresh\":{\"type\":\"calculate\",\"objects\":[{\"database\":\"qis_budget\"}]}}", "<Batch xmlns=\"http://schemas.microsoft.com/analysisservices/2003/engine\"><Process><Object><DatabaseID>qis_budget</DatabaseID></Object></Process></Batch>", "SELECT [CATALOG_NAME] FROM $SYSTEM.DBSCHEMA_CATALOGS", "EVALUATE ROW(\"x\", 1)" })
+    {
+        try
+        {
+            await using var r = await raw.QueryAsync(new DatabaseCommand(text));
+            var n = 0; await foreach (var b in r.ReadBatchesAsync()) n += b.Length;
+            Console.WriteLine($"query ran, {n} row(s): {text[..Math.Min(48, text.Length)]}");
+        }
+        catch (ConnectionApiException e) { Console.WriteLine($"refused [{e.Failure.Code}]: {text[..Math.Min(40, text.Length)]} :: {e.Message}"); }
+    }
+    return 0;
+}
 }

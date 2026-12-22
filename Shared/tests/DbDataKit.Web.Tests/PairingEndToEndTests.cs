@@ -46,13 +46,14 @@ internal sealed class TestServer : IAsyncDisposable
         return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null); // Windows wants a key it can hand to Schannel
     }
 
-    public static async Task<TestServer> StartAsync(Action<WebApplication, TestServer>? map = null, X509Certificate2? certificate = null, string instanceId = InstanceId)
+    public static async Task<TestServer> StartAsync(Action<WebApplication, TestServer>? map = null, X509Certificate2? certificate = null, string instanceId = InstanceId,
+        X509Certificate2Collection? chain = null)
     {
         var directory = System.IO.Directory.CreateTempSubdirectory("pairing-e2e").FullName;
         certificate ??= SelfSigned();
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(certificate)));
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, listen => listen.UseHttps(https => { https.ServerCertificate = certificate; https.ServerCertificateChain = chain; })));
         var app = builder.Build();
         app.UseManagementApiVersion();
         var fingerprint = PairingProof.CertificateFingerprint(certificate);
@@ -66,6 +67,20 @@ internal sealed class TestServer : IAsyncDisposable
         await app.StartAsync();
         var url = new Uri(app.Urls.First());
         return new TestServer(app, url, fingerprint, directory, instanceId);
+    }
+
+    /// <summary>
+    /// A console's listener for peers: it presents a certificate <paramref name="suite"/> issued, with the issuing key's and the root after it, and
+    /// <paramref name="suite"/> names that certificate as the console's own.
+    /// </summary>
+    public static async Task<TestServer> StartConsoleAsync(DbDataKit.Trust.LocalSuiteIssuer suite, Action<WebApplication, TestServer> map, string instanceId = InstanceId)
+    {
+        using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
+        return await StartAsync((app, holder) =>
+        {
+            suite.ConsoleThumbprint = holder.Fingerprint;
+            map(app, holder);
+        }, credential.WithKey(), instanceId, credential.Chain());
     }
 
     public async ValueTask DisposeAsync()
@@ -357,5 +372,15 @@ public sealed class PairingEndToEndTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_consoleDir, "instances.yaml"),
             "schemaVersion: 1\ninstances:\n  - {id: nopin, name: x, url: \"https://h:1/\"}\n  - {id: plain, name: x, url: \"http://h:1/\", certificates: [{fingerprint: ab, added: 2026-10-01T00:00:00Z}]}\n  - {id: ok, name: x, url: \"https://h:1/\", certificates: [{fingerprint: ab, added: 2026-10-01T00:00:00Z}]}\n");
         Assert.Equal(["ok"], Registry().All().Select(i => i.InstanceId));
+    }
+}
+
+internal static class SuiteRequests
+{
+    /// <summary>A certificate request for a new key, as a joining server sends one.</summary>
+    public static byte[] New()
+    {
+        using var key = DbDataKit.Trust.SuiteCredential.NewKey();
+        return DbDataKit.Trust.SuiteCredential.Request(key);
     }
 }

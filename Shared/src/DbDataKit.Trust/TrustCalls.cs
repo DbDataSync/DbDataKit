@@ -1,0 +1,220 @@
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using DbDataKit.Hosting.Certificates;
+
+namespace DbDataKit.Trust;
+
+/// <summary>The console's routes a peer calls about its trust, on the console's listener for peers.</summary>
+public static class TrustPaths
+{
+    /// <summary>A new certificate for the caller's name, over mutual TLS with its current one.</summary>
+    public const string Renew = "/api/v1/trust/renew";
+
+    /// <summary>The newest published policy, over mutual TLS with the caller's certificate.</summary>
+    public const string Policy = "/api/v1/trust/policy";
+
+    /// <summary>A server's route the console pushes a new policy to: the policy is signed, so the route takes it from anyone and keeps only a good one.</summary>
+    public const string Push = "/api/v1/trust/policy";
+}
+
+/// <summary>A peer's call about its trust.</summary>
+/// <param name="Request">For a renewal: a PKCS#10 request (base64 DER) for the peer's new key.</param>
+/// <param name="Held">The number of the published policy the peer holds; null when it holds none. A console that sees a number above its own was
+/// restored from a backup.</param>
+/// <param name="Proof">For a renewal: the request signed with the peer's current key (<see cref="RenewalProof"/>).</param>
+public sealed record TrustCall(string? Request, long? Held, RenewalProof? Proof = null);
+
+/// <summary>The console's answer: a renewed certificate with the issuing key's certificate and the root (for a renewal), and the published policy.</summary>
+/// <param name="Certificate">The new certificate, base64 DER; null for a policy call.</param>
+/// <param name="Issuing">The issuing key's certificate it was issued under, base64 DER.</param>
+/// <param name="Authority">The suite's root, base64 DER.</param>
+/// <param name="Policy">The published policy, as <see cref="PublishedPolicy.Sign"/> made it; null while the console has none to give.</param>
+public sealed record TrustAnswer(string? Certificate, string? Issuing, string? Authority, string? Policy);
+
+/// <summary>A call to the console about the peer's certificate that did not succeed; <see cref="Refused"/> when the console answered no.</summary>
+public sealed class SuiteTrustException(string message, bool refused, Exception? inner = null) : Exception(message, inner)
+{
+    public bool Refused { get; } = refused;
+
+    /// <summary>The class of the failure for link health: refused by the console, or what the inner exception says.</summary>
+    public DbDataKit.Monitoring.LinkFailure Failure => Refused ? DbDataKit.Monitoring.LinkFailure.Refused
+        : InnerException is { } inner ? DbDataKit.Monitoring.LinkBook.Classify(inner) : DbDataKit.Monitoring.LinkFailure.Answer;
+}
+
+/// <summary>
+/// The peer's half of keeping its trust: it renews its certificate two thirds of the way through its life, with a new key, and fetches the newest
+/// published policy, both from the console it joined, over mutual TLS with its certificate. <see cref="RunOnceAsync"/> is one pass; the peer's host
+/// runs it at the start and every <see cref="Interval"/>. The console pushes the policy every hour; a peer asks for it when the one it holds was issued
+/// more than <see cref="FetchAfter"/> ago. Each call is recorded in <paramref name="links"/> (the links <c>policy</c> and <c>renewal</c>), with the
+/// deadline each sets: the policy's staleness ceiling, the certificate's end.
+/// Design: docs/suite-trust.md#renewal
+/// </summary>
+/// <param name="folder">The peer's trust folder.</param>
+/// <param name="console">The console's listener for peers; null while the peer has joined none.</param>
+/// <param name="handler">The HTTP handler a call goes through, made for the peer's credential; null: one that presents the credential and takes only
+/// the suite's console (<see cref="Handler"/>).</param>
+/// <param name="clock">The clock.</param>
+/// <param name="links">The peer's link health, which hears of each call to the console.</param>
+public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console, Func<SuiteCredential, HttpMessageHandler>? handler = null, TimeProvider? clock = null,
+    DbDataKit.Monitoring.LinkBook? links = null)
+{
+    /// <summary>How often a peer checks whether its certificate is due and its policy needs fetching.</summary>
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+
+    /// <summary>How old the policy a peer holds may be before it asks the console for a newer one: the console signs it again every hour.</summary>
+    public static readonly TimeSpan FetchAfter = PublishedPolicy.UpdateEvery;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    /// <summary>What the last pass found: null when it finished with a current policy, else why not.</summary>
+    public string? Problem { get; private set; }
+
+    /// <summary>A handler that presents <paramref name="credential"/> and takes only a console of the suite whose root the peer holds.</summary>
+    public HttpMessageHandler Handler(SuiteCredential credential) => new SocketsHttpHandler
+    {
+        SslOptions = (folder.Peers() ?? throw new InvalidDataException("This peer holds no suite root.")).ClientOptions(credential, SuiteExpectation.Exactly(SuiteKinds.Console, null)),
+    };
+
+    /// <summary>
+    /// One pass: renews when due or when its issuing key was replaced, and fetches the policy when the one held was issued more than
+    /// <see cref="FetchAfter"/> ago. Nothing when the peer has no certificate or no console.
+    /// </summary>
+    public async Task RunOnceAsync(CancellationToken ct)
+    {
+        Uri? target = null;
+        var link = DbDataKit.Monitoring.LinkNames.Policy;
+        try
+        {
+            using var credential = await folder.CredentialAsync(ct);
+            if (credential is null || (target = console()) is null) return;
+            Deadlines(credential, target);
+            using var through = (handler ?? Handler)(credential);
+            var now = _clock.GetUtcNow();
+            if (credential.RenewalDue(now))
+            {
+                link = DbDataKit.Monitoring.LinkNames.Renewal;
+                await RenewAsync(credential, target, through, ct);
+            }
+            else
+            {
+                if (HeldPolicy() is not { } held || now - held.Issued >= FetchAfter) await FetchPolicyAsync(target, through, ct);
+                // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
+                if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
+                {
+                    link = DbDataKit.Monitoring.LinkNames.Renewal;
+                    await RenewAsync(credential, target, through, ct);
+                }
+            }
+            Problem = folder.PolicyProblem();
+        }
+        catch (Exception ex) when (ex is SuiteTrustException or PublishedPolicyException or InvalidDataException or IOException)
+        {
+            Problem = ex.Message;
+            if (target is not null)
+                links?.Failed(link, Peer(target), ex is SuiteTrustException trust ? trust.Failure : DbDataKit.Monitoring.LinkFailure.Answer, ex.Message);
+            throw;
+        }
+    }
+
+    /// <summary>Keeps a policy the console pushed, as a fetched one is kept, and records it on the policy link.</summary>
+    public PublishedPolicy KeepPushed(string text, Uri? from)
+    {
+        var kept = folder.KeepPolicy(text, "pushed by the console");
+        if ((from ?? console()) is { } target) links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, Peer(target), kept.ExpiresAt, PolicyStops);
+        return kept;
+    }
+
+    private const string PolicyStops = "secret reads, source reads and calls from peers stop";
+
+    private static string Peer(Uri console) => console.GetLeftPart(UriPartial.Authority);
+
+    // the deadlines the peer holds now, so a link that never worked still shows them
+    private void Deadlines(SuiteCredential credential, Uri target)
+    {
+        if (links is null) return;
+        links.Deadline(DbDataKit.Monitoring.LinkNames.Renewal, Peer(target), new DateTimeOffset(credential.Certificate.NotAfter.ToUniversalTime()), "this peer's certificate ends and every call between peers stops");
+        if (HeldPolicy() is { } held) links.Deadline(DbDataKit.Monitoring.LinkNames.Policy, Peer(target), held.ExpiresAt, PolicyStops);
+    }
+
+    private PublishedPolicy? HeldPolicy()
+    {
+        try { return folder.Policy(); }
+        catch (PublishedPolicyException) { return null; }
+    }
+
+    private async Task RenewAsync(SuiteCredential credential, Uri console, HttpMessageHandler through, CancellationToken ct)
+    {
+        using var key = SuiteCredential.NewKey();
+        var request = Convert.ToBase64String(SuiteCredential.Request(key));
+        var answer = await PostAsync(console, through, TrustPaths.Renew, new TrustCall(request, Held(), credential.Prove(request, _clock.GetUtcNow())), ct);
+        X509Certificate2 issued, issuing, root;
+        try
+        {
+            issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Certificate ?? ""));
+            issuing = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Issuing ?? ""));
+            root = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(answer.Authority ?? ""));
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            throw new SuiteTrustException($"{Text(console)} answered the renewal with something that is not a certificate.", refused: false, ex);
+        }
+        using (issued)
+        using (issuing)
+        using (root)
+        {
+            if (CertificateFingerprint.Of(root) != CertificateFingerprint.Of(credential.Root))
+                throw new SuiteTrustException($"{Text(console)} renewed the certificate under another root than this peer's; join the peer to the console again.", refused: false);
+            if (!new SuitePeers(root, () => [issuing], clock: _clock).Check(issued).Ok || SuiteCertificates.NameOf(issued) != credential.Name)
+                throw new SuiteTrustException($"{Text(console)} answered the renewal with a certificate that is not this peer's.", refused: false);
+            await folder.KeepAsync(key, issued, issuing, root, ct);
+            links?.Succeeded(DbDataKit.Monitoring.LinkNames.Renewal, Peer(console), new DateTimeOffset(issued.NotAfter.ToUniversalTime()), "this peer's certificate ends and every call between peers stops");
+        }
+        if (answer.Policy is { } policy) KeepFetched(policy, console);
+    }
+
+    private async Task FetchPolicyAsync(Uri console, HttpMessageHandler through, CancellationToken ct)
+    {
+        var answer = await PostAsync(console, through, TrustPaths.Policy, new TrustCall(null, Held()), ct);
+        if (answer.Policy is { } policy) KeepFetched(policy, console);
+    }
+
+    private void KeepFetched(string text, Uri console)
+    {
+        var kept = folder.KeepPolicy(text, $"from {Text(console)}");
+        links?.Succeeded(DbDataKit.Monitoring.LinkNames.Policy, Peer(console), kept.ExpiresAt, PolicyStops);
+    }
+
+    private long? Held()
+    {
+        try { return folder.Policy()?.Sequence; }
+        catch (PublishedPolicyException) { return null; }
+    }
+
+    private static async Task<TrustAnswer> PostAsync(Uri console, HttpMessageHandler through, string path, TrustCall call, CancellationToken ct)
+    {
+        using var http = new HttpClient(through, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(30) };
+        HttpResponseMessage response;
+        try { response = await http.PostAsJsonAsync(new Uri(console, path), call, Json, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new SuiteTrustException($"{Text(console)} could not be reached: {ex.Message}", refused: false, ex);
+        }
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                string? said = null;
+                try { said = (await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct)).GetProperty("error").GetString(); }
+                catch (Exception ex) when (ex is JsonException or NotSupportedException or KeyNotFoundException or InvalidOperationException) { /* the status says enough */ }
+                throw new SuiteTrustException($"{Text(console)} refused: {said ?? $"it answered {(int)response.StatusCode}"}", refused: true);
+            }
+            try { return await response.Content.ReadFromJsonAsync<TrustAnswer>(Json, ct) ?? throw new JsonException("empty"); }
+            catch (JsonException ex) { throw new SuiteTrustException($"{Text(console)} answered with something that is not a trust answer.", refused: false, ex); }
+        }
+    }
+
+    private static string Text(Uri console) => "The console at " + console.GetLeftPart(UriPartial.Authority);
+}

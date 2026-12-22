@@ -648,7 +648,7 @@ What the early version leaves out, each to be worked out and split into tasks wh
 ### Allowances and the generic connection
 
 Worked out with the owner on 2026-12-03; not split into tasks yet. It depends on OPENBAO, which keeps the values a generic connection hands over.
-"Allowance" is this design's word, so it does not collide with TRUST's policy, which says which members may call what.
+"Allowance" is this design's word, so it does not collide with TRUST's policy, which says which trusted suite peers may call what.
 
 - **Isolation and allowances are separate.** Isolation is where a run runs (sandboxed or not). An allowance is what an administrator allowed a
   package version to receive or do, named per version, each allowed on its own, labelled on the version's row and in the run, and audited. The

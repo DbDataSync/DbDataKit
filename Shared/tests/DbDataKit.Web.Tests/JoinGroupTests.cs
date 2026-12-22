@@ -17,6 +17,7 @@ public sealed class JoinGroupTests : IAsyncLifetime
     private readonly PendingJoins _pending = new();
     private readonly ConsoleIdentity _console = new("console-test", ConsoleSigningKey.Generate());
     private readonly Groups _groups = new();
+    private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
     private TestServer _consoleHost = null!, _serverHost = null!;
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -37,8 +38,8 @@ public sealed class JoinGroupTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _consoleHost = await TestServer.StartAsync((app, holder) =>
-            app.MapJoin(new JoinService(_console, "Test console", () => holder.Fingerprint, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock, groups: _groups)));
+        _consoleHost = await TestServer.StartConsoleAsync(_suite, (app, holder) =>
+            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock, groups: _groups)));
         _serverHost = await TestServer.StartAsync((app, _) => app.MapJoinCallback(_pending));
     }
 
@@ -46,17 +47,18 @@ public sealed class JoinGroupTests : IAsyncLifetime
     {
         await _consoleHost.DisposeAsync();
         await _serverHost.DisposeAsync();
+        _suite.Dispose();
     }
 
     private JoinRequestFile Minted(string group = "sales")
     {
         var minted = JoinTokens.Mint(new JoinScope("gateway", ServerRole.Admin, group), "user-7", "Ada", clock: _clock);
         _tokens.Add(minted.Record);
-        return JoinRequestFile.From(_consoleHost.Url.ToString(), Thumbprints.Format(_consoleHost.Fingerprint), minted.Token);
+        return JoinRequestFile.From(_consoleHost.Url.ToString(), Thumbprints.Format(_suite.RootFingerprint), minted.Token);
     }
 
     private JoiningServer Self(IReadOnlyDictionary<string, string[]>? listeners = null, string? groupKey = null) =>
-        new("gateway", "gateway-1", "Gateway two", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate(), Listeners: listeners, GroupKey: groupKey);
+        new("gateway", "gateway-1", "Gateway two", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate(), Listeners: listeners, GroupKey: groupKey, CertificateRequest: SuiteRequests.New());
 
     [Fact]
     public async Task The_answer_hands_over_the_group_key_the_first_instance_ports_and_the_link()

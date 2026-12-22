@@ -6,7 +6,7 @@ The server where people (and, later, agents) author projects in git workspaces (
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
 dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
-dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
+dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
 dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
 dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
@@ -359,7 +359,7 @@ holds on the whole server or in that project.
 These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
-there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-part-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
+there. Nothing ran.", and the management audit in the state records the refusal ([docs/configuration.md](../docs/configuration.md#where-each-dbdatakit-service-keeps-its-audit)). `admin` holds every role, on these calls and on the others. A refusal the operation does not classify (a draft name that is not valid or
 is taken, a file too large or not text) answers 422 with its sentence, and nothing is written.
 
 | Call | Role |

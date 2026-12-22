@@ -667,7 +667,7 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **DbDataOdbcProxy CI** (`dbdataodbcproxy-ci.yml`) | tier 2; tier 3; by hand | the ODBC proxy's tests on Linux, and its Windows install: both programs and a console packed on Linux, then installed with Scoop as services on Windows, joined to the console, updated and uninstalled (`dist/tests/odbc-proxy-scoop-e2e.ps1`) |
 | **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run: the answer of `scripts/affected.py` on a pull request or a push, every job in tier 3 and by hand |
 | **Distribution files CI** (`dist-ci.yml`) | tier 2 when `dist/` changed; tier 3 | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
-| **Sandbox wslc check** (`sandbox-wslc.yml`) | tier 2 when its files changed; tier 3 (not on the schedule) | the sandbox's container runs through wslc on Windows Server 2025; a failure of its job `wslc on Windows Server 2025` is reported and blocks nothing ("Jobs that are reported, not required") |
+| **Sandbox wslc check** (`sandbox-wslc.yml`) | by hand only, while wslc is paused | the sandbox's container runs through wslc on Windows Server 2025, and the container spike's checks; no pull request, push or promotion run calls it |
 | **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 3; inside Build's release; by hand | every Build conformance group with every engine, in one job |
 | **Promotion** (`promotion.yml`) | twice a day; by hand on `dev`, `test` or `main` | on `dev` and on the schedule: moves `test` to the newest commit of `dev` whose CI is green and starts itself on `test`; on `test` or `main`, tier 3: every suite with every leg, the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; on `test`, then moves `main` to the tested commit when it is green |
 | **Status page** (`status.yml`) | a push to `dev`; once a day; by hand | writes `STATUS.md` to the branch `status` |
@@ -688,8 +688,8 @@ commits, `before..after`) and writes its answer as a table in the run's summary:
 each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
 - **Tier 1, always:** Repository checks (`checks`) and Planning work in progress (`wip`).
-- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files
-  and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
+- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI and Distribution
+  files, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed. A job that is reported, not
   required, shows as a warning when it fails and leaves the check green ("Jobs that are reported, not required").
 
@@ -733,7 +733,7 @@ only when its push run passed: the promotion run calls a commit green when its *
 on its repository checks alone. Each push run has a concurrency group of its own, so a newer push never cancels an older one's run. Every push
 to `dev` also starts **Status page** and **Backup branch cleanup**, each under a minute with no build. The table:
 
-| Changed path in a push or a pull request | Product suites, Shared CI, Distribution files, Sandbox wslc check | Repository checks | Planning work in progress |
+| Changed path in a push or a pull request | Product suites, Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- |
 | `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included), any `*.md`, the products' docs folders | skipped | runs; its solution build and pin downloads are skipped | runs |
 | the data of the repository checks (`CHECK_DATA` in `scripts/ci_paths.py`): `scripts/*_baseline.txt`, `scripts/branches-to-delete.txt` | skipped | runs | runs |
@@ -802,8 +802,9 @@ The Windows legs then run for each suite that builds or tests the sensitive code
 Build's `runtime package` job has a `win-x64` leg, which a pull request runs for every Windows-sensitive change that reaches Build, a change to a
 shared library Build references included. It takes about 4 minutes.
 
-The Sandbox wslc check runs only on Windows, so a pull request runs it only for its own Windows-sensitive files (the sandbox libraries, the
-launcher, the probe and the Runner's sandboxed task code). The label `ci:full` runs every Windows leg. The run's summary table gives the reason
+The sandbox libraries, the launcher, the wslc probe, the container spike and the Runner's sandboxed task code are Windows-sensitive as a whole: a
+change to them runs Shared CI's Windows legs. The Sandbox wslc check is not called for them while wslc is paused: start it by hand
+(`gh workflow run sandbox-wslc.yml --ref <branch>`) when a change to the wslc code needs it. The label `ci:full` runs every Windows leg. The run's summary table gives the reason
 for each suite's Windows legs in its last column.
 
 ### How long a pull request's jobs may take
@@ -836,7 +837,6 @@ Jobs that are long even without those tests run as several jobs side by side, ea
   `apply-rest`.
 - `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
-- The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
 The console's, the Workspace's and the Runner's suites run on Linux only, since those services run in Linux containers under the host service.
 The Gateway's Windows job runs only the test classes of its 32-bit ODBC worker (`WorkerTests`, `WorkerProcessHostTests`, `MetadataGoldenTests`).
@@ -1081,7 +1081,7 @@ What runs where:
 - A pull request into `dev`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a file exists
   under `planning/wip/`) and the suites the change affects ("Which changes start which workflow").
 - A push to `dev` (a pull request merged into it, or a session's commit): the product workflows whose files changed, Repository checks, Planning
-  work in progress, Distribution files and the Sandbox wslc check when their files changed, **Status page** ("The status page") and **Backup
+  work in progress, Distribution files when their files changed, **Status page** ("The status page") and **Backup
   branch cleanup**. These runs decide whether the commit is green for `test`.
 - A push to `test` or `main` starts nothing: only the promotion run pushes there, with its own token, and it starts tier 3 itself.
 
@@ -1119,10 +1119,10 @@ taken.
 
 What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
-Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files
-and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs every job. Tier 3
-leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks
-and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
+Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own) and Distribution
+files. Each is its own workflow, called with no selection, so it runs every job. Tier 3
+leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks, the Sandbox wslc
+check and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
 tested against a real Analysis Services by tier 3; start that job by hand when it matters.
 
 When it runs:
@@ -1199,18 +1199,18 @@ only to a commit that tier 3 tested. A beta or a snapshot needs no tier 3 run.
 ### Jobs that are reported, not required
 
 A job that loses its runner now and then, for a cause outside our code, can be run and reported without blocking a merge or a promotion.
-`REPORTED_ONLY` in `scripts/ci_required.py` names such jobs by suite. Today it names one: the job `wslc on Windows Server 2025` of the Sandbox
-wslc check, whose runner sometimes stops ending a step (the last rows of "Sandbox launcher (containers)", and `docs/ci-flakes.md`). The job
-still runs on every pull request that changes its files, in every promotion run and on a push to `dev`.
+`REPORTED_ONLY` in `scripts/ci_required.py` names such jobs by suite. Today it names none. It named the job `wslc on Windows Server 2025` of the
+Sandbox wslc check, whose runner sometimes stops ending a step (the last rows of "Sandbox launcher (containers)", and `docs/ci-flakes.md`), until
+wslc was paused and that check stopped being called by pull requests and promotion runs.
 
 When such a job fails, times out or is cancelled:
 
-- **Pull request passed** (`scripts/ci_required.py check`) stays green. The job's log shows `::warning::sandbox-wslc / wslc on Windows Server
-  2025: cancelled (reported, not required)`, and the run's summary lists it under "Reported, not required".
+- **Pull request passed** (`scripts/ci_required.py check`) stays green. The job's log shows `::warning::<suite> / <job>: cancelled (reported,
+  not required)`, and the run's summary lists it under "Reported, not required".
 - **Tier 3 report** (`scripts/promotion.py report`) stays green and lists the job under "Reported, not required" with a warning, and **Fast-forward
   main** moves `main`.
 
-The other jobs of the same suite still block: when the container spike's job of the Sandbox wslc check fails too, the suite blocks as before. The
+The other jobs of the same suite still block: when a job of the suite that is not listed fails too, the suite blocks as before. The
 scripts read the run's jobs through the API (`actions: read`); when the jobs cannot be listed, every suite that did not pass blocks.
 
 Look at the warnings of the runs before a stable release: a job that is reported, not required, can fail for a real fault, and only a person
@@ -1527,7 +1527,7 @@ check was added are in `scripts/test_waits_baseline.txt` with their counts, and 
 | a single-file publish of the Runner (`-p:PublishSingleFile=true`) has no `.dll` files in `sandbox\` or `sandbox\relay\` | files a target adds to `ResolvedFileToPublish` are bundled into the service's single file unless they say `ExcludeFromSingleFile="true"`, and the service's `PublishSingleFile` reaches the launcher's own publish too | the launcher's files carry `ExcludeFromSingleFile="true"` in `sandbox-beside.targets`, and the relay is copied into the launcher's publish folder after its `Publish` target; check both publishes, with and without `PublishSingleFile`, and list `sandbox\relay\` |
 | `error CS1061: 'ConfigureWebHostBuilder' does not contain a definition for 'UseHttpSys'` (and `HttpSysDefaults` not found) building a project that serves on HTTP.sys, in a cloud session but not in CI | the session's .NET SDK is Ubuntu's source-built package (`/usr/lib/dotnet`), whose ASP.NET Core targeting pack carries `Microsoft.AspNetCore.Server.HttpSys.dll` without its public types; CI's `actions/setup-dotnet` installs Microsoft's build, which has them | the project takes its targeting packs from NuGet, as the container spike's Windows program does (`Shared/tests/DbDataKit.Containers.Spike`: `NetCoreTargetingPackRoot` set to an empty folder, `AllowMissingPrunePackageData`, and no program host when built off Windows without a runtime identifier); `dotnet publish -r win-x64` there proves it builds before you push |
 | a step of `sandbox-wslc` runs until the job's limit with nothing more in its log (the probe's report ends after `container ms mean, min, max`; the spike's S25 records `it did not end within 60 s`), and on the spike's job `spike.ps1 remove` then fails with `The process cannot access the file '...\\WslcData-s25\\storage.vhdx' because it is being used by another process` | wslc's `Session.Terminate()` sometimes does not return on the hosted runner (in four of nine spike runs on 2026-12-10, and in the probe); a session whose end did not return stays running with its disk attached after the process that made it stops | every wslc call of the probe runs as a step bounded on a thread of its own (`Bounded` in the probe's `Program.cs`), the report names the step before it starts, and a `Terminate` that does not return in 60 s is recorded and the session left, never waited on; `wslc-check.ps1` bounds each run of the probe and ends a service that did not stop. `spike.ps1 remove` waits for the sessions' disks to be released and names their holders (Restart Manager: `System`, since the disks are attached). Behind such a `Terminate` the session's virtual machine has not stopped: its worker (`vmwp.exe`, the parent of its memory process `vmmem<session>`) has exited, `Stop-Process` on it answers `Cannot find a process`, `hcsdiag list` shows the machine in state `Unknown`, and WSLService stays `StopPending` when asked to stop; only a restart of Windows releases the disks. So `remove` leaves the storage folder of a session the service reported as left, names it and removes the rest, and fails only on a disk held anywhere else. A later session in the same storage folder fails with `0x80070020 The process cannot access the file because it is being used by another process` (the probe's privileged runs after the probe's own session was left), so the probe takes the next free folder and session name and records why. The spike's service does the same with its own session: an end or release that does not return within 60 s (S07's restart hung the checks step for 25 minutes) leaves the session, lists it in the status, and the next session takes the next name and folder (`dbdatakit-spike-2`, `WslcData-2`), written to `sessions-left.json` in the data folder so the service's next process goes on with it (S04 restarts the process; a new process that took the first name again waited on the left session until the step's limit, run 48701784731). While a session is left, WSLService cannot stop (`Restart-Service WSLService` waited 21 minutes in S05, run 48706146032): S04 and S05 do not restart it then and record why, and every other restart of it in the spike is bounded (`Restart-WslService`, 120 s). Never call `Terminate` or `Dispose` of a wslc session without a bound in a check, and do not try to end its worker or restart WSLService to release its disks |
-| the job `sandbox-wslc / wslc on Windows Server 2025` stays in progress past its limit, then is cancelled with every step after the hung one still pending, no failed step and no log (`gh api .../logs` answers 404); seen in the probe step, the launcher check and the step that tries the `wslc` command, and in the spike's job in the step that collects the results | not found for certain: a wslc command or a process that waits on a session whose virtual machine did not stop (the row above) waits for good, and on these runs the runner itself stopped answering, so its own cancellation never ran | each command the job's wslc scripts run goes through `Invoke-Bounded` (`Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-host.ps1`): its output goes to files and is printed when it ends, and at its limit it is ended with its child processes after `Show-WslcHost` prints the host's free memory, every `vmmem*` and `vmwp` process (marking those that have exited but are still held) and `hcsdiag list`; the scripts print the same before and after their runs, and each wslc step has a `timeout-minutes` of its own below the job's. In the spike's job, after its checks step reached its own 25-minute limit, the collect step waited on the busy service for good: `collect` now gives S24 three minutes, `remove` stops the service within 90 s and otherwise ends its process, and the step has a limit that leaves time to upload the results. These bounds end a hang only while the runner still ends steps; three of ten dispatches on 2026-12-11 still lost the runner in the launcher check, which `docs/ci-flakes.md` lists (CI-53). Until the cause is fixed, the job is reported, not required ("Jobs that are reported, not required"): a pull request and a promotion run pass with a warning that names it |
+| the job `sandbox-wslc / wslc on Windows Server 2025` stays in progress past its limit, then is cancelled with every step after the hung one still pending, no failed step and no log (`gh api .../logs` answers 404); seen in the probe step, the launcher check and the step that tries the `wslc` command, and in the spike's job in the step that collects the results | not found for certain: a wslc command or a process that waits on a session whose virtual machine did not stop (the row above) waits for good, and on these runs the runner itself stopped answering, so its own cancellation never ran | each command the job's wslc scripts run goes through `Invoke-Bounded` (`Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-host.ps1`): its output goes to files and is printed when it ends, and at its limit it is ended with its child processes after `Show-WslcHost` prints the host's free memory, every `vmmem*` and `vmwp` process (marking those that have exited but are still held) and `hcsdiag list`; the scripts print the same before and after their runs, and each wslc step has a `timeout-minutes` of its own below the job's. In the spike's job, after its checks step reached its own 25-minute limit, the collect step waited on the busy service for good: `collect` now gives S24 three minutes, `remove` stops the service within 90 s and otherwise ends its process, and the step has a limit that leaves time to upload the results. These bounds end a hang only while the runner still ends steps; three of ten dispatches on 2026-12-11 still lost the runner in the launcher check, which `docs/ci-flakes.md` lists (CI-53). Until the cause is fixed, the job is reported, not required ("Jobs that are reported, not required"): a pull request and a promotion run pass with a warning that names it While wslc is paused, no pull request or promotion run calls the check: it runs only when started by hand |
 | a check of the container spike fails with `Connection refused (svc-a:8080)` right after a restart (S04 after the kill, S05 after the restart of WSLService) | the spike's service counted a new session generation once the service containers were started, before their servers listened, and `spike.ps1` asks one service to call the other as soon as the generation changes | the service counts the generation, and says it is ready, only once each service container's server answers `/health` from inside it (`SpikeSession.WaitUntilServing`, at most 90 s, naming the container and what it wrote when it does not); a check that waits for a restart waits for the state it then uses, never for a container merely started |
 | the container spike's S12 ends in `error` with `COMException 0x80010108: The object invoked has disconnected from its clients` after the memory hog ended with 137 | in some runs the session's VM stops answering when a container fills the session's memory, and every object of that session is disconnected; the check went on with the dead session's container objects while the watchdog started a new session | S12 asks the session whether it still answers after the hog (`SpikeSession.Answers`), records whether it outlived the hog, and waits for the watchdog's new generation before it asks the services (`WaitForGenerationAfterAsync`, at most 3 minutes) |
 | the spike's checks step runs into its 25-minute limit after S04's kill, the service's log repeats `The wslc session dbdatakit-spike-2 did not start ... COMException (0x800700B7): Cannot create a file when that file already exists`, and its status lists a session left earlier | a killed service process does not end its wslc session, so the session keeps its name; a restart of WSLService frees it, and WSLService does not stop while another session the service left is still there, so the name stays taken until Windows restarts (run 48712602931, where S07 had left the first session) | with a session left, the service takes the next name and folder as soon as wslc says the name exists, and lists the taken one as left; when the service is still not ready after S04, `spike.ps1` records S04 as failed with what the service is waiting on and stops the run, instead of starting checks that would each wait for the session |

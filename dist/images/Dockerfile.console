@@ -5,8 +5,8 @@
 # certificate and the configuration it keeps in git (docs/install.md, "The data folder and the volume"). The first administrator comes in through the setup link
 # `dbdatakit-console setup link --url https://<the address people use>` prints. A passkey is bound to the address people open the console at, so tell
 # it that address: add --public-url https://<name>:7800 to the run command (the image says https://localhost:7800).
-# /join is where a member's join request is written when the console's settings list members under setup.members (docs/install.md, "Members the
-# console joins at its start").
+# /join is where a trusted suite peer's join request is written when the console's settings list it under setup.members (docs/install.md, "Trusted
+# suite peers the console joins at its start").
 ARG BASE=dbdatakit-base:dev
 FROM ${BASE}
 RUN install -d -o 10101 -g 10101 -m 0700 /data /volume /join
@@ -16,7 +16,7 @@ ENV PATH="/opt/dbdatakit/console:${PATH}" \
     DBDATAKIT_DATA_SERVER=/data \
     DBDATAKIT_VOLUME_SERVER=/volume
 VOLUME /data /volume
-EXPOSE 7800
+EXPOSE 7800 7802
 # the image listens on the console's default port, which a bare health check asks when the settings file pins no other
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/opt/dbdatakit/console/dbdatakit-console", "health", "check"]
 ENTRYPOINT ["/opt/dbdatakit/console/dbdatakit-console", "server", "run", "--listen", "https://0.0.0.0:7800", "--public-url", "https://localhost:7800"]

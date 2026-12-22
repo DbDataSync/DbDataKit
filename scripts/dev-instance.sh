@@ -283,7 +283,7 @@ pair() { # service: a single-use token from the console and the service's own pa
     echo "$out" >&2
     return 1
   fi
-  # The command setup invite prints: `<program> pair --host <console> --token <token> --console-thumbprint sha256:<hex>`, run with the build's program.
+  # The command setup invite prints: `<program> pair --host <console> --token <token> --suite-root sha256:<hex>`, run with the build's program.
   command="$(printf '%s\n' "$out" | sed -n "s/^[[:space:]]*$(program_of "$s") \(pair --host .*\)\$/\1/p" | head -n 1)"
   if [ -z "$command" ]; then
     echo "dev-instance: setup invite printed no pair command for $s:" >&2

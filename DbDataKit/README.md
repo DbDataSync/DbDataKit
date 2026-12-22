@@ -15,6 +15,10 @@ dbdatakit-console instance add <https address> --code <code> [--name <label>] [-
 dbdatakit-console instance list [--offline] [--repo <console directory>]
 dbdatakit-console instance remove <id or name> [--repo <console directory>]
 dbdatakit-console instance rotate-key [--repo <console directory>]
+dbdatakit-console trust status [--repo <console directory>]   # the suite's root, whether the console still holds it, the policy's number, the certificates issued and revoked (docs/suite-trust.md)
+dbdatakit-console trust export-root <file> [--repo <console directory>]   # the root, sealed with a passphrase read from standard input, written to a file and taken off the console
+dbdatakit-console trust replace-keys <file> [--repo <console directory>]   # a new issuing key and policy key made with the sealed root, when the console's were stolen
+dbdatakit-console trust confirm-restore [--repo <console directory>]   # after a restore from a backup, let the console renew peers' certificates again
 dbdatakit-console host list|forget <id or machine> [--repo <console directory>]   # the machines whose host service joined with a machine's token (dbdatakit join); a forgotten machine gets no more tokens
 dbdatakit-console group-key take <server id or name> [--from <instance address> --code <code>] [--repo <console directory>]   # the console's copy of a Runner or Gateway group's key, taken from an instance that holds it
 dbdatakit-console state grants [--login <database role or user>] [--migrate] [--engine sqlserver|postgres] [--repo <console directory>]
@@ -115,7 +119,7 @@ state:
 
 A snapshot is the one `state export` writes, checked against its own manifest; a failed one prunes nothing and leaves no half-written folder; restore is `dbdatakit-console state restore --from <folder>` into an empty database (on SQL Server the export reads committed rows table by table).
 
-**The console runs no package** (plan 35 I2): packages, evaluation runs and every other task run on a DbDataRunner server joined to the console (the host service runs one beside it). The console has no `runner` section in `settings.yaml` and no `runner` noun: `runner` answers as any unknown command (exit 2), and the retention and backup of the console's own state are `state.housekeeping`. The Bindings page lists the slots of every paired Runner that answers, and Compare picks a paired Runner or Gateway.
+**The console runs no package** (plan 35 I2): packages, evaluation runs and every other task run on a DbDataRunner server joined to the console (the host service runs one beside it). The console has no `runner` noun: `runner` answers as any unknown command (exit 2). A `runner:` section in `settings.yaml` stops the start, as any section the console does not read does ([docs/configuration.md](../docs/configuration.md#the-consoles-settings-file)); the retention and backup of the console's own state are `state.housekeeping`. The Bindings page lists the slots of every paired Runner that answers, and Compare picks a paired Runner or Gateway.
 
 **Releases** (plan 21 CH02) are the console's: ordered promotions of runner packages and Gateway definitions between paired groups with one approval, made, approved, started and resumed on the Releases screen or `api/releases` as the signed-in person (the approval needs the administrator role on every item's server). `dbdatakit-console release list` and `dbdatakit-console release show <id>` read them.
 

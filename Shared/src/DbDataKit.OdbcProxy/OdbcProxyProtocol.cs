@@ -46,6 +46,9 @@ public static class OdbcProxyProtocol
     /// <summary>The most rows a record batch holds; a query that asks for more gets batches of this size.</summary>
     public const int MaxBatchRows = 65536;
 
+    /// <summary>The most rows the proxy reads from one Analysis Services query.</summary>
+    public const int MaxSsasRows = 1_000_000;
+
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -85,6 +88,9 @@ public static class OdbcProxyRules
 
     /// <summary>The statement is not one <c>SELECT</c>.</summary>
     public const string NotASelect = "not-a-select";
+
+    /// <summary>The text is not a DAX, MDX or DMV query (an XMLA or TMSL command, say), on an Analysis Services source.</summary>
+    public const string NotAQuery = "not-a-query";
 
     /// <summary>The call would change data or send data to the proxy: the proxy only reads.</summary>
     public const string ReadOnly = "read-only";

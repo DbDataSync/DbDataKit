@@ -335,7 +335,7 @@ case "$1 $2" in
     echo "invite $3" >> "$FAKE_LOG"
     [ -f "$repo/tls.pfx" ] || { echo "The console in $repo has no certificate yet." >&2; exit 1; }
     echo "Run this on the $3's machine, as an administrator, before 2026-11-28 10:00:00Z. It works once:"
-    echo "    dbdatakit-$3 pair --host https://localhost:7800 --token token-for-$3 --console-thumbprint sha256:0123"
+    echo "    dbdatakit-$3 pair --host https://localhost:7802 --token token-for-$3 --suite-root sha256:0123"
     echo "The command names https://localhost:7800, which only a server on this machine reaches."
     ;;
   "pair --host")

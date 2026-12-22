@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
 import { settingsFileOf, useStateDatabase } from '../e2e-state'
+import { peersOrigin } from '../playwright.config'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // The Add a server screen: an administrator makes the command a Runner joins the console with, runs it against a real Runner (one this story starts in a
@@ -84,7 +85,8 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await page.getByTestId('add-server-make-button').click()
     await expect(page.getByTestId('add-server-made')).toContainText("Run this on the runner's machine")
     const command = await page.getByTestId('add-server-command').inputValue()
-    expect(command).toMatch(new RegExp(`^dbdatakit-runner pair --host ${baseURL} --token [a-z2-7]{26} --console-thumbprint sha256:[0-9a-f]{64}$`))
+    // the command names the console's listener for peers and the suite's root
+    expect(command).toMatch(new RegExp(`^dbdatakit-runner pair --host ${peersOrigin} --token [a-z2-7]{26} --suite-root sha256:[0-9a-f]{64}$`))
     const token = command.split(' ')[5]
     // localhost: the screen says only a server on this machine reaches it, which is where this Runner is
     await expect(page.getByTestId('add-server-loopback')).toBeVisible()

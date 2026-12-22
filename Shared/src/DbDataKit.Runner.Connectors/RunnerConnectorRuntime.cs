@@ -11,17 +11,10 @@ using DbDataKit.Runner.Connections;
 using DbDataKit.Jobs.Http;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
-using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Runner.Connectors;
 
-/// <summary>
-/// What the caller of an ODBC proxy presents: its certificate, which the proxy sees in the TLS handshake (the private key stays in this process), and the credential the proxy checks against that certificate. The runtime takes both as they are given and
-/// stores neither; where a host gets them from is outside the connector runtime.
-/// Design: docs/odbc-proxy.md#reading-through-the-proxy
-/// </summary>
-public sealed record OdbcProxyCredentials(X509Certificate2 Holder, string Credential);
 
 /// <summary>What the runner's connector runtime is given besides the connections and secrets: the outbound gate, the audit, the log and the settings.</summary>
 public sealed record ConnectorRuntimeOptions

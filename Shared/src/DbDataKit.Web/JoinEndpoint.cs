@@ -23,8 +23,17 @@ public static class JoinEndpoint
     public static IEndpointRouteBuilder MapJoin(this IEndpointRouteBuilder app, JoinService service, Func<JoinedServer, CancellationToken, Task>? joined = null)
     {
         app.MapJoin((_, _) => Task.FromResult(service), joined);
+        app.MapSuiteRoot(() => service.SuiteRootPem);
         return app;
     }
+
+    /// <summary>
+    /// The route that gives anyone the suite's root, PEM, for a joining peer to compare with the fingerprint its command names
+    /// (<see cref="DbDataKit.Trust.SuiteRootPin"/>).
+    /// </summary>
+    /// <returns>The route, for the host to take it out of its sign-in (<c>AllowAnonymous</c>).</returns>
+    public static RouteHandlerBuilder MapSuiteRoot(this IEndpointRouteBuilder app, Func<string> pem) =>
+        app.MapGet(DbDataKit.Trust.SuiteRootPin.RootPath, () => Results.Text(pem(), "application/x-pem-file"));
 
     /// <summary>The join route with the console's half made for each request, so a console whose signing key was rotated answers with the key it signs with now.</summary>
     /// <returns>The route, for the host to take it out of its sign-in (<c>AllowAnonymous</c>).</returns>

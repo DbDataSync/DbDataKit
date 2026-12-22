@@ -62,7 +62,7 @@ ana, for example with: sudo -u ana <the command>.
 
 A service keeps its files in two folders. The data folder holds what a person reads or edits. The volume holds the keys, the certificate and
 everything else the service writes for itself.
-[configuration.md](configuration.md) lists what each member of the suite keeps in each place, who writes it and what backs it up.
+[configuration.md](configuration.md) lists what each DbDataKit service keeps in each place, who writes it and what backs it up.
 
 - **The data folder** (`--repo`, `DBDATAKIT_DATA_<SERVICE>`, or the service's folder under `DBDATAKIT_DATA`): the settings file (`settings.yaml` for
   the console, `config/` with `server.yaml` for the Gateway, `server.yaml` for the Runner and the Workspace), `join-request.yaml` until the join, the
@@ -175,15 +175,10 @@ shows when the console's own certificate ends.
 Example: a Runner's certificate ends on 2027-01-12. On Monday 2026-12-14 at 10:00 the console renews it: `instances.yaml` then lists both
 fingerprints, the Runner serves the new certificate, and the Servers page shows "renewed 2026-12-14". On 2027-01-12 the console removes the old entry.
 
-A join command names the console's certificate thumbprint. A command made before the console renewed its certificate names the old thumbprint and
-fails: make a new one on the Add a server screen.
-
-A join command for a console on Windows names the thumbprint of the certificate the machine's front serves for the console's address, since a
-machine or a server on another machine reaches the console through that front. This holds for a machine's join command (`setup invite host`,
-[host-service.md](host-service.md#joining-a-console-on-another-machine)) and for a server's `pair` command (`setup invite runner`, Add a server).
-For example, `setup invite runner --url https://suite.example.com:7800` on a console whose front serves `suite.example.com` prints
-`dbdatakit-runner pair --host https://suite.example.com:7800 ... --console-thumbprint sha256:<the front's>`, and the console takes the join
-pinned to it. A command made before the front's certificate was renewed names the old thumbprint and fails the same way.
+A join command names the fingerprint of the suite's root ([suite-trust.md](suite-trust.md#joining)), which does not change when the console
+renews its certificate, so a command made before a renewal still works until its token ends. A server or a machine joins at the console's listener
+for trusted suite peers, port 7802 by default. On Windows the front passes that port through unopened, so the joining peer sees the console's own
+certificate whatever certificate the front serves for the web address.
 
 ## The services in containers on Linux
 
@@ -259,7 +254,7 @@ step looks the same in every product, and a fix reaches all four. The library is
 | state | opens or makes the state database and runs its migrations | the engine, the database and the migration |
 | ports | binds each listener: the configured port, or a pinned one, or a free one of its sub-block ("Ports" below) | the port, who holds it if Windows says, the excluded ranges |
 | join | consumes `join-request.yaml` if there is one and joins the console ("Pairing" below); otherwise checks it is paired | the console's address, what it answered |
-| join, in the console | writes the join request of each member its `setup.members` lists that needs one ("Members the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
+| join, in the console | writes the join request of each trusted suite peer its `setup.members` lists that needs one ("Trusted suite peers the console joins at its start" below) | `settings.yaml` and the setting that cannot be used |
 
 A Gateway with a join request waiting joins at the start of its ports step, before its listeners start: a listener of its own on the management API's
 address, with the certificate the management API presents, answers the console's call back and then stops. The Gateway then starts its listeners on the
@@ -353,7 +348,7 @@ packages take the service names from there too. Example: `sc qdescription DbData
 ## Ports
 
 The suite uses one range, **7800 to 7899**, outside Windows' default ports (80, 443, 135, 445, 3389, 5040, 5357, 5985, 5986, 7680, 47001, the dynamic
-range 49152 to 65535) and common developer ports. Each service has a sub-block: the console 7800 to 7819 (default 7800), the Gateway 7820 to 7839, the
+range 49152 to 65535) and common developer ports. Each service has a sub-block: the console 7800 to 7819 (default 7800 for people, 7802 for the trusted suite peers that join it), the Gateway 7820 to 7839, the
 Runner 7840 to 7859 (default 7840), the Workspace 7860 to 7879 (default 7860), the ODBC proxy's 64-bit program 7880 to 7884 and its 32-bit program
 7885 to 7889 (`docs/odbc-proxy.md`); 7890 to 7899 are spare. With no port configured, a service takes a free
 port of its sub-block at first start and pins it in its own settings. Windows' excluded port ranges (Hyper-V and WinNAT reserve ranges that move at boot)
@@ -482,39 +477,41 @@ run on the other machine:
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
 ```
 
 The token is 128 random bits, shown once when it is made, single-use, short-lived (15 minutes by default; `--minutes` sets up to 24 hours) and
-scoped to the services it names, each with its group, and a role ceiling; the thumbprint makes the first connection trusted. `dbdatakit join` takes
+scoped to the services it names, each with its group, and a role ceiling; the suite root's fingerprint makes the first connection trusted. `dbdatakit join` takes
 the token as its argument, or with `--token -` asks for it without echo; no settings file keeps it. It spends the token once for the machine, records the
-console's address and thumbprint in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
+console's address and the suite's root in `host.yaml`, and restarts the host service. At each service's start, the host asks the console for a token of
 that service alone, signed with the machine's own key, and writes the join request. The service joins at its start as its own account, sends its
 address and certificate fingerprint, and the console calls back once to confirm and pins it. A server calls the console once, to join; every other
 call is the console calling the server. All automation is a subcommand of our programs, never an OS-specific script.
 
 ```
 console (Servers page or setup invite host)   the other machine (root)                     the host service, then each service
- invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --console-thumbprint ...
-   keeps a verifier made from the token     POST /api/v1/join/host, TLS pinned to the thumbprint
-                                            {token proof, services, machine name, machine's public key}
+ invite: services, groups, role  ─────►  sudo dbdatakit join --console ... --token <token> --suite-root ...
+   keeps a verifier made from the token     GET /api/v1/trust/root, kept when its fingerprint matches;
+                                            POST /api/v1/join/host, TLS checked against that root
+                                            {token proof, services, machine name, machine's public key, suite key's request}
    checks the token (services, groups,  ◄──
    expiry, unused), records the machine,
-   spends the token  ─────────────────────►  writes console: into host.yaml, restarts the host
+   spends the token, issues the host's
+   suite certificate  ────────────────────►  writes console: into host.yaml, restarts the host
                                                                                  at a service's start:
                                                                                    POST /api/v1/join/host/token, signed with the machine's key
    mints a 15-minute token for the service ─────────────────────────────────►     writes join-request.yaml into the service's host folder
                                                                                  the service's startup step "join":
-                                                                                   POST /api/v1/join, TLS pinned to the thumbprint
-                                                                                   {token proof, product, address, certificate fingerprint, public key}
+                                                                                   POST /api/v1/join, TLS checked against the suite's root
+                                                                                   {token proof, product, address, certificate fingerprint, public key, suite key's request}
    checks the token, calls back the address  ◄──────────────────────────────
    with the fingerprint pinned  ────────────────────────────────────────────►    answers the callback
-   records the instance, spends the token,
+   records the instance, spends the token, issues its suite certificate,
    hands the group key and any link  ───────────────────────────────────────►    keeps console key, group key, link; deletes the request
 ```
 
-**The token never travels in clear.** The join carries a proof made from it, over TLS pinned to the console's thumbprint, so a machine in the middle
-neither learns the token nor passes for the console. A wrong thumbprint, an expired or spent token, a token for one server, or a service the token
+**The token never travels in clear.** The join carries a proof made from it, over TLS checked against the suite's root, so a machine in the middle
+neither learns the token nor passes for the console. Another suite's root, an expired or spent token, a token for one server, or a service the token
 does not name is refused, and audited with who made the token and nothing of its value. `dbdatakit join` prints the console's reason, for example
 `The join token was already used. Make a new command on the console (dbdatakit-console setup invite host).`
 
@@ -660,7 +657,7 @@ console's Add a server screen makes the same call.
 ```
 $ sudo dbdatakit setup invite host runner:eu gateway --role operator --url https://console.example.com:7800
 Run this on the machine, as root, before 2026-12-19 10:15:00Z. It works once, and lets the machine join runner (group eu), gateway:
-    sudo dbdatakit join --console https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c…
+    sudo dbdatakit join --console https://console.example.com:7802 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --suite-root sha256:3f0c…
 ```
 
 `--url` is the address the other machine reaches the console at; without it the command names the console's `listen:` address, and a loopback
@@ -688,8 +685,8 @@ folder and restarts its service; the service joins at its start. A service of th
 this way:
 
 ```
-$ dbdatakit-runner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
-Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
+$ dbdatakit-runner pair --host https://localhost:7802 --token <single-use> --suite-root sha256:<hex> --repo /srv/runner-dev --no-restart
+Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7802 at its next start.
 Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```
 
@@ -704,10 +701,10 @@ When a service's join is refused, its start stops at the join step and its start
 for example `The console at https://console.example.com:7800 answered: The join token was already used.` The host replaces the request once its
 token has ended, and the service joins at its next start.
 
-## Members the console joins at its start
+## Trusted suite peers the console joins at its start
 
-The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each member names
-its server and the folder the console writes its join request into, a folder that the console and the member's machine or container both reach:
+The console can join servers at their first start, with nothing typed. Its `settings.yaml` lists the servers under `setup.members`. Each trusted suite peer names
+its server and the folder the console writes its join request into, a folder that the console and the peer's machine or container both reach:
 
 ```
 setup:
@@ -716,20 +713,20 @@ setup:
       folder: /join/gateway
 ```
 
-1. At its start, the console's join step writes `join-request.yaml` into each member's folder, with a single-use token of the administrator ceiling. A
-   member of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself. On
+1. At its start, the console's join step writes `join-request.yaml` into each trusted suite peer's folder, with a single-use token of the administrator ceiling. A
+   peer of a Gateway or Runner group adds `group: <name>`. The token is in the console's audit as `server.invite`, made by the console itself. On
    Linux, only the console's own user can read the file.
-2. Before the member starts, something with the right to read the file moves it into the member's data folder, owned by the member's user.
+2. Before the DbDataKit service starts, something with the right to read the file moves it into the service's data folder, owned by the service's user.
 3. The server's join step joins the console named in the request and deletes the request. The console lists the server as ready.
 
-The console writes a member's request again at a later start in one case: the member's last token ended unused. A member that joined gets none, a
-member whose request is still waiting gets none, and a member whose token a person cancelled on the Add a server screen gets none. When a member did
-not start within the token's 15 minutes, restart the console, then the member: the console writes a new request, and the member takes it.
+The console writes a trusted suite peer's request again at a later start in one case: the peer's last token ended unused. A peer that joined gets none, a
+peer whose request is still waiting gets none, and a peer whose token a person cancelled on the Add a server screen gets none. When a peer did
+not start within the token's 15 minutes, restart the console, then the peer: the console writes a new request, and the peer takes it.
 
-The request names the console by its host name, and the console calls each member back at the member's host name.
+The request names the console by its host name, and the console calls each trusted suite peer back at the peer's host name.
 
 A `setup` section that cannot be used fails the console's start at the join step, naming `settings.yaml` and the setting: a server that does not join
-the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two members name.
+the console (`'store' is not a server that joins the console`), a folder that is not a full path, or a folder two trusted suite peers name.
 
 The host service joins the services it starts in another way: it has the console make each request and writes it into the service's host folder
 itself ([host-service.md](host-service.md#joining-the-services)), so its console needs no `setup` section.

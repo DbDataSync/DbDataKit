@@ -90,7 +90,8 @@ public sealed class JoinedConsoles(IGroupSettings settings, TimeProvider? clock 
 
 /// <summary>
 /// The join step of a server's start: when <c>join-request.yaml</c> is in its data folder, the server joins the console it names (<see cref="JoinClient"/>),
-/// keeps the console as a paired client and its certificate's thumbprint (<see cref="JoinedConsoles"/>), and deletes the request. The server's HTTPS listener
+/// keeps the suite certificate the console issued for a key it made (<see cref="DbDataKit.Trust.SuiteTrustFolder"/>), keeps the console as a paired client
+/// and its certificate's thumbprint (<see cref="JoinedConsoles"/>), and deletes the request. The server's HTTPS listener
 /// is already up, so it answers the console's callback (<see cref="JoinCallbackEndpoint"/>) during the join. A join that is refused or cannot be made
 /// leaves the request in place and throws <see cref="ServerJoinException"/>, so the start fails naming the console and its answer.
 /// Design: docs/install.md#pairing
@@ -110,12 +111,14 @@ public static class ServerJoin
     /// <summary>
     /// Joins the console when a join request waits; null when there is none. <paramref name="self"/> is asked only when there is a request, so a server
     /// that has none does not make a key for nothing. <c>keep</c> keeps what the console handed over about the server's group (its key, its ports) before the console
-    /// becomes a client; when it fails, the token is spent, so the request is deleted and the join fails naming what could not be kept.
+    /// becomes a client; when it fails, the token is spent, so the request is deleted and the join fails naming what could not be kept. With
+    /// <c>trust</c>, the server makes the key of its suite certificate and keeps the certificate the console issues in that folder.
     /// </summary>
     /// <exception cref="JoinRequestFileException">The request cannot be used; the message names the file.</exception>
     /// <exception cref="ServerJoinException">The console refused the join, or could not be reached.</exception>
     public static async Task<JoinedConsole?> RunAsync(string dataFolder, Func<JoiningServer> self, PendingJoins pending, IPairedClientStore clients, JoinedConsoles consoles,
-        CancellationToken ct = default, TimeSpan? timeout = null, Action<JoinedConsole>? keep = null, DbDataKit.Outbound.OutboundGate? outbound = null)
+        CancellationToken ct = default, TimeSpan? timeout = null, Action<JoinedConsole>? keep = null, DbDataKit.Outbound.OutboundGate? outbound = null,
+        DbDataKit.Trust.SuiteTrustFolder? trust = null)
     {
         var path = RequestPath(dataFolder);
         if (outbound is not null) AddJoinedConsoles(outbound, clients, consoles);
@@ -125,9 +128,16 @@ public static class ServerJoin
         // the console a server joins is on its outbound list without being listed: the join goes through the gate, and the list shows it
         outbound?.Add(DbDataKit.Outbound.OutboundReasons.Console, file.Console);
         var me = self();
+        // the key of the server's suite certificate is made here and never leaves the server; only its request is sent
+        using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
+        me = me with { CertificateRequest = DbDataKit.Trust.SuiteCredential.Request(suiteKey) };
         try { joined = await JoinClient.JoinAsync(file, me, pending, ct, timeout: timeout, outbound: outbound).ConfigureAwait(false); }
         catch (JoinFailedException ex) { throw new ServerJoinException(console, ex.Message, ex.Answer, ex); }
-        try { keep?.Invoke(joined); }
+        try
+        {
+            if (trust is not null && joined.Suite is { } issued) await trust.KeepIssuedAsync(suiteKey, issued, "from the console's answer to the join", file.Console, ct).ConfigureAwait(false);
+            keep?.Invoke(joined);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             JoinRequestFile.Delete(path);

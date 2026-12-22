@@ -8,8 +8,8 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 
 | # | Subject | Goal | Status | Assigned |
 | --- | --- | --- | --- | --- |
-| 1 | [TRUST](TRUST.md) | One way for the suite's members to trust each other: a signer with an offline root issues every member a certificate, every call between members is mutual TLS, and one signed policy says who may call what | ready | unassigned |
-| 2 | [OPENBAO](OPENBAO.md) | Secrets kept in OpenBao, one cluster per zone (one node by default), or the customer's own vault, read by each member with its suite certificate under the suite's policy | ready | unassigned |
+| 1 | [TRUST](TRUST.md) | One way for trusted suite peers to trust each other: a signer with an offline root issues every peer a certificate, every call between peers is mutual TLS, and one signed policy says who may call what | ready | unassigned |
+| 2 | [OPENBAO](OPENBAO.md) | Secrets kept in OpenBao, one cluster per zone (one node by default), or the customer's own vault, read by each DbDataKit service with its suite certificate under the suite's policy | ready | unassigned |
 | 3 | [CTRIMAGE](CTRIMAGE.md) | A spike proves the design; the four services run from images on one Linux base, one per service with its own user; state on SQL Server or PostgreSQL; the old install paths gone | active | unassigned |
 | 4 | [CTRHOST](CTRHOST.md) | A small host service on Linux and Windows starts and upgrades the containers, gives each its own key and endpoint, and on Windows serves them through HTTP.sys with Windows sign-in | next | unassigned |
 | 5 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers from their own image, each with its own folder, and reach the Runner's socket directly | queued | unassigned |
@@ -17,7 +17,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 7 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a read-only Windows proxy, joined to the suite, that the console configures | queued | unassigned |
 | 8 | [INSTALLER](INSTALLER.md) | Services start one way, fail in words, join the console by a generated command; no pairing codes (hosting moves to CONTAINERS) | active | unassigned |
 | 9 | [TRUSTZONES](TRUSTZONES.md) | The console links Gateway and Runner groups; Serving asks Work through an outbox; Work tells and reads Serving; logins per service | next | unassigned |
-| 10 | [CERTIFICATES](CERTIFICATES.md) | Certificates a company CA issues for the endpoints outside clients use, in open designs; calls between members use TRUST's suite certificates | active | unassigned |
+| 10 | [CERTIFICATES](CERTIFICATES.md) | Certificates a company CA issues for the endpoints outside clients use, in open designs; calls between trusted suite peers use TRUST's suite certificates | active | unassigned |
 | 11 | [ALERTING](ALERTING.md) | Failed runs, checks, approvals, a silent console or a dead server reach a person, from the console and from each service | queued | unassigned |
 | 12 | [DATAQUALITY](DATAQUALITY.md) | The checks of replications, Store models, data sources and catalogs are evaluated; a blocked dataset keeps its last good version served | queued | unassigned |
 | 13 | [AUTHORING](AUTHORING.md) | Everything the deleted servers did is done from Workspace projects, with browser stories | queued | unassigned |
@@ -53,7 +53,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 43 | [BUILD](BUILD.md) | Build's remaining work as a Workspace project and a Runner package, starting with its tracking | queued | unassigned |
 | 44 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 45 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
-| 46 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each member; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
+| 46 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each DbDataKit service; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
 | 47 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 48 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
 

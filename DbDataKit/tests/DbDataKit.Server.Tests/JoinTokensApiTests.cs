@@ -67,9 +67,10 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         var answer = await Json(made, HttpStatusCode.OK);
         Assert.Equal("no-store", made.Headers.CacheControl?.ToString());
         var command = (string)answer["command"]!;
-        var certificate = ConsoleHost.Certificate(directory);
-        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7800 --token ", command);
-        Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
+        // the command names the console's listener for peers on the host the person gave, and pins the suite's root
+        var root = (await app.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(TestContext.Current.CancellationToken)).Root;
+        Assert.StartsWith($"dbdatakit-runner pair --host https://console.example.com:{app.Services.GetRequiredService<ConsolePeersListener>().Port} --token ", command);
+        Assert.EndsWith($"--suite-root {Thumbprints.Format(root)}", command);
         var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));
         Assert.Equal(("runner", "night", false), ((string)answer["product"]!, (string?)answer["group"], (bool)answer["loopback"]!));
@@ -124,12 +125,13 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
     {
         var (admin, _) = Session(ConsoleRole.Admin, "Ada");
         var plain = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"gateway"}"""), HttpStatusCode.OK);
-        Assert.StartsWith("dbdatakit-gateway pair --host https://console.example.com:7800 --token ", (string)plain["command"]!);
+        var peers = app.Services.GetRequiredService<ConsolePeersListener>().Port;
+        Assert.StartsWith($"dbdatakit-gateway pair --host https://console.example.com:{peers} --token ", (string)plain["command"]!);
         Assert.Equal(["admin"], plain["roles"]!.AsArray().Select(r => (string)r!));
         Assert.False((bool)plain["loopback"]!);
 
         var local = await Json(await Send(HttpMethod.Post, "/api/join-tokens", admin, """{"product":"workspace","url":"https://localhost:7800"}"""), HttpStatusCode.OK);
-        Assert.StartsWith("dbdatakit-workspace pair --host https://localhost:7800 ", (string)local["command"]!);
+        Assert.StartsWith($"dbdatakit-workspace pair --host https://localhost:{peers} ", (string)local["command"]!);
         Assert.True((bool)local["loopback"]!);
     }
 
