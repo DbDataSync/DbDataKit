@@ -18,7 +18,7 @@ namespace DbDataKit.State.Api;
 /// outage loses nothing. At most <see cref="MaxPending"/> are kept; past that the oldest is dropped and the failure callback is told. A maintenance entry is written at once or its error is thrown,
 /// because the state endpoints undo a maintenance switch whose entry cannot be written.
 /// </para>
-/// Design: docs/configuration.md#where-each-part-keeps-its-audit
+/// Design: docs/configuration.md#where-each-dbdatakit-service-keeps-its-audit
 /// </summary>
 public sealed class StateAuditLog : IAuditLog
 {

@@ -164,7 +164,7 @@ These are on the machine only, and a rebuilt machine needs them again before any
 - The join request, until the service has joined.
 - The listen addresses, ports and folders in each settings file.
 
-## Where each part keeps its audit
+## Where each DbDataKit service keeps its audit
 
 Every service keeps its management audit in its own state database, in the `audit` module: the console, the Gateway, the Runner and the
 Workspace. `state backup` covers it with the rest of the state. An entry says who acted, through which console, the command, its target and
