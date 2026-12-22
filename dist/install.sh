@@ -464,8 +464,8 @@ if [ "$HOST_IMAGE_INSTALL" = 1 ]; then
   if [ "$SETTINGS_KEPT" = 0 ] && [ "$ENGINE" = podman ]; then echo "platform: /run/podman/podman.sock" >> "$HOST_SETTINGS"; fi
   # a kept host.yaml that does not trust this release: the host would refuse to pull its images
   if [ "$SETTINGS_KEPT" = 1 ] && [ "$ATTESTED_BY_LIST" = 1 ] && ! one_off release check "$RELEASE_FILES" --settings "$HOST_SETTINGS" >/dev/null 2>&1; then
-    echo "Note: $HOST_SETTINGS was kept, and it does not list $ATTESTED_COMMIT in trusted_release_commits, so the host service refuses this release's images. Add it there:" >&2
-    echo "  trusted_release_commits: [$ATTESTED_COMMIT]" >&2
+    echo "Note: $HOST_SETTINGS was kept, and it does not list $ATTESTED_COMMIT in trusted_release_commits, so the host service refuses this release's images. Add it:" >&2
+    echo "  $EXE settings trust $ATTESTED_COMMIT" >&2
   fi
   one_off container wrapper --image "$HOST_IMAGE" --settings "$HOST_SETTINGS" > "$HOST_COMMAND.installing" ||
     die "the machine's $EXE command could not be written (see the message above)."

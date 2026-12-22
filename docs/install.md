@@ -622,7 +622,9 @@ VM keeper's VM and registers the Windows service `DbDataKit`, which runs the sam
 ### On Windows
 
 The host service installs with Scoop from an elevated prompt. Scoop puts the program `dbdatakit` on the machine's path, and the release it belongs to
-beside it: the Linux zip the VM runs, `SHA256SUMS`, `release.sigstore.json` and, for a release that has one, `images.json`.
+beside it: the Linux zip that names the release, `SHA256SUMS`, `release.sigstore.json` and `images.json`, which names the host image the VM runs
+the host from. `--load-images` gives the VM the release's images, the host image among them, saved with `docker save`; without it the VM pulls them
+from the release's registry.
 
 ```
 PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/dbdatakit.json
