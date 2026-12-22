@@ -442,7 +442,9 @@ output with the reason.
 
 The rollback takes one boot at most: the keeper starts the VM when it does not run, and runs `dbdatakit upgrade rollback` through the channel. The
 host stops the services, puts the state and the host folders of before back, and hands over to the host image of before, which starts the services
-on their images of before. The outcome becomes `rolled-back <version>`.
+on their images of before. The outcome becomes `rolled-back <version>`. The host that ran the rollback stops once the host of before has taken
+over, and the channel it served can close before the command's exit code reaches the keeper. The keeper then reads the seed's report: when it says
+`rolled-back` with another release than before, the rollback counts as done; otherwise the command fails, printing what the report says.
 
 A rollback of the services needs the state database's administrator for a state database on another server: `dbdatakit upgrade rollback --admin
 <login>` asks for the password and passes it to the guest. An upgrade at the host's start cannot ask for it, so on such a VM the release's upgrade

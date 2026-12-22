@@ -117,4 +117,10 @@ public sealed class VmKeeperException : Exception
     public VmKeeperException(string message) : base(message) { }
 
     public VmKeeperException(string message, Exception inner) : base(message, inner) { }
+
+    /// <summary>
+    /// The channel closed after the command started and before its exit code came, so whether it ran to its end is not known (the VM stopped, or
+    /// the host that served the channel stopped, as a host does when it hands over).
+    /// </summary>
+    public bool CommandEndUnknown { get; init; }
 }

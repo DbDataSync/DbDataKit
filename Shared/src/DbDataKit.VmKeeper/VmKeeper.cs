@@ -284,10 +284,24 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
     public async Task<(VmRecord Record, SeedReport? Report, int Code)> RollbackReleaseAsync(IReadOnlyList<string> options, Stream? input, Stream output, Stream error, CancellationToken ct)
     {
         var record = ReadForRelease();
-        var code = await RunAsync(["upgrade", "rollback", .. options], input, output, error, SeedWait, ct);
+        int code;
+        SeedReport? settled = null;
+        try
+        {
+            code = await RunAsync(["upgrade", "rollback", .. options], input, output, error, SeedWait, ct);
+        }
+        catch (VmKeeperException e) when (e.CommandEndUnknown)
+        {
+            // the host that ran the rollback hands over to the host of before and stops, and the channel it served can close before the exit code
+            // came: the seed's report says whether the rollback happened
+            var after = await SettledReportAsync(ct);
+            if (after.Outcome != "rolled-back" || after.Release == record.Release)
+                throw new VmKeeperException($"{e.Message} The seed in the VM says {after.Outcome}, and its host runs release {after.Release ?? "(none)"}: {after.Log.Trim()}", e);
+            (code, settled) = (0, after);
+        }
         if (code != 0) return (record, null, code);
         // the host that handed back runs now: its channel answers once the host of before has taken over
-        var report = await SettledReportAsync(ct);
+        var report = settled ?? await SettledReportAsync(ct);
         var now = record with { Release = report.Release ?? record.Release };
         Write(now);
         return (now, report, 0);
