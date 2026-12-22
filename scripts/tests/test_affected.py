@@ -40,7 +40,8 @@ class TheRepositoryTests(unittest.TestCase):
         for suite in ("console", "gateway", "runner", "sync", "workspace", "build"):
             self.assertFalse(suites[suite]["engines"], suite)      # no SQL Server, Oracle or MySQL container for Sync's engine tests
             self.assertFalse(suites[suite]["own"], suite)
-        self.assertFalse(suites["store"]["run"])
+        self.assertTrue(suites["store"]["run"])                    # the Store reads vault: secrets through the HTTP client
+        self.assertFalse(suites["store"]["engines"])
         self.assertFalse(any(legs["windows"] for legs in suites.values()))
         self.assertFalse(suites["dist"]["run"])
 

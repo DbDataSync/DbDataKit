@@ -1612,3 +1612,7 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: in `agent-policy.yml`, a `data-rules` mapping is refused as not being a list, and `mcp-client` in a rule's `match` is an unknown key.** What to do: write `data-rules` as a list of rules, and match an outside agent with `model-provider` or `agent: outside`.
 - **Changed: `services.<name>.outbound` in the host service's `host.yaml` is refused as a setting the host does not have.** What to do: set the list in the service's own `runner.yaml` or `workspace.yaml`, on its page in the console.
 - **Changed: the Sync engine's message when it is started without `--runner` names the Runner only.** What to do: nothing.
+
+## Secrets in a vault
+
+- **New: a connection's secret can be read from a vault: `vault:<connection>/<path>#<field>` ([docs/vaults.md](vaults.md)).** The vault is a connection of kind `openbao`, `hashicorp-vault` or `azure-key-vault`, kept on the console's Connections page (a form for each kind, and Test signs in to the vault) or, on a Runner, a Gateway or a model folder of the Store, in the `vaults/` folder of its directory. A Runner also reads the vault connections the console sends it; the console sends a vault connection before a connection that reads from it. A value read is kept in the reading service's memory for the connection's `vault.cache` time (`5m` by default, `off` for none) and never written to disk. What to do: nothing; to use a vault, add a vault connection and write its references where the secrets were.

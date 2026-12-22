@@ -80,6 +80,15 @@ describe('the form of a connection', () => {
     expect(kindOfText('kind: [')).toBeNull()
   })
 
+  it('edits OpenBao and HashiCorp Vault with one form, and shows the secret of the sign-in chosen', () => {
+    const vault = formOf('openbao')!
+    expect(formOf('hashicorp-vault')).toBe(vault)
+    const approle = 'schema: connection/2\nkind: openbao\nname: corp\nsign_in:\n  method: approle\n'
+    expect(vault.secrets.filter((s) => shown(approle, s)).map((s) => s.field)).toEqual(['client_secret'])
+    expect(vault.secrets.filter((s) => shown(approle.replace('approle', 'token'), s)).map((s) => s.field)).toEqual(['key'])
+    expect(formOf('azure-key-vault')!.fields.map((f) => f.path.join('.'))).toContain('sign_in.token_url')
+  })
+
   it('a field of a select shows only its options and a dependent field follows it', () => {
     const smtp = KIND_FORMS.smtp!
     const user = smtp.fields.find((f) => f.path.join('.') === 'sign_in.user')!
