@@ -31,30 +31,41 @@ are a person's identity, not a part's, and are IDENTITY's.
 
 ## The design
 
-- **The suite's authority.** The console makes an authority key and certificate (ECDSA P-256) at its setup, kept in its own store; its certificate
-  is the suite's root, which every part receives at join and keeps as its only trust anchor for calls between parts. A second console of the suite
-  uses the same authority (CONFIG, "Which console is the source").
+- **The suite's authority.** At its setup the console makes a root (ECDSA P-256) that signs only two keys and is then kept only in the
+  passphrase-sealed key export (`dbdatakit key export`), off the console's volume: an issuing key for parts' certificates and a policy key for the
+  policy. A stolen console key is replaced from the root without any part joining again. The root's certificate is the one trust anchor every part
+  keeps, and the join command pins the root's fingerprint, not the console's own certificate, so a renewed console certificate never breaks a join.
+  Only the source console of the suite issues certificates and signs the policy (CONFIG, "Which console is the source"); another console forwards.
 - **A part's certificate.** At join (the service join and the host's `dbdatakit join`), the part makes its key, which never leaves it, and the
   console issues a certificate for it: a URI name `dbdatakit:<kind>:<group>:<instance>` (kinds `console`, `gateway`, `runner`, `workspace`, `proxy`,
-  `host`), its addresses as DNS and IP names, client and server use, valid 90 days. The part renews it over the same mutual TLS from 30 days before
-  its end; an instance the console has forgotten is refused renewal.
+  `host`), its addresses as DNS and IP names, client and server use, valid 30 days and renewed at two thirds of its life over the same mutual TLS; an instance the
+  console has forgotten is refused renewal. The join keeps its role ceiling, which the certificate carries. Each certificate's start is backdated by
+  the library's one clock tolerance, which every check uses.
 - **Every call between parts** uses mutual TLS with the part's certificate on both sides, checked against the suite's root, its validity, and the
   revocation list below. One library does it for every listener and every client (`Shared/src/DbDataKit.Trust`); no part writes its own check.
 - **The policy.** One file in the console's configuration repository (`trust-policy/1`) says what each caller may do: rules of the form "kind and
   group may call this service's area", "a Runner group or Gateway group may read this proxy source", "a group may read these secrets". The console
-  publishes it, signed with the authority's key, to every part; each part checks its local copy, so a part enforces it while the console is down.
-- **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy; certificates are short
-  enough that the list stays small. A lost authority key means every part joins again; the authority's key is in the console's backup.
+  publishes it, signed with the policy key, to every part; each part checks its local copy, so a part enforces it while the console is down. The
+  policy carries a sequence number and its issue time: a part refuses a lower number than it holds, and a console restored from a backup raises the
+  number and asks before it admits again anything forgotten since. A part with no policy refuses every call except join, renewal and fetching the
+  policy; a part whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
+  it from the policy and not from a pairing.
+- **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy at once and every hour;
+  a peer the console cannot reach accepts a revoked part for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost authority key means every part joins again; the authority's key is in the console's backup.
 - **The console's calls to a server** keep the console's token for what a person may do (it carries the person's claims, which is IDENTITY's), over
   mutual TLS that proves the caller is the console.
+- **The Windows front** passes a part's calls to the console through unopened, on a listener of the console for parts (as it passes 7822, 7840
+  and 7860), so the part's certificate reaches the console; the front checks the certificate of each service it serves with the library.
+- **Command lines that publish or manage from a person's desk** (`RunnerPublishClient`, `StorePublishing`, `AppsRemote`, `group-key take`) are a
+  person, not a part: they use the person's access token (IDENTITY) over TLS checked against the suite's root, with no pairing code.
 - **OpenBao** signs parts in by these certificates and takes its rules from the same policy (OPENBAO), so secrets add no second trust scheme.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| TRUST-1 | **The authority, certificates and the library** (owner, 2026-12-22): the console's authority made at setup and kept in its store; a certificate issued at the service join and at the host's join, renewed from 30 days before its end; `Shared/src/DbDataKit.Trust` checks a peer for every listener and client (root, validity, kind, group, the revocation list); `trust-policy/1` read, signed by the console and published to every part with the revocation list; `docs/formats.json` entries and the `docs/ui-editors.md` row for the policy | none | L | a test joins a Runner and a Gateway and each presents a certificate the other accepts; an instance forgotten on the console is refused by both and cannot renew; a policy not signed by the authority is refused naming the file |
-| TRUST-2 | **Every call between parts on the standard** (owner, 2026-12-22): the console's calls to servers and the hosts' calls to the console move to mutual TLS checked by the library (the per-server trust list, its rollover and the host's signed requests go); the Runner's calls to a Gateway use the standard and the policy (the code pairing goes: `gateway add --code`, `gateways.json`, `GatewayNoun`, `GatewayPairings`, `GatewayPairingApi`, and the console's `server link`); the ODBC proxy accepts only certificates of the suite and decides each source read by the policy (the grant goes: `OdbcProxyGrant`, its issuer, its validator, `x-odbc-proxy-grant`); the pairing codes and announcements go; the console's policy screen edits who may call what | TRUST-1 | L | the CI suites of the console, the Gateway, the Runner and the proxy pass with no pinned trust list, no pairing code and no grant left in the code; a Runner of a group the policy does not list is refused a proxy source naming the source and its group |
+| TRUST-1 | **The authority, certificates and the library** (owner, 2026-12-22): the root made at setup and kept only in the sealed key export, with an issuing key and a policy key the console keeps; the join command pins the root; a certificate issued at the service join and at the host's join, valid 30 days and renewed at two thirds of its life, with one clock tolerance; `Shared/src/DbDataKit.Trust` checks a peer for every listener and client (root, validity, kind, group, the revocation list); `trust-policy/1` read, signed with the policy key, numbered so an older one is refused, and published to every part with the revocation list and the console's token key; `docs/formats.json` entries and the `docs/ui-editors.md` row for the policy | none | L | a test joins a Runner and a Gateway and each presents a certificate the other accepts; an instance forgotten on the console is refused by both and cannot renew; a policy not signed by the authority is refused naming the file |
+| TRUST-2 | **Every call between parts on the standard** (owner, 2026-12-22): the console's calls to servers and the hosts' calls to the console move to mutual TLS checked by the library (the per-server trust list, its rollover and the host's signed requests go); the Runner's calls to a Gateway use the standard and the policy (the code pairing goes: `gateway add --code`, `gateways.json`, `GatewayNoun`, `GatewayPairings`, `GatewayPairingApi`, and the console's `server link`); the ODBC proxy accepts only certificates of the suite and decides each source read by the policy (the grant goes: `OdbcProxyGrant`, its issuer, its validator, `x-odbc-proxy-grant`); the pairing codes, announcements and the bundle token go (`PairingClient`, `ConsoleAnnouncer`, `ConsoleBundle`), and the command lines that used codes use a person's access token; the trust-list machinery goes (`ConsoleKeyRotation`, `KeyRotation`, `ConsoleCertificateRenewal`, `CertificateStatusEndpoint`, `OwnCertificate`); the Gateway's `GroupCertificate` goes (the instance certificate names the group); `GatewayLineageClient` and the data-change calls (`DataChangeNotifier`, `RunnerDataChanges`) use the standard; the console's token key reaches servers in the policy (`ConsoleSigningKey`, `ControlRunApproval`); the Windows front passes parts' calls to the console through and checks the services' certificates; the console's policy screen edits who may call what | TRUST-1 | L | the CI suites of the console, the Gateway, the Runner and the proxy pass with no pinned trust list, no pairing code and no grant left in the code; a Runner of a group the policy does not list is refused a proxy source naming the source and its group |
 
 ## Proposed decisions
 
