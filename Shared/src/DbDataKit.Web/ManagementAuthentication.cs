@@ -5,8 +5,8 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// Puts the token check in front of a server's management API (plan 13, W12): the caller's signed token, in the <see cref="TokenHeader"/> header, is validated by <see cref="ConsoleTokenValidator"/> for every request
-/// under the protected prefix, and the result is kept on the request for the endpoint, which decides what the caller may do (<see cref="ManagementAuthorization"/>). Pairing and the version header are outside the prefix,
-/// because a client that is not paired yet has no token.
+/// under the protected prefix, and the result is kept on the request for the endpoint, which decides what the caller may do (<see cref="ManagementAuthorization"/>). Joining and the version header are outside the prefix,
+/// because a server that has not joined yet has no certificate.
 /// <para>
 /// A refused request gets a 401 with no body: the caller is told it was refused, never why (the reason, <see cref="TokenResult.Detail"/>, goes to the server's log through <c>refused</c>).
 /// </para>
@@ -27,10 +27,10 @@ public static class ManagementAuthentication
     /// <param name="prefix">The path the check covers.</param>
     /// <param name="development">The server runs with the development flag: a request that brings no token is the development administrator
     /// (<see cref="DevelopmentAdministrator.Token"/>); a token that is sent is still checked, and refused when it is not valid.</param>
-    /// <param name="caller">Why the connection may not carry a token, or null when it may: the console's token is taken only from the console's own
-    /// suite certificate (<see cref="SuiteCallers.ConsoleOnly"/>). Null takes a valid token from any connection.</param>
+    /// <param name="suite">Who may call, by the connection's suite certificate (<see cref="SuiteAccess"/>): the console's token only from the console,
+    /// another peer's call in the areas the policy gives it. Null takes a valid token from any connection (a server's own local endpoint).</param>
     public static IApplicationBuilder UseManagementAuthentication(this IApplicationBuilder app, ConsoleTokenValidator validator, Action<TokenResult>? refused = null, string prefix = ApiPrefix,
-        bool development = false, Func<HttpContext, string?>? caller = null) =>
+        bool development = false, SuiteAccess? suite = null) =>
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.Ordinal) && !context.Request.Path.Value!.StartsWith(prefix, StringComparison.Ordinal))
@@ -47,11 +47,22 @@ public static class ManagementAuthentication
             }
 
             // the caller's certificate is checked before the token, so a token taken from the console cannot be spent from another connection
-            if (caller?.Invoke(context) is { } wrongCaller)
+            if (suite?.Decide(context, !string.IsNullOrEmpty(context.Request.Headers[TokenHeader].FirstOrDefault())) is { } decided)
             {
-                refused?.Invoke(TokenResult.Refused(TokenFailure.WrongCaller, wrongCaller));
-                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                return;
+                if (decided.Refused)
+                {
+                    refused?.Invoke(TokenResult.Refused(TokenFailure.WrongCaller, decided.Problem!));
+                    context.Response.StatusCode = decided.Status;
+                    // a peer refused by the policy is told why, so its link health names the rule it lacks; a caller with no certificate is told nothing
+                    if (decided.Status == StatusCodes.Status403Forbidden) await context.Response.WriteAsJsonAsync(new { error = decided.Problem });
+                    return;
+                }
+                if (decided.Peer is { } peer)
+                {
+                    context.Items[ItemKey] = peer;
+                    await next();
+                    return;
+                }
             }
 
             var result = validator.Validate(context.Request.Headers[TokenHeader].FirstOrDefault());

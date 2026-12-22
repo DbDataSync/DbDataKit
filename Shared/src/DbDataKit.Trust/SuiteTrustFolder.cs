@@ -18,6 +18,16 @@ public interface ISuiteKeyStore
     Task WriteAsync(string pem, CancellationToken ct);
 }
 
+/// <summary>A key store opened when it is first read or written, so a server can make its trust folder before its secret store is open.</summary>
+public sealed class LazySuiteKeys(Func<ISuiteKeyStore> open) : ISuiteKeyStore
+{
+    private readonly Lazy<ISuiteKeyStore> _store = new(open);
+
+    public Task<string?> ReadAsync(CancellationToken ct) => _store.Value.ReadAsync(ct);
+
+    public Task WriteAsync(string pem, CancellationToken ct) => _store.Value.WriteAsync(pem, ct);
+}
+
 /// <summary>The key store of a peer that keeps its secrets in an <see cref="ISecretStore"/>: the secret <c>dbdatakit:server:trust:key</c>.</summary>
 public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider provider) : ISuiteKeyStore
 {

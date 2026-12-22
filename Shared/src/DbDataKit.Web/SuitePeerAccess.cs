@@ -84,18 +84,64 @@ public static class SuiteCallers
         context.Items[ItemKey] = check;
         return check;
     }
+}
 
-    /// <summary>
-    /// For <see cref="ManagementAuthentication.UseManagementAuthentication"/>: a console's token is taken only from a caller whose certificate is the
-    /// console's; the answer is why not, or null.
-    /// </summary>
-    public static Func<HttpContext, string?> ConsoleOnly(SuiteTrustFolder folder) => context => context.SuiteCaller(folder) switch
+/// <summary>An area of a server that trusted suite peers other than the console may call, and the role such a call has there.</summary>
+/// <param name="Area">The area as the policy names it in a rule's <c>areas</c> (<c>data</c>, <c>lineage</c>).</param>
+/// <param name="Role">What the caller may do in the area: the role its call is given.</param>
+public sealed record PeerArea(string Area, ServerRole Role);
+
+/// <summary>What <see cref="SuiteAccess.Decide"/> answered: a refusal (its status and why), a peer's call the policy allows, or a console's call whose token is checked next.</summary>
+public sealed record SuiteAccessResult(int Status, string? Problem, ValidatedToken? Peer)
+{
+    public bool Refused => Problem is not null;
+}
+
+/// <summary>
+/// Who may call a server's management API, by the suite certificate of the connection. The console calls with its token, which is taken only from the
+/// console's own certificate, so a token taken from the console cannot be spent from another connection. Any other trusted suite peer calls without a
+/// token: its call is allowed only in an area the server names for the path (<see cref="PeerArea"/>) and only when the published policy lets the peer's
+/// kind and group call this server's kind and group in that area. A caller with no certificate, or one that is refused, is refused.
+/// <code>
+/// rules:
+///   - caller: runner/eu
+///     call: gateway/main
+///     areas: [data, lineage]    # a Runner of group eu tells the Gateways of group main of changed data and reads their lineage
+/// </code>
+/// Design: docs/suite-trust.md#every-call-between-trusted-suite-peers
+/// </summary>
+/// <param name="folder">The server's trust folder: its root, its certificate and its policy.</param>
+/// <param name="areas">The area of a request's path that peers may call, or null for a path only the console calls.</param>
+/// <param name="clock">The time a policy's age is judged by.</param>
+public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerArea?>? areas = null, TimeProvider? clock = null)
+{
+    public SuiteTrustFolder Folder => folder;
+
+    /// <summary>The decision for a request; <paramref name="hasToken"/> says whether it carried a token.</summary>
+    public SuiteAccessResult Decide(HttpContext context, bool hasToken)
     {
-        null => "the call presented no suite certificate",
-        { Ok: false } refused => $"the caller's certificate was refused: {refused.Problem}",
-        { Peer.Kind: not SuiteKinds.Console } other => $"{other.Peer} is not the console",
-        _ => null,
-    };
+        var check = context.SuiteCaller(folder);
+        if (check is null) return new(StatusCodes.Status401Unauthorized, "the call presented no suite certificate", null);
+        if (!check.Ok) return new(StatusCodes.Status401Unauthorized, $"the caller's certificate was refused: {check.Problem}", null);
+        var peer = check.Peer!;
+        if (peer.Kind == SuiteKinds.Console)
+            return hasToken ? new(0, null, null) : new(StatusCodes.Status401Unauthorized, "the console's call carried no token", null);
+        if (hasToken) return new(StatusCodes.Status401Unauthorized, $"{peer} is not the console, and only the console's calls carry a token", null);
+        if (areas?.Invoke(context) is not { } area)
+            return new(StatusCodes.Status403Forbidden, $"{peer} may not call {context.Request.Path}: only the console calls it", null);
+        PublishedPolicy? policy;
+        try { policy = folder.Policy(); }
+        catch (PublishedPolicyException ex) { return new(StatusCodes.Status403Forbidden, ex.Message, null); }
+        if (policy is null) return new(StatusCodes.Status403Forbidden, "this server holds no policy from the console, so it takes no call from a trusted suite peer", null);
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        if (policy.Expired(now) is { } expired) return new(StatusCodes.Status403Forbidden, expired, null);
+        using var own = folder.Certificate();
+        if (own is null || SuiteCertificates.NameOf(own) is not { } self) return new(StatusCodes.Status403Forbidden, "this server holds no suite certificate", null);
+        if (!policy.Policy.MayCall(peer, self, area.Area))
+            return new(StatusCodes.Status403Forbidden, $"the policy does not let {peer.Kind} group {peer.Group ?? "(none)"} call the area {area.Area} of {self.Kind} group {self.Group ?? "(none)"}", null);
+        var client = new PairedClient(peer.ToString(), peer.ToString(), [], area.Role, ClientKind.Server);
+        return new(0, null, new ValidatedToken(client, peer.Instance, $"{peer.Kind} {peer.Instance}", false, area.Role, new Dictionary<string, ServerRole>(), "peer:" + peer.Instance, now, now));
+    }
 }
 
 /// <summary>

@@ -69,8 +69,4 @@ public static class RunnerState
     /// </summary>
     public static ISecretResolver StateSecrets(string directory, Func<string, string?>? environment) =>
         new SecretResolverChain([new EnvSecretProvider(environment), new RunnerSecretStore(directory, environment).Provider]);
-
-    /// <summary>Where the pairing verbs keep what pairing needs: the state, with the instance id in it.</summary>
-    public static PairingFiles Pairing(string directory, StateSettings? settings = null, Func<string, string?>? environment = null) =>
-        new(Path.Combine(directory, "server.yaml"), Group: Open(directory, settings, environment));
 }

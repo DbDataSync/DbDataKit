@@ -86,7 +86,7 @@ public sealed class RunnerServerTests
         Assert.Equal("runner", Text(report!, "service"));
         Assert.Contains(report!["keys"]!.AsArray(), k => Text(k!, "kind") == "service-certificate" && k!["expires"] is not null);
         Assert.Contains(report["keys"]!.AsArray(), k => Text(k!, "kind") == "group-key");
-        Assert.Contains(report["configuration"]!.AsArray(), c => Text(c!, "kind") == "gateways-list");
+        Assert.Contains(report["configuration"]!.AsArray(), c => Text(c!, "kind") == "config-copy");
         Assert.NotNull(report["state"]!["engine"]);
     }
 

@@ -9,6 +9,7 @@ using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Serving.Notify;
 using DbDataKit.Web.Trust;
+using DbDataKit.Trust;
 using DbDataKit.Recovery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The DbDataRunner server (plan 28a R10): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (pairing, key rotation, the version header, the token check), the management API of <see cref="RunnerApi"/>
+/// The DbDataRunner server (plan 28a R10): Kestrel over HTTPS with the shared trust code of <c>DbDataKit.Web</c> (its suite certificate, the version header, the token check), the management API of <see cref="RunnerApi"/>
 /// a console is the client of, and the runner itself (<see cref="RunnerEngine"/>) as a hosted service. It has no web page of its own. The certificate is self-signed and kept in the server's directory, and a client pins its
 /// fingerprint at pairing, so nothing else about it needs to be trusted.
 /// </summary>
@@ -46,10 +47,10 @@ public static class RunnerServer
                 () => new JoiningServer("runner", InstanceId(state), System.Net.Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen),
                     PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group,
                     GroupKey: app.Services.GetRequiredService<RunnerGroupSecrets>().HeldKey, GroupCheck: app.Services.GetRequiredService<RunnerGroupSecrets>().Key.CheckValue),
-                app.Services.GetRequiredService<PendingJoins>(), new PairingFiles(settings.ServerYaml, Group: state).Clients(), new JoinedConsoles(new GroupSettings(state)), ct,
+                app.Services.GetRequiredService<PendingJoins>(), app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
                 keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); },
-                outbound: app.Services.GetRequiredService<DbDataKit.Outbound.OutboundGate>(), trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
+                outbound: app.Services.GetRequiredService<DbDataKit.Outbound.OutboundGate>());
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -110,7 +111,6 @@ public static class RunnerServer
             Configuration = () =>
             [
                 DbDataKit.Recovery.RecoveryConfigCopy.Of(RunnerConfigCopyApi.Open(settings.Volume), "its copy of its part of the central configuration: its connections, its group's settings and its bindings", [settings.ToHostSettings().ConnectionsDirectory, Path.Combine(settings.Volume, RunnerGroupConfig.FileName), Path.Combine(settings.Volume, DbDataKit.Web.Trust.DefinitionBindingsFile.DefaultFileName)]),
-                new(DbDataKit.Recovery.RecoveryConfigKinds.GatewaysList, "the Gateways it tells", [Path.Combine(settings.Volume, RunnerDataChanges.FileName)]),
                 new(DbDataKit.Recovery.RecoveryConfigKinds.StateSettings, "its group's settings", [$"the state of the group {settings.Group}"], Note: "the bindings and their confirmations"),
             ],
             Bootstrap =
@@ -152,8 +152,11 @@ public static class RunnerServer
         outboundRefresh.Saw(outboundText);
         // the runner's own encrypted store (plan 28c E20d): what a product sends with PUT /api/v1/secrets, the last provider of the chain connection slots resolve against
         var secretStore = new RunnerSecretStore(settings.Directory);
-        // plan 24a UC13: what a task's run reported writing is told to the serving groups this server is paired with (gateways.json), signed as the server itself; no pairing, nothing sent
-        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(settings.Directory, secretStore, new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
+        // its suite certificate and the policy, in trust/ of its volume: what it serves, what it calls other peers with, and what it decides calls by
+        var trust = SuiteTrustServices.Folder(settings.Volume, secretStore.Open);
+        // what a task's run reported writing is told to the Gateways the group is linked with (gateways in runner.yaml), as the server itself; no link, nothing sent
+        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(new GatewayLinkList(() => RunnerGroupConfig.Gateways(groupConfig)), new SuiteClient(trust),
+            new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
         // the connections: section of server.yaml says which hosted calls the audit keeps and how many handles a run may hold; a value it does not take stops the start
@@ -173,9 +176,9 @@ public static class RunnerServer
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
             Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections),
         };
-        var files = new PairingFiles(settings.ServerYaml, Group: state);
-        var clients = files.Clients();
-        // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
+        // the console's tokens, checked by the key the policy carries
+        var clients = new PolicyConsoles(trust);
+        // the certificate the server presents until it holds its suite certificate (before its join), renewed in place by the server itself
         var management = DirectoryCertificate.Manage(settings.Volume, secretStore.Open, certificate, log);
 
         var builder = WebApplication.CreateSlimBuilder();
@@ -197,15 +200,15 @@ public static class RunnerServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseSuiteHttps(trust, management.Served));
         });
-        builder.Services.AddSingleton<IHostedService>(sp => new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console),
+        builder.Services.AddSingleton<IHostedService>(sp => new ManagementCertificateUpkeep(management, () => true,
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Certificate")));
 
         // the joins this server is waiting on, which the console's callback confirms during the join step of its start
         builder.Services.AddSingleton<PendingJoins>();
         // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
-        builder.Services.AddSuiteTrust(settings.Volume, secretStore.Open);
+        builder.Services.AddSuiteTrust(trust);
         builder.Services.AddSingleton(groupSecrets);
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(state);
@@ -221,15 +224,12 @@ public static class RunnerServer
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
-        app.AnnounceToConsole(RunnerSettings.Product, instanceId, settings.Listen.Port, clients, files.Codes());
-        app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
-        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development);
+        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development, suite: new SuiteAccess(trust));
         // maintenance mode and the state endpoints (plan 29b C05): while on, the runner claims and schedules nothing new, finishes what runs, and reports idle when the last run is over
         var maintenance = new DbDataKit.State.Api.MaintenanceGate(
             onEnter: _ => app.Services.GetRequiredService<RunnerEngine>().Draining = true,
@@ -237,19 +237,12 @@ public static class RunnerServer
             work: () => app.Services.GetRequiredService<RunnerEngine>().RunningCount);
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance, state));
-        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the runner's audit
-        var certificateAudit = new AuditLog(state, RunnerState.ServiceId);
-        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
-        {
-            var actor = RunnerCallers.TokenResolver(context).Actor;
-            certificateAudit.Record(new AuditEvent("person", actor.Id, verb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instanceId, Detail: detail));
-        });
         // what restoring this runner depends on: its folders, keys, configuration and state, for the console's restore screens
         app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, groupSecrets));
         // the management audit: the upgrade calls and the operations below, in the state
         var audit = DbDataKit.State.Api.StateAuditLog.Management(state, RunnerState.ServiceId, (message, ex) => log(ex is null ? message : $"{message} {ex}"));
         // the server upgrades itself when the console says so (plan 24a UC09)
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, DbDataKit.Hosting.Startup.SuiteServices.Runner.WindowsName, settings.Listen.Port, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Runner.Program, Version, DbDataKit.Hosting.Startup.SuiteServices.Runner.WindowsName, settings.Listen.Port, audit, () => []);
         RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
         {
             ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()),
@@ -322,7 +315,7 @@ public static class RunnerServer
             Changed = connectionChecks.Run,
         });
         RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, groupConfig);
-        GatewayPairingApi.Map(app, "/api/v1", dataChanges.Pairings, () => Task.FromResult(RunnerDataChanges.Identity(secretStore)), () => dataChanges.Notifier, "DbDataRunner server");
+        GatewayLinkApi.Map(app, "/api/v1", dataChanges.Links, () => dataChanges.Notifier);
         var lineageCatalog = CatalogOf(settings, state);
         RunnerLineageApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver, lineageCatalog.Find);   // plan 18 G18: a package's tables named by the bound connection
         RunnerTrackingApi.Map(app, state, "/api/v1", RunnerCallers.TokenResolver);   // plan 28c E18: the runner's own copy of Build's tracking, and the resolve of its divergences

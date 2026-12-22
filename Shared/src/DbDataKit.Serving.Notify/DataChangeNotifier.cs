@@ -10,13 +10,13 @@ namespace DbDataKit.Serving.Notify;
 /// <summary>A dataset a product finished writing: its lineage identity (<c>namespace/name</c>, what <c>LineageIdentity.Dataset</c> gives), the run, load or write that made it (for the audit) and when.</summary>
 public sealed record DataChange(string Dataset, string? Run = null, DateTimeOffset? At = null);
 
-/// <summary>What a notifier did since it started: how many messages a Gateway took (<see cref="Sent"/>), how many said they do not serve the dataset (<see cref="NotServed"/>, no failure), how many were tried again (<see cref="Retried"/>) and how many were given up on (<see cref="Failed"/>), and the last failure in words.</summary>
+/// <summary>What a notifier did since it started: how many messages a Gateway took (<see cref="Sent"/>), how many said they do not serve the dataset (<see cref="NotServed"/>, no failure), how many were tried again (<see cref="Retried"/>) and how many were given up on (<see cref="Failed"/>), the last failure in words, and how many Gateways it is linked with (<see cref="Pairings"/>).</summary>
 public sealed record DataChangeStats(long Sent, long NotServed, long Retried, long Failed, DateTimeOffset? LastSentAt, DateTimeOffset? LastFailureAt, string? LastFailure, int Pairings);
 
 /// <summary>What a product calls when a run, load or write is over. It never throws and never waits for the network: a failure to tell a serving group is a log line and a counter, not a failed run.</summary>
 public interface IDataChangeNotifier
 {
-    /// <summary>Tells every paired serving group that these datasets changed. With no pairing nothing is sent.</summary>
+    /// <summary>Tells every linked Gateway that these datasets changed. With no link nothing is sent.</summary>
     void Publish(IEnumerable<DataChange> changes);
 
     DataChangeStats Stats { get; }
@@ -41,34 +41,30 @@ public sealed class DataChangeNotifierOptions
     /// <summary>The longest one call waits for a Gateway.</summary>
     public TimeSpan CallTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
-    /// <summary>The role of the token: <b>default taken</b> the existing Publisher role (it reads nothing and implies no other role), not a new one; the Gateway accepts <c>data.changed</c> from a Publisher or an Admin.</summary>
-    public ServerRole Role { get; init; } = ServerRole.Publisher;
 }
 
 /// <summary>
-/// The producer of <c>data.changed/1</c> (plan 24a UC13, QU8): a product server that finished loading, replicating, running or writing a dataset sends the message to every serving group it is paired with.
+/// The producer of <c>data.changed/1</c>: a server that finished loading, replicating, running or writing a dataset sends the message to every Gateway it is linked with.
 /// <para>
-/// <b>Who signs.</b> A completion has no person to sign as, so the <b>server signs as itself</b>: the call carries a management token issued by the key of the server's own pairing with the Gateway (the same one it publishes with),
-/// naming the server's client id as the subject, <c>&lt;product&gt; server</c> as the name and the role Publisher. There is no second signature: the Gateway's channel (token signature, audience, expiry and the replay cache shared by the group) refuses a forged or replayed
-/// message before it is read, and its audit names the server.
+/// <b>Who calls.</b> A completion has no person to call as, so the <b>server calls as itself</b>: over mutual TLS with its suite certificate, and the
+/// Gateway takes the notice when the published policy lets the server's group call its area <c>data</c> (<see cref="GatewayCalls"/>). The Gateway's audit names the server.
 /// </para>
 /// <para>
-/// <b>Which Gateway.</b> The message goes to every pairing with <c>only_if_served</c>, and a Gateway whose lineage graph does not know the dataset (it serves nothing that reads it) does nothing instead of clearing its cache. A product with no pairing sends nothing.
+/// <b>Which Gateway.</b> The message goes to every link with <c>only_if_served</c>, and a Gateway whose lineage graph does not know the dataset (it serves nothing that reads it) does nothing instead of clearing its cache. A server with no link sends nothing.
 /// </para>
 /// <para>
-/// <b>Failure.</b> Delivery runs in the background. A call that fails for a reason that can pass (the Gateway down, a timeout, a 5xx) is tried once more after <see cref="DataChangeNotifierOptions.RetryAfter"/>; a refusal (a role, a body, an expired pairing) is not retried. Either way the
+/// <b>Failure.</b> Delivery runs in the background. A call that fails for a reason that can pass (the Gateway down, a timeout, a 5xx) is tried once more after <see cref="DataChangeNotifierOptions.RetryAfter"/>; a refusal (the policy, a body) is not retried. Either way the
 /// run that caused it is never changed: the failure is a warning in the log and the counters of <see cref="Stats"/>.
 /// </para>
 /// </summary>
 public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
 {
     private readonly string _product;
-    private readonly IGatewayPairings _pairings;
-    private readonly Func<CancellationToken, Task<ConsoleIdentity>> _identity;
+    private readonly IGatewayLinks _pairings;
     private readonly ILogger? _log;
     private readonly DataChangeNotifierOptions _options;
     private readonly TimeProvider _time;
-    private readonly Func<GatewayPairing, HttpMessageHandler> _handler;
+    private readonly Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> _handler;
     private readonly CancellationTokenSource _stop = new();
     private readonly object _gate = new();
     private readonly HashSet<Task> _running = [];
@@ -78,19 +74,17 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
     private int _pairingCount;
 
     /// <param name="product">What the message says made the change: <c>build</c>, <c>sync</c>, <c>store</c>, <c>runner</c>.</param>
-    /// <param name="pairings">The serving groups this server is paired with.</param>
-    /// <param name="identity">This server's own identity (its key and client id), as a pairing was made with.</param>
-    /// <param name="handler">Test hook: the handler of a call to a pairing; the default pins the pairing's certificate.</param>
-    public DataChangeNotifier(string product, IGatewayPairings pairings, Func<CancellationToken, Task<ConsoleIdentity>> identity, ILogger? log = null,
-        DataChangeNotifierOptions? options = null, TimeProvider? time = null, Func<GatewayPairing, HttpMessageHandler>? handler = null)
+    /// <param name="links">The Gateways this server is linked with.</param>
+    /// <param name="handler">The handler of a call to a Gateway (<see cref="GatewayCalls.Handler"/>), which presents this server's suite certificate.</param>
+    public DataChangeNotifier(string product, IGatewayLinks links, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, ILogger? log = null,
+        DataChangeNotifierOptions? options = null, TimeProvider? time = null)
     {
         _product = product;
-        _pairings = pairings;
-        _identity = identity;
+        _pairings = links;
         _log = log;
         _options = options ?? new DataChangeNotifierOptions();
         _time = time ?? TimeProvider.System;
-        _handler = handler ?? (p => PairingClient.Pinned(p.Fingerprint));
+        _handler = handler;
     }
 
     public DataChangeStats Stats
@@ -107,11 +101,11 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         {
             var list = changes.Where(c => !string.IsNullOrWhiteSpace(c.Dataset)).DistinctBy(c => c.Dataset, StringComparer.Ordinal).ToList();
             if (list.Count == 0) return;
-            IReadOnlyList<GatewayPairing> pairings;
+            IReadOnlyList<GatewayLink> pairings;
             try { pairings = _pairings.All(); }
             catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
             {
-                Fail($"The list of paired gateways could not be read ({ex.GetType().Name}), so no serving group was told of {list.Count} changed dataset(s).");
+                Fail($"The list of linked Gateways could not be read ({ex.GetType().Name}), so no Gateway was told of {list.Count} changed dataset(s).");
                 return;
             }
 
@@ -127,7 +121,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         }
     }
 
-    private void Start(GatewayPairing pairing, DataChange change)
+    private void Start(GatewayLink pairing, DataChange change)
     {
         // the task is started and added under the lock its own end takes to remove itself: a delivery that ends at once (an identity that fails, a call refused
         // before it leaves) would otherwise remove itself before it was added, and stay in the set for the life of the server
@@ -156,7 +150,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { /* what is still going on is left to finish or be stopped by Dispose */ }
     }
 
-    private async Task DeliverAsync(GatewayPairing pairing, DataChange change)
+    private async Task DeliverAsync(GatewayLink pairing, DataChange change)
     {
         var first = await TryOnceAsync(pairing, change).ConfigureAwait(false);
         if (first.Outcome != Outcome.Retry) { Record(first, pairing, change); return; }
@@ -171,7 +165,7 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
 
     private readonly record struct Attempt(Outcome Outcome, string Why);
 
-    private void Record(Attempt attempt, GatewayPairing pairing, DataChange change)
+    private void Record(Attempt attempt, GatewayLink pairing, DataChange change)
     {
         switch (attempt.Outcome)
         {
@@ -199,14 +193,12 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
         _log?.LogWarning("{Message}", message);
     }
 
-    private async Task<Attempt> TryOnceAsync(GatewayPairing pairing, DataChange change)
+    private async Task<Attempt> TryOnceAsync(GatewayLink pairing, DataChange change)
     {
         try
         {
-            var self = await _identity(_stop.Token).ConfigureAwait(false);
-            using var http = new HttpClient(_handler(pairing)) { BaseAddress = new Uri(pairing.Url), Timeout = _options.CallTimeout };
+            using var http = new HttpClient(await _handler(pairing, _stop.Token).ConfigureAwait(false)) { BaseAddress = pairing.Url, Timeout = _options.CallTimeout };
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/cache/changed");
-            request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, self.Issuer().Issue(new ConsoleTokenRequest(pairing.InstanceId, self.Id, _product + " server", _options.Role)));
             var notice = new DataChangedNotice(change.Dataset, _product, change.At ?? _time.GetUtcNow(), change.Run, OnlyIfServed: true);
             request.Content = new StringContent(DataChangedMessage.Write(notice), Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
             using var response = await http.SendAsync(request, _stop.Token).ConfigureAwait(false);
@@ -222,12 +214,16 @@ public sealed class DataChangeNotifier : IDataChangeNotifier, IAsyncDisposable
             var detail = "";
             try { detail = (string?)(JsonNode.Parse(text) as JsonObject)?["error"] ?? ""; } catch (System.Text.Json.JsonException) { }
             var why = $"it answered {(int)response.StatusCode}{(detail.Length > 0 ? " " + detail : "")}";
-            // a 5xx, a 429 and a 408 can pass; a refusal (a role, a pairing that expired, a body) will not by waiting
+            // a 5xx, a 429 and a 408 can pass; a refusal (the policy, a body) will not by waiting
             return new Attempt(response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout ? Outcome.Retry : Outcome.Refused, why);
         }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested)
         {
             return new Attempt(Outcome.Refused, "the server stopped");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException && ex.Message.Contains("suite", StringComparison.Ordinal))
+        {
+            return new Attempt(Outcome.Refused, ex.Message);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IncompatibleServerException or OperationCanceledException)
         {

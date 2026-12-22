@@ -27,6 +27,9 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     /// <summary>The server's link health.</summary>
     public LinkBook Links => links;
 
+    /// <summary>The client of the server's calls to other peers, which presents its suite certificate.</summary>
+    public SuiteClient Client { get; } = new(folder);
+
     /// <summary>The keeper the service runs.</summary>
     public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
 
@@ -54,13 +57,21 @@ public static class SuiteTrustServices
     /// <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
     /// </summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string volume,
-        Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets)
+        Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets) => services.AddSuiteTrust(Folder(volume, secrets));
+
+    /// <summary>The trust folder of a server: <c>trust/</c> of <paramref name="volume"/>, with the key of its certificate in <paramref name="secrets"/>, opened when it is first needed.</summary>
+    public static SuiteTrustFolder Folder(string volume, Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets)
+    {
+        var store = new Lazy<DbDataKit.Secrets.Store.EncryptedFileSecretStore>(secrets);
+        return new SuiteTrustFolder(SuiteTrustFolder.In(volume), new LazySuiteKeys(() => new SecretStoreSuiteKeys(store.Value, store.Value)));
+    }
+
+    /// <summary>As the other overload, with the server's trust folder already made (<see cref="Folder"/>), so the server's listeners and clients use the same one.</summary>
+    public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, SuiteTrustFolder folder)
     {
         services.AddSingleton(_ => new LinkBook());
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, sp =>
         {
-            var store = secrets();
-            var folder = new SuiteTrustFolder(SuiteTrustFolder.In(volume), new SecretStoreSuiteKeys(store, store));
             return new SuiteTrustService(folder, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<LinkBook>(sp),
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ILoggerFactory>(sp)?.CreateLogger("DbDataKit.Trust"));
         });

@@ -43,8 +43,7 @@ public static class RunnerCli
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
-        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
-            .With([.. PairingVerbs.Create(args => RunnerState.Pairing(DirectoryOf(args, environment), RunnerSettings.StateFrom(DirectoryOf(args, environment), environment), environment))]),
+        ServerNoun.Create((args, context) => RunServerAsync(args, context, environment)),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment))),
         RunsNoun(environment),
         TasksNoun(environment),
@@ -52,9 +51,6 @@ public static class RunnerCli
         OutboundNoun(environment),
         GroupKeyNoun(environment),
         RunnerLineageNoun.Create(environment),
-        // plan 24a UC13: the serving groups this server tells when a task's run wrote datasets
-        DbDataKit.Serving.Notify.GatewayNoun.Create(args => RunnerDataChanges.PairingsIn(DirectoryOf(args, environment)),
-            args => RunnerDataChanges.Identity(new RunnerSecretStore(DirectoryOf(args, environment), environment)), "DbDataRunner server", "[--repo <server directory>]", "repo"),
         PackageNoun(environment),
         StateNoun(environment),
         SecretNoun(environment),

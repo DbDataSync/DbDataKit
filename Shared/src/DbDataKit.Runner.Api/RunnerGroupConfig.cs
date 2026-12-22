@@ -28,6 +28,8 @@ namespace DbDataKit.Runner.Api;
 ///     nightly-load: { memory_mb: 8192 }
 /// labels:                                   # machine name -> the labels of every runner on it
 ///   build-01: [gpu, site:oslo]
+/// gateways:                                 # the Gateways its tasks' data changes are told to
+///   - https://gateway.example.com:7800
 /// </code>
 /// Design: DbDataRunner/README.md#the-groups-settings
 /// </summary>
@@ -47,6 +49,9 @@ public static class RunnerGroupConfig
     /// <summary>The section of the administrator's labels, by machine name (<see cref="AdminLabels(GroupConfigFile)"/>).</summary>
     public const string LabelsKey = "labels";
 
+    /// <summary>The Gateways the group is linked with (<see cref="Gateways(GroupConfigFile)"/>): the https address of each.</summary>
+    public const string GatewaysKey = "gateways";
+
     /// <summary>The limits a section sets, each one as a manifest's <c>limits</c> names it.</summary>
     public static IReadOnlyList<string> LimitNames { get; } = ["timeout", "memory_mb", "cpu"];
 
@@ -59,7 +64,11 @@ public static class RunnerGroupConfig
         [RunnerPublishing.RequireTrialRunSetting] = GroupConfigKind.Flag,
         [LimitsKey] = GroupConfigKind.Mapping,
         [LabelsKey] = GroupConfigKind.Mapping,
+        [GatewaysKey] = GroupConfigKind.List,
     };
+
+    /// <summary>The addresses of the Gateways the file links the group with; none when it names none.</summary>
+    public static IReadOnlyList<string> Gateways(GroupConfigFile file) => file.List(GatewaysKey) ?? [];
 
     /// <summary>The channels a runner serves when the file names none.</summary>
     public static IReadOnlyList<string> DefaultChannels { get; } = ["prod", "dev"];
@@ -90,6 +99,9 @@ public static class RunnerGroupConfig
         catch (GroupConfigException ex) { return ex.Message; }
         if (values.GetValueOrDefault(ChannelsKey) is IReadOnlyList<string> channels && channels.FirstOrDefault(c => !PackageManifestValidator.NameRule.IsMatch(c)) is { } bad)
             return $"{source}: '{bad}' in `{ChannelsKey}` is not a channel name: use 1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or digit.";
+        if (values.GetValueOrDefault(GatewaysKey) is IReadOnlyList<string> gateways
+            && gateways.FirstOrDefault(g => !Uri.TryCreate(g, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.AbsolutePath != "/") is { } notGateway)
+            return $"{source}: '{notGateway}' in `{GatewaysKey}` is not a Gateway's address: write it as https://<host>:<port>.";
         if (values.GetValueOrDefault(OutboundSettings.Key) is IReadOnlyList<string> entries)
         {
             try { OutboundList.Parse(entries, source); }
