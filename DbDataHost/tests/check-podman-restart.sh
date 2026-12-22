@@ -58,6 +58,7 @@ echo "after the power cut: always $(podman inspect -f '{{.State.Status}}' dbdata
 # the unit's start fails when a container it starts fails; its log says which and why
 if ! systemctl restart "$unit"; then
   journalctl --unit "$unit" --no-pager --lines 30 || true
+  find /run -maxdepth 4 -type d \( -path '*/crun/*' -o -path '*/runc/*' \) -name '[0-9a-f]*' 2> /dev/null | sed 's/^/a runtime record left: /' || true
   echo "$unit failed"
 fi
 sleep 2
