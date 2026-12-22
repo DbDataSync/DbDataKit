@@ -12,11 +12,13 @@ namespace DbDataKit.VmKeeper;
 /// <param name="Release">The release the host runs now.</param>
 /// <param name="Previous">The release a rollback goes back to, or null when there is no way back.</param>
 /// <param name="Log">What the seed script and the host said while they applied the seed.</param>
+/// <param name="Applied">The id of the last seed disk the seed script applied, which the keeper waits for after it wrote a new one.</param>
 public sealed record SeedReport(
     [property: JsonPropertyName("outcome")] string Outcome,
     [property: JsonPropertyName("release")] string? Release,
     [property: JsonPropertyName("previous")] string? Previous,
-    [property: JsonPropertyName("log")] string Log)
+    [property: JsonPropertyName("log")] string Log,
+    [property: JsonPropertyName("applied")] string? Applied = null)
 {
     /// <summary>Whether the seed's work has ended: the host applied it, or it failed.</summary>
     [JsonIgnore]
@@ -64,7 +66,7 @@ public sealed class GuestSeed(string root = "")
     public SeedReport Report()
     {
         var outcome = Read(Outcome)?.Split(' ', 2)[0] ?? "none";
-        return new SeedReport(outcome, Read(Version), Read(PreviousFile), Read(Log, trim: false) ?? "");
+        return new SeedReport(outcome, Read(Version), Read(PreviousFile), Read(Log, trim: false) ?? "", Read(Path.Combine(Folder, "applied")));
     }
 
     /// <summary>The release a newer seed left for the host to apply, or null.</summary>

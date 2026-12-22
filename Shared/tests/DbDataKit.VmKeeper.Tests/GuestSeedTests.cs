@@ -61,7 +61,7 @@ public sealed class GuestSeedTests : IDisposable
     [Fact]
     public void The_report_reads_back_and_anything_else_is_refused()
     {
-        var report = new SeedReport("upgraded", "2.0.0", "1.0.0", "log\n");
+        var report = new SeedReport("upgraded", "2.0.0", "1.0.0", "log\n", "0123456789abcdef0123456789abcdef");
         Assert.Equal(report, SeedReport.Parse(report.ToJson()));
         Assert.Contains("not its report", Assert.Throws<VmKeeperException>(() => SeedReport.Parse("nope")).Message);
     }

@@ -86,7 +86,7 @@ public sealed class SeedScriptTests : IDisposable
     public void A_new_vm_gets_its_settings_with_the_channel_the_machines_command_and_the_hosts_container()
     {
         Skip();
-        Seed("1.0.0");
+        var id = Seed("1.0.0");
         var (code, output) = Boot();
 
         Assert.True(code == 0, output);
@@ -97,7 +97,7 @@ public sealed class SeedScriptTests : IDisposable
         Assert.Contains($"{HostImage} container wrapper --image {HostImage}", Calls);
         Assert.True(File.Exists(Path_(GuestLayout.Command)));
         Assert.Contains("command container install --wait 0", Calls);
-        Assert.Equal(new SeedReport("installed", "1.0.0", null, Guest.Report().Log), Guest.Report());
+        Assert.Equal(new SeedReport("installed", "1.0.0", null, Guest.Report().Log, id), Guest.Report());
         Assert.Null(Guest.Pending);
     }
 

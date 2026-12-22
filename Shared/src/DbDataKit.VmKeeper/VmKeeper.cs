@@ -265,10 +265,10 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         if (release.Version == record.Release) throw new VmKeeperException($"The host in the VM {record.Name} runs release {release.Version} already.");
         var hostImage = release.HostImage();
         await StopAsync(Machine(record), grace, force: false, ct);
-        SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
+        var seedId = SeedDisk.Write(SeedArchive, release.Version, hostImage, release.Files, null, imageArchives, release.TrustedCommits);
         platform.MakeSeedDisk(SeedArchive);
         await platform.StartAsync(Machine(record), ct);
-        var report = await SettledReportAsync(ct);
+        var report = await SettledReportAsync(ct, seedId);
         var now = record with { Release = report.Release ?? record.Release };
         Write(now);
         return (now, report);
@@ -305,8 +305,9 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
         return SeedReport.Parse(text);
     }
 
-    // the seed's report once the host has applied the seed or it failed, asked every five seconds within the seed's wait
-    private async Task<SeedReport> SettledReportAsync(CancellationToken ct)
+    // the seed's report once the host has applied the seed or it failed, asked every five seconds within the seed's wait; with the id of a seed
+    // disk the keeper just wrote, the report of an earlier seed is not this one's, so the keeper waits until the seed script has applied that disk
+    private async Task<SeedReport> SettledReportAsync(CancellationToken ct, string? seedId = null)
     {
         var deadline = DateTime.UtcNow + SeedWait;
         while (true)
@@ -322,7 +323,7 @@ public sealed class VmKeeper(string folder, IVirtualMachines platform, IReadOnly
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
                 continue;
             }
-            if (report.Settled) return report;
+            if (report.Settled && (seedId is null || report.Applied == seedId)) return report;
             if (DateTime.UtcNow >= deadline)
                 throw new VmKeeperException($"The host in the VM has not applied the seed's release within {SeedWait.TotalMinutes:0} minutes (the seed says {report.Outcome}): {report.Log.Trim()}");
             await Task.Delay(TimeSpan.FromSeconds(5), ct);
