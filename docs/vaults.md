@@ -117,6 +117,8 @@ it never signs in to Azure itself.
   in `vaults/` wins over a copy of the same name.
 - **A Gateway** reads the files in the `vaults/` folder of its data directory.
 - **A model folder of the Store** reads the files in its own `vaults/` folder.
+- **Sync and the Workspace** do not read `vault:` references. Sync names its secrets by name in its own store, and the Workspace's only secret is
+  its state login, which stays in its own store.
 
 For example, a Runner with this file reads `vault:corp/db/orders#password` in a slot's login:
 
