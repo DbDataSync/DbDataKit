@@ -45,10 +45,10 @@ public static class ArtifactDeploy
         {
             if (options.Bind is { Count: > 0 })
             {
-                await client.BindAsync(target.Name, null, package, options.Channel, options.Bind, null, step, ct);
+                await client.BindAsync(package, options.Channel, options.Bind, null, step, ct);
                 step($"Bound {string.Join(", ", options.Bind.Keys.Order(StringComparer.Ordinal))} in {options.Channel}.");
             }
-            var done = await client.PublishAsync(target.Name, null, manifestPath, Path.Combine(artifactFolder, "files"), options.Channel, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note,
+            var done = await client.PublishAsync(manifestPath, Path.Combine(artifactFolder, "files"), options.Channel, stage: !options.Serve, options.ExpectedVersion, step, ct, options.Note,
                 signer is null ? null : PackageSigning.For(link, signer.Key), build, options.Serve ? null : options.Hold);
             step($"{(done.Mode == "stage" ? "Staged" : "Published")} {package} on {done.Channel}: version {done.Version}{(done.Changed ? "" : " (the same content as before, nothing changed)")}.");
             return new JsonObject

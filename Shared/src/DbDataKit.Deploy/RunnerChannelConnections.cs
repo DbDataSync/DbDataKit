@@ -74,7 +74,7 @@ public sealed class RunnerChannelConnections
     {
         if (string.IsNullOrWhiteSpace(login.Secret)) throw new DeployException("Name the secret the login is stored under.", 400);
         if (string.IsNullOrEmpty(login.Value)) throw new DeployException($"The login for {login.Secret} has no value to store.", 400);
-        try { return await RunnerPublishClient.ForLink(link).SendSecretAsync(target.Name, null, login.Secret, login.Value, null, ct); }
+        try { return await RunnerPublishClient.ForLink(link).SendSecretAsync(login.Secret, login.Value, null, ct); }
         catch (RunnerClientException ex) { throw RunnerCalls.Refused(ex); }
     }
 

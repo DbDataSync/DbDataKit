@@ -35,7 +35,7 @@ public static class WorkspaceServer
     /// <summary>The server's certificate, made when there is none; one that is due is renewed once the server runs (by its console, or by itself when no console is paired).</summary>
     public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(WorkspaceSettings.VolumeOf(directory), () => WorkspaceSecrets.Open(directory), renewWhenDue: false);
 
-    private sealed record JoinTarget(StateDatabase State, IPairedClientStore Clients, string InstanceId, string Fingerprint);
+    private sealed record JoinTarget(string InstanceId, string Fingerprint);
 
     /// <summary>The join step of the start: joins the console a <c>join-request.yaml</c> in the server's directory names, while the server listens, so it answers the console's callback.</summary>
     public static async Task JoinAsync(WebApplication app, WorkspaceSettings settings, CancellationToken ct)
@@ -45,8 +45,8 @@ public static class WorkspaceServer
         {
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("workspace", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen), target.Fingerprint, ConsoleSigningKey.Generate()),
-                app.Services.GetRequiredService<PendingJoins>(), target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
-                outbound: app.Services.GetRequiredService<OutboundGate>(), trust: app.Services.GetRequiredService<SuiteTrustService>().Folder);
+                app.Services.GetRequiredService<PendingJoins>(), app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
+                outbound: app.Services.GetRequiredService<OutboundGate>());
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -99,8 +99,9 @@ public static class WorkspaceServer
             log($"The publisher keys of an earlier version could not be deleted from the secret store ({ex.Message}); delete them with `dbdatakit-workspace secret delete <name>`.");
         }
         var instanceId = InstanceId(new GroupSettings(state));
-        var files = new PairingFiles(settings.ServerYaml, Group: state);
-        var clients = files.Clients();
+        // its suite certificate and the policy, in trust/ of its volume; the console's tokens are checked by the key the policy carries
+        var trust = SuiteTrustServices.Folder(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory));
+        var clients = new PolicyConsoles(trust);
         // the certificate the console pins, renewed in place: by the console once one is paired, by the server itself until then
         var management = DirectoryCertificate.Manage(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory), certificate, log);
 
@@ -131,9 +132,9 @@ public static class WorkspaceServer
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
-                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
+                o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseSuiteHttps(trust, management.Served));
         });
-        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => !clients.All().Any(c => c.Kind == ClientKind.Console), new LogLines(log)));
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new ManagementCertificateUpkeep(management, () => true, new LogLines(log)));
         // a change of the outbound list made with `outbound set` is applied within the interval
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
@@ -148,23 +149,20 @@ public static class WorkspaceServer
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
         // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
-        builder.Services.AddSuiteTrust(settings.Volume, () => WorkspaceSecrets.Open(settings.Directory));
+        builder.Services.AddSuiteTrust(trust);
         // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, PairingProof.CertificateFingerprint(certificate)));
+        builder.Services.AddSingleton(new JoinTarget(instanceId, PairingProof.CertificateFingerprint(certificate)));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(new PairingService(instanceId, () => PairingProof.CertificateFingerprint(management.Current!), clients, files.Codes()));
-        app.AnnounceToConsole("dbdatakit-workspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
-        app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
         app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
-            development: settings.Development);
+            development: settings.Development, suite: new SuiteAccess(trust));
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
@@ -202,12 +200,6 @@ public static class WorkspaceServer
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, DbDataKit.Config.Git.ConfigCopyApi.ApplyVerb,
                     WorkspaceConfig.FileName, status == 200 ? "ok" : "refused: " + (string?)answer["error"], token.TokenId));
             return Results.Json(answer, statusCode: status);
-        });
-        // days left and subject for the console's Monitoring, and the calls the console renews the certificate with; each change is in the management audit
-        app.MapManagementCertificate(management, new JoinedConsoles(new GroupSettings(state)), audit: (context, verb, outcome, detail) =>
-        {
-            if (context.ManagementTokenOrNull() is not { } token) return;
-            audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, verb, detail, outcome, token.TokenId));
         });
         // what restoring this server depends on: its folders, keys, configuration and state, for the console's restore screens
         app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, sandbox));
