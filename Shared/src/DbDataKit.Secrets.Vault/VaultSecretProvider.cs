@@ -21,8 +21,11 @@ public sealed record VaultProviderOptions
     public IVaultCache? Cache { get; init; }
 }
 
+/// <summary>What Test of a vault connection found: whether the vault was reached and accepted the sign-in, in words; never a secret.</summary>
+public sealed record VaultTestResult(bool Ok, bool Reached, string Message, bool Temporary, long Milliseconds);
+
 /// <summary>A <c>vault:</c> reference could not be read: the vault was not reached, refused the sign-in, or has no such secret. Names the connection and the path, never a value.</summary>
-public sealed class VaultReadException(string reference, string connection, string path, string detail, bool temporary, Exception? inner = null)
+public sealed class VaultReadException(string reference, string connection, string path, string detail, bool temporary, Exception? inner = null, bool reached = true)
     : SecretNotFoundException(reference, detail, inner)
 {
     public string Connection { get; } = connection;
@@ -31,6 +34,9 @@ public sealed class VaultReadException(string reference, string connection, stri
 
     /// <summary>True when trying again later may work (the vault was not reached, or answered 5xx or 429).</summary>
     public bool IsTemporary { get; } = temporary;
+
+    /// <summary>False when nothing answered at the vault's address (refused, timed out, an unknown host, a certificate not trusted).</summary>
+    public bool Reached { get; } = reached;
 }
 
 /// <summary>
@@ -93,6 +99,26 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
         throw new VaultReadException(text, target.Connection, target.Path, $"The secret '{target.Path}' in the vault connection '{target.Connection}' has {fields.Count} fields ({string.Join(", ", fields.Keys.Order(StringComparer.Ordinal))}): name one after '#'.", temporary: false);
     }
 
+    /// <summary>
+    /// <b>Test</b> of a vault connection: signs in as it says and asks the vault one question that needs the sign-in (OpenBao: the token's own lookup; Azure Key Vault: a list of one
+    /// secret). The answer says in words whether the vault was reached and accepted the sign-in; it never holds a secret.
+    /// </summary>
+    public static async Task<VaultTestResult> TestAsync(ConnectionDefinition definition, ISecretResolver signInSecrets, VaultProviderOptions? options = null, CancellationToken ct = default)
+    {
+        options ??= new();
+        var started = options.Time.GetTimestamp();
+        using IVaultClient client = ConnectionKinds.SpeaksOpenBao(definition.KindName) ? new OpenBaoClient(definition, signInSecrets, options) : new AzureKeyVaultClient(definition, signInSecrets, options);
+        try
+        {
+            var message = await client.TestAsync(ct).ConfigureAwait(false);
+            return new VaultTestResult(true, true, message, false, (long)options.Time.GetElapsedTime(started).TotalMilliseconds);
+        }
+        catch (VaultReadException e)
+        {
+            return new VaultTestResult(false, e.Reached, e.Detail ?? e.Message, e.IsTemporary, (long)options.Time.GetElapsedTime(started).TotalMilliseconds);
+        }
+    }
+
     /// <summary>Forgets every value kept in memory (a person changed a secret and wants it read now).</summary>
     public void Forget() => _cache.Forget();
 
@@ -133,4 +159,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, ISecretRe
 internal interface IVaultClient : IDisposable
 {
     Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, CancellationToken ct);
+
+    /// <summary>Signs in as the connection says and asks the vault one question that needs the sign-in; throws <see cref="VaultReadException"/> when either fails.</summary>
+    Task<string> TestAsync(CancellationToken ct);
 }

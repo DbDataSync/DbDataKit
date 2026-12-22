@@ -59,6 +59,25 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         }
     }
 
+    public async Task<string> TestAsync(CancellationToken ct)
+    {
+        const string reference = "(test)";
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"secrets?api-version={ApiVersion}&maxresults=1");
+            if (_identity is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await ManagedIdentityTokenAsync(reference, "secrets", ct).ConfigureAwait(false));
+            using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
+            // listing needs its own permission: a sign-in that may read secrets by name and not list them is still a working sign-in
+            if (response.StatusCode == HttpStatusCode.Forbidden) return "Signed in to the vault; this identity may not list secrets (reading one by name may still be allowed).";
+            if (!response.IsSuccessStatusCode) throw VaultHttp.Refused(reference, _d, "secrets", response.StatusCode);
+            return $"Signed in to the vault ({_d.SignIn!.Method}).";
+        }
+        catch (Exception e) when (e is not VaultReadException and not OperationCanceledException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw VaultHttp.Failure(reference, _d, "secrets", e);
+        }
+    }
+
     /// <summary>The managed identity's token for Key Vault, from the machine's instance metadata service, kept until shortly before it ends.</summary>
     private async Task<string> ManagedIdentityTokenAsync(string reference, string path, CancellationToken ct)
     {

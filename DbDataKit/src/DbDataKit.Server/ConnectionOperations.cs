@@ -16,7 +16,7 @@ public sealed record ConnectionList(IReadOnlyList<string> Kinds, IReadOnlyList<s
 public sealed record ConnectionNameInput([property: Description("The connection's name, as connection list gives it.")] string Name);
 
 public sealed record ConnectionTemplateInput(
-    [property: Description("The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob or report-catalog.")] string Kind,
+    [property: Description("The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault or azure-key-vault.")] string Kind,
     [property: Description("The connection's name: a letter, then letters, digits, '-', '_' and '.'.")] string Name,
     [property: Description("For kind http only: slack, teams, signed or oauth.")] string? Flavor = null);
 
@@ -71,7 +71,7 @@ public sealed record ConnectionRevoked(bool Ok, string Message);
 public sealed class ConnectionOperations(ConsoleConnections connections, McpClientConnections mcpClients)
 {
     /// <summary>The kinds of connection the console keeps, in the order the screen offers them.</summary>
-    public static readonly IReadOnlyList<string> Kinds = [ConnectionKinds.Http, ConnectionKinds.ModelProvider, ConnectionKinds.Smtp, ConnectionKinds.Sftp, ConnectionKinds.Scp, ConnectionKinds.Ftps, ConnectionKinds.Smb, ConnectionKinds.S3, ConnectionKinds.AzureBlob, ConnectionKinds.ReportCatalog];
+    public static readonly IReadOnlyList<string> Kinds = [ConnectionKinds.Http, ConnectionKinds.ModelProvider, ConnectionKinds.Smtp, ConnectionKinds.Sftp, ConnectionKinds.Scp, ConnectionKinds.Ftps, ConnectionKinds.Smb, ConnectionKinds.S3, ConnectionKinds.AzureBlob, ConnectionKinds.ReportCatalog, ConnectionKinds.OpenBao, ConnectionKinds.HashiCorpVault, ConnectionKinds.AzureKeyVault];
 
     /// <summary>The flavors of an http connection a template is made for.</summary>
     public static readonly IReadOnlyList<string> Flavors = ["slack", "teams", "signed", "oauth"];

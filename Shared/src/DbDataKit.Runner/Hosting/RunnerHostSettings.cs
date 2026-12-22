@@ -114,6 +114,11 @@ public sealed record RunnerHostSettings(string Directory)
         return new SecretResolverChain(providers);
     }
 
+    /// <summary>The vault connections <c>vault:</c> references read: the files in the runner's <paramref name="folder"/> (<c>vaults/</c>), then the copies the console handed over.</summary>
+    public static DbDataKit.Secrets.Vault.IVaultConnections VaultConnections(string folder, DbDataKit.State.ConnectionCopies copies) =>
+        new DbDataKit.Secrets.Vault.LayeredVaultConnections(new DbDataKit.Secrets.Vault.VaultConnectionFolder(folder),
+            new DbDataKit.Secrets.Vault.VaultConnectionLookup(name => copies.Get(name) is { } copy ? new DbDataKit.Secrets.Vault.VaultConnectionText(copy.Definition, $"the copy of the connection '{name}' (sent by {copy.SentBy})") : null));
+
     /// <summary>
     /// Makes the connector runtime that serves a slot as a hosted connection, from the connections, the secrets and the slot resolver the host uses; null: the runner hosts no connections (a task asks for its login with
     /// <c>ResolveConnection</c>).

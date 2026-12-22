@@ -12,6 +12,7 @@
     <Using Include="DbDataKit.Testing" />
     <Using Include="DbDataKit.Testing.State" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.Vault" />
     <DbDataKitReference Include="Testing.State" />
     <DbDataKitReference Include="Host" />   <!-- the host API served from a test socket: what the host tells the console's container -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

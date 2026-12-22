@@ -45,7 +45,7 @@ public sealed class SecretStore
         // systemd LoadCredential= and container secret mounts: secret:<name> resolves to a file in that directory.
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         return new SecretStore(
-            DbDataKit.Secrets.Vault.VaultChains.With([store, new EnvSecretProvider(environment), new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials })], dataDirectory),
+            [store, new EnvSecretProvider(environment), new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials })],
             store);
     }
 

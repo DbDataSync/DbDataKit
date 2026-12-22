@@ -32,7 +32,7 @@ internal static class VaultHttp
     {
         VaultReadException v => v,
         HttpRequestException { InnerException: SocketException } or HttpRequestException { StatusCode: null } or TaskCanceledException or TimeoutException =>
-            new(reference, d.Name, path, $"The vault connection '{d.Name}' ({d.Endpoint}) could not be reached to read '{path}': {Reason(e)}", temporary: true, e),
+            new(reference, d.Name, path, $"The vault connection '{d.Name}' ({d.Endpoint}) could not be reached to read '{path}': {Reason(e)}", temporary: true, e, reached: false),
         SecretNotSetException s =>
             new(reference, d.Name, path, $"The vault connection '{d.Name}' cannot sign in to read '{path}': its secret `{s.Reference}` is not set.", temporary: false, e),
         ConnectionFailureException c =>

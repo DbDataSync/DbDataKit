@@ -70,6 +70,19 @@ public sealed class SecretReferenceTests : IDisposable
     }
 
     [Fact]
+    public async Task Vault_reference_as_the_password_part_reads_a_vault_connection_in_the_data_directory()
+    {
+        await using var vault = await DbDataKit.Testing.Vault.FakeVault.StartAsync();
+        vault.AddToken("s.gw").Put("secret", "db/erp", new Dictionary<string, string> { ["password"] = "vault-pw" });
+        Directory.CreateDirectory(Path.Combine(_dir, "vaults"));
+        File.WriteAllText(Path.Combine(_dir, "vaults", "corp.yaml"), $"schema: connection/2\nkind: openbao\nname: corp\nendpoint: {vault.Address}\nsign_in:\n  method: token\n  key_secret: file:{SecretFile("s.gw")}\n");
+        var (runtime, redactor) = Runtime();
+
+        Assert.Equal("Server=db;User Id=u;Password=vault-pw;Database=d", runtime.ResolveConnectionString("k", "Server=db;User Id=u;Password=vault:corp/db/erp#password;Database=d", EngineNames.SqlServer));
+        Assert.Equal("login failed ***", redactor.Redact("login failed vault-pw"));
+    }
+
+    [Fact]
     public void File_reference_whole_string_and_password_part()
     {
         var (runtime, _) = Runtime();

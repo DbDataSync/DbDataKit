@@ -64,6 +64,24 @@ internal sealed class OpenBaoClient : IVaultClient
         }
     }
 
+    public async Task<string> TestAsync(CancellationToken ct)
+    {
+        const string reference = "(test)";
+        try
+        {
+            var token = await TokenAsync(reference, "auth/token/lookup-self", stale: null, ct).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, "v1/auth/token/lookup-self");
+            Headers(request, token);
+            using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) throw VaultHttp.Refused(reference, _d, "auth/token/lookup-self", response.StatusCode);
+            return $"Signed in to the vault ({_d.SignIn!.Method}).";
+        }
+        catch (Exception e) when (e is not VaultReadException and not OperationCanceledException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw VaultHttp.Failure(reference, _d, "auth/token/lookup-self", e);
+        }
+    }
+
     private bool SignsIn => _d.SignIn?.Method is "client_certificate" or "approle";
 
     private void Headers(HttpRequestMessage request, string token)

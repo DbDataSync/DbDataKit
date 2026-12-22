@@ -153,6 +153,19 @@ public sealed class FakeVault : IAsyncDisposable
             await response.WriteAsJsonAsync(new JsonObject { ["access_token"] = token, ["expires_in"] = 3600, ["token_type"] = "Bearer" }).ConfigureAwait(false);
             return;
         }
+        if (path == "/secrets" && request.Method == "GET")
+        {
+            var bearer = request.Headers.Authorization.ToString();
+            if (!bearer.StartsWith("Bearer ", StringComparison.Ordinal) || !_azureTokens.ContainsKey(bearer[7..])) { response.StatusCode = 401; return; }
+            await response.WriteAsJsonAsync(new JsonObject { ["value"] = new JsonArray([.. _azure.Keys.Take(1).Select(k => (JsonNode)new JsonObject { ["id"] = $"{Address}/secrets/{k}" })]) }).ConfigureAwait(false);
+            return;
+        }
+        if (path == "/v1/auth/token/lookup-self" && request.Method == "GET")
+        {
+            if (!_tokens.ContainsKey(request.Headers["X-Vault-Token"].ToString())) { response.StatusCode = 403; return; }
+            await response.WriteAsJsonAsync(new JsonObject { ["data"] = new JsonObject { ["ttl"] = 3600 } }).ConfigureAwait(false);
+            return;
+        }
         if (path.StartsWith("/secrets/", StringComparison.Ordinal))
         {
             var bearer = request.Headers.Authorization.ToString();

@@ -21,6 +21,7 @@
     <DbDataKitReference Include="Serving.Notify" />   <!-- the producer side of data.changed, run against a real Gateway; plan 24a UC13 -->
     <DbDataKitReference Include="Testing.Kerberos" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.Vault" />
     <DbDataKitReference Include="Testing.State" />
     <Using Include="DbDataKit.Testing" />
     <Using Include="DbDataGateway.Tests.Support" />
