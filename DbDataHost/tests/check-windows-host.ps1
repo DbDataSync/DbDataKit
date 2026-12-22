@@ -20,8 +20,8 @@ finds the Linux zip and its files beside the installed program. No program is gi
 
 Run as an administrator of a machine with the Hyper-V role and nothing of an earlier install in C:\ProgramData\DbDataKit, with the images saved in
 one archive, the host's Linux release packaged and the host's Windows program published:
-  pwsh DbDataHost/tests/check-windows-host.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
-    [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+  pwsh DbDataHost/tests/check-windows-host.ps1 -Program <the dbdatakit program> -Release <the release's zip> -OsImages <a folder for the OS images> `
+    -Archive <the images' archive> [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
   pwsh DbDataHost/tests/check-windows-host.ps1 -Scoop -Release <the release's zip> -OsImages <a folder for the OS images> -Archive <the images' archive> `
     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
 The archive is `docker save` of the five images. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
@@ -31,11 +31,12 @@ the zip, signed by a test Sigstore whose trust its program is built with; its ar
 A stop that ends in the hang of Hyper-V nested in a VM (HyperVHang.psm1: the guest shut down, and Hyper-V does not turn the VM off) fails the
 check with a message naming it, like any other failure.
 #>
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Position = 0)][string]$Program,
-    [Parameter(Mandatory, Position = 1)][string]$Release,
-    [Parameter(Mandatory, Position = 2)][string]$OsImages,
-    [Parameter(Mandatory, Position = 3)][string]$Archive,
+    [string]$Program,
+    [Parameter(Mandatory)][string]$Release,
+    [Parameter(Mandatory)][string]$OsImages,
+    [Parameter(Mandatory)][string]$Archive,
     [switch]$Scoop,
     [switch]$Upgrade,
     [string]$Second,

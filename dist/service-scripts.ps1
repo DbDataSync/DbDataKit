@@ -6,8 +6,9 @@
 # must be free to replace on an update. The install registers the service with the program's own `service install`, starts it and waits for its
 # health check; it joins no console: the console's Add server page (or `dbdatakit-console setup invite <product>`) prints the command that does.
 # The regions keep_* are the scripts of a product whose own command registers its service (`scoopKeepsService`, the host service): Scoop puts the files in
-# place and leaves the service to `service install`, which the administrator runs with options of their own; Scoop only makes the service's program
-# run from the installed version, stops it while a version is replaced or removed, and unregisters it on an uninstall.
+# place and leaves the service to `service install`, which the administrator runs with options of their own. The service runs from the `current` folder of
+# the Scoop app. Scoop refuses to update a program that runs, so the administrator stops the service first and the new version's post_install starts
+# it again; an uninstall stops the service and unregisters it.
 # Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service, docs/install.md#on-windows
 
 # >>> bound by dist/dist.py
@@ -159,7 +160,7 @@ if ($registered -and -not (UnderFolder $registered $appDir)) {
 foreach ($kept in @(Get-ChildItem -LiteralPath $dir -Filter '*.zip_' -File -ErrorAction SilentlyContinue)) {
   Move-Item -LiteralPath $kept.FullName -Destination ($kept.FullName.Substring(0, $kept.FullName.Length - 1)) -Force
 }
-# an update that stopped the service starts it again: it runs from `current`, which now names this version
+# an update the administrator began with the service stopped starts it again: it runs from `current`, which now names this version
 $own = ServicePath $Service
 if ($own -and (UnderFolder $own $appDir)) {
   $svc = Get-Service -Name $Service

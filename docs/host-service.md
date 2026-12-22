@@ -978,9 +978,18 @@ The install:
 in the host's folder. `scoop uninstall -g dbdatakit` runs it first, so removing the package leaves no service pointing at a program that is gone.
 
 The service runs the program from Scoop's folder for the installed version, `C:\ProgramData\scoop\apps\dbdatakit\current`.
-`scoop update -g dbdatakit` stops the service while it replaces the files, and starts it again from the new version. The VM and the host in it stay on
-the release they run until `dbdatakit upgrade --release` moves them ([Upgrade the host in the VM](#upgrade-the-host-in-the-vm)); the zip and the
-files the update puts beside the program are the release it moves them to.
+`scoop update -g dbdatakit` refuses to run while the service does (`The following instances of "dbdatakit" are still running`), so stop it first and
+the update starts it again from the new version:
+
+```
+PS> Stop-Service DbDataKit
+PS> scoop update -g dbdatakit
+PS> Get-Service DbDataKit
+Running  DbDataKit  DbDataKit
+```
+
+The VM and the host in it stay on the release they run until `dbdatakit upgrade --release` moves them ([Upgrade the host in the VM](#upgrade-the-host-in-the-vm));
+the zip and the files the update puts beside the program are the release it moves them to.
 
 ### What the service does
 

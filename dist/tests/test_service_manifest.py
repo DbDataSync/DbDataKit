@@ -192,7 +192,8 @@ class HostManifestTests(unittest.TestCase):
         self.assertIn("$Service = 'DbDataKit'", post)
         self.assertLess(post.index("if (-not $global)"), post.index("Move-Item"))
         self.assertIn("'*.zip_'", post)
-        # the program's own `service install` makes the service; the package unregisters it on an uninstall only, and stops it while a version is replaced
+        self.assertIn("Start-Service -Name $Service", post)
+        # the program's own `service install` makes the service; the package unregisters it on an uninstall only, and starts one an update found stopped
         self.assertIn("$Unregister = 'service uninstall'", undo)
         self.assertIn("if ($cmd -eq 'uninstall')", undo)
         self.assertNotIn("Remove-NetFirewallRule", undo)

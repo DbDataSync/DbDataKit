@@ -304,8 +304,8 @@ def service_scripts(meta, rid, env):
 
 def keep_scripts(meta, rid):
     """(post_install, pre_uninstall) of the manifest of a product whose own command registers its Windows service (`scoopKeepsService`, dist/service-scripts.ps1,
-    the regions keep_*): a global install only; the service runs from the installed version, is stopped while a version is replaced or removed, and
-    is unregistered on an uninstall, which keeps the product's data."""
+    the regions keep_*): a global install only; the service runs from the installed version, is started again by an update that was begun with it stopped, and is stopped
+    and unregistered on an uninstall, which keeps the product's data."""
     service = meta.get("service") or {}
     if not service.get("name") or not service.get("unregister"):
         raise SystemExit(f"{meta['product']}: scoopKeepsService needs service.name and service.unregister")
