@@ -1,6 +1,6 @@
 namespace DbDataKit.Web.Trust;
 
-/// <summary>What is on the other end of a pairing (plan 13, W12): a console, another server calling this one for a named purpose, or a command line on someone's machine.</summary>
+/// <summary>What issued a token a server takes: the console, or (in tests and older records) another client.</summary>
 public enum ClientKind
 {
     Console,
@@ -8,7 +8,7 @@ public enum ClientKind
     Cli,
 }
 
-/// <summary>A client as a server knows it after pairing: who it is, its public signing key, and the most any of its users may do here.</summary>
+/// <summary>A client a server takes tokens from: who it is, its public signing key, and the most any of its users may do here.</summary>
 /// <param name="Id">The client's id (the token's issuer).</param>
 /// <param name="Name">A label for lists and the audit.</param>
 /// <param name="PublicKey">The Ed25519 public key tokens are checked against.</param>
@@ -18,7 +18,7 @@ public enum ClientKind
 /// <param name="Generation">The client's compatibility generation when it paired (24a UC04); null when it did not say (an older client) or the entry predates it.</param>
 public sealed record PairedClient(string Id, string Name, byte[] PublicKey, ServerRole Ceiling, ClientKind Kind = ClientKind.Console, DateTimeOffset? PairedAt = null, int? Generation = null);
 
-/// <summary>The server's list of paired clients (kept in <c>server.yaml</c> by <see cref="PairedClientsFile"/>).</summary>
+/// <summary>The clients a server takes tokens from: the console, whose key the published trust policy carries (<see cref="PolicyConsoles"/>).</summary>
 public interface IPairedClients
 {
     PairedClient? Find(string clientId);
