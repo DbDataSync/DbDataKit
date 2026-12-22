@@ -1,10 +1,14 @@
-# TRUST: one way for the suite's parts to trust each other
+# TRUST: one way for the suite's members to trust each other
 
 ## Goal
 
+A **member** is any program that has joined the suite and holds a suite certificate: each instance of the console, a Gateway, a Runner or the
+Workspace, the host service on each machine, the ODBC proxy, an OpenBao node and the copy task between vault zones. People and their command
+lines are not members: they sign in with their own token.
+
 Every call from one part of the suite to another is trusted the same way. The console is the suite's certificate authority: it issues every
 instance and every host a certificate at join that names its kind, its group and its instance, and renews it before it expires. Every call between
-parts uses mutual TLS, and each side checks the other's certificate against the suite's authority. What a caller may do is decided by one policy
+members uses mutual TLS, and each side checks the other's certificate against the suite's authority. What a caller may do is decided by one policy
 the console publishes from its configuration: which kinds and groups may call which service, which data source and which secret. No direction has a
 credential, pairing or pinning scheme of its own.
 
@@ -24,49 +28,49 @@ Every certificate is self-signed (`DbDataKit.Hosting.Certificates`, `SelfSigned.
   Gateway group has a group certificate (`GroupCertificate.cs`).
 - **The console to the identity home**: an OIDC client secret and the home's pinned certificate (`ConsoleHome.cs`).
 
-These local links are not calls between parts and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
+These local links are not calls between members and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
 container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), the Windows front and a service
 (`X-DbDataKit-Front`), and the Gateway and its 32-bit worker (a secret per launch). People and clients signing in (the identity home, access tokens)
-are a person's identity, not a part's, and are IDENTITY's.
+are a person's identity, not a member's, and are IDENTITY's.
 
 ## The design
 
 - **The suite's authority.** At its setup the console makes a root (ECDSA P-256) that signs only two keys and is then kept only in the
-  passphrase-sealed key export (`dbdatakit key export`), off the console's volume: an issuing key for parts' certificates and a policy key for the
-  policy. A stolen console key is replaced from the root without any part joining again. The root's certificate is the one trust anchor every part
+  passphrase-sealed key export (`dbdatakit key export`), off the console's volume: an issuing key for members' certificates and a policy key for the
+  policy. A stolen console key is replaced from the root without any member joining again. The root's certificate is the one trust anchor every member
   keeps, and the join command pins the root's fingerprint, not the console's own certificate, so a renewed console certificate never breaks a join.
   Only the source console of the suite issues certificates and signs the policy (CONFIG, "Which console is the source"); another console forwards.
-- **A part's certificate.** At join (the service join and the host's `dbdatakit join`), the part makes its key, which never leaves it, and the
+- **A member's certificate.** At join (the service join and the host's `dbdatakit join`), the member makes its key, which never leaves it, and the
   console issues a certificate for it: a URI name `dbdatakit:<kind>:<group>:<instance>` (kinds `console`, `gateway`, `runner`, `workspace`, `proxy`,
   `host`, `vault` (an OpenBao node, its group the zone), `sync` (the copy task, OPENBAO-4)); group and instance names allow no `:` and no glob
   characters, its addresses as DNS and IP names, client and server use, valid 30 days and renewed at two thirds of its life over the same mutual TLS; an instance the
   console has forgotten is refused renewal. The join keeps its role ceiling, which the certificate carries. Each certificate's start is backdated by
   the library's one clock tolerance, which every check uses.
-- **Every call between parts** uses mutual TLS with the part's certificate on both sides, checked against the suite's root, its validity, and the
-  revocation list below. One library does it for every listener and every client (`Shared/src/DbDataKit.Trust`); no part writes its own check.
+- **Every call between members** uses mutual TLS with the member's certificate on both sides, checked against the suite's root, its validity, and the
+  revocation list below. One library does it for every listener and every client (`Shared/src/DbDataKit.Trust`); no member writes its own check.
 - **The policy.** One file in the console's configuration repository (`trust-policy/1`) says what each caller may do: rules of the form "kind and
   group may call this service's area", "a Runner group or Gateway group may read this proxy source", "a group may read these secrets". The console
-  publishes it, signed with the policy key, to every part; each part checks its local copy, so a part enforces it while the console is down. The
-  policy carries a sequence number and its issue time: a part refuses a lower number than it holds, and a console restored from a backup raises the
-  number and asks before it admits again anything forgotten since. A part with no policy refuses every call except join, renewal and fetching the
-  policy; a part whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
+  publishes it, signed with the policy key, to every member; each member checks its local copy, so a member enforces it while the console is down. The
+  policy carries a sequence number and its issue time: a member refuses a lower number than it holds, and a console restored from a backup raises the
+  number and asks before it admits again anything forgotten since. A member with no policy refuses every call except join, renewal and fetching the
+  policy; a member whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
   it from the policy and not from a pairing.
 - **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy at once and every hour;
-  a peer the console cannot reach accepts a revoked part for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost issuing or policy key is replaced from the offline root; a lost root means every part joins again.
+  a peer the console cannot reach accepts a revoked member for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost issuing or policy key is replaced from the offline root; a lost root means every member joins again.
 - **What a certificate says comes from the join.** Its kind, group, ceiling and names are those of the join token the console made, never what the
-  part asks for; every outbound call names the kind and group it expects, and the library refuses any other.
+  member asks for; every outbound call names the kind and group it expects, and the library refuses any other.
 - **The list of issued certificates.** The console publishes, signed with the policy, the serial, kind and group of every certificate it issued;
-  a part or a vault node refuses a certificate not on the list, so a console key used outside the console's own code shows on every peer. Every new
+  a member or a vault node refuses a certificate not on the list, so a console key used outside the console's own code shows on every peer. Every new
   instance and every policy change that widens a secret or source read raises an alert on Monitoring.
 - **A ceiling on staleness.** A policy and revocation list carry an issue time and a next-update time. The console signs them again every hour
-  even when nothing changed (a new issue time, the same content), pushes them, and a part also asks for them when an hour passes without one, so
-  freshness measures contact with the console, not change. A part whose copy was issued more than 7 days ago (the default; a setting of the suite)
-  refuses secret reads, proxy source reads and calls from peers until it has a newer one, so a cut-off part cannot honour a removed rule for ever;
+  even when nothing changed (a new issue time, the same content), pushes them, and a member also asks for them when an hour passes without one, so
+  freshness measures contact with the console, not change. A member whose copy was issued more than 7 days ago (the default; a setting of the suite)
+  refuses secret reads, proxy source reads and calls from peers until it has a newer one, so a cut-off member cannot honour a removed rule for ever;
   its cached secrets stay usable while its policy is fresh.
-- **Link health, one model for every link between parts.** Each part records, for every link it depends on (the console's policy and renewal, its
+- **Link health, one model for every link between members.** Each member records, for every link it depends on (the console's policy and renewal, its
   vault, the ODBC proxy, a Gateway it notifies, its host), the last success, the last failure with its classified reason, and the deadline the link's
   freshness sets (the policy's 7 days, a certificate's end, a cached secret's limit). It reports them with its status, and the console's Monitoring
-  shows every part's links in one view, warns when a link has failed for an hour, and raises an error a day before a deadline. Example: a Gateway
+  shows every member's links in one view, warns when a link has failed for an hour, and raises an error a day before a deadline. Example: a Gateway
   in a DMZ whose firewall blocks the console shows "policy: last fetched 3 days ago, refused by network; reads stop in 4 days". The model lives in
   `DbDataKit.Monitoring` beside the run health, and every link of this subject and of OPENBAO reports through it.
 - **Zones in the policy.** Each group belongs to named zones; a rule that grants a secret or a source outside the group's zones is refused when the
@@ -77,18 +81,18 @@ are a person's identity, not a part's, and are IDENTITY's.
   or widen the policy; the published certificate list, the alerts and the vaults' audit logs, kept off the console, make that visible.
 - **The console's calls to a server** keep the console's token for what a person may do (it carries the person's claims, which is IDENTITY's), over
   mutual TLS that proves the caller is the console.
-- **The Windows front** passes a part's calls to the console through unopened, on a listener of the console for parts (as it passes 7822, 7840
-  and 7860), so the part's certificate reaches the console; the front checks the certificate of each service it serves with the library.
+- **The Windows front** passes a member's calls to the console through unopened, on a listener of the console for members (as it passes 7822, 7840
+  and 7860), so the member's certificate reaches the console; the front checks the certificate of each service it serves with the library.
 - **Command lines that publish or manage from a person's desk** (`RunnerPublishClient`, `StorePublishing`, `AppsRemote`, `group-key take`) are a
-  person, not a part: they use the person's access token (IDENTITY) over TLS checked against the suite's root, with no pairing code.
-- **OpenBao** signs parts in by these certificates and takes its rules from the same policy (OPENBAO), so secrets add no second trust scheme.
+  person, not a member: they use the person's access token (IDENTITY) over TLS checked against the suite's root, with no pairing code.
+- **OpenBao** signs members in by these certificates and takes its rules from the same policy (OPENBAO), so secrets add no second trust scheme.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| TRUST-1 | **The authority, certificates and the library** (owner, 2026-12-22): the root made at setup and kept only in the sealed key export, with an issuing key and a policy key the console keeps; the join command pins the root; a certificate issued at the service join and at the host's join, valid 30 days and renewed at two thirds of its life, with one clock tolerance; `Shared/src/DbDataKit.Trust` checks a peer for every listener and client (root, validity, kind, group, the revocation list); `trust-policy/1` read, signed with the policy key, numbered so an older one is refused, and published to every part with the revocation list and the console's token key; `docs/formats.json` entries and the `docs/ui-editors.md` row for the policy; the policy and revocation list signed again every hour with a new issue time even when unchanged, pushed and also fetched by a part after an hour without one; the stale ceiling a setting, 7 days by default; link health in `DbDataKit.Monitoring` (last success, last failure and reason, deadline per link) reported by every part and shown on the console's Monitoring, with a warning after an hour of failure and an error a day before a deadline | none | L | a test joins a Runner and a Gateway and each presents a certificate the other accepts; an instance forgotten on the console is refused by both and cannot renew; a policy not signed by the authority is refused naming the file; an unchanged policy is signed again each hour and a part cut off from the console shows the failing link and its deadline on Monitoring |
-| TRUST-2 | **Every call between parts on the standard** (owner, 2026-12-22): the console's calls to servers and the hosts' calls to the console move to mutual TLS checked by the library (the per-server trust list, its rollover and the host's signed requests go); the Runner's calls to a Gateway use the standard and the policy (the code pairing goes: `gateway add --code`, `gateways.json`, `GatewayNoun`, `GatewayPairings`, `GatewayPairingApi`, and the console's `server link`); the ODBC proxy accepts only certificates of the suite and decides each source read by the policy (the grant goes: `OdbcProxyGrant`, its issuer, its validator, `x-odbc-proxy-grant`); the pairing codes, announcements and the bundle token go (`PairingClient`, `ConsoleAnnouncer`, `ConsoleBundle`), and the command lines that used codes use a person's access token; the trust-list machinery goes (`ConsoleKeyRotation`, `KeyRotation`, `ConsoleCertificateRenewal`, `CertificateStatusEndpoint`, `OwnCertificate`); the Gateway's `GroupCertificate` goes (the instance certificate names the group); `GatewayLineageClient` and the data-change calls (`DataChangeNotifier`, `RunnerDataChanges`) use the standard; the console's token key reaches servers in the policy (`ConsoleSigningKey`, `ControlRunApproval`); the Windows front passes parts' calls to the console through and checks the services' certificates; the console's policy screen edits who may call what | TRUST-1 | L | the CI suites of the console, the Gateway, the Runner and the proxy pass with no pinned trust list, no pairing code and no grant left in the code; a Runner of a group the policy does not list is refused a proxy source naming the source and its group |
+| TRUST-1 | **The authority, certificates and the library** (owner, 2026-12-22): the root made at setup and kept only in the sealed key export, with an issuing key and a policy key the console keeps; the join command pins the root; a certificate issued at the service join and at the host's join, valid 30 days and renewed at two thirds of its life, with one clock tolerance; `Shared/src/DbDataKit.Trust` checks a peer for every listener and client (root, validity, kind, group, the revocation list); `trust-policy/1` read, signed with the policy key, numbered so an older one is refused, and published to every member with the revocation list and the console's token key; `docs/formats.json` entries and the `docs/ui-editors.md` row for the policy; the policy and revocation list signed again every hour with a new issue time even when unchanged, pushed and also fetched by a member after an hour without one; the stale ceiling a setting, 7 days by default; link health in `DbDataKit.Monitoring` (last success, last failure and reason, deadline per link) reported by every member and shown on the console's Monitoring, with a warning after an hour of failure and an error a day before a deadline | none | L | a test joins a Runner and a Gateway and each presents a certificate the other accepts; an instance forgotten on the console is refused by both and cannot renew; a policy not signed by the authority is refused naming the file; an unchanged policy is signed again each hour and a member cut off from the console shows the failing link and its deadline on Monitoring |
+| TRUST-2 | **Every call between members on the standard** (owner, 2026-12-22): the console's calls to servers and the hosts' calls to the console move to mutual TLS checked by the library (the per-server trust list, its rollover and the host's signed requests go); the Runner's calls to a Gateway use the standard and the policy (the code pairing goes: `gateway add --code`, `gateways.json`, `GatewayNoun`, `GatewayPairings`, `GatewayPairingApi`, and the console's `server link`); the ODBC proxy accepts only certificates of the suite and decides each source read by the policy (the grant goes: `OdbcProxyGrant`, its issuer, its validator, `x-odbc-proxy-grant`); the pairing codes, announcements and the bundle token go (`PairingClient`, `ConsoleAnnouncer`, `ConsoleBundle`), and the command lines that used codes use a person's access token; the trust-list machinery goes (`ConsoleKeyRotation`, `KeyRotation`, `ConsoleCertificateRenewal`, `CertificateStatusEndpoint`, `OwnCertificate`); the Gateway's `GroupCertificate` goes (the instance certificate names the group); `GatewayLineageClient` and the data-change calls (`DataChangeNotifier`, `RunnerDataChanges`) use the standard; the console's token key reaches servers in the policy (`ConsoleSigningKey`, `ControlRunApproval`); the Windows front passes members' calls to the console through and checks the services' certificates; the console's policy screen edits who may call what | TRUST-1 | L | the CI suites of the console, the Gateway, the Runner and the proxy pass with no pinned trust list, no pairing code and no grant left in the code; a Runner of a group the policy does not list is refused a proxy source naming the source and its group |
 
 ## Proposed decisions
 
