@@ -27,7 +27,7 @@ systemctl cat "$unit" | grep -E '^Exec(Start|Stop)=' || { echo "$unit has no Exe
 
 systemctl enable "$unit" > /dev/null 2>&1
 for policy in always unless-stopped; do
-  podman run -d --name "dbdatakit-check-$policy" --restart "$policy" --entrypoint sleep "$image" infinity > /dev/null
+  podman run -d --name "dbdatakit-check-$policy" --network none --restart "$policy" --entrypoint sleep "$image" infinity > /dev/null
 done
 for policy in always unless-stopped; do
   [[ $(podman inspect -f '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}' "dbdatakit-check-$policy") == "running $policy" ]] \
@@ -48,7 +48,11 @@ podman ps --all > /dev/null
 echo "after the power cut: always $(podman inspect -f '{{.State.Status}}' dbdatakit-check-always), unless-stopped $(podman inspect -f '{{.State.Status}}' dbdatakit-check-unless-stopped)"
 
 # the machine starts: the unit starts what it starts
-systemctl restart "$unit"
+# the unit's start fails when a container it starts fails; its log says which and why
+if ! systemctl restart "$unit"; then
+  journalctl --unit "$unit" --no-pager --lines 30 || true
+  echo "$unit failed"
+fi
 sleep 2
 always=$(podman inspect -f '{{.State.Status}}' dbdatakit-check-always)
 unless=$(podman inspect -f '{{.State.Status}}' dbdatakit-check-unless-stopped)
