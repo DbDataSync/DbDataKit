@@ -284,9 +284,8 @@ history of the subject's file at commit e534cbe66.
 - **SANDBOX's wslc findings** (from "The sandbox"): what the CI check found on Windows Server 2025, what is known of wslc from its package and
   source, the check by hand on Windows 11 and wslc's start times.
 - **The wslc job's lost steps** (from CI's tasks): a step of `sandbox-wslc / wslc on Windows Server 2025` runs past its own limit, the job is
-  cancelled at 40 minutes and its log is lost (`docs/ci-flakes.md`). The job is reported, not required (`REPORTED_ONLY` in
-  `scripts/ci_required.py`). While wslc is paused, `sandbox-wslc.yml` is meant to run only when dispatched by hand; today the workflow Pull request
-  still calls it for a change to the sandbox library, and the promotion run calls it.
+  cancelled at 40 minutes and its log is lost (`docs/ci-flakes.md`). While wslc is paused, `sandbox-wslc.yml` runs only when
+  dispatched by hand; no other workflow calls it.
 - **wslc as the production path on Windows** (from CI's section on the plan CONTAINERS): the wslc jobs of `sandbox-wslc.yml` matter again when
   wslc is un-parked.
 - **The installed-suite fixture on Windows with wslc** (from TESTING's tasks).
