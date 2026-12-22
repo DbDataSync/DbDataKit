@@ -5,14 +5,23 @@ using DbDataKit.Connections.Api.Files;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Connectors;
 using DbDataKit.Dialect;
+using DbDataKit.OdbcProxy;
 using DbDataKit.Outbound;
 using DbDataKit.Runner.Connections;
 using DbDataKit.Jobs.Http;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Runner.Connectors;
+
+/// <summary>
+/// What the caller of an ODBC proxy presents: its certificate, which the proxy sees in the TLS handshake (the private key stays in this process), and the credential the proxy checks against that certificate. The runtime takes both as they are given and
+/// stores neither; where a host gets them from is outside the connector runtime.
+/// Design: docs/odbc-proxy.md#reading-through-the-proxy
+/// </summary>
+public sealed record OdbcProxyCredentials(X509Certificate2 Holder, string Credential);
 
 /// <summary>What the runner's connector runtime is given besides the connections and secrets: the outbound gate, the audit, the log and the settings.</summary>
 public sealed record ConnectorRuntimeOptions
@@ -45,6 +54,9 @@ public sealed record ConnectorRuntimeOptions
 
     /// <summary>The HTTP handler under the outbound gate's checks; null: a new one per connection. A test gives its own.</summary>
     public Func<SocketsHttpHandler>? HttpHandler { get; init; }
+
+    /// <summary>The certificate and credential this runner presents to the proxy a connection with an <c>odbc_proxy</c> section names; null: the runner holds none, and such a connection is refused with the code <see cref="RunnerConnectorRuntime.OdbcProxyNoCredentials"/>.</summary>
+    public Func<ConnectionDefinition, OdbcProxyCredentials?>? OdbcProxyCredentials { get; init; }
 }
 
 /// <summary>
@@ -62,6 +74,9 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
 {
     /// <summary>The operation the outbound gate names when it refuses a hosted connection.</summary>
     public const string OutboundOperation = "connection.hosted";
+
+    /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section when the runner has no certificate and credential for the proxy.</summary>
+    public const string OdbcProxyNoCredentials = "odbc-proxy-no-credential";
 
     private readonly ConnectorRuntimeOptions _options = options ?? new ConnectorRuntimeOptions();
 
@@ -118,6 +133,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
 
     private async Task<IDatabaseConnection> OpenDatabaseAsync(ConnectionDefinition definition, HostedOpenRequest request, HostedCalls calls, CancellationToken ct)
     {
+        if (definition.OdbcProxy is not null) return OpenOdbcProxy(definition, request, calls);
         if (!ShippedConnectors.Databases.TryGet(definition.Engine, out var provider))
             throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Unsupported, "engine-not-shipped"),
                 $"The connection '{definition.Name}' is a `{definition.Engine}` connection, which no shipped connector opens (they open {string.Join(", ", ShippedConnectors.Databases.Engines)}).");
@@ -136,6 +152,29 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
         };
         var connection = await DatabaseConnector.OpenAsync(new ConnectionContext { Definition = definition, Login = login, Role = role }, provider, new DatabaseConnectorOptions { Command = "hosted:" + request.Slot }, ct).ConfigureAwait(false);
         return new HostedDatabaseConnection(connection, calls, provider.Dialect(definition), _options.SqlParser);
+    }
+
+    /// <summary>
+    /// A database connection with an <c>odbc_proxy</c> section, read through <see cref="OdbcProxyConnection"/> and not by an ODBC driver of this machine: the proxy's address is checked against the outbound list before anything connects, the connection accepts the one certificate the definition pins, and
+    /// the proxy only reads. The run is named to the proxy (<c>run:&lt;id&gt;</c>) for its audit. The task holds only a handle, as for any database.
+    /// Design: docs/odbc-proxy.md#reading-through-the-proxy
+    /// </summary>
+    private IDatabaseConnection OpenOdbcProxy(ConnectionDefinition definition, HostedOpenRequest request, HostedCalls calls)
+    {
+        var proxy = definition.OdbcProxy!;
+        if (_options.Outbound is { } gate)
+        {
+            if (HostedDestinations.OdbcProxy(definition) is { } destination) gate.Check(OutboundOperation, destination);
+            else if (gate.List.Restricted)
+                throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "outbound-unknown"), $"The connection '{definition.Name}' was not opened: its proxy address cannot be checked against the outbound list.");
+        }
+
+        var caller = _options.OdbcProxyCredentials?.Invoke(definition)
+            ?? throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Login, OdbcProxyNoCredentials),
+                $"The connection '{definition.Name}' reads the source '{proxy.Source}' of an ODBC proxy, and this runner holds no certificate and credential for it.");
+        var pin = proxy.Certificate["sha256:".Length..].ToLowerInvariant();
+        var connection = new OdbcProxyConnection(new OdbcProxyEndpoint(new Uri(proxy.Address), pin), proxy.Source, caller.Holder, caller.Credential, onBehalfOf: "run:" + request.RunId.ToString("D"));
+        return new HostedDatabaseConnection(connection, calls, ShippedConnectors.Databases.TryGet(definition.Engine, out var odbc) ? odbc.Dialect(definition) : DialectCatalog.Builtin.Get(EngineId.Ansi), _options.SqlParser);
     }
 
     /// <summary>

@@ -215,6 +215,28 @@ public sealed class ReportCatalogSpec
 }
 
 /// <summary>
+/// The <c>odbc_proxy:</c> section of a database connection of engine <c>odbc</c> (<c>connection/2</c>, additive): the connection is reached through the ODBC proxy a Windows machine runs, whose address, certificate pin and source it names.
+/// The connection keeps its engine, so its dialect and its connection API are those of any ODBC database; it is read-only, since the proxy never writes, and it has no address, connection string or login of its own: the proxy holds the source's login. The caller's
+/// credential is not part of the file.
+/// Design: docs/odbc-proxy.md#reading-through-the-proxy
+/// </summary>
+[ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "The ODBC proxy an odbc connection is reached through (connection/2).")]
+public sealed class OdbcProxySpec
+{
+    /// <summary>Where the proxy listens: <c>https://host:port</c>, with no path, user name or query.</summary>
+    [ConfigKey(Required = true)]
+    public string Address { get; set; } = "";
+
+    /// <summary>The proxy's certificate as <c>sha256:</c> and 64 hexadecimal digits: the caller accepts that certificate and no other, whatever authority signed it.</summary>
+    [ConfigKey(Required = true, Pattern = "sha256:[0-9A-Fa-f]{64}")]
+    public string Certificate { get; set; } = "";
+
+    /// <summary>The name of the source on the proxy (its screen in the console lists them).</summary>
+    [ConfigKey(Required = true, Pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")]
+    public string Source { get; set; } = "";
+}
+
+/// <summary>
 /// The <c>file_server:</c> section of a connection of kind <c>sftp</c>, <c>scp</c>, <c>ftps</c> or <c>smb</c> (plan 27a IX04; <c>connection/2</c>, additive): the server, the folder every path is relative to, and what the server is <b>pinned</b> to. An SSH server is known by the fingerprint of its host key
 /// (<see cref="HostKeys"/>, <c>SHA256:...</c> as <c>ssh-keygen -lf</c> prints it); a changed key is refused naming it. An FTPS server is trusted by the machine's roots, by <c>tls.ca_file</c> or by <see cref="CertificateSha256"/>, the SHA-256 of its certificate.
 /// </summary>
@@ -467,6 +489,9 @@ public sealed class ConnectionDefinition
 
     /// <summary>The report server (kind <c>report-catalog</c>; plan 32 RC01).</summary>
     public ReportCatalogSpec? ReportCatalog { get; set; }
+
+    /// <summary>Set: the connection is reached through an ODBC proxy (<c>docs/odbc-proxy.md</c>), on a Windows machine, and not by this program's own ODBC drivers. A database connection of engine <c>odbc</c> that is read-only; it has no address, connection string or login of its own.</summary>
+    public OdbcProxySpec? OdbcProxy { get; set; }
 
     /// <summary>How an outside kind signs in; null: it does not.</summary>
     public SignInSpec? SignIn { get; set; }
