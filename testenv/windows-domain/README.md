@@ -384,17 +384,23 @@ The host service on Windows (`docs/host-service.md`, "On Windows, in the VM keep
 `LAB\Administrator`:
 
 1. Take a snapshot of the lab (`lab.sh snapshot NAME` starts every VM again, `cli1` and `ssas1` too: stop them with `lab.sh stop cli1 ssas1`).
-2. Make a certificate for `srv1.lab.test` with `New-SelfSignedCertificate -Subject CN=srv1.lab.test -DnsName srv1.lab.test,srv1 -CertStoreLocation Cert:\LocalMachine\My`,
-   write `C:\ProgramData\DbDataKit\host.yaml` as the page's example with `front:` naming it, and run `dbdatakit service install` with the release, the
-   images' archive and `--ignition` with a file that gives the VM's user `core` an SSH key, so `ssh core@<the VM's address>` (`dbdatakit vm status`) edits
-   the Gateway's `/etc/dbdatakit/gateway/config/server.yaml`.
-3. Add `identity: { windows: { enabled: true } }` to that file and run `Restart-Service DbDataKit`.
-4. From `dc1`, sign in as `LAB\spike-user`: `spike-tools/front-sign-in.ps1` through `Invoke-AsDomainUser.ps1` (`Invoke-AsDomainUser -User spike-user -Domain LAB
+2. Install Scoop on `srv1` as an administrator (`irm https://get.scoop.sh` with `-RunAsAdmin`), and the host's Windows package from the release
+   (`scoop install -g <the release's dbdatakit.json>`). To check a build that is not released, make a release as CI does (`DbDataHost/scripts/package.sh`
+   for `linux-x64` and, with `--rid win-x64 --release-trust <a test trust>`, for Windows; `SHA256SUMS`; `dist/tests/sign_release.py trust` and
+   `sign`), bind its manifest with `dist/dist.py bind --meta DbDataHost/dist.json --version <version> --sums <SHA256SUMS> --base-url http://192.168.150.1:8099
+   --out <folder>`, and serve the files and the manifest from this machine (`python3 -I -m http.server 8099 --bind 192.168.150.1`, a folder with
+   `dbdatakit/v<version>/<each file>` and the manifest) for `scoop install -g http://192.168.150.1:8099/<manifest>`.
+3. Make a certificate for `srv1.lab.test` with `New-SelfSignedCertificate -Subject CN=srv1.lab.test -DnsName srv1.lab.test,srv1 -CertStoreLocation Cert:\LocalMachine\My`,
+   write `C:\ProgramData\DbDataKit\host.yaml` as the page's example with `front:` naming it, and run `dbdatakit service install` with the images'
+   archive and no `--release`, which takes the release beside the installed program. A file `--ignition` names that gives the VM's user `core` an SSH key lets
+   `ssh core@<the VM's address>` (`dbdatakit vm status`) edit the Gateway's `/etc/dbdatakit/gateway/config/server.yaml`.
+4. Add `identity: { windows: { enabled: true } }` to that file and run `Restart-Service DbDataKit`.
+5. From `dc1`, sign in as `LAB\spike-user`: `spike-tools/front-sign-in.ps1` through `Invoke-AsDomainUser.ps1` (`Invoke-AsDomainUser -User spike-user -Domain LAB
    -Password ... -CommandLine 'powershell.exe -File C:\ctr8\front-sign-in.ps1'`), then `klist` in the same session shows the ticket for `HTTP/srv1.lab.test`.
    Read the person at the home with `docker exec -i dbdatakit-state psql -U postgres -d dbdatakit` in the VM (the tables of
    `dbdatakit_gateway_main_identity`: `account`, `credential`, `external_membership`).
-5. `Restart-Computer` on `srv1` and wait: the service, the VM and the services come back with nobody signed in. `Stop-Service DbDataKit` takes under a
-   minute, and `dbdatakit service uninstall` removes the service and keeps the VM.
+6. `Restart-Computer` on `srv1` and wait: the service, the VM and the services come back with nobody signed in. `Stop-Service DbDataKit` takes under a
+   minute, and `dbdatakit service uninstall` (or `scoop uninstall -g dbdatakit`) removes the service and keeps the VM.
 
 A command of `dbdatakit` that a WinRM session starts reads its standard input to the end when the input is not a terminal: start it with its input
 redirected from a file, or it waits.

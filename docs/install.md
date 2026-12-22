@@ -314,8 +314,8 @@ same name: the release tag, the zip and the image. It is also the service's prod
 | Workspace | `dbdatakit-workspace` |
 
 The program `dbdatakit` is the host service, which runs the four services in containers on Linux ([host-service.md](host-service.md)). It is not a
-service of its own and does not join the console. Its release is tagged `dbdatakit/v<version>`, with the zip `dbdatakit-v<version>-linux-x64.zip` and
-`images.json`, which names each image of the release by its digest ([releases.md](releases.md#the-images-of-a-release)).
+service of its own and does not join the console. Its release is tagged `dbdatakit/v<version>`, with the zips `dbdatakit-v<version>-linux-x64.zip` and
+`dbdatakit-v<version>-win-x64.zip` and `images.json`, which names each image of the release by its digest ([releases.md](releases.md#the-images-of-a-release)).
 
 The Gateway's names, as an example:
 
@@ -618,6 +618,25 @@ Workspace, and starts them. The host joins the Gateway, the Runner and the Works
 status` shows each service's health ([host-service.md](host-service.md#install-it-on-linux)). On Windows, `dbdatakit service install` makes the
 VM keeper's VM and registers the Windows service `DbDataKit`, which runs the same services in that VM
 ([host-service.md](host-service.md#on-windows-in-the-vm-keepers-vm)).
+
+### On Windows
+
+The host service installs with Scoop from an elevated prompt. Scoop puts the program `dbdatakit` on the machine's path, and the release it belongs to
+beside it: the Linux zip the VM runs, `SHA256SUMS`, `release.sigstore.json` and, for a release that has one, `images.json`.
+
+```
+PS> scoop install -g https://github.com/DbDataSync/DbDataKit/releases/download/dbdatakit/dist/dbdatakit.json
+PS> dbdatakit service install --os fedora-coreos --os-version 45.20261118.3.1 --image .\fedora-coreos-45.20261118.3.1-hyperv.x86_64.vhdx `
+      --host-settings .\vm-host.yaml --load-images .\images.tar --cpus 4 --memory-mib 8192 --data-gib 100
+```
+
+- `scoop install -g` is the only install Scoop accepts: a per-user install stops and names the command to use. The package registers no service.
+- `dbdatakit service install` takes the release beside the program when the command names none, and checks it against the attestation as it checks
+  any release ([host-service.md](host-service.md#install)). `--release` and `--release-file` name another release.
+- `scoop update -g dbdatakit` replaces the program. It stops the service while it replaces the files and starts it again from the new version. The
+  VM and the host in it stay on the release they run; `dbdatakit upgrade --release` moves them ([host-service.md](host-service.md#upgrade-the-host-in-the-vm)).
+- `scoop uninstall -g dbdatakit` stops and removes the service, as `dbdatakit service uninstall` does, and keeps the VM and its data in
+  `C:\ProgramData\DbDataKit`.
 
 To run services on another machine, install the host service there with `host.yaml` naming those services and no console, then join the machine
 to the console with a token the console makes for it ([Pairing](#pairing)).
