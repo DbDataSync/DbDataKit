@@ -54,7 +54,8 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 45 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each part; secrets managed from the console and kept only in the groups that use them | needs review | unassigned |
 | 46 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 47 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
-| 48 | [VAULT](VAULT.md) | Every secret kept in a vault: a versioned set encrypted under its own key, kept once per machine by the host's vault service, opened only by the services that hold its key; the ODBC proxy holds no logins | ready | unassigned |
+| 48 | [TRUST](TRUST.md) | One way for the suite's parts to trust each other: the console is the suite's certificate authority, every call between parts is mutual TLS, and one published policy says who may call what | ready | unassigned |
+| 49 | [OPENBAO](OPENBAO.md) | Secrets kept in OpenBao on every install (a node per machine, one cluster per suite) or the customer's own vault, read by each part with its suite certificate under the suite's policy | ready | unassigned |
 
 ## Plans
 

@@ -13,8 +13,8 @@ console, and the value lives only in the stores of the groups that use it.
   part never has settings of its own that exist nowhere else.
 - **What a state database may hold.** A setting is kept in a state database only when it is derived from the configuration, derived from the
   environment (the machine, the network, the platform), ephemeral, or an encrypted secret. Secrets never enter the configuration's version control.
-- **Secrets are managed centrally and kept locally.** The console keeps each secret's name, where it is bound, and its dates. It passes the value
-  straight to the store of the group that uses it and keeps no copy.
+- **Secrets are managed centrally and kept in the vault.** The console keeps each secret's name, where it is bound, and its dates; the value is kept
+  in OpenBao or the customer's vault, which the console may write but not read (OPENBAO).
 - **System configuration and state.** The central repository holds which outside systems exist and how they are reached: connections, outbound
   lists and other network reach, and which connection each slot or channel is bound to, with its posture confirmation (a binding of a production
   connection to a channel that is not production, a package run without the sandbox) as a field of that binding. A server keeps in its state what it
@@ -33,17 +33,6 @@ console, and the value lives only in the stores of the groups that use it.
 ## Proposed decisions
 
 ## Open designs
-
-### Where a secret's value comes from
-
-The first step is the group stores the suite already has. Other sources to weigh, each pulled and cached for a set time:
-
-- **A vault sidecar:** a container beside the services, such as Vaultwarden, that holds the values.
-- **An outside secret provider as a connection kind:** Azure Key Vault, HashiCorp Vault, or PowerShell SecretManagement vaults.
-- **A secret service of the suite's own.**
-
-To settle before it becomes a task: who may read from each source, how long a cached value lives and where the cache is kept, what happens when
-the source is unreachable, and how rotation at the source reaches the services.
 
 ### Which console is the source
 

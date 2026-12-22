@@ -37,6 +37,9 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 ## Needs from other subjects
 
 - SEMANTICS-6, -8 and -9: their SSAS work is done in the proxy's SSAS executor (ODBCPROXY-5), which the Gateway reaches through the proxy.
+- TRUST: who may read a source through the proxy is the suite's policy, over the suite's certificates; TRUST-2 removes the signed grant
+  (`x-odbc-proxy-grant`). ODBCPROXY-4 and ODBCPROXY-5 build the reads and leave the caller's credential to TRUST-2 (owner, 2026-12-22).
+- OPENBAO: the proxy's sources' logins move to OpenBao (OPENBAO-3).
 
 ## Shared areas touched
 
