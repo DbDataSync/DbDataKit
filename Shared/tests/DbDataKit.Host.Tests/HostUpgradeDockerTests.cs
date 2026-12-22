@@ -366,7 +366,7 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
 
     /// <summary>
     /// A stand-in Runner image of <paramref name="version"/>, on the engine's own image, that keeps its table in the schema <c>&lt;login&gt;_test</c>: its program <c>dbdatakit-runner</c> answers the host's
-    /// <c>secret list</c> and <c>secret set</c> with a file in its volume, and its process opens the state with <paramref name="query"/>.
+    /// <c>secret list</c>, <c>secret set</c> and <c>secret delete</c> of its state password and of the mark of a change of it with files in its volume, and its process opens the state with <paramref name="query"/>.
     /// </summary>
     private async Task<string> StandInAsync(string baseImage, int version, string login, string connect, Func<string, string> query, CancellationToken cancel, bool mssql = false)
     {
@@ -395,9 +395,11 @@ public sealed class HostUpgradeDockerTests : IClassFixture<HostUpgradeDockerTest
             """;
         const string secrets = """
             #!/bin/sh
-            case "$1 $2" in
-              "secret list") [ -s /volume/secret ] && echo dbdatakit:server:state:host; exit 0 ;;
-              "secret set") umask 077; tr -d '\n' > /volume/secret; exit 0 ;;
+            case "$1 $2 $3" in
+              "secret list "*) [ -s /volume/secret ] && echo dbdatakit:server:state:host; [ -e /volume/changing ] && echo dbdatakit:server:state:host-changing; exit 0 ;;
+              "secret set dbdatakit:server:state:host") umask 077; tr -d '\n' > /volume/secret; exit 0 ;;
+              "secret set dbdatakit:server:state:host-changing") cat > /dev/null; touch /volume/changing; exit 0 ;;
+              "secret delete dbdatakit:server:state:host-changing") rm -f /volume/changing; exit 0 ;;
             esac
             exit 2
             """;

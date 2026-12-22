@@ -8,6 +8,8 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <ProjectReference Include="..\..\src\DbDataKit.Host\DbDataKit.Host.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
+    <!-- the real `secret` command runs the stores of HostStateRotationTests -->
+    <ProjectReference Include="..\..\src\DbDataKit.Secrets.Cli\DbDataKit.Secrets.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Sigstore's own bundles the attestation tests check, and the suite's trust file -->

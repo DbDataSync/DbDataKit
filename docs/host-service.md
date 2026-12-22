@@ -1323,10 +1323,19 @@ The host starts the container `dbdatakit-state` before the services and keeps it
 
 Once the database answers, the host makes the database `dbdatakit`. Then, after it starts each service, it makes sure of the service's login:
 
-1. The login is in the database and the service's store holds `dbdatakit:server:state:host`: nothing changes.
-2. Either one is missing: the host makes a new password of 32 random bytes. It sets it on the login, making the login when it is new and letting it
-   create its schemas in `dbdatakit`. Then it stores the password in the service's store by running the service's `secret set
-   dbdatakit:server:state:host` in its container, with the password piped in.
+1. The login is in the database, the service's store holds `dbdatakit:server:state:host`, and the store holds no
+   `dbdatakit:server:state:host-changing`: nothing changes.
+2. Otherwise the host makes a new password of 32 random bytes and gives it to both, in four steps, each by running the service's `secret`
+   command in its container:
+   1. It writes `dbdatakit:server:state:host-changing` into the service's store. This secret holds no password; it says a change has started.
+   2. It sets the password on the login, making the login when it is new and letting it create its schemas in `dbdatakit`.
+   3. It stores the password as `dbdatakit:server:state:host`, piped into `secret set dbdatakit:server:state:host`.
+   4. It deletes `dbdatakit:server:state:host-changing`.
+
+The login and the store are two places, and the host cannot write both at once. When the change stops partway, for example because the container
+or the host service stopped between steps 2 and 3, `dbdatakit:server:state:host-changing` stays in the store. At the service's next start the host
+finds it and makes the change again with a new password, so the service opens its state without a `dbdatakit state reset`. When step 1 fails, the
+host leaves the login as it was.
 
 The host keeps no copy of a password. The login is given the password as its SCRAM verifier, so the password itself never reaches the database or
 its log. A service whose volume was replaced gets a new password the same way at its next start.
@@ -1337,7 +1346,11 @@ info: DbDataKit.Host.ServiceHost[0] The host started the runner (sha256:9c1e…)
 info: DbDataKit.Host.ServiceHost[0] The host made the runner's login dbdatakit_runner_main in the state database and stored its password in the runner's own store.
 ```
 
-When a step fails, for example because the service's store cannot open its key yet, the host writes why and tries again every `watch_seconds`.
+When a step fails, for example because the service's store cannot open its key yet, the host writes why and tries again every `watch_seconds`:
+
+```
+warn: DbDataKit.Host.ServiceHost[0] The host could not make the runner's login dbdatakit_runner_main: the host could not write to the runner's store, so the login dbdatakit_runner_main keeps its password: ...
+```
 
 The login and the store can stop holding the same password, for example when someone changes one of them by hand. The service then stops at its
 state step with "password authentication failed", and the host starts it again and again. `dbdatakit state reset <service>` puts them back in one
@@ -1354,8 +1367,9 @@ $ sudo dbdatakit state reset runner
 The runner's login dbdatakit_runner_main has a new password, stored in the runner's own store as dbdatakit:server:state:host, and the runner starts again with it.
 ```
 
-Run it while the host service runs: the service reaches its store's key through the host service once it starts again. A short-lived container that
-an interrupted reset left behind is removed the next time the host service starts. On an external server the reset needs an administrator's login
+Run it while the host service runs: the service reaches its store's key through the host service once it starts again. While the reset works on
+the service, the host service's watch leaves that service alone ([Commands that stop a service](#commands-that-stop-a-service)). A short-lived
+container that an interrupted reset left behind is removed the next time the host service starts. On an external server the reset needs an administrator's login
 ([An external server](#an-external-server)).
 `dbdatakit status` lists the state container on a line of its own:
 
@@ -1640,6 +1654,25 @@ Every `watch_seconds`, the host looks at each container:
   on, doubling up to 5 minutes, so a service that fails at its start does not run in a tight loop. A container that has run for 5 minutes counts as
   well again.
 - It is gone (someone removed it): the host makes it again from the settings.
+
+A service that a `dbdatakit` command is working on is skipped until the command ends ([Commands that stop a service](#commands-that-stop-a-service)).
+
+### Commands that stop a service
+
+`dbdatakit key rotate`, `dbdatakit state reset`, `dbdatakit state password` and `dbdatakit state logins` run beside the host service, in a process
+of their own. Some of them stop a service's container on purpose and start it again when they finish. Each holds the lock file
+`/etc/dbdatakit/<service>.lock` (in the host's `folders`) while it works on that service. The host service's watch holds the same lock while it
+looks at a service, so:
+
+- While a command holds a service's lock, the watch does not start the service, and does not change its login or its store. The host writes:
+  `Another dbdatakit command works on the runner (it holds /etc/dbdatakit/runner.lock); the host leaves it alone until that command ends.`
+- A command that finds the lock held waits up to 2 minutes for the watch to finish with the service. When it is still held, the command stops and
+  says to run it again.
+
+Without the lock, the watch would start a service the rotation had just stopped, and give its login a new password while the rotation stopped it
+again. The login would then take the new password and the store would keep the old one.
+
+The lock ends when the process that holds it ends, so a command that is interrupted never leaves a service locked. The file itself stays.
 
 The image's own health check reports whether the service answers; `dbdatakit status` shows its last result (`starting`, `healthy` or
 `unhealthy`). The host restarts a container that stops. A container that keeps running while its health check fails is reported and keeps running.
@@ -2052,6 +2085,11 @@ The host does this for each service in turn:
    key derived from the new master key, and the old one's as a second key, so the command opens each key file and writes it again under the new
    key.
 3. It records the service as done, then starts its container again. From then on the service's endpoint gives the new key.
+
+The rotation holds the service's lock from step 2 until the service runs again
+([Commands that stop a service](#commands-that-stop-a-service)). The host service keeps running meanwhile, and its watch leaves that service alone,
+so it never starts the stopped service or changes its state login during the rotation. A rotation never changes a state login's password: the
+password stays in the service's store, encrypted by the store's own key, and only the key files are written again under the new master key.
 
 When every service is done, the new key becomes the master key, the old one is deleted, and `dbdatakit status` shows the date. The host also gives
 the date to the console in its answer about the services' health (`master_key` in [The host API](#the-host-api)). A service whose container has not been made yet is counted as done: its key

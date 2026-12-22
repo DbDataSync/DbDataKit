@@ -16,6 +16,13 @@ public static class ServerOwnedSecrets
     /// <summary>The password of the service's state login: <see cref="StatePasswordName"/>.</summary>
     public static readonly SecretName StatePassword = SecretName.Parse(StatePasswordName);
 
+    /// <summary>
+    /// The mark the host service writes into the store before it gives the state login a new password and deletes once the login and
+    /// <see cref="StatePasswordName"/> hold the same one: while it is there, a change of the password was cut short and the host makes it again.
+    /// It holds no password.
+    /// </summary>
+    public const string StatePasswordChangingName = StatePasswordName + "-changing";
+
     private const string StateKind = "state";
     private const string CertificateKind = "tls";
 
