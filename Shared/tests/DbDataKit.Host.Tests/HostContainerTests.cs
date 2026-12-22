@@ -266,14 +266,16 @@ public sealed class HostContainerTests
         var command = ServiceLock.TryTake(machine.Folders, "runner")!;
         var said = new List<string>();
         var stoppedWhileHeld = -1;
-        _ = Task.Run(async () =>
+        // the command ends once the handover says it waits for the lock
+        void Say(string line)
         {
-            await Task.Delay(500);
+            said.Add(line);
+            if (!line.Contains("waits for the runner's lock", StringComparison.Ordinal)) return;
             stoppedWhileHeld = machine.Platform.Stopped.Count;
             command.Dispose();
-        });
+        }
 
-        var result = await machine.Handover().RunAsync("dbdatakit", "dbdatakit-host:2", TimeSpan.FromSeconds(5), held, said.Add, TestContext.Current.CancellationToken);
+        var result = await machine.Handover().RunAsync("dbdatakit", "dbdatakit-host:2", TimeSpan.FromSeconds(5), held, Say, TestContext.Current.CancellationToken);
 
         Assert.True(result.HandedOver, result.Message);
         Assert.Equal(0, stoppedWhileHeld);
