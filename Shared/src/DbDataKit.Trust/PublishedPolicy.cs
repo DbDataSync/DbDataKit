@@ -7,12 +7,19 @@ using DbDataKit.Hosting.Certificates;
 
 namespace DbDataKit.Trust;
 
+/// <summary>A certificate the console issued, as the published policy lists it: a part refuses a peer's certificate the list does not hold.</summary>
+/// <param name="Serial">Its serial (upper-case hex).</param>
+/// <param name="Kind">The kind it names.</param>
+/// <param name="Group">The group it names; null for none.</param>
+public sealed record IssuedCertificate(string Serial, string Kind, string? Group);
+
 /// <summary>A published policy that is not used; the message names the file (or the answer) and what is wrong.</summary>
 public sealed class PublishedPolicyException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// The policy as the console publishes it to every part (<c>published-policy/1</c>): the rules of <c>trust-policy.yaml</c>, a sequence number and the
-/// time it was made, the revocation list, the console's token key and the issuing keys' certificates, signed with the policy key. A part keeps the
+/// The policy as the console publishes it to every part (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
+/// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the console's token key and
+/// the issuing keys' certificates, signed with the policy key. A part keeps the
 /// newest it was given in <c>trust/policy.json</c> and decides by it while the console is down. It takes one only when its signer's certificate was
 /// signed by the root it holds, and never one with a lower number than it holds.
 /// Design: docs/suite-trust.md#the-policy
@@ -24,9 +31,14 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 /// <param name="Revoked">The certificates revoked and not yet ended.</param>
 /// <param name="ConsoleKey">The base64url Ed25519 key the console's tokens are signed with; null while the console gave none.</param>
 /// <param name="Issuing">The issuing keys' certificates, which parts' certificates chain through.</param>
+/// <param name="NextUpdate">When the console publishes the next one at the latest.</param>
+/// <param name="Certificates">Every certificate the console issued that has not ended.</param>
 public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, string Authority, TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked,
-    string? ConsoleKey, IReadOnlyList<X509Certificate2> Issuing)
+    string? ConsoleKey, IReadOnlyList<X509Certificate2> Issuing, DateTimeOffset NextUpdate, IReadOnlyList<IssuedCertificate> Certificates)
 {
+    /// <summary>How long after its issue the console publishes the next policy at the latest: it publishes every hour.</summary>
+    public static readonly TimeSpan UpdateEvery = TimeSpan.FromHours(1);
+
     public const string Schema = "published-policy/1";
     public const string FileName = "policy.json";
 
@@ -39,18 +51,29 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, string? Authority, TrustRule[]? Rules, RevokedCertificate[]? Revoked, string? ConsoleKey, string[]? Issuing);
+    private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
+        RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, string? ConsoleKey, string[]? Issuing);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer);
 
-    /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>.</summary>
+    /// <summary>Whether the policy is older than <see cref="StaleAfter"/> at <paramref name="now"/>: the part serves and warns.</summary>
     public bool Stale(DateTimeOffset now) => now - Issued > StaleAfter + SuiteClock.Tolerance;
 
+    /// <summary>
+    /// Why a part that holds this policy at <paramref name="now"/> refuses secret reads, source reads and calls from peers: it is more than the
+    /// policy's <see cref="TrustPolicy.StaleDays"/> past its next update. Null while it is not.
+    /// </summary>
+    public string? Expired(DateTimeOffset now) =>
+        now > NextUpdate + TimeSpan.FromDays(Policy.StaleDays) + SuiteClock.Tolerance
+            ? $"this part's policy (number {Sequence}) was due to be replaced at {NextUpdate:u}, more than {Policy.StaleDays} days ago, so it refuses secret reads, source reads and calls from peers until it fetches a newer one from the console"
+            : null;
+
     /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a part keeps it.</summary>
-    public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, string? consoleKey)
+    public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, string? consoleKey,
+        IReadOnlyList<IssuedCertificate>? certificates = null)
     {
-        var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, authority.Fingerprint, [.. policy.Rules], [.. revoked], consoleKey,
-            [Convert.ToBase64String(authority.Issuing.RawData)]), Json);
+        var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
+            [.. revoked], [.. certificates ?? []], consoleKey, [Convert.ToBase64String(authority.Issuing.RawData)]), Json);
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData)), Json);
     }
 
@@ -93,7 +116,9 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
                 throw new PublishedPolicyException($"The published policy {source} lists an issuing key the suite's root did not sign.");
             issuing.Add(certificate);
         }
-        return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "", new TrustPolicy(read.Rules ?? []), read.Revoked ?? [], read.ConsoleKey, issuing);
+        return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
+            new TrustPolicy(read.Rules ?? []) { Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= 90 ? read.StaleDays : TrustPolicy.DefaultStaleDays },
+            read.Revoked ?? [], read.ConsoleKey, issuing, read.NextUpdate, read.Certificates ?? []);
     }
 
     /// <summary>The policy in the file at <paramref name="path"/>, checked as <see cref="Verify"/> does; null when there is none.</summary>

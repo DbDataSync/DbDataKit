@@ -202,7 +202,31 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     {
         if (Root() is not { } root) return null;
         var issuing = Issuing();
-        return new SuitePeers(root, () => issuing, Revoked, _clock);
+        return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, Listed);
+    }
+
+    /// <summary>The issuing keys the part's policy lists; null while it holds none that reads.</summary>
+    public IReadOnlyCollection<X509Certificate2>? Listed()
+    {
+        try { return Policy()?.Issuing; }
+        catch (PublishedPolicyException) { return null; }
+    }
+
+    /// <summary>The certificates the console published as issued, from the part's policy; null while it holds none that reads.</summary>
+    public IReadOnlyCollection<IssuedCertificate>? Issued()
+    {
+        try { return Policy()?.Certificates; }
+        catch (PublishedPolicyException) { return null; }
+    }
+
+    /// <summary>
+    /// Why this part refuses secret reads, proxy source reads and calls from peers now: its policy is past its next update by more than the policy's
+    /// staleness ceiling (<see cref="TrustPolicy.StaleDays"/>). Null while it is not, and while it holds no policy (it refuses those then anyway).
+    /// </summary>
+    public string? Expired()
+    {
+        try { return Policy()?.Expired(_clock.GetUtcNow()); }
+        catch (PublishedPolicyException ex) { return ex.Message; }
     }
 
     /// <summary>Why the part's policy does not let it decide well now: none held, or older than a day; null when it is current.</summary>
@@ -213,6 +237,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
             return Policy() switch
             {
                 null => "this part holds no policy from the console, so it refuses every call but joining, renewing and fetching the policy",
+                var p when p.Expired(_clock.GetUtcNow()) is { } expired => expired,
                 var p when p.Stale(_clock.GetUtcNow()) => $"this part's policy (number {p.Sequence}) was made at {p.Issued:u}, more than a day ago: the console has not been reached since",
                 _ => null,
             };

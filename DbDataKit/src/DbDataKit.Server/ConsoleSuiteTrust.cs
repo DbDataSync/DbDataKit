@@ -90,6 +90,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
     private readonly Func<string?> _consoleThumbprint;
     private readonly Func<IReadOnlyList<string>> _addresses;
     private readonly TimeProvider _clock;
+    private readonly DbDataKit.Monitoring.INotificationFeed? _alerts;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SuiteAuthority? _authority;
     private string? _consoleId;
@@ -103,9 +104,11 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
     /// <param name="consoleThumbprint">The SHA-256 of the certificate the console presents on its own listener, which a joining server pins for its other calls.</param>
     /// <param name="addresses">The DNS names and addresses the console's own certificate names.</param>
     /// <param name="clock">The clock.</param>
+    /// <param name="alerts">Monitoring's feed, which hears of every part that joins and every policy change that widens a secret or source read.</param>
     public ConsoleSuiteTrust(StateDatabase state, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume, Func<string?> consoleThumbprint,
-        Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null)
+        Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null)
     {
+        _alerts = alerts;
         _state = state;
         _secrets = secrets;
         _provider = provider;
@@ -209,6 +212,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
         if (_authority is null) await EnsureAsync(ct);
         using var certificate = Authority.Issue(request, name, addresses, ceiling, _clock.GetUtcNow());
         Record(certificate, name);
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PartJoined,
+            $"The console issued a suite certificate to {name} ({string.Join(", ", addresses)}{(ceiling.Count > 0 ? "; roles up to " + string.Join(", ", ceiling) : "")}), serial {certificate.SerialNumber}.");
         return new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData), Convert.ToBase64String(Authority.Root.RawData),
             await PublishAsync(null, ct));
     }
@@ -297,10 +302,27 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
         });
     }
 
+    /// <summary>The certificates issued that have not ended and are not revoked: the list every part checks a peer's certificate against.</summary>
+    public IReadOnlyList<IssuedCertificate> IssuedList()
+    {
+        var now = _clock.GetUtcNow() - SuiteClock.Tolerance;
+        return _state.Retry(() =>
+        {
+            using var connection = _state.OpenConnection();
+            using var cmd = _state.Command(SuiteTrustModule.Name, connection,
+                "SELECT serial, name FROM {table:issued_certificate} WHERE revoked_at IS NULL AND not_after > $now ORDER BY serial;");
+            using var reader = cmd.Bind(_state, "now", now).ExecuteReader();
+            var list = new List<IssuedCertificate>();
+            while (reader.Read())
+                if (SuiteName.Parse(reader.GetString(1)) is { } name) list.Add(new IssuedCertificate(reader.GetString(0), name.Kind, name.Group));
+            return (IReadOnlyList<IssuedCertificate>)list;
+        });
+    }
+
     /// <summary>
-    /// The policy as published now, signed with the policy key: its number grows whenever what it says changes. <paramref name="held"/> is the number a
-    /// part holds; one above the console's means the console was restored from a backup, so the console takes a number above it and asks a person
-    /// before it renews any certificate.
+    /// The policy as published now, signed with the policy key. Its number grows whenever what it says changes, and is never below the current time in
+    /// seconds since 1970, so a console restored from a backup publishes above anything published before it. <paramref name="held"/> is the number a part
+    /// holds; one above the console's own means the console was restored, so it asks a person before it renews any certificate.
     /// </summary>
     public async Task<string> PublishAsync(long? held, CancellationToken ct)
     {
@@ -308,21 +330,42 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer
         var row = ReadRow();
         var (policy, text, _) = ReadPolicyFile(row?.RulesText);
         var revoked = RevokedList();
+        var issued = IssuedList();
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
-            new { rules = policy.Rules, revoked = revoked.Select(r => r.Serial), consoleKey, issuing = CertificateFingerprint.Of(Authority.Issuing) }, Json)))).ToLowerInvariant();
+            new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial), consoleKey,
+                issuing = CertificateFingerprint.Of(Authority.Issuing) }, Json)))).ToLowerInvariant();
+        var now = _clock.GetUtcNow();
         var sequence = row?.Sequence ?? 0;
         var restored = row?.RestoredAt;
         var changed = row is null || row.Value.Digest != digest || row.Value.RulesText != text;
-        if (row is null || row.Value.Digest != digest) sequence++;
+        if (row is null || row.Value.Digest != digest) sequence = Math.Max(sequence + 1, now.ToUnixTimeSeconds());
         if (held is { } h && h >= sequence)
         {
-            sequence = h + 1;
-            restored ??= _clock.GetUtcNow();
+            sequence = Math.Max(h + 1, now.ToUnixTimeSeconds());
+            restored ??= now;
             changed = true;
         }
+        if (row is { RulesText: var before } && before != text && text is not null) AlertWidened(before, policy);
         if (changed) WriteRow(sequence, digest, text, restored, insert: row is null);
-        return PublishedPolicy.Sign(Authority, sequence, _clock.GetUtcNow(), policy, revoked, consoleKey);
+        return PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, consoleKey, issued);
     }
+
+    // a Monitoring alert naming each secret or source read the new policy grants that the one before did not
+    private void AlertWidened(string? before, TrustPolicy after)
+    {
+        if (_alerts is null) return;
+        TrustPolicy old;
+        try { old = before is null ? TrustPolicy.Empty : TrustPolicy.Read(before, TrustPolicy.FileName); }
+        catch (TrustPolicyException) { old = TrustPolicy.Empty; }
+        var widened = Grants(after).Except(Grants(old)).ToList();
+        if (widened.Count > 0)
+            _alerts.Raise(DbDataKit.Monitoring.NotificationKinds.PolicyWidened, $"The trust policy now lets {string.Join("; ", widened)}.");
+    }
+
+    private static IEnumerable<string> Grants(TrustPolicy policy) => policy.Rules.SelectMany(r =>
+        r.ReadSecrets is { } paths ? paths.Select(p => $"{r.Caller} read the secret {p}")
+        : r.ReadSource is { } source ? [$"{r.Caller} read the source {source} through {r.Proxy?.ToString() ?? "any proxy"}"]
+        : []);
 
     // trust-policy.yaml as it reads now; while it does not read, the text it last read from
     private (TrustPolicy Policy, string? Text, string? Problem) ReadPolicyFile(string? lastGood)

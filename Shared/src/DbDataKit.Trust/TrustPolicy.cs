@@ -53,12 +53,41 @@ public sealed record TrustRule(
     [property: JsonIgnore] int Line = 0);
 
 /// <summary>
+/// A zone of the policy: the groups that belong to it, the secrets its vault holds (paths, a trailing <c>*</c> takes every path that starts so), and
+/// the zones it may copy secrets to (none unless named).
+/// </summary>
+/// <param name="Name">The zone's name; a vault node's certificate names it as its group.</param>
+/// <param name="Groups">The groups of the zone, each a kind and a group (<c>runner/eu</c>).</param>
+/// <param name="Secrets">The secrets the zone's vault holds.</param>
+/// <param name="CopyTo">The zones this zone may copy secrets to.</param>
+/// <param name="Line">The line of the zone in its file, for messages; 0 when it came from a published policy.</param>
+public sealed record TrustZone(
+    string Name,
+    [property: JsonConverter(typeof(SelectorListJson))] IReadOnlyList<PartSelector> Groups,
+    IReadOnlyList<string> Secrets,
+    IReadOnlyList<string> CopyTo,
+    [property: JsonIgnore] int Line = 0)
+{
+    /// <summary>Whether the zone holds the secrets <paramref name="path"/> names (a path, or a pattern with a trailing <c>*</c>).</summary>
+    public bool Holds(string path) => Secrets.Any(p => p.EndsWith('*') ? path.TrimEnd('*').StartsWith(p[..^1], StringComparison.Ordinal) : !path.EndsWith('*') && p == path);
+
+    public bool Has(PartSelector group) => Groups.Any(g => g == group);
+}
+
+/// <summary>
 /// The trust policy (<c>trust-policy/1</c>): what each part may do on another, in the file <c>trust-policy.yaml</c> of the console's configuration
 /// repository. The console reads it, and publishes it to every part signed (<see cref="PublishedPolicy"/>); each part decides by its local copy. Nothing is
 /// allowed that no rule allows, except that the console may call every part (it manages them) and every part may call the console (to renew its
-/// certificate and fetch the bundle).
+/// certificate and fetch the policy). When the policy names zones, a rule that reads a secret or a source names its caller's group, and grants only
+/// what a zone of that group holds: a rule outside the group's zones is refused when the policy is read, naming its line.
 /// <code>
 /// schema: trust-policy/1
+/// stale_days: 7                  # a part whose copy is older refuses secret reads, source reads and calls from peers
+/// zones:
+///   - name: work
+///     groups: [runner/eu, gateway/main, proxy/windows]
+///     secrets: [connections/erp/*]
+///     copy_to: []                # the zones it may copy secrets to; none by default
 /// rules:
 ///   - caller: runner/eu          # the Runners of group eu
 ///     call: gateway/main         # may call the Gateways of group main
@@ -76,11 +105,21 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     public const string Schema = "trust-policy/1";
     public const string FileName = "trust-policy.yaml";
 
+    /// <summary>How many days old a part's copy of the policy may be before it refuses secret reads, source reads and calls from peers, unless the policy says.</summary>
+    public const int DefaultStaleDays = 7;
+
     /// <summary>The policy with no rules: only the console's calls and the calls to the console.</summary>
     public static TrustPolicy Empty { get; } = new([]);
 
-    private static readonly string[] Keys = ["schema", "rules"];
+    /// <summary>The zones; none for an install with one zone, which holds everything.</summary>
+    public IReadOnlyList<TrustZone> Zones { get; init; } = [];
+
+    /// <summary>How many days old a part's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
+    public int StaleDays { get; init; } = DefaultStaleDays;
+
+    private static readonly string[] Keys = ["schema", "stale_days", "zones", "rules"];
     private static readonly string[] RuleKeys = ["caller", "call", "areas", "read_source", "proxy", "read_secrets"];
+    private static readonly string[] ZoneKeys = ["name", "groups", "secrets", "copy_to"];
 
     /// <summary>Whether <paramref name="caller"/> may call <paramref name="service"/> in <paramref name="area"/> (null: the service as a whole).</summary>
     public bool MayCall(SuiteName caller, SuiteName service, string? area = null) =>
@@ -107,16 +146,68 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             throw new TrustPolicyException(schema is null ? $"The trust policy '{file}' has no 'schema'; this program reads {Schema}." : $"The trust policy '{file}' is {schema}; this program reads {Schema}.");
         if (map.Entries.FirstOrDefault(e => !Keys.Contains(e.Key.Value)) is { } unknown)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of {Schema} ({string.Join(", ", Keys)})");
+        var staleDays = DefaultStaleDays;
+        if (map.Get("stale_days") is { } days && (days is not YamlScalar { Value: var d } || !int.TryParse(d, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out staleDays) || staleDays is < 1 or > 90))
+            throw Problem(file, days.Line, "'stale_days' is a whole number of days from 1 to 90");
+        var zones = new List<TrustZone>();
+        switch (map.Get("zones"))
+        {
+            case null: break;
+            case YamlSequence list:
+                foreach (var item in list.Items) zones.Add(Zone(item, file));
+                break;
+            case var other: throw Problem(file, other.Line, "'zones' is a list of zones");
+        }
+        if (zones.GroupBy(z => z.Name).FirstOrDefault(g => g.Count() > 1) is { } twice) throw Problem(file, twice.Last().Line, $"the zone '{twice.Key}' is named twice");
+        foreach (var zone in zones)
+            if (zone.CopyTo.FirstOrDefault(t => t == zone.Name || zones.All(z => z.Name != t)) is { } bad)
+                throw Problem(file, zone.Line, $"the zone '{zone.Name}' copies to '{bad}', which is {(bad == zone.Name ? "itself" : "not a zone of the policy")}");
         var rules = new List<TrustRule>();
         switch (map.Get("rules"))
         {
             case null: break;
             case YamlSequence list:
-                foreach (var item in list.Items) rules.Add(Rule(item, file));
+                foreach (var item in list.Items) rules.Add(InZones(Rule(item, file), zones, file));
                 break;
             case var other: throw Problem(file, other.Line, "'rules' is a list of rules");
         }
-        return new TrustPolicy(rules);
+        return new TrustPolicy(rules) { Zones = zones, StaleDays = staleDays };
+    }
+
+    // a rule that reads a secret or a source grants only what a zone of its caller's group holds
+    private static TrustRule InZones(TrustRule rule, IReadOnlyList<TrustZone> zones, string file)
+    {
+        if (zones.Count == 0 || (rule.ReadSecrets is null && rule.ReadSource is null)) return rule;
+        if (rule.Caller.Group is null)
+            throw Problem(file, rule.Line, $"the rule reads a {(rule.ReadSecrets is null ? "source" : "secret")} for every group of {rule.Caller.Kind}; with zones, name the caller's group, such as {rule.Caller.Kind}/eu");
+        var own = zones.Where(z => z.Has(rule.Caller)).ToList();
+        if (own.Count == 0) throw Problem(file, rule.Line, $"the caller {rule.Caller} is in no zone, so it may read nothing; add it to a zone's groups");
+        if (rule.ReadSecrets is { } paths && paths.FirstOrDefault(p => !own.Any(z => z.Holds(p))) is { } outside)
+            throw Problem(file, rule.Line, $"the secret '{outside}' is not held by a zone of {rule.Caller} ({string.Join(", ", own.Select(z => z.Name))})");
+        if (rule.ReadSource is not null)
+        {
+            if (rule.Proxy?.Group is null) throw Problem(file, rule.Line, "with zones, a rule that reads a source names the proxy's group, such as proxy/windows");
+            if (!own.Any(z => z.Has(rule.Proxy)))
+                throw Problem(file, rule.Line, $"the proxy {rule.Proxy} is not in a zone of {rule.Caller} ({string.Join(", ", own.Select(z => z.Name))})");
+        }
+        return rule;
+    }
+
+    private static TrustZone Zone(YamlNode node, string file)
+    {
+        if (node is not YamlMapping zone) throw Problem(file, node.Line, "a zone is a mapping with 'name' and 'groups'");
+        if (zone.Entries.FirstOrDefault(e => !ZoneKeys.Contains(e.Key.Value)) is { } unknown)
+            throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a zone ({string.Join(", ", ZoneKeys)})");
+        var name = Scalar(zone, "name", file) ?? throw Problem(file, zone.Line, "the zone has no 'name'");
+        if (SuiteName.Parse($"{SuiteName.Scheme}:{SuiteKinds.Vault}:{name}:x") is null) throw Problem(file, zone.GetEntry("name")!.Value.Line, $"'{name}' is not a zone name (letters, digits and . _ -)");
+        var groups = new List<PartSelector>();
+        foreach (var text in List(zone, "groups", file) ?? [])
+        {
+            var group = PartSelector.Parse(text, out var problem) ?? throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': {problem}");
+            if (group.Group is null) throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': '{text}' names no group; a zone holds groups, such as {group.Kind}/eu");
+            groups.Add(group);
+        }
+        return new TrustZone(name, groups, List(zone, "secrets", file) ?? [], List(zone, "copy_to", file) ?? [], zone.Line);
     }
 
     /// <summary>Reads the policy file at <paramref name="path"/>; <see cref="Empty"/> when there is none.</summary>
@@ -168,6 +259,18 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     }
 
     private static TrustPolicyException Problem(string file, int line, string what) => new($"The trust policy '{file}', line {line}: {what}.");
+}
+
+/// <summary>A list of selectors in JSON, as their texts.</summary>
+internal sealed class SelectorListJson : JsonConverter<IReadOnlyList<PartSelector>>
+{
+    public override IReadOnlyList<PartSelector>? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+        System.Text.Json.JsonSerializer.Deserialize<string[]>(ref reader, options) is { } texts
+            ? [.. texts.Select(t => PartSelector.Parse(t, out var problem) ?? throw new System.Text.Json.JsonException(problem))]
+            : null;
+
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, IReadOnlyList<PartSelector> value, System.Text.Json.JsonSerializerOptions options) =>
+        System.Text.Json.JsonSerializer.Serialize(writer, value.Select(v => v.ToString()).ToArray(), options);
 }
 
 /// <summary>A selector in JSON, as its text.</summary>

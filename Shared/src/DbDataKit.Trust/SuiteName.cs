@@ -17,8 +17,14 @@ public static class SuiteKinds
     public const string Proxy = "proxy";
     public const string Host = "host";
 
+    /// <summary>An OpenBao node; its group is its zone.</summary>
+    public const string Vault = "vault";
+
+    /// <summary>The task that copies secrets between zones.</summary>
+    public const string Sync = "sync";
+
     /// <summary>Every kind, in the order the docs list them.</summary>
-    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host];
+    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Sync];
 
     /// <summary>The kind of a part that joins as <paramref name="product"/> (a service's data folder: <c>gateway</c>, <c>proxy-x32</c>); null for a product that is no part.</summary>
     public static string? ForProduct(string? product) =>
@@ -32,8 +38,8 @@ public static class SuiteKinds
 
 /// <summary>
 /// Who a suite certificate is: the URI name <c>dbdatakit:&lt;kind&gt;:&lt;group&gt;:&lt;instance&gt;</c> it carries, such as
-/// <c>dbdatakit:runner:eu:runner-4f2a</c>. A part with no group has an empty group (<c>dbdatakit:workspace::workspace-91c0</c>). The instance is the
-/// rest of the name, so an instance id with a colon in it reads back whole.
+/// <c>dbdatakit:runner:eu:runner-4f2a</c>. A part with no group has an empty group (<c>dbdatakit:workspace::workspace-91c0</c>). A group or an instance
+/// has no <c>:</c> and no glob character (<c>* ? [ ]</c>), so a name reads back one way only and a rule that matches names by pattern cannot be widened by one.
 /// Design: docs/suite-trust.md#a-parts-certificate
 /// </summary>
 /// <param name="Kind">One of <see cref="SuiteKinds.All"/>.</param>
@@ -48,7 +54,7 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
     {
         if (!SuiteKinds.All.Contains(kind)) throw new ArgumentException($"'{kind}' is not a kind of the suite's parts: {string.Join(", ", SuiteKinds.All)}.", nameof(kind));
         if (group is { Length: > 0 } g && !GroupPattern().IsMatch(g)) throw new ArgumentException($"The group '{g}' is not letters, digits and . _ -, up to 64.", nameof(group));
-        if (!InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ : -, up to 64.", nameof(instance));
+        if (!InstancePattern().IsMatch(instance)) throw new ArgumentException($"The instance '{instance}' is not letters, digits and . _ -, up to 64.", nameof(instance));
         return new SuiteName(kind, string.IsNullOrEmpty(group) ? null : group, instance);
     }
 
@@ -59,7 +65,7 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
     public static SuiteName? Parse(string? text)
     {
         if (text is null || !text.StartsWith(Scheme + ":", StringComparison.Ordinal)) return null;
-        var parts = text[(Scheme.Length + 1)..].Split(':', 3);
+        var parts = text[(Scheme.Length + 1)..].Split(':');
         if (parts.Length != 3) return null;
         try { return Of(parts[0], parts[1], parts[2]); }
         catch (ArgumentException) { return null; }
@@ -68,6 +74,6 @@ public sealed partial record SuiteName(string Kind, string? Group, string Instan
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex GroupPattern();
 
-    [GeneratedRegex("^[A-Za-z0-9._:-]{1,64}$")]
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
     private static partial Regex InstancePattern();
 }

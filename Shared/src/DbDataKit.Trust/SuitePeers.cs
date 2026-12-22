@@ -13,6 +13,9 @@ public sealed record SuiteExpectation(IReadOnlyList<string> Kinds, IReadOnlyList
 {
     public static SuiteExpectation Of(params string[] kinds) => new(kinds);
 
+    /// <summary>Exactly one kind and one group (the empty group for a part that has none, such as the console or a host): what an outbound call names.</summary>
+    public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [group ?? ""]);
+
     public string Describe() => string.Join(" or ", Kinds) + (Groups is { Count: > 0 } g ? " of group " + string.Join(" or ", g) : "");
 }
 
@@ -34,8 +37,14 @@ public sealed record SuitePeerCheck(SuiteName? Peer, string? Problem)
 /// chains through one of them or through one its TLS handshake sent.</param>
 /// <param name="revoked">The revocation list as the part holds it now (from its published policy); read at each check.</param>
 /// <param name="clock">The time a certificate's validity is checked at.</param>
+/// <param name="issued">The certificates the console published as issued (from the part's policy); a peer's certificate must be on it, with its kind and
+/// group. Null, or a function that returns null (no policy held yet), checks no list.</param>
+/// <param name="expired">Why the part's policy is past its staleness ceiling, or null while it is not: a listener then refuses every peer but the console.</param>
+/// <param name="listed">The issuing keys the part's policy lists, or null while it holds none: a peer other than the console must chain through one of
+/// them, so a certificate made with an issuing key the console replaced is refused even when its serial was copied from the list.</param>
 public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X509Certificate2>>? issuing = null, Func<IReadOnlyCollection<RevokedCertificate>>? revoked = null,
-    TimeProvider? clock = null)
+    TimeProvider? clock = null, Func<IReadOnlyCollection<IssuedCertificate>?>? issued = null, Func<string?>? expired = null,
+    Func<IReadOnlyCollection<X509Certificate2>?>? listed = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -47,40 +56,64 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
     {
         if (peer is null) return new(null, "it presented no certificate");
         var now = _clock.GetUtcNow();
-        if (Chain(peer, root, [.. issuing?.Invoke() ?? [], .. sent ?? []], now, length: 3) is { } chainProblem) return new(null, chainProblem);
+        if (Chain(peer, root, [.. issuing?.Invoke() ?? [], .. sent ?? []], now, length: 3, out var through) is { } chainProblem) return new(null, chainProblem);
         if (!SuiteCertificates.ForClientAndServer(peer)) return new(null, "its certificate is not for client and server use");
         if (SuiteCertificates.NameOf(peer) is not { } name) return new(null, "its certificate names no part of the suite");
+        // the console is reached through any issuing key of the root: after it replaced its keys, a part fetches the policy that lists the new one from it
+        if (name.Kind != SuiteKinds.Console && listed?.Invoke() is { } keys && !keys.Any(k => k.RawData.AsSpan().SequenceEqual(through!.RawData)))
+            return new(name, $"the certificate of {name} was issued by a key the console no longer uses; the part renews it at its next check");
         var serial = peer.SerialNumber;
         if ((revoked?.Invoke() ?? []).Any(r => string.Equals(r.Serial, serial, StringComparison.OrdinalIgnoreCase)))
             return new(name, $"the certificate of {name} was revoked (the console forgot that part)");
+        if (issued?.Invoke() is { } list && !list.Any(i => string.Equals(i.Serial, serial, StringComparison.OrdinalIgnoreCase) && i.Kind == name.Kind && (i.Group ?? "") == (name.Group ?? "")))
+            return new(name, $"the certificate of {name} (serial {serial}) is not on the console's published list of issued certificates");
         if (expect is not null && (!expect.Kinds.Contains(name.Kind) || (expect.Groups is { } groups && !groups.Contains(name.Group ?? ""))))
             return new(name, $"{name} is not a part this end takes ({expect.Describe()})");
         return new(name, null);
+    }
+
+    /// <summary>
+    /// Checks a caller of this part's listener: <see cref="Check"/>, and while this part's policy is past its staleness ceiling, every caller but the
+    /// console is refused, so a part cut off from the console stops honouring rules that may have been removed.
+    /// </summary>
+    public SuitePeerCheck CheckCaller(X509Certificate2? peer, SuiteExpectation? expect = null, IEnumerable<X509Certificate2>? sent = null)
+    {
+        var check = Check(peer, expect, sent);
+        if (check.Ok && check.Peer!.Kind != SuiteKinds.Console && expired?.Invoke() is { } why) return new(check.Peer, why);
+        return check;
     }
 
     /// <summary>For Kestrel's <c>ClientCertificateValidation</c>: takes a client of <paramref name="expect"/>, whatever the platform's own chain said.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool> ValidateClient(SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) =>
         (certificate, chain, _) =>
         {
-            var check = Check(certificate, expect, Sent(chain));
-            observe?.Invoke(check);
-            return check.Ok;
-        };
-
-    /// <summary>For a client's <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/>: takes a server of <paramref name="expect"/>.</summary>
-    public RemoteCertificateValidationCallback ValidateServer(SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) =>
-        (_, certificate, chain, _) =>
-        {
-            var check = Check(certificate is null ? null : certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), expect, Sent(chain));
+            var check = CheckCaller(certificate, expect, Sent(chain));
             observe?.Invoke(check);
             return check.Ok;
         };
 
     /// <summary>
+    /// For a client's <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/>: takes only a server of <paramref name="expect"/>,
+    /// which names its kinds and its groups (<see cref="SuiteExpectation.Exactly"/>); an expectation of any group is refused, so no call trusts a server
+    /// of the right kind in another group.
+    /// </summary>
+    public RemoteCertificateValidationCallback ValidateServer(SuiteExpectation expect, Action<SuitePeerCheck>? observe = null)
+    {
+        ArgumentNullException.ThrowIfNull(expect);
+        if (expect.Groups is null) throw new ArgumentException($"A call names the group of the {string.Join(" or ", expect.Kinds)} it expects (SuiteExpectation.Exactly).", nameof(expect));
+        return (_, certificate, chain, _) =>
+        {
+            var check = Check(certificate is null ? null : certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), expect, Sent(chain));
+            observe?.Invoke(check);
+            return check.Ok;
+        };
+    }
+
+    /// <summary>
     /// The TLS options of a client that calls another part with <paramref name="credential"/> and takes only a server of <paramref name="expect"/>. The
     /// certificate goes with its chain, so the server needs only the root.
     /// </summary>
-    public SslClientAuthenticationOptions ClientOptions(SuiteCredential credential, SuiteExpectation? expect = null, Action<SuitePeerCheck>? observe = null) => new()
+    public SslClientAuthenticationOptions ClientOptions(SuiteCredential credential, SuiteExpectation expect, Action<SuitePeerCheck>? observe = null) => new()
     {
         ClientCertificateContext = credential.ServerContext(),
         RemoteCertificateValidationCallback = ValidateServer(expect, observe),
@@ -94,8 +127,13 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
     /// Null when <paramref name="peer"/> chains to <paramref name="root"/> and to nothing else at <paramref name="now"/>, through <paramref name="length"/>
     /// certificates in all (3: a part's, through an issuing key's; 2: one the root signed itself), with every certificate valid then; otherwise why not.
     /// </summary>
-    internal static string? Chain(X509Certificate2 peer, X509Certificate2 root, IEnumerable<X509Certificate2> extra, DateTimeOffset now, int length)
+    internal static string? Chain(X509Certificate2 peer, X509Certificate2 root, IEnumerable<X509Certificate2> extra, DateTimeOffset now, int length) =>
+        Chain(peer, root, extra, now, length, out _);
+
+    // the same, with the certificate the chain went through after the peer's (the issuing key's for a length of 3)
+    internal static string? Chain(X509Certificate2 peer, X509Certificate2 root, IEnumerable<X509Certificate2> extra, DateTimeOffset now, int length, out X509Certificate2? through)
     {
+        through = null;
         using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.CustomTrustStore.Add(root);
@@ -103,7 +141,11 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
         chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.VerificationTime = now.UtcDateTime;
         chain.ChainPolicy.VerificationTimeIgnored = false;
-        if (chain.Build(peer) && chain.ChainElements.Count == length && chain.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(root.RawData)) return null;
+        if (chain.Build(peer) && chain.ChainElements.Count == length && chain.ChainElements[^1].Certificate.RawData.AsSpan().SequenceEqual(root.RawData))
+        {
+            through = X509CertificateLoader.LoadCertificate(chain.ChainElements[1].Certificate.RawData);
+            return null;
+        }
         var status = chain.ChainStatus.Select(s => s.Status).Where(s => s != X509ChainStatusFlags.NoError).ToList();
         return status.Contains(X509ChainStatusFlags.NotTimeValid)
             ? $"its certificate is not valid at {now:u} (valid {peer.NotBefore.ToUniversalTime():u} to {peer.NotAfter.ToUniversalTime():u})"

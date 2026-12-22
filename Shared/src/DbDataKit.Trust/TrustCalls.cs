@@ -63,10 +63,10 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
     /// <summary>A handler that presents <paramref name="credential"/> and takes only a console of the suite whose root the part holds.</summary>
     public HttpMessageHandler Handler(SuiteCredential credential) => new SocketsHttpHandler
     {
-        SslOptions = (folder.Peers() ?? throw new InvalidDataException("This part holds no suite root.")).ClientOptions(credential, SuiteExpectation.Of(SuiteKinds.Console)),
+        SslOptions = (folder.Peers() ?? throw new InvalidDataException("This part holds no suite root.")).ClientOptions(credential, SuiteExpectation.Exactly(SuiteKinds.Console, null)),
     };
 
-    /// <summary>One pass: renews when due, else fetches the policy. Nothing when the part has no certificate or no console.</summary>
+    /// <summary>One pass: renews when due or when its issuing key was replaced, else fetches the policy. Nothing when the part has no certificate or no console.</summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
         try
@@ -75,7 +75,13 @@ public sealed class SuiteTrustKeeper(SuiteTrustFolder folder, Func<Uri?> console
             if (credential is null || console() is not { } target) return;
             using var through = (handler ?? Handler)(credential);
             if (credential.RenewalDue(_clock.GetUtcNow())) await RenewAsync(credential, target, through, ct);
-            else await FetchPolicyAsync(target, through, ct);
+            else
+            {
+                await FetchPolicyAsync(target, through, ct);
+                // issued by a key the console replaced: peers refuse it once their policy no longer lists that key, so it is renewed at once
+                if (folder.Listed() is { } listed && !listed.Any(k => k.RawData.AsSpan().SequenceEqual(credential.Issuing.RawData)))
+                    await RenewAsync(credential, target, through, ct);
+            }
             Problem = folder.PolicyProblem();
         }
         catch (Exception ex) when (ex is SuiteTrustException or PublishedPolicyException or InvalidDataException or IOException)
