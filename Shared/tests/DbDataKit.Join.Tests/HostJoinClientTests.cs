@@ -50,7 +50,8 @@ internal sealed class FakeConsole : IAsyncDisposable
         {
             TcpClient client;
             try { client = await _listener.AcceptTcpClientAsync(); }
-            catch (Exception ex) when (ex is ObjectDisposedException or SocketException) { return; }
+            // a listener stopped while the loop was between two accepts answers the next one with InvalidOperationException ("Not listening")
+            catch (Exception ex) when (ex is ObjectDisposedException or SocketException or InvalidOperationException) { return; }
             using (client)
             {
                 try

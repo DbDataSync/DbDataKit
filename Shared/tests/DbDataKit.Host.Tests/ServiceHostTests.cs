@@ -496,7 +496,17 @@ public sealed class ServiceHostTests : IDisposable
     {
         public Dictionary<string, string> Logins { get; } = [];
         public Dictionary<string, string> Stored { get; } = [];
+        // the containers whose store holds the mark of a password change not finished
+        public HashSet<string> Changing { get; } = [];
         public List<string> Sql { get; } = [];
+
+        // what `secret list dbdatakit:server:state:host` prints for the store of the container
+        public (int, string, string) List(string id)
+        {
+            var lines = (Stored.ContainsKey(id) ? $"{HostStateServer.PasswordSecret}  written 2026-12-14 10:00 UTC  key k1\n" : "")
+                + (Changing.Contains(id) ? $"{HostStateServer.ChangingSecret}  written 2026-12-14 10:00 UTC  key k1\n" : "");
+            return (0, lines, lines.Length > 0 ? "" : "no secrets found.");
+        }
 
         public void Serve(FakeContainers platform)
         {
@@ -504,7 +514,8 @@ public sealed class ServiceHostTests : IDisposable
             platform.Exec = (id, command) => command[0] switch
             {
                 "pg_isready" => (0, "", ""),
-                _ when command[1] == "secret" && command[2] == "list" => (0, Stored.ContainsKey(id) ? "dbdatakit:server:state:host  written 2026-12-14 10:00 UTC  key k1\n" : "", Stored.ContainsKey(id) ? "" : "no secrets found."),
+                _ when command[1] == "secret" && command[2] == "list" => List(id),
+                _ when command is [_, "secret", "delete", HostStateServer.ChangingSecret] => (0, Changing.Remove(id) ? "deleted" : "", ""),
                 _ => (127, "", "no such command"),
             };
             platform.ExecInput = (id, command, input) =>
@@ -517,6 +528,11 @@ public sealed class ServiceHostTests : IDisposable
                     if (input.StartsWith("SELECT 'present' FROM pg_database WHERE datname = 'dbdatakit';", StringComparison.Ordinal)) return (0, "present\n", "");
                     foreach (System.Text.RegularExpressions.Match set in System.Text.RegularExpressions.Regex.Matches(input, "ALTER ROLE ([a-z_]+) LOGIN PASSWORD '([^']+)'"))
                         Logins[set.Groups[1].Value] = set.Groups[2].Value;
+                    return (0, "", "");
+                }
+                if (command is [_, "secret", "set", HostStateServer.ChangingSecret])
+                {
+                    Changing.Add(id);
                     return (0, "", "");
                 }
                 if (command is [_, "secret", "set", "dbdatakit:server:state:host"])
@@ -593,7 +609,9 @@ public sealed class ServiceHostTests : IDisposable
         var runner = (await host.StartAsync(Cancel))[0].Container!;
 
         Assert.Empty(state.Stored);
-        Assert.Contains(log.Entries, e => e.Message.Contains("could not store its password in the runner's store") && e.Message.Contains("the store's key is not there yet"));
+        // the store took nothing, so the login was not given a password the store could not hold
+        Assert.Contains(log.Entries, e => e.Message.Contains("could not write to the runner's store, so the login dbdatakit_runner_main keeps its password") && e.Message.Contains("the store's key is not there yet"));
+        Assert.DoesNotContain(state.Sql, sql => sql.Contains("ALTER ROLE", StringComparison.Ordinal));
         failing = false;
         await host.CheckAsync(Cancel);
         Assert.True(state.Stored.ContainsKey(runner));
@@ -693,16 +711,9 @@ public sealed class ServiceHostTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
         var platform = Platform();
-        var stored = new Dictionary<string, string>();
-        platform.Exec = (id, command) => command is [_, "secret", "list", HostStateServer.PasswordSecret]
-            ? (0, stored.ContainsKey(id) ? $"{HostStateServer.PasswordSecret}  written 2026-12-14 10:00 UTC  key k1\n" : "", "")
-            : (127, "", "no such command");
-        platform.ExecInput = (id, command, input) =>
-        {
-            if (command is not [_, "secret", "set", HostStateServer.PasswordSecret]) return (127, "", "no such command");
-            stored[id] = input.TrimEnd('\n');
-            return (0, "", "");
-        };
+        var state = new FakeState();
+        state.Serve(platform);
+        var stored = state.Stored;
         var settings = Settings(SuiteServices.Runner, SuiteServices.Workspace) with { State = new HostStateDatabase(EngineNames.Postgres, "Host=db.example.com;Database=suite") };
         var server = new FakeServer();
         var host = new ServiceHost(settings, platform);
