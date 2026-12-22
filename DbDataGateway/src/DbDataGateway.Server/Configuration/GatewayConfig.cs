@@ -24,6 +24,12 @@ public sealed class GatewayConfigLoadOptions
 {
     /// <summary>Downgrades unknown keys to warnings for this load (the <c>Gateway:AllowUnknownKeys</c> setting does the same from configuration).</summary>
     public bool AllowUnknownKeys { get; init; }
+
+    /// <summary>
+    /// Whether the host service's Windows front signs people in for this Gateway, so that <c>identity.windows.enabled</c> needs no Kerberos account on Linux.
+    /// By default it is whether the Gateway runs in a container of a host service.
+    /// </summary>
+    public bool? FrontSignsInWindows { get; init; }
 }
 
 /// <summary>The result of reading, binding and validating the "Gateway" section.</summary>
@@ -153,7 +159,7 @@ public static class GatewayConfig
             }
 
             if (!diags.HasErrors())
-                diags.AddRange(ConfigValidationContext.Run(value, bound.Sources, section, [new GatewayConfigValidator()], Catalog));
+                diags.AddRange(ConfigValidationContext.Run(value, bound.Sources, section, [new GatewayConfigValidator(options?.FrontSignsInWindows ?? DbDataKit.Hosting.HostFrontKeys.Host is not null)], Catalog));
         }
 
         return new GatewayConfigLoad(value, diags, Result(value, bound.Sources));

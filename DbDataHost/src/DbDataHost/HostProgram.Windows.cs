@@ -496,23 +496,31 @@ public static partial class HostProgram
         var program = Environment.ProcessPath ?? throw new VmKeeperException("The program's own path is not known, so the service cannot be registered.");
         var underDotnet = string.Equals(Path.GetFileName(program), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
         string[] serve = ["serve", "--settings", Path.GetFullPath(path)];
-        new ServiceProvisioner(scm).Install(new ServiceInstallSpec
-        {
-            Name = WindowsServiceName,
-            DisplayName = "DbDataKit",
-            Description = "Runs the DbDataKit suite in its VM, and serves the suite's web addresses on this machine with Windows sign-in.",
-            BinaryPath = program,
-            Arguments = underDotnet ? [Path.Combine(AppContext.BaseDirectory, "dbdatakit.dll"), .. serve] : serve,
-            // the host drives Hyper-V, binds the machine's certificates in HTTP.sys and keeps the firewall's rules, which take an administrator
-            Account = ServiceAccount.LocalSystem,
-            AllowLocalSystem = true,
-            StartMode = ServiceStartMode.Automatic,
-            EventLogSource = WindowsServiceName,
-        });
+        new ServiceProvisioner(scm).Install(KeeperServiceSpec(program, underDotnet, serve));
         scm.Start(WindowsServiceName);
         await output.WriteLineAsync($"Registered and started the service {WindowsServiceName}, writing to the Application event log as {WindowsServiceName}. `dbdatakit status` shows the services once they run.");
         return 0;
     }
+
+    /// <summary>
+    /// The Windows service that serves the host: it starts with Windows, after Hyper-V's management service (<c>vmms</c>) that its VM needs, as
+    /// LocalSystem, and the service manager restarts it when it ends with an error.
+    /// </summary>
+    internal static ServiceInstallSpec KeeperServiceSpec(string program, bool underDotnet, string[] serve) => new()
+    {
+        Name = WindowsServiceName,
+        DisplayName = "DbDataKit",
+        Description = "Runs the DbDataKit suite in its VM, and serves the suite's web addresses on this machine with Windows sign-in.",
+        BinaryPath = program,
+        Arguments = underDotnet ? [Path.Combine(AppContext.BaseDirectory, "dbdatakit.dll"), .. serve] : serve,
+        // the host drives Hyper-V, binds the machine's certificates in HTTP.sys and keeps the firewall's rules, which take an administrator
+        Account = ServiceAccount.LocalSystem,
+        AllowLocalSystem = true,
+        StartMode = ServiceStartMode.Automatic,
+        // the VM is defined and started through Hyper-V's management service, which Windows starts in its own time
+        Dependencies = ["vmms"],
+        EventLogSource = WindowsServiceName,
+    };
 
     // the ports the front may have served: every port of the front's listeners, since the host in the VM may not answer at an uninstall
     private static IReadOnlyList<int> FrontPorts() =>
