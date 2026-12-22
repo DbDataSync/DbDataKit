@@ -11,7 +11,7 @@ A **binding** is: a **slot** of a **kind**, and for each release channel a **con
 | `model-chat` | the name an agent asks for (`default`, `review`) | a list of `{connection, model}` of a connection of kind `model-provider`, purpose `chat` | `bindings.yml`, section `models:` |
 | `model-embeddings` | the name `embeddings` (a channel's knowledge index) | exactly one `{connection, model}` of a provider with purpose `embeddings` (an index has one model) | `bindings.yml`, section `models:` |
 | `delivery` | a delivery channel's name (`alerts`, `mail`) | exactly one connection that can send: `kind: smtp`, or `kind: http` with a `webhook:` section | `bindings.yml`, section `delivery:` |
-| `runner` | a connection slot of a runner package (`package/1`, frozen), named `package/slot` | one connection (a name or a secret reference) | the Runner's `bindings.yaml` in its part of the central configuration ([below](#the-file-bindingsyaml-of-a-servers-part)); **changed here** (the console hands the runner the connection first) and read back in the same shape |
+| `runner` | a connection slot of a runner package (`package/1`), named `package/slot` | one connection (a name or a secret reference) | the Runner's `bindings.yaml` in its part of the central configuration ([below](#the-file-bindingsyaml-of-a-servers-part)); **changed here** (the console hands the runner the connection first) and read back in the same shape |
 
 The connection is always a `connection/2` file of the console (`connections/<name>.yml`); a binding names it, never repeats it. Secrets stay references (`secret:dbdatakit:<service>:<kind>:<name>[:<part>]`) in the connection file and are never in a binding.
 

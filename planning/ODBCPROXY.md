@@ -31,7 +31,10 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Open designs
 
-- Sync and Build read a source with their own drivers (`DbDataSync.Drivers.*`, the clients `DbDataKit.Build.Execution` opens), not with the connection API, and only a Runner task's hosted connection and the connectors (`DbDataKit.Connectors`) read through the proxy. A connection with an `odbc_proxy` section is refused by Sync, Build, the Store and the Gateway's data sources, naming the file. Reading a proxy source from Sync or Build waits until they open their sources through the connection API (SANDBOX, hosted connections and connectors).
+- Build and Sync open a source with their own code today, not with the shared connection code a Runner task's hosted connection and the
+  connectors use, so they refuse an `odbc` connection with an `odbc_proxy` section, naming the file. The proxy is our internal route, not a
+  connection type: once Build and Sync open their connections with the shared code (CONNECTIONS, "Direction"), the Runner routes such a
+  connection through the proxy for them as it does for a task's hosted connection.
 - Native AOT for the proxy, so no 32-bit .NET runtime is deployed. Not needed for the first release.
 - Pass-through credentials (an end user's own database login, as the Gateway takes them for an ODBC source today) through the proxy. The first
   release serves stored logins only.

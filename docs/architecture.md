@@ -267,6 +267,9 @@ Each service's program only runs and configures its service. Everything else is 
   outage; the console never reads a value.
 - **Planned.** Every link between the suite's programs reports its last success, its last failure with its reason class, and its deadline
   through one model in `DbDataKit.Monitoring`, shown together on the console's Monitoring.
+- **Planned.** One connection system for the whole suite (`planning/CONNECTIONS.md`). Build and Sync currently turn the shared connection file
+  into models of their own and get their logins their own way; they move onto the shared connection code, and in a Runner task open the
+  connection and login the channel binding gives. Until then, Build's and Sync's connection code is not the pattern for new work.
 
 ## Where the conventions live
 
