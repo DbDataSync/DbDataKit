@@ -216,7 +216,6 @@ public sealed class ReportCatalogSpec
 }
 
 /// <summary>
-<<<<<<< HEAD
 /// The <c>vault:</c> section of a connection of kind <c>openbao</c>, <c>hashicorp-vault</c> or <c>azure-key-vault</c> (<c>connection/2</c>, additive): a vault the suite reads
 /// secrets from by <c>vault:&lt;connection&gt;/&lt;path&gt;#&lt;field&gt;</c> references. The vault's address is the connection's <c>endpoint</c>; how the suite signs in to it is <c>sign_in</c>.
 /// Design: docs/vaults.md#a-vault-connection
@@ -250,7 +249,9 @@ public sealed class VaultSpec
     /// <summary>The key-value engine of the connection (<see cref="Mount"/>, or <see cref="DefaultMount"/>).</summary>
     [ConfigIgnore]
     public string MountName => Mount ?? DefaultMount;
-=======
+}
+
+/// <summary>
 /// The <c>odbc_proxy:</c> section of a database connection of engine <c>odbc</c> (<c>connection/2</c>, additive): the connection is reached through the ODBC proxy a Windows machine runs, whose address, certificate pin and source it names.
 /// The connection keeps its engine, so its dialect and its connection API are those of any ODBC database; it is read-only, since the proxy never writes, and it has no address, connection string or login of its own: the proxy holds the source's login. The caller's
 /// credential is not part of the file.
@@ -270,7 +271,6 @@ public sealed class OdbcProxySpec
     /// <summary>The name of the source on the proxy (its screen in the console lists them).</summary>
     [ConfigKey(Required = true, Pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")]
     public string Source { get; set; } = "";
->>>>>>> origin/dev
 }
 
 /// <summary>
@@ -542,13 +542,11 @@ public sealed class ConnectionDefinition
     /// <summary>The report server (kind <c>report-catalog</c>; plan 32 RC01).</summary>
     public ReportCatalogSpec? ReportCatalog { get; set; }
 
-<<<<<<< HEAD
     /// <summary>The vault (kinds <c>openbao</c>, <c>hashicorp-vault</c>, <c>azure-key-vault</c>).</summary>
     public VaultSpec? Vault { get; set; }
-=======
+
     /// <summary>Set: the connection is reached through an ODBC proxy (<c>docs/odbc-proxy.md</c>), on a Windows machine, and not by this program's own ODBC drivers. A database connection of engine <c>odbc</c> that is read-only; it has no address, connection string or login of its own.</summary>
     public OdbcProxySpec? OdbcProxy { get; set; }
->>>>>>> origin/dev
 
     /// <summary>How an outside kind signs in; null: it does not.</summary>
     public SignInSpec? SignIn { get; set; }

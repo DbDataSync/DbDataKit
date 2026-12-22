@@ -798,13 +798,11 @@ public enum ConnectionKindGroup
     /// <summary>An external report server (plan 32 RC01): <c>report-catalog</c>.</summary>
     ReportCatalog = 64,
 
-<<<<<<< HEAD
     /// <summary>A vault the suite reads secrets from: <c>openbao</c>, <c>hashicorp-vault</c>, <c>azure-key-vault</c>.</summary>
-    Vault = 128,
-=======
+    Vault = 256,
+
     /// <summary>A database connection reached through an ODBC proxy (<c>odbc_proxy:</c>), which a program accepts besides the database group when it opens connections through the connection API (the Runner's hosted connections). Sync, Build, the Store and the Gateway's data sources do not.</summary>
     OdbcProxy = 128,
->>>>>>> origin/dev
 
     /// <summary>Every outside system.</summary>
     Outside = Delivery | Model | Embedding | Http | FileStore | ReportCatalog | Vault,
@@ -841,11 +839,8 @@ public static class ConnectionKindGroups
         if (group.HasFlag(ConnectionKindGroup.Http)) names.Add("HTTP API (`kind: http`)");
         if (group.HasFlag(ConnectionKindGroup.FileStore)) names.Add("file store (`kind: sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob`)");
         if (group.HasFlag(ConnectionKindGroup.ReportCatalog)) names.Add("report catalog (`kind: report-catalog`)");
-<<<<<<< HEAD
         if (group.HasFlag(ConnectionKindGroup.Vault)) names.Add("vault (`kind: openbao`, `hashicorp-vault`, `azure-key-vault`)");
-=======
         if (group.HasFlag(ConnectionKindGroup.OdbcProxy)) names.Add("database reached through an ODBC proxy (`odbc_proxy:`)");
->>>>>>> origin/dev
         return names.Count == 0 ? "none" : string.Join(" or ", names);
     }
 

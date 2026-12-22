@@ -1613,13 +1613,11 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Changed: `services.<name>.outbound` in the host service's `host.yaml` is refused as a setting the host does not have.** What to do: set the list in the service's own `runner.yaml` or `workspace.yaml`, on its page in the console.
 - **Changed: the Sync engine's message when it is started without `--runner` names the Runner only.** What to do: nothing.
 
-<<<<<<< HEAD
 ## Secrets in a vault
 
 - **New: a connection's secret can be read from a vault: `vault:<connection>/<path>#<field>` ([docs/vaults.md](vaults.md)).** The vault is a connection of kind `openbao`, `hashicorp-vault` or `azure-key-vault`, kept on the console's Connections page (a form for each kind, and Test signs in to the vault) or, on a Runner, a Gateway or a model folder of the Store, in the `vaults/` folder of its directory. A Runner also reads the vault connections the console sends it; the console sends a vault connection before a connection that reads from it. A value read is kept in the reading service's memory for the connection's `vault.cache` time (`5m` by default, `off` for none) and never written to disk. What to do: nothing; to use a vault, add a vault connection and write its references where the secrets were.
-=======
+
 ## A Runner task reads a source through the ODBC proxy
 
 - **New: a database connection of engine `odbc` takes an `odbc_proxy:` section** (`address`, `certificate`, `source`), and a Runner task reads it through the ODBC proxy as it reads any database, with the proxy's address checked against the outbound list. The connection is read-only (`access: readonly` is required), and its own `address`, `connection_string`, `auth`, `read_login` and `write_login` are refused beside the section, naming the connection and the key. What to do: nothing for a connection without the section. A Runner host that does not give its connector runtime a certificate and credential for the proxy refuses the connection with the code `odbc-proxy-no-credential`.
 - **Changed: Sync, Build, the Store and the Gateway refuse a connection that has `odbc_proxy:`**, naming the file and the section. They read their sources with their own drivers, and do not read from or write to a proxy source. What to do: keep such a connection where a Runner reads it.
->>>>>>> origin/dev
