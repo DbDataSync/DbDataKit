@@ -76,7 +76,7 @@ public sealed class ProxyRig : IAsyncDisposable
     };
 
     /// <summary>Starts a proxy that serves <c>sales</c> (a table <c>orders</c> of <paramref name="rows"/> rows), <c>hr</c>, <c>writable</c> (not read-only) and <paramref name="extra"/>.</summary>
-    public static async Task<ProxyRig> StartAsync(int rows = 20000, OdbcProxySource? extra = null, IOdbcProxyAudit? audit = null)
+    public static async Task<ProxyRig> StartAsync(int rows = 20000, OdbcProxySource? extra = null, IOdbcProxyAudit? audit = null, DbDataKit.Semantic.Ssas.ISsasQueryRunner? ssas = null)
     {
         var folder = Directory.CreateTempSubdirectory("dbdatakit-odbcproxy-").FullName;
         var sales = Path.Combine(folder, "sales.duckdb");
@@ -103,7 +103,7 @@ public sealed class ProxyRig : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, 0, certificate, IPAddress.Loopback));
-        builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator(ProxyId, consoles), sources, new OdbcProxyServerOptions { Audit = audit });
+        builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator(ProxyId, consoles), sources, new OdbcProxyServerOptions { Audit = audit, Ssas = ssas });
         var app = builder.Build();
         app.MapOdbcProxy();
         await app.StartAsync();
