@@ -138,8 +138,9 @@ public static partial class HostProgram
         }
         await output.WriteLineAsync($"This machine joined the console {answer.ConsoleName} at {remote.Address.GetLeftPart(UriPartial.Authority)} as {answer.Machine}; it may join " +
             $"{string.Join(", ", answer.Grants.Select(g => g.Group is { } group ? $"{g.Service} (group {group})" : g.Service))}. {path} names the console now.");
-        // in the host's container, the running host reads the settings again and each service joins at its start
-        if (HostContainerSelf.Name is not null && File.Exists(HostContainerSelf.ControlSocket))
+        // in the host's container, the running host reads the settings again and each service joins at its start; settings of another host (other
+        // folders, which hold no record of this container) are left to that host's next start
+        if (HostContainerSelf.Name is { } self && File.Exists(HostContainerSelf.ControlSocket) && HostContainerRecord.Read(settings.Folders)?.Name == self)
             return await AskHostAsync(new System.Text.Json.Nodes.JsonObject { ["reload"] = new System.Text.Json.Nodes.JsonObject() }, output, error, stop);
         await output.WriteLineAsync("Start the host again (`dbdatakit serve`): each service joins the console at its start, and a service added to `services` later joins with no command.");
         return 0;

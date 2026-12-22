@@ -292,8 +292,8 @@ jobs:
   # licence (check-image.sh); each service's image runs as its own user; the runtime image has tar, its own unprivileged user, no entry point and none
   # of the services' programs. The console's image becomes healthy on its own and serves its web app. Then the host service starts the same images
   # and joins the services to the console (DbDataHost/tests/check-images.sh), and last the install on Linux: install.sh --system installs the host
-  # service from a release made on the runner and starts its unit, which starts the state container and the four services, which answer their
-  # health checks and join the console
+  # service from a release made on the runner: it pulls the release's host image and starts the host's container from it, which starts the state
+  # container and the four services, which answer their health checks and join the console
   # (DbDataHost/tests/check-install.sh; docs/host-service.md, "Install it on Linux"). Last, the apps test's setup starts the console and a Gateway
   # with its apps host through the host service and publishes the sample apps (DbDataGateway/templates/apps/start-apps-host.sh), and a person
   # signs in to the console and to an app through the Gateway's identity home (DbDataHost/tests/check_identity.py).
@@ -327,6 +327,11 @@ jobs:
         with:
           name: images-egress
           dockerfile: dist/images/Dockerfile.egress
+      # the host service's image's packages come from .apt-archives/images-host
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: images-host
+          dockerfile: dist/images/Dockerfile.host
       # the host service's program, published and packaged before the images are built
       - uses: actions/setup-dotnet@v6
         with:
@@ -346,6 +351,9 @@ jobs:
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
           docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:dev .
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/host-image-program"
+          docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:dev .
+          rm -rf "$RUNNER_TEMP/host-image-program"
       - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: dist/images/check-images.sh dev
       # the console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables
@@ -400,16 +408,16 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" postgres runner=dbdatakit-runner:dev grants
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataHost/tests/check-state.sh "$RUNNER_TEMP/host/dbdatakit" sqlserver workspace=dbdatakit-workspace:dev
       # The install on Linux from a release made here: the images pushed to a registry on the runner and named by their digests in images.json,
-      # with PostgreSQL's as the state database's, and the host's self-contained zip. install.sh --system --state-database none starts nothing;
-      # install.sh --system starts the unit itself, which starts the state container and the four services, and a Build package runs as a task of
-      # the Runner with its connections in the Runner's catalog (DbDataHost/tests/check-install.sh)
-      - name: install.sh installs the host service and starts the four services on its state container, which join the console and run a Build package
+      # with PostgreSQL's as the state database's and the host image as the host's, and the host's zip. install.sh --system --state-database none
+      # starts nothing; install.sh --system pulls the host image and starts the host's container, which starts the state container and the four
+      # services, and a Build package runs as a task of the Runner with its connections in the Runner's catalog (DbDataHost/tests/check-install.sh)
+      - name: install.sh installs the host service from its image and starts the four services on its state container, which join the console and run a Build package
         run: |
           version="$(date -u +%Y.%-m.%-d.%H%M)"
           DbDataHost/scripts/package.sh "$version" "$RUNNER_TEMP/host-release"
           sudo DbDataHost/tests/check-install.sh --build-runtime "$RUNNER_TEMP/build-runtime" "$RUNNER_TEMP/host-release" "$version" "$GITHUB_SHA" console=dbdatakit-console:dev \
             gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev workspace=dbdatakit-workspace:dev runtime=dbdatakit-runtime:dev \
-            egress=dbdatakit-egress:dev state=postgres:17
+            egress=dbdatakit-egress:dev state=postgres:17 host=dbdatakit-host:dev
       # The apps test's setup (docs/apps-testing.md, step 1): the host service starts the console and a Gateway with its identity home and apps host
       # on its state container, and the sample apps are published (DbDataGateway/templates/apps/start-apps-host.sh). The apps host serves the code
       # app's page under its policy and sends a person who is not signed in to the identity home with the client the script registered.
@@ -442,9 +450,10 @@ jobs:
           sudo env "DOTNET_ROOT=$(dirname "$(readlink -f "$(command -v dotnet)")")" DbDataGateway/templates/apps/start-apps-host.sh --stop \
             --host "$RUNNER_TEMP/host/dbdatakit"
 
-  # What the two VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL in one `docker save`
-  # archive, the host service's Linux release and the sample package, built once and handed to both as an artifact kept for a day. The host
-  # service's own image (dist/images/Dockerfile.host) is built here too, in an archive of its own, for the jobs host-image and vm.
+  # What the VM jobs run: the images of the console, the Gateway, the Runner and the sandboxed runs with PostgreSQL and the host service's own image
+  # (dist/images/Dockerfile.host) in one `docker save` archive, the host service's Linux release with its images.json, and the sample package, built
+  # once and handed to them as an artifact kept for a day. The host image is also in an archive of its own, for the job host-image. A test Sigstore
+  # signs the releases, and the host image's program is built with its trust, so the host in the VM accepts them.
   vm-inputs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
@@ -478,7 +487,9 @@ jobs:
           global-json-file: DbDataHost/global.json
       - name: Build the host service's image
         run: |
-          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/host-image-program"
+          python3 -I dist/tests/sign_release.py trust "$RUNNER_TEMP/sigstore"
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/host-image-program" \
+            "-p:ReleaseTrustFile=$RUNNER_TEMP/sigstore/trust.json"
           docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:dev .
           docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:dev /check/check-image.sh /check/native-parts-host.txt
           mkdir -p "$RUNNER_TEMP/vm-inputs"
@@ -491,32 +502,19 @@ jobs:
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:dev dist/images
           docker pull postgres:17
+      # Each release's images.json names each image by the digest the guest's Docker gives it when it loads the archives (the digest the archive's
+      # index.json names for its tag); the VM's settings name no Workspace and no egress sidecar, so the release's entries for them are never pulled
       - name: The images, the host's release and the sample package
         run: |
           out="$RUNNER_TEMP/vm-inputs"
           mkdir -p "$out"
-          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17
-          # a test Sigstore signs both releases; the keepers of the VM jobs are built with its trust (release-trust.json), so they accept them
-          python3 -I dist/tests/sign_release.py trust "$RUNNER_TEMP/sigstore"
+          docker save -o "$out/images.tar" dbdatakit-console:dev dbdatakit-gateway:dev dbdatakit-runner:dev dbdatakit-runtime:dev postgres:17 dbdatakit-host:dev
           cp "$RUNNER_TEMP/sigstore/trust.json" "$out/release-trust.json"
-          version=$(date -u +%Y.%-m.%-d.%H%M)
-          DbDataHost/scripts/package.sh "$version" "$out/release"
-          (cd "$out/release" && sha256sum -- * > SHA256SUMS)
-          python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$out/release/release.sigstore.json" --commit "$GITHUB_SHA" \
-            --file "$out/release/dbdatakit-v$version-linux-x64.zip" --file "$out/release/SHA256SUMS"
-          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
-      # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version,
-      # a Runner image of its own in an archive of its own, images.json naming each image by the digest the guest's Docker gives it when it loads
-      # the archives (the digest the archive's index.json names for its tag), SHA256SUMS, and an attestation signed by a test Sigstore, whose trust
-      # this release's program is built with (package.sh --release-trust) so that its `upgrade --images` in the VM accepts the release
-      - name: A second release of the host, attested by a test Sigstore
-        run: |
-          out="$RUNNER_TEMP/vm-inputs"
-          second="$out/release-second"
-          mkdir -p "$second"
-          version=$(date -u -d '+2 minutes' +%Y.%-m.%-d.%H%M)
-          printf 'FROM dbdatakit-runner:dev\nLABEL org.dbdatakit.check=second-release\n' | docker build -t dbdatakit-runner:second -
-          docker save -o "$out/images-second.tar" dbdatakit-runner:second
+          cat > "$RUNNER_TEMP/release.sh" <<'SH'
+          # release <folder> <version> <images archive of the release's own images> <runner tag> <host tag>: the host's zip, images.json, SHA256SUMS
+          # and the attestation of a release whose console, Gateway, runtime and state images are those of images.tar
+          set -euo pipefail
+          folder=$1 version=$2 own=$3 runner_tag=$4 host_tag=$5 out="$RUNNER_TEMP/vm-inputs"
           digest() {
             tar -xOf "$1" index.json | python3 -I -c 'import json,sys
           full = "docker.io/library/" + sys.argv[1]
@@ -524,23 +522,36 @@ jobs:
           if len(found) != 1: sys.exit(f"the archive index.json names {full} {len(found)} times, not once")
           print(found[0])' "$2"
           }
-          console=docker.io/library/dbdatakit-console@$(digest "$out/images.tar" dbdatakit-console:dev)
-          gateway=docker.io/library/dbdatakit-gateway@$(digest "$out/images.tar" dbdatakit-gateway:dev)
-          runner=docker.io/library/dbdatakit-runner@$(digest "$out/images-second.tar" dbdatakit-runner:second)
-          runtime=docker.io/library/dbdatakit-runtime@$(digest "$out/images.tar" dbdatakit-runtime:dev)
-          state=docker.io/library/postgres@$(digest "$out/images.tar" postgres:17)
-          # the VM's settings name no Workspace and no egress sidecar, so the release's entries for them are never pulled
-          workspace=docker.io/library/dbdatakit-workspace@sha256:$(printf 'workspace' | sha256sum | cut -d ' ' -f 1)
-          egress=docker.io/library/dbdatakit-egress@sha256:$(printf 'egress' | sha256sum | cut -d ' ' -f 1)
-          DbDataHost/scripts/package.sh "$version" "$second" --release-trust "$RUNNER_TEMP/sigstore/trust.json"
-          python3 -I dist/release_images.py write --version "$version" --commit "$GITHUB_SHA" --out "$second/images.json" \
-            console="$console" gateway="$gateway" runner="$runner" workspace="$workspace" runtime="$runtime" egress="$egress" state="$state"
-          (cd "$second" && sha256sum -- * > SHA256SUMS)
-          images=()
-          for image in "$console" "$gateway" "$runner" "$workspace" "$runtime" "$egress" "$state"; do images+=(--image "$image"); done
-          python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$second/release.sigstore.json" --commit "$GITHUB_SHA" \
-            --file "$second/dbdatakit-v$version-linux-x64.zip" --file "$second/images.json" --file "$second/SHA256SUMS" "${images[@]}"
-          ls -l "$second" "$out/images-second.tar"
+          mkdir -p "$folder"
+          DbDataHost/scripts/package.sh "$version" "$folder"
+          images=(console="docker.io/library/dbdatakit-console@$(digest "$out/images.tar" dbdatakit-console:dev)"
+            gateway="docker.io/library/dbdatakit-gateway@$(digest "$out/images.tar" dbdatakit-gateway:dev)"
+            runner="docker.io/library/dbdatakit-runner@$(digest "$own" "$runner_tag")"
+            host="docker.io/library/dbdatakit-host@$(digest "$own" "$host_tag")"
+            runtime="docker.io/library/dbdatakit-runtime@$(digest "$out/images.tar" dbdatakit-runtime:dev)"
+            state="docker.io/library/postgres@$(digest "$out/images.tar" postgres:17)"
+            workspace="docker.io/library/dbdatakit-workspace@sha256:$(printf 'workspace' | sha256sum | cut -d ' ' -f 1)"
+            egress="docker.io/library/dbdatakit-egress@sha256:$(printf 'egress' | sha256sum | cut -d ' ' -f 1)")
+          python3 -I dist/release_images.py write --version "$version" --commit "$GITHUB_SHA" --out "$folder/images.json" "${images[@]}"
+          (cd "$folder" && sha256sum -- * > SHA256SUMS)
+          subjects=()
+          for given in "${images[@]}"; do subjects+=(--image "${given#*=}"); done
+          python3 -I dist/tests/sign_release.py sign "$RUNNER_TEMP/sigstore" "$folder/release.sigstore.json" --commit "$GITHUB_SHA" \
+            --file "$folder/dbdatakit-v$version-linux-x64.zip" --file "$folder/images.json" --file "$folder/SHA256SUMS" "${subjects[@]}"
+          SH
+          bash "$RUNNER_TEMP/release.sh" "$out/release" "$(date -u +%Y.%-m.%-d.%H%M)" "$out/images.tar" dbdatakit-runner:dev dbdatakit-host:dev
+          dotnet publish Shared/tests/DbDataKit.Runner.TestPackage -c Release -o "$out/sample"
+      # The second release windows-host-hyperv moves the host in the VM to and back from (`dbdatakit upgrade --release` on Windows): a later version
+      # with a Runner image and a host image of its own, in an archive of its own
+      - name: A second release of the host, attested by a test Sigstore
+        run: |
+          out="$RUNNER_TEMP/vm-inputs"
+          printf 'FROM dbdatakit-runner:dev\nLABEL org.dbdatakit.check=second-release\n' | docker build -t dbdatakit-runner:second -
+          printf 'FROM dbdatakit-host:dev\nLABEL org.dbdatakit.check=second-release\n' | docker build -t dbdatakit-host:second -
+          docker save -o "$out/images-second.tar" dbdatakit-runner:second dbdatakit-host:second
+          bash "$RUNNER_TEMP/release.sh" "$out/release-second" "$(date -u -d '+2 minutes' +%Y.%-m.%-d.%H%M)" "$out/images-second.tar" \
+            dbdatakit-runner:second dbdatakit-host:second
+          ls -l "$out/release-second" "$out/images-second.tar"
       - uses: actions/upload-artifact@v7
         with:
           name: vm-inputs
@@ -591,18 +602,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/os-images/downloads
           key: vm-os-images-fedora-coreos-qemu-${{ hashFiles('Shared/src/DbDataKit.VmKeeper/os-images.json') }}
-      - name: The images of vm-inputs, and the keeper
+      - name: The keeper
         run: |
-          docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
-          docker load -i "$RUNNER_TEMP/vm-inputs/host-image.tar"
-          rm "$RUNNER_TEMP/vm-inputs/images.tar" "$RUNNER_TEMP/vm-inputs/host-image.tar"
+          rm "$RUNNER_TEMP/vm-inputs/host-image.tar" "$RUNNER_TEMP/vm-inputs/images-second.tar"
           echo "HOST_RELEASE=$(ls "$RUNNER_TEMP"/vm-inputs/release/dbdatakit-v*-linux-x64.zip)" >> "$GITHUB_ENV"
           dotnet publish DbDataHost/src/DbDataHost -c Release -o "$RUNNER_TEMP/host" "-p:ReleaseTrustFile=$RUNNER_TEMP/vm-inputs/release-trust.json"
       - name: The suite runs in the VM, runs a sandboxed task, and keeps its data through an upgrade of the system and a rollback
         run: |
           DbDataHost/tests/check-vm.sh "$RUNNER_TEMP/host/dbdatakit" "$HOST_RELEASE" "$RUNNER_TEMP/os-images" "$RUNNER_TEMP/vm-inputs/sample" \
-            console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev runtime=dbdatakit-runtime:dev state=postgres:17 \
-            host=dbdatakit-host:dev
+            "$RUNNER_TEMP/vm-inputs/images.tar" console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
+            runtime=dbdatakit-runtime:dev state=postgres:17
 
   # The host service from its own image (docs/host-service.md, "The host in its own image"), on the runner's Docker: one `docker run` of the image
   # installs it; the platform restarts and the host comes back; the machine's command runs with and without a running host; the host's record is read

@@ -409,7 +409,8 @@ class ExportComponentOptionTests(unittest.TestCase):
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")
 class HostServiceInstallTests(DistTestCase):
     """install.sh for the host service (dbdatakit, DbDataHost/dist.json): the release's images.json is downloaded and checked against SHA256SUMS with
-    the zip; a system install on Linux then writes host.yaml and the unit (dist/tests/host-install-e2e.sh runs that part on a machine with systemd)."""
+    the zip; a system install on Linux then pulls the host image images.json names and starts the host's container from it, with no program and no
+    unit (DbDataHost/tests/check-install.sh runs that part on a machine with Docker)."""
 
     HOST = dict(META, product="hoster", displayName="Hoster", platforms={"linux-x64": {"exe": "hoster"}}, hostService=True)
     COMMIT = "26d16513386ffaa790b1c32f927544f1322e4194"   # sign_release.py's commit
@@ -570,9 +571,12 @@ class HostServiceInstallTests(DistTestCase):
         self.assertTrue((home / "data" / "hoster" / "hoster").exists())
         self.assertIn("only a system install on Linux (--system, as root) sets up the host service", r.stderr)
         template = (DIST / "install.sh").read_text()
-        for word in ('settings init --images "$INSTALL_DIR/release/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS"',
-                     'service unit --settings "$HOST_SETTINGS"', 'systemctl start "$EXE"', "systemctl enable --now --no-block $EXE"):
+        for word in ('one_off settings init --images "$RELEASE_FILES/images.json" --state-database "$STATE_DATABASE" "${trust_args[@]}" --settings "$HOST_SETTINGS"',
+                     'one_off container wrapper --image "$HOST_IMAGE" --settings "$HOST_SETTINGS"', '"$HOST_COMMAND" container install'):
             self.assertIn(word, template)
+        # the host runs from its image: the install writes no unit
+        for word in ("/etc/systemd/system", "service unit", "--systemd-dir"):
+            self.assertNotIn(word, template)
 
 
 @unittest.skipIf(os.name == "nt", "install.sh is for Linux and macOS")

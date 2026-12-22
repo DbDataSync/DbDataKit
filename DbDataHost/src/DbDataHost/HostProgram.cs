@@ -240,6 +240,9 @@ public static partial class HostProgram
             var platform = new DockerServiceContainers(docker);
             var releases = HostAttestedImages.For(settings, releaseTrust);
             await WriteReleaseAsync(output, releases.Running(settings), releaseTrust.For(settings));
+            // the host's own container, as it last became ready: an upgrade moves it to the release's host image, and its way back returns it
+            if (HostContainerRecord.Read(settings.Folders) is { } own)
+                await output.WriteLineAsync($"{"host",-10} {own.Name}, from the host image {own.Image}");
             await WriteAsync(output, releases.Mark(await new ServiceHost(settings, platform, loggers.CreateLogger<ServiceHost>()).StatusAsync(stop)));
             await output.WriteLineAsync(MasterKeyLine(settings, path));
             if (WayBack(settings, path, platform) is { } pending)

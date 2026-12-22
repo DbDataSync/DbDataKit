@@ -7,8 +7,8 @@ commands (`status`, `logs`, `config show`, the console's `instance list`) on Win
 address through the front on this machine, with this machine's certificate; and the Runner's management listener, which the front passes through to
 the Runner's own TLS. A second host, in the same VM with settings of its own, joins the console through the front with the console's join command,
 which names the thumbprint of the certificate the front serves. It reads the service's record in the Application event log, with the host in the VM's
-entries the service follows. With -Upgrade, and the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (its
-program and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that
+entries the service follows. With -Upgrade, and the service stopped, `dbdatakit upgrade --release` moves the host in the VM to a second release (a
+host image and a Runner image of its own) and `dbdatakit upgrade rollback` moves it back, and the console still lists the services and the machine that
 joined.
 It stops the service, which shuts the VM down, and uninstalls it, which removes the front's firewall rules.
 
@@ -16,8 +16,8 @@ Run as an administrator of a machine with the Hyper-V role and nothing of an ear
 one archive, the host's Linux release packaged and the host's Windows program published:
   pwsh DbDataHost/tests/check-windows-host.ps1 <the dbdatakit program> <the release's zip> <a folder for the OS images> <the images' archive> `
     [-Upgrade -Second <the second release's zip> -SecondImages <its images' archive>] console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
-The archive is `docker save` of the five images. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
-the zip, signed by a test Sigstore whose trust its program is built with; its archive holds the Runner image its images.json names. The check boots the first release of the system pinned for Hyper-V
+The archive is `docker save` of the five images and the host image the release's images.json names. The second release's folder holds its images.json, SHA256SUMS and release.sigstore.json beside
+the zip, signed by a test Sigstore whose trust its program is built with; its archive holds the Runner image and the host image its images.json names. The check boots the first release of the system pinned for Hyper-V
 (Shared/src/DbDataKit.VmKeeper/os-images.json); the folder of the OS images may hold it already, from a cache.
 
 A stop that ends in the hang of Hyper-V nested in a VM (HyperVHang.psm1: the guest shut down, and Hyper-V does not turn the VM off) fails the
@@ -187,17 +187,22 @@ try {
     Set-Content -Path (Join-Path $work 'host.yaml') -Value $inner -Encoding utf8NoBOM
 
     # a second host in the same VM, with settings and folders of its own, which joins the console the way a host on another machine does: through
-    # the front, at the name the front answers on, which the VM reaches at the keeper's switch address of this machine
-    $joinSettings = @('schema: host/1', 'prefix: ddk2', 'folders: /var/lib/dbdatakit-joincheck', 'state:', '  engine: postgres',
+    # the front, at the name the front answers on, which the VM reaches at the keeper's switch address of this machine. Its join runs in the host's
+    # container, which mounts the host's folders (/etc/dbdatakit, on the data disk), so a unit of the check copies its settings there once the data
+    # disk is mounted
+    $joinSettings = @('schema: host/1', 'prefix: ddk2', 'folders: /etc/dbdatakit/joincheck/folders', 'state:', '  engine: postgres',
         "  image: $(Get-ArchiveImageId $index $images.state)", 'services:', '  runner:', "    image: $(Get-ArchiveImageId $index $images.runner)") -join "`n"
+    $copyUnit = @('[Unit]', 'RequiresMountsFor=/etc/dbdatakit', 'Before=dbdatakit-seed.service', '[Service]', 'Type=oneshot',
+        "ExecStart=/bin/sh -c 'mkdir -p -m 0700 /etc/dbdatakit/joincheck/folders && cp -n /etc/dbdatakit-joincheck/host.yaml /etc/dbdatakit/joincheck/host.yaml'",
+        '[Install]', 'WantedBy=multi-user.target') -join "`n"
     $extra = @{
         ignition = @{ version = '3.3.0' }
         storage  = @{
-            directories = @(@{ path = '/var/lib/dbdatakit-joincheck'; mode = 448 })
-            files       = @(
+            files = @(
                 @{ path = '/etc/dbdatakit-joincheck/host.yaml'; mode = 420; contents = @{ source = 'data:,' + [Uri]::EscapeDataString("$joinSettings`n") } },
                 @{ path = '/etc/hosts'; append = @(@{ source = 'data:,' + [Uri]::EscapeDataString("10.78.70.1 $name`n") }) })
         }
+        systemd  = @{ units = @(@{ name = 'dbdatakit-joincheck.service'; enabled = $true; contents = "$copyUnit`n" }) }
     }
     $extra | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $work 'extra.ign') -Encoding utf8NoBOM
 
@@ -209,9 +214,10 @@ try {
 
     $mark = Clock
     $installed = $true
-    # the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
+    # the release's images.json (which names the host image), SHA256SUMS and attestation beside its zip, which the keeper checks before it puts
+    # them on the seed disk
     HostCommand 600 service install --os $os --os-version $from --image $image --release $Release --host-settings (Join-Path $work 'host.yaml') `
-        --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
+        --release-file (Join-Path (Split-Path $Release) 'images.json') --release-file (Join-Path (Split-Path $Release) 'SHA256SUMS') --release-file (Join-Path (Split-Path $Release) 'release.sigstore.json') --load-images $Archive --ignition (Join-Path $work 'extra.ign') --cpus 2 --memory-mib 6144 --data-gib 20 | Write-Host
     $took.install = (Clock) - $mark
     $registered = Get-CimInstance Win32_Service -Filter "Name = '$service'"
     if ($registered.StartMode -ne 'Auto' -or $registered.StartName -ne 'LocalSystem') { throw "the service $service starts $($registered.StartMode) as $($registered.StartName), not Auto as LocalSystem" }
@@ -269,7 +275,7 @@ try {
     }
     if (-not $invite) { throw "the console's join command names $($Matches[3]), not the thumbprint $front of the certificate the front serves for $name" }
     $joined = HostCommand 300 vm run --folder $vm '--' join --console $invite[1] --token $invite[2] --console-thumbprint $invite[3] --machine joincheck.test `
-        --settings /etc/dbdatakit-joincheck/host.yaml
+        --settings /etc/dbdatakit/joincheck/host.yaml
     if ($joined -notmatch 'This machine joined the console') { throw "the join pinned to the front's certificate did not go through: $joined" }
     $null = WaitForServices 'after the join'
     $machines = HostCommand 60 host list
@@ -305,6 +311,10 @@ try {
         $firstRelease = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
         $secondRelease = ([regex]::Match((Split-Path $Second -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
         $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
+        # the host's own container and its image, as `dbdatakit status` in the VM says them
+        function HostLine { ((HostCommand 120 vm run --folder $vm '--' status) -split "`n" | Where-Object { $_ -match '^host\s' }) -join '' }
+        $hostBefore = HostLine
+        if (-not $hostBefore) { throw "dbdatakit status in the VM names no host container" }
         StopService
         $mark = Clock
         # the words are written out: PowerShell binds a splatted word that starts with a dash as a parameter of the function
@@ -319,7 +329,9 @@ try {
         if ($runnerNow -notmatch '^docker\.io/library/dbdatakit-runner@sha256:' -or $runnerNow -eq $runnerBefore) { throw "after the upgrade the Runner runs $runnerNow, not the second release's image" }
         $said = HostCommand 120 status
         if ($said -notmatch "the host's release $([regex]::Escape($secondRelease))") { throw "dbdatakit status does not report the second release: $said" }
-        Write-Host "the host in the VM moved to release $secondRelease in $($took.upgrade) s, the Runner runs $runnerNow, and the console kept its data"
+        $hostNow = HostLine
+        if (-not $hostNow -or $hostNow -eq $hostBefore) { throw "after the upgrade the host in the VM still runs as before ($hostBefore), not from the second release's host image: $hostNow" }
+        Write-Host "the host in the VM moved to release $secondRelease in $($took.upgrade) s ($hostNow), the Runner runs $runnerNow, and the console kept its data"
 
         StopService
         $mark = Clock
@@ -331,6 +343,8 @@ try {
         if ($now -ne $kept) { throw "after the rollback the console lists $now, not $kept" }
         $runnerNow = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
         if ($runnerNow -ne $runnerBefore) { throw "after the rollback the Runner runs $runnerNow, not $runnerBefore" }
+        $hostBack = HostLine
+        if (($hostBack -replace '^host\s+\S+', '') -ne ($hostBefore -replace '^host\s+\S+', '')) { throw "after the rollback the host runs $hostBack, not from its image of before ($hostBefore)" }
         Write-Host "the host in the VM moved back to release $firstRelease in $($took.rollback) s, the Runner runs $runnerBefore again, and the console kept its data"
     }
     else { $took.upgrade = 'not run'; $took.rollback = 'not run' }

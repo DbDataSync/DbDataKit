@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # The suite in a VM the keeper runs (`dbdatakit vm`, docs/vm-keeper.md): the keeper boots the vendor's image of the operating system under a qcow2
 # overlay, with the data disk, the seed disk and the Ignition config it writes; the Linux host service inside starts the console, the Gateway and the
-# Runner from the images on the seed disk, on its own state container, and joins them to the console. The check runs a sandboxed task of the sample
-# package on the Runner, upgrades the operating system to the next pinned release, checks that the services kept their data and still run a
-# sandboxed task, rolls back to the first release and checks it again. With the host service's own image (host=<image>), the check then moves the
-# host into a container of that image (docs/host-service.md, "The host in its own image"): it finds which SELinux label lets a container use the
-# platform's socket and the host's folders, stops the host's units, installs the host from its image with the keeper's channel in its container, and
-# reaches that channel with `vm run`. It prints the time of each part, and adds it to the job's summary.
-# Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images built, the host's release packaged and the sample package published:
+# Runner from the images on the seed disk, on its own state container, and joins them to the console. The host runs in a container of the host image
+# the release's images.json names (docs/host-service.md, "The host in its own image"), which the seed installs, with the keeper's channel in it. The
+# check runs a sandboxed task of the sample package on the Runner, upgrades the operating system to the next pinned release, checks that the
+# services kept their data and still run a sandboxed task, rolls back to the first release and checks it again, and checks that the host still runs
+# in its container. It prints the time of each part, and adds it to the job's summary.
+# Run as a user who can open /dev/kvm and /dev/vhost-vsock, with the images saved in one archive, the host's release packaged beside its images.json,
+# SHA256SUMS and attestation, and the sample package published:
 #   DbDataHost/tests/check-vm.sh <the dbdatakit program> <the release's zip> <a folder for the OS images> <the sample package's folder> \
-#     console=<image> gateway=<image> runner=<image> runtime=<image> state=<image> [host=<image>]
+#     <the images' archive> console=<image> gateway=<image> runner=<image> runtime=<image> state=<image>
+# The archive is `docker save` of the five images and the host image the release's images.json names.
 # The check boots the first release of Fedora CoreOS pinned for QEMU and upgrades to the second
 # (Shared/src/DbDataKit.VmKeeper/os-images.json). The folder of the OS images may hold them already, from a cache: a file with the pinned hash is kept.
 set -euo pipefail
-[[ $# -ge 5 ]] || { sed -n '2,12p' "$0" >&2; exit 2; }
-program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4"); shift 4
+[[ $# -ge 6 ]] || { sed -n '2,14p' "$0" >&2; exit 2; }
+program=$(readlink -f "$1") release=$(readlink -f "$2") os_images=$3 package=$(readlink -f "$4") archive=$(readlink -f "$5"); shift 5
 os=fedora-coreos
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -27,8 +28,8 @@ cleanup() {
     guest sudo journalctl --no-pager -n 40 -u dbdatakit-seed.service 2>&1 || true
     echo "--- the guest's images"
     guest sudo docker images --no-trunc 2>&1 || true
-    echo "--- the guest's journal of the host service"
-    guest sudo journalctl --no-pager -n 100 -u dbdatakit.service 2>&1 || true
+    echo "--- the host's container"
+    guest sh -c 'sudo docker logs --tail 100 $(sudo docker ps -aq --filter label=dbdatakit.host.self | head -n 1)' 2>&1 || true
     echo "--- the guest's containers"
     guest sudo docker ps -a 2>&1 || true
     for name in dbdatakit-console dbdatakit-runner dbdatakit-gateway; do
@@ -61,13 +62,9 @@ from_image=$(python3 -I "$here/fetch_os_image.py" "$os" "$from" "$os_images")
 to_image=$(python3 -I "$here/fetch_os_image.py" "$os" "$to" "$os_images")
 took[fetch]=$(( $(clock) - mark ))
 
-mark=$(clock)
-docker save -o "$work/images.tar" "${images[console]}" "${images[gateway]}" "${images[runner]}" "${images[runtime]}" "${images[state]}"
-took[save]=$(( $(clock) - mark ))
-
 # An image's id is the one the guest's Docker gives it when it loads the archive: Fedora CoreOS's Docker keeps its images in containerd's store,
 # which names an image by the digest of the manifest or index the archive's OCI index.json names for its tag, whatever store this machine's Docker uses
-tar -xOf "$work/images.tar" index.json > "$work/index.json"
+tar -xOf "$archive" index.json > "$work/index.json"
 id_of() {
   python3 -I -c 'import json,sys
 name = sys.argv[2] if ":" in sys.argv[2].rsplit("/", 1)[-1] else sys.argv[2] + ":latest"
@@ -102,10 +99,11 @@ guest() {
 }
 in_runner() { guest sudo docker exec -i dbdatakit-runner "$@"; }
 
-# the release's SHA256SUMS and attestation beside its zip, which the keeper checks before it puts the zip on the seed disk
+# the release's images.json (which names the host image), SHA256SUMS and attestation beside its zip, which the keeper checks before it puts them on
+# the seed disk
 "$program" vm create --folder "$vm" --os "$os" --os-version "$from" --image "$from_image" --release "$release" --host-settings "$work/host.yaml" \
-  --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" --load-images "$work/images.tar" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
-rm -f "$work/images.tar"
+  --release-file "$(dirname "$release")/images.json" --release-file "$(dirname "$release")/SHA256SUMS" --release-file "$(dirname "$release")/release.sigstore.json" \
+  --load-images "$archive" --ignition "$work/extra.ign" --publish 2222:22 --publish 7800 --cpus 2 --memory-mib 6144 --data-gib 20
 
 # The services are up when the console lists the Gateway and the Runner as ready; the host's commands reach the guest over the channel
 joined() {
@@ -189,55 +187,24 @@ took[rollback]=$(( $(clock) - mark ))
 kept "after the rollback to $from" 3
 "$program" vm status --folder "$vm"
 
-# The host from its own image, in the VM: the SELinux label that lets its container use the platform's socket and the host's folders, then the host's
-# container in place of its units, with the keeper's channel in it
-took[host]="not run" selinux="not checked"
-if [[ -n ${images[host]:-} ]]; then
-  mark=$(clock)
-  docker save "${images[host]}" | guest sudo docker load > /dev/null
-  host_image=$(docker image inspect --format '{{.Id}}' "${images[host]}")
-  [[ $(guest getenforce) == Enforcing ]] || { echo "SELinux is $(guest getenforce) in the guest, not enforcing"; exit 1; }
-  # each label: the platform's version through its socket, and a file written in the host's folders and the keeper's key read
-  probe() {
-    guest sudo docker run --rm "$@" --volume /var/run/docker.sock:/var/run/docker.sock "$host_image" container platform > /dev/null 2>&1 && echo -n socket || echo -n "no socket"
-    guest sudo docker run --rm "$@" --volume /etc/dbdatakit:/etc/dbdatakit --volume /etc/dbdatakit-vm:/etc/dbdatakit-vm:ro --entrypoint /bin/sh "$host_image" \
-      -c 'touch /etc/dbdatakit/.label-probe && rm /etc/dbdatakit/.label-probe && test -r /etc/dbdatakit-vm/channel.key' > /dev/null 2>&1 && echo ", folders" || echo ", no folders"
-  }
-  declare -A labels=()
-  labels[default]=$(probe)
-  labels[container_engine_t]=$(probe --security-opt label=type:container_engine_t)
-  labels[spc_t]=$(probe --security-opt label=type:spc_t)
-  labels[disable]=$(probe --security-opt label=disable)
-  for label in default container_engine_t spc_t disable; do echo "SELinux label $label: ${labels[$label]}"; done
-  denied=$( { guest sudo ausearch -m avc -ts recent 2> /dev/null; guest sudo journalctl -k --no-pager -n 400 2> /dev/null; } | grep -o 'avc:  denied  { [a-z_ ]* } for .* scontext=[^ ]* tcontext=[^ ]* tclass=[a-z_]*' | sed 's/ pid=[0-9]*//; s/ ino=[0-9]*//; s/ dev="[^"]*"//' | sort -u | head -n 10 || true)
-  [[ -z $denied ]] || { echo "the denials SELinux logged:"; echo "$denied"; }
-  [[ ${labels[disable]} == "socket, folders" ]] || { echo "with label=disable, the host's container cannot use the socket and its folders: ${labels[disable]}"; exit 1; }
-  selinux="default: ${labels[default]}; container_engine_t: ${labels[container_engine_t]}; spc_t: ${labels[spc_t]}; disable: ${labels[disable]}"
+# The host runs in its container of the release's host image, restarted by the platform at each boot, and `vm run` reaches the channel in it
+# (`container health` answers 0 only in the host's container)
+host_image=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["images"]["host"])' "$(dirname "$release")/images.json")
+"$program" vm run --folder "$vm" --wait 60 -- container health < /dev/null || { echo "vm run did not reach the channel in the host's container"; exit 1; }
+seen=$(guest sudo docker inspect -f '{{.Config.Image}} {{.HostConfig.RestartPolicy.Name}}' "$(guest sudo cat /etc/dbdatakit/host-container/name)")
+[[ $seen == "$host_image unless-stopped" ]] || { echo "the host's container in the guest is $seen, not $host_image unless-stopped"; exit 1; }
+[[ -z $(guest sh -c 'ls /etc/systemd/system/dbdatakit.service /etc/systemd/system/dbdatakit-channel.service 2> /dev/null' || true) ]] \
+  || { echo "the guest has a unit of the host"; exit 1; }
+echo "the host runs in its container of $host_image through the upgrade and the rollback, and the keeper's channel in it answers vm run"
 
-  # the host's units stop, and the host's container takes over the services and the keeper's channel
-  guest sudo sh -c 'printf "channel:\n  listen: vsock\n" >> /etc/dbdatakit/host.yaml'
-  guest sudo systemctl stop dbdatakit-channel.service dbdatakit.service
-  guest sudo docker run --rm --security-opt label=disable --volume /var/run/docker.sock:/var/run/docker.sock --volume /etc/dbdatakit:/etc/dbdatakit \
-    "$host_image" container install --wait 300
-  # `container health` answers 0 only in the host's container: the command ran there, through the channel the container listens on
-  "$program" vm run --folder "$vm" --wait 60 -- container health < /dev/null || { echo "vm run did not reach the channel in the host's container"; exit 1; }
-  [[ $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit) == "$host_image unless-stopped" ]] \
-    || { echo "the host's container in the guest is $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit)"; exit 1; }
-  joined
-  took[host]="$(( $(clock) - mark )) s"
-  echo "the host runs from its image in the guest, the keeper's channel in its container answers vm run, and the services are joined (${took[host]})"
-fi
-
-summary="| $os | ${took[fetch]} s | ${took[save]} s | ${took[boot]} s | ${took[services]} s | ${took[task]} s | ${took[upgrade]} s | ${took[rollback]} s | ${took[host]} |"
-echo "fetch, save, boot, services, task, upgrade, rollback, host from its image: $summary"
+summary="| $os | ${took[fetch]} s | ${took[boot]} s | ${took[services]} s | ${took[task]} s | ${took[upgrade]} s | ${took[rollback]} s |"
+echo "fetch, boot, services, task, upgrade, rollback: $summary"
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### The suite in a VM ($os $from, upgraded to $to and rolled back)"
     echo
-    echo "| System | Fetch the images | Save the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel | Host from its image |"
-    echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    echo "| System | Fetch the images | Boot to the channel | Services joined | Sandboxed task | Upgrade to the channel | Rollback to the channel |"
+    echo "| --- | --- | --- | --- | --- | --- | --- |"
     echo "$summary"
-    echo
-    echo "SELinux labels of the host's container (the platform's socket; the host's folders and the keeper's key): $selinux"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
