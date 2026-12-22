@@ -2199,15 +2199,16 @@ host in its container left the Runner alone until the lock was let go.
 
 No unit of ours and no compose file keeps the host running: the platform's restart policy does.
 
-- The host's process ends: the platform starts its container again. In CI the host was ready again 7 s after its process was killed, with the services
+- The host's process ends: the platform starts its container again. In CI the host was ready again 6 s after its process was killed, with the services
   it adopted still running.
-- Docker restarts, or the machine starts: Docker starts the container again (`unless-stopped`).
+- Docker restarts, or the machine starts: Docker starts the container again (`unless-stopped`). In CI the services answered again 14 s after
+  `systemctl restart docker`.
 - An administrator stops the container (`docker stop dbdatakit`): it stays stopped, through a restart of Docker or of the machine, until
   `docker start dbdatakit`. The services' containers keep running meanwhile, as when the unit stops.
 
 Rootful Podman has no daemon that outlives a restart. At the machine's start its unit `podman-restart.service` starts the containers whose policy is
 `always`, and leaves those with `unless-stopped` stopped. So on Podman the host's container has the policy `always`, and the machine needs
-`podman-restart.service` enabled: `sudo systemctl enable podman-restart.service`. Ubuntu 24.04's Podman 4.9 installs the unit enabled; check it with
+`podman-restart.service` enabled: `sudo systemctl enable podman-restart.service`. Ubuntu's Podman 5.7 installs the unit disabled; check it with
 `systemctl is-enabled podman-restart.service`. On Podman, a container an administrator stopped starts again at the next start of the machine.
 
 ### The command on the machine

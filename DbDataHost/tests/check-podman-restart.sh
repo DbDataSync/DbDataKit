@@ -2,7 +2,9 @@
 # Which restart policy brings a container of rootful Podman back after the machine starts (docs/host-service.md, "The host in its own image"):
 # Podman has no daemon that outlives a restart, and its unit podman-restart.service starts the containers at the machine's start. The check prints
 # whether the distribution enables that unit and what it starts, then plays a machine's restart: two containers run, one with the policy `always`
-# and one with `unless-stopped`; every process of theirs is killed, conmon first, as a power cut leaves them; podman-restart.service starts. The
+# and one with `unless-stopped`; every process of theirs is killed, conmon first, as a power cut leaves them, and Podman's mark that the machine
+# has not restarted (`alive` in its folder under /run, a tmpfs a real restart empties) is removed, so its next command resets every container's
+# state as it does at the machine's start; podman-restart.service starts. The
 # container with `always` runs again and the one with `unless-stopped` does not, which is why the host's own container has `always` on Podman.
 # Run as root on a machine with Podman under systemd, with an image whose entrypoint can run `sleep`:
 #   sudo DbDataHost/tests/check-podman-restart.sh <image>
@@ -38,10 +40,11 @@ for policy in always unless-stopped; do
   conmon=$(podman inspect -f '{{.State.ConmonPid}}' "dbdatakit-check-$policy")
   kill -9 "$conmon" "$pid"
 done
-sleep 2
-for policy in always unless-stopped; do
-  podman inspect -f "{{.State.Status}}" "dbdatakit-check-$policy" > /dev/null
-done
+# without this, Podman still records both as running, since no process of its own saw them end
+alive=/run/libpod/alive
+[[ -e $alive ]] || { echo "Podman keeps no $alive here; the check does not know how this Podman tells a machine's restart"; exit 1; }
+rm -f "$alive"
+podman ps --all > /dev/null
 echo "after the power cut: always $(podman inspect -f '{{.State.Status}}' dbdatakit-check-always), unless-stopped $(podman inspect -f '{{.State.Status}}' dbdatakit-check-unless-stopped)"
 
 # the machine starts: the unit starts what it starts
