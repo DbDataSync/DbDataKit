@@ -1,7 +1,7 @@
 # How the suite's members trust each other
 
 A **member** is a program that has joined the suite and holds a suite certificate: each instance of the console, a Gateway, a Runner or the
-Workspace, the host service on each machine, the ODBC proxy, an OpenBao node and the copy task between vault zones. People and their command lines
+Workspace, the host service on each machine, the ODBC proxy and an OpenBao node. People and their command lines
 are not members: they sign in with their own token.
 
 The suite has its own certificate authority. It issues each member a certificate when the member joins, and renews it before it ends. One policy,
@@ -47,8 +47,8 @@ A member's certificate is valid 30 days. It names the member as a URI, `dbdataki
 - `dbdatakit:console::console-1`: a console, which has no group.
 - `dbdatakit:host::m-4f2c`: the host service of a machine.
 
-The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host`, `vault` (an OpenBao node, whose group is its zone) and `sync` (the copy
-task between vault zones). Group and instance names use letters, digits, `.`, `_` and `-`.
+The kinds are `console`, `gateway`, `runner`, `workspace`, `proxy`, `host` and `vault` (an OpenBao node,
+whose group is its zone, which also copies secrets to the zones its zone may copy to). Group and instance names use letters, digits, `.`, `_` and `-`.
 
 The certificate also carries:
 

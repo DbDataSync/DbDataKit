@@ -17,14 +17,11 @@ public static class SuiteKinds
     public const string Proxy = "proxy";
     public const string Host = "host";
 
-    /// <summary>An OpenBao node; its group is its zone.</summary>
+    /// <summary>An OpenBao node; its group is its zone. Copying secrets to another zone is a job of the source zone's vault nodes, under this kind.</summary>
     public const string Vault = "vault";
 
-    /// <summary>The task that copies secrets between zones.</summary>
-    public const string Sync = "sync";
-
     /// <summary>Every kind, in the order the docs list them.</summary>
-    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault, Sync];
+    public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault];
 
     /// <summary>The kind of a member that joins as <paramref name="product"/> (a service's data folder: <c>gateway</c>, <c>proxy-x32</c>); null for a product that is no member.</summary>
     public static string? ForProduct(string? product) =>

@@ -31,7 +31,10 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Open designs
 
-- Build origins and Sync sources read through the proxy once they open their connections through the shared providers: CONNECTIONS-11.
+- Build and Sync open a source with their own code today, not with the shared connection code a Runner task's hosted connection and the
+  connectors use, so they refuse an `odbc` connection with an `odbc_proxy` section, naming the file. The proxy is our internal route, not a
+  connection type: once Build and Sync open their connections with the shared code (CONNECTIONS, "Direction"), the Runner routes such a
+  connection through the proxy for them as it does for a task's hosted connection.
 - Native AOT for the proxy, so no 32-bit .NET runtime is deployed. Not needed for the first release.
 - Pass-through credentials (an end user's own database login, as the Gateway takes them for an ODBC source today) through the proxy. The first
   release serves stored logins only.

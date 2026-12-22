@@ -94,7 +94,26 @@ The suite runs its services as Linux containers in each of these places:
   5. Linux, with the services as containers in the VM keeper's Linux VM, which needs nested virtualization.
 
 3 and 4 come first. CI tests 3 on Windows Server 2025 runners and 4 on Linux runners; 1, 2 and 5 are tested on lab machines.
-The suite is built for x64; arm64 is planned. The ODBC proxy is the exception to all of these: it runs on Windows itself.
+The suite is built for x64; arm64 is planned.
+
+## Linux containers and Windows programs
+
+- **Linux, in containers.** Almost all of the suite's code runs on Linux in containers, on a Linux machine or in the VM keeper's VM on Windows:
+  - the suite's services, each in its own container: the console (`dbdatakit-console`), the Workspace, the Runner, the Gateway, the host
+    service (`dbdatakit`, from its own image), which starts, joins and upgrades the others, and, planned, the signer;
+  - the state database (PostgreSQL), unless the state is on an external server;
+  - the egress sidecar (`dbdatakit-egress`), on a host whose services reach outside through our network gateway;
+  - each sandboxed run of author code, in a fresh container;
+  - planned: a zone's OpenBao node.
+- **Windows, as Windows services.** Only what needs Windows itself:
+  - the host service on Windows (the Windows service `DbDataKit`), which makes, starts and upgrades the keeper's Linux VM under Hyper-V, because
+    Windows cannot run the suite's Linux containers itself;
+  - the front, a web server inside that service on HTTP.sys, which answers on the machine's addresses with certificates from the Windows
+    certificate store and signs people in with Windows (Kerberos), which the containers in the VM cannot do, and passes each request to the
+    service in the VM;
+  - the ODBC proxy (`dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`). It lets the services in the containers reach sources that only Windows
+    can reach: Analysis Services (SSAS), and ODBC drivers that exist only for Windows, 64-bit or 32-bit. It can run on its own on older Windows
+    versions with no VM, such as Windows Server 2016.
 
 ## Sign-in
 
@@ -192,7 +211,7 @@ Each service's program only runs and configures its service. Everything else is 
   read-only under an overlay, with Secure Boot on under Hyper-V and the master key sealed to the VM's virtual TPM. The Linux host runs inside unchanged,
   as the release builds it, and the keeper reaches it over vsock under KVM, and over TCP on the keeper's internal network under Hyper-V. An upgrade or a rollback swaps the system disk and keeps
   the data disk. It is the default platform on Windows; wslc stays a later option once it is stable.
-- **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a read-only Windows service (`dbdatakit-proxy-x64`
+- **In progress.** Windows-only and 32-bit ODBC drivers, and SSAS, are read through the ODBC proxy: a Windows service (`dbdatakit-proxy-x64`
   and `dbdatakit-proxy-x32`) joined to a console on any machine, which serves Arrow Flight with mutual TLS only to callers the console vouches for.
   Its protocol, the Windows service and its sources are built: an administrator publishes the sources from the proxy's screen in the console, their
   logins are kept in the proxy's own store, and the proxy audits each read with the group its credential proves and the run or person the caller names. Its sources, without logins, are its part
@@ -248,6 +267,9 @@ Each service's program only runs and configures its service. Everything else is 
   outage; the console never reads a value.
 - **Planned.** Every link between the suite's programs reports its last success, its last failure with its reason class, and its deadline
   through one model in `DbDataKit.Monitoring`, shown together on the console's Monitoring.
+- **Planned.** One connection system for the whole suite (`planning/CONNECTIONS.md`). Build and Sync currently turn the shared connection file
+  into models of their own and get their logins their own way; they move onto the shared connection code, and in a Runner task open the
+  connection and login the channel binding gives. Until then, Build's and Sync's connection code is not the pattern for new work.
 
 ## Where the conventions live
 

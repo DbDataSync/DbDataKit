@@ -65,6 +65,20 @@ Open questions:
 
 - Should an approved plan be signed, and with whose key (the approver's, or the Runner's that applies it)?
 
+### `token_command` runs a program named in a login value
+
+What: a Flight SQL login value may carry `token_command={...}`, a program the tool runs each time it connects to get a bearer token
+(`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`). Anyone who can set a `DBDATAKIT_BUILD_*_READ` variable can therefore run a program as
+the tool's user. `DbDataBuild/docs/operations.md` describes how `token_command` behaves but not this consequence.
+
+Why here: the Gateway already refuses `token_command` and `token_env` for its data sources (`Shared/src/DbDataKit.Connections.FlightSql/FlightSqlProvider.cs`),
+because they would run code or read a variable a data source's author chose. Build's own login code accepts both.
+
+Open questions:
+
+- Keep it and document the consequence in `DbDataBuild/docs/operations.md`, or restrict it (refuse it on a Runner, as the Gateway does, or allow it
+  only from the command line)?
+
 ## Shared areas touched
 
 - `DbDataBuild`, the Runner's tracking routes, the console's Tracking page.
