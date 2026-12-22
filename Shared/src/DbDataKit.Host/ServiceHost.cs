@@ -145,7 +145,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         // the state database first: each service makes its state at its start, with the login the host makes there
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
-        // the vault node before the services: a member reads its secrets from it as it starts
+        // the vault node before the services: a service reads its secrets from it as it starts
         if (VaultNode is { } node) vaultContainer = await node.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)

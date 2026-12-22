@@ -18,9 +18,9 @@ export const KIND_MEANING: Record<OutsideKind, string> = {
   s3: 'Amazon S3 or any server that speaks its API (MinIO, Ceph): a bucket, an optional folder, and the access key id and secret access key (the secret kept as a secret). A missing object is a permanent failure.',
   'azure-blob': 'Azure Blob Storage: a container, an optional folder, and the account key or a SAS token kept as a secret. A missing blob is a permanent failure.',
   'report-catalog': 'An external report server, SQL Server Reporting Services or Power BI Report Server: the address of its web portal and how the catalog is read: a Windows sign-in (NTLM or Negotiate) with a user and a password held as a secret, or as the account the service runs as (integrated, no password in the file), or basic, an API key, OAuth 2 or a certificate. The report catalog lists its reports beside our own.',
-  openbao: 'An OpenBao vault the suite reads secrets from: a secret of any connection can then be written vault:<this name>/<path>#<field>. Each member signs in with its own suite certificate, to a node whose certificate names the zone; the console reads no value from it.',
-  'hashicorp-vault': 'A HashiCorp Vault your organisation runs (the same API as OpenBao): a secret of any connection can then be written vault:<this name>/<path>#<field>. Each member signs in with its own suite certificate, through the vault\'s cert method; the console reads no value from it.',
-  'azure-key-vault': 'An Azure Key Vault: a secret of any connection can then be written vault:<this name>/<secret name>. Members sign in by workload identity federation (a token the suite issues for their group) or the machine\'s managed identity; the console reads no value from it.',
+  openbao: 'An OpenBao vault the suite reads secrets from: a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, to a node whose certificate names the zone; the console reads no value from it.',
+  'hashicorp-vault': 'A HashiCorp Vault your organisation runs (the same API as OpenBao): a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, through the vault\'s cert method; the console reads no value from it.',
+  'azure-key-vault': 'An Azure Key Vault: a secret of any connection can then be written vault:<this name>/<secret name>. Services sign in with the managed identity of the Azure machine they run on; the console reads no value from it.',
   smtp: 'A mail server that delivery channels send mail through: its host, how the connection is protected (STARTTLS or TLS), the sender address and the login as a secret reference.',
 }
 
@@ -48,7 +48,7 @@ export const NEW_CHOICES: NewChoice[] = [
 ]
 
 export const SIGN_IN_LABEL: Record<string, string> = {
-  none: 'no sign-in', api_key: 'API key', basic: 'user and password', oauth2_client_credentials: 'OAuth 2 client credentials', oauth2_authorization_code: 'OAuth 2 consent (authorization code)', client_certificate: 'client certificate', ssh_key: 'SSH private key', kerberos: 'Windows sign-in (Kerberos)', windows: 'Windows sign-in (NTLM or Negotiate, user and password)', integrated: 'Windows sign-in as the service account (integrated)', access_key: 'access key (AWS Signature V4)', shared_key: 'account key (Shared Key)', sas_token: 'SAS token', signed_webhook: 'signed webhook (HMAC)', workload_identity: 'workload identity (a token the suite issues)',
+  none: 'no sign-in', api_key: 'API key', basic: 'user and password', oauth2_client_credentials: 'OAuth 2 client credentials', oauth2_authorization_code: 'OAuth 2 consent (authorization code)', client_certificate: 'client certificate', ssh_key: 'SSH private key', kerberos: 'Windows sign-in (Kerberos)', windows: 'Windows sign-in (NTLM or Negotiate, user and password)', integrated: 'Windows sign-in as the service account (integrated)', access_key: 'access key (AWS Signature V4)', shared_key: 'account key (Shared Key)', sas_token: 'SAS token', signed_webhook: 'signed webhook (HMAC)',
 }
 
 /** What a typed secret is called on the screen, by the field it is kept under; the name of a placeholder of the address is its own label. */
@@ -114,7 +114,7 @@ export function consentReturn(search: string): ConsentReturn | null {
   return state === 'ok' || state === 'failed' ? { ok: state === 'ok', connection: q.get('connection') ?? '', message: q.get('message') ?? '' } : null
 }
 
-/** The kinds the Test button can try: an API, a mail server, a file server. A vault is not tried by the console: the members that read from it sign in, and Monitoring shows their links. */
+/** The kinds the Test button can try: an API, a mail server, a file server. A vault is not tried by the console: the services that read from it sign in, and Monitoring shows their links. */
 export const canTest = (kind: string | null): boolean => kind === 'http' || kind === 'smtp' || kind === 'sftp' || kind === 'scp' || kind === 'ftps' || kind === 'smb' || kind === 's3' || kind === 'azure-blob' || kind === 'report-catalog'
 
 /** Whether a connection signs in with a person's consent (so the screen shows Authorize and Disconnect). */

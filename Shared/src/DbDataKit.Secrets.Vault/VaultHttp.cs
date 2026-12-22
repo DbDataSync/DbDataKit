@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Http;
 
@@ -9,13 +10,13 @@ namespace DbDataKit.Secrets.Vault;
 internal static class VaultHttp
 {
     /// <summary>
-    /// The client of a vault connection: its endpoint, timeouts and TLS rules. With <paramref name="member"/>, the member's suite certificate is offered, and for an
-    /// <c>openbao</c> connection the node's certificate is checked as a vault node of the connection's zone in place of the usual rules.
+    /// The client of a vault connection: its endpoint, timeouts and TLS rules. With <paramref name="certificate"/>, the service's suite certificate is offered, and
+    /// for an <c>openbao</c> connection the node's certificate is checked by <paramref name="peer"/> as a vault node of the connection's zone in place of the usual rules.
     /// </summary>
-    public static HttpConnectionClient Create(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultMemberTrust? member = null)
+    public static HttpConnectionClient Create(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust? peer = null, X509Certificate2? certificate = null)
     {
         var zone = definition.Vault?.Zone;
-        var signIn = member is null ? new SignInSpec { Method = "none" } : new SignInSpec { Method = "client_certificate" };
+        var signIn = certificate is null ? new SignInSpec { Method = "none" } : new SignInSpec { Method = "client_certificate" };
         var http = new ConnectionDefinition
         {
             Name = definition.Name,
@@ -28,8 +29,8 @@ internal static class VaultHttp
         };
         return HttpConnections.Create(http, secrets, new HttpConnectionOptions(options.InnerHandler, options.Time)
         {
-            ClientCertificate = member?.Certificate(),
-            ServerCertificate = member is not null && definition.KindName == ConnectionKinds.OpenBao && zone is not null ? (node, _, _) => member.NodeProblem(node, zone) is null : null,
+            ClientCertificate = certificate,
+            ServerCertificate = peer is not null && definition.KindName == ConnectionKinds.OpenBao && zone is not null ? (node, chain, _) => peer.NodeProblem(node, DbDataKit.Trust.SuitePeers.SentBy(chain), zone) is null : null,
         });
     }
 
@@ -39,8 +40,8 @@ internal static class VaultHttp
         VaultReadException v => v,
         HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException } =>
             new(reference, d.Name, path, d.KindName == ConnectionKinds.OpenBao
-                ? $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate is not a vault node's of the zone '{d.Vault?.Zone}', so the member did not sign in there."
-                : $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate this member does not trust.", temporary: false, e),
+                ? $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate is not a vault node's of the zone '{d.Vault?.Zone}', so the service did not sign in there."
+                : $"The vault connection '{d.Name}' ({d.Endpoint}) reached a server whose certificate this service does not trust.", temporary: false, e),
         HttpRequestException { InnerException: SocketException } or HttpRequestException { StatusCode: null } or TaskCanceledException or TimeoutException =>
             new(reference, d.Name, path, $"The vault connection '{d.Name}' ({d.Endpoint}) could not be reached to read '{path}': {Reason(e)}", temporary: true, e, reached: false),
         ConnectionFailureException c =>

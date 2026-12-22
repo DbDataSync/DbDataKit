@@ -1553,7 +1553,7 @@ vault:
   image: ghcr.io/<owner>/dbdatakit-vault@sha256:<digest>
   zone: work                      # as the console's zones name it
   node: runner-1                  # this node's name in its zone
-  address: runner-1.example.com   # where the zone's other nodes and the members reach this machine
+  address: runner-1.example.com   # where the zone's other nodes and the services reach this machine
   peers: [runner-2.example.com, runner-3.example.com]
   voter: true                     # false: a copy that answers reads and does not vote
 ```
@@ -1568,7 +1568,7 @@ configuration, the seal key, the node's certificate and key and the zone's autho
 on them. The node unseals itself with the seal key (OpenBao's static seal), so no person types a key. When the container stops and starts again, its
 in-memory folder is empty, and it waits until the host gives it the files again at its next look.
 
-For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the members on the machine
+For example, after a power cut the host starts, starts the node, gives it its files, and the node unseals and answers; the services on the machine
 then read their secrets from it.
 
 OpenBao's configuration of the node:

@@ -33,7 +33,7 @@ namespace DbDataKit.Host;
 ///   image: quay.io/openbao/openbao@sha256:&lt;digest&gt;
 ///   zone: work                            # as the console's zones name it
 ///   node: runner-1                        # this node's name in its zone
-///   address: runner-1.example.com         # where the zone's other nodes and the members reach this machine (ports 8200 and 8201)
+///   address: runner-1.example.com         # where the zone's other nodes and the services reach this machine (ports 8200 and 8201)
 ///   peers: [runner-2.example.com, runner-3.example.com]
 ///   voter: true                           # false: a copy that answers reads and does not vote
 /// runtime: ghcr.io/&lt;owner&gt;/dbdatakit-runtime@sha256:&lt;digest&gt;   # the image of sandboxed runs
@@ -407,7 +407,7 @@ public static partial class HostSettingsFile
             throw new HostSettingsException($"{source}: `vault.image` is '{image}', which is not pinned; name it by its digest, like `quay.io/openbao/openbao@sha256:<digest>`.");
         var zone = Required("zone", "the zone this node holds secrets of, as the console's zones name it");
         var name = Required("node", "this node's name in its zone, such as the machine's name");
-        var address = Required("address", "the name the zone's other nodes and the members reach this machine at");
+        var address = Required("address", "the name the zone's other nodes and the services reach this machine at");
         foreach (var (key, value) in new[] { ("zone", zone), ("node", name) })
             if (!VaultName().IsMatch(value))
                 throw new HostSettingsException($"{source}: `vault.{key}` is '{value}': a letter or digit, then letters, digits, '.', '_' and '-', at most 64.");

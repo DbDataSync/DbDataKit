@@ -115,13 +115,13 @@ public sealed class GrantsSpec
 /// secret <see cref="RefreshTokenSecret"/> and every access token is got from it), <c>client_certificate</c> (a PKCS#12 file or a secret holding it as Base64)
 /// <c>windows</c> (kind <c>report-catalog</c> only; NTLM or Negotiate: <see cref="User"/> and <see cref="PasswordSecret"/>) and <c>integrated</c> (kinds <c>http</c> and <c>report-catalog</c>: no key in the file, the service's Kerberos account <see cref="KerberosAccount"/> or the identity the host process runs as),
 /// or <c>signed_webhook</c> (plan 22a GP18 fold: the request body is signed with HMAC-SHA256 and a timestamp using the shared secret <see cref="KeySecret"/>, sent in the header <see cref="Name"/>, default <c>X-DbData-Signature</c>).
-/// A vault signs in with what the member is: <c>client_certificate</c> with the member's own suite certificate (kinds <c>openbao</c> and <c>hashicorp-vault</c>), and
-/// <c>workload_identity</c> or <c>integrated</c> (kind <c>azure-key-vault</c>).
+/// A vault signs in with what the service is: <c>client_certificate</c> with the service's own suite certificate (kinds <c>openbao</c> and <c>hashicorp-vault</c>), and
+/// <c>integrated</c>, the managed identity of the Azure machine it runs on (kind <c>azure-key-vault</c>).
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "How a connection of an outside kind signs in (connection/2).")]
 public sealed class SignInSpec
 {
-    [ConfigKey(Pattern = "none|api_key|basic|oauth2_client_credentials|oauth2_authorization_code|client_certificate|signed_webhook|ssh_key|kerberos|windows|integrated|access_key|shared_key|sas_token|workload_identity")]
+    [ConfigKey(Pattern = "none|api_key|basic|oauth2_client_credentials|oauth2_authorization_code|client_certificate|signed_webhook|ssh_key|kerberos|windows|integrated|access_key|shared_key|sas_token")]
     public string Method { get; set; } = "none";
 
     /// <summary>api_key: where the key goes, <c>header</c> or <c>query</c>.</summary>
@@ -224,7 +224,7 @@ public sealed class ReportCatalogSpec
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "A vault the suite reads secrets from (connection/2, kinds openbao, hashicorp-vault, azure-key-vault).")]
 public sealed class VaultSpec
 {
-    /// <summary>The zone of an <c>openbao</c> connection: a node's suite certificate must be of the kind <c>vault</c> and name this zone, or the member does not connect.</summary>
+    /// <summary>The zone of an <c>openbao</c> connection: a node's suite certificate must be of the kind <c>vault</c> and name this zone, or the service does not connect.</summary>
     [ConfigKey(Pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")]
     public string? Zone { get; set; }
 

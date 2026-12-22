@@ -104,7 +104,7 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>
     /// The environment and the credentials directory (<c>CREDENTIALS_DIRECTORY</c>, systemd and container secret mounts), the providers of the shared secret library that need no key,
     /// then the store, then the vaults (<c>vault:</c> references, over <paramref name="vaults"/>; none: no vault connection), signed in to as <paramref name="vault"/> says
-    /// (the runner's suite certificate, its workload identity).
+    /// (the runner's suite certificate and its link health; in Azure its managed identity).
     /// </summary>
     public static ISecretResolver DefaultSecrets(ISecretProvider? store = null, DbDataKit.Secrets.Vault.IVaultConnections? vaults = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
@@ -125,6 +125,9 @@ public sealed record RunnerHostSettings(string Directory)
     /// <c>ResolveConnection</c>).
     /// </summary>
     public Func<IConnectionCatalog, ISecretResolver, DbDataKit.Runner.Protocol.Server.ISlotResolver, DbDataKit.Runner.Protocol.Server.IConnectorRuntime>? Connectors { get; init; }
+
+    /// <summary>How the runner signs in to its vaults and records their links' health (its suite certificate, its <c>LinkBook</c>); null: no suite certificate, so no OpenBao or HashiCorp Vault connection is reached.</summary>
+    public DbDataKit.Secrets.Vault.VaultProviderOptions? Vault { get; init; }
 
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }

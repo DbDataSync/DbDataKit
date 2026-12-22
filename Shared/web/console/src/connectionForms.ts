@@ -39,26 +39,26 @@ const PASSPHRASE: FormField = { path: ['sign_in', 'passphrase_secret'], field: '
 const PASSWORD = (when?: FormSecret['when']): FormSecret => ({ path: ['sign_in', 'password_secret'], field: 'password', when })
 
 const VAULT_CACHE: FormField = { path: ['vault', 'cache'], label: 'Keep a value read for', type: 'text', placeholder: '5m', hint: 'In memory only: 90s, 5m, 2h (at most 24h), or off to read the vault every time.' }
-const MEMBER_CERTIFICATE: FormField = { path: ['sign_in', 'method'], label: 'Sign in with', type: 'select', options: ['client_certificate'], hint: 'Each member signs in with its own suite certificate: no secret is kept for the vault.' }
+const SERVICE_CERTIFICATE: FormField = { path: ['sign_in', 'method'], label: 'Sign in with', type: 'select', options: ['client_certificate'], hint: 'Each service signs in with its own suite certificate: no secret is kept for the vault.' }
 
-/** The form of the suite's own OpenBao: the zone whose nodes answer at the address, the key-value engine, how long a value is kept; members sign in with their certificates. */
+/** The form of the suite's own OpenBao: the zone whose nodes answer at the address, the key-value engine, how long a value is kept; services sign in with their certificates. */
 const OPENBAO_FORM: KindForm = {
   fields: [
     { path: ['endpoint'], label: 'Address of the vault', type: 'text', placeholder: 'https://vault.example.com:8200' },
-    { path: ['vault', 'zone'], label: 'Zone', type: 'text', placeholder: 'main', hint: 'The zone whose nodes answer here: a member signs in only to a node whose certificate names it.' },
+    { path: ['vault', 'zone'], label: 'Zone', type: 'text', placeholder: 'main', hint: 'The zone whose nodes answer here: a service signs in only to a node whose certificate names it.' },
     { path: ['vault', 'mount'], label: 'Key-value engine (version 2)', type: 'text', placeholder: 'secret' },
     VAULT_CACHE, MEMBER_CERTIFICATE,
   ],
   secrets: [],
 }
 
-/** The form of a HashiCorp Vault the organisation runs (OpenBao's API): the address, the engine, the namespace and the certificate role its cert method gives the members. */
+/** The form of a HashiCorp Vault the organisation runs (OpenBao's API): the address, the engine, the namespace and the certificate role its cert method gives the services. */
 const HASHICORP_FORM: KindForm = {
   fields: [
     { path: ['endpoint'], label: 'Address of the vault', type: 'text', placeholder: 'https://vault.example.com:8200' },
     { path: ['vault', 'mount'], label: 'Key-value engine (version 2)', type: 'text', placeholder: 'secret' },
     { path: ['vault', 'namespace'], label: 'Namespace', type: 'text', hint: 'Only when the vault uses namespaces.' },
-    { path: ['vault', 'role'], label: 'Certificate role', type: 'text', hint: 'Left out, the vault picks the role the member\'s certificate matches.' },
+    { path: ['vault', 'role'], label: 'Certificate role', type: 'text', hint: 'Left out, the vault picks the role the service\'s certificate matches.' },
     VAULT_CACHE, MEMBER_CERTIFICATE,
   ],
   secrets: [],
@@ -139,9 +139,7 @@ export const KIND_FORMS: Partial<Record<OutsideKind, KindForm>> = {
     fields: [
       { path: ['endpoint'], label: 'Address of the vault', type: 'text', placeholder: 'https://myvault.vault.azure.net' },
       VAULT_CACHE,
-      { path: ['sign_in', 'method'], label: 'Sign in with', type: 'select', options: ['workload_identity', 'integrated'], hint: 'workload_identity: a token the suite issues for the member\'s group, trusted by the group\'s application; integrated: the managed identity of the machine. Neither keeps a secret.' },
-      { path: ['sign_in', 'token_url'], label: 'Token address of the tenant', type: 'text', placeholder: 'https://login.microsoftonline.com/<tenant id>/oauth2/v2.0/token', when: { path: ['sign_in', 'method'], is: ['workload_identity'] } },
-      { path: ['sign_in', 'client_id'], label: 'Application (client) id of the group', type: 'text', when: { path: ['sign_in', 'method'], is: ['workload_identity'] } },
+      { path: ['sign_in', 'method'], label: 'Sign in with', type: 'select', options: ['integrated'], hint: 'integrated: the managed identity of the Azure machine each service runs on. No secret is kept for the vault.' },
     ],
     secrets: [],
   },

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Connections;
+using DbDataKit.Monitoring;
 
 namespace DbDataKit.Secrets.Vault;
 
@@ -20,11 +21,11 @@ public sealed record VaultProviderOptions
     /// <summary>Where what was read is kept; null: <see cref="MemoryVaultCache"/> (memory only, no fallback).</summary>
     public IVaultCache? Cache { get; init; }
 
-    /// <summary>The member's suite certificate and its check of a vault node's certificate; null where this member holds none (it then reaches no <c>openbao</c> or <c>hashicorp-vault</c> connection).</summary>
-    public VaultMemberTrust? Member { get; init; }
+    /// <summary>The service's suite certificate, its check of a vault node's certificate and its policy's age; null where it holds none (it then reaches no <c>openbao</c> or <c>hashicorp-vault</c> connection).</summary>
+    public VaultPeerTrust? Peer { get; init; }
 
-    /// <summary>The tokens the suite issues for this member, which a vault that federates with the suite's issuer takes as the member's sign-in (<c>workload_identity</c>); null where this member has none.</summary>
-    public IWorkloadIdentity? WorkloadIdentity { get; init; }
+    /// <summary>Where each vault read is recorded as the health of the link to that vault connection (<see cref="LinkNames.Vault"/>); null records nothing.</summary>
+    public LinkBook? Links { get; init; }
 }
 
 /// <summary>What Test of a vault connection found: whether the vault was reached and accepted the sign-in, in words; never a secret.</summary>
@@ -46,15 +47,22 @@ public sealed class VaultReadException(string reference, string connection, stri
 }
 
 /// <summary>
-/// The provider of <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> references: it finds the vault connection by name, signs in to it as the member (its suite
-/// certificate, or in Azure its managed identity or the suite's token: no secret is kept for the sign-in), reads the secret (at the version the reference pins) and keeps what it read in memory for the connection's
-/// <c>vault.cache</c> time. Nothing is written to disk. One client per connection speaks OpenBao's API (OpenBao and HashiCorp Vault) or Azure Key Vault's.
+/// The provider of <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> references: it finds the vault connection by name, signs in to it as the service (its suite
+/// certificate, or in Azure its managed identity: no secret is kept for the sign-in), reads the secret (at the version the reference pins) and keeps what it read in memory for the connection's
+/// <c>vault.cache</c> time. The provider writes nothing to disk; a cache the service gives may (<see cref="LastReadVaultCache"/>). One client per connection speaks OpenBao's API (OpenBao and HashiCorp Vault) or Azure Key Vault's.
+/// Each time a vault is asked, the link's health is recorded (<see cref="VaultProviderOptions.Links"/>).
 /// Design: docs/vaults.md
 /// </summary>
 public sealed class VaultSecretProvider(IVaultConnections connections, VaultProviderOptions? options = null) : ISecretProvider, IDisposable
 {
     private readonly VaultProviderOptions _options = options ?? new();
-    private readonly ConcurrentDictionary<string, (string Stamp, IVaultClient Client)> _clients = new(StringComparer.Ordinal);
+    /// <summary>
+    /// How long one client of a connection is used: a new one signs in again with the service's certificate as it is then, so a renewed certificate is
+    /// used within the hour and no sign-in outlives it.
+    /// </summary>
+    public static readonly TimeSpan ClientLifetime = TimeSpan.FromHours(1);
+
+    private readonly ConcurrentDictionary<string, (string Stamp, DateTimeOffset Made, IVaultClient Client)> _clients = new(StringComparer.Ordinal);
     private readonly IVaultCache _cache = options?.Cache ?? new MemoryVaultCache();
 
     public string Name => "vault";
@@ -71,14 +79,16 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
         if (reference.Kind != SecretRefKind.Vault) return null;
         var target = VaultReference.Parse(reference.Target);
         var text = reference.ToAuditString();
+        // a service whose policy is past the staleness ceiling reads no secret, cached or not, until the console is reached again
+        if (_options.Peer?.Expired() is { } expired)
+            throw new VaultReadException(text, target.Connection, target.Path, $"This service reads no secret now, so '{target.Path}' of the vault connection '{target.Connection}' is not read: {expired}.", temporary: true, reached: false);
         if (connections.Find(target.Connection) is not { } found)
-            throw new VaultReadException(text, target.Connection, target.Path, $"This member has no vault connection '{target.Connection}'.", temporary: false);
+            throw new VaultReadException(text, target.Connection, target.Path, $"This service has no vault connection '{target.Connection}'.", temporary: false);
         ConnectionDefinition definition;
         try { definition = VaultConnectionReader.Read(target.Connection, found); }
         catch (InvalidDataException e) { throw new VaultReadException(text, target.Connection, target.Path, e.Message, temporary: false, e); }
 
         var stamp = Stamp(found.Yaml);
-        var client = Client(target.Connection, stamp, definition);
         var cacheKey = new VaultCacheKey(target.Connection, stamp, target.Version is null ? target.Path : $"{target.Path}@{target.Version}");
         var cacheFor = CacheTime(definition);
         IReadOnlyDictionary<string, string>? fields = cacheFor > TimeSpan.Zero ? await _cache.FreshAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false) : null;
@@ -87,14 +97,24 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
             Interlocked.Increment(ref _reads);
             try
             {
+                var client = await ClientAsync(target.Connection, stamp, definition, text, target.Path, ct).ConfigureAwait(false);
                 fields = await client.ReadAsync(text, target.Path, target.Version, ct).ConfigureAwait(false);
                 await _cache.PutAsync(cacheKey, fields, _options.Time.GetUtcNow(), cacheFor, ct).ConfigureAwait(false);
+                Reached(target.Connection);
             }
             // a vault that does not answer: what the cache keeps for that case, if it keeps anything; otherwise the failure, naming the connection and the path
             catch (VaultReadException e) when (e.IsTemporary)
             {
-                fields = await _cache.FallbackAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false);
-                if (fields is null) throw;
+                Failed(target.Connection, e);
+                var kept = await _cache.FallbackAsync(cacheKey, _options.Time.GetUtcNow(), ct).ConfigureAwait(false);
+                if (kept is null) throw;
+                fields = kept.Fields;
+                KeptUntil(target.Connection, target.Path, kept.Until);
+            }
+            catch (VaultReadException e)
+            {
+                Failed(target.Connection, e);
+                throw;
             }
         }
 
@@ -105,8 +125,30 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
         throw new VaultReadException(text, target.Connection, target.Path, $"The secret '{target.Path}' in the vault connection '{target.Connection}' has {fields.Count} fields ({string.Join(", ", fields.Keys.Order(StringComparer.Ordinal))}): name one after '#'.", temporary: false);
     }
 
+    private void Reached(string connection)
+    {
+        if (_options.Links is not { } links) return;
+        links.Succeeded(LinkNames.Vault, connection);
+        // the vault answers again: no value read before the outage is being used, so nothing stops at a deadline
+        links.Deadline(LinkNames.Vault, connection, null, null);
+    }
+
+    // the link's deadline is the first time a value in use from before the outage becomes too old
+    private void KeptUntil(string connection, string path, DateTimeOffset until)
+    {
+        if (_options.Links is not { } links) return;
+        var held = links.All().FirstOrDefault(l => l.Link == LinkNames.Vault && l.Peer == connection)?.Deadline;
+        if (held is { } earlier && earlier <= until) return;
+        links.Deadline(LinkNames.Vault, connection, until, $"reads of '{path}' stop");
+    }
+
+    // a missing field or a secret the vault does not have is the author's mistake, not the link's: only what the vault or the way to it did counts
+    private void Failed(string connection, VaultReadException e) =>
+        _options.Links?.Failed(LinkNames.Vault, connection, !e.Reached ? (e.InnerException is HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException } ? LinkFailure.Certificate : LinkFailure.Network)
+            : e.IsTemporary ? LinkFailure.Answer : LinkFailure.Refused, e.Detail ?? e.Message);
+
     /// <summary>
-    /// A member's check of its link to a vault: it signs in as itself and asks the vault one question that needs the sign-in (OpenBao: the token's own lookup; Azure Key
+    /// A service's check of its link to a vault: it signs in as itself and asks the vault one question that needs the sign-in (OpenBao: the token's own lookup; Azure Key
     /// Vault: a list of one secret). The answer says in words whether the vault was reached and accepted the sign-in; it never holds a secret.
     /// </summary>
     public static async Task<VaultTestResult> TestAsync(ConnectionDefinition definition, VaultProviderOptions? options = null, CancellationToken ct = default)
@@ -115,7 +157,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
         var started = options.Time.GetTimestamp();
         try
         {
-            using var client = Make(definition, "(test)", "auth", options);
+            using var client = await MakeAsync(definition, "(test)", "auth", options, ct).ConfigureAwait(false);
             var message = await client.TestAsync(ct).ConfigureAwait(false);
             return new VaultTestResult(true, true, message, false, (long)options.Time.GetElapsedTime(started).TotalMilliseconds);
         }
@@ -130,7 +172,7 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
 
     public void Dispose()
     {
-        foreach (var (_, (_, client)) in _clients) client.Dispose();
+        foreach (var (_, (_, _, client)) in _clients) client.Dispose();
         _clients.Clear();
     }
 
@@ -142,28 +184,31 @@ public sealed class VaultSecretProvider(IVaultConnections connections, VaultProv
         return CacheSection.TryParseTtl(text, out var ttl, out _) ? ttl : CacheSection.DefaultTtl;
     }
 
-    private IVaultClient Client(string name, string stamp, ConnectionDefinition definition)
+    private async Task<IVaultClient> ClientAsync(string name, string stamp, ConnectionDefinition definition, string reference, string path, CancellationToken ct)
     {
-        if (_clients.TryGetValue(name, out var existing) && existing.Stamp == stamp) return existing.Client;
-        var made = Make(definition, $"vault:{name}", "", _options);
-        var entry = _clients.AddOrUpdate(name, (stamp, made), (_, old) =>
+        var now = _options.Time.GetUtcNow();
+        if (_clients.TryGetValue(name, out var existing) && existing.Stamp == stamp && now - existing.Made < ClientLifetime) return existing.Client;
+        var made = await MakeAsync(definition, reference, path, _options, ct).ConfigureAwait(false);
+        var entry = _clients.AddOrUpdate(name, (stamp, now, made), (_, old) =>
         {
-            if (old.Stamp == stamp) { made.Dispose(); return old; }
+            if (old.Stamp == stamp && now - old.Made < ClientLifetime) { made.Dispose(); return old; }
             old.Client.Dispose();
-            return (stamp, made);
+            return (stamp, now, made);
         });
         return entry.Client;
     }
 
     private static readonly ISecretResolver NoSecrets = new SecretResolverChain([]);
 
-    /// <summary>The client of a connection's kind; a member with no suite certificate reaches no OpenBao or HashiCorp Vault connection, and says so.</summary>
-    private static IVaultClient Make(ConnectionDefinition definition, string reference, string path, VaultProviderOptions options)
+    /// <summary>The client of a connection's kind; a service with no suite certificate reaches no OpenBao or HashiCorp Vault connection, and says so.</summary>
+    private static async Task<IVaultClient> MakeAsync(ConnectionDefinition definition, string reference, string path, VaultProviderOptions options, CancellationToken ct)
     {
         if (!ConnectionKinds.SpeaksOpenBao(definition.KindName)) return new AzureKeyVaultClient(definition, NoSecrets, options);
-        var member = options.Member
-            ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this member's suite certificate, and this member holds none.", temporary: false);
-        return new OpenBaoClient(definition, NoSecrets, options, member);
+        var peer = options.Peer
+            ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this service's suite certificate, and this service holds none.", temporary: false);
+        var certificate = await peer.CertificateAsync(ct).ConfigureAwait(false)
+            ?? throw new VaultReadException(reference, definition.Name, path, $"The vault connection '{definition.Name}' signs in with this service's suite certificate, and this service has not joined yet, so it holds none.", temporary: true, reached: false);
+        return new OpenBaoClient(definition, NoSecrets, options, peer, certificate);
     }
 
     private static string Stamp(string yaml) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(yaml)))[..16];

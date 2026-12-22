@@ -14,10 +14,10 @@ public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = nu
     /// <summary>The setting that allows open connections where this caller runs, named in the refusal (<c>connections.allow_any_host: true in the Runner's server.yaml</c>); null: the refusal names no setting.</summary>
     public string? AnyHostSetting { get; init; }
 
-    /// <summary>A certificate the caller holds itself, offered for <c>client_certificate</c> in place of one the connection names (a member's own suite certificate); null: the connection's.</summary>
+    /// <summary>A certificate the caller holds itself, offered for <c>client_certificate</c> in place of one the connection names (a service's own suite certificate); null: the connection's.</summary>
     public X509Certificate2? ClientCertificate { get; init; }
 
-    /// <summary>The caller's own check of the server's certificate, in place of the platform's and the connection's <c>tls</c> rules (a suite member checks a node's suite certificate); null: those rules.</summary>
+    /// <summary>The caller's own check of the server's certificate, in place of the platform's and the connection's <c>tls</c> rules (a trusted suite peer checks a node's suite certificate); null: those rules.</summary>
     public Func<X509Certificate2, X509Chain?, SslPolicyErrors, bool>? ServerCertificate { get; init; }
 }
 
@@ -60,7 +60,7 @@ public sealed class HttpConnectionClient : IDisposable
     {
         Client.Dispose();
         (_tokens as IDisposable)?.Dispose();
-        // a certificate the caller gave stays the caller's: a member's suite certificate outlives each client made with it
+        // a certificate the caller gave stays the caller's: a service's suite certificate outlives each client made with it
         if (_ownsCertificate) Certificate?.Dispose();
     }
 }

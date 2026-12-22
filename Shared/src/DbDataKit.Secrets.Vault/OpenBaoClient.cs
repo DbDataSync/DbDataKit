@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -9,7 +10,7 @@ namespace DbDataKit.Secrets.Vault;
 
 /// <summary>
 /// Reads OpenBao's and HashiCorp Vault's key-value engine (version 2): <c>GET /v1/&lt;mount&gt;/data/&lt;path&gt;[?version=n]</c> with the token in <c>X-Vault-Token</c>
-/// (and the namespace in <c>X-Vault-Namespace</c>). The token is got by signing in with the member's suite certificate (the <c>cert</c> method), kept until shortly
+/// (and the namespace in <c>X-Vault-Namespace</c>). The token is got by signing in with the service's suite certificate (the <c>cert</c> method), kept until shortly
 /// before its lease ends and got again once when the vault refuses it. No token or secret for the vault is kept anywhere: the certificate is the sign-in.
 /// Design: docs/vaults.md#openbao-and-hashicorp-vault
 /// </summary>
@@ -24,12 +25,16 @@ internal sealed class OpenBaoClient : IVaultClient
     private string? _token;
     private DateTimeOffset _until;
 
-    public OpenBaoClient(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultMemberTrust member)
+    private readonly X509Certificate2 _certificate;
+
+    /// <summary>A client of <paramref name="definition"/> that signs in with <paramref name="certificate"/> (the service's suite certificate with its key, which the client owns) and checks nodes with <paramref name="peer"/>.</summary>
+    public OpenBaoClient(ConnectionDefinition definition, ISecretResolver secrets, VaultProviderOptions options, VaultPeerTrust peer, X509Certificate2 certificate)
     {
         _d = definition;
         _options = options;
-        // the shared client does the TLS part: the member's certificate, and for a suite-run node the check of the node's certificate and zone
-        _http = VaultHttp.Create(definition, secrets, options, member);
+        _certificate = certificate;
+        // the shared client does the TLS part: the service's certificate, and for a suite-run node the check of the node's certificate and zone
+        _http = VaultHttp.Create(definition, secrets, options, peer, certificate);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, string? version, CancellationToken ct)
@@ -68,7 +73,7 @@ internal sealed class OpenBaoClient : IVaultClient
             Headers(request, token);
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) throw VaultHttp.Refused(reference, _d, "auth/token/lookup-self", response.StatusCode);
-            return "Signed in to the vault with this member's certificate.";
+            return "Signed in to the vault with this service's suite certificate.";
         }
         catch (Exception e) when (e is not VaultReadException and not OperationCanceledException || e is TaskCanceledException && !ct.IsCancellationRequested)
         {
@@ -101,7 +106,7 @@ internal sealed class OpenBaoClient : IVaultClient
             using var response = await _http.Client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw (int)response.StatusCode is 400 or 401 or 403
-                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this member's certificate (at auth/{mount}; HTTP {(int)response.StatusCode}).", temporary: false)
+                    ? new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' was refused signing in with this service's suite certificate (at auth/{mount}; HTTP {(int)response.StatusCode}).", temporary: false)
                     : VaultHttp.Refused(reference, _d, path, response.StatusCode);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["auth"]?["client_token"]?.GetValue<string>()
@@ -118,5 +123,6 @@ internal sealed class OpenBaoClient : IVaultClient
     {
         _http.Dispose();
         _gate.Dispose();
+        _certificate.Dispose();
     }
 }

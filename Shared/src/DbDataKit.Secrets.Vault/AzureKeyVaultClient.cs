@@ -9,7 +9,7 @@ namespace DbDataKit.Secrets.Vault;
 
 /// <summary>
 /// Reads Azure Key Vault: <c>GET /secrets/&lt;name&gt;[/&lt;version&gt;]?api-version=7.4</c> with a bearer token for <c>https://vault.azure.net</c>, got from the machine's
-/// managed identity (<c>integrated</c>) or by workload identity federation (<c>workload_identity</c>): a token the suite issues for this member is the application's client assertion, so no secret is kept for the sign-in.
+/// managed identity (<c>integrated</c>), so no secret is kept for the sign-in.
 /// A secret of Azure Key Vault is one value: its only field is <c>value</c>.
 /// Design: docs/vaults.md#azure-key-vault
 /// </summary>
@@ -23,7 +23,6 @@ internal sealed class AzureKeyVaultClient : IVaultClient
     private readonly VaultProviderOptions _options;
     private readonly HttpConnectionClient _http;
     private readonly HttpMessageInvoker? _identity;
-    private readonly bool _federated;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private string? _token;
     private DateTimeOffset _until;
@@ -34,8 +33,7 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         _options = options;
         var spec = definition.SignIn ?? new SignInSpec();
         _http = VaultHttp.Create(definition, secrets, options);
-        _federated = spec.Method == "workload_identity";
-        if (spec.Method is "integrated" or "workload_identity") _identity = new HttpMessageInvoker(options.InnerHandler ?? new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(definition.Timeouts.ConnectS) }, disposeHandler: options.InnerHandler is null);
+        if (spec.Method == "integrated") _identity = new HttpMessageInvoker(options.InnerHandler ?? new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(definition.Timeouts.ConnectS) }, disposeHandler: options.InnerHandler is null);
     }
 
     public async Task<IReadOnlyDictionary<string, string>> ReadAsync(string reference, string path, string? version, CancellationToken ct)
@@ -77,7 +75,7 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         }
     }
 
-    /// <summary>The token for Key Vault, from the machine's instance metadata service or, federated, from the tenant's token address in exchange for the suite's token; kept until shortly before it ends.</summary>
+    /// <summary>The token for Key Vault, from the machine's instance metadata service; kept until shortly before it ends.</summary>
     private async Task<string> IdentityTokenAsync(string reference, string path, CancellationToken ct)
     {
         if (_token is { } cached && _options.Time.GetUtcNow() < _until - Skew) return cached;
@@ -85,11 +83,9 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         try
         {
             if (_token is { } current && _options.Time.GetUtcNow() < _until - Skew) return current;
-            using var response = _federated ? await FederatedAsync(reference, path, ct).ConfigureAwait(false) : await ManagedIdentityAsync(ct).ConfigureAwait(false);
+            using var response = await ManagedIdentityAsync(ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new VaultReadException(reference, _d.Name, path, _federated
-                    ? $"The vault connection '{_d.Name}' signs in by workload identity, and Microsoft Entra ID refused the suite's token (HTTP {(int)response.StatusCode}): the issuer, subject and audience of the application's federated credential must match the suite's token for this member exactly."
-                    : $"The vault connection '{_d.Name}' signs in with the machine's managed identity, and the identity service refused it (HTTP {(int)response.StatusCode}): does this machine have a managed identity with access to the vault?", temporary: (int)response.StatusCode >= 500);
+                throw new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' signs in with the machine's managed identity, and the identity service refused it (HTTP {(int)response.StatusCode}): does this machine have a managed identity with access to the vault?", temporary: (int)response.StatusCode >= 500);
             var body = await response.Content.ReadFromJsonAsync<JsonObject>(ct).ConfigureAwait(false);
             var token = body?["access_token"]?.GetValue<string>()
                 ?? throw new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' got no token for the vault.", temporary: false);
@@ -107,27 +103,6 @@ internal sealed class AzureKeyVaultClient : IVaultClient
         var request = new HttpRequestMessage(HttpMethod.Get, address);
         request.Headers.Add("Metadata", "true");
         return SendDisposingAsync(request, ct);
-    }
-
-    /// <summary>The client credentials grant with the suite's token as the client assertion (RFC 7523): Entra checks it against the application's federated credential.</summary>
-    private async Task<HttpResponseMessage> FederatedAsync(string reference, string path, CancellationToken ct)
-    {
-        var identity = _options.WorkloadIdentity
-            ?? throw new VaultReadException(reference, _d.Name, path, $"The vault connection '{_d.Name}' signs in by workload identity, and this member has no token issuer to sign in with.", temporary: false);
-        var spec = _d.SignIn!;
-        var assertion = await identity.TokenAsync(WorkloadTokens.EntraAudience, ct).ConfigureAwait(false);
-        var request = new HttpRequestMessage(HttpMethod.Post, spec.TokenUrl)
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["grant_type"] = "client_credentials",
-                ["client_id"] = spec.ClientId!,
-                ["scope"] = spec.Scope ?? Resource + "/.default",
-                ["client_assertion_type"] = WorkloadTokens.AssertionType,
-                ["client_assertion"] = assertion,
-            }),
-        };
-        return await SendDisposingAsync(request, ct).ConfigureAwait(false);
     }
 
     private async Task<HttpResponseMessage> SendDisposingAsync(HttpRequestMessage request, CancellationToken ct)

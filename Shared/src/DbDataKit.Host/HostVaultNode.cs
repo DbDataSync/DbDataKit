@@ -8,12 +8,12 @@ namespace DbDataKit.Host;
 
 /// <summary>
 /// The OpenBao node of a zone this machine holds, as the host settings name it (<c>vault:</c>): the zone, this node's name and the address the other
-/// nodes and the members reach this machine at, the other nodes' addresses, and whether the node votes in the zone's Raft cluster.
+/// nodes and the services reach this machine at, the other nodes' addresses, and whether the node votes in the zone's Raft cluster.
 /// Design: docs/host-service.md#the-vault-node
 /// </summary>
 public sealed record HostVaultNodeSettings(string Image, string Zone, string Node, string Address, IReadOnlyList<string> Peers)
 {
-    /// <summary>The port of OpenBao's API, where members read and the nodes forward requests.</summary>
+    /// <summary>The port of OpenBao's API, where services read and the nodes forward requests.</summary>
     public const int ApiPort = 8200;
 
     /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
@@ -22,7 +22,7 @@ public sealed record HostVaultNodeSettings(string Image, string Zone, string Nod
     /// <summary>False for a node that keeps a copy and answers reads but does not vote (a non-voter); a zone has one, three or five voters.</summary>
     public bool Voter { get; init; } = true;
 
-    /// <summary>The node's API address as the members and the other nodes call it: <c>https://&lt;address&gt;:8200</c>.</summary>
+    /// <summary>The node's API address as the services and the other nodes call it: <c>https://&lt;address&gt;:8200</c>.</summary>
     public string ApiAddress => $"https://{Address}:{ApiPort}";
 
     /// <summary>The node's cluster address: <c>https://&lt;address&gt;:8201</c>.</summary>

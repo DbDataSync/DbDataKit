@@ -6,7 +6,7 @@ using DbDataKit.Testing.Vault;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>The console keeps vault connections on its Connections page and sends them to the members that read from them; it reads no value from a vault itself, and each vault kind has a template that reads.</summary>
+/// <summary>The console keeps vault connections on its Connections page and sends them to the services that read from them; it reads no value from a vault itself, and each vault kind has a template that reads.</summary>
 public sealed class ConsoleVaultConnectionsTests : IAsyncLifetime
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "ddk-console-vault-" + Guid.NewGuid().ToString("N")[..8]);
