@@ -45,7 +45,7 @@ public static class RunnerServer
         {
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("runner", InstanceId(state), System.Net.Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen),
-                    PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group,
+                    DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group,
                     GroupKey: app.Services.GetRequiredService<RunnerGroupSecrets>().HeldKey, GroupCheck: app.Services.GetRequiredService<RunnerGroupSecrets>().Key.CheckValue),
                 app.Services.GetRequiredService<PendingJoins>(), app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
@@ -226,7 +226,7 @@ public static class RunnerServer
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
-        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>(), before: () => management.Current);
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");

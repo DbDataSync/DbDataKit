@@ -32,16 +32,12 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("DELETE", "/api/v1/connection-copies/{name}")] = "no screen of the console removes a connection it handed over",
         [("GET", "/api/v1/config/copy")] = "the console reads the runner's local copy of its configuration itself, as itself (ConsoleConfigDistribution)",
         [("PUT", "/api/v1/config/copy")] = "the console puts its part of the configuration on the runner itself, as itself (ConsoleConfigDistribution); a person changes the file in the console's repository",
-        [("GET", "/api/v1/gateways")] = "the pairing with a gateway is made by the console's own operation (ServerAreaOperations), not through the relay",
-        [("POST", "/api/v1/gateways")] = "the pairing with a gateway is made by the console's own operation (ServerAreaOperations), not through the relay",
-        [("DELETE", "/api/v1/gateways/{name}")] = "the pairing with a gateway is made by the console's own operation (ServerAreaOperations), not through the relay",
+        [("GET", "/api/v1/gateways")] = "the runner's links to Gateway groups are written by the console's own operation (ServerAreaOperations), not through the relay",
         [("GET", "/api/v1/metadata/channels")] = "the console asks it itself, as the person, when it reads a database's shape for a Workspace draft (ConsoleCatalogRead)",
         [("POST", "/api/v1/metadata/{channel}/{task}")] = "the console starts the built-in task itself, as the person, when it reads a database's shape for a Workspace draft (ConsoleCatalogRead)",
+        [("GET", "/api/v1/trust/root")] = "the suite's root certificate, which anyone may read so a person's command line can check it against the fingerprint it was given; no screen calls it",
         [("POST", "/api/v1/trust/policy")] = "the console pushes the signed policy itself, as the console (ConsoleTrustUpkeep); the runner checks the policy's own signature",
         [("GET", "/api/v1/recovery")] = "the console reads it itself, as the signed-in administrator, for the Restore page (ConsoleRecovery), not through the relay",
-        [("POST", "/api/v1/certificate/next")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
-        [("POST", "/api/v1/certificate/switch")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
-        [("PUT", "/api/v1/certificate/console")] = "the console renews the server's certificate itself (ConsoleCertificateRenewal), as the console, over the link the old certificate secures; no screen calls it",
     };
 
     /// <summary>The Runner's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>

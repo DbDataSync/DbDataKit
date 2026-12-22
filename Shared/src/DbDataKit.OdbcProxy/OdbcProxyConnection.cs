@@ -16,13 +16,12 @@ using Grpc.Net.Client;
 namespace DbDataKit.OdbcProxy;
 
 /// <summary>
-/// Where a proxy listens and the group it belongs to: a caller accepts a proxy whose suite certificate chains to the suite's root and names that group
-/// (any proxy's group when <paramref name="Group"/> is null).
+/// Where a proxy listens and the group it belongs to: a caller accepts a proxy whose suite certificate chains to the suite's root and names that group.
 /// </summary>
-public sealed record OdbcProxyEndpoint(Uri Address, string? Group)
+public sealed record OdbcProxyEndpoint(Uri Address, string Group)
 {
     /// <summary>What a caller expects of the proxy's certificate.</summary>
-    public DbDataKit.Trust.SuiteExpectation Expect => Group is null ? DbDataKit.Trust.SuiteExpectation.Of(DbDataKit.Trust.SuiteKinds.Proxy) : DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
+    public DbDataKit.Trust.SuiteExpectation Expect => DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
 }
 
 /// <summary>

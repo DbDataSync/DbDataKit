@@ -119,8 +119,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoin
             throw new OperationFailedException($"Linking lets a Runner group tell a Gateway group of changed data; {runner.Name} is a {runner.Kind} and {gateway.Name} is a {gateway.Kind}.");
         var config = services.GetRequiredService<ConsoleConfigRepository>();
         var trust = services.GetRequiredService<ConsoleSuiteTrust>();
-        var address = gateway.Url.GetLeftPart(UriPartial.Authority) + "/";
-        var (runnerFile, policyFile, rule) = ConsoleLinks.Write(config.Directory, runner, gateway, address);
+        var (runnerFile, policyFile, rule, address) = ConsoleLinks.Write(config.Directory, runner, gateway);
         config.Commit([runnerFile, policyFile], $"Link {runner.Name} with {gateway.Name}");
         // the Runner group gets its settings on the next pass, and every server the new policy now
         services.GetService<ConsoleConfigDistributionService>()?.Request();

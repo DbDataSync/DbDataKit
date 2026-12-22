@@ -227,9 +227,9 @@ public sealed class OdbcProxySpec
     [ConfigKey(Required = true)]
     public string Address { get; set; } = "";
 
-    /// <summary>The proxy's group: the caller accepts only a proxy of that group whose suite certificate chains to the suite's root. Left out: any proxy of the suite at the address.</summary>
-    [ConfigKey(Pattern = "[A-Za-z0-9._-]{1,64}")]
-    public string? Group { get; set; }
+    /// <summary>The proxy's group: the caller accepts only a proxy of that group whose suite certificate chains to the suite's root, so the address alone never decides which proxy reads the source.</summary>
+    [ConfigKey(Required = true, Pattern = "[A-Za-z0-9._-]{1,64}")]
+    public string Group { get; set; } = "";
 
     /// <summary>The pin of the proxy's certificate that this section had before the proxy was known by its suite certificate; a file that still has it is refused, naming the key.</summary>
     public string? Certificate { get; set; }

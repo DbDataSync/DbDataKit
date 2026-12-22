@@ -153,7 +153,7 @@ public static class ProxyServer
         {
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer(JoinProduct(settings.Service), settings.InstanceId(), Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen[0]),
-                    PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate()),
+                    DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate), ConsoleSigningKey.Generate()),
                 app.Services.GetRequiredService<PendingJoins>(), app.Services.GetRequiredService<SuiteTrustService>().Folder, ct);
         }
         catch (ServerJoinException ex) { throw StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }

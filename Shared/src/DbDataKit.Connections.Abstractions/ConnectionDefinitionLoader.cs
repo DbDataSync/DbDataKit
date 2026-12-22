@@ -248,7 +248,7 @@ public static class ConnectionDefinitionLoader
             if (!Uri.TryCreate(p.Address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.AbsolutePath != "/")
                 Err(BadAddress, "odbc_proxy.address", $"`odbc_proxy.address` of '{d.Name}' is `{p.Address}`: the proxy is an `https://host:port` address with no path, user name or query.", "Write `address: https://winsrv01:7860`.");
             if (p.Certificate is not null)
-                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' pins the proxy's certificate, and the proxy is now known by its suite certificate, which it renews itself.", "Remove `certificate`; name the proxy's group with `group:` to take only that group's proxies.");
+                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' pins the proxy's certificate, and the proxy is now known by its suite certificate, which it renews itself.", "Remove `certificate`; name the proxy's group with `group:`, which its certificate must name.");
         }
 
         void CheckGrants(GrantsSpec grants)

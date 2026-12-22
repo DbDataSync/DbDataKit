@@ -45,8 +45,8 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
         var sessions = app.Services.GetRequiredService<ISessionStore>();
         admin = sessions.Create(accounts.CreateUser("Ada Admin", null).Id).Id;
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(workspace.Url, workspace.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
-        await instances.PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin), "runners-eu", default);
+        await workspace.JoinAsync(app, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspaces");
+        await runner.JoinAsync(app, ServerRole.Admin, "runners-eu");
         viewer = TestPeople.Session(app.Services, "Vic Viewer", ConsoleRole.Viewer);
     }
 
@@ -64,7 +64,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
     /// A Workspace server that fails any request carrying the login (its address, a header, its body), and answers the project route: <c>crm-to-dw</c> (a sync project, its package), <c>site</c> (an app, no package),
     /// <c>payroll</c> (the person may not read it).
     /// </summary>
-    private void MapWorkspace(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    private void MapWorkspace(WebApplication server)
     {
         server.Use(async (context, next) =>
         {
@@ -125,7 +125,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
     /// A Runner's secret store, its connection copies and its bindings as its management API takes them: the admin role, kept under the name (the test reads what it holds). A bind in <c>shared</c> is held for an administrator's
     /// confirmation, as a channel that would use production's connection is.
     /// </summary>
-    private void MapRunner(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    private void MapRunner(WebApplication server)
     {
         server.MapPut("/api/v1/secrets/{name}", async (string name, HttpContext context) =>
         {

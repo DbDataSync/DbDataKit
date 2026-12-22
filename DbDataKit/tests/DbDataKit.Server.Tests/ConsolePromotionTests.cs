@@ -38,8 +38,8 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         admin = Session(ConsoleRole.Admin);
         viewer = Session(ConsoleRole.Viewer);
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(testServer.Url, testServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test runner", default);
-        await instances.PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod runner", default);
+        await testServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Test runner");
+        await prodServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Prod runner");
         test.Versions[4] = ("manifest-v4", [("app.dll", Dll), ("notes.txt", Notes)], "sig-v4");
         test.Active["test"] = 4;
     }
@@ -143,7 +143,7 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
     public async Task A_target_that_lets_this_console_grant_reading_only_is_refused_before_the_runner_is_asked_naming_the_role()
     {
         // pair the target again so that the console may grant it nothing but reading: the person holds what both allow
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Viewer), "Prod runner", default);
+        await prodServer.JoinAsync(app, ServerRole.Viewer, "Prod runner");
         var refused = await Promote(admin, Body());
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.Contains("This needs the admin (or publisher) role on Prod runner, and you hold viewer there.", (string)refused.Body!["error"]!);

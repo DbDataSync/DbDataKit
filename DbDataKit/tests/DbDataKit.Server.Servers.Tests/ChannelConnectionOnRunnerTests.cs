@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DbDataKit.Web.Trust;
 using DbDataKit.Deploy;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Api;
@@ -57,14 +58,14 @@ public sealed class ChannelConnectionOnRunnerTests
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["target"] = "not-set-up" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
-            var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev", "test");
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
 
             var consoleDirectory = Path.Combine(root, "console");
             console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
-            var runnerId = (await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, code, "runners-eu", default)).InstanceId;
+            await Programs.PairAsync(console, runner, "runner", runnerDirectory, ServerRole.Admin);
+            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev", "test");
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
+            var runnerId = (await Programs.JoinedAsync(console, runnerUrl, runnerProcess, "runners-eu")).InstanceId;
             var ada = new RelayPerson(TestPeople.Create(console.Services, "Ada Admin", ConsoleRole.Admin).Id, "Ada Admin");
             var vic = new RelayPerson(TestPeople.Create(console.Services, "Vic Viewer", ConsoleRole.Viewer).Id, "Vic Viewer");
             var channels = console.Services.GetRequiredService<ConsoleChannelConnections>();

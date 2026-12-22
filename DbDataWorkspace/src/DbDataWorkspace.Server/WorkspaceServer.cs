@@ -152,14 +152,14 @@ public static class WorkspaceServer
         builder.Services.AddSuiteTrust(trust);
         // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
         builder.Services.AddHttpContextAccessor();
-        builder.Services.AddSingleton(new JoinTarget(instanceId, PairingProof.CertificateFingerprint(certificate)));
+        builder.Services.AddSingleton(new JoinTarget(instanceId, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate)));
 
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
-        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>());
+        app.MapSuiteTrust(app.Services.GetRequiredService<SuiteTrustService>(), before: () => management.Current);
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
         app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
             development: settings.Development, suite: new SuiteAccess(trust));

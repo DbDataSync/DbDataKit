@@ -58,7 +58,7 @@ public static class GatewayManagementHost
             // a port another program holds fails here, as it would fail the server's own listener
             await callback.StartAsync(ct);
             await ServerJoin.RunAsync(dataDirectory,
-                () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), PairingProof.CertificateFingerprint(certificate),
+                () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate),
                     ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
                 pending, app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
                 keep: joined =>
@@ -310,7 +310,7 @@ public static class GatewayManagementHost
                 {
                     ["issuer"] = GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
                     ["port"] = GatewayListeners.PortOf(current.Identity.Listen, current),
-                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Web.Trust.PairingProof.CertificateFingerprint(own) : null,
+                    ["certificate_fingerprint"] = holder.Current is { } own ? DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(own) : null,
                 };
             }),
             stateApi: stateApi,

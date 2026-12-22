@@ -39,9 +39,6 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var runner = Programs.Runner;
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
-            var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
-            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
 
             // the Workspace server, paired with the console only; any request that carries the login fails
             var workspaceDirectory = Path.Combine(root, "workspace");
@@ -76,9 +73,11 @@ public sealed class DevelopmentSetUpOnRunnerTests
             console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             var instances = console.Services.GetRequiredService<ConsoleInstances>();
-            var workspaceCode = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-            var workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), workspaceCode.Code, "Workspace", default)).InstanceId;
-            var runnerId = (await instances.PairAsync(runnerUrl, code, "runners-eu", default)).InstanceId;
+            var workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
+            await Programs.PairAsync(console, runner, "runner", runnerDirectory, ServerRole.Admin);
+            RealProcess.RunnerChannels(runnerDirectory, "prod", "dev");
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory);
+            var runnerId = (await Programs.JoinedAsync(console, runnerUrl, runnerProcess, "runners-eu")).InstanceId;
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
             var ada = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Author", null).Id;
             async Task<(HttpStatusCode Status, JsonObject Body)> As(HttpMethod method, string path, object? body = null)

@@ -341,6 +341,32 @@ internal static class Programs
     /// </summary>
     public static int FreePort() => DbDataKit.Testing.TestPorts.Free();
 
-    /// <summary>The code a <c>server pair</c> command printed.</summary>
-    public static string CodeIn(string output) => Regex.Match(output, @"Pairing code: (\S+)").Groups[1].Value is { Length: > 0 } code ? code : throw new InvalidOperationException($"No pairing code in:\n{output}");
+    /// <summary>
+    /// Makes a join token for <paramref name="product"/> (<c>gateway</c>, <c>runner</c>, <c>workspace</c>) on <paramref name="console"/> and runs the
+    /// <c>pair</c> command it prints with <paramref name="program"/> on <paramref name="directory"/>, so the server joins the console at its next start
+    /// as a server of <paramref name="group"/> that the console may grant <paramref name="ceiling"/> on.
+    /// </summary>
+    public static async Task PairAsync(Microsoft.AspNetCore.Builder.WebApplication console, string program, string product, string directory, DbDataKit.Web.Trust.ServerRole ceiling,
+        string? group = null, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        var services = console.Services;
+        var joins = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ConsoleJoins>(services);
+        var token = joins.Mint(new DbDataKit.Web.Trust.JoinScope(product, DbDataKit.Web.Trust.ServerRoles.Close(ceiling), group), "test", "Test");
+        var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
+        var command = ConsoleJoins.Command(product, new Uri(JoinByTokenTests.PeersUrl(consoleUrl, JoinByTokenTests.PeersPort(console))), token.Token, joins.RootFingerprint!);
+        var said = await RealProcess.RunWithEnvironmentAsync(program, null, environment, [.. command.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1..], "--repo", directory]);
+        Assert.Contains("Start the server to join", said);
+    }
+
+    /// <summary>
+    /// The server the console lists at <paramref name="url"/>'s port, once the server that started there has joined; with <paramref name="name"/>, the
+    /// entry is given that name (tools and screens are named after it), as an administrator renames it.
+    /// </summary>
+    public static async Task<DbDataKit.Web.Trust.RegisteredInstance> JoinedAsync(Microsoft.AspNetCore.Builder.WebApplication console, Uri url, RealProcess process, string? name = null)
+    {
+        var registry = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>(console.Services);
+        var listed = await JoinByTokenTests.ListedAsync(registry, i => i.Url.Port == url.Port, process);
+        return name is null ? listed : registry.Add(new DbDataKit.Web.Trust.JoinedServer(listed.InstanceId, name, listed.Kind, listed.Url, "", [], listed.Ceiling, listed.Group, "test", "test",
+            listed.JoinedAt ?? DateTimeOffset.UtcNow, listed.Generation));
+    }
 }

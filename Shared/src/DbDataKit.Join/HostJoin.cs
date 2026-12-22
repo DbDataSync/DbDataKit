@@ -102,7 +102,7 @@ public static class HostJoinClient
         CancellationToken ct, TimeSpan? timeout = null)
     {
         HttpMessageHandler handler;
-        try { handler = await new DbDataKit.Trust.SuiteClient(folder).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Of(DbDataKit.Trust.SuiteKinds.Console), ct: ct); }
+        try { handler = await new DbDataKit.Trust.SuiteClient(folder).HandlerAsync(DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Console, null), ct: ct); }
         catch (InvalidOperationException ex)
         {
             throw new HostJoinException($"This machine holds no suite certificate ({ex.Message}); join it to the console again with dbdatakit join.", refused: false, inner: ex);

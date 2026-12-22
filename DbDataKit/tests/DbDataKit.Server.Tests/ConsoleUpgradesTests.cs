@@ -46,12 +46,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         return await http.SendAsync(request);
     }
 
-    private async Task PairAsync(string session)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/instances") { Content = JsonContent.Create(new { url = server.Url.AbsoluteUri, code = server.NewCode(), name = "Test server" }) };
-        request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
-        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(request)).StatusCode);
-    }
+    private Task JoinAsync() => server.JoinAsync(app, ServerRole.Viewer, "Test server");
 
     private void UseMirror() => File.WriteAllText(Path.Combine(directory, "settings.yaml"), $"upgrade:\n  feed:\n    mirror: {Mirror.Replace('\\', '/')}\n");
 
@@ -73,7 +68,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         Release("2026.11.1.1000");
         Release("2026.11.9.1430", SuiteCompatibility.Generation);
         var admin = Admin();
-        await PairAsync(admin);
+        await JoinAsync();
 
         var response = await GetAsync("/api/upgrades/available", admin);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -97,7 +92,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         var far = SuiteCompatibility.Generation + 3;
         Release("2026.11.9.1430", far);
         var admin = Admin();
-        await PairAsync(admin);
+        await JoinAsync();
 
         var row = Assert.Single(JsonNode.Parse(await (await GetAsync("/api/upgrades/available", admin)).Content.ReadAsStringAsync())!["servers"]!.AsArray())!;
         Assert.True((bool)row["newerAvailable"]!);
@@ -112,7 +107,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         UseMirror();
         Release("9.9.9");
         var admin = Admin();
-        await PairAsync(admin);
+        await JoinAsync();
         var row = Assert.Single(JsonNode.Parse(await (await GetAsync("/api/upgrades/available", admin)).Content.ReadAsStringAsync())!["servers"]!.AsArray())!;
         Assert.False((bool)row["newerAvailable"]!);
     }
@@ -125,7 +120,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         var file = Path.Combine(Mirror, "releases.json");
         File.WriteAllText(file, "{ not a list");
         var admin = Admin();
-        await PairAsync(admin);
+        await JoinAsync();
 
         var refused = await GetAsync("/api/upgrades/available", admin);
         Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);

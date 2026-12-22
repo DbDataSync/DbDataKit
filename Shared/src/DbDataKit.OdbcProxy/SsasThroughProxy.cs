@@ -13,7 +13,7 @@ namespace DbDataKit.OdbcProxy;
 /// may be left out, and then any proxy of the suite at that address is taken.
 /// Design: docs/odbc-proxy.md#analysis-services-through-the-proxy
 /// </summary>
-public sealed record OdbcProxyTarget(Uri Address, string? Group, string Source)
+public sealed record OdbcProxyTarget(Uri Address, string Group, string Source)
 {
     public const string Key = "proxy=";
 
@@ -32,14 +32,15 @@ public sealed record OdbcProxyTarget(Uri Address, string? Group, string Source)
             {
                 case "proxy": address = value; break;
                 case "group": group = value; break;
-                case "certificate": throw new FormatException("certificate is no longer part of a proxy connection: the proxy is known by its suite certificate. Remove it, and name the proxy's group with group=<name> if you want only that group's proxies.");
+                case "certificate": throw new FormatException("certificate is no longer part of a proxy connection: the proxy is known by its suite certificate. Remove it, and name the proxy's group with group=<name>, which its certificate must name.");
                 case "source": source = value; break;
                 default: throw new FormatException($"'{key}' is not a part of a proxy connection (proxy, group, source).");
             }
         }
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.AbsolutePath != "/" || uri.Query.Length > 0 || uri.UserInfo.Length > 0)
             throw new FormatException($"proxy={address} is not an https://host:port address.");
-        if (group is not null && !System.Text.RegularExpressions.Regex.IsMatch(group, "^[A-Za-z0-9._-]{1,64}$"))
+        if (group is null) throw new FormatException("group names the proxy's group (group=<name>), which its suite certificate must name.");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(group, "^[A-Za-z0-9._-]{1,64}$"))
             throw new FormatException($"group={group} is not a group of the suite: letters, digits and . _ -, up to 64.");
         if (string.IsNullOrWhiteSpace(source)) throw new FormatException("source names the source on the proxy.");
         return new OdbcProxyTarget(uri, group, source);

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Server;
 using DbDataKit.State;
+using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,7 +29,7 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         (admin, adminId) = Session(ConsoleRole.Admin);
         // Ceiling: what the server lets this console grant. A real pairing, so the server holds the console's key.
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver), "Fake", default);
+        await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver, "Fake");
         (viewer, _) = Session(ConsoleRole.Viewer);
     }
 
@@ -65,7 +66,7 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
         var echo = JsonNode.Parse(await response.Content.ReadAsStringAsync())!;
         Assert.Equal(adminId, (string)echo["subject"]!);
         Assert.Equal("Admin person", (string)echo["name"]!);
-        Assert.Equal("dbdatakit console", (string)echo["client"]!);
+        Assert.Equal(PolicyConsoles.Name, (string)echo["client"]!);   // the server knows the console by the key its policy carries
         Assert.Contains("admin", echo["roles"]!.AsArray().Select(r => (string)r!));
         Assert.Equal("?x=1", (string)echo["query"]!);
     }
@@ -88,7 +89,7 @@ public sealed class ConsoleRelayTests : IAsyncLifetime
     {
         // Pair again, this time as a server that lets this console grant reading only.
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Viewer), "Fake", default);
+        await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Viewer, "Fake");
         Assert.Equal(DbDataKit.Web.Trust.ServerRoles.Close(DbDataKit.Web.Trust.ServerRole.Viewer), instances.Registry.Find(Id)!.Ceiling);
 
         var echo = JsonNode.Parse(await (await Send(HttpMethod.Get, $"/relay/{Id}/api/echo", admin)).Content.ReadAsStringAsync())!;

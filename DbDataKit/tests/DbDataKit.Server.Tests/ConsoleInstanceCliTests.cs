@@ -27,79 +27,51 @@ public sealed class ConsoleInstanceCliTests : IAsyncLifetime
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 
+    /// <summary>Joins the server to the console of this directory, which runs only for the join, as a join token does.</summary>
+    private async Task JoinAsync(string name)
+    {
+        var console = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        await console.StartAsync();
+        try { await server.JoinAsync(console, ServerRole.Viewer, name); }
+        finally { await console.StopAsync(); await console.DisposeAsync(); }
+    }
+
     [Fact]
-    public async Task A_server_is_paired_listed_and_forgotten_from_the_command_line()
+    public async Task A_joined_server_is_listed_and_forgotten_from_the_command_line_and_forgetting_revokes_its_certificates()
     {
         var empty = await Run("instance", "list");
         Assert.Equal(0, empty.Exit);
-        Assert.Contains("No server is paired", empty.Out);
+        Assert.Contains("No server has joined", empty.Out);
 
-        var added = await Run("instance", "add", server.Url.AbsoluteUri, "--code", server.NewCode(), "--name", "build-1");
-        Assert.Equal(0, added.Exit);
-        Assert.Equal(PairableServer.InstanceId, added.Data["id"]);
-        Assert.Equal(server.Fingerprint, added.Data["fingerprint"]);
-        Assert.Contains("pinned", added.Out);
-
+        await JoinAsync("build-1");
         var listed = await Run("instance", "list");
         Assert.Contains("build-1", listed.Out);
         Assert.Contains("fake-server 9.9.9  ready", listed.Out);
-        Assert.Equal(true, Assert.Single((IEnumerable<Dictionary<string, object?>>)listed.Data["instances"]!)["reachable"]);
+        var row = Assert.Single((IEnumerable<Dictionary<string, object?>>)listed.Data["instances"]!);
+        Assert.Equal(true, row["reachable"]);
+        Assert.Equal($"dbdatakit:workspace:main:{PairableServer.InstanceId}", row["peer"]);
 
         var offline = await Run("instance", "list", "--offline");
         Assert.DoesNotContain("ready", offline.Out);
 
         var removed = await Run("instance", "remove", "build-1");
         Assert.Equal(0, removed.Exit);
-        Assert.Contains("server unpair", removed.Out);
+        Assert.Contains("revoked its suite certificates", removed.Out);
         Assert.Equal(1, (await Run("instance", "remove", "build-1")).Exit);
-        Assert.Contains("No server is paired", (await Run("instance", "list")).Out);
+        Assert.Contains("No server has joined", (await Run("instance", "list")).Out);
+        Assert.Contains("1 of them revoked", (await Run("trust", "status")).Out);
     }
 
-    [Fact]
-    public async Task A_bad_pairing_is_refused_and_says_why()
+    [Theory]
+    [InlineData("add")]
+    [InlineData("rotate-key")]
+    [InlineData("pending")]
+    [InlineData("confirm")]
+    [InlineData("reject")]
+    public async Task The_verbs_of_pairing_are_gone(string verb)
     {
-        Assert.Equal(2, (await Run("instance", "add", server.Url.AbsoluteUri)).Exit);                                  // no code
-        Assert.Equal(2, (await Run("instance", "add", "http://example.test", "--code", "x")).Exit);                      // not https
-        var wrong = await Run("instance", "add", server.Url.AbsoluteUri, "--code", "AAAAA-BBBBB-CCCCC-DDDDD");
-        Assert.Equal(1, wrong.Exit);
-        Assert.Contains("code", wrong.Err);
-        Assert.Empty(server.Clients.All());
-    }
-
-    [Fact]
-    public async Task The_signing_key_is_rotated_on_every_server_without_pairing_again_and_a_server_that_was_down_is_picked_up_next_time()
-    {
-        Assert.Equal(0, (await Run("instance", "add", server.Url.AbsoluteUri, "--code", server.NewCode())).Exit);
-        var before = Assert.Single(server.Clients.All()).PublicKey;
-
-        var rotated = await Run("instance", "rotate-key");
-        Assert.Equal(0, rotated.Exit);
-        Assert.Contains("new key is the console's key", rotated.Out);
-        var after = Assert.Single(server.Clients.All()).PublicKey;
-        Assert.NotEqual(Convert.ToHexString(before), Convert.ToHexString(after));
-
-        // the console still reaches the server with the new key
-        Assert.Contains("ready", (await Run("instance", "list")).Out);
-    }
-
-    [Fact]
-    public async Task A_server_that_cannot_be_reached_stays_on_the_old_key_and_the_rotation_says_to_run_it_again()
-    {
-        var port = server.Url.Port;
-        var serverDirectory = server.Directory;
-        Assert.Equal(0, (await Run("instance", "add", server.Url.AbsoluteUri, "--code", server.NewCode(), "--name", "flaky")).Exit);
-        await server.StopAsync();
-
-        var rotated = await Run("instance", "rotate-key");
-        Assert.Equal(1, rotated.Exit);
-        Assert.Contains("flaky: still on the old key", rotated.Out);
-        Assert.Contains("Run 'instance rotate-key' again", rotated.Out);
-        Assert.Equal(["flaky"], ((IEnumerable<string>)rotated.Data["pending"]!).ToList());
-
-        // the same server comes back (same directory, so the same certificate and the same paired clients), and the next run finishes the job
-        await using var again = await PairableServer.StartAsync(port, serverDirectory);
-        var finished = await Run("instance", "rotate-key");
-        Assert.Equal(0, finished.Exit);
-        Assert.Contains("new key is the console's key", finished.Out);
+        var said = await Run("instance", verb, server.Url.AbsoluteUri);
+        Assert.Equal(2, said.Exit);
+        Assert.Contains(verb, said.Err);
     }
 }

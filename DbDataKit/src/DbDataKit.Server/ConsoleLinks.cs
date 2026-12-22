@@ -9,7 +9,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// A link of a Runner group with a Gateway group, as files in the console's configuration repository: the Gateway's address in the Runner group's
+/// A link of a Runner group with a Gateway group, as files in the console's configuration repository: the Gateway group and its address in the Runner group's
 /// <c>gateways</c> (<c>runner.yaml</c>), and the trust policy rule that lets the Runner group call the Gateway group in the areas <c>data</c> (a
 /// data-change notice) and <c>lineage</c>. Nothing is sent to either server: the Runner group takes its settings on the console's next pass, and every
 /// peer takes the policy the console then publishes, so the Runner's call is checked by the Gateway against the policy like any other peer's call.
@@ -21,13 +21,14 @@ public static class ConsoleLinks
     public static IReadOnlyList<string> Areas { get; } = [GatewayPeerAreas.Data, GatewayPeerAreas.Lineage];
 
     /// <summary>
-    /// Writes the link into the repository at <paramref name="directory"/>: returns the two files' paths in it, and the policy rule added (null when
-    /// the policy already allowed the call).
+    /// Writes the link into the repository at <paramref name="directory"/>: returns the two files' paths in it, the policy rule added (null when
+    /// the policy already allowed the call), and the entry in the Runner group's <c>gateways</c> (<c>gateway/edge https://gw.example.com:7810</c>).
     /// </summary>
-    public static (string RunnerFile, string PolicyFile, string? Rule) Write(string directory, RegisteredInstance runner, RegisteredInstance gateway, string address)
+    public static (string RunnerFile, string PolicyFile, string? Rule, string Entry) Write(string directory, RegisteredInstance runner, RegisteredInstance gateway)
     {
         if (runner.Group is not { Length: > 0 } from || gateway.Group is not { Length: > 0 } to)
             throw new OperationFailedException($"A link names both servers' groups, and {(runner.Group is null ? runner.Name : gateway.Name)} has none; join it again with a token, which names its group.");
+        var address = new SuiteAddress(SuiteKinds.Gateway, to, new Uri(gateway.Url.GetLeftPart(UriPartial.Authority) + "/")).ToString();
         var runnerFile = ConsoleConfigDistribution.FolderOf(runner.InstanceId) + RunnerGroupConfig.FileName;
         var runnerPath = Path.Combine(directory, runnerFile);
         var text = File.Exists(runnerPath) ? File.ReadAllText(runnerPath) : $"{GroupConfigFile.SchemaKey}: {RunnerGroupConfig.Format}\n";
@@ -48,7 +49,7 @@ public static class ConsoleLinks
         var policy = TrustPolicy.Read(policyText, TrustPolicy.FileName);
         var caller = SuiteName.Of(SuiteKinds.Runner, from, "x");
         var service = SuiteName.Of(SuiteKinds.Gateway, to, "x");
-        if (Areas.All(a => policy.MayCall(caller, service, a))) return (runnerFile, TrustPolicy.FileName, null);
+        if (Areas.All(a => policy.MayCall(caller, service, a))) return (runnerFile, TrustPolicy.FileName, null, address);
         var rule = $"{{ caller: {SuiteKinds.Runner}/{from}, call: {SuiteKinds.Gateway}/{to}, areas: [{string.Join(", ", Areas)}] }}";
         policyText = policy.Rules.Count == 0 && !HasRules(policyText)
             ? policyText.TrimEnd('\n') + $"\nrules:\n  - {rule}\n"
@@ -56,7 +57,7 @@ public static class ConsoleLinks
         // the edited text is read again: a policy that would not read is never written
         TrustPolicy.Read(policyText, TrustPolicy.FileName);
         File.WriteAllText(policyPath, policyText);
-        return (runnerFile, TrustPolicy.FileName, rule);
+        return (runnerFile, TrustPolicy.FileName, rule, address);
     }
 
     private static bool HasRules(string text) => text.Split('\n').Any(l => l.StartsWith("rules:", StringComparison.Ordinal));

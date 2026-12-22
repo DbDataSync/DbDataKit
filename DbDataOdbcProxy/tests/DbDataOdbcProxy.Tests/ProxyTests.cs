@@ -36,7 +36,7 @@ public sealed class ProxyTests : IAsyncLifetime
         using var credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
         var certificate = credential.WithKey();
         var chain = credential.Chain();
-        _consoleFingerprint = PairingProof.CertificateFingerprint(certificate);
+        _consoleFingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
         _suite.ConsoleThumbprint = _consoleFingerprint;
         _consoleHost = await TestPorts.StartAsync(() =>
         {
@@ -102,7 +102,7 @@ public sealed class ProxyTests : IAsyncLifetime
         using var holder = SelfSigned("runner-group");
         var grant = new OdbcProxyGrantIssuer(_console.Id, _console.Key).Issue(
             new OdbcProxyGrantRequest(settings.InstanceId(), "group-1", "sales", OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromMinutes(5));
-        var endpoint = new OdbcProxyEndpoint(settings.FlightListen, PairingProof.CertificateFingerprint(certificate));
+        var endpoint = new OdbcProxyEndpoint(settings.FlightListen, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate));
         await using (var connection = new OdbcProxyConnection(endpoint, "sales", holder, grant))
         {
             var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT 1"), cancellationToken: Ct));

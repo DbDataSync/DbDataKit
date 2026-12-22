@@ -57,7 +57,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
             return Results.Json(new { served = true });
         });
         await gateway.StartAsync();
-        return (new Uri(gateway.Urls.First()).Port, PairingProof.CertificateFingerprint(certificate));
+        return (new Uri(gateway.Urls.First()).Port, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate));
     }
 
     private List<string> Snapshot() { lock (received) return [.. received]; }

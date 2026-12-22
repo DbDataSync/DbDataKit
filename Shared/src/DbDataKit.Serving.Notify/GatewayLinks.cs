@@ -7,11 +7,17 @@ using Microsoft.AspNetCore.Routing;
 
 namespace DbDataKit.Serving.Notify;
 
-/// <summary>A Gateway a server tells of data changes and asks for lineage: its address, and the name it has in logs and screens (the address's host and port).</summary>
-public sealed record GatewayLink(string Name, Uri Url)
+/// <summary>
+/// A Gateway group a server tells of data changes and asks for lineage: its address, the group its certificate must name, and the name it has in logs
+/// and screens (the address's host and port).
+/// </summary>
+public sealed record GatewayLink(string Name, Uri Url, string Group)
 {
-    /// <summary>The link to the Gateway at <paramref name="url"/>.</summary>
-    public static GatewayLink At(Uri url) => new(url.IsDefaultPort ? url.Host : url.Authority, url);
+    /// <summary>The link to the Gateway of <paramref name="address"/>.</summary>
+    public static GatewayLink Of(SuiteAddress address) => new(address.Url.IsDefaultPort ? address.Url.Host : address.Url.Authority, address.Url, address.Group);
+
+    /// <summary>What a call to the Gateway takes of its certificate: a Gateway of the link's group.</summary>
+    public SuiteExpectation Expect => SuiteExpectation.Exactly(SuiteKinds.Gateway, Group);
 }
 
 /// <summary>Where a server finds the Gateways it is linked with. The Runner reads them from its group's settings (<c>gateways</c> in <c>runner.yaml</c>).</summary>
@@ -20,11 +26,11 @@ public interface IGatewayLinks
     IReadOnlyList<GatewayLink> All();
 }
 
-/// <summary>The links of a list of addresses, read each time they are asked for; an address that is not https is left out.</summary>
-public sealed class GatewayLinkList(Func<IReadOnlyList<string>?> addresses) : IGatewayLinks
+/// <summary>The links of a list of entries (<c>gateway/edge https://gw.example.com:7810</c>), read each time they are asked for; an entry that is not one is left out (the setting's check names it).</summary>
+public sealed class GatewayLinkList(Func<IReadOnlyList<string>?> entries) : IGatewayLinks
 {
     public IReadOnlyList<GatewayLink> All() =>
-        [.. (addresses() ?? []).Select(a => Uri.TryCreate(a, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps ? GatewayLink.At(url) : null).OfType<GatewayLink>()];
+        [.. (entries() ?? []).Select(e => SuiteAddress.Parse(e, SuiteKinds.Gateway).Address is { } address ? GatewayLink.Of(address) : null).OfType<GatewayLink>()];
 }
 
 /// <summary>
@@ -35,14 +41,11 @@ public sealed class GatewayLinkList(Func<IReadOnlyList<string>?> addresses) : IG
 /// </summary>
 public static class GatewayCalls
 {
-    /// <summary>What a call to a Gateway takes of its certificate: a Gateway of any group (the address chose which).</summary>
-    public static SuiteExpectation Expect { get; } = SuiteExpectation.Of(SuiteKinds.Gateway);
-
     /// <summary>A handler for one call to a Gateway, presenting <paramref name="client"/>'s certificate; with <paramref name="outbound"/>, every connection is checked by the server's outbound gate under <paramref name="operation"/> first.</summary>
     public static Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> Handler(SuiteClient client, DbDataKit.Outbound.OutboundGate? outbound = null, string? operation = null) =>
-        async (_, ct) =>
+        async (link, ct) =>
         {
-            var socket = await client.HandlerAsync(Expect, ct: ct).ConfigureAwait(false);
+            var socket = await client.HandlerAsync(link.Expect, ct: ct).ConfigureAwait(false);
             return new ManagementVersionHandler(outbound is null ? socket : outbound.CreateHttpHandler(operation ?? "gateway", socket));
         };
 }
@@ -68,7 +71,7 @@ public static class GatewayLinkApi
         var stats = notifier?.Stats;
         return new JsonObject
         {
-            ["gateways"] = new JsonArray([.. links.All().Select(p => (JsonNode)new JsonObject { ["name"] = p.Name, ["url"] = p.Url.AbsoluteUri })]),
+            ["gateways"] = new JsonArray([.. links.All().Select(p => (JsonNode)new JsonObject { ["name"] = p.Name, ["url"] = p.Url.AbsoluteUri, ["group"] = p.Group })]),
             ["notifications"] = stats is null ? null : new JsonObject
             {
                 ["sent"] = stats.Sent, ["not_served"] = stats.NotServed, ["retried"] = stats.Retried, ["failed"] = stats.Failed,
