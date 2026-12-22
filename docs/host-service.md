@@ -2148,10 +2148,10 @@ machine:
 ```
 sudo docker run --rm --security-opt label=disable \
   --volume /var/run/docker.sock:/var/run/docker.sock --volume /etc/dbdatakit:/etc/dbdatakit \
-  ghcr.io/dbdatasync/dbdatakit-host@sha256:... host install
+  ghcr.io/dbdatasync/dbdatakit-host@sha256:... container install
 ```
 
-`host install` reads `/etc/dbdatakit/host.yaml`, creates the host's container `dbdatakit` (the settings' `prefix`) from the image it runs in, starts
+`container install` reads `/etc/dbdatakit/host.yaml`, creates the host's container `dbdatakit` (the settings' `prefix`) from the image it runs in, starts
 it, and waits until the host is ready. It prints how long that took and the command that puts the machine's `dbdatakit` command in place. It refuses
 to run when the host's container is there already. `--image` names another image, `--settings` another settings file, and `--wait` the seconds to
 wait (900 by default).
@@ -2168,7 +2168,7 @@ The host's container gets what the host needs, and nothing it does not:
 - `--security-opt label=disable`: on a machine that enforces SELinux, a container with the default label may not connect to the platform's socket.
 - The restart policy `unless-stopped` on Docker, and `always` on Podman (below).
 - The variable `DBDATAKIT_HOST_CONTAINER` with the container's name, which tells the program it runs in its own container.
-- A health check, `dbdatakit host health`, asked every second until the host is ready and every 30 seconds after.
+- A health check, `dbdatakit container health`, asked every second until the host is ready and every 30 seconds after.
 - Docker's `json-file` log, at most five files of 10 MB.
 
 The host's own container carries the label `dbdatakit.host.self`, and the containers it manages keep `dbdatakit.host`, so the host never takes its
@@ -2183,7 +2183,7 @@ In its own container, `serve` does what the unit's `serve` does, with these diff
 - It copies its relay from `/opt/dbdatakit/relay` to `relay` in the host's folders, and the services' containers mount that copy, a folder of the
   machine.
 - Once every service it started runs and answers its health check, it is ready: it writes the record of its container (below), and
-  `host health` answers 0, which the platform reports as `healthy`.
+  `container health` answers 0, which the platform reports as `healthy`.
 - It writes each entry of its log as one line of JSON with its level ([below](#the-hosts-record-in-its-own-image)).
 - With a `channel` section in the settings, it listens on the keeper's channel ([below](#the-keepers-channel-in-the-hosts-container)).
 - It takes a handover through its control socket, `/run/dbdatakit-host/control.sock`, which only commands run in its container reach.
@@ -2210,10 +2210,10 @@ Rootful Podman has no daemon that outlives a restart. At the machine's start its
 
 ### The command on the machine
 
-`dbdatakit host wrapper` prints the machine's `dbdatakit` command, a short bash script:
+`dbdatakit container wrapper` prints the machine's `dbdatakit` command, a short bash script:
 
 ```
-sudo docker run --rm ghcr.io/dbdatasync/dbdatakit-host@sha256:... host wrapper > /usr/local/bin/dbdatakit
+sudo docker run --rm ghcr.io/dbdatasync/dbdatakit-host@sha256:... container wrapper > /usr/local/bin/dbdatakit
 sudo chmod 0755 /usr/local/bin/dbdatakit
 sudo dbdatakit status
 ```
@@ -2233,7 +2233,7 @@ The script uses `docker`, or `podman` where Docker is not installed. The record 
 The host moves to another image by a handover, in which the running host starts the next host and gives the services to it:
 
 ```
-sudo dbdatakit host handover --image ghcr.io/dbdatasync/dbdatakit-host@sha256:...
+sudo dbdatakit container handover --image ghcr.io/dbdatasync/dbdatakit-host@sha256:...
 ```
 
 The command runs in the host's container and asks `serve` there, which prints each step:

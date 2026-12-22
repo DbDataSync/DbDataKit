@@ -199,7 +199,7 @@ if [[ -n ${images[host]:-} ]]; then
   [[ $(guest getenforce) == Enforcing ]] || { echo "SELinux is $(guest getenforce) in the guest, not enforcing"; exit 1; }
   # each label: the platform's version through its socket, and a file written in the host's folders and the keeper's key read
   probe() {
-    guest sudo docker run --rm "$@" --volume /var/run/docker.sock:/var/run/docker.sock "$host_image" host platform > /dev/null 2>&1 && echo -n socket || echo -n "no socket"
+    guest sudo docker run --rm "$@" --volume /var/run/docker.sock:/var/run/docker.sock "$host_image" container platform > /dev/null 2>&1 && echo -n socket || echo -n "no socket"
     guest sudo docker run --rm "$@" --volume /etc/dbdatakit:/etc/dbdatakit --volume /etc/dbdatakit-vm:/etc/dbdatakit-vm:ro --entrypoint /bin/sh "$host_image" \
       -c 'touch /etc/dbdatakit/.label-probe && rm /etc/dbdatakit/.label-probe && test -r /etc/dbdatakit-vm/channel.key' > /dev/null 2>&1 && echo ", folders" || echo ", no folders"
   }
@@ -218,9 +218,9 @@ if [[ -n ${images[host]:-} ]]; then
   guest sudo sh -c 'printf "channel:\n  listen: vsock\n" >> /etc/dbdatakit/host.yaml'
   guest sudo systemctl stop dbdatakit-channel.service dbdatakit.service
   guest sudo docker run --rm --security-opt label=disable --volume /var/run/docker.sock:/var/run/docker.sock --volume /etc/dbdatakit:/etc/dbdatakit \
-    "$host_image" host install --wait 300
-  # `host health` answers 0 only in the host's container: the command ran there, through the channel the container listens on
-  "$program" vm run --folder "$vm" --wait 60 -- host health < /dev/null || { echo "vm run did not reach the channel in the host's container"; exit 1; }
+    "$host_image" container install --wait 300
+  # `container health` answers 0 only in the host's container: the command ran there, through the channel the container listens on
+  "$program" vm run --folder "$vm" --wait 60 -- container health < /dev/null || { echo "vm run did not reach the channel in the host's container"; exit 1; }
   [[ $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit) == "$host_image unless-stopped" ]] \
     || { echo "the host's container in the guest is $(guest sudo docker inspect -f '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' dbdatakit)"; exit 1; }
   joined

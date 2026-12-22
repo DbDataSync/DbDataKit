@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The host service from its own image on Docker (docs/host-service.md, "The host in its own image"): one `docker run` of the host image installs it
-# (`dbdatakit host install` creates the host's container from host.yaml), and the host starts the console, the Gateway and the Runner on its state
+# (`dbdatakit container install` creates the host's container from host.yaml), and the host starts the console, the Gateway and the Runner on its state
 # container. Then, each with its time:
-#   - the machine's dbdatakit command (`dbdatakit host wrapper`) runs a command in the running host, and a command passed to the console;
+#   - the machine's dbdatakit command (`dbdatakit container wrapper`) runs a command in the running host, and a command passed to the console;
 #   - the platform restarts (systemctl restart docker) and the restart policy brings the host back, which starts the services again;
 #   - the host's process is killed and the platform starts its container again;
 #   - with the host's container stopped, the command runs in a one-off container of the image the host's record names, and the stopped host stays
@@ -101,13 +101,13 @@ fi
 cp "$folders/host.yaml" "$work/host.yaml"
 
 # the machine's command, as the host image prints it
-docker run --rm "$host_image" host wrapper > "$work/dbdatakit"
+docker run --rm "$host_image" container wrapper > "$work/dbdatakit"
 chmod 0755 "$work/dbdatakit"
 dbdatakit() { "$work/dbdatakit" "$@" < /dev/null; }
 
 # 1. the install: one docker run of the host image, which creates the host's container and waits until it is ready
 mark=$(clock)
-docker run --rm --security-opt label=disable --volume /var/run/docker.sock:/var/run/docker.sock --volume "$folders:$folders" "$host_image" host install --wait 600
+docker run --rm --security-opt label=disable --volume /var/run/docker.sock:/var/run/docker.sock --volume "$folders:$folders" "$host_image" container install --wait 600
 took[install]=$(( $(clock) - mark ))
 ready dbdatakit 5
 services_up "after the install"
@@ -121,8 +121,8 @@ if [[ $tpm == true ]]; then
   echo "the host in its container sealed the master key to the TPM (/dev/tpmrm0) with systemd-creds; each start below opens it again"
 fi
 
-# 2. the command with a host running: it runs in the host's container (where `host health` answers), and a console command passes to the console
-dbdatakit host health || { echo "the command did not run in the running host's container"; exit 1; }
+# 2. the command with a host running: it runs in the host's container (where `container health` answers), and a console command passes to the console
+dbdatakit container health || { echo "the command did not run in the running host's container"; exit 1; }
 dbdatakit status | tee "$work/status.txt"
 grep -q '^console  *running, healthy' "$work/status.txt" || { echo "status does not list the console as running and healthy"; exit 1; }
 joined() {
@@ -197,7 +197,7 @@ mark=$(clock)
 before=$(docker ps -aq | wc -l)
 dbdatakit status | tee "$work/status-alone.txt"
 grep -q '^runner  *running' "$work/status-alone.txt" || { echo "status in a one-off container does not list the Runner"; exit 1; }
-if dbdatakit host health 2> /dev/null; then echo "the command ran in a host that is ready, and no host runs"; exit 1; fi
+if dbdatakit container health 2> /dev/null; then echo "the command ran in a host that is ready, and no host runs"; exit 1; fi
 [[ $(docker ps -aq | wc -l) == "$before" ]] || { echo "the one-off container is left behind"; exit 1; }
 took[oneoff]=$(( $(clock) - mark ))
 sleep 5
@@ -251,7 +251,7 @@ printf 'FROM %s\nLABEL org.dbdatakit.check=second-host\n' "$host_image" | docker
 mark=$(clock)
 # a command in another container holds the Runner's lock as the handover begins: the handover waits for it before it stops anything
 hold_lock runner 15
-dbdatakit host handover --image "$second" --wait 600 | tee "$work/handover.txt"
+dbdatakit container handover --image "$second" --wait 600 | tee "$work/handover.txt"
 grep -q "waits for the runner's lock" "$work/handover.txt" || { echo "the handover did not wait for the Runner's lock"; exit 1; }
 took[handover]=$(( $(clock) - mark ))
 for _ in $(seq 1 30); do [[ $(state dbdatakit) == gone ]] && break; sleep 1; done
@@ -262,7 +262,7 @@ ready dbdatakit-next 5
   || { echo "the host's record names $(< "$folders/host-container/name") on $(< "$folders/host-container/image")"; exit 1; }
 services_up "after the handover"
 joined "after the handover"
-dbdatakit host health || { echo "after the handover the command does not run in the next host"; exit 1; }
+dbdatakit container health || { echo "after the handover the command does not run in the next host"; exit 1; }
 handover_says=$(grep -o 'The handover took [0-9]* s' "$work/handover.txt" || true)
 echo "the handover to the second image took ${took[handover]} s ($handover_says); the first host removed its own container"
 
@@ -270,7 +270,7 @@ echo "the handover to the second image took ${took[handover]} s ($handover_says)
 printf 'FROM %s\nENTRYPOINT ["/bin/sh", "-c", "echo \\"# written by a host that fails\\" >> /etc/dbdatakit/host.yaml; exit 1"]\n' "$second" | docker build -q -t "$broken" - > /dev/null
 cp "$folders/host.yaml" "$work/host-before.yaml"
 mark=$(clock)
-if dbdatakit host handover --image "$broken" --wait 45 | tee "$work/refused.txt"; then echo "the handover to a host that fails at its start was not refused"; exit 1; fi
+if dbdatakit container handover --image "$broken" --wait 45 | tee "$work/refused.txt"; then echo "the handover to a host that fails at its start was not refused"; exit 1; fi
 took[refused]=$(( $(clock) - mark ))
 grep -q 'The handover is refused' "$work/refused.txt" || { echo "the refused handover does not say so"; exit 1; }
 [[ $(state dbdatakit) == gone ]] || { echo "the failed host's container is $(state dbdatakit), not removed"; exit 1; }

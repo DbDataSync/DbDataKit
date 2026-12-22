@@ -8,22 +8,22 @@ using Microsoft.Extensions.Logging;
 namespace DbDataHost;
 
 /// <summary>
-/// The host in its own image: <c>host install</c> creates the host's container from the settings, <c>host wrapper</c> prints the machine's
-/// <c>dbdatakit</c> command, <c>host health</c> is the container's health check, <c>host handover</c> asks the host in its container to hand over to
-/// another image, and <c>host platform</c> says which container platform the program reaches. The parts of <c>serve</c> that only a host in its own
+/// The host in its own image: <c>container install</c> creates the host's container from the settings, <c>container wrapper</c> prints the machine's
+/// <c>dbdatakit</c> command, <c>container health</c> is the container's health check, <c>container handover</c> asks the host in its container to hand over to
+/// another image, and <c>container platform</c> says which container platform the program reaches. The parts of <c>serve</c> that only a host in its own
 /// container runs are here too: its readiness and record, its control socket, the keeper's channel beside it, and the journal read from its log.
 /// Design: docs/host-service.md#the-host-in-its-own-image
 /// </summary>
 public static partial class HostProgram
 {
     private const string HostUsage =
-        "Usage: dbdatakit host install [--image <image>] [--wait <seconds>] [--settings <file>]   (in a container of the host image: creates and starts the host's container)\n" +
-        "       dbdatakit host wrapper [--settings <file>]   (prints the machine's dbdatakit command)\n" +
-        "       dbdatakit host handover --image <image> [--wait <seconds>]   (in the host's container: hands the services over to a host of another image)\n" +
-        "       dbdatakit host health   (in the host's container: 0 when the host is ready)\n" +
-        "       dbdatakit host platform [--settings <file>]   (the container platform this program reaches)";
+        "Usage: dbdatakit container install [--image <image>] [--wait <seconds>] [--settings <file>]   (in a container of the host image: creates and starts the host's container)\n" +
+        "       dbdatakit container wrapper [--settings <file>]   (prints the machine's dbdatakit command)\n" +
+        "       dbdatakit container handover --image <image> [--wait <seconds>]   (in the host's container: hands the services over to a host of another image)\n" +
+        "       dbdatakit container health   (in the host's container: 0 when the host is ready)\n" +
+        "       dbdatakit container platform [--settings <file>]   (the container platform this program reaches)";
 
-    /// <summary>How long <c>host install</c> waits for the host to become ready, unless <c>--wait</c> says otherwise: its first start pulls the images and starts the services.</summary>
+    /// <summary>How long <c>container install</c> waits for the host to become ready, unless <c>--wait</c> says otherwise: its first start pulls the images and starts the services.</summary>
     public const int InstallWaitSeconds = 900;
 
     /// <summary>How long a handover waits for the next host to become ready, unless <c>--wait</c> says otherwise.</summary>
@@ -34,7 +34,7 @@ public static partial class HostProgram
         var verb = args.Length > 1 ? args[1] : "";
         if (verb is not ("install" or "wrapper" or "health" or "handover" or "platform"))
         {
-            await error.WriteLineAsync($"dbdatakit: host takes install, wrapper, handover, health or platform.\n{HostUsage}");
+            await error.WriteLineAsync($"dbdatakit: container takes install, wrapper, handover, health or platform.\n{HostUsage}");
             return 2;
         }
         var path = HostSettingsFile.MachineDefaultPath;
@@ -84,7 +84,7 @@ public static partial class HostProgram
             await output.WriteAsync(HostContainerSpec.Wrapper(settings?.Folders ?? HostSettingsFile.DefaultFolders));
             return 0;
         }
-        // with no settings file, `host platform` asks Docker's socket: it checks that a container reaches the platform before anything is installed
+        // with no settings file, `container platform` asks Docker's socket: it checks that a container reaches the platform before anything is installed
         var socket = settings?.Platform ?? DockerApi.DockerSocket;
         using var docker = new DockerApi(socket);
         var platform = new DockerServiceContainers(docker);
@@ -114,7 +114,7 @@ public static partial class HostProgram
     }
 
     /// <summary>
-    /// <c>host install</c>, run in a short-lived container of the host image with the platform's socket and the host's folders mounted: creates the
+    /// <c>container install</c>, run in a short-lived container of the host image with the platform's socket and the host's folders mounted: creates the
     /// host's container from the settings on this image (or the one <c>--image</c> names) and starts it, then waits until it is ready.
     /// </summary>
     private static async Task<int> InstallAsync(HostSettings settings, string path, DockerServiceContainers platform, string? image, int wait, TextWriter output, TextWriter error, CancellationToken stop)
@@ -123,7 +123,7 @@ public static partial class HostProgram
         if (running.Count > 0)
         {
             await error.WriteLineAsync($"dbdatakit: the host of this machine has its container already ({string.Join(", ", running.Select(r => $"{r.Name}, {r.State.ToString().ToLowerInvariant()}"))}). " +
-                $"A host of another image takes over by a handover: dbdatakit host handover --image <image>.");
+                $"A host of another image takes over by a handover: dbdatakit container handover --image <image>.");
             return 1;
         }
         if (image is null)
@@ -151,7 +151,7 @@ public static partial class HostProgram
             var seen = await platform.FindAsync(id, stop);
             if (seen is { State: ServiceContainerState.Running, Health: "healthy" })
             {
-                await output.WriteLineAsync($"The host service is ready after {HostContainerSelf.Seconds(clock.Elapsed)}. The machine's command: docker run --rm {image} host wrapper > /usr/local/bin/dbdatakit && chmod 0755 /usr/local/bin/dbdatakit");
+                await output.WriteLineAsync($"The host service is ready after {HostContainerSelf.Seconds(clock.Elapsed)}. The machine's command: docker run --rm {image} container wrapper > /usr/local/bin/dbdatakit && chmod 0755 /usr/local/bin/dbdatakit");
                 return 0;
             }
             if (clock.Elapsed - said >= TimeSpan.FromSeconds(30))
@@ -165,17 +165,17 @@ public static partial class HostProgram
         return 1;
     }
 
-    /// <summary><c>host handover</c>: asks <c>serve</c> in this container, through its control socket, for a handover, and prints each step.</summary>
+    /// <summary><c>container handover</c>: asks <c>serve</c> in this container, through its control socket, for a handover, and prints each step.</summary>
     private static async Task<int> HandoverAsync(string? image, int wait, TextWriter output, TextWriter error, CancellationToken stop)
     {
         if (image is null)
         {
-            await error.WriteLineAsync($"dbdatakit: host handover names the next host's image with --image <image>.\n{HostUsage}");
+            await error.WriteLineAsync($"dbdatakit: container handover names the next host's image with --image <image>.\n{HostUsage}");
             return 2;
         }
         if (HostContainerSelf.Name is null || !File.Exists(HostContainerSelf.ControlSocket))
         {
-            await error.WriteLineAsync("dbdatakit: host handover runs in the host's container, where serve takes it: run it through the machine's dbdatakit command.");
+            await error.WriteLineAsync("dbdatakit: container handover runs in the host's container, where serve takes it: run it through the machine's dbdatakit command.");
             return 1;
         }
         JsonObject result;

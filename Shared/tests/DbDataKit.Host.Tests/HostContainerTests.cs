@@ -35,7 +35,7 @@ public sealed class HostContainerTests
         Assert.Equal(["label=disable"], spec.SecurityOptions);
         Assert.Empty(spec.Devices);
         Assert.Equal("DBDATAKIT_HOST_CONTAINER=dbdatakit", body["Env"]![0]!.GetValue<string>());
-        Assert.Equal(["CMD", "/opt/dbdatakit/dbdatakit", "host", "health"], body["Healthcheck"]!["Test"]!.AsArray().Select(w => w!.GetValue<string>()));
+        Assert.Equal(["CMD", "/opt/dbdatakit/dbdatakit", "container", "health"], body["Healthcheck"]!["Test"]!.AsArray().Select(w => w!.GetValue<string>()));
         // the label of the host's own container is not the label of the containers it manages, which it would remove as unknown
         Assert.Equal("dbdatakit", spec.Labels[HostContainerSpec.SelfLabel]);
         Assert.False(spec.Labels.ContainsKey(ServiceContainerSpec.HostLabel));

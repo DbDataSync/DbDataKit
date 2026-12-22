@@ -109,7 +109,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
     /// <summary>
     /// The body of <c>POST /containers/create</c>: the image's own program running <see cref="Command"/> as root, on the machine's network (the
     /// keeper's channel listens on the VM's address), with <paramref name="restartPolicy"/>, the platform's health check that asks the host whether
-    /// it is ready (<c>dbdatakit host health</c>), and its output kept by the platform as JSON lines, bounded.
+    /// it is ready (<c>dbdatakit container health</c>), and its output kept by the platform as JSON lines, bounded.
     /// </summary>
     public JsonObject Body(string restartPolicy) => new()
     {
@@ -119,7 +119,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
         ["Labels"] = new JsonObject(Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
         ["Healthcheck"] = new JsonObject
         {
-            ["Test"] = new JsonArray("CMD", ProgramPath, "host", "health"),
+            ["Test"] = new JsonArray("CMD", ProgramPath, "container", "health"),
             // asked every second until the first answer that it is ready, then every 30 seconds; a start never counts as a failure
             ["Interval"] = Nanoseconds(TimeSpan.FromSeconds(30)),
             ["StartInterval"] = Nanoseconds(TimeSpan.FromSeconds(1)),
@@ -165,7 +165,7 @@ public sealed record HostContainerSpec(string Name, string Image, string Prefix,
         return """
             #!/bin/bash
             # dbdatakit: the host service's command on this machine. It runs the command in the host's running container, or, when no host runs, in a
-            # one-off container of the host image the host last ran ready, with the same mounts. Written by `dbdatakit host wrapper`.
+            # one-off container of the host image the host last ran ready, with the same mounts. Written by `dbdatakit container wrapper`.
             # Design: docs/host-service.md#the-command-on-the-machine
             set -euo pipefail
             record=@RECORD@
@@ -265,7 +265,7 @@ public static class HostContainerSelf
     /// <summary>The file whose presence says the host in this container is ready: it holds the lock and its services answer. Inside the container only.</summary>
     public const string ReadyFile = "/run/dbdatakit-host/ready";
 
-    /// <summary>The socket in this container on which <c>serve</c> takes a handover request of <c>dbdatakit host handover</c>, run in the same container.</summary>
+    /// <summary>The socket in this container on which <c>serve</c> takes a handover request of <c>dbdatakit container handover</c>, run in the same container.</summary>
     public const string ControlSocket = "/run/dbdatakit-host/control.sock";
 
     /// <summary>The relay folder of a host in its container: the relay is copied there from the image, since the platform mounts only paths of the machine.</summary>

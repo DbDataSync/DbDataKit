@@ -73,7 +73,7 @@ public static partial class HostProgram
         "       dbdatakit upgrade rollback|finish [--admin <login>] [--settings <file>]   (the --admin login's password is asked without echo, or the first line of piped standard input)\n" +
         "       dbdatakit join --console <address> --token <token|-> --console-thumbprint sha256:<hex> [--machine <name>] [--settings <file>]   (with -, the token is asked without echo, or read from the first line piped in)\n" +
         "       dbdatakit vm create|start|stop|status|upgrade|rollback|run --folder <dir> ...   (keeps the suite's Linux host in a VM of its own; `dbdatakit vm` lists the options)\n" +
-        "       dbdatakit host install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit host` lists the options)\n" +
+        "       dbdatakit container install|wrapper|handover|health|platform ...   (the host in its own image; `dbdatakit container` lists the options)\n" +
         "       dbdatakit <any other command> [--settings <file>]   (asked of the console: runs as `dbdatakit-console <command>` in its container)";
 
     /// <summary>Runs the command <paramref name="args"/>; a release is checked against <paramref name="trust"/>, by default the suite's, built into the program.</summary>
@@ -100,7 +100,7 @@ public static partial class HostProgram
         if (command == "seed") return await SeedAsync(args, output, error, input, stop, logging);
         if (command == "config") return await ConfigAsync(args, output, error);
         if (command == "journal") return await JournalAsync(args, output, error, stop);
-        if (command == "host") return await HostAsync(args, output, error, stop, logging);
+        if (command == "container") return await HostAsync(args, output, error, stop, logging);
         if (!ConsoleCommands.HostCommands.Contains(command)) return await ConsoleAsync(args, output, error, input ?? (Console.IsInputRedirected ? Console.In : null), stop);
         var first = 1;
         string? keyFile = null;

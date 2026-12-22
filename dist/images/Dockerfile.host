@@ -2,7 +2,7 @@
 # in /opt/dbdatakit, on ASP.NET Core's runtime image, the one the services' base image (Dockerfile.base) starts from, so one .NET runtime is patched
 # for both. It is not built on the services' base image: the host holds the platform's socket, so it carries only what it needs, which is the program,
 # systemd-creds and the TPM libraries that seal the master key to the machine's TPM (`master_key: tpm`), and none of the services' native parts. The
-# host runs from it in a container of its own, which it makes from its settings: `dbdatakit host install` in a short-lived container of this image
+# host runs from it in a container of its own, which it makes from its settings: `dbdatakit container install` in a short-lived container of this image
 # creates it, the platform's restart policy keeps it running, and a handover replaces it with a container of the next image. It runs as root, as the
 # host's unit does: it holds the platform's socket, writes the host's folders, which root owns, and opens the TPM. No file keeps its setuid or setgid
 # bit. The licence of each native part is in /usr/share/licenses/dbdatakit (dist/images/native-parts-host.txt lists them; dist/images/check-image.sh
