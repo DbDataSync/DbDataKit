@@ -129,6 +129,9 @@ public enum TokenFailure
     LifetimeTooLong,
     AboveCeiling,
     Replayed,
+
+    /// <summary>The connection that carried the token did not present the console's suite certificate.</summary>
+    WrongCaller,
 }
 
 /// <summary>The outcome of checking a token. <see cref="Detail"/> is for the server's log, never for the caller: it says why, and a caller must only be told it was refused.</summary>

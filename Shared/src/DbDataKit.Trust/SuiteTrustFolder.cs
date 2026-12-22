@@ -109,6 +109,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return File.Exists(path) ? X509Certificate2.CreateFromPem(File.ReadAllText(path)) : null;
     }
 
+    /// <summary>The peer's own certificate, without its key; null before its first. The caller disposes it.</summary>
+    public X509Certificate2? Certificate() => ReadCertificate(CertificateFile);
+
     /// <summary>The peer's credential; null before its first certificate. Throws <see cref="InvalidDataException"/> when what is kept cannot be read.</summary>
     public async Task<SuiteCredential?> CredentialAsync(CancellationToken ct = default)
     {

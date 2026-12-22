@@ -27,8 +27,10 @@ public static class ManagementAuthentication
     /// <param name="prefix">The path the check covers.</param>
     /// <param name="development">The server runs with the development flag: a request that brings no token is the development administrator
     /// (<see cref="DevelopmentAdministrator.Token"/>); a token that is sent is still checked, and refused when it is not valid.</param>
+    /// <param name="caller">Why the connection may not carry a token, or null when it may: the console's token is taken only from the console's own
+    /// suite certificate (<see cref="SuiteCallers.ConsoleOnly"/>). Null takes a valid token from any connection.</param>
     public static IApplicationBuilder UseManagementAuthentication(this IApplicationBuilder app, ConsoleTokenValidator validator, Action<TokenResult>? refused = null, string prefix = ApiPrefix,
-        bool development = false) =>
+        bool development = false, Func<HttpContext, string?>? caller = null) =>
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.Ordinal) && !context.Request.Path.Value!.StartsWith(prefix, StringComparison.Ordinal))
@@ -41,6 +43,14 @@ public static class ManagementAuthentication
             {
                 context.Items[ItemKey] = DevelopmentAdministrator.Token(DateTimeOffset.UtcNow);
                 await next();
+                return;
+            }
+
+            // the caller's certificate is checked before the token, so a token taken from the console cannot be spent from another connection
+            if (caller?.Invoke(context) is { } wrongCaller)
+            {
+                refused?.Invoke(TokenResult.Refused(TokenFailure.WrongCaller, wrongCaller));
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 return;
             }
 
