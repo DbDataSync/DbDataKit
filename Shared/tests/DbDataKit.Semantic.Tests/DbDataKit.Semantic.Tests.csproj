@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Semantic.Connections\DbDataKit.Semantic.Connections.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Semantic.Extraction\DbDataKit.Semantic.Extraction.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Semantic.Ssas\DbDataKit.Semantic.Ssas.csproj" />
+    <!-- the ODBC proxy and the Gateway's executor of a source read through it (SsasThroughProxyTests) -->
+    <ProjectReference Include="..\..\src\DbDataKit.OdbcProxy\DbDataKit.OdbcProxy.csproj" />
     <PackageReference Include="ClosedXML" />
     <!-- the XMLA recording forwarder, run in front of a real Analysis Services by SsasRecordingTests (plan 19, J20) -->
     <ProjectReference Include="..\..\tools\DbDataKit.Tools.XmlaForwarder\DbDataKit.Tools.XmlaForwarder.csproj" />

@@ -25,6 +25,7 @@
     <DbDataKitReference Include="Hosting.Startup" />   <!-- the startup sequence of server run and its startup-failure file -->
     <DbDataKitReference Include="Hosting.WindowsService" />
     <DbDataKitReference Include="Security.Acl" />
+    <DbDataKitReference Include="Semantic.Ssas" />   <!-- the Analysis Services queries of a source whose engine is ssas -->
     <DbDataKitReference Include="OdbcProxy" />   <!-- the proxy's protocol: its Flight server and the credential check -->
     <DbDataKitReference Include="State.Engines" />   <!-- the suite's environment variables (the data root) -->
     <DbDataKitReference Include="Config.Git" />   <!-- its copy of its part of the console's configuration -->
