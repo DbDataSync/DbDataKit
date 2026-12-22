@@ -117,9 +117,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             Assert.True((bool?)copy["secrets"]![0]!["resolves"], copy.ToJsonString());
             Assert.Contains(copy["used_by"]!.AsArray().OfType<JsonObject>(), u => (string?)u["package"] == Package && (string?)u["channel"] == "dev" && (string?)u["slot"] == "crm");
             Assert.DoesNotContain(Password, copies.ToJsonString());
-            var store = new EncryptedFileSecretStore(SecretKeys.StoreDirectory(runnerDirectory), SecretKeys.Open(runnerDirectory, new SecretKeyOptions()));
-            using (var held = await store.TryResolveAsync(new SecretRef(SecretRefKind.Secret, passwordName)))
-                Assert.Equal(Password, held!.RevealString());
+            Assert.Equal(Password, await Programs.RunnerSecretAsync(runnerDirectory, passwordName));
 
             // the same set-up again changes nothing and still binds
             var (again, againBody) = await As(HttpMethod.Post, $"/api/workspace-dev-logins/{workspaceId}/{Package}", new { runner = runnerId, channel = "dev", connection = "crm", user = User, password = Password, draft });

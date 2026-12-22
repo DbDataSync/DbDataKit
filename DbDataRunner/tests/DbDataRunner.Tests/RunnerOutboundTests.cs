@@ -40,13 +40,17 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
 
     private static readonly DbDataKit.Config.Git.GitAuthor Tester = new("A test", "test@runner.console.invalid");
 
-    /// <summary>A Gateway's cache route over HTTPS on this machine: it takes a data change and says it served it.</summary>
-    private async Task<(int Port, string Fingerprint)> StartGatewayAsync()
+    /// <summary>
+    /// A Gateway's cache route over HTTPS on this machine, admitted by the runner's console as the Gateway group <c>edge</c>: it serves its suite
+    /// certificate, so the runner's call takes it, and takes a data change and says it served it.
+    /// </summary>
+    private async Task<int> StartGatewayAsync(RunnerHarness h)
     {
-        var certificate = DirectoryCertificate.Load(gatewayDirectory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(gatewayDirectory), DbDataKit.Secrets.Store.SecretKeys.Open(gatewayDirectory)));
+        var folder = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(gatewayDirectory), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(gatewayDirectory, "key.pem")));
+        await h.SuiteConsole.AdmitAsync(folder, DbDataKit.Trust.SuiteKinds.Gateway, "edge", "gateway-1");
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate)));
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseSuiteHttps(new SuiteListener(folder, () => null))));
         gateway = builder.Build();
         gateway.UseManagementApiVersion();
         gateway.MapPost("/api/v1/cache/changed", async (HttpContext context) =>
@@ -57,7 +61,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
             return Results.Json(new { served = true });
         });
         await gateway.StartAsync();
-        return (new Uri(gateway.Urls.First()).Port, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate));
+        return new Uri(gateway.Urls.First()).Port;
     }
 
     private List<string> Snapshot() { lock (received) return [.. received]; }
@@ -72,12 +76,12 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task A_listed_Gateway_is_told_and_the_same_Gateway_at_an_unlisted_address_is_refused_and_audited()
     {
-        var (port, fingerprint) = await StartGatewayAsync();
         await using var h = new RunnerHarness();
+        var port = await StartGatewayAsync(h);
         ListOf(h).Save([$"https://127.0.0.1:{port}"], Tester);
-        var pairings = RunnerDataChanges.PairingsIn(h.Directory);
-        pairings.Add(new GatewayPairing("listed", $"https://127.0.0.1:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
-        pairings.Add(new GatewayPairing("unlisted", $"https://localhost:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
+        // the group's links: the same Gateway at an address on the list and at one that is not; the gate refuses the second before it connects
+        DbDataKit.Runner.Api.RunnerGroupConfig.Open(DbDataKit.Runner.Api.RunnerConfigCopyApi.Open(h.Settings.Volume))
+            .SetList(DbDataKit.Runner.Api.RunnerGroupConfig.GatewaysKey, [$"gateway/edge https://127.0.0.1:{port}", $"gateway/edge https://localhost:{port}"], "link the Gateway group edge", Tester);
         h.Install(SamplePackage.Task("reports"));
         await h.StartAsync();
 

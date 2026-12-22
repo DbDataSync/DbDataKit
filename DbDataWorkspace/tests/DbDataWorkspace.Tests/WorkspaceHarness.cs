@@ -1,4 +1,5 @@
 using DbDataKit.Testing.State;
+using DbDataKit.Testing.Suite;
 using DbDataKit.Authoring.Server;
 using System.Net;
 using System.Text;
@@ -12,16 +13,18 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// A real Workspace server in a directory of its own, on a test database of the run's engine (<see cref="TestStateDatabase"/>), paired the way a console pairs. A call asks for its own token (a token is good for one call).
+/// A real Workspace server in a directory of its own, on a test database of the run's engine (<see cref="TestStateDatabase"/>), admitted and called the way a console does (<see cref="TestSuiteConsole"/>). A call asks for its own token (a token is good for one call).
 /// </summary>
 internal sealed class WorkspaceHarness : IAsyncDisposable
 {
     public string Directory { get; } = System.IO.Directory.CreateTempSubdirectory("ddw-").FullName;
-    public ConsoleIdentity Console { get; } = new("console-1", ConsoleSigningKey.Generate());
+    public TestSuiteConsole SuiteConsole { get; } = new();
+    public ConsoleIdentity Console => SuiteConsole.Identity;
     public List<string> Log { get; } = [];
     public WorkspaceSettings Settings { get; private set; } = null!;
     public HttpClient Http { get; private set; } = null!;
-    public PairedServer Paired { get; private set; } = null!;
+    /// <summary>The server's instance id, which its suite certificate names and the console's tokens are for.</summary>
+    public string InstanceId { get; private set; } = null!;
     public TestStateDatabase? Scratch { get; private set; }
     private WebApplication app = null!;
 
@@ -46,15 +49,17 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         if (outbound is not null)
             new DbDataKit.Web.Trust.GroupOutboundList(WorkspaceConfig.Open(WorkspaceConfig.Copy(Settings.Volume))).Save(outbound, new DbDataKit.Config.Git.GitAuthor("Test", "test@example.com"));
         app = WorkspaceServer.Build(Settings, WorkspaceServer.Certificate(Directory), Log.Add);
+        // the server is admitted as a join admits it: it serves its suite certificate and takes the console's tokens up to the ceiling
+        InstanceId = GroupIdentity.InstanceId(new GroupSettings(WorkspaceState.Open(Directory, Settings.State, Scratch is null ? null : Scratch.Environment)), "workspace");
+        await SuiteConsole.AdmitAsync(Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<SuiteTrustService>(app.Services).Folder,
+            DbDataKit.Trust.SuiteKinds.Workspace, null, InstanceId, ceiling);
         await app.StartAsync();
         var url = new Uri(app.Urls.First());
-        var code = WorkspaceState.Pairing(Directory, Scratch is null ? null : Scratch.Environment).Codes().Create(ServerRoles.Close(ceiling));
-        Paired = await PairingClient.PairAsync(url, code.Code, Console, ClientKind.Console, "test console");
-        Http = new HttpClient(PairingClient.Pinned(Paired.CertificateFingerprint)) { BaseAddress = url };
+        Http = new HttpClient(await SuiteConsole.HandlerAsync(DbDataKit.Trust.SuiteKinds.Workspace, null)) { BaseAddress = url };
     }
 
     public string Token(string user, ServerRole role, IReadOnlyDictionary<string, ServerRole>? projects = null) =>
-        Console.Issuer().Issue(new ConsoleTokenRequest(Paired.InstanceId, user, user, role, projects));
+        Console.Issuer().Issue(new ConsoleTokenRequest(InstanceId, user, user, role, projects));
 
     public async Task<(HttpResponseMessage Response, JsonNode? Body)> Send(string user, ServerRole role, HttpMethod method, string path, string? json = null, IReadOnlyDictionary<string, ServerRole>? projects = null)
     {
@@ -90,6 +95,7 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         await app.StopAsync();
         await app.DisposeAsync();
         Scratch?.Dispose();
+        SuiteConsole.Dispose();
         try
         {
             foreach (var file in System.IO.Directory.EnumerateFiles(Directory, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);

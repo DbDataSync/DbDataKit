@@ -83,6 +83,7 @@
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
     <Project Path="src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
+    <Project Path="src/DbDataKit.Testing.Suite/DbDataKit.Testing.Suite.csproj" />
     <Project Path="src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
     <Project Path="src/DbDataKit.Testing.State.Core/DbDataKit.Testing.State.Core.csproj" />
     <Project Path="src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
@@ -197,6 +198,7 @@
     <Project Path="tests/DbDataKit.Containers.Spike.Tests/DbDataKit.Containers.Spike.Tests.csproj" />
     <Project Path="tests/DbDataKit.Testing.FileServers.Tests/DbDataKit.Testing.FileServers.Tests.csproj" />
     <Project Path="tests/DbDataKit.Testing.Ports.Tests/DbDataKit.Testing.Ports.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Testing.Suite.Tests/DbDataKit.Testing.Suite.Tests.csproj" />
     <Project Path="tests/DbDataKit.Testing.State.Tests/DbDataKit.Testing.State.Tests.csproj" />
     <Project Path="tests/DbDataKit.Tools.XmlaForwarder.Tests/DbDataKit.Tools.XmlaForwarder.Tests.csproj" />
     <Project Path="tests/DbDataKit.Config.Git.Tests/DbDataKit.Config.Git.Tests.csproj" />

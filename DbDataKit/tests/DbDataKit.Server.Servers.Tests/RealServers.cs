@@ -359,6 +359,21 @@ internal static class Programs
     }
 
     /// <summary>
+    /// The value of the secret <paramref name="name"/> as the Runner in <paramref name="directory"/> resolves it: the group's store first (a Runner joined
+    /// by a token holds its group's key, and a login sent to it is kept there), then its own; null when neither holds it.
+    /// </summary>
+    public static async Task<string?> RunnerSecretAsync(string directory, string name)
+    {
+        var state = TestFolderStates.For(directory).Open([.. DbDataKit.Runner.RunnerNames.EngineModules, DbDataKit.Web.Trust.TrustModule.Module],
+            new DbDataKit.State.StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+        var own = new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory),
+            DbDataKit.Secrets.Store.SecretKeys.Open(directory, new DbDataKit.Secrets.Store.SecretKeyOptions()));
+        var secrets = new DbDataKit.Runner.Api.RunnerGroupSecrets(state, () => own, own, () => true);
+        using var held = await secrets.Provider.TryResolveAsync(new DbDataKit.Secrets.SecretRef(DbDataKit.Secrets.SecretRefKind.Secret, name));
+        return held?.RevealString();
+    }
+
+    /// <summary>
     /// The server the console lists at <paramref name="url"/>'s port, once the server that started there has joined; with <paramref name="name"/>, the
     /// entry is given that name (tools and screens are named after it), as an administrator renames it.
     /// </summary>

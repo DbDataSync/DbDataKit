@@ -13,10 +13,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\DbDataRunner.Server\DbDataRunner.Server.csproj" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.Suite" />   <!-- a console in the test's process: the runner's suite certificate, the console's calls and tokens -->
     <DbDataKitReference Include="Testing.State" />
     <DbDataKitReference Include="Testing.Kerberos" />   <!-- a KDC in the test process, for the Kerberos accounts -->
     <Using Include="DbDataKit.Testing" />
-    <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client: the API tests pair and publish through it, as a program that publishes for itself does -->
+    <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client: the API tests publish through it, as the console does -->
     <ProjectReference Include="..\..\..\Shared\src\DbDataKit.Catalog.Cache\DbDataKit.Catalog.Cache.csproj" />   <!-- the answer of the built-in discover is read as the Workspace reads it -->
     <!-- built, then published by the tests to a directory like a real package -->
     <ProjectReference Include="..\..\..\Shared\tests\DbDataKit.Runner.TestPackage\DbDataKit.Runner.TestPackage.csproj" ReferenceOutputAssembly="false" />

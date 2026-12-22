@@ -80,22 +80,21 @@ public sealed class RunnerSecretsApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-secret-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Admin));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Admin);
 
-            var stored = await client.SendSecretAsync(server, code, Name, Value);
+            var stored = await client.SendSecretAsync(Name, Value);
             var names = await client.SecretNamesAsync(server, null);
             var provider = new RunnerSecretStore(h.Directory).Provider;
             var found = await provider.TryResolveAsync(Ref);
-            await client.RemoveSecretAsync(server, null, Name);
+            await client.RemoveSecretAsync(Name);
             var gone = await provider.TryResolveAsync(Ref);
 
             Assert.Equal(Name, stored);
             Assert.Equal([Name], names);
             Assert.Equal(Value, found!.RevealString());
             Assert.Null(gone);
-            var refused = await Assert.ThrowsAsync<RunnerClientException>(() => client.SendSecretAsync(server, null, "nonsense", Value));
+            var refused = await Assert.ThrowsAsync<RunnerClientException>(() => client.SendSecretAsync("nonsense", Value));
             Assert.DoesNotContain(Value, refused.Message);
         }
         finally
