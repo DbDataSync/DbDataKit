@@ -1,9 +1,9 @@
 # Configuration, keys and joins
 
-Where each member of the suite (a service, the host service, the ODBC proxy) keeps its settings, who writes them and what backs them up. Then every key, key ring and certificate: what it protects,
+Where each DbDataKit service (an application service, the host service, the ODBC proxy) keeps its settings, who writes them and what backs them up. Then every key, key ring and certificate: what it protects,
 how it is kept, how it is made, whether it expires, and what losing it costs. Read it before you plan a backup, move a machine or rebuild one.
 
-Four kinds of place hold what a member keeps:
+Four kinds of place hold what a DbDataKit service keeps:
 
 - **The data folder** holds what a person reads or edits: the settings file, the join request until the join, `FIRST-RUN.txt` and the startup logs.
   Under the host service it is the host folder `/etc/dbdatakit/<service>/`, mounted at `/data` in the service's container.
@@ -29,7 +29,7 @@ and runs from it while the console is down ([DbDataKit/README.md](../DbDataKit/R
 
 ## What a state database keeps
 
-A setting a person chooses is configuration. It is kept in the console's configuration repository, with its history, and reaches the member that uses
+A setting a person chooses is configuration. It is kept in the console's configuration repository, with its history, and reaches the DbDataKit service that uses
 it from there: a connection, an outbound list, a binding and its confirmation, a Runner group's limits. A state database keeps only:
 
 - what a server derives from the configuration or from published content, such as its copies of connections and what each channel serves;
@@ -45,18 +45,18 @@ administrator gives the Runners of a machine are the `labels` section of the gro
 (`runner.instance_label`, a derived copy). The setup checklist's skipped items (`setup.item`) are a screen's reading state, like how far a person has
 read the notification feed: losing them only shows the skipped items on the Home banner again.
 
-## What each member keeps
+## What each DbDataKit service keeps
 
 ### The console
 
 | What | Where | Who writes it | Backed up by |
 | --- | --- | --- | --- |
-| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the members it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
+| `settings.yaml`: `listen:`, the `state:` section, `setup:` (the trusted suite peers it joins at its start, the setup link's lifetime), `upgrade:` (the release feed) | data folder | the console writes `listen:` at its first start; an administrator writes the rest; `state init` and `state move` write `state:` | nothing |
 | The configuration repository: connections (`connections/`), the install's agent policy (`agent-policy.yml`), the bindings of its delivery channels and models with the confirmations of production's connection in another release channel (`bindings.yml`), the alert rules (`alerts.yml`), agents and skills (`agents/`, `skills/`), and each Gateway's and Runner's part (`servers/<instance id>/`) | volume, a git repository | the console, as the person who saved the change; a file changed by hand stays uncommitted until an administrator commits it | git history on the machine, no remote |
 | `instances.yaml`: each server it manages, with its address, the list of its certificates' fingerprints the console accepts, which of the console's keys it holds and the ceiling of its roles | volume | the console, at each join or pairing and at each renewal of the server's certificate | nothing |
 | The secret store (`secrets/`) and its key ring (`secrets/keys/`): its signing key, its publisher key, the key of each Gateway and Runner group, the secret of its client at the identity home, the password of its state login and of its certificate | volume | the console; `dbdatakit-console secret set` for the state password | nothing |
 | `tls.pfx`, `tls.cer` | volume | the console, at its first start and when it renews its certificate | nothing |
-| `trust-policy.yaml` in the configuration repository: what each member may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
+| `trust-policy.yaml` in the configuration repository: what each trusted suite peer may do on another ([suite-trust.md](suite-trust.md#the-policy)) | the configuration repository | an administrator | the repository's own history |
 | `trust/`: the suite's root, the issuing and policy keys' certificates, and the console's own suite certificate | volume | the console | nothing; the root is kept by `trust export-root` |
 | `dataprotection/`: the framework's key ring that protects the refresh tokens of people signed in through an identity home | volume | the console, at its first start | nothing |
 | The knowledge projects | volume | the console | nothing |
@@ -129,7 +129,7 @@ settings file ([install.md](install.md#the-state-database-of-a-service-run-as-a-
 `secret:dbdatakit:server:state:host`, which `<program> secret set` stores in the service's own store. Its data folder and volume are one folder,
 the one `--repo` or `DBDATAKIT_DATA_<SERVICE>` names.
 
-### What a member reads before it reaches its state or the console
+### What a DbDataKit service reads before it reaches its state or the console
 
 These are on the machine only, and a rebuilt machine needs them again before anything starts:
 
@@ -355,22 +355,22 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
   the server again: make a new command on the Add a server screen and run it on the server.
 - A certificate an administrator gives (`File` or `Store` mode on the Gateway) is the administrator's to renew.
 
-### The suite's authority and each member's suite certificate
+### The suite's authority and each trusted suite peer's suite certificate
 
-- **Protects:** the certificates the suite's members present to each other and the policy the console publishes
+- **Protects:** the certificates trusted suite peers present to each other and the policy the console publishes
   ([suite-trust.md](suite-trust.md)).
 - **Kept:** the console keeps the suite's root, issuing key and policy key in its secret store, and their certificates in its `trust/` folder. Each
-  member keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
+  trusted suite peer keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its
   certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.
-- **Made:** the authority at the console's first start; a member's key and certificate when it joins.
-- **Expires:** the root after ten years; a member's certificate after 30 days.
-- **Renewed:** a member renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
+- **Made:** the authority at the console's first start; a trusted suite peer's key and certificate when it joins.
+- **Expires:** the root after ten years; a trusted suite peer's certificate after 30 days.
+- **Renewed:** a trusted suite peer renews its certificate when two thirds of its life have passed, or at once when the policy no longer lists the issuing key it
   was issued under.
 - **Exported:** `dbdatakit-console trust export-root <file>` seals the root with a passphrase and takes it off the console. Keep the file and its
   passphrase apart, off the console's machine.
 - **Stolen issuing or policy key:** `dbdatakit-console trust replace-keys <sealed file>` makes new ones from the root.
-- **Lost:** a lost root means every member joins again. Lost issuing and policy keys are made again from the sealed root with
-  `dbdatakit-console trust replace-keys`. A member that lost its key or certificate joins again.
+- **Lost:** a lost root means every trusted suite peer joins again. Lost issuing and policy keys are made again from the sealed root with
+  `dbdatakit-console trust replace-keys`. A peer that lost its key or certificate joins again.
 
 ### The framework's key ring of the console
 

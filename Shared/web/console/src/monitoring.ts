@@ -1,7 +1,7 @@
 import { isManagedProduct, PRODUCT, request, type ManagedProduct } from '@dbdatakit/shell'
 import type { InstanceSummary } from './api'
 
-/** A runner's task, a notice of a Gateway, a certificate, a link between members or a server that is down, as one line of the view across servers. */
+/** A runner's task, a notice of a Gateway, a certificate, a link between peers or a server that is down, as one line of the view across servers. */
 export interface MonitorRow {
   server: string
   serverName: string
@@ -74,11 +74,11 @@ export function certificateRow(server: InstanceSummary, cert: GatewayCertificate
 }
 
 /**
- * One link a member depends on, as it says in `GET /api/v1/links`: when a call over it last worked and last failed, why, the deadline its freshness sets,
+ * One link a peer depends on, as it says in `GET /api/v1/links`: when a call over it last worked and last failed, why, the deadline its freshness sets,
  * and what Monitoring says of it (an error from a day before the deadline, a warning after an hour of failure). The model is `LinkHealth` of
- * `DbDataKit.Monitoring`; the member evaluates it, so every member's links read alike.
+ * `DbDataKit.Monitoring`; the peer evaluates it, so every peer's links read alike.
  */
-export interface MemberLink {
+export interface PeerLink {
   link: string
   peer: string
   last_success: string | null
@@ -93,7 +93,7 @@ export interface MemberLink {
 }
 
 /** A link as a row: failed for an error, a warning after an hour of failure, OK otherwise, with when it last worked and its deadline. */
-export function linkRow(server: InstanceSummary, link: MemberLink): MonitorRow {
+export function linkRow(server: InstanceSummary, link: PeerLink): MonitorRow {
   const state = link.severity === 'error' ? 'failed' : link.severity === 'warning' ? 'warning' : 'ok'
   const worked = link.last_success ? `last worked ${new Date(link.last_success).toLocaleString()}` : 'never worked yet'
   const deadline = link.deadline ? `; ${link.at_deadline ?? 'its deadline is'} at ${new Date(link.deadline).toLocaleString()}` : ''
@@ -101,9 +101,9 @@ export function linkRow(server: InstanceSummary, link: MemberLink): MonitorRow {
   return { key: `${server.id}/link/${link.link}/${link.peer}`, server: server.id, serverName: server.name, product: productOf(server.product), kind: 'link', subject: `${link.link}: ${link.peer}`, state, detail, held: false, target: null }
 }
 
-/** The links of a member: `GET /api/v1/links`; a member that has no such route or cannot say shows none, and its other rows still show. */
+/** The links of a peer: `GET /api/v1/links`; a peer that has no such route or cannot say shows none, and its other rows still show. */
 async function linksOf(server: InstanceSummary, path: string, rows: MonitorRow[]) {
-  const answer = await request<{ links: MemberLink[] }>(path).catch(() => null)
+  const answer = await request<{ links: PeerLink[] }>(path).catch(() => null)
   rows.push(...(answer?.links ?? []).map((l) => linkRow(server, l)))
 }
 
@@ -168,7 +168,7 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
-      // a member of the suite says how its links are; a paired server of a deleted product is asked nothing
+      // a peer of the suite says how its links are; a paired server of a deleted product is asked nothing
       if (isManagedProduct(server.product)) await linksOf(server, relay(server, '/api/v1/links'), rows)
       if (server.product === PRODUCT.gateway) {
         const cert = await request<GatewayCertificate>(relay(server, '/api/v1/certificate')).then((c) => certificateRow(server, c), () => null)

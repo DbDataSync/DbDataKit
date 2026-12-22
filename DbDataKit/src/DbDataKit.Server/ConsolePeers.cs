@@ -13,11 +13,11 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// The console's listener for members: the address it listens on and, once Kestrel bound it, the port it holds (a listener asked for port 0 gets a free
+/// The console's listener for peers: the address it listens on and, once Kestrel bound it, the port it holds (a listener asked for port 0 gets a free
 /// one). The routes of joining, renewing and fetching the policy answer on it only.
-/// Design: docs/suite-trust.md#the-consoles-listener-for-members
+/// Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
 /// </summary>
-public sealed class ConsoleMembersListener(Uri address)
+public sealed class ConsolePeersListener(Uri address)
 {
     public Uri Address => address;
 
@@ -31,16 +31,16 @@ public sealed class ConsoleMembersListener(Uri address)
     public bool Serves(HttpContext context) => context.Connection.LocalPort == Port;
 }
 
-public static class ConsoleMembersRoutes
+public static class ConsolePeersRoutes
 {
-    /// <summary>The route answers on the console's listener for members only; on any other it is not found.</summary>
-    public static RouteHandlerBuilder OnMembersListener(this RouteHandlerBuilder route, ConsoleMembersListener members) =>
+    /// <summary>The route answers on the console's listener for peers only; on any other it is not found.</summary>
+    public static RouteHandlerBuilder OnPeersListener(this RouteHandlerBuilder route, ConsolePeersListener peers) =>
         route.AddEndpointFilter(async (context, next) =>
-            members.Serves(context.HttpContext) ? await next(context) : Results.NotFound());
+            peers.Serves(context.HttpContext) ? await next(context) : Results.NotFound());
 }
 
 /// <summary>
-/// The routes a member calls with its suite certificate, on the console's listener for members: <c>POST /api/v1/trust/renew</c> and
+/// The routes a peer calls with its suite certificate, on the console's listener for peers: <c>POST /api/v1/trust/renew</c> and
 /// <c>POST /api/v1/trust/policy</c>. The certificate its TLS handshake presented must be one the console issued, not revoked and not ended.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
@@ -49,14 +49,14 @@ public static class ConsoleSuiteTrustRoutes
     private const int MaxBody = 16 * 1024;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static void Map(WebApplication app, ConsoleMembersListener members)
+    public static void Map(WebApplication app, ConsolePeersListener peers)
     {
         app.MapPost(TrustPaths.Renew, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.RenewAsync(http.Connection.ClientCertificate, call.Request, call.Held, call.Proof, http.RequestAborted), "renewal"))
-            .AllowAnonymous().OnMembersListener(members);
+            .AllowAnonymous().OnPeersListener(peers);
         app.MapPost(TrustPaths.Policy, (HttpContext http, ConsoleSuiteTrust trust) =>
             AnswerAsync(http, call => trust.PolicyAsync(http.Connection.ClientCertificate, call.Held, http.RequestAborted), "fetch of the policy"))
-            .AllowAnonymous().OnMembersListener(members);
+            .AllowAnonymous().OnPeersListener(peers);
     }
 
     private static async Task<IResult> AnswerAsync(HttpContext http, Func<TrustCall, Task<TrustAnswer>> answer, string what)
@@ -69,7 +69,7 @@ public static class ConsoleSuiteTrustRoutes
         try { return Results.Json(await answer(call), Json); }
         catch (SuiteTrustRefusedException ex)
         {
-            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A member's {What} was refused: {Reason}", what, ex.Message);
+            http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Server.Trust").LogWarning("A peer's {What} was refused: {Reason}", what, ex.Message);
             return Results.Json(new { error = ex.Message }, Json, statusCode: StatusCodes.Status403Forbidden);
         }
     }

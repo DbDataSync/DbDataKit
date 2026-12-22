@@ -7,18 +7,18 @@ using DbDataKit.Secrets;
 namespace DbDataKit.Trust;
 
 /// <summary>
-/// Where a member keeps its key with its certificate: a secret of its own store. The key and the certificate are one value, so a renewal that stops half
+/// Where a peer keeps its key with its certificate: a secret of its own store. The key and the certificate are one value, so a renewal that stops half
 /// way never leaves a key beside another key's certificate.
 /// </summary>
 public interface ISuiteKeyStore
 {
-    /// <summary>The key and certificate in PEM as <see cref="WriteAsync"/> wrote them; null when the member has none.</summary>
+    /// <summary>The key and certificate in PEM as <see cref="WriteAsync"/> wrote them; null when the peer has none.</summary>
     Task<string?> ReadAsync(CancellationToken ct);
 
     Task WriteAsync(string pem, CancellationToken ct);
 }
 
-/// <summary>The key store of a member that keeps its secrets in an <see cref="ISecretStore"/>: the secret <c>dbdatakit:server:trust:key</c>.</summary>
+/// <summary>The key store of a peer that keeps its secrets in an <see cref="ISecretStore"/>: the secret <c>dbdatakit:server:trust:key</c>.</summary>
 public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider provider) : ISuiteKeyStore
 {
     public static readonly SecretName Name = new("server", "trust", "key");
@@ -37,7 +37,7 @@ public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider pro
 }
 
 /// <summary>
-/// The key of a member's certificate in a file of its own, readable by its owner alone: for a program that keeps its keys in a folder of files (the host
+/// The key of a peer's certificate in a file of its own, readable by its owner alone: for a program that keeps its keys in a folder of files (the host
 /// service's key folder) rather than a secret store.
 /// </summary>
 public sealed class FileSuiteKeys(string path) : ISuiteKeyStore
@@ -56,15 +56,15 @@ public sealed class FileSuiteKeys(string path) : ISuiteKeyStore
 }
 
 /// <summary>
-/// A member's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
+/// A peer's suite trust on its own machine: its key and certificate in its key store, and in the folder <c>trust/</c> of its volume the suite's root
 /// (<c>authority.pem</c>), the issuing key's certificate (<c>issuing.pem</c>), a copy of its own certificate (<c>certificate.pem</c>, for other programs
 /// on the machine to read), the newest published policy it was given (<c>policy.json</c>) and every revocation it has seen and that has not ended
 /// (<c>revoked.json</c>). A revocation stays until the certificate ends, even when a later policy no longer lists it: a console restored from a backup
-/// cannot admit again a member this member saw revoked.
-/// Design: docs/suite-trust.md#on-each-member
+/// cannot admit again a peer this peer saw revoked.
+/// Design: docs/suite-trust.md#on-each-trusted-suite-peer
 /// </summary>
-/// <param name="folder">The folder <c>trust/</c> of the member's volume.</param>
-/// <param name="keys">Where the member keeps its key and certificate.</param>
+/// <param name="folder">The folder <c>trust/</c> of the peer's volume.</param>
+/// <param name="keys">Where the peer keeps its key and certificate.</param>
 /// <param name="clock">The clock a policy and the revocations are checked at.</param>
 public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimeProvider? clock = null)
 {
@@ -74,7 +74,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     public const string CertificateFile = "certificate.pem";
     public const string RevokedFile = "revoked.json";
 
-    /// <summary>The console's listener for members this member joined, which it renews and fetches the policy at.</summary>
+    /// <summary>The console's listener for peers this peer joined, which it renews and fetches the policy at.</summary>
     public const string ConsoleFile = "console.txt";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -83,17 +83,17 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     private PublishedPolicy? _policy;
     private bool _policyRead;
 
-    /// <summary>The folder of a member whose volume is <paramref name="volume"/>.</summary>
+    /// <summary>The folder of a peer whose volume is <paramref name="volume"/>.</summary>
     public static string In(string volume) => Path.Combine(volume, FolderName);
 
     public string Folder => folder;
 
     public string PolicyPath => Path.Combine(folder, PublishedPolicy.FileName);
 
-    /// <summary>The suite's root the member keeps; null before its first certificate.</summary>
+    /// <summary>The suite's root the peer keeps; null before its first certificate.</summary>
     public X509Certificate2? Root() => ReadCertificate(AuthorityFile);
 
-    /// <summary>The issuing keys' certificates the member knows: the one its certificate came with, and those its policy lists.</summary>
+    /// <summary>The issuing keys' certificates the peer knows: the one its certificate came with, and those its policy lists.</summary>
     public IReadOnlyCollection<X509Certificate2> Issuing()
     {
         var list = new List<X509Certificate2>();
@@ -109,7 +109,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return File.Exists(path) ? X509Certificate2.CreateFromPem(File.ReadAllText(path)) : null;
     }
 
-    /// <summary>The member's credential; null before its first certificate. Throws <see cref="InvalidDataException"/> when what is kept cannot be read.</summary>
+    /// <summary>The peer's credential; null before its first certificate. Throws <see cref="InvalidDataException"/> when what is kept cannot be read.</summary>
     public async Task<SuiteCredential?> CredentialAsync(CancellationToken ct = default)
     {
         if (await keys.ReadAsync(ct) is not { } pem || Root() is not { } root || ReadCertificate(IssuingFile) is not { } issuing) return null;
@@ -123,7 +123,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         catch (Exception ex) when (ex is ArgumentException or CryptographicException)
         {
             key.Dispose();
-            throw new InvalidDataException("This member's suite key and certificate cannot be read from its store: " + ex.Message, ex);
+            throw new InvalidDataException("This peer's suite key and certificate cannot be read from its store: " + ex.Message, ex);
         }
         catch
         {
@@ -138,10 +138,10 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     /// </summary>
     public async Task KeepAsync(ECDsa key, X509Certificate2 certificate, X509Certificate2 issuing, X509Certificate2 root, CancellationToken ct = default)
     {
-        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this member's key.");
+        SuiteCertificates.RequireKey(certificate, key, "The suite certificate does not belong to this peer's key.");
         if (SuitePeers.Chain(certificate, root, [issuing], _clock.GetUtcNow(), length: 3) is { } problem)
             throw new InvalidDataException("The suite certificate the console gave cannot be used: " + problem + ".");
-        if (SuiteCertificates.NameOf(certificate) is null) throw new InvalidDataException("The suite certificate the console gave names no member.");
+        if (SuiteCertificates.NameOf(certificate) is null) throw new InvalidDataException("The suite certificate the console gave names no peer.");
         await keys.WriteAsync(key.ExportPkcs8PrivateKeyPem() + "\n" + certificate.ExportCertificatePem() + "\n", ct);
         Directory.CreateDirectory(folder);
         Write(AuthorityFile, root.ExportCertificatePem() + "\n");
@@ -149,7 +149,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         Write(CertificateFile, certificate.ExportCertificatePem() + "\n");
     }
 
-    /// <summary>The console's listener for members this member joined; null before its join.</summary>
+    /// <summary>The console's listener for peers this peer joined; null before its join.</summary>
     public Uri? Console()
     {
         var path = Path.Combine(folder, ConsoleFile);
@@ -181,7 +181,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         if (issued.Policy is { } policy) KeepPolicy(policy, source);
     }
 
-    /// <summary>The policy the member holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/> naming it.</summary>
+    /// <summary>The policy the peer holds, checked against its root; null when it holds none. A file that fails the check throws <see cref="PublishedPolicyException"/> naming it.</summary>
     public PublishedPolicy? Policy()
     {
         lock (_gate)
@@ -196,19 +196,19 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     }
 
     /// <summary>
-    /// Keeps <paramref name="text"/> as the member's policy when it is signed by the suite's policy key and its number is not lower than the one the member holds
+    /// Keeps <paramref name="text"/> as the peer's policy when it is signed by the suite's policy key and its number is not lower than the one the peer holds
     /// (the same number only when made later); returns the policy kept, or the one held when <paramref name="text"/> is that one again. Throws
     /// <see cref="PublishedPolicyException"/> naming <paramref name="source"/> otherwise.
     /// </summary>
     public PublishedPolicy KeepPolicy(string text, string source)
     {
-        var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this member holds no suite root yet.");
+        var root = Root() ?? throw new PublishedPolicyException($"The published policy {source} cannot be checked: this peer holds no suite root yet.");
         var policy = PublishedPolicy.Verify(text, root, source, _clock.GetUtcNow());
         PublishedPolicy? held;
         try { held = Policy(); }
         catch (PublishedPolicyException) { held = null; }
         if (held is not null && (policy.Sequence < held.Sequence || (policy.Sequence == held.Sequence && policy.Issued < held.Issued)))
-            throw new PublishedPolicyException($"The published policy {source} is number {policy.Sequence} of {policy.Issued:u}, older than number {held.Sequence} of {held.Issued:u} this member holds; it is not used.");
+            throw new PublishedPolicyException($"The published policy {source} is number {policy.Sequence} of {policy.Issued:u}, older than number {held.Sequence} of {held.Issued:u} this peer holds; it is not used.");
         Directory.CreateDirectory(folder);
         Write(PublishedPolicy.FileName, text);
         AddRevoked(policy.Revoked);
@@ -220,7 +220,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return policy;
     }
 
-    /// <summary>The revocations the member holds now: those of its policy and those it saw before, until each certificate ends.</summary>
+    /// <summary>The revocations the peer holds now: those of its policy and those it saw before, until each certificate ends.</summary>
     public IReadOnlyCollection<RevokedCertificate> Revoked()
     {
         var now = _clock.GetUtcNow();
@@ -230,7 +230,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return [.. kept.Where(r => r.Until + SuiteClock.Tolerance > now).DistinctBy(r => r.Serial)];
     }
 
-    /// <summary>The check of peers this member makes, with its issuing keys and its revocation list; null before its first certificate.</summary>
+    /// <summary>The check of peers this peer makes, with its issuing keys and its revocation list; null before its first certificate.</summary>
     public SuitePeers? Peers()
     {
         if (Root() is not { } root) return null;
@@ -238,14 +238,14 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         return new SuitePeers(root, () => issuing, Revoked, _clock, Issued, Expired, Listed);
     }
 
-    /// <summary>The issuing keys the member's policy lists; null while it holds none that reads.</summary>
+    /// <summary>The issuing keys the peer's policy lists; null while it holds none that reads.</summary>
     public IReadOnlyCollection<X509Certificate2>? Listed()
     {
         try { return Policy()?.Issuing; }
         catch (PublishedPolicyException) { return null; }
     }
 
-    /// <summary>The certificates the console published as issued, from the member's policy; null while it holds none that reads.</summary>
+    /// <summary>The certificates the console published as issued, from the peer's policy; null while it holds none that reads.</summary>
     public IReadOnlyCollection<IssuedCertificate>? Issued()
     {
         try { return Policy()?.Certificates; }
@@ -253,7 +253,7 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
     }
 
     /// <summary>
-    /// Why this member refuses secret reads, proxy source reads and calls from peers now: its policy is past its next update by more than the policy's
+    /// Why this peer refuses secret reads, proxy source reads and calls from peers now: its policy is past its next update by more than the policy's
     /// staleness ceiling (<see cref="TrustPolicy.StaleDays"/>). Null while it is not, and while it holds no policy (it refuses those then anyway).
     /// </summary>
     public string? Expired()
@@ -262,16 +262,16 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         catch (PublishedPolicyException ex) { return ex.Message; }
     }
 
-    /// <summary>Why the member's policy does not let it decide well now: none held, or older than a day; null when it is current.</summary>
+    /// <summary>Why the peer's policy does not let it decide well now: none held, or older than a day; null when it is current.</summary>
     public string? PolicyProblem()
     {
         try
         {
             return Policy() switch
             {
-                null => "this member holds no policy from the console, so it refuses every call but joining, renewing and fetching the policy",
+                null => "this peer holds no policy from the console, so it refuses every call but joining, renewing and fetching the policy",
                 var p when p.Expired(_clock.GetUtcNow()) is { } expired => expired,
-                var p when p.Stale(_clock.GetUtcNow()) => $"this member's policy (number {p.Sequence}) was made at {p.Issued:u}, more than a day ago: the console has not been reached since",
+                var p when p.Stale(_clock.GetUtcNow()) => $"this peer's policy (number {p.Sequence}) was made at {p.Issued:u}, more than a day ago: the console has not been reached since",
                 _ => null,
             };
         }

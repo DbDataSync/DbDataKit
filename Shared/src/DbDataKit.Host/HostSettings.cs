@@ -171,11 +171,11 @@ public sealed record HostChannel(System.Net.IPAddress? From)
 public sealed record HostFrontName(string Name, string Certificate);
 
 /// <summary>
-/// The console on another machine that this machine's services join: the address of its listener for members, the fingerprint of the suite's root,
+/// The console on another machine that this machine's services join: the address of its listener for peers, the fingerprint of the suite's root,
 /// which the console's certificate there must chain to on every call, and the name or address the console calls this machine's services at.
 /// Design: docs/host-service.md#joining-a-console-on-another-machine
 /// </summary>
-/// <param name="Address">The https address of the console's listener for members, such as <c>https://console.example.com:7802</c>.</param>
+/// <param name="Address">The https address of the console's listener for peers, such as <c>https://console.example.com:7802</c>.</param>
 /// <param name="SuiteRoot">The SHA-256 of the suite's root certificate, 64 hex digits in lower case.</param>
 /// <param name="Machine">This machine's name or address as the console reaches it, such as <c>runner-1.example.com</c>.</param>
 public sealed record HostConsole(Uri Address, string SuiteRoot, string Machine)

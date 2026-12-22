@@ -61,7 +61,7 @@ on SQLite, SQL Server and PostgreSQL and for two consoles on one database. The t
 cancel) is the module's retention column, so the state's housekeeping removes a token 30 days after it stopped working.
 
 **The join request file.** `JoinRequestFile` reads and writes `join-request.yaml` in the server's data folder, format `join-request/2`. `suite_root`
-is the fingerprint of the suite's root; the console's address is its listener for members (port 7802 by default):
+is the fingerprint of the suite's root; the console's address is its listener for trusted suite peers (port 7802 by default):
 
 ```yaml
 # A join this server makes at its next start; the service deletes this file once it has joined. It holds a single-use token: do not copy it.

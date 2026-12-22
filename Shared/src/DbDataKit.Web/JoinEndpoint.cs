@@ -28,7 +28,7 @@ public static class JoinEndpoint
     }
 
     /// <summary>
-    /// The route that gives anyone the suite's root, PEM, for a joining member to compare with the fingerprint its command names
+    /// The route that gives anyone the suite's root, PEM, for a joining peer to compare with the fingerprint its command names
     /// (<see cref="DbDataKit.Trust.SuiteRootPin"/>).
     /// </summary>
     /// <returns>The route, for the host to take it out of its sign-in (<c>AllowAnonymous</c>).</returns>

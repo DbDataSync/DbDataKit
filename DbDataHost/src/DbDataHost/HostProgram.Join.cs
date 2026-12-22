@@ -9,7 +9,7 @@ namespace DbDataHost;
 public static partial class HostProgram
 {
     /// <summary>
-    /// <c>join</c>: spends the machine's single-use token on the console's listener for members at <c>--console</c>, whose certificate must chain to the
+    /// <c>join</c>: spends the machine's single-use token on the console's listener for peers at <c>--console</c>, whose certificate must chain to the
     /// suite's root <c>--suite-root</c>, for every service the settings name; keeps the host's suite certificate in its key folder and the console in
     /// the settings' <c>console:</c> section; and starts the host service again when systemd runs it on those
     /// settings. The token

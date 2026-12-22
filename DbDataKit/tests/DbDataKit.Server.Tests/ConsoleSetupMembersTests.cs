@@ -109,13 +109,13 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         var folder = Path.Combine(Join, "gateway");
         // the setup link's setting sits in the same section
         File.WriteAllText(Settings, $"setup:\n  link_lifetime_hours: 6\n  members:\n    - server: gateway\n      folder: {folder}\n");
-        var (exit, output, members) = await StartAndStop();
+        var (exit, output, peers) = await StartAndStop();
         Assert.Equal(0, exit);
         var path = ServerJoin.RequestPath(folder);
         Assert.Contains($"Wrote the join request {path}", output);
         var request = JoinRequestFile.Read(path)!;
-        // the member joins at the console's listener for members, pinned to the suite's root
-        Assert.Equal($"https://127.0.0.1:{members}", request.Console.GetLeftPart(UriPartial.Authority));
+        // the peer joins at the console's listener for peers, pinned to the suite's root
+        Assert.Equal($"https://127.0.0.1:{peers}", request.Console.GetLeftPart(UriPartial.Authority));
         var status = new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null);
         Assert.Equal(0, await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["trust", "status", "--repo", _directory], status));
         Assert.Equal((string)status.Data["root"]!, Thumbprints.Format(request.SuiteRoot));
@@ -131,7 +131,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         for (var attempt = 1; ; attempt++)
         {
             exit = await ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{TestPorts.Free()}",
-                "--members-listen", $"https://127.0.0.1:{TestPorts.Free()}"], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null));
+                "--peers-listen", $"https://127.0.0.1:{TestPorts.Free()}"], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null));
             Assert.NotEqual(0, exit);
             failure = File.ReadAllText(FailureFile);
             // a port another program took in the meantime fails the step before: try again on new ports
@@ -144,19 +144,19 @@ public sealed class ConsoleSetupMembersTests : IDisposable
 
     /// <summary>
     /// Starts <c>server run</c> on two ports from <see cref="TestPorts.Free"/>, waits until it serves, stops it, and returns its exit code, what it
-    /// wrote and the port of its listener for members. A port another program took in the meantime fails the ports step: the run is tried again
+    /// wrote and the port of its listener for peers. A port another program took in the meantime fails the ports step: the run is tried again
     /// on new ports, up to <see cref="TestPorts.Attempts"/> times.
     /// </summary>
-    private async Task<(int Exit, string Output, int Members)> StartAndStop()
+    private async Task<(int Exit, string Output, int Peers)> StartAndStop()
     {
         for (var attempt = 1; ; attempt++)
         {
-            var members = TestPorts.Free();
+            var peers = TestPorts.Free();
             var written = new StringWriter();
             var output = TextWriter.Synchronized(written);
             using var stop = new CancellationTokenSource();
             var run = ConsoleCli.Router(TestConsole.Environment(_directory)).RunAsync(["server", "run", "--repo", _directory, "--listen", $"https://127.0.0.1:{TestPorts.Free()}",
-                "--members-listen", $"https://127.0.0.1:{members}"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+                "--peers-listen", $"https://127.0.0.1:{peers}"], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
             var until = DateTime.UtcNow + TimeSpan.FromSeconds(60);
             while (!run.IsCompleted && DateTime.UtcNow < until && !Text().Contains("The console is on", StringComparison.Ordinal)) await Task.Delay(100);
             var failure = File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : "";
@@ -167,7 +167,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
             }
             Assert.False(run.IsCompleted, "the server stopped instead of serving: " + Text() + failure);
             stop.Cancel();
-            return (await run, Text(), members);
+            return (await run, Text(), peers);
 
             string Text()
             {

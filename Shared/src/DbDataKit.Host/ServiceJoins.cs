@@ -28,7 +28,7 @@ public sealed class ServiceJoinException(string message, Exception? inner = null
 /// service, under another id, is another machine's and counts for nothing; a service the console lists under its id is joined wherever its address
 /// is now. When the console does not list the id, or the service has not started yet and has none, the host has the console make a single-use join token (<c>setup invite</c>) and writes the join request the console gives back into the
 /// service's host folder, owned by the service's account and readable by it alone. The service joins the console at its start, at the console's
-/// listener for members (<c>https://console:7802</c>, which the console puts in the request), and the console calls it back at its container's host name, the service's name.
+/// listener for peers (<c>https://console:7802</c>, which the console puts in the request), and the console calls it back at its container's host name, the service's name.
 /// Design: docs/host-service.md#joining-the-services
 /// </summary>
 public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? clock = null)
@@ -36,8 +36,8 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
     /// <summary>The address the services reach the console at: its container's host name on their shared network, and the port its image listens on.</summary>
     public const string ConsoleAddress = "https://console:7800";
 
-    /// <summary>Where the services join: the console's listener for members, which the console names in each join request it writes.</summary>
-    public static string ConsoleMembersAddress => $"https://console:{DbDataKit.Hosting.Startup.SuiteServices.ConsoleMembersPort}";
+    /// <summary>Where the services join: the console's listener for peers, which the console names in each join request it writes.</summary>
+    public static string ConsolePeersAddress => $"https://console:{DbDataKit.Hosting.Startup.SuiteServices.ConsolePeersPort}";
 
     /// <summary>How long a token the host has made works, in minutes. A request older than this is replaced at the service's next start.</summary>
     public const int TokenMinutes = 15;

@@ -113,7 +113,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void The_check_takes_a_member_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
+    public void The_check_takes_a_peer_of_the_suite_and_refuses_another_suites_a_revoked_one_and_one_of_another_kind()
     {
         using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"));
         using var otherRoot = SuiteRoot.Create("console-other", Now.AddDays(-1));
@@ -124,10 +124,10 @@ public sealed class SuiteTrustTests : IDisposable
 
         Assert.Equal(gateway.Name, peers.Check(gateway.Certificate, SuiteExpectation.Of("gateway")).Peer);
         Assert.Contains("not issued by this suite's authority", peers.Check(stranger.Certificate).Problem);
-        Assert.Contains("is not a member this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
-        Assert.Contains("not a member this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
+        Assert.Contains("is not a peer this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
+        Assert.Contains("not a peer this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
         Assert.Contains("not valid at", new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: ClockAt(Now.AddDays(31))).Check(gateway.Certificate).Problem);
-        // the issuing key's certificate comes from the handshake when the checking member does not hold it
+        // the issuing key's certificate comes from the handshake when the checking peer does not hold it
         Assert.True(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate, sent: [_authority.Issuing]).Ok);
         Assert.False(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate).Ok);
 
@@ -161,7 +161,7 @@ public sealed class SuiteTrustTests : IDisposable
         var sealedText = _root.ExportSealed("correct horse");
         Assert.DoesNotContain("BEGIN PRIVATE KEY", sealedText);
         Assert.Contains("wrong passphrase", Assert.Throws<InvalidDataException>(() => SuiteRoot.Load(sealedText, "wrong")).Message);
-        // a stolen issuing key is replaced from the root: a member issued under the new one is taken by a member that holds only the root
+        // a stolen issuing key is replaced from the root: a peer issued under the new one is taken by a peer that holds only the root
         using var opened = SuiteRoot.Load(sealedText, "correct horse");
         using var replaced = opened.MakeAuthority(Now);
         using var renewed = Issue(SuiteName.Of("runner", null, "r1"), by: replaced);
@@ -169,7 +169,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_joining_member_takes_a_console_whose_chain_ends_at_the_pinned_root_and_no_other()
+    public void A_joining_peer_takes_a_console_whose_chain_ends_at_the_pinned_root_and_no_other()
     {
         using var console = Issue(SuiteName.Of("console", null, "c1"));
         using var chain = new X509Chain();
@@ -182,7 +182,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public async Task Two_members_accept_each_other_on_a_mutual_TLS_connection_and_refuse_a_revoked_peer_on_both_ends()
+    public async Task Two_peers_accept_each_other_on_a_mutual_TLS_connection_and_refuse_a_revoked_peer_on_both_ends()
     {
         using var runner = Issue(SuiteName.Of("runner", "eu", "runner-1"), DateTimeOffset.UtcNow);
         using var gateway = Issue(SuiteName.Of("gateway", "main", "gateway-1"), DateTimeOffset.UtcNow);
@@ -315,7 +315,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_revocation_a_member_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
+    public void A_revocation_a_peer_saw_stays_until_the_certificate_ends_even_when_a_later_policy_drops_it_and_an_old_policy_warns()
     {
         var folder = NewFolder();
         var clock = ClockAt(Now);
@@ -336,7 +336,7 @@ public sealed class SuiteTrustTests : IDisposable
     }
 
     [Fact]
-    public void A_member_past_its_staleness_ceiling_refuses_every_caller_but_the_console_and_the_ceiling_is_the_policys()
+    public void A_peer_past_its_staleness_ceiling_refuses_every_caller_but_the_console_and_the_ceiling_is_the_policys()
     {
         var folder = NewFolder();
         var clock = ClockAt(Now);
@@ -394,7 +394,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("used before", proof.Problem(runner.Certificate, "request", Now.AddMinutes(1), nonces));
         Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(other.Certificate, "request", Now, nonces));
         Assert.Contains("not signed with the key", runner.Prove("request", Now).Problem(runner.Certificate, "another request", Now, nonces));
-        Assert.Contains("check the member's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
+        Assert.Contains("check the peer's clock", runner.Prove("request", Now).Problem(runner.Certificate, "request", Now.AddMinutes(10), nonces));
     }
 
     [Fact]
@@ -406,10 +406,10 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("p.yaml", problem.Message);
     }
 
-    private static IssuedCertificate Listed(SuiteCredential member) => new(member.Certificate.SerialNumber, member.Name.Kind, member.Name.Group);
+    private static IssuedCertificate Listed(SuiteCredential peer) => new(peer.Certificate.SerialNumber, peer.Name.Kind, peer.Name.Group);
 
     [Fact]
-    public void A_call_to_another_member_names_the_group_it_expects()
+    public void A_call_to_another_peer_names_the_group_it_expects()
     {
         var peers = new SuitePeers(_authority.Root);
         Assert.Throws<ArgumentException>(() => peers.ValidateServer(SuiteExpectation.Of("gateway")));
@@ -446,7 +446,7 @@ public sealed class SuiteTrustTests : IDisposable
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read(zones + "  - caller: runner/eu\n    read_source: erp\n    proxy: proxy/other\n", "p.yaml")).Message);
         Assert.Contains("copies to 'nowhere'",
             Assert.Throws<TrustPolicyException>(() => TrustPolicy.Read("schema: trust-policy/1\nzones:\n  - name: a\n    copy_to: [nowhere]\n", "p.yaml")).Message);
-        // a published policy carries the zones and the ceiling to every member
+        // a published policy carries the zones and the ceiling to every peer
         var signed = PublishedPolicy.Verify(PublishedPolicy.Sign(_authority, 1, Now, policy with { StaleDays = 3 }, [], null), _authority.Root, "x", Now);
         Assert.Equal(["work", "dmz"], signed.Policy.Zones.Select(z => z.Name));
         Assert.Equal(3, signed.Policy.StaleDays);
@@ -490,7 +490,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(["admin"], renewed.Ceiling);
         Assert.NotEqual(key.ExportSubjectPublicKeyInfo(), renewed.Certificate.GetECDsaPublicKey()!.ExportSubjectPublicKeyInfo());
 
-        // once the console revoked it, the renewal is refused and the member keeps what it has
+        // once the console revoked it, the renewal is refused and the peer keeps what it has
         console.Revoked.Add(new RevokedCertificate(renewed.Certificate.SerialNumber, renewed.Name.ToString(), Now.AddDays(200)));
         clock.Now = Now.AddDays(40);
         var refused = await Assert.ThrowsAsync<SuiteTrustException>(() => keeper.RunOnceAsync(default));

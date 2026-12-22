@@ -32,8 +32,8 @@ public sealed class ProxyTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // the console's listener for members presents a certificate of the suite, with the issuing key's and the root after it
-        using var credential = _suite.Member(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
+        // the console's listener for peers presents a certificate of the suite, with the issuing key's and the root after it
+        using var credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
         var certificate = credential.WithKey();
         var chain = credential.Chain();
         _consoleFingerprint = PairingProof.CertificateFingerprint(certificate);

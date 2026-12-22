@@ -58,10 +58,10 @@ public static class ConsoleCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "members-listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "peers-listen", "public-url", "web-root", "announce-listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--members-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <console directory>] [--listen https://<name>:<port>] [--peers-listen https://<address>:<port>] [--public-url https://<name>:<port>] [--announce-listen http://<address>:<port>] [--state-engine sqlserver|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development]");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -75,10 +75,10 @@ public static class ConsoleCli
             }
         }
 
-        Uri? membersListen = null;
-        if (parsed.Get("members-listen") is { } membersText && (!Uri.TryCreate(membersText, UriKind.Absolute, out membersListen) || membersListen.Scheme != Uri.UriSchemeHttps))
+        Uri? peersListen = null;
+        if (parsed.Get("peers-listen") is { } peersText && (!Uri.TryCreate(peersText, UriKind.Absolute, out peersListen) || peersListen.Scheme != Uri.UriSchemeHttps))
         {
-            await context.Error.WriteLineAsync("--members-listen is the https address of the console's listener for members, such as https://0.0.0.0:7802.");
+            await context.Error.WriteLineAsync("--peers-listen is the https address of the console's listener for peers, such as https://0.0.0.0:7802.");
             return CliExit.Usage;
         }
 
@@ -139,7 +139,7 @@ public static class ConsoleCli
                     throw;
                 }
                 settings = new ConsoleSettings(directory, listen.Address, publicUrl, announce, state.Settings)
-                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, MembersListen = membersListen, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    { Volume = ConsoleSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, PeersListen = peersListen, StateSources = state.Sources, SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every request a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(announce is null ? listen.Addresses : [.. listen.Addresses, announce], DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
@@ -165,9 +165,9 @@ public static class ConsoleCli
             {
                 var members = ConsoleSetupMembers.Read(settings!.SettingsPath);
                 if (members.Count == 0) return;
-                // each member joins at the console's listener for members, pinned to the suite's root
+                // each peer joins at the console's listener for peers, pinned to the suite's root
                 var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
-                var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsoleMembersListener>().Port }.Uri;
+                var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
                 var written = ConsoleSetupMembers.WriteRequests(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>());
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
@@ -340,7 +340,7 @@ public static class ConsoleCli
         return CliExit.Ok;
     }
 
-    private static Noun TrustNoun(Func<string, string?>? environment) => new("trust", "The suite's authority: its root, the certificates of the members and the policy it publishes",
+    private static Noun TrustNoun(Func<string, string?>? environment) => new("trust", "The suite's authority: its root, the certificates of the peers and the policy it publishes",
     [
         new Verb("status", "The suite's root, whether the console still holds it, the policy's number, and the certificates issued and revoked", EffectClass.OfflineOnly, "[--repo <console directory>]",
             (args, context) => TrustStatusAsync(args, context, environment),
@@ -350,7 +350,7 @@ public static class ConsoleCli
             (args, context) => TrustExportRootAsync(args, context, environment), DataSchemas.Object([("file", DataSchemas.String)], "file")),
         new Verb("replace-keys", "Make a new issuing key and policy key with the sealed root in a file (passphrase from standard input), when the console's were stolen", EffectClass.RepoFilesOnly,
             "<file> [--repo <console directory>]", (args, context) => TrustReplaceKeysAsync(args, context, environment), DataSchemas.Object([("root", DataSchemas.String)], "root")),
-        new Verb("confirm-restore", "Confirm that the console, restored from a backup, may renew members' certificates again", EffectClass.RepoFilesOnly, "[--repo <console directory>]",
+        new Verb("confirm-restore", "Confirm that the console, restored from a backup, may renew peers' certificates again", EffectClass.RepoFilesOnly, "[--repo <console directory>]",
             (args, context) => TrustConfirmRestoreAsync(args, context, environment), DataSchemas.Object([("confirmed", DataSchemas.Boolean)], "confirmed")),
     ]);
 
@@ -408,7 +408,7 @@ public static class ConsoleCli
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
         try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
-        await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each member renews its certificate at its next check.");
+        await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.");
         context.Data["root"] = Thumbprints.Format(trust.RootFingerprint);
         return CliExit.Ok;
     }
@@ -420,7 +420,7 @@ public static class ConsoleCli
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
         var confirmed = trust.ConfirmRestore();
         await context.Out.WriteLineAsync(confirmed
-            ? "Confirmed: the console renews members' certificates again. Forget again any server or machine that was forgotten after the backup was made."
+            ? "Confirmed: the console renews peers' certificates again. Forget again any server or machine that was forgotten after the backup was made."
             : "The console was not restored from a backup; there is nothing to confirm.");
         context.Data["confirmed"] = confirmed;
         return CliExit.Ok;
@@ -739,7 +739,7 @@ public static class ConsoleCli
             (args, context) => SetupLinkAsync(args, context, environment),
             DataSchemas.Object([("url", DataSchemas.String), ("expires", DataSchemas.String)], "url", "expires")),
         new Verb("invite", "Make a single-use join token for the services of a machine's host service (host), or for one server, and print the command to run on that machine", EffectClass.RepoFilesOnly,
-            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]",
+            "host <service>[:<group>]... | <gateway|runner|workspace|proxy-x64|proxy-x32> [--group <group>]   [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]",
             (args, context) => SetupInviteAsync(args, context, environment),
             DataSchemas.Object([("command", DataSchemas.String), ("request", DataSchemas.String), ("product", DataSchemas.String), ("token_id", DataSchemas.String), ("expires", DataSchemas.String), ("role", DataSchemas.StringList), ("group", DataSchemas.String),
                 ("console", DataSchemas.String), ("suite_root", DataSchemas.String), ("token", DataSchemas.String), ("services", DataSchemas.StringList)],
@@ -752,13 +752,13 @@ public static class ConsoleCli
     /// </summary>
     private static async Task<int> SetupInviteAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]";
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "members-url" });
+        const string usage = "Usage: setup invite <gateway|runner|workspace|proxy-x64|proxy-x32> [--role <role>[,<role>...]] [--group <group>] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]";
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo", "role", "group", "minutes", "url", "peers-url" });
         var host = parsed.Words.Count > 0 && parsed.Words[0].Equals(ConsoleHosts.Product, StringComparison.OrdinalIgnoreCase);
         if (parsed.Unknown.Count > 0 || (host ? parsed.Words.Count < 2 || parsed.Get("group") is not null : parsed.Words.Count != 1))
         {
             await context.Error.WriteLineAsync(usage);
-            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--members-url <address of its listener for members>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
+            await context.Error.WriteLineAsync($"       setup invite host <service>[:<group>]... [--role <role>[,<role>...]] [--minutes <n>] [--url <console address>] [--peers-url <address of its listener for peers>] [--repo <console directory>]   (services: {ConsoleHosts.ServiceList})");
             return CliExit.Usage;
         }
         var product = parsed.Words[0].ToLowerInvariant();
@@ -798,17 +798,17 @@ public static class ConsoleCli
             return CliExit.Usage;
         }
         address = ServerJoin.AddressFor(address);
-        // the listener for members is two ports above the web address unless the console was started with --members-listen elsewhere, which --members-url names
-        int? membersPort = null;
-        if (parsed.Get("members-url") is { } membersText)
+        // the listener for peers is two ports above the web address unless the console was started with --peers-listen elsewhere, which --peers-url names
+        int? peersPort = null;
+        if (parsed.Get("peers-url") is { } peersText)
         {
-            if (!Uri.TryCreate(membersText.TrimEnd('/'), UriKind.Absolute, out var membersUrl) || membersUrl.Scheme != Uri.UriSchemeHttps || membersUrl.AbsolutePath != "/"
-                || !string.Equals(membersUrl.Host, address.Host, StringComparison.OrdinalIgnoreCase))
+            if (!Uri.TryCreate(peersText.TrimEnd('/'), UriKind.Absolute, out var peersUrl) || peersUrl.Scheme != Uri.UriSchemeHttps || peersUrl.AbsolutePath != "/"
+                || !string.Equals(peersUrl.Host, address.Host, StringComparison.OrdinalIgnoreCase))
             {
-                await context.Error.WriteLineAsync($"--members-url '{membersText}' cannot be used: it is https://, the host of the console's address ({address.Host}) and the port of its listener for members.");
+                await context.Error.WriteLineAsync($"--peers-url '{peersText}' cannot be used: it is https://, the host of the console's address ({address.Host}) and the port of its listener for peers.");
                 return CliExit.Usage;
             }
-            membersPort = membersUrl.Port;
+            peersPort = peersUrl.Port;
         }
         var database = OpenState(parsed, environment);
         // a joining server or machine pins the suite's root, which the console makes at its first start
@@ -823,9 +823,9 @@ public static class ConsoleCli
             await context.Error.WriteLineAsync($"The suite's authority of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
             return CliExit.Failure;
         }
-        // servers and machines join at the console's listener for members
-        var joins = new ConsoleJoins(database, membersPort: () => membersPort ?? new ConsoleSettings(directory, address).MembersAddress.Port);
-        address = joins.MembersAddress(address);
+        // servers and machines join at the console's listener for peers
+        var joins = new ConsoleJoins(database, peersPort: () => peersPort ?? new ConsoleSettings(directory, address).PeersAddress.Port);
+        address = joins.PeersAddress(address);
         var minted = host
             ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
             : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");

@@ -12,15 +12,15 @@ namespace DbDataKit.Server;
 public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUrl = null, Uri? AnnounceListen = null, StateSettings? State = null)
 {
     /// <summary>
-    /// The address of its listener for members (<c>--members-listen</c>): where servers and machines join and renew their suite certificates, over TLS
+    /// The address of its listener for peers (<c>--peers-listen</c>): where servers and machines join and renew their suite certificates, over TLS
     /// with the console's suite certificate. Null: the host of <see cref="Listen"/> on its port plus two (7802 beside 7800), or any free port when
     /// <see cref="Listen"/> asks for one (port 0).
-    /// Design: docs/suite-trust.md#the-consoles-listener-for-members
+    /// Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
     /// </summary>
-    public Uri? MembersListen { get; init; }
+    public Uri? PeersListen { get; init; }
 
-    /// <summary>The address the listener for members listens on: <see cref="MembersListen"/>, or the one it defaults to.</summary>
-    public Uri MembersAddress => MembersListen ?? new UriBuilder(Listen) { Port = Listen.Port == 0 ? 0 : Listen.Port + 2, Path = "" }.Uri;
+    /// <summary>The address the listener for peers listens on: <see cref="PeersListen"/>, or the one it defaults to.</summary>
+    public Uri PeersAddress => PeersListen ?? new UriBuilder(Listen) { Port = Listen.Port == 0 ? 0 : Listen.Port + 2, Path = "" }.Uri;
 
     /// <summary>Every address it listens on (<c>listen</c> as a list): <see cref="Listen"/> is the first, the one people are sent to. Empty: <see cref="Listen"/> alone.</summary>
     public IReadOnlyList<Uri> ListenAll { get; init; } = [];

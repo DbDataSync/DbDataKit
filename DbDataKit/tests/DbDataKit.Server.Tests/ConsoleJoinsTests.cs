@@ -52,7 +52,7 @@ public sealed class ConsoleJoinsTests : IDisposable
         var made = await Run("setup", "invite", "runner", "--role", "operator", "--group", "night", "--minutes", "30", "--url", "https://console.example.com:7800");
         Assert.True(made.Exit == 0, made.Err);
         var command = (string)made.Data["command"]!;
-        // a server joins at the console's listener for members, two ports above the address the command was made for
+        // a server joins at the console's listener for peers, two ports above the address the command was made for
         Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7802 --token ", command);
         Assert.EndsWith($"--suite-root {root}", command);
         Assert.Equal(root, (string)made.Data["suite_root"]!);
@@ -77,6 +77,14 @@ public sealed class ConsoleJoinsTests : IDisposable
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--minutes", "2000")).Exit);
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--role", "chief")).Exit);
         Assert.Equal(CliExit.Usage, (await Run("setup", "invite", "runner", "--url", "http://console:7800")).Exit);
+
+        // a console started with its listener for peers on another port: the command names the port --peers-url gives, on the console's host only
+        var elsewhere = await Run("setup", "invite", "runner", "--url", "https://console.example.com:7800", "--peers-url", "https://console.example.com:9443");
+        Assert.True(elsewhere.Exit == 0, elsewhere.Err);
+        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:9443 --token ", (string)elsewhere.Data["command"]!);
+        var otherHost = await Run("setup", "invite", "runner", "--url", "https://console.example.com:7800", "--peers-url", "https://other.example.com:9443");
+        Assert.Equal(CliExit.Usage, otherHost.Exit);
+        Assert.Contains("--peers-url", otherHost.Err);
     }
 
     [Fact]
@@ -106,7 +114,7 @@ public sealed class ConsoleJoinsTests : IDisposable
     }
 
     [Fact]
-    public async Task The_join_route_answers_without_a_sign_in_on_the_listener_for_members_only()
+    public async Task The_join_route_answers_without_a_sign_in_on_the_listener_for_peers_only()
     {
         // the console's log, shown when the answer is not the one expected
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -118,8 +126,8 @@ public sealed class ConsoleJoinsTests : IDisposable
             // the people's listener does not serve the join
             using (var people = await http.PostAsync(JoinEndpoint.Path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json")))
                 Assert.Equal(HttpStatusCode.NotFound, people.StatusCode);
-            var members = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsoleMembersListener>().Port, Path = JoinEndpoint.Path }.Uri;
-            using var response = await http.PostAsync(members, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+            var peers = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port, Path = JoinEndpoint.Path }.Uri;
+            using var response = await http.PostAsync(peers, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
             var body = await response.Content.ReadAsStringAsync();
             Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"{(int)response.StatusCode} {body}; the console's log: {string.Join(Environment.NewLine, log)}");
             Assert.Contains("not a join", body);

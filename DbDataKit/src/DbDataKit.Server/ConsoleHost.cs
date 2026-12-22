@@ -60,18 +60,18 @@ public static class ConsoleHost
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
         var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
         builder.Services.AddSingleton(management);
-        // the listener for members: servers and machines join, renew and fetch the policy there, over TLS with the console's suite certificate
-        // Design: docs/suite-trust.md#the-consoles-listener-for-members
-        var members = new ConsoleMembersListener(settings.MembersAddress);
-        builder.Services.AddSingleton(members);
+        // the listener for peers: servers and machines join, renew and fetch the policy there, over TLS with the console's suite certificate
+        // Design: docs/suite-trust.md#the-consoles-listener-for-trusted-suite-peers
+        var peers = new ConsolePeersListener(settings.PeersAddress);
+        builder.Services.AddSingleton(peers);
         builder.WebHost.ConfigureKestrel(o =>
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
                 o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
             if (settings.AnnounceListen is { } announce) o.Listen(AddressOf(announce), announce.Port);
-            o.Listen(AddressOf(members.Address), members.Address.Port, listen =>
+            o.Listen(AddressOf(peers.Address), peers.Address.Port, listen =>
             {
-                members.Bound = listen;
+                peers.Bound = listen;
                 listen.UseHttps(new Microsoft.AspNetCore.Server.Kestrel.Https.TlsHandshakeCallbackOptions
                 {
                     OnConnection = context => o.ApplicationServices.GetRequiredService<ConsoleSuiteTrust>().ServerOptionsAsync(context.CancellationToken),
@@ -140,15 +140,15 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleInstances>();
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
-            sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => members.Port));
+            sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => peers.Port));
         // machines whose host service joins their services: a machine's token, the machines that joined and the service tokens their hosts ask for
         builder.Services.AddSingleton(sp => new ConsoleHosts(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleJoins>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>()));
-        // the suite's authority: the root, the issuing and policy keys, the certificates of the members and the policy it publishes to them
+        // the suite's authority: the root, the issuing and policy keys, the certificates of the peers and the policy it publishes to them
         // Design: docs/suite-trust.md#the-suites-authority
         builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(),
             sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => PairingProof.CertificateFingerprint(management.Current!),
-            () => [.. new[] { settings.Public.Host, settings.MembersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
+            () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>()));
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
@@ -341,7 +341,7 @@ public static class ConsoleHost
             return Results.Json(described);
         }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself;
-        // it answers on the listener for members only, whose certificate chains to the suite's root the join command pinned
+        // it answers on the listener for peers only, whose certificate chains to the suite's root the join command pinned
         app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(ct),
             async (server, ct) =>
             {
@@ -350,12 +350,12 @@ public static class ConsoleHost
                 app.Services.GetRequiredService<ConsoleTrustService>().Request(server.InstanceId);
                 // its configuration is taken into the central repository and its part sent back at once
                 app.Services.GetRequiredService<ConsoleConfigDistributionService>().Request();
-            }).AllowAnonymous().OnMembersListener(members);
-        app.MapSuiteRoot(() => app.Services.GetRequiredService<ConsoleSuiteTrust>().RootPem).AllowAnonymous().OnMembersListener(members);
+            }).AllowAnonymous().OnPeersListener(peers);
+        app.MapSuiteRoot(() => app.Services.GetRequiredService<ConsoleSuiteTrust>().RootPem).AllowAnonymous().OnPeersListener(peers);
         // a machine's host service has no sign-in either, only the signature of the machine's token, then of its own key: the routes check them themselves
-        foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnMembersListener(members);
-        // a member's renewal and its fetch of the policy, with the certificate its TLS handshake presented
-        ConsoleSuiteTrustRoutes.Map(app, members);
+        foreach (var route in ConsoleHostJoinRoutes.Map(app, () => app.Services.GetRequiredService<ConsoleSuiteTrust>())) route.OnPeersListener(peers);
+        // a peer's renewal and its fetch of the policy, with the certificate its TLS handshake presented
+        ConsoleSuiteTrustRoutes.Map(app, peers);
         app.MapGet(DbDataKit.Web.Trust.SuiteTrustEndpoints.LinksPath, async (HttpContext http, DbDataKit.Monitoring.LinkBook links, Microsoft.AspNetCore.Authorization.IAuthorizationService authorization) =>
             Results.Json(DbDataKit.Web.Trust.SuiteTrustEndpoints.Describe(links, TimeProvider.System.GetUtcNow(),
                 (await Microsoft.AspNetCore.Authorization.AuthorizationServiceExtensions.AuthorizeAsync(authorization, http.User, DbDataKit.Web.Auth.Policies.Admin)).Succeeded)))

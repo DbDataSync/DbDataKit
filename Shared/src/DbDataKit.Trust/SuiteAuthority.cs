@@ -17,10 +17,10 @@ public static class SuiteClock
 }
 
 /// <summary>
-/// The suite's root: an ECDSA P-256 key and its self-signed certificate. The certificate is the one trust anchor every member keeps, and a join command
+/// The suite's root: an ECDSA P-256 key and its self-signed certificate. The certificate is the one trust anchor every peer keeps, and a join command
 /// pins its fingerprint. The key signs two keys only, the issuing key and the policy key (<see cref="MakeAuthority"/>), and is then kept only in a
 /// passphrase-sealed export (<see cref="ExportSealed"/>), off the console's volume. With the export a person replaces a stolen issuing or policy key and
-/// no member joins again.
+/// no peer joins again.
 /// Design: docs/suite-trust.md#the-suites-authority
 /// </summary>
 public sealed class SuiteRoot : IDisposable
@@ -53,7 +53,7 @@ public sealed class SuiteRoot : IDisposable
     }
 
     /// <summary>
-    /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign members' certificates (a CA with no CA under
+    /// A new issuing key and policy key, each with a certificate this root signs: the issuing key's may sign peers' certificates (a CA with no CA under
     /// it), the policy key's may sign the published policy and nothing else (no CA). They end with the root.
     /// </summary>
     public SuiteAuthority MakeAuthority(DateTimeOffset now)
@@ -129,7 +129,7 @@ public sealed class SuiteRoot : IDisposable
 }
 
 /// <summary>
-/// The keys the console holds for the suite: the issuing key, which issues every member's certificate (<see cref="Issue"/>), and the policy key, which
+/// The keys the console holds for the suite: the issuing key, which issues every peer's certificate (<see cref="Issue"/>), and the policy key, which
 /// signs the published policy (<see cref="SignPolicy"/>), each with the certificate the root signed for it. Neither can make the other or a new root.
 /// Design: docs/suite-trust.md#the-suites-authority
 /// </summary>
@@ -221,7 +221,7 @@ public sealed class SuiteAuthority : IDisposable
 
     /// <summary>
     /// A certificate for <paramref name="name"/> over the public key of <paramref name="signingRequest"/> (a PKCS#10 request in DER, signed with that key):
-    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a member
+    /// the name as a URI, <paramref name="addresses"/> as DNS or IP names, <paramref name="ceiling"/> (the role names the join allowed; none for a peer
     /// with no roles) as a second URI (<see cref="SuiteCertificates.CeilingScheme"/>), client and server use, valid for <see cref="SuiteCredential.Lifetime"/> from <see cref="SuiteClock.Tolerance"/>
     /// before now and never past the issuing key. Throws <see cref="SuiteIssueException"/> for a request whose signature does not hold or whose key is not ECDSA P-256.
     /// </summary>
@@ -271,10 +271,10 @@ public static class SuiteCertificates
     public const string ClientAuth = "1.3.6.1.5.5.7.3.2";
 
     /// <summary>
-    /// The URI the policy key's certificate carries, and the scheme of the URI that carries a member's role ceiling (<c>dbdatakit-ceiling:admin,operator</c>).
+    /// The URI the policy key's certificate carries, and the scheme of the URI that carries a peer's role ceiling (<c>dbdatakit-ceiling:admin,operator</c>).
     /// Both are names in the subject alternative name rather than private object ids: an id under the UUID arc (2.25) has an arc wider than 32 bits,
     /// which Windows cannot turn into text, so reading such a certificate's extensions throws there.
-    /// Design: docs/suite-trust.md#a-members-certificate
+    /// Design: docs/suite-trust.md#a-trusted-suite-peers-certificate
     /// </summary>
     public const string PolicyKey = "dbdatakit-policy:key";
 
@@ -313,7 +313,7 @@ public static class SuiteCertificates
         return uris.Count == 1 ? [.. uris[0][(CeilingScheme.Length + 1)..].Split(',', StringSplitOptions.RemoveEmptyEntries)] : [];
     }
 
-    // the ceiling as one URI, the role names separated by commas; none for a member with no roles
+    // the ceiling as one URI, the role names separated by commas; none for a peer with no roles
     internal static Uri? CeilingUri(IReadOnlyList<string> roles)
     {
         if (roles.Count == 0) return null;

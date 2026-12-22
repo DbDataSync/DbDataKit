@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Trust between the suite's members: the console's authority, the certificates it issues every member, the check of a peer's certificate for every listener and client, the policy of who may call what (trust-policy/1) and the signed policy the console publishes with the revocation list and the issued certificates (published-policy/1).</Description>
+    <Description>Trust between the suite's peers: the console's authority, the certificates it issues every peer, the check of a peer's certificate for every listener and client, the policy of who may call what (trust-policy/1) and the signed policy the console publishes with the revocation list and the issued certificates (published-policy/1).</Description>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>

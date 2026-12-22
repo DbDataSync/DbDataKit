@@ -7,36 +7,36 @@ namespace DbDataKit.Trust;
 public sealed class TrustPolicyException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Which members a rule is about: a kind, and a group or any group. Written <c>runner/eu</c>, <c>runner</c> or <c>runner/*</c> (any group).
+/// Which peers a rule is about: a kind, and a group or any group. Written <c>runner/eu</c>, <c>runner</c> or <c>runner/*</c> (any group).
 /// </summary>
 /// <param name="Kind">One of <see cref="SuiteKinds.All"/>.</param>
 /// <param name="Group">The group; null for any.</param>
-public sealed record MemberSelector(string Kind, string? Group)
+public sealed record PeerSelector(string Kind, string? Group)
 {
     public bool Matches(SuiteName name) => name.Kind == Kind && (Group is null || Group == name.Group);
 
     public override string ToString() => Group is null ? Kind : Kind + "/" + Group;
 
     /// <summary>The selector in <paramref name="text"/>, or null with <paramref name="problem"/> saying why not.</summary>
-    public static MemberSelector? Parse(string text, out string? problem)
+    public static PeerSelector? Parse(string text, out string? problem)
     {
         var slash = text.IndexOf('/');
         var kind = slash < 0 ? text : text[..slash];
         var group = slash < 0 ? null : text[(slash + 1)..];
-        problem = !SuiteKinds.All.Contains(kind) ? $"'{kind}' is not a kind of the suite's members ({string.Join(", ", SuiteKinds.All)})"
+        problem = !SuiteKinds.All.Contains(kind) ? $"'{kind}' is not a kind of the suite's peers ({string.Join(", ", SuiteKinds.All)})"
             : group is { Length: 0 } ? "a group is written after the slash, or * for any group"
             : group is not null && group != "*" && SuiteName.Parse($"{SuiteName.Scheme}:{kind}:{group}:x") is null ? $"'{group}' is not a group name (letters, digits and . _ -)"
             : null;
-        return problem is null ? new MemberSelector(kind, group is null or "*" ? null : group) : null;
+        return problem is null ? new PeerSelector(kind, group is null or "*" ? null : group) : null;
     }
 }
 
 /// <summary>
-/// One rule of the trust policy: the members it is about (<see cref="Caller"/>) and what they may do, exactly one of calling a service
+/// One rule of the trust policy: the peers it is about (<see cref="Caller"/>) and what they may do, exactly one of calling a service
 /// (<see cref="Call"/>, in <see cref="Areas"/> or any area), reading a source through an ODBC proxy (<see cref="ReadSource"/>, through
 /// <see cref="Proxy"/> or any proxy), or reading secrets (<see cref="ReadSecrets"/>: paths, a trailing <c>*</c> takes every path that starts so).
 /// </summary>
-/// <param name="Caller">The members the rule is about.</param>
+/// <param name="Caller">The peers the rule is about.</param>
 /// <param name="Call">The service they may call; null when the rule is of another sort.</param>
 /// <param name="Areas">The areas of that service they may call; null for every area.</param>
 /// <param name="ReadSource">The proxy source they may read; null when the rule is of another sort.</param>
@@ -44,11 +44,11 @@ public sealed record MemberSelector(string Kind, string? Group)
 /// <param name="ReadSecrets">The secrets they may read; null when the rule is of another sort.</param>
 /// <param name="Line">The line of the rule in its file, for messages; 0 when it came from a bundle.</param>
 public sealed record TrustRule(
-    [property: JsonConverter(typeof(SelectorJson))] MemberSelector Caller,
-    [property: JsonConverter(typeof(SelectorJson))] MemberSelector? Call = null,
+    [property: JsonConverter(typeof(SelectorJson))] PeerSelector Caller,
+    [property: JsonConverter(typeof(SelectorJson))] PeerSelector? Call = null,
     IReadOnlyList<string>? Areas = null,
     string? ReadSource = null,
-    [property: JsonConverter(typeof(SelectorJson))] MemberSelector? Proxy = null,
+    [property: JsonConverter(typeof(SelectorJson))] PeerSelector? Proxy = null,
     IReadOnlyList<string>? ReadSecrets = null,
     [property: JsonIgnore] int Line = 0);
 
@@ -63,7 +63,7 @@ public sealed record TrustRule(
 /// <param name="Line">The line of the zone in its file, for messages; 0 when it came from a published policy.</param>
 public sealed record TrustZone(
     string Name,
-    [property: JsonConverter(typeof(SelectorListJson))] IReadOnlyList<MemberSelector> Groups,
+    [property: JsonConverter(typeof(SelectorListJson))] IReadOnlyList<PeerSelector> Groups,
     IReadOnlyList<string> Secrets,
     IReadOnlyList<string> CopyTo,
     [property: JsonIgnore] int Line = 0)
@@ -71,18 +71,18 @@ public sealed record TrustZone(
     /// <summary>Whether the zone holds the secrets <paramref name="path"/> names (a path, or a pattern with a trailing <c>*</c>).</summary>
     public bool Holds(string path) => Secrets.Any(p => p.EndsWith('*') ? path.TrimEnd('*').StartsWith(p[..^1], StringComparison.Ordinal) : !path.EndsWith('*') && p == path);
 
-    public bool Has(MemberSelector group) => Groups.Any(g => g == group);
+    public bool Has(PeerSelector group) => Groups.Any(g => g == group);
 }
 
 /// <summary>
-/// The trust policy (<c>trust-policy/1</c>): what each member may do on another, in the file <c>trust-policy.yaml</c> of the console's configuration
-/// repository. The console reads it, and publishes it to every member signed (<see cref="PublishedPolicy"/>); each member decides by its local copy. Nothing is
-/// allowed that no rule allows, except that the console may call every member (it manages them) and every member may call the console (to renew its
+/// The trust policy (<c>trust-policy/1</c>): what each peer may do on another, in the file <c>trust-policy.yaml</c> of the console's configuration
+/// repository. The console reads it, and publishes it to every peer signed (<see cref="PublishedPolicy"/>); each peer decides by its local copy. Nothing is
+/// allowed that no rule allows, except that the console may call every peer (it manages them) and every peer may call the console (to renew its
 /// certificate and fetch the policy). When the policy names zones, a rule that reads a secret or a source names its caller's group, and grants only
 /// what a zone of that group holds: a rule outside the group's zones is refused when the policy is read, naming its line.
 /// <code>
 /// schema: trust-policy/1
-/// stale_days: 7                  # a member whose copy is older refuses secret reads, source reads and calls from peers
+/// stale_days: 7                  # a peer whose copy is older refuses secret reads, source reads and calls from peers
 /// zones:
 ///   - name: work
 ///     groups: [runner/eu, gateway/main, proxy/windows]
@@ -105,10 +105,10 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     public const string Schema = "trust-policy/1";
     public const string FileName = "trust-policy.yaml";
 
-    /// <summary>How many days old a member's copy of the policy may be before it refuses secret reads, source reads and calls from peers, unless the policy says.</summary>
+    /// <summary>How many days old a peer's copy of the policy may be before it refuses secret reads, source reads and calls from peers, unless the policy says.</summary>
     public const int DefaultStaleDays = 7;
 
-    /// <summary>The longest staleness ceiling: a member's certificate's life, past which a member cut off from the console cannot renew anyway.</summary>
+    /// <summary>The longest staleness ceiling: a peer's certificate's life, past which a peer cut off from the console cannot renew anyway.</summary>
     public const int MaxStaleDays = 30;
 
     /// <summary>The policy with no rules: only the console's calls and the calls to the console.</summary>
@@ -117,7 +117,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
     /// <summary>The zones; none for an install with one zone, which holds everything.</summary>
     public IReadOnlyList<TrustZone> Zones { get; init; } = [];
 
-    /// <summary>How many days old a member's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
+    /// <summary>How many days old a peer's copy may be before it refuses secret reads, source reads and calls from peers.</summary>
     public int StaleDays { get; init; } = DefaultStaleDays;
 
     private static readonly string[] Keys = ["schema", "stale_days", "zones", "rules"];
@@ -151,7 +151,7 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of {Schema} ({string.Join(", ", Keys)})");
         var staleDays = DefaultStaleDays;
         if (map.Get("stale_days") is { } days && (days is not YamlScalar { Value: var d } || !int.TryParse(d, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out staleDays) || staleDays is < 1 or > MaxStaleDays))
-            throw Problem(file, days.Line, $"'stale_days' is a whole number of days from 1 to {MaxStaleDays}, the life of a member's certificate");
+            throw Problem(file, days.Line, $"'stale_days' is a whole number of days from 1 to {MaxStaleDays}, the life of a peer's certificate");
         var zones = new List<TrustZone>();
         switch (map.Get("zones"))
         {
@@ -203,10 +203,10 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
             throw Problem(file, unknown.Key.Line, $"the key '{unknown.Key.Value}' is not one of a zone ({string.Join(", ", ZoneKeys)})");
         var name = Scalar(zone, "name", file) ?? throw Problem(file, zone.Line, "the zone has no 'name'");
         if (SuiteName.Parse($"{SuiteName.Scheme}:{SuiteKinds.Vault}:{name}:x") is null) throw Problem(file, zone.GetEntry("name")!.Value.Line, $"'{name}' is not a zone name (letters, digits and . _ -)");
-        var groups = new List<MemberSelector>();
+        var groups = new List<PeerSelector>();
         foreach (var text in List(zone, "groups", file) ?? [])
         {
-            var group = MemberSelector.Parse(text, out var problem) ?? throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': {problem}");
+            var group = PeerSelector.Parse(text, out var problem) ?? throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': {problem}");
             if (group.Group is null) throw Problem(file, zone.GetEntry("groups")!.Value.Line, $"'groups': '{text}' names no group; a zone holds groups, such as {group.Kind}/eu");
             groups.Add(group);
         }
@@ -255,32 +255,32 @@ public sealed record TrustPolicy(IReadOnlyList<TrustRule> Rules)
         var other => throw Problem(file, other.Line, $"'{key}' is a list"),
     };
 
-    private static MemberSelector? Selector(YamlMapping map, string key, string file)
+    private static PeerSelector? Selector(YamlMapping map, string key, string file)
     {
         if (Scalar(map, key, file) is not { } text) return null;
-        return MemberSelector.Parse(text, out var problem) ?? throw Problem(file, map.GetEntry(key)!.Value.Line, $"'{key}': {problem}");
+        return PeerSelector.Parse(text, out var problem) ?? throw Problem(file, map.GetEntry(key)!.Value.Line, $"'{key}': {problem}");
     }
 
     private static TrustPolicyException Problem(string file, int line, string what) => new($"The trust policy '{file}', line {line}: {what}.");
 }
 
 /// <summary>A list of selectors in JSON, as their texts.</summary>
-internal sealed class SelectorListJson : JsonConverter<IReadOnlyList<MemberSelector>>
+internal sealed class SelectorListJson : JsonConverter<IReadOnlyList<PeerSelector>>
 {
-    public override IReadOnlyList<MemberSelector>? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+    public override IReadOnlyList<PeerSelector>? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
         System.Text.Json.JsonSerializer.Deserialize<string[]>(ref reader, options) is { } texts
-            ? [.. texts.Select(t => MemberSelector.Parse(t, out var problem) ?? throw new System.Text.Json.JsonException(problem))]
+            ? [.. texts.Select(t => PeerSelector.Parse(t, out var problem) ?? throw new System.Text.Json.JsonException(problem))]
             : null;
 
-    public override void Write(System.Text.Json.Utf8JsonWriter writer, IReadOnlyList<MemberSelector> value, System.Text.Json.JsonSerializerOptions options) =>
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, IReadOnlyList<PeerSelector> value, System.Text.Json.JsonSerializerOptions options) =>
         System.Text.Json.JsonSerializer.Serialize(writer, value.Select(v => v.ToString()).ToArray(), options);
 }
 
 /// <summary>A selector in JSON, as its text.</summary>
-internal sealed class SelectorJson : JsonConverter<MemberSelector>
+internal sealed class SelectorJson : JsonConverter<PeerSelector>
 {
-    public override MemberSelector? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
-        reader.GetString() is { } text ? MemberSelector.Parse(text, out var problem) ?? throw new System.Text.Json.JsonException(problem) : null;
+    public override PeerSelector? Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) =>
+        reader.GetString() is { } text ? PeerSelector.Parse(text, out var problem) ?? throw new System.Text.Json.JsonException(problem) : null;
 
-    public override void Write(System.Text.Json.Utf8JsonWriter writer, MemberSelector value, System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+    public override void Write(System.Text.Json.Utf8JsonWriter writer, PeerSelector value, System.Text.Json.JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }

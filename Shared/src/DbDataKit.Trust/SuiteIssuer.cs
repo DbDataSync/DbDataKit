@@ -6,7 +6,7 @@ namespace DbDataKit.Trust;
 public sealed record SuiteIssued(string Certificate, string Issuing, string Authority, string? Policy);
 
 /// <summary>
-/// The console's suite authority as a join sees it: the fingerprint of the root a joining member pinned, and a certificate for the member once its token is
+/// The console's suite authority as a join sees it: the fingerprint of the root a joining peer pinned, and a certificate for the peer once its token is
 /// spent. Throws <see cref="SuiteIssueException"/> for a request it does not issue for.
 /// </summary>
 public interface ISuiteIssuer
@@ -14,7 +14,7 @@ public interface ISuiteIssuer
     /// <summary>The SHA-256 of the suite's root certificate.</summary>
     string RootFingerprint { get; }
 
-    /// <summary>The suite's root certificate, PEM, which the console's listener for members gives anyone (<see cref="SuiteRootPin.RootPath"/>).</summary>
+    /// <summary>The suite's root certificate, PEM, which the console's listener for peers gives anyone (<see cref="SuiteRootPin.RootPath"/>).</summary>
     string RootPem { get; }
 
     /// <summary>The SHA-256 of the certificate the console presents on its own listener.</summary>
@@ -66,10 +66,10 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     }
 
     /// <summary>
-    /// A member's credential issued here for <paramref name="name"/> at <paramref name="addresses"/>, with a new key, listed in the next policy this
-    /// issuer publishes: what a test's console presents on its listener for members.
+    /// A peer's credential issued here for <paramref name="name"/> at <paramref name="addresses"/>, with a new key, listed in the next policy this
+    /// issuer publishes: what a test's console presents on its listener for peers.
     /// </summary>
-    public SuiteCredential Member(SuiteName name, params string[] addresses)
+    public SuiteCredential Peer(SuiteName name, params string[] addresses)
     {
         var key = SuiteCredential.NewKey();
         using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, [], _clock.GetUtcNow());

@@ -12,8 +12,8 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// A server's half of the suite's trust while it runs: the keeper that renews its certificate and fetches the policy from the console it joined
-/// (at the start and every <see cref="SuiteTrustKeeper.Interval"/>), and the member's link health, which the keeper and the server's other links record.
-/// Design: docs/suite-trust.md#on-each-member
+/// (at the start and every <see cref="SuiteTrustKeeper.Interval"/>), and the peer's link health, which the keeper and the server's other links record.
+/// Design: docs/suite-trust.md#on-each-trusted-suite-peer
 /// </summary>
 /// <param name="folder">The server's trust folder.</param>
 /// <param name="links">The server's link health.</param>
@@ -72,13 +72,13 @@ public static class SuiteTrustServices
 
 /// <summary>
 /// The routes every server maps for the suite's trust: the push of the published policy by the console (<c>{"policy": ...}</c>, with the console's token; a
-/// member keeps only a policy its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the member's link health for the console's
+/// peer keeps only a policy its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the peer's link health for the console's
 /// Monitoring.
-/// Design: docs/suite-trust.md#on-each-member
+/// Design: docs/suite-trust.md#on-each-trusted-suite-peer
 /// </summary>
 public static class SuiteTrustEndpoints
 {
-    /// <summary>The route of a member's link health.</summary>
+    /// <summary>The route of a peer's link health.</summary>
     public const string LinksPath = "/api/v1/links";
 
     private const int MaxPolicy = 4 * 1024 * 1024;

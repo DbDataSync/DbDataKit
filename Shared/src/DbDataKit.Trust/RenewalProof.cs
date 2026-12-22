@@ -6,14 +6,14 @@ using System.Text;
 namespace DbDataKit.Trust;
 
 /// <summary>
-/// A renewal signed with the member's current certificate key: the new key's request, a nonce of 16 random bytes and the time, so a renewal is made
+/// A renewal signed with the peer's current certificate key: the new key's request, a nonce of 16 random bytes and the time, so a renewal is made
 /// only by the holder of the certificate it replaces, even when the call reaches the authority through another program. The authority takes a proof
 /// within the suite's clock tolerance of its own time, and each nonce once.
 /// Design: docs/suite-trust.md#renewal
 /// </summary>
 /// <param name="Nonce">16 random bytes, base64.</param>
-/// <param name="Time">When the member made the proof.</param>
-/// <param name="Signature">The member's current key's signature (IEEE P1363) over <see cref="Payload"/>, base64.</param>
+/// <param name="Time">When the peer made the proof.</param>
+/// <param name="Signature">The peer's current key's signature (IEEE P1363) over <see cref="Payload"/>, base64.</param>
 public sealed record RenewalProof(string Nonce, DateTimeOffset Time, string Signature)
 {
     /// <summary>What the signature covers: the proof's kind, the request, the nonce and the time in Unix seconds, one per line.</summary>
@@ -35,7 +35,7 @@ public sealed record RenewalProof(string Nonce, DateTimeOffset Time, string Sign
     public string? Problem(X509Certificate2 certificate, string request, DateTimeOffset now, RenewalNonces seen)
     {
         if ((now - Time).Duration() > SuiteClock.Tolerance)
-            return $"the renewal was signed at {Time:u}, more than {SuiteClock.Tolerance.TotalMinutes:0} minutes from the authority's time {now:u}; check the member's clock";
+            return $"the renewal was signed at {Time:u}, more than {SuiteClock.Tolerance.TotalMinutes:0} minutes from the authority's time {now:u}; check the peer's clock";
         using var key = certificate.GetECDsaPublicKey();
         byte[] signature;
         try { signature = Convert.FromBase64String(Signature); }

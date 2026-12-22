@@ -27,8 +27,8 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), PublicUrl: new Uri("https://console.example.com:7800")),
             ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
-        // a machine joins at the console's listener for members, pinned to the suite's root
-        console = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsoleMembersListener>().Port }.Uri;
+        // a machine joins at the console's listener for peers, pinned to the suite's root
+        console = new UriBuilder(app.Urls.First()) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
         fingerprint = (await app.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(TestContext.Current.CancellationToken)).Root;
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = console };
     }

@@ -10,7 +10,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Join.Tests;
 
 /// <summary>
-/// A console stand-in on loopback: TLS with a member certificate of a suite of its own, one answer per connection, and the request it read. It
+/// A console stand-in on loopback: TLS with a peer certificate of a suite of its own, one answer per connection, and the request it read. It
 /// answers the suite's root at its path and the same answer for any other path, so the tests check what the host sends and how it reads the answer.
 /// </summary>
 internal sealed class FakeConsole : IAsyncDisposable
@@ -25,7 +25,7 @@ internal sealed class FakeConsole : IAsyncDisposable
 
     public FakeConsole(int status, object answer)
     {
-        _credential = _suite.Member(DbDataKit.Trust.SuiteName.Of("console", null, "console-1"), "127.0.0.1", "localhost");
+        _credential = _suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-1"), "127.0.0.1", "localhost");
         _context = SslStreamCertificateContext.Create(_credential.WithKey(), _credential.Chain(), offline: true);
         Thumbprint = _suite.RootFingerprint;
         _status = status;

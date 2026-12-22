@@ -1,13 +1,20 @@
 # Architecture of the suite
 <!-- reviewed: 2026-11-20 -->
 
-How the four services fit together, what runs where, and the changes planned. Details are in each product's README, the READMEs under
+How the suite's services fit together, what runs where, and the changes planned. Details are in each product's README, the READMEs under
 `Shared/src/`, `docs/suite-listeners-and-auth.md` (what listens where) and `docs/install.md`.
 
 ## Terms
 
-- **Service**: one of the four running server programs: the control service, the Workspace service, the Runner service and the Gateway service. Each
-  has its own process, state database, keys and network rules.
+- **DbDataKit service** (a service, for short): a program from our codebase that runs on its own, in its own container or as a Windows service,
+  with its own process and keys. The services are the control service (which serves the console), the Workspace service, the Runner service, the
+  Gateway service, the host service, the signer and the ODBC proxy. A sandboxed run is not a service: it runs author code.
+- **Application services**: the control, Workspace, Runner and Gateway services, the ones people work with through screens, each with its own
+  state database. The host service, the signer and the ODBC proxy are the services that install, secure and connect them.
+- **Trusted suite peer** (a peer, for short): anything that holds a DbDataKit suite certificate and is named in the trust policy: every DbDataKit
+  service and each OpenBao node. People and their command lines are not peers: they sign in with their own token.
+- **DbDataKit security zone** (a zone, for short): a named group of machines and services whose secrets and trust are kept apart from other
+  zones. Each zone has its own vault, and the trust policy says which groups belong to it. Example: an internal zone and a DMZ zone.
 - **Console**: the browser UI people work in. The control service serves it.
 - **Control service**: the `dbdatakit-console` program. It serves the console, relays its calls and deploys packages.
 - **Screens**: parts of the console, grouped by the work they are for: the Workspace screens, the Runner screens, the Gateway screens and the
@@ -22,7 +29,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **"Kit" is not a name on its own.** DbDataKit is the whole suite, `dbdatakit-console` is the control service's program, and `dbdatakit` is the host service's. Name the one you mean:
   "the control service's tests", not "Kit's tests".
 
-## The four services
+## The application services
 
 | Service | Program | What it does | Secrets it holds |
 | --- | --- | --- | --- |
@@ -38,7 +45,7 @@ How the four services fit together, what runs where, and the changes planned. De
 - **Management certificates are self-signed, and the control service renews them.** Each side keeps a list of the other's certificates. The control
   service adds a server's next certificate to its list before the server serves it, and adds its own next certificate to each server's list before it
   serves it, so a renewal never breaks a link (`docs/install.md`, "Renewing the management certificates").
-- **Installing**: all four services can be installed together on a single server, or on separate servers for greater control of security and
+- **Installing**: all the application services can be installed together on a single server, or on separate servers for greater control of security and
   load. On Linux, `install.sh` installs the host service, which starts all four as containers. To join a service on another server, you run a command that the control service generates
   for it, and the command works only once (`docs/install.md`).
 

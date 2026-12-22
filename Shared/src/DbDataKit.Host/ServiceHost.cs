@@ -493,7 +493,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
             unverified.Remove(service.Name);
             if (step == JoinStep.Written)
                 log.LogInformation("The host wrote the {Service}'s join request into {Folder}; the {Service} joins the console at {Console} at its start.",
-                    service.Name, folder, service.Name, ServiceJoins.ConsoleMembersAddress);
+                    service.Name, folder, service.Name, ServiceJoins.ConsolePeersAddress);
             return step;
         }
         catch (Exception e) when (e is ServiceJoinException or IOException or UnauthorizedAccessException or InvalidOperationException)

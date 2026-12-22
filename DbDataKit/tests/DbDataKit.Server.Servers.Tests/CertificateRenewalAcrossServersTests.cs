@@ -60,7 +60,7 @@ public sealed class CertificateRenewalAcrossServersTests
 
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
-            await RealProcess.RunAsync(Programs.Runner, [.. await JoinByTokenTests.InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.MembersPort(console!), "runner"), "--repo", runnerDirectory]);
+            await RealProcess.RunAsync(Programs.Runner, [.. await JoinByTokenTests.InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.PeersPort(console!), "runner"), "--repo", runnerDirectory]);
             var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
             started.Add(runner);
             var runnerId = (await JoinByTokenTests.ListedAsync(registry, i => i.Url.Port == runnerUrl.Port, runner)).InstanceId;
@@ -69,7 +69,7 @@ public sealed class CertificateRenewalAcrossServersTests
             Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config", "gateway"));
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: renewal-e2e-signing-key-0123456789abcdef\n  audience: api://renewal-e2e\n");
-            await RealProcess.RunAsync(Programs.Gateway, [.. await JoinByTokenTests.InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.MembersPort(console!), "gateway"), "--repo", gatewayDirectory]);
+            await RealProcess.RunAsync(Programs.Gateway, [.. await JoinByTokenTests.InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.PeersPort(console!), "gateway"), "--repo", gatewayDirectory]);
             var (gateway, management) = await RealProcess.StartGatewayAsync(gatewayDirectory, health: "/health");
             started.Add(gateway);
             var gatewayId = (await JoinByTokenTests.ListedAsync(registry, i => i.Url.Port == management.Port, gateway)).InstanceId;

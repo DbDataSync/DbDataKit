@@ -37,7 +37,7 @@ public sealed class HostSettingsFileTests
         Assert.Equal(5, settings.WatchSeconds);
         // in the suite's start order, the console first
         Assert.Equal(["console", "gateway", "runner"], settings.Services.Select(s => s.Name));
-        Assert.Equal([7800, 7802], settings.Services[0].Publish);   // its web address and its listener for members
+        Assert.Equal([7800, 7802], settings.Services[0].Publish);   // its web address and its listener for peers
         Assert.Equal([7821, 7820], settings.Services[1].Publish);
         Assert.Empty(settings.Services[2].Publish);
         Assert.Equal(SuiteServices.Runner, settings.Services[2].Service);

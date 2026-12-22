@@ -85,7 +85,7 @@ public static class ConsoleSetupMembers
     /// token a person cancelled on the Add a server screen. The token has the administrator ceiling and is audited
     /// as <see cref="ConsoleJoins.InviteVerb"/> by the console itself.
     /// </summary>
-    /// <param name="console">The address the members reach the console's listener for members at.</param>
+    /// <param name="console">The address the peers reach the console's listener for peers at.</param>
     /// <param name="rootFingerprint">The fingerprint of the suite's root, which the request pins.</param>
     public static IReadOnlyList<string> WriteRequests(IReadOnlyList<Member> members, ConsoleJoins joins, Uri console, string rootFingerprint, TimeProvider? clock = null)
     {

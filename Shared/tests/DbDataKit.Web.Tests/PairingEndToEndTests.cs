@@ -70,12 +70,12 @@ internal sealed class TestServer : IAsyncDisposable
     }
 
     /// <summary>
-    /// A console's listener for members: it presents a certificate <paramref name="suite"/> issued, with the issuing key's and the root after it, and
+    /// A console's listener for peers: it presents a certificate <paramref name="suite"/> issued, with the issuing key's and the root after it, and
     /// <paramref name="suite"/> names that certificate as the console's own.
     /// </summary>
     public static async Task<TestServer> StartConsoleAsync(DbDataKit.Trust.LocalSuiteIssuer suite, Action<WebApplication, TestServer> map, string instanceId = InstanceId)
     {
-        using var credential = suite.Member(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
+        using var credential = suite.Peer(DbDataKit.Trust.SuiteName.Of("console", null, "console-test"), "127.0.0.1", "localhost");
         return await StartAsync((app, holder) =>
         {
             suite.ConsoleThumbprint = holder.Fingerprint;

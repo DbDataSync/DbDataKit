@@ -425,7 +425,7 @@ state:                                  # the state database of every service ("
   engine: postgres                      # or sqlserver
   connection: "Host=db.example.com;Port=5432;Database=dbdatakit"   # or image: postgres@sha256:<digest>, a container the host starts
 console:                                # a console on another machine, written by `dbdatakit join`, never beside services.console
-  address: https://console.example.com:7802   # the console's listener for members
+  address: https://console.example.com:7802   # the console's listener for peers
   suite_root: sha256:<64 hex digits>    # the suite's root, which every call to the console checks the console's certificate against
   machine: runner-1.example.com         # where the console calls this machine's services
 ```
@@ -437,7 +437,7 @@ console:                                # a console on another machine, written 
   `dbdatakit-runner:dev` is refused, so the machine always runs the image the file names.
 - `publish` lists the container's ports that the machine's addresses publish, at the same number. Each port must be in the service's own block
   ([install.md](install.md#ports)). When the line is missing, the console publishes 7800 (its web address) and 7802 (its listener for
-  members, where machines and services join), the Gateway publishes 7820 (its public listener, where
+  trusted suite peers, where machines and services join), the Gateway publishes 7820 (its public listener, where
   people sign in at the identity home) and 7821 (Flight SQL), and the Runner
   and the Workspace publish nothing. On a machine whose settings name a `console:` section, each service also publishes the port the console calls
   it at: the Gateway 7822, the Runner 7840 and the Workspace 7860. A `publish` line that leaves that port out stops the host, naming the line.
@@ -470,7 +470,7 @@ console:                                # a console on another machine, written 
   alone. A test machine uses this to stand for two machines, and a person who wants two hosts on one machine uses the same key.
 - `console` names a console on another machine that this machine's services join ([Joining a console on another
   machine](#joining-a-console-on-another-machine)). `dbdatakit join` writes it; the administrator does not. It has three keys: `address`, the https address of the
-  console's listener for members; `suite_root`, `sha256:` and the 64 hex digits of the suite's root; and `machine`, the name or address the console calls
+  console's listener for trusted suite peers; `suite_root`, `sha256:` and the 64 hex digits of the suite's root; and `machine`, the name or address the console calls
   this machine's services at. The section and `services.console` together stop the host, naming both lines, since the services join one console.
 - `platform`, `folders`, `watch_seconds`, `releases`, `network`, `master_key` and `prefix` are optional and have the defaults shown.
 - `state` is optional. It names the database every service keeps its state in ([The state database](#the-state-database)). Without it, each
@@ -811,14 +811,14 @@ service:
 | Service | Port | Listener | How the front serves it |
 | --- | --- | --- | --- |
 | console | 7800 | the web app | HTTPS and WebSockets through HTTP.sys |
-| console | 7802 | the listener for members ([suite-trust.md](suite-trust.md#the-consoles-listener-for-members)) | passed through |
+| console | 7802 | the listener for trusted suite peers ([suite-trust.md](suite-trust.md#the-consoles-listener-for-trusted-suite-peers)) | passed through |
 | gateway | 7820 | the public listener: the identity home, apps and pages | HTTPS and WebSockets through HTTP.sys |
 | gateway | 7821 | Flight SQL | gRPC over HTTP/2 through HTTP.sys |
 | gateway | 7822 | the management API | passed through |
 | runner | 7840 | the management API | passed through |
 | workspace | 7860 | the management API | passed through |
 
-The front passes the connections of a management API and of the console's listener for members through unopened: TLS runs from end to end, so
+The front passes the connections of a management API and of the console's listener for trusted suite peers through unopened: TLS runs from end to end, so
 each side checks the other's own certificate, as it does on Linux. The service sees the front's address on those connections.
 
 On the ports it serves through HTTP.sys, the front reaches the service over TLS and accepts the certificate the service presents without checking
@@ -1210,7 +1210,7 @@ The host joins every service it starts to the console that runs on the same mach
    the join request that spends it.
 4. The host writes the request as `join-request.yaml` into the service's host folder (`/etc/dbdatakit/runner/join-request.yaml`), owned by the
    service's account and readable by it alone, and starts the service.
-5. At its start the service joins the console at `https://console:7802`, the console's listener for members in its container on their shared
+5. At its start the service joins the console at `https://console:7802`, the console's listener for trusted suite peers in its container on their shared
    network, and deletes the
    request. The console calls the service back at its container's host name and lists it as ready.
 
@@ -1274,7 +1274,7 @@ After that the host joins each service at its start, and a service added to `ser
 
    The command reads the suite's root from the console and keeps it only when its fingerprint is the one in the command. It then spends the token
    for every service the settings name, over TLS that takes only a console certificate chaining to that root, and writes the `console:` section
-   into the settings. The console also issues the host its suite certificate ([suite-trust.md](suite-trust.md#a-members-certificate)), which the
+   into the settings. The console also issues the host its suite certificate ([suite-trust.md](suite-trust.md#a-trusted-suite-peers-certificate)), which the
    host keeps in `host-keys/suite`. `--machine` names the name or address the console calls this machine's services at; without it, the machine's full host name. The
    running host reads its settings again, and each service joins at its start. A host with other settings and folders, such as `join --settings
    /etc/dbdatakit/test/host.yaml` next to the host of `/etc/dbdatakit/host.yaml`, is not the running one: the command leaves the running host's
@@ -1299,7 +1299,7 @@ What the console refuses, with what `dbdatakit join` prints:
 - An address that gives another suite's root: the command sends nothing and names both fingerprints.
 
 A console that runs on Windows, in the VM keeper's VM, is reached through [the Windows front](#the-windows-front). The front passes the console's
-listener for members (7802) through unopened, as it passes 7822, 7840 and 7860, so a joining machine sees the console's own suite certificate. The
+listener for trusted suite peers (7802) through unopened, as it passes 7822, 7840 and 7860, so a joining machine sees the console's own suite certificate. The
 join pins the suite's root, so a renewed certificate of the front or of the console never breaks a machine's join.
 
 The join refuses before it sends anything when the settings run a console themselves (`services.console`), or name another console in their

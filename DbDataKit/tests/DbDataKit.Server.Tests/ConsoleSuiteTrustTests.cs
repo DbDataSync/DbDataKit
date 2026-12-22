@@ -40,10 +40,10 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         public Task WriteAsync(string pem, CancellationToken ct) { _pem = pem; return Task.CompletedTask; }
     }
 
-    // a member as a join makes it: a key of its own, the certificate the console issues for its request, kept in a trust folder of its own
+    // a peer as a join makes it: a key of its own, the certificate the console issues for its request, kept in a trust folder of its own
     private async Task<(SuiteTrustFolder Folder, SuiteCredential Credential)> JoinAsync(string kind, string group, string instance)
     {
-        var folder = new SuiteTrustFolder(Path.Combine(directory, "members", instance), new MemoryKeys(), clock);
+        var folder = new SuiteTrustFolder(Path.Combine(directory, "peers", instance), new MemoryKeys(), clock);
         var key = SuiteCredential.NewKey();
         var issued = await Trust.IssueAsync(SuiteCredential.Request(key), SuiteName.Of(kind, group, instance), [instance + ".example.com"], ["admin"], Ct);
         await folder.KeepIssuedAsync(key, issued, "from the join", new Uri("https://console.example.com:7802"), Ct);
@@ -62,7 +62,7 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Assert.True(runnerFolder.Peers()!.CheckCaller(gateway.Certificate).Ok);
         Assert.True(gatewayFolder.Peers()!.CheckCaller(runner.Certificate).Ok);
 
-        // a renewal carries the proof of the current key; without it, or with another member's key, it is refused
+        // a renewal carries the proof of the current key; without it, or with another peer's key, it is refused
         var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
         Assert.Contains("carries no proof", (await Assert.ThrowsAsync<SuiteTrustRefusedException>(() => Trust.RenewAsync(gateway.Certificate, request, null, null, Ct))).Message);
         Assert.Contains("not signed with the key",

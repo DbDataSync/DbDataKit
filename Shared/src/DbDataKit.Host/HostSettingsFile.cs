@@ -34,7 +34,7 @@ namespace DbDataKit.Host;
 /// egress: ghcr.io/&lt;owner&gt;/dbdatakit-egress@sha256:&lt;digest&gt;     # the egress sidecar's image
 /// prefix: dbdatakit                       # the start of the names of the host's containers, volumes and networks
 /// console:                                # a console on another machine, written by `dbdatakit join`; never beside services.console
-///   address: https://console.example.com:7802    # the console's listener for members
+///   address: https://console.example.com:7802    # the console's listener for peers
 ///   suite_root: sha256:&lt;64 hex digits&gt;   # the suite's root, which the console's certificate chains to on every call
 ///   machine: runner-1.example.com         # where the console calls this machine's services
 /// # on Windows, with the services in the VM keeper's VM: `platform: vm`, `folders`, `front` and `watch_seconds` only; the VM's host names the rest

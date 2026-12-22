@@ -25,8 +25,8 @@ public static class SuiteTrustModule
         StateScopeKind.Install,
         [
             """
-            -- A certificate the console issued: its serial (upper-case hex), the SHA-256 of the certificate, the member's name (dbdatakit:<kind>:<group>:<instance>)
-            -- and instance, when it ends, when it was issued and, once its member was forgotten, when it was revoked.
+            -- A certificate the console issued: its serial (upper-case hex), the SHA-256 of the certificate, the peer's name (dbdatakit:<kind>:<group>:<instance>)
+            -- and instance, when it ends, when it was issued and, once its peer was forgotten, when it was revoked.
             CREATE TABLE {table:issued_certificate} (
                 serial       {{key}} PRIMARY KEY,
                 fingerprint  {{key}} NOT NULL,
@@ -41,7 +41,7 @@ public static class SuiteTrustModule
 
             -- The policy the console publishes (one row, id 'current'): its number, the digest of what it says, the text of trust-policy.yaml it was
             -- last read from (published again while the file does not read), and when the console found it was restored from a backup, until a person
-            -- confirms the members it may renew again.
+            -- confirms the peers it may renew again.
             CREATE TABLE {table:published_policy} (
                 id           {{key}} PRIMARY KEY,
                 sequence     {{int}} NOT NULL,
@@ -63,16 +63,16 @@ public static class SuiteTrustModule
 /// <param name="Revoked">How many of them are revoked.</param>
 public sealed record SuiteTrustStatus(string Root, bool RootHeld, long Sequence, DateTimeOffset? RestoredAt, string? PolicyProblem, int Issued, int Revoked);
 
-/// <summary>A member's call about its certificate that the console refused; the message is what the member is told.</summary>
+/// <summary>A peer's call about its certificate that the console refused; the message is what the peer is told.</summary>
 public sealed class SuiteTrustRefusedException(string message) : Exception(message);
 
 /// <summary>
 /// The console as the suite's authority. At its first start it makes the suite's root, which signs an issuing key and a policy key, and keeps the root's
 /// key in its secret store only until a person exports it sealed (<see cref="ExportRootAsync"/>); with that export a person replaces a stolen issuing or
-/// policy key (<see cref="ReplaceKeysAsync"/>) and no member joins again. It issues each member's certificate at its join and its renewal, records each in
-/// its state, revokes the certificates of a member that is forgotten, and publishes the policy of <c>trust-policy.yaml</c>, numbered and signed with the
+/// policy key (<see cref="ReplaceKeysAsync"/>) and no peer joins again. It issues each peer's certificate at its join and its renewal, records each in
+/// its state, revokes the certificates of a peer that is forgotten, and publishes the policy of <c>trust-policy.yaml</c>, numbered and signed with the
 /// policy key, with the revocation list, the console's token key and the issuing key's certificate. It holds a certificate of its own (kind
-/// <c>console</c>) for its listener for members.
+/// <c>console</c>) for its listener for peers.
 /// Design: docs/suite-trust.md
 /// </summary>
 public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
@@ -105,7 +105,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="consoleThumbprint">The SHA-256 of the certificate the console presents on its own listener, which a joining server pins for its other calls.</param>
     /// <param name="addresses">The DNS names and addresses the console's own certificate names.</param>
     /// <param name="clock">The clock.</param>
-    /// <param name="alerts">Monitoring's feed, which hears of every member that joins and every policy change that widens a secret or source read.</param>
+    /// <param name="alerts">Monitoring's feed, which hears of every peer that joins and every policy change that widens a secret or source read.</param>
     public ConsoleSuiteTrust(StateDatabase state, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume, Func<string?> consoleThumbprint,
         Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null)
     {
@@ -127,13 +127,13 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         _authority?.Dispose();
     }
 
-    /// <summary>The console's own trust folder: its certificate for its listener for members.</summary>
+    /// <summary>The console's own trust folder: its certificate for its listener for peers.</summary>
     public SuiteTrustFolder Own { get; }
 
     /// <summary>The path of the policy file in the console's configuration repository.</summary>
     public string PolicyPath => Path.Combine(_volume, TrustPolicy.FileName);
 
-    /// <summary>Hears that the policy the members hold changed: a revocation, new keys, a new policy file. The console pushes it to the servers at once.</summary>
+    /// <summary>Hears that the policy the peers hold changed: a revocation, new keys, a new policy file. The console pushes it to the servers at once.</summary>
     public event Action? Changed;
 
     private SuiteAuthority Authority => _authority ?? throw new InvalidOperationException("The console's suite authority is not open yet.");
@@ -175,7 +175,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         }
     }
 
-    // the console's own certificate: issued here, as a member's is at its join, and renewed at two thirds of its life
+    // the console's own certificate: issued here, as a peer's is at its join, and renewed at two thirds of its life
     private async Task EnsureOwnAsync(CancellationToken ct)
     {
         SuiteCredential? held = null;
@@ -195,7 +195,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         await Own.KeepAsync(key, certificate, Authority.Issuing, Authority.Root, ct);
     }
 
-    /// <summary>The TLS options of the console's listener for members: its own certificate with the issuing key's after it, and a client certificate asked for and checked by each route.</summary>
+    /// <summary>The TLS options of the console's listener for peers: its own certificate with the issuing key's after it, and a client certificate asked for and checked by each route.</summary>
     public async ValueTask<SslServerAuthenticationOptions> ServerOptionsAsync(CancellationToken ct)
     {
         if (_authority is null) await EnsureAsync(ct);
@@ -211,8 +211,8 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         {
             ServerCertificateContext = served.Context,
             ClientCertificateRequired = true,
-            // a joining member has no certificate yet, so none is taken; one that is presented must chain to the suite's root through an issuing key it
-            // knows. Whether the console issued it and still stands by it is each route's check, which says why to the member
+            // a joining peer has no certificate yet, so none is taken; one that is presented must chain to the suite's root through an issuing key it
+            // knows. Whether the console issued it and still stands by it is each route's check, which says why to the peer
             RemoteCertificateValidationCallback = (_, certificate, chain, _) => certificate is null
                 || SuitePeers.ChainProblem(certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()), Authority.Root,
                     [Authority.Issuing, .. SuitePeers.SentBy(chain)], _clock.GetUtcNow()) is null,
@@ -224,20 +224,20 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         if (_authority is null) await EnsureAsync(ct);
         using var certificate = Authority.Issue(request, name, addresses, ceiling, _clock.GetUtcNow());
         Record(certificate, name);
-        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.MemberJoined,
+        _alerts?.Raise(DbDataKit.Monitoring.NotificationKinds.PeerJoined,
             $"The console issued a suite certificate to {name} ({string.Join(", ", addresses)}{(ceiling.Count > 0 ? "; roles up to " + string.Join(", ", ceiling) : "")}), serial {certificate.SerialNumber}.");
         return new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData), Convert.ToBase64String(Authority.Root.RawData),
             await PublishAsync(null, ct));
     }
 
     /// <summary>
-    /// A renewal: <paramref name="caller"/>, the certificate the member presented, must be one this console issued, not revoked and not ended; the new one
-    /// names the same member, addresses and ceiling. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
+    /// A renewal: <paramref name="caller"/>, the certificate the peer presented, must be one this console issued, not revoked and not ended; the new one
+    /// names the same peer, addresses and ceiling. Throws <see cref="SuiteTrustRefusedException"/> saying why not.
     /// </summary>
     public async Task<TrustAnswer> RenewAsync(X509Certificate2? caller, string? request, long? held, RenewalProof? proof, CancellationToken ct)
     {
         var (_, name) = Known(caller);
-        if (proof is null) throw new SuiteTrustRefusedException("the renewal carries no proof signed with the member's current key");
+        if (proof is null) throw new SuiteTrustRefusedException("the renewal carries no proof signed with the peer's current key");
         if (proof.Problem(caller!, request ?? "", _clock.GetUtcNow(), _nonces) is { } unproven) throw new SuiteTrustRefusedException(unproven);
         if (Restored() is { } restored)
             throw new SuiteTrustRefusedException($"the console was restored from a backup (found at {restored:u}), and renews no certificate until a person confirms it with `dbdatakit-console trust restore confirm`");
@@ -248,7 +248,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
             await PublishAsync(held, ct));
     }
 
-    /// <summary>The published policy for a member that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the console did not issue it, or revoked it.</summary>
+    /// <summary>The published policy for a peer that presented <paramref name="caller"/>; throws <see cref="SuiteTrustRefusedException"/> when the console did not issue it, or revoked it.</summary>
     public async Task<TrustAnswer> PolicyAsync(X509Certificate2? caller, long? held, CancellationToken ct)
     {
         _ = Known(caller);
@@ -257,7 +257,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 
     private (string Serial, SuiteName Name) Known(X509Certificate2? caller)
     {
-        if (caller is null) throw new SuiteTrustRefusedException("the call presented no certificate; it is made with the member's suite certificate");
+        if (caller is null) throw new SuiteTrustRefusedException("the call presented no certificate; it is made with the peer's suite certificate");
         var fingerprint = CertificateFingerprint.Of(caller);
         var row = _state.Retry(() =>
         {
@@ -266,9 +266,9 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
             using var reader = cmd.Bind(_state, "f", fingerprint).ExecuteReader();
             return reader.Read() ? (reader.GetString(0), reader.GetString(1), reader.Time(2), reader.NullableTime(3)) : ((string, string, DateTimeOffset, DateTimeOffset?)?)null;
         });
-        if (row is not { } found) throw new SuiteTrustRefusedException("its certificate was not issued by this console; join the member to the console again");
-        if (found.Item4 is { } revoked) throw new SuiteTrustRefusedException($"its certificate ({found.Item2}) was revoked at {revoked:u}: the member was forgotten on the console");
-        if (found.Item3 + SuiteClock.Tolerance < _clock.GetUtcNow()) throw new SuiteTrustRefusedException($"its certificate ({found.Item2}) ended at {found.Item3:u}; join the member to the console again");
+        if (row is not { } found) throw new SuiteTrustRefusedException("its certificate was not issued by this console; join the peer to the console again");
+        if (found.Item4 is { } revoked) throw new SuiteTrustRefusedException($"its certificate ({found.Item2}) was revoked at {revoked:u}: the peer was forgotten on the console");
+        if (found.Item3 + SuiteClock.Tolerance < _clock.GetUtcNow()) throw new SuiteTrustRefusedException($"its certificate ({found.Item2}) ended at {found.Item3:u}; join the peer to the console again");
         return (found.Item1, SuiteName.Parse(found.Item2)!);
     }
 
@@ -283,7 +283,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     });
 
     /// <summary>
-    /// Revokes every certificate of the member <paramref name="instance"/> (an instance id, a host's id) that has not ended, and tells
+    /// Revokes every certificate of the peer <paramref name="instance"/> (an instance id, a host's id) that has not ended, and tells
     /// <see cref="Changed"/>; the number revoked. The instances of a group share an id, so forgetting the group revokes them all.
     /// </summary>
     public int Revoke(string instance)
@@ -316,7 +316,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         });
     }
 
-    /// <summary>The certificates issued that have not ended and are not revoked: the list every member checks a peer's certificate against.</summary>
+    /// <summary>The certificates issued that have not ended and are not revoked: the list every peer checks a peer's certificate against.</summary>
     public IReadOnlyList<IssuedCertificate> IssuedList()
     {
         var now = _clock.GetUtcNow() - SuiteClock.Tolerance;
@@ -335,7 +335,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 
     /// <summary>
     /// The policy as published now, signed with the policy key. Its number grows whenever what it says changes, and is never below the current time in
-    /// seconds since 1970, so a console restored from a backup publishes above anything published before it. <paramref name="held"/> is the number a member
+    /// seconds since 1970, so a console restored from a backup publishes above anything published before it. <paramref name="held"/> is the number a peer
     /// holds; one above the console's own means the console was restored, so it asks a person before it renews any certificate.
     /// </summary>
     public async Task<string> PublishAsync(long? held, CancellationToken ct)
@@ -420,7 +420,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <summary>When the console found it was restored from a backup, until a person confirms it; null otherwise.</summary>
     public DateTimeOffset? Restored() => ReadRow()?.RestoredAt;
 
-    /// <summary>A person's word that the members the console renews after a restore may be renewed: anything forgotten since the backup is forgotten again first.</summary>
+    /// <summary>A person's word that the peers the console renews after a restore may be renewed: anything forgotten since the backup is forgotten again first.</summary>
     public bool ConfirmRestore()
     {
         if (ReadRow() is not { RestoredAt: not null } row) return false;
@@ -468,7 +468,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
 
     /// <summary>
     /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): what a person does
-    /// when the console's keys were stolen. The members renew at their next check, as their certificates chain through an issuing key the policy no longer
+    /// when the console's keys were stolen. The peers renew at their next check, as their certificates chain through an issuing key the policy no longer
     /// lists. Throws <see cref="InvalidDataException"/> when the file or the passphrase is not right, or the root is another suite's.
     /// </summary>
     public async Task ReplaceKeysAsync(string sealedText, string passphrase, CancellationToken ct = default)

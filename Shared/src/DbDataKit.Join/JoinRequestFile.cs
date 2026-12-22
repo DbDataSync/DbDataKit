@@ -8,11 +8,11 @@ public sealed class JoinRequestFileException(string message, Exception? inner = 
 
 /// <summary>
 /// The join a server makes at its next start, <c>join-request.yaml</c> in its data folder (format <c>join-request/2</c>): the address of the console's
-/// listener for members and the fingerprint of the suite's root, which the console's certificate there must chain to, the single-use token, and optionally
+/// listener for peers and the fingerprint of the suite's root, which the console's certificate there must chain to, the single-use token, and optionally
 /// the address the console should call the server at. The <c>pair</c> command writes
 /// it and the service reads it at its join step and deletes it once joined. It holds the token, so on Linux it is written readable by its owner only.
 /// </summary>
-/// <param name="Console">The https address of the console's listener for members.</param>
+/// <param name="Console">The https address of the console's listener for peers.</param>
 /// <param name="SuiteRoot">The SHA-256 of the suite's root certificate, 64 lower-case hex digits (written <c>sha256:</c> and the digits).</param>
 /// <param name="Token">The join token, as <see cref="JoinTokenText.Normalize"/> writes it.</param>
 /// <param name="Address">The address the console calls this server at; null to let the server say its own.</param>
