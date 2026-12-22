@@ -150,15 +150,6 @@ The host could start SQL Server as its state database, as it starts PostgreSQL (
 
 ## Proposed decisions
 
-### CTRHOST-P68: `scoop update -g dbdatakit` needs the service stopped first (awaiting the owner)
-
-The service runs the program from the Scoop app folder (`C:\ProgramData\scoop\apps\dbdatakit\current`), and Scoop refuses to update an app whose program runs: `ERROR The following instances of "dbdatakit" are still running. Close them and try again.` (checked in the lab on `srv1`). An administrator who runs `scoop update -g dbdatakit` while the service runs gets that error and nothing changes.
-
-- **A. As built:** the administrator runs `Stop-Service DbDataKit` first (23 s in the lab, while the guest shuts down), then `scoop update -g dbdatakit`; the new version's `post_install` starts the service again from `current`. An uninstall needs no stop: the package stops and removes the service itself.
-- **B. The service runs a copy:** the install copies the program to `%ProgramData%\DbDataKit\programs\dbdatakit\<version>` as the ODBC proxy's package does, so Scoop updates while the service runs and the package's `post_install` stops the service and registers it again from the new copy. The update then needs no step from the administrator, and the package registers the service itself on an update (with the options of the first install kept in the VM's record, which the keeper already reads).
-
-Recommendation: A. The update of the program is rare, the VM and the host in it stay on their release until `dbdatakit upgrade --release` moves them, and B makes the package stop and start the service on its own, which can interrupt the suite at a time the administrator did not choose.
-
 ## Needs from other subjects
 
 ## Shared areas touched

@@ -994,7 +994,8 @@ in the host's folder. `scoop uninstall -g dbdatakit` runs it first, so removing 
 
 The service runs the program from Scoop's folder for the installed version, `C:\ProgramData\scoop\apps\dbdatakit\current`.
 `scoop update -g dbdatakit` refuses to run while the service does (`The following instances of "dbdatakit" are still running`), so stop it first and
-the update starts it again from the new version:
+the update starts it again from the new version. An update run while the service runs fails and changes nothing, and the program is not
+replaced behind a running service:
 
 ```
 PS> Stop-Service DbDataKit
