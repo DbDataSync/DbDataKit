@@ -2134,8 +2134,11 @@ image beside the services' images, and its `images.json` names it as `host`, by 
 VM still run the host from the zip under the unit `dbdatakit.service`, as the sections above describe; the
 [planned change](#planned-changes) moves them to the image.
 
-The image holds the program and its relay in `/opt/dbdatakit` on Ubuntu, with `systemd-creds` and the TPM libraries that seal the master key
-(`master_key: tpm`). Its entry point is the program, and its command is `serve`.
+The image holds the program and its relay in `/opt/dbdatakit`, with `systemd-creds` and the TPM libraries that seal the master key
+(`master_key: tpm`). It is built on ASP.NET Core's runtime image, the one the services' base image starts from, so one update of .NET reaches the
+host and the services. It is not built on the services' base image: the host holds the platform's socket, so its image carries only what the host
+needs, without DuckDB, Bun, the ODBC drivers or the Kerberos and LDAP tools. Its native parts and their licences are listed in
+`dist/images/native-parts-host.txt`. Its entry point is the program, and its command is `serve`.
 
 ### Install from the image
 
@@ -2158,7 +2161,8 @@ The host's container gets what the host needs, and nothing it does not:
 - The platform's socket, at its own path, since the host starts the services' containers.
 - The host's folders (`folders`, `/etc/dbdatakit` by default) at the same path inside and out, since the host hands these paths to the platform
   for the services' mounts. The settings file's folder is mounted too when it lies outside them.
-- `/dev/tpmrm0`, when the master key is sealed to the TPM.
+- `/dev/tpmrm0`, when the master key is sealed to the TPM. `systemd-creds` seals with the TPM's key alone (`--with-key=tpm2`), so the
+  container needs no file of the machine's systemd; the sealed key lies in `host-keys` in the host's folders.
 - `/etc/dbdatakit-vm`, read-only, when the settings name the keeper's channel.
 - The machine's network (`--network host`), so the services' published ports and the keeper's channel are the machine's.
 - `--security-opt label=disable`: on a machine that enforces SELinux, a container with the default label may not connect to the platform's socket.
@@ -2183,6 +2187,11 @@ In its own container, `serve` does what the unit's `serve` does, with these diff
 - It writes each entry of its log as one line of JSON with its level ([below](#the-hosts-record-in-its-own-image)).
 - With a `channel` section in the settings, it listens on the keeper's channel ([below](#the-keepers-channel-in-the-hosts-container)).
 - It takes a handover through its control socket, `/run/dbdatakit-host/control.sock`, which only commands run in its container reach.
+
+Each service's lock, `<folders>/<service>.lock` ([Commands that stop a service](#commands-that-stop-a-service)), works across containers, since
+every container that runs the program mounts the host's folders at the same path: the host's container, a one-off container of the machine's
+command, and the two hosts of a handover. In CI, a one-off container of the host image held the Runner's lock while the Runner was stopped, and the
+host in its container left the Runner alone until the lock was let go.
 
 ### Kept running by the platform
 
@@ -2230,8 +2239,10 @@ sudo dbdatakit host handover --image ghcr.io/dbdatasync/dbdatakit-host@sha256:..
 The command runs in the host's container and asks `serve` there, which prints each step:
 
 1. The host pulls the image when it is not on the machine.
-2. It stops the services' containers, the console last. The state container and the egress sidecar keep running.
-3. It keeps the way back in `/etc/dbdatakit/host-container/way-back/`: a copy of `host.yaml` and of each service's host folder. The image of
+2. It takes each service's lock, waiting up to two minutes for a command that holds one, such as `key rotate`. While it holds them, it stops the
+   services' containers, the console last, and keeps the way back. The state container and the egress sidecar keep running. When a lock is still
+   held after two minutes, the handover ends there with nothing changed, and the command names the lock.
+3. The way back is in `/etc/dbdatakit/host-container/way-back/`: a copy of `host.yaml` and of each service's host folder. The image of
    before stays named in the host's record.
 4. It lets the lock go and starts the next host in a container under its second name: `dbdatakit-next` from `dbdatakit`, and `dbdatakit` from
    `dbdatakit-next`.
