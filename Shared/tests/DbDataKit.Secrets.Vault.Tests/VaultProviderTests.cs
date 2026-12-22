@@ -269,6 +269,43 @@ public sealed class VaultProviderTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Azure_Key_Vault_is_read_by_workload_identity_with_a_token_the_suite_issues_and_no_secret_in_the_file()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create();
+        rsa.ImportPkcs8PrivateKey(WorkloadTokenIssuer.NewKey(), out _);
+        using var issuer = new WorkloadTokenIssuer(new Uri("https://issuer.example.com/dbdatakit/"), rsa);
+        var subject = WorkloadTokens.Subject("runner", "work");
+        _vault.AddFederatedClient("app-id", issuer.Issuer, subject, issuer.Jwks()).PutAzure("orders-password", "az-value");
+        WriteConnection("azure", $"""
+            schema: connection/2
+            kind: azure-key-vault
+            name: azure
+            endpoint: {_vault.Address}
+            sign_in:
+              method: workload_identity
+              token_url: {_vault.Address}/tenant/oauth2/v2.0/token
+              client_id: app-id
+            """);
+        var (chain, _) = Chain(new VaultProviderOptions { WorkloadIdentity = issuer.For(subject) });
+        Assert.Equal("az-value", await Read(chain, "vault:azure/orders-password"));
+
+        // a token for another group is not the federated credential's subject
+        var (other, _) = Chain(new VaultProviderOptions { WorkloadIdentity = issuer.For(WorkloadTokens.Subject("gateway", "dmz")) });
+        var refused = await Assert.ThrowsAsync<VaultReadException>(() => Read(other, "vault:azure/orders-password"));
+        Assert.Contains("workload identity", refused.Message);
+        Assert.Contains("'azure'", refused.Message);
+
+        // a part with no issuer says so
+        var (none, _) = Chain();
+        Assert.Contains("no token issuer", (await Assert.ThrowsAsync<VaultReadException>(() => Read(none, "vault:azure/orders-password"))).Message);
+
+        var folder = Path.Combine(_dir, "issuer");
+        issuer.WriteDocuments(folder);
+        Assert.Contains("https://issuer.example.com/dbdatakit/openid/v1/jwks", File.ReadAllText(Path.Combine(folder, ".well-known", "openid-configuration")));
+        Assert.Contains("RS256", File.ReadAllText(Path.Combine(folder, "openid", "v1", "jwks")));
+    }
+
+    [Fact]
     public async Task A_cache_with_a_fallback_answers_a_read_the_vault_could_not()
     {
         _vault.AddToken("s.root").Put("secret", "app", new Dictionary<string, string> { ["key"] = "kept" });

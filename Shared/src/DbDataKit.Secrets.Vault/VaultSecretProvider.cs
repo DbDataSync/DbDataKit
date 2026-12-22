@@ -19,6 +19,9 @@ public sealed record VaultProviderOptions
 
     /// <summary>Where what was read is kept; null: <see cref="MemoryVaultCache"/> (memory only, no fallback).</summary>
     public IVaultCache? Cache { get; init; }
+
+    /// <summary>The tokens the suite issues for this part, which a vault that federates with the suite's issuer takes as the part's sign-in (<c>workload_identity</c>); null where this part has none.</summary>
+    public IWorkloadIdentity? WorkloadIdentity { get; init; }
 }
 
 /// <summary>What Test of a vault connection found: whether the vault was reached and accepted the sign-in, in words; never a secret.</summary>

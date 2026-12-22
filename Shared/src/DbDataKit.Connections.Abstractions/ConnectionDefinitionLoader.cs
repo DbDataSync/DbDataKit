@@ -459,6 +459,13 @@ public static class ConnectionDefinitionLoader
                     if (d.KindName is not (ConnectionKinds.ReportCatalog or ConnectionKinds.Http or ConnectionKinds.AzureKeyVault)) Err("sign_in.method", "`integrated` signs in to the kinds `http`, `report-catalog` and `azure-key-vault`.", "Use another method for this kind.");
                     NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     break;
+                case "workload_identity":
+                    if (d.KindName != ConnectionKinds.AzureKeyVault) Err("sign_in.method", "`workload_identity` signs in to the kind `azure-key-vault`.", "Use another method for this kind.");
+                    Needs("token_url", s.TokenUrl is not null);
+                    Needs("client_id", !string.IsNullOrWhiteSpace(s.ClientId));
+                    if (s.TokenUrl is not null && !IsSafeAddress(s.TokenUrl)) Err("sign_in.token_url", "`token_url` is an http or https address with no user name, password or query in it.");
+                    NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
+                    break;
                 case "kerberos":
                     if (d.KindName != ConnectionKinds.Smb) Err("sign_in.method", "`kerberos` signs in to the kind `smb`.", "Use another method for this kind.");
                     NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
@@ -572,8 +579,8 @@ public static class ConnectionDefinitionLoader
             var method = d.SignIn?.Method ?? "none";
             if (openBao && method is not ("token" or "approle" or "client_certificate"))
                 Err("sign_in.method", $"A `{d.KindName}` connection signs in with `client_certificate` (the certificate sign-in), `approle` (`client_id` is the role id, `client_secret_secret` the secret id) or `token` (`key_secret`), not `{method}`.");
-            if (!openBao && method is not ("oauth2_client_credentials" or "integrated"))
-                Err("sign_in.method", $"An `azure-key-vault` connection signs in with `oauth2_client_credentials` (an application of Microsoft Entra ID: `token_url`, `client_id`, `client_secret_secret`) or `integrated` (the managed identity of the machine), not `{method}`.");
+            if (!openBao && method is not ("oauth2_client_credentials" or "integrated" or "workload_identity"))
+                Err("sign_in.method", $"An `azure-key-vault` connection signs in with `workload_identity` (a token the suite issues for the part, which Microsoft Entra ID trusts: `token_url`, `client_id`), `integrated` (the managed identity of the machine) or `oauth2_client_credentials` (an application's `client_id` and `client_secret_secret`), not `{method}`.");
             if (d.SignIn is { } signIn)
                 foreach (var (key, text) in new[] { ("key_secret", signIn.KeySecret), ("client_secret_secret", signIn.ClientSecretSecret), ("certificate_secret", signIn.CertificateSecret), ("certificate_password_secret", signIn.CertificatePasswordSecret) })
                     if (text is not null && SecretRef.TryParse(text, out var r) && r.Kind == SecretRefKind.Vault)

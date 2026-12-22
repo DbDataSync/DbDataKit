@@ -28,6 +28,7 @@ public sealed class FakeVault : IAsyncDisposable
     private readonly ConcurrentDictionary<string, string> _appRoles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _certificates = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _azureClients = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (string Issuer, string Subject, string Jwks)> _federated = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _azureTokens = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _requests = new();
     private readonly X509Certificate2? _certificate;
@@ -62,6 +63,9 @@ public sealed class FakeVault : IAsyncDisposable
 
     /// <summary>A Microsoft Entra ID application whose client credentials get a token for the vault.</summary>
     public FakeVault AddAzureClient(string clientId, string clientSecret) { _azureClients[clientId] = clientSecret; return this; }
+
+    /// <summary>A Microsoft Entra ID application with a federated credential: it takes a client assertion from <paramref name="issuer"/> for <paramref name="subject"/>, signed with a key of <paramref name="jwks"/> (RS256), as Entra checks one.</summary>
+    public FakeVault AddFederatedClient(string clientId, string issuer, string subject, string jwks) { _federated[clientId] = (issuer, subject, jwks); return this; }
 
     /// <summary>Puts a key-value secret (engine version 2) at <paramref name="mount"/>/<paramref name="path"/>.</summary>
     public FakeVault Put(string mount, string path, IReadOnlyDictionary<string, string> fields) { _kv[mount + "/" + path] = new(fields, StringComparer.Ordinal); return this; }
@@ -147,6 +151,15 @@ public sealed class FakeVault : IAsyncDisposable
                 var pair = Encoding.UTF8.GetString(Convert.FromBase64String(auth[6..])).Split(':', 2);
                 (id, secret) = (Uri.UnescapeDataString(pair[0]), Uri.UnescapeDataString(pair[1]));
             }
+            if (id is not null && _federated.TryGetValue(id, out var trust))
+            {
+                if ((string?)form["client_assertion_type"] != "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" || !Federated((string?)form["client_assertion"], trust))
+                { response.StatusCode = 401; await response.WriteAsJsonAsync(new JsonObject { ["error"] = "invalid_client", ["error_description"] = "AADSTS700213: No matching federated identity record found." }).ConfigureAwait(false); return; }
+                var federatedToken = NewToken();
+                _azureTokens[federatedToken] = 0;
+                await response.WriteAsJsonAsync(new JsonObject { ["access_token"] = federatedToken, ["expires_in"] = 3600, ["token_type"] = "Bearer" }).ConfigureAwait(false);
+                return;
+            }
             if (id is null || !_azureClients.TryGetValue(id, out var expected) || expected != secret) { response.StatusCode = 401; await response.WriteAsJsonAsync(new JsonObject { ["error"] = "invalid_client" }).ConfigureAwait(false); return; }
             var token = NewToken();
             _azureTokens[token] = 0;
@@ -225,6 +238,22 @@ public sealed class FakeVault : IAsyncDisposable
             }
         }
         response.StatusCode = 404;
+    }
+
+    /// <summary>What Entra checks of a federated client assertion: RS256 with a key of the trusted set, the issuer, the subject, the audience and the times.</summary>
+    private static bool Federated(string? jwt, (string Issuer, string Subject, string Jwks) trust)
+    {
+        var parts = jwt?.Split('.');
+        if (parts is not { Length: 3 }) return false;
+        var header = JsonNode.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(parts[0]))!;
+        var claims = JsonNode.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(parts[1]))!;
+        if ((string?)header["alg"] != "RS256") return false;
+        var key = JsonNode.Parse(trust.Jwks)!["keys"]!.AsArray().FirstOrDefault(k => (string?)k!["kid"] == (string?)header["kid"]);
+        if (key is null) return false;
+        using var rsa = RSA.Create(new RSAParameters { Modulus = System.Buffers.Text.Base64Url.DecodeFromChars((string)key["n"]!), Exponent = System.Buffers.Text.Base64Url.DecodeFromChars((string)key["e"]!) });
+        if (!rsa.VerifyData(Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), System.Buffers.Text.Base64Url.DecodeFromChars(parts[2]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) return false;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return (string?)claims["iss"] == trust.Issuer && (string?)claims["sub"] == trust.Subject && (string?)claims["aud"] == "api://AzureADTokenExchange" && (long)claims["exp"]! > now;
     }
 
     private static string NewToken() => "s." + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
