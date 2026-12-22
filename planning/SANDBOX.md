@@ -784,18 +784,7 @@ needs a Designer page, or drivers stay a command on the repository with a `none 
 
 #### The connection pages of a Sync project
 
-From SYNCAUTHORING's "Outside a replication, later": the Connections list and a connection's page, which become the pages of hosted connections.
-
-- **The Connections list** (`ConnectionsPage.tsx`): driver, host, database and authentication per connection, **New connection**, and (monitoring) the
-  reachable column and **Test all**. Needs: the draft's connection files; the engine list of **New connection** from the engine registry (`useSyncEngines`);
-  the reachable column and Test all wait on the monitoring pass; the connection test they would run is the shared `BindingTest`, which the
-  endpoint cards of a replication's Overview use.
-- **A connection's page** (`ConnectionEditPage.tsx`, `connection-edit/RunLoginCard.tsx`, `connection-edit/ConnectionTestCard.tsx`): engine, address,
-  database, timeouts, the driver's own parameters with their check, the login by secret reference and the run login, custom transforms and hooks, the
-  test. Needs: the driver's connection parameters and the parameter check (`connection-parameters`, `Services/ParameterCheck.cs`), a driver's
-  capabilities by type (`/api/drivers/{type}/capabilities`), a connection's credential source (`credential-source`), ported as the services above are
-  (on the shared libraries in `Shared/src/DbDataKit.Sync.*`); the secret findings of the draft's check; a link to the project's secrets overview (the AUTHORING subject's); the test as the binding test
-  in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
+Replaced by the one slot form of CONNECTIONS ("Direction"): a project's connections are slots, edited with the same form for every project kind.
 
 ## Proposed decisions
 
