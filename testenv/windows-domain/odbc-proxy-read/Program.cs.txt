@@ -1,0 +1,94 @@
+using DbDataKit.Runner;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Connections;
+using DbDataKit.Connections.Api;
+using DbDataKit.Connections.Api.Database;
+using DbDataKit.Jobs;
+using DbDataKit.OdbcProxy;
+using DbDataKit.Outbound;
+using DbDataKit.Runner.Connections;
+using DbDataKit.Runner.Connectors;
+using DbDataKit.Runner.Protocol.Server;
+using DbDataKit.Secrets;
+using DbDataKit.Web.Trust;
+
+// Lab-only: the console's key is a fixed seed, and the credential is made by hand with the library (the credential is a lab step until the suite's policy decides each read).
+var key = ConsoleSigningKey.FromSeed(SHA256.HashData("lab-odbcproxy-check"u8.ToArray()));
+if (args[0] == "pub") { Console.WriteLine(Convert.ToBase64String(key.PublicKey).TrimEnd((char)61).Replace((char)43,(char)45).Replace((char)47,(char)95)); return 0; }
+
+var address = new Uri(args[1]);
+var instance = args[2];
+var source = args[3];
+// the certificate the proxy presents on its Flight port
+using (var tcp = new TcpClient(address.Host, address.Port))
+using (var tls = new SslStream(tcp.GetStream(), false, (_, _, _, _) => true))
+{
+    await tls.AuthenticateAsClientAsync(address.Host);
+    Console.WriteLine("proxy certificate presented: sha256:" + OdbcProxyGrant.Fingerprint(new X509Certificate2(tls.RemoteCertificate!)));
+}
+var pin = args[4];
+using var holderKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+var req = new CertificateRequest("CN=lab-runner-group", holderKey, HashAlgorithmName.SHA256);
+using var made = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+var holder = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
+string Credential() => new OdbcProxyGrantIssuer("lab-console", key).Issue(new OdbcProxyGrantRequest(instance, "lab-runner-group", source, OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromHours(1));
+
+var definition = new ConnectionDefinition
+{
+    Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly,
+    OdbcProxy = new OdbcProxySpec { Address = $"https://{address.Host}:{address.Port}", Certificate = pin, Source = source },
+};
+var errors = ConnectionDefinitionLoader.Validate(definition).Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.Message).ToList();
+Console.WriteLine("definition errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
+
+HostedOpenRequest Open() => new(Guid.NewGuid(), new TaskRef("orders", "prod", "pull"), "sales", "sales-access", DatabaseApi.Id, "default", false);
+RunnerConnectorRuntime Runtime(OutboundGate? gate, bool caller = true) => new(new InMemoryConnectionCatalog([definition]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(),
+    new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyCredentials = caller ? _ => new OdbcProxyCredentials(holder, Credential()) : null });
+
+// the outbound list: unlisted is refused before anything connects, listed passes
+try { await Runtime(new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "lab"), "runner", new NoAudit())).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: unlisted proxy opened"); }
+catch (ConnectionApiException e) { Console.WriteLine($"unlisted proxy refused: {e.Failure.Code}"); }
+try { await Runtime(null, caller: false).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: opened without a credential"); }
+catch (ConnectionApiException e) { Console.WriteLine($"no credential refused: {e.Failure.Code}"); }
+
+var gate = new OutboundGate(OutboundList.Parse([$"tcp://{address.Host}:{address.Port}"], "lab"), "runner", new NoAudit());
+var hosted = await Runtime(gate).OpenAsync(Open(), CancellationToken.None);
+Console.WriteLine($"opened: engine={hosted.Engine} readOnly={hosted.ReadOnly}");
+await using var db = (IDatabaseConnection)hosted.Connection;
+var sw = System.Diagnostics.Stopwatch.StartNew();
+await using (var result = await db.QueryAsync(new DatabaseCommand("select count(*) as n, @@servername as server, suser_sname() as who from sys.objects")))
+    await foreach (var batch in result.ReadBatchesAsync())
+        for (var c = 0; c < batch.ColumnCount; c++) Console.WriteLine($"  {batch.Schema.GetFieldByIndex(c).Name} = {System.Text.Json.JsonSerializer.Serialize(batch.Column(c).GetType().GetMethod("GetValue")?.Invoke(batch.Column(c), [0]))}");
+Console.WriteLine($"read through the proxy in {sw.ElapsedMilliseconds} ms");
+try { await db.ExecuteAsync(new DatabaseCommand("create table lab_x(i int)")); Console.WriteLine("UNEXPECTED: write ran"); }
+catch (ConnectionApiException e) { Console.WriteLine($"write refused: {e.Failure.Code}"); }
+
+// a wrong pin: the proxy is not read
+var bad = new ConnectionDefinition { Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly };
+bad.OdbcProxy = new OdbcProxySpec { Address = definition.OdbcProxy!.Address, Certificate = "sha256:" + new string('0', 64), Source = source };
+var badRuntime = new RunnerConnectorRuntime(new InMemoryConnectionCatalog([bad]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(), new ConnectorRuntimeOptions { OdbcProxyCredentials = _ => new OdbcProxyCredentials(holder, Credential()) });
+try
+{
+    var h = await badRuntime.OpenAsync(Open(), CancellationToken.None);
+    await using var d2 = (IDatabaseConnection)h.Connection;
+    await using var r = await d2.QueryAsync(new DatabaseCommand("select 1"));
+    await foreach (var _ in r.ReadBatchesAsync()) { }
+    Console.WriteLine("UNEXPECTED: wrong pin read");
+}
+catch (Exception e) { Console.WriteLine($"wrong pin not read: {e.GetType().Name}"); }
+return 0;
+
+sealed class NoLogins : ISlotResolver
+{
+    public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => throw new NotSupportedException();
+    public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
+    public Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) => throw new NotSupportedException();
+}
+
+sealed class NoAudit : IOutboundAudit
+{
+    public void Refused(OutboundRefusal refusal) { }
+}
