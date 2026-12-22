@@ -38,7 +38,8 @@ are a person's identity, not a part's, and are IDENTITY's.
   Only the source console of the suite issues certificates and signs the policy (CONFIG, "Which console is the source"); another console forwards.
 - **A part's certificate.** At join (the service join and the host's `dbdatakit join`), the part makes its key, which never leaves it, and the
   console issues a certificate for it: a URI name `dbdatakit:<kind>:<group>:<instance>` (kinds `console`, `gateway`, `runner`, `workspace`, `proxy`,
-  `host`), its addresses as DNS and IP names, client and server use, valid 30 days and renewed at two thirds of its life over the same mutual TLS; an instance the
+  `host`, `vault` (an OpenBao node, its group the zone), `sync` (the copy task, OPENBAO-4)); group and instance names allow no `:` and no glob
+  characters, its addresses as DNS and IP names, client and server use, valid 30 days and renewed at two thirds of its life over the same mutual TLS; an instance the
   console has forgotten is refused renewal. The join keeps its role ceiling, which the certificate carries. Each certificate's start is backdated by
   the library's one clock tolerance, which every check uses.
 - **Every call between parts** uses mutual TLS with the part's certificate on both sides, checked against the suite's root, its validity, and the
@@ -51,7 +52,20 @@ are a person's identity, not a part's, and are IDENTITY's.
   policy; a part whose policy is older than a day serves and warns on Monitoring. The policy also carries the console's token key, so a server learns
   it from the policy and not from a pairing.
 - **Revocation.** Forgetting an instance or a host puts its certificate on the revocation list, published with the policy at once and every hour;
-  a peer the console cannot reach accepts a revoked part for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost authority key means every part joins again; the authority's key is in the console's backup.
+  a peer the console cannot reach accepts a revoked part for at most the certificate's remaining life. Forgetting also ends its OpenBao sign-ins. A lost issuing or policy key is replaced from the offline root; a lost root means every part joins again.
+- **What a certificate says comes from the join.** Its kind, group, ceiling and names are those of the join token the console made, never what the
+  part asks for; every outbound call names the kind and group it expects, and the library refuses any other.
+- **The list of issued certificates.** The console publishes, signed with the policy, the serial, kind and group of every certificate it issued;
+  a part or a vault node refuses a certificate not on the list, so a console key used outside the console's own code shows on every peer. Every new
+  instance and every policy change that widens a secret or source read raises an alert on Monitoring.
+- **A ceiling on staleness.** A policy and revocation list carry a next-update time. A part whose copy is older than 7 days (a setting) refuses
+  secret reads, proxy source reads and calls from peers until it has a newer one, so a cut-off part cannot honour a removed rule for ever.
+- **Zones in the policy.** Each group belongs to named zones; a rule that grants a secret or a source outside the group's zones is refused when the
+  policy is saved, and each zone names the zones it may copy secrets to (none by default).
+- **A restored console** sets the policy's number to at least the current time, so it is above anything published before.
+- **People's command lines** sign in pinned to the root's fingerprint, as the join is, never trusting a certificate on first use.
+- **What a taken-over console can do** is written in `docs/security.md`: it holds the issuing and policy keys, so it could issue itself a certificate
+  or widen the policy; the published certificate list, the alerts and the vaults' audit logs, kept off the console, make that visible.
 - **The console's calls to a server** keep the console's token for what a person may do (it carries the person's claims, which is IDENTITY's), over
   mutual TLS that proves the caller is the console.
 - **The Windows front** passes a part's calls to the console through unopened, on a listener of the console for parts (as it passes 7822, 7840
