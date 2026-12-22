@@ -421,23 +421,21 @@ public sealed partial class ManagementTests : IAsyncLifetime
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/identities", ServerRole.Admin)).Content.ReadAsStringAsync())!;
 
     [Fact]
-    public async Task Gateways_own_users_are_retired_the_calls_that_made_them_answer_gone_and_the_view_lists_none()
+    public async Task The_gateway_has_no_users_of_its_own_a_users_call_is_an_unknown_one_and_the_view_lists_none()
     {
         await StartAsync();
         var server = await PairAsync();
 
-        // plan 13a P13: people are the identity home's; the old calls say so instead of writing a file nobody reads
+        // people are the identity home's: the management API has no call for users, so one is answered as any call it does not have
         var put = await CallAsync(server, HttpMethod.Put, "/api/v1/users/carol", ServerRole.Admin, JsonSerializer(new Dictionary<string, object?> { ["password"] = "x", ["data_sources"] = new[] { "erp" } }));
-        Assert.Equal(HttpStatusCode.Gone, put.StatusCode);
-        Assert.Contains("identity home", await put.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Gone, (await CallAsync(server, HttpMethod.Delete, "/api/v1/users/carol", ServerRole.Admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, put.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Delete, "/api/v1/users/carol", ServerRole.Admin)).StatusCode);
         Assert.False(File.Exists(Path.Combine(ConfigDirectory, "gateway", "users.yaml")));
 
         var view = await IdentitiesAsync(server);
         Assert.Empty(view["users"]!.AsArray());
         Assert.Empty(view["windows_accounts"]!.AsArray());
         Assert.False((bool)view["windows_sign_in"]!);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Put, "/api/v1/users/frank", ServerRole.Viewer, "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/identities", ServerRole.Viewer)).StatusCode);
     }
 

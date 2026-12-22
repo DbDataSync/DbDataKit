@@ -205,17 +205,6 @@ public sealed class SemanticFlightTests : IAsyncLifetime
         var (none, noneError) = (new StringWriter(), new StringWriter());
         Assert.NotEqual(0, await DbDataGateway.Server.Hosting.Cli.Router(_ => null).RunAsync(["semantic", "describe", "sales_catalog", "--address", _address], new CliContext(none, noneError, TextReader.Null)));
         Assert.Contains("standard input", noneError.ToString());
-
-        foreach (var variable in DbDataKit.Semantic.Cli.SemanticCredential.RemovedVariables)
-        {
-            var (o, e) = (new StringWriter(), new StringWriter());
-            var refused = await DbDataGateway.Server.Hosting.Cli.Router(name => name == variable ? _tokens["alice"] : null)
-                .RunAsync(["semantic", "describe", "sales_catalog", "--address", _address], new CliContext(o, e, new StringReader(_tokens["alice"] + "\n")));
-            Assert.NotEqual(0, refused);
-            Assert.Contains(variable, e.ToString());
-            Assert.DoesNotContain("dimension | customers", o.ToString());
-            Assert.DoesNotContain(_tokens["alice"], o.ToString() + e.ToString());
-        }
     }
 
     [Fact]

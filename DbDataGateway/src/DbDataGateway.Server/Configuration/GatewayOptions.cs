@@ -487,9 +487,6 @@ public sealed class IdentityOptions
     /// <summary>The path this module answers under on the public listener: <c>/identity</c> unless the administrator sets another (one or more segments, no trailing slash). A module with a <c>listen</c> of its own has no prefix.</summary>
     public string Path { get; set; } = "/identity";
 
-    /// <summary>A setting of an earlier release: the home is always on, so a file that still sets it is refused, naming it.</summary>
-    public bool? Enabled { get; set; }
-
     /// <summary>Where it listens: one https address, or a list of them, written as Kestrel writes them (<c>https://0.0.0.0:7823</c>). Empty (the default): the module has no listener of its own and answers on the public listener (<c>public:</c>) under its path prefix.</summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];

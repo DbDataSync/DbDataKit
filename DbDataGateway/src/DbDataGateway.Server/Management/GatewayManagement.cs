@@ -294,7 +294,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     {
         // Only the files of the layout, and only inside it: a name that leaves the folder, or is not one of the layout's, is refused before anything is written even to the scratch copy.
         foreach (var name in files.Keys)
-            if (!IsLayoutFile(name)) return ManagementResult.Problem(400, $"'{name}' is not a file of the configuration (server.yaml, gateway/auth.yaml, gateway/users.yaml, connections/<name>.yaml).");
+            if (!IsLayoutFile(name)) return ManagementResult.Problem(400, $"'{name}' is not a file of the configuration (server.yaml, gateway/auth.yaml, connections/<name>.yaml).");
 
         var scratch = Directory.CreateTempSubdirectory("dbdatagateway-validate-").FullName;
         try
@@ -324,7 +324,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
     }
 
     private static bool IsLayoutFile(string name) =>
-        name is "server.yaml" or "gateway/auth.yaml" or "gateway/users.yaml"
+        name is "server.yaml" or "gateway/auth.yaml"
         || (name.StartsWith("connections/", StringComparison.Ordinal) && name.EndsWith(".yaml", StringComparison.Ordinal) && name["connections/".Length..] is { Length: > 5 } stem && !stem.Contains('/') && !stem.Contains('\\') && !stem.Contains(".."));
 
     /// <summary>Copies the files of the layout and nothing else: validation reads nothing else in the folder.</summary>

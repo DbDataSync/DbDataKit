@@ -5,15 +5,7 @@ An AI agent connects to the suite over MCP, as the person who registered its [MC
 - An agent of an administrator or an author connects to the console's endpoint, `https://<console>/mcp` ([The console's MCP endpoint](#the-consoles-mcp-endpoint)). The console offers its own operations and those of the Workspace, the Runner and the Gateway it manages.
 - An agent of an end user of an app or a data model connects to the Gateway's `mcp` module, `https://<gateway>/mcp` ([serving-layer.md](serving-layer.md#the-mcp-module)).
 
-No command line serves MCP. `ui mcp`, which served a program's commands to an agent over standard input and output, is refused with the way to connect instead.
-
-Running `dbdatakit-gateway ui mcp` answers: <!-- retired-name-ok -->
-
-```
-dbdatakit-gateway: 'ui mcp' was removed: no command line serves MCP. Connect the agent to the Gateway's MCP endpoint, https://<gateway>/mcp, with an access token of the identity home issued to a registered MCP client (the console's Agents page, tab MCP clients), sent as 'Authorization: Bearer <token>'.
-```
-
-`dbdatabuild` and `dbdatasync` answer the same. Remove a `ui mcp` entry from an agent's configuration, such as a project's `.mcp.json`, and add the endpoint with the client's token. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
+No command line serves MCP: an agent is configured with one of the two endpoints above and its client's token, as `Authorization: Bearer <token>`. The console also runs agents of its own (below). The design of the agents is in [agents/](agents/); the work left is [planning/KNOWLEDGE.md](../planning/KNOWLEDGE.md).
 
 ## The commands are the tools
 
@@ -218,9 +210,6 @@ the identity home gives that person. The same token signs the person in at the G
   administrator issues its tokens, and they sign in as the account, with the roles the home gives it. The account needs a role in the console's
   app at the home to sign in. Example: a scheduled job on a build machine uses the client `nightly` of the account `nightly-reports`, whose
   roles the home sets, and keeps working when the administrator who set it up leaves.
-- The console's earlier tokens, which start with `ddka_`, are no longer accepted. A call with one gets 401 with a message that says to issue the
-  client a new token on the Agents page. Example: Bob's Cursor sends his old `ddka_` token and gets 401; Bob issues `cursor` a new token and
-  puts it in Cursor's configuration.
 - A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and every call
   with one of its tokens is refused as an unknown token's is: the same 401 with the same message, at `/mcp` and `/api/agents/whoami`. Nothing removes such a client; its owner removes it and registers it again through a
   connection. Example: Bob registered `cursor` before connections existed; Cursor's calls get 401, `cursor` is still in Bob's list with no

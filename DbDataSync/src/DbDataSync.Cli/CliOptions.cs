@@ -12,9 +12,7 @@ namespace DbDataSync.Cli;
 /// agree on one repo with no <c>--repo</c> needed on either side. Before this phase the default was
 /// <see cref="Environment.SpecialFolder.LocalApplicationData"/>, which put the Windows service
 /// (running as <c>LocalSystem</c>, whose <c>%LOCALAPPDATA%</c> is a profile nobody else ever sees) on
-/// a different repo than an interactive <c>serve</c> run by a person. <see cref="LegacyDefaultRoot"/>
-/// is that old per-user path, kept only so an upgrade can detect and point at it rather than silently
-/// stranding it.
+/// a different repo than an interactive <c>serve</c> run by a person.
 /// </para>
 /// </summary>
 public static class CliOptions
@@ -35,15 +33,6 @@ public static class CliOptions
 
     /// <summary>What <c>service install</c> registers when no <c>--repo</c> is given: <c>DBDATAKIT_DATA_SYNC</c> or the folder <c>sync</c> under <c>DBDATAKIT_DATA</c>, else <see cref="DefaultRoot"/>.</summary>
     public static string ServiceRoot => DbDataKit.State.SuiteEnvironment.ResolveServiceFolder("sync");
-
-    /// <summary>The per-user default this tool used before phase 112 — still checked so an upgrade
-    /// does not silently strand a working install; <see cref="DbDataKit.Sync.Core.Config.LegacyHostSettings"/> refuses it, naming the file.</summary>
-    public static string LegacyDefaultRoot =>
-        Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData,
-                Environment.SpecialFolderOption.Create),
-            "DbDataSync");
 
     /// <summary>
     /// One documented, machine-wide directory per platform for the *binary* — <see cref="DefaultRoot"/>

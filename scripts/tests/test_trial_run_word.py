@@ -3,7 +3,7 @@ import re
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OLD = re.compile(r"\bsandbox runs?\b", re.IGNORECASE)  # the words; the former verb `require-sandbox-run` is named where it still works
+OLD = re.compile(r"\bsandbox runs?\b", re.IGNORECASE)  # the words
 # release notes name the old word on purpose, to say what changed
 EXEMPT = ("docs/release-notes-pending.md", "docs/release-notes/", "docs/releases.md", "docs/ci-lessons.md")
 

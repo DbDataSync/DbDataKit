@@ -188,7 +188,7 @@ public sealed class RunnerGroupConfigTests
     }
 
     [Fact]
-    public void The_channels_are_the_list_in_runner_yaml_else_prod_and_dev_and_the_old_flag_stops_the_start()
+    public void The_channels_are_the_list_in_runner_yaml_else_prod_and_dev()
     {
         var volume = Directory.CreateTempSubdirectory("dbdr-channels").FullName;
         try
@@ -196,16 +196,12 @@ public sealed class RunnerGroupConfigTests
             Assert.Equal(["prod", "dev"], RunnerSettings.ChannelsOf(volume));
             File.WriteAllText(Path.Combine(volume, RunnerGroupConfig.FileName), "schema: runner/2\nchannels: [prod, test]\n");
             Assert.Equal(["prod", "test"], RunnerSettings.ChannelsOf(volume));
-
-            var ex = Assert.Throws<ArgumentException>(() => RunnerSettings.ChannelsOf(volume, "prod,dev"));
-            Assert.Contains("--channels is no longer read", ex.Message);
-            Assert.Contains("runner.yaml", ex.Message);
         }
         finally { Directory.Delete(volume, recursive: true); }
     }
 
     [Fact]
-    public void The_group_is_the_group_line_of_server_yaml_else_main_and_the_old_flag_and_a_wrong_name_stop_the_start()
+    public void The_group_is_the_group_line_of_server_yaml_else_main_and_a_wrong_name_stops_the_start()
     {
         var directory = Directory.CreateTempSubdirectory("dbdr-group").FullName;
         try
@@ -213,10 +209,6 @@ public sealed class RunnerGroupConfigTests
             Assert.Equal("main", RunnerSettings.GroupOf(directory));
             File.WriteAllText(RunnerState.SettingsFile(directory), "listen: https://127.0.0.1:7840\ngroup: eu   # written by the host service\n");
             Assert.Equal("eu", RunnerSettings.GroupOf(directory));
-
-            var flag = Assert.Throws<ArgumentException>(() => RunnerSettings.GroupOf(directory, "eu"));
-            Assert.Contains("--group is no longer read", flag.Message);
-            Assert.Contains("`group:` of " + RunnerState.SettingsFile(directory), flag.Message);
 
             File.WriteAllText(RunnerState.SettingsFile(directory), "group: Night Shift\n");
             Assert.Contains("`group` (line 1): 'Night Shift' is not a group name", Assert.Throws<ArgumentException>(() => RunnerSettings.GroupOf(directory)).Message);

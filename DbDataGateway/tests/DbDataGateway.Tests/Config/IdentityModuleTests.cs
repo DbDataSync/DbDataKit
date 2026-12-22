@@ -97,8 +97,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        // the home is on in every Gateway that serves https: the setting that turned it on is refused, naming it
-        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled" && d.Message.Contains("not a setting any more", StringComparison.Ordinal));
+        // the home is on in every Gateway that serves https: it has no switch, so `enabled` is an unknown key
+        Assert.Contains(Load("identity: { enabled: true }\n"), d => d.Message.Contains("Unknown key `enabled`", StringComparison.Ordinal));
         Assert.DoesNotContain(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
         Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");

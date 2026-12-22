@@ -206,4 +206,4 @@ A plan that lives in a file of the project (`plans/<connection>/<id>.plan.yml`) 
 
 ## 11. Who schedules a plan
 
-The runner, from the first activation of the version that has the plan. The Build server's scheduler (`server run --scheduler`) and the hand-over of a plan's schedule from it to a runner (`server schedule observe|cutover|rollback`) were deleted with the server (plan 33 SC23); `--runner-schedules` of `project publish` is still accepted and changes nothing.
+The runner, from the first activation of the version that has the plan.

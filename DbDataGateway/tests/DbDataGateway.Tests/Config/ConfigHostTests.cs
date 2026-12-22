@@ -526,14 +526,12 @@ public sealed class ConfigCommandTests
     }
 
     [Fact]
-    public void A_file_that_is_not_a_mapping_and_a_users_file_with_other_keys_are_errors_with_positions()
+    public void A_file_that_is_not_a_mapping_is_an_error_with_its_position()
     {
-        using var c = TempConfig.Create(("server.yaml", "- a\n- b\n"), ("gateway/users.yaml", "users: []\nothers: 1\n"));
+        using var c = TempConfig.Create(("server.yaml", "- a\n- b\n"));
         var r = Run("check", "--file", c.Directory);
         Assert.Equal(2, r.Code);
         Assert.Contains("must be a mapping", r.Err);
-        Assert.Contains("`others` is not a key of this file", r.Err);
-        Assert.Contains(Path.Combine("gateway", "users.yaml") + ":2", r.Err);
     }
 
     [Fact]

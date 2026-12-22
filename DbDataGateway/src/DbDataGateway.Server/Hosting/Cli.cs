@@ -36,7 +36,7 @@ public static class Cli
         StateNoun(),
         GroupKeyNoun(),
         QueryNoun(),
-        DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage, environment),
+        DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
         LineageCommand.Noun(),
         HealthNoun(),
     ], GatewayHost.Version);

@@ -33,22 +33,20 @@ public static class SemanticNoun
     /// <param name="connectionOptions">The options with a value that <paramref name="connect"/> reads (<c>address</c>, <c>user</c>, ...).</param>
     /// <param name="connectionFlags">The options without a value that it reads (<c>insecure</c>).</param>
     /// <param name="connectionUsage">The part of each verb's usage that names them, such as <c>--address URL --user U</c>.</param>
-    /// <param name="environment">Where the variables that once held the credential are looked for (<see cref="SemanticCredential.RemovedVariables"/>): a verb is refused while one is set. The process's environment by default.</param>
-    public static Noun Create(SemanticConnect connect, IEnumerable<string> connectionOptions, IEnumerable<string> connectionFlags, string connectionUsage, Func<string, string?>? environment = null)
+    public static Noun Create(SemanticConnect connect, IEnumerable<string> connectionOptions, IEnumerable<string> connectionFlags, string connectionUsage)
     {
-        environment ??= Environment.GetEnvironmentVariable;
         var valued = new HashSet<string>(connectionOptions) { "sql", "request", "max-rows", "search", "limit" };
         var flags = new HashSet<string>(connectionFlags);
         return new Noun("semantic", "A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute",
         [
             new Verb("describe", "What the model offers: its dimensions, attributes, measures, hierarchies and saved queries", EffectClass.OfflineOnly,
-                $"<model> {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, environment, 1, "describe", (words, parsed) => ("""{"kind": "describe"}""", words[0], null)), TableSchema),
+                $"<model> {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "describe", (words, parsed) => ("""{"kind": "describe"}""", words[0], null)), TableSchema),
             new Verb("query", "Run a semantic query: semantic SQL (--sql) or a request (--request, JSON); the answer is read as the caller, at most --max-rows rows", EffectClass.OfflineOnly,
-                $"<model> (--sql \"...\" | --request '{{...}}') [--max-rows N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, environment, 1, "query", Query), TableSchema, ReadsData),
+                $"<model> (--sql \"...\" | --request '{{...}}') [--max-rows N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "query", Query), TableSchema, ReadsData),
             new Verb("explain", "What a query would run on the sources, one row per scan, without running it", EffectClass.OfflineOnly,
-                $"<model> (--sql \"...\" | --request '{{...}}') {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, environment, 1, "explain", Explain), TableSchema),
+                $"<model> (--sql \"...\" | --request '{{...}}') {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "explain", Explain), TableSchema),
             new Verb("members", "The values an attribute takes, to choose a parameter's value from", EffectClass.OfflineOnly,
-                $"<model> <attribute> [--search TEXT] [--limit N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, environment, 2, "members", Members), TableSchema, ReadsData),
+                $"<model> <attribute> [--search TEXT] [--limit N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 2, "members", Members), TableSchema, ReadsData),
         ]);
     }
 
@@ -83,7 +81,7 @@ public static class SemanticNoun
         return (document.ToJsonString(), words[0], null);
     }
 
-    private static async Task<int> Run(string[] args, CliContext context, HashSet<string> valued, HashSet<string> flags, SemanticConnect connect, Func<string, string?> environment, int words, string verb,
+    private static async Task<int> Run(string[] args, CliContext context, HashSet<string> valued, HashSet<string> flags, SemanticConnect connect, int words, string verb,
         Func<IReadOnlyList<string>, CliArgs, (string Statement, string Model, string? Problem)> statement)
     {
         var parsed = CliArgs.Parse(args, flags, valued);
@@ -100,7 +98,6 @@ public static class SemanticNoun
         }
         var (text2, model, problem) = statement(parsed.Words, parsed);
         if (problem is not null) { await context.Error.WriteLineAsync($"semantic {verb}: {problem}."); return CliExit.Usage; }
-        if (SemanticCredential.RemovedVariableProblem(environment) is { } removed) { await context.Error.WriteLineAsync(removed); return CliExit.Failure; }
 
         try
         {

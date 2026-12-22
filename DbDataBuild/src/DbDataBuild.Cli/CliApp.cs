@@ -145,12 +145,11 @@ public static class CliApp
                     var ppPackage = new Option<string?>("--package") { Description = "The package's name on the runner (default: the project folder's name)" };
                     var ppRange = new Option<string?>("--runtime-range") { Description = "The engine versions the package accepts, instead of this tool's minor line (`0.4.x`, `>=0.4 <1`)" };
                     var ppOut = new Option<string?>("--out") { Description = "Write the package (package.yaml and files/; for --to gateway gateway.json, models/ and data-sources/) to this directory; nothing is sent, the console deploys it" };
-                    var ppRunnerSchedules = new Option<bool>("--runner-schedules") { Description = "The runner schedules the plans from the first activation; always so since the Build server and its scheduler were deleted (plan 33 SC23), and the option is kept so a script that gives it still runs" };
                     var ppOperations = new Option<bool>("--operations") { Description = "Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `sample_data`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding" };
                     cmd.Options.Add(ppOperations);
-                    cmd.Options.Add(ppProject); cmd.Options.Add(ppTo); cmd.Options.Add(ppPackage); cmd.Options.Add(ppRange); cmd.Options.Add(ppRunnerSchedules); cmd.Options.Add(ppOut);
+                    cmd.Options.Add(ppProject); cmd.Options.Add(ppTo); cmd.Options.Add(ppPackage); cmd.Options.Add(ppRange); cmd.Options.Add(ppOut);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => Runner.ProjectPublishCommand.Run(spec, pr.GetValue(ppProject)!.FullName,
-                        new Runner.PublishOptions(pr.GetValue(ppTo)!, pr.GetValue(ppPackage), pr.GetValue(ppRange), pr.GetValue(ppOut), pr.GetValue(ppRunnerSchedules), pr.GetValue(ppOperations)),
+                        new Runner.PublishOptions(pr.GetValue(ppTo)!, pr.GetValue(ppPackage), pr.GetValue(ppRange), pr.GetValue(ppOut), pr.GetValue(ppOperations)),
                         o, e, environment ?? Environment.GetEnvironmentVariable)));
                     break;
                 case "project agent-kit":
@@ -475,17 +474,14 @@ public static class CliApp
                         var smMaxRows = verb is "query" or "explain" or "describe" ? new Option<int?>("--max-rows") { Description = "At most this many rows are read (default 100, at most 10000)" } : null;
                         var smSearch = verb == "members" ? new Option<string?>("--search") { Description = "Only the values that contain this text" } : null;
                         var smLimit = verb == "members" ? new Option<int?>("--limit") { Description = "At most this many values (default: the Gateway's)" } : null;
-                        var smGateway = new Option<string?>("--gateway") { Description = "Gone with the Build server (plan 33 SC23): answers that --address is given instead" };
                         var smAddress = new Option<string?>("--address") { Description = "The Gateway's Flight SQL address, https://host:7821" };
-                        var smPort = new Option<int?>("--flight-port") { Description = "Gone with the Build server (plan 33 SC23): the port is part of --address" };
                         var smCa = new Option<string?>("--ca-file") { Description = "A PEM file with the certificate authority the Gateway's certificate is checked against" };
                         var smInsecure = new Option<bool>("--insecure") { Description = "Do not check the Gateway's certificate (a test Gateway only)" };
-                        var smServerDir = new Option<string?>("--server-dir") { Description = "Gone with the Build server (plan 33 SC23): answers that --address is given instead" };
                         foreach (var o in new Option?[] { smSql, smRequest, smMaxRows, smSearch, smLimit }.OfType<Option>()) cmd.Options.Add(o);
-                        foreach (var o in new Option[] { smGateway, smAddress, smPort, smCa, smInsecure, smServerDir }) cmd.Options.Add(o);
+                        foreach (var o in new Option[] { smAddress, smCa, smInsecure }) cmd.Options.Add(o);
                         cmd.SetAction(pr => Reported(pr, spec, (o, e) => SemanticCommand.Run(spec, verb, pr.GetValue(smModel)!, smAttribute is null ? null : pr.GetValue(smAttribute),
                             smSql is null ? null : pr.GetValue(smSql), smRequest is null ? null : pr.GetValue(smRequest), smMaxRows is null ? null : pr.GetValue(smMaxRows), smSearch is null ? null : pr.GetValue(smSearch), smLimit is null ? null : pr.GetValue(smLimit),
-                            new SemanticCommand.Connection(pr.GetValue(smGateway), pr.GetValue(smAddress), pr.GetValue(smPort), pr.GetValue(smCa), pr.GetValue(smInsecure), pr.GetValue(smServerDir)), input, environment ?? Environment.GetEnvironmentVariable, o, e)));
+                            new SemanticCommand.Connection(pr.GetValue(smAddress), pr.GetValue(smCa), pr.GetValue(smInsecure)), input, o, e)));
                         break;
                     }
                 case "help dialects":

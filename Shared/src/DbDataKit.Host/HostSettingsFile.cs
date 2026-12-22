@@ -79,7 +79,7 @@ public static partial class HostSettingsFile
     /// <summary>The section that names the Windows front's names and certificates (<see cref="HostFrontName"/>).</summary>
     public const string FrontKey = "front";
     private static readonly string[] FrontNameKeys = ["name", "certificate"];
-    private static readonly string[] ServiceKeys = ["image", "publish", "outbound", ServerGroup.SettingsKey];
+    private static readonly string[] ServiceKeys = ["image", "publish", ServerGroup.SettingsKey];
     private static readonly string[] StateKeys = ["engine", "connection", "image"];
 
     // the keys of a connection string that name a login or its password, in the spellings SqlClient and Npgsql take
@@ -145,9 +145,6 @@ public static partial class HostSettingsFile
             if (!PinnedImage().IsMatch(image))
                 throw new HostSettingsException($"{source}: `services.{name}.image` (line {imageNode.Line}) is '{image}', which is not pinned; name it by its digest, " +
                     "like `<image>@sha256:<digest>`, or an image built on this machine by its id (`docker image inspect --format '{{.Id}}' <image>`).");
-            if (settings.GetEntry("outbound") is { } outbound)
-                throw new HostSettingsException($"{source}: `services.{name}.outbound` (line {outbound.Key.Line}) is no longer read: what a service reaches through the egress sidecar is the service's own outbound list " +
-                    "(the Runner's runner.yaml, the Workspace's workspace.yaml), which the console gives the host. Remove the line, and set the list on the service's page in the console.");
             services.Add(new HostedService(service, image, Publish(settings, service, source, name, root.Get(ConsoleKey) is not null)) { Group = Group(settings, service, source, name) });
         }
         var watch = root.Get("watch_seconds") is { } watchNode ? Whole(watchNode, source, "watch_seconds", 1, 3600) : 5;

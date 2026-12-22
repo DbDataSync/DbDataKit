@@ -87,13 +87,13 @@ public static class RunnerCli
         StateDatabase Open(CliArgs args)
         {
             var directory = DirectoryOf(args, environment);
-            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")));
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment)));
         }
 
-        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo", "group"], "[--repo <server directory>]",
+        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
             args => new GroupOutboundList(GroupConfigOf(args, environment)),
             (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, OutboundCommand.SetVerb, outcome, ViaKind: "command",
-                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail))),
+                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment)), Detail: System.Text.Json.JsonSerializer.Serialize(detail))),
             (args, list) =>
             {
                 var directory = DirectoryOf(args, environment);
@@ -114,10 +114,10 @@ public static class RunnerCli
         StateDatabase Open(CliArgs args)
         {
             var directory = DirectoryOf(args, environment);
-            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")));
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupOf(DirectoryOf(args, environment)));
         }
 
-        return DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo", "group"], "[--repo <server directory>]",
+        return DbDataKit.Web.Trust.GroupKeyCommand.Create(new DbDataKit.Web.Trust.GroupKeyCommandOptions(Program, ["repo"], "[--repo <server directory>]",
             args =>
             {
                 var store = new RunnerSecretStore(DirectoryOf(args, environment), environment);
@@ -125,7 +125,7 @@ public static class RunnerCli
             },
             Discard: null,
             (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, DbDataKit.Web.Trust.GroupKeyCommand.ResetVerb, outcome, ViaKind: "command",
-                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment), args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
+                TargetKind: "group", TargetId: RunnerSettings.GroupOf(DirectoryOf(args, environment)), Detail: System.Text.Json.JsonSerializer.Serialize(detail)))));
     }
 
     /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: the database the environment or <c>server.yaml</c> names (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
@@ -157,7 +157,7 @@ public static class RunnerCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "channels", "group" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
             await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--skip-folder-permissions-check] [--development].");
@@ -205,12 +205,12 @@ public static class RunnerCli
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // in a host's container with no state named: the host's state database, written into server.yaml with this runner's own login
                     // Design: docs/host-service.md#the-state-database
-                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(resolvedState.Settings, RunnerState.SettingsFile(directory), RunnerState.ScopeOf(RunnerSettings.GroupOf(directory, parsed.Get("group"))), service.Program, environment, line => context.Error.WriteLine(line)))
+                    if (DbDataKit.State.Cli.HostStateSettings.WriteIfMissing(resolvedState.Settings, RunnerState.SettingsFile(directory), RunnerState.ScopeOf(RunnerSettings.GroupOf(directory)), service.Program, environment, line => context.Error.WriteLine(line)))
                         resolvedState = RunnerState.Resolve(directory, environment);
                     ServiceStateEngine.Require(resolvedState.Settings, RunnerSettings.ServiceName, "Runner", RunnerState.SettingsFile(directory), resolvedState.Sources.Engine);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
-                    settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(directory, environment), parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupOf(directory, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                    settings = new RunnerSettings(directory, listen.Address) { Volume = RunnerSettings.VolumeOf(directory, environment), ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsOf(RunnerSettings.VolumeOf(directory, environment)), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupOf(directory), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
                 {
@@ -482,10 +482,7 @@ public static class RunnerCli
             $"[on|off] {Where}", (args, context) => PackageRequireSignaturesAsync(args, context, environment),
             DataSchemas.Object([("require_signatures", DataSchemas.Boolean)], "require_signatures")),
         new Verb("require-trial-run", "Show, or with on or off set, whether a version reaches production only after a trial run: a run that succeeded in a channel other than prod, where its connections are bound to that channel's own (plan 27a IX16; a dry run does not count)", EffectClass.TargetDataWrites,
-            $"[on|off] {Where}", (args, context) => PackageRequireTrialRunAsync(args, context, environment, "require-trial-run"),
-            DataSchemas.Object([("require_trial_run", DataSchemas.Boolean)], "require_trial_run")),
-        new Verb(FormerRequireTrialRun, "The former name of require-trial-run: it does the same and warns, naming the new verb", EffectClass.TargetDataWrites,
-            $"[on|off] {Where}", (args, context) => PackageRequireTrialRunAsync(args, context, environment, FormerRequireTrialRun),
+            $"[on|off] {Where}", (args, context) => PackageRequireTrialRunAsync(args, context, environment),
             DataSchemas.Object([("require_trial_run", DataSchemas.Boolean)], "require_trial_run")),
         new Verb("allow-production-binding", "Choose, as an explicit and recorded act, that a channel other than prod uses the connection prod uses for a slot of the package (plan 27a IX17): what the task sends or writes there reaches production's far side. Without --confirm nothing changes; --revoke takes the choice back", EffectClass.TargetDataWrites,
             $"<package> <slot> <channel> [--confirm] [--revoke] [--note <text>] {Where}", (args, context) => PackageAllowProductionBindingAsync(args, context, environment),
@@ -629,13 +626,8 @@ public static class RunnerCli
         return CliExit.Ok;
     }
 
-    /// <summary>The verb's name before a run in another channel was called a trial run; it still works and warns.</summary>
-    private const string FormerRequireTrialRun = "require-sandbox-run";
-
-    private static async Task<int> PackageRequireTrialRunAsync(string[] args, CliContext context, Func<string, string?>? environment, string verb)
+    private static async Task<int> PackageRequireTrialRunAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        if (verb == FormerRequireTrialRun)
-            await context.Error.WriteLineAsync($"Warning: 'package {FormerRequireTrialRun}' is now 'package require-trial-run'; the old name still works for now and will be removed.");
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 1 || (parsed.Words.Count == 1 && parsed.Words[0] is not ("on" or "off")))
         {

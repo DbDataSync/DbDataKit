@@ -3,7 +3,7 @@ using DbDataBuild.Core;
 namespace DbDataBuild.Cli.Runner;
 
 /// <summary>What `project publish` was asked.</summary>
-internal sealed record PublishOptions(string To, string? Package, string? RuntimeRange, string? Out, bool RunnerSchedules = false, bool Operations = false);
+internal sealed record PublishOptions(string To, string? Package, string? RuntimeRange, string? Out, bool Operations = false);
 
 /// <summary>
 /// `dbdatabuild project publish --to gateway --out` writes the models and data sources a Gateway publish would send, with no login (<see cref="ProjectPublishGateway"/>).
@@ -17,7 +17,6 @@ internal static class ProjectPublishCommand
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
         if (o.To == "gateway") return ProjectPublishGateway.Run(spec, root, o.Out, output, error);
         if (o.To != "runner") { error.WriteLine($"--to is `runner` or `gateway`, not `{o.To}`."); return CommandExit.Usage; }
-        if (o.Operations && o.RunnerSchedules) { error.WriteLine("--operations writes the manual-only operations package; --runner-schedules belongs to the refresh package."); return CommandExit.Usage; }
         if (o.Out is null) { error.WriteLine("Give --out <directory> to write the package; it reaches a runner through the console's deploy."); return CommandExit.Usage; }
         var package = o.Package ?? (o.Operations ? BuildOperations.PackageOf(Path.GetFileName(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))) : RunnerProject.DefaultPackageName(root));
 

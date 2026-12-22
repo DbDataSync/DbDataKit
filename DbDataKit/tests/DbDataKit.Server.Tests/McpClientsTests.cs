@@ -287,7 +287,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(ConsoleMcp.NoClientToken, (string)why!["error"]!);
         var (old, whyOld) = await Call(HttpMethod.Post, "/mcp", body: ping, bearer: "ddka_3f9c_secret");
         Assert.Equal(HttpStatusCode.Unauthorized, old);
-        Assert.Equal(ConsoleMcp.RetiredClientToken, (string)whyOld!["error"]!);
+        Assert.Equal(ConsoleMcp.NoClientToken, (string)whyOld!["error"]!);
     }
 
     [Fact]
