@@ -2301,7 +2301,20 @@ seccomp profile refuses a vsock socket, so with `listen: vsock` the host's conta
 
 ### SELinux and the host's container
 
-SELINUX_RESULTS
+On Fedora CoreOS with SELinux enforcing, CI ran a container of the host image with each label and checked two things: that it could ask the
+platform's socket for the platform's version, and that it could write in `/etc/dbdatakit` and read the keeper's key in `/etc/dbdatakit-vm`.
+
+| Label | The platform's socket | The host's folders and the keeper's key |
+| --- | --- | --- |
+| The default (`container_t`) | refused | refused |
+| `label=type:container_engine_t` | refused | refused |
+| `label=type:spc_t` | works | works |
+| `label=disable` | works | works |
+
+`container_t` and `container_engine_t` are confined types: the policy lets them use only files labelled for containers, and the socket, the
+host's folders and the keeper's key are not. `spc_t`, the type of a super-privileged container, is the narrowest that works. `label=disable` runs
+the container as `spc_t`, so the host's container takes `--security-opt label=disable`, which Docker and Podman both accept. A container that holds
+the platform's socket can already start a privileged container, so `spc_t` gives the host no access it would not have through the socket.
 
 ## The host on Windows (wslc)
 
