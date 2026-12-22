@@ -120,7 +120,7 @@ sandboxed on the Runner. What comes after it is in the open design "Later" below
 | SANDBOX-30 | The time limit of a sandboxed task: the launcher's default ceiling `limits.timeout_seconds` becomes 3600 seconds, the Runner's default time limit of a task. A task whose limit is over the ceiling is refused before it starts, in place of being lowered. The message names the service, the server it runs on and the setting with a path relative to that service's folders, never an absolute path, since a container's mounts make an absolute path misleading. Example: "Task `orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder." Under the plan CONTAINERS the ceiling is the host service's setting and the message names it. `docs/sandbox.md` and `docs/integrations.md` ("How a package runs") change with it | none | S | tests: with the defaults, a task with `timeout: 2h` is refused with that message and never starts; a task with `timeout: 45m` runs; the launcher's default ceiling is 3600 |
 | SANDBOX-31 | An HTTP connection's host lists become address patterns, and redirects are checked (owner, 2026-12-04; not urgent, for a clear and consistent rule). Every entry of `hosts.extra` is a full address pattern with a scheme, a host that may hold a wildcard, an optional port and an optional path, for example `https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net/*`; `deny` and `sign_in` take the same form, so one entry reads the same in each list. A bare host name is refused when the file is loaded, naming the entry and the form to write. The rule that another host must use `https` unless the endpoint is plain `http` goes, as each entry says its own scheme. Every redirect an API answers with is checked against the lists before it is followed, the same as a request the job sends; a redirect off the lists is refused with the code the request would get, and the sign-in is never carried to a host that does not get it. It builds on the host lists that are built (`docs/integrations.md`, "Which hosts an HTTP connection may reach") | none | S | tests: an entry with a scheme, a wildcard host, a port and a path allows only matching addresses; a bare host name fails to load naming the entry; a redirect from the endpoint to an unlisted host is refused before it is followed and one to a listed host is followed with the sign-in only where the lists give it; the console's connection screen shows the patterns |
 | SANDBOX-32 | Bun's licence in every package that carries Bun (the Workspace's today): the release job takes Bun's licence file from the pinned release's tag, checks it against a hash recorded beside `bun.pin` as it checks the archive, and puts it in `bun/` beside the program; the package's third-party notices gain a line naming Bun (MIT) and the JavaScriptCore it includes (LGPL 2), with where its source is published. What the LGPL asks of a redistributed program that includes it is checked when the task is built, and anything more it asks is added (owner, 2026-12-04) | none | S | a test of the release job's output finds Bun's licence file in `bun/` with the recorded hash and the notices line in the Workspace's package |
-| SANDBOX-33 | The Runner records each open HTTP connection it gives a task that runs Unsandboxed (allowed): when it hands out the grant of a slot whose connection is open (`hosts.extra: ["*"]`), it writes an entry in its audit and a line on the run naming the task, the version, the slot and the connection, whether `connections.allow_any_host` is on or off (owner, 2026-12-04). It stays until the `any-host` grant of the open design "Trust grants and the generic connection" replaces the setting. Example: Ben's allowed `scraper@3` opens its `web` slot on a Runner without `allow_any_host`; the run goes ahead, and its page and the Runner's audit show that it was given the open connection `web` | none | S | tests: an unsandboxed task given an open connection leaves one audit entry and one line on its run, with the setting on and with it off; a task given a connection that lists its hosts leaves neither |
+| SANDBOX-33 | The Runner records each open HTTP connection it gives a task that runs Unsandboxed (allowed): when it hands out the grant of a slot whose connection is open (`hosts.extra: ["*"]`), it writes an entry in its audit and a line on the run naming the task, the version, the slot and the connection, whether `connections.allow_any_host` is on or off (owner, 2026-12-04). It stays until the `any-host` allowance of the open design "Allowances and the generic connection" replaces the setting. Example: Ben's allowed `scraper@3` opens its `web` slot on a Runner without `allow_any_host`; the run goes ahead, and its page and the Runner's audit show that it was given the open connection `web` | none | S | tests: an unsandboxed task given an open connection leaves one audit entry and one line on its run, with the setting on and with it off; a task given a connection that lists its hosts leaves neither |
 
 ## What exists today
 
@@ -645,39 +645,40 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
 - **The designs already open below:** one SQL dialect everywhere, a shared data shape.
 
-### Trust grants and the generic connection
+### Allowances and the generic connection
 
-Worked out with the owner on 2026-12-03; not split into tasks yet.
+Worked out with the owner on 2026-12-03; not split into tasks yet. It depends on OPENBAO, which keeps the values a generic connection hands over.
+"Allowance" is this design's word, so it does not collide with TRUST's policy, which says which members may call what.
 
-- **Isolation and trust are separate.** Isolation is where a run runs (sandboxed or not). Trust is what an administrator allowed a package version
-  to receive or do, as named **grants** per version, each allowed on its own, labelled on the version's row and in the run, and audited. The
-  first grants: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
-  `unsandboxed` (the version may run in a process of its own). Later grants may follow, such as `any-host`. "Trusted" is the short word for a
-  version with at least one grant. The `unsandboxed` grant is given per binding, in each channel on its own, so a version can be trusted in a
-  development or test channel before production; it is the field `run_without_sandbox` of the binding in the server's `bindings.yaml`.
-- **A package says which grants it needs.** Each task declares the grants it asks for in its manifest (for example
-  `grants: [secrets]`, or a capability label while `package/1` is frozen, as `hosted-connections` is). An administrator can allow only grants a
-  version asks for; the Packages screen shows a waiting version with the grants it asks for, and a version that asks for none needs no
-  allowance. A run that needs a grant its version was not allowed is refused before it starts, naming the grant and the screen. A new version
-  that asks for the same grants as the one before still waits for its own allowance; whether an allowance can carry over is still open.
-- **The `any-host` grant** (owner, 2026-12-03, answering how an unsandboxed task may use an open HTTP connection): a task asks for it to use an open HTTP connection (`hosts.extra: ["*"]`), and an administrator
+- **Isolation and allowances are separate.** Isolation is where a run runs (sandboxed or not). An allowance is what an administrator allowed a
+  package version to receive or do, named per version, each allowed on its own, labelled on the version's row and in the run, and audited. The
+  first allowances: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
+  `unsandboxed` (the version may run in a process of its own). Later allowances may follow, such as `any-host`. The `unsandboxed` allowance is
+  given per binding, in each channel on its own, so a version can be allowed in a development or test channel before production; it is the field
+  `run_without_sandbox` of the binding in the server's `bindings.yaml`.
+- **A package says which allowances it needs.** Each task declares the allowances it asks for in its manifest (for example
+  `allowances: [secrets]`, or a capability label while `package/1` is frozen, as `hosted-connections` is). An administrator can allow only what a
+  version asks for; the Packages screen shows a waiting version with the allowances it asks for, and a version that asks for none needs no
+  allowance. A run that needs an allowance its version was not given is refused before it starts, naming the allowance and the screen. A new
+  version that asks for the same allowances as the one before still waits for its own; whether an allowance can carry over is still open.
+- **The `any-host` allowance** (owner, 2026-12-03, answering how an unsandboxed task may use an open HTTP connection): a task asks for it to use an open HTTP connection (`hosts.extra: ["*"]`), and an administrator
   allows it per task of a version. The Runner's setting gets three values instead of a yes or no: `always` (every open connection opens),
-  `never` (none does, whatever was granted) and `granted` (only for a task whose version was allowed `any-host`). Until it is built, the Runner
+  `never` (none does, whatever was allowed) and `granted` (only for a task whose version was given `any-host`). Until it is built, the Runner
   records in the audit and on the run each time it gives an unsandboxed task an open connection, also where the setting is off.
-- **A trusted version can still run sandboxed.** A version with the `secrets` grant runs in the sandbox and receives the generic connection's
-  values inside its container; it does not have to leave the sandbox to get a signing key or an API key for a third-party library.
-- **The generic connection** (`kind: generic` in `connection/2`, name to be decided): free `properties`, any of them a `secret:<name>`
-  reference, for a task that connects with a third-party library and no connection API. It also has standard endpoint properties, `endpoint:
+- **A version with allowances can still run sandboxed.** A version with the `secrets` allowance runs in the sandbox and receives the generic
+  connection's values inside its container; it does not have to leave the sandbox to get a signing key or an API key for a third-party library.
+- **The generic connection** (`kind: generic` in `connection/2`, name to be decided): free `properties`, any of them a `vault:` reference that the
+  Runner resolves (OPENBAO), for a task that connects with a third-party library and no connection API. It also has standard endpoint properties, `endpoint:
   { type, host, port, uri }`, which the task uses to configure its library, so changing them in the console moves the job like any other
   connection. The Runner checks the host and port against the outbound list before it hands the connection over, and the audit records the
   intended destination with each handout (run, slot, property names, never values), so it can be matched with network and security logs.
-- **Where it goes:** only to a version with the `secrets` grant; the console labels the connection "Gives secrets to the task" and warns when
+- **Where it goes:** only to a version with the `secrets` allowance; the console labels the connection "Gives secrets to the task" and warns when
   it is saved and bound; a Runner setting decides whether generic connections may be used at all.
-- **Overlaps to reuse:** the `secret:<name>` references and secret slots of `connection/2` (`ConnectionSecretSlots`), the field `run_without_sandbox` of a
+- **Overlaps to reuse:** the `vault:` references (OPENBAO) and the secret slots of `connection/2` (`ConnectionSecretSlots`), the field `run_without_sandbox` of a
   binding that holds the unsandboxed allowance today, the trusted versions of ACTIONS and PUBLISHING-3 and the trusted added connectors of this subject, which
-  should share one meaning of "trusted".
+  should share one meaning of an administrator's allowance.
 - **Still open:** the kind's name; whether a signing key or certificate also gets a hosted operation (sign, decrypt, attach) for versions with
-  no `secrets` grant; how the grants are versioned and shown on the Packages screen; and which subject owns the grants if ACTIONS and PUBLISHING
+  no `secrets` allowance; how the allowances are versioned and shown on the Packages screen; and which subject owns them if ACTIONS and PUBLISHING
   use them too.
 
 ### An administrator's override for a statement the parse refuses
@@ -718,7 +719,7 @@ service starts (git, `dotnet restore`, npm), which the library cannot see.
 Containers are built: with `network: gateway` in `host.yaml`, the host's egress sidecar is the only way out of the service containers, and its DNS
 server and firewall allow only what the service's list names (`docs/host-service.md`, "The gateway network"). That list is the service's own list in the console's
 central configuration repository, which the console gives the host with the host API call `outbound` (`docs/host-service.md`, "What each service
-may reach"). Rules for a service installed without the host (a Windows service, a systemd unit) are not built.
+may reach").
 
 **Why.** The outbound list stops our own code. Only the operating system or the container platform stops a program that ignores it. The rules are also a
 partial mitigation of supply chain attacks: a compromised package or build tool running in a service cannot send data to, or fetch code from, an
@@ -729,8 +730,6 @@ address that is not on the list.
 - Firewall rules match addresses, and the lists name hosts. A host such as a cloud provider's endpoint changes addresses often, so a list of addresses
   kept by hand is not workable. Options: rules that the platform keeps in step with DNS (Windows Firewall's FQDN-based dynamic keywords, an nftables
   set filled from DNS, a container network policy that matches DNS names), or one forward proxy that the firewall makes the only way out.
-- Whether a service installed without the host gets rules at all (firewall rules for its account on Windows and on Linux under systemd), and which
-  comes first.
 - How a list item that is a package source with mirrors and CDNs (NuGet, npm) is written.
 
 #### Outbound list: what the first form leaves out
