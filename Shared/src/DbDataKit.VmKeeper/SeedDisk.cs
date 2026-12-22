@@ -8,13 +8,16 @@ namespace DbDataKit.VmKeeper;
 /// (<see cref="Ignition.SeedScript"/>). Its first three entries are small, so the guest reads them without reading the rest: <c>version</c> (the
 /// release's version), <c>id</c> (new for each seed the keeper writes, so the guest applies a seed once) and <c>action</c> (<see cref="Install"/> or
 /// <see cref="Hold"/>). A seed that installs then carries <c>program/</c> (the host's release zip unpacked, with the files of the release beside it in
-/// <c>program/release/</c>), <c>host.yaml</c> (the first settings, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole
+/// <c>program/release/</c>), <c>host.yaml</c> (the first settings, when given), <c>trusted-commits</c> (commits to trust a release of, when given) and <c>images/*.tar</c> (images to load, when given). A disk needs whole
 /// sectors, so the archive is padded with zeros to a whole MiB, which tar reads as the end of the archive.
 /// Design: docs/vm-keeper.md#the-seed-disk
 /// </summary>
 public static class SeedDisk
 {
     private const int Padding = 1 << 20;
+
+    /// <summary>The file of a seed that lists, one a line, the commits the host in the VM trusts a release of; the guest adds them to its settings (<c>dbdatakit settings trust</c>).</summary>
+    public const string TrustedCommitsFile = "trusted-commits";
 
     /// <summary>The action of a seed that installs its release, or upgrades to it over an installed one.</summary>
     public const string Install = "install";
@@ -28,7 +31,7 @@ public static class SeedDisk
     /// <paramref name="hostSettings"/> and the image archives <paramref name="imageArchives"/>.
     /// </summary>
     /// <returns>The seed's id.</returns>
-    public static string Write(string path, string version, string releaseZip, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives)
+    public static string Write(string path, string version, string releaseZip, IReadOnlyList<string> releaseFiles, string? hostSettings, IReadOnlyList<string> imageArchives, IReadOnlyList<string>? trustedCommits = null)
     {
         CheckVersion(version);
         foreach (var file in releaseFiles.Append(releaseZip).Concat(imageArchives).Concat(hostSettings is null ? [] : [hostSettings]))
@@ -76,6 +79,11 @@ public static class SeedDisk
                 {
                     using var content = File.OpenRead(hostSettings);
                     AddFile(tar, "host.yaml", content, content.Length, 0x1A4);
+                }
+                if (trustedCommits is { Count: > 0 })
+                {
+                    var listed = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', trustedCommits) + "\n"));
+                    AddFile(tar, TrustedCommitsFile, listed, listed.Length, 0x1A4);
                 }
                 if (imageArchives.Count > 0) AddFolder(tar, "images");
                 foreach (var archive in imageArchives)

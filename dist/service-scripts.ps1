@@ -5,7 +5,11 @@
 # The service runs from a copy of the program under %ProgramData%\DbDataKit\programs\<product>\<version>, never from Scoop's app folder, which Scoop
 # must be free to replace on an update. The install registers the service with the program's own `service install`, starts it and waits for its
 # health check; it joins no console: the console's Add server page (or `dbdatakit-console setup invite <product>`) prints the command that does.
-# Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service
+# The regions keep_* are the scripts of a product whose own command registers its service (`scoopKeepsService`, the host service): Scoop puts the files in
+# place and leaves the service to `service install`, which the administrator runs with options of their own. The service runs from the `current` folder of
+# the Scoop app. Scoop refuses to update a program that runs, so the administrator stops the service first and the new version's post_install starts
+# it again; an uninstall stops the service and unregisters it.
+# Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service, docs/install.md#on-windows
 
 # >>> bound by dist/dist.py
 $Product = ''
@@ -132,6 +136,52 @@ if ($global) {
   } elseif (UnderFolder (ServicePath $Service) $programRoot) {
     # an update: the service stops here and runs the new version's copy once its install registers it
     try { Stopped $Service } catch { Write-Warning "${Product}: $($_.Exception.Message)" }
+  }
+}
+#endregion
+
+#region keep_common
+function Fail([string]$message) { throw "${Product}: $message" }
+function Say([string]$message) { Write-Host "${Product}: $message" }
+$appDir = Split-Path $dir -Parent
+function Words([string]$text) { return @($text -split ' ' | Where-Object { $_ }) }
+#endregion
+
+#region keep_check
+if (-not $global) { Fail "this package installs a service of the machine: install it with 'scoop install -g $Product' from an elevated prompt (remove this per-user install with 'scoop uninstall $Product')." }
+$registered = ServicePath $Service
+if ($registered -and -not (UnderFolder $registered $appDir)) {
+  Fail "the service $Service is registered from '$registered', not from this package. Use one install route per machine: run '$([IO.Path]::GetFileNameWithoutExtension($Exe)) service uninstall' from that program first."
+}
+#endregion
+
+#region keep_post_install
+# the zips the release carries for the system in the VM are saved under another extension so that Scoop copies them instead of unpacking them
+foreach ($kept in @(Get-ChildItem -LiteralPath $dir -Filter '*.zip_' -File -ErrorAction SilentlyContinue)) {
+  Move-Item -LiteralPath $kept.FullName -Destination ($kept.FullName.Substring(0, $kept.FullName.Length - 1)) -Force
+}
+# an update the administrator began with the service stopped starts it again: it runs from `current`, which now names this version
+$own = ServicePath $Service
+if ($own -and (UnderFolder $own $appDir)) {
+  $svc = Get-Service -Name $Service
+  if ($svc.Status -ne 'Running') { Start-Service -Name $Service; $svc.WaitForStatus('Running', '00:01:00'); Say "started $Service from this version" }
+}
+Say "To make the VM and register the service, run in an elevated prompt: $([IO.Path]::GetFileNameWithoutExtension($Exe)) service install (docs/host-service.md, 'On Windows, in the VM keeper's VM')."
+#endregion
+
+#region keep_pre_uninstall
+if ($global) {
+  $own = ServicePath $Service
+  if ($own -and (UnderFolder $own $appDir)) {
+    try {
+      Stopped $Service
+      # a removal unregisters the service and keeps the VM; an update leaves it registered, and the new version starts it
+      if ($cmd -eq 'uninstall') {
+        $program = if (Test-Path -LiteralPath $own) { $own } else { Join-Path $dir $Exe }
+        $removed = Run $program (Words $Unregister)
+        if ($removed.Code -ne 0) { Write-Warning "${Product}: $Unregister exited $($removed.Code): $($removed.Output.Trim())" }
+      }
+    } catch { Write-Warning "${Product}: $($_.Exception.Message)" }
   }
 }
 #endregion

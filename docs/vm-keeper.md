@@ -139,6 +139,7 @@ It holds, in this order:
 - `program/`: the release zip's files, with `dbdatakit` executable;
 - `program/release/`: the files `--release-file` names, such as `images.json`, `SHA256SUMS` and `release.sigstore.json`;
 - `host.yaml`: the settings `--host-settings` names, when given;
+- `trusted-commits`: the commits `--trust-release-commit` names, one a line, when given;
 - `images/`: the image archives `--load-images` names, each made with `docker save`.
 
 At each boot `dbdatakit-seed.service` reads `version`, `id` and `action` first. When `/var/lib/dbdatakit/seed/applied` holds the seed's id, the seed
@@ -146,10 +147,10 @@ was applied at an earlier boot and the service stops there. Otherwise it applies
 
 - `install` on a new VM: it puts the program into `/opt/dbdatakit` (and gives it the SELinux labels of that folder when SELinux is on), loads each
   image archive with `docker load`, writes `/etc/dbdatakit/host.yaml` from the seed (or with `dbdatakit settings init --images` from the release's
-  `images.json` when the seed has none), and records the version in `/var/lib/dbdatakit/seed-version`.
+  `images.json` when the seed has none), adds the seed's `trusted-commits` to `trusted_release_commits` of that file (`dbdatakit settings trust`), and records the version in `/var/lib/dbdatakit/seed-version`.
 - `install` of the release installed already: nothing changes.
 - `install` of another release over an installed one: it loads the image archives first, keeps a copy of the installed program, puts the new
-  program in place and runs `dbdatakit upgrade --images` with the release's `images.json` before the host starts
+  program in place, adds the seed's `trusted-commits` to the settings, and runs `dbdatakit upgrade --images` with the release's `images.json` before the host starts
   ([Upgrading the host's release](#upgrading-the-hosts-release)).
 - `hold`: it writes `/run/dbdatakit-vm/hold`, and the host service does not start in this boot. The keeper uses it to roll the host back while no
   service runs.

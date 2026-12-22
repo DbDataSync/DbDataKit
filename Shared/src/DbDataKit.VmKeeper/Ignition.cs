@@ -349,6 +349,13 @@ public static class Ignition
               echo "installing release $version from the seed disk"
               put "$work/program"
               outcome="installed $version"
+              # the commits the keeper was told to trust a release of go into the settings, before anything checks a release against them
+              trust_commits() {
+                if [[ -f $work/{{SeedDisk.TrustedCommitsFile}} && -f $settings ]]; then
+                  mapfile -t commits < "$work/{{SeedDisk.TrustedCommitsFile}}"
+                  "$program" settings trust --settings "$settings" "${commits[@]}"
+                fi
+              }
               if [[ ! -f $settings ]]; then
                 if [[ -f $work/host.yaml ]]; then
                   install -D -m 0644 "$work/host.yaml" "$settings"
@@ -356,7 +363,9 @@ public static class Ignition
                 elif [[ -f $folder/release/images.json ]]; then
                   "$program" settings init --images "$folder/release/images.json" --settings "$settings"
                 fi
+                trust_commits
               elif [[ -n $from && -f $folder/release/images.json ]]; then
+                trust_commits
                 before=$(digest "$way_back")
                 echo "upgrading the services to the images of release $version"
                 if "$program" upgrade --images "$folder/release/images.json" --settings "$settings"; then

@@ -44,7 +44,7 @@ public sealed class SeedScriptTests : IDisposable
                       echo "{\"release\":\"{{version}}\"}" > "$SEED_TEST_ROOT{{GuestLayout.WayBackRecord}}"
                       [[ -f $SEED_TEST_ROOT/upgrade-fails ]] && exit 1
                     fi
-                    if [[ $1 == settings ]]; then mkdir -p "$(dirname "$6")"; echo "schema: host/1" > "$6"; fi
+                    if [[ $1 == settings && $2 == init ]]; then mkdir -p "$(dirname "$6")"; echo "schema: host/1" > "$6"; fi
                     exit 0
 
                     """.Replace("\r\n", "\n"));
@@ -52,7 +52,7 @@ public sealed class SeedScriptTests : IDisposable
         return zip;
     }
 
-    private string Seed(string version, bool hold = false, bool images = false)
+    private string Seed(string version, bool hold = false, bool images = false, IReadOnlyList<string>? trusted = null)
     {
         var device = Path_(Device);
         Directory.CreateDirectory(Path.GetDirectoryName(device)!);
@@ -65,7 +65,7 @@ public sealed class SeedScriptTests : IDisposable
             archives.Add(Path.Combine(work, "services.tar"));
             File.WriteAllText(archives[0], "images");
         }
-        return SeedDisk.Write(device, version, Release(version), [imagesJson], null, archives);
+        return SeedDisk.Write(device, version, Release(version), [imagesJson], null, archives, trusted);
     }
 
     private (int Code, string Output) Boot()
@@ -106,6 +106,34 @@ public sealed class SeedScriptTests : IDisposable
         Assert.True(File.Exists(Path_(HostSettingsFile.DefaultPath)));
         Assert.Equal(new SeedReport("installed", "1.0.0", null, Guest.Report()!.Log), Guest.Report());
         Assert.Null(Guest.PreviousRelease);
+    }
+
+    [Fact]
+    public void The_commits_a_seed_lists_go_into_the_new_settings_and_into_the_settings_an_upgrade_starts_from()
+    {
+        Skip();
+        const string first = "26d16513386ffaa790b1c32f927544f1322e4194";
+        const string second = "0123456789abcdef0123456789abcdef01234567";
+        Seed("1.0.0", trusted: [first]);
+        var (code, output) = Boot();
+        Assert.True(code == 0, output);
+        var settings = Path_(HostSettingsFile.DefaultPath);
+        Assert.Contains($"1.0.0 settings trust --settings {settings} {first}", Calls);
+        Assert.True(Calls.IndexOf("settings init", StringComparison.Ordinal) < Calls.IndexOf("settings trust", StringComparison.Ordinal));
+
+        Seed("1.1.0", trusted: [first, second]);
+        (code, output) = Boot();
+        Assert.True(code == 0, output);
+        // the trust is in the settings before the upgrade checks the release's images against it
+        var calls = Calls;
+        Assert.Contains($"1.1.0 settings trust --settings {settings} {first} {second}", calls);
+        Assert.True(calls.IndexOf("1.1.0 settings trust", StringComparison.Ordinal) < calls.IndexOf("1.1.0 upgrade --images", StringComparison.Ordinal));
+
+        // a seed that lists no commit trusts none
+        Seed("1.2.0");
+        (code, output) = Boot();
+        Assert.True(code == 0, output);
+        Assert.DoesNotContain("1.2.0 settings trust", Calls);
     }
 
     [Fact]
