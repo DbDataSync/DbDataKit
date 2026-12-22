@@ -21,6 +21,8 @@ public sealed class HostContainerTests
     [Fact]
     public void The_host_s_container_has_the_platform_s_socket_and_its_folders_at_their_own_paths_and_runs_on_the_machine_s_network()
     {
+        // the host runs in a container only on Linux, where the paths of host.yaml are Linux paths
+        if (OperatingSystem.IsWindows()) return;
         var settings = Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n");
         var spec = HostContainerSpec.For(settings, "/etc/dbdatakit/host.yaml", HostContainerSpec.FirstName(settings.Prefix), "dbdatakit-host@" + Digest);
         var body = spec.Body(HostContainerSpec.DockerRestartPolicy);
@@ -67,6 +69,8 @@ public sealed class HostContainerTests
     [Fact]
     public void Settings_outside_the_host_s_folders_are_mounted_too()
     {
+        // the host runs in a container only on Linux, where the paths of host.yaml are Linux paths
+        if (OperatingSystem.IsWindows()) return;
         var spec = HostContainerSpec.For(Read($"schema: host/1\nservices:\n  console:\n    image: {Digest}\n"), "/srv/conf/host.yaml", "dbdatakit", "img");
         Assert.Contains("/srv/conf:/srv/conf", spec.Binds);
     }

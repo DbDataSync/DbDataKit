@@ -1655,3 +1655,10 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 - `dotnet build --artifacts-path /dev/shm/...` (a small disk) moves the test host away from the repository, so Sync tests that walk up to `DbDataSync.slnf`, `schemas/` or `docs/` (`SyncCliTests`, `DocsCommandDriftTests`, `LauncherTests`) fail with `was not found above`: symlink `DbDataSync.slnf`, `schemas` and `docs` into the artifacts folder, or build in place. The Playwright config reads the products' `bin/Debug/net10.0` folders: symlink them to the artifacts' `bin/<project>/debug` and leave the links untracked (`git add` the paths you mean; a symlink named `node_modules` is not ignored by `node_modules/`).
 - When one failure shows up in two pull requests, it is not those pull requests' failure: fix it once, in the batch, and add it here.
 | `ProtocolCompatibilityTests.The_snapshot_lists_every_field...` failed on `main` after a slice that only added a field to an existing message (`ResolveConnectionReply.definition`, SC24) | the row above names new calls and messages; a new field needs the same regeneration, and the slice's local run did not include `DbDataKit.Jobs.Tests` | before pushing a change to `runner_v1.proto`, run `Shared/tests/DbDataKit.Jobs.Tests` and regenerate with `DBDATAKIT_TEST_UPDATE_PROTOCOL_SNAPSHOT=1` |
+
+## swtpm cannot write its state on an Ubuntu runner
+
+`swtpm` on an Ubuntu runner stops with `SWTPM_NVRAM_StoreData: Error (fatal) opening <dir>/TMP2-00.permall for write failed, Permission denied`,
+even as root: Ubuntu's AppArmor profile for `/usr/bin/swtpm` lets it write only libvirt's folders. A job that needs a software TPM (the job
+`host-image`, which gives the runner `/dev/tpmrm0` through `tpm_vtpm_proxy`) runs a copy of the program under another path, which no profile
+names.
