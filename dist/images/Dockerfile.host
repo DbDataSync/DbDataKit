@@ -1,8 +1,8 @@
 # The host service's image: the program `dbdatakit` (self-contained, with the relay of each service container's endpoint in relay/ beside it) in
 # /opt/dbdatakit on Ubuntu, with systemd-creds and the TPM libraries, which seal the master key to the machine's TPM (`master_key: tpm`). The host
 # runs from it in a container of its own, which it makes from its settings: `dbdatakit host install` in a short-lived container of this image creates
-# it, the platform's restart policy keeps it running, and a handover replaces it with a container of the next image. No file keeps its setuid or
-# setgid bit.
+# it, the platform's restart policy keeps it running, and a handover replaces it with a container of the next image. It runs as root, as the host's
+# unit does: it holds the platform's socket, writes the host's folders, which root owns, and opens the TPM. No file keeps its setuid or setgid bit.
 # Design: docs/host-service.md#the-host-in-its-own-image
 # Built from the root of the repository, with the program published (or the release's zip unpacked) into a folder given as the build context
 # `program`:
