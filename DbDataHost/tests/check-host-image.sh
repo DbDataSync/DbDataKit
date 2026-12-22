@@ -89,6 +89,15 @@ chmod 0755 "$folders"
   echo "  engine: postgres"
   echo "  image: $(id_of "${images[state]}")"
 } > "$folders/host.yaml"
+# where the machine has a TPM 2.0 (CI gives the runner a software one), the master key is sealed to it from inside the host's container
+tpm=false
+if [[ -e /dev/tpmrm0 ]]; then
+  echo "master_key: tpm" >> "$folders/host.yaml"
+  tpm=true
+elif [[ ${DBDATAKIT_TEST_TPM:-} == required ]]; then
+  echo "DBDATAKIT_TEST_TPM=required, and the machine has no /dev/tpmrm0"
+  exit 1
+fi
 cp "$folders/host.yaml" "$work/host.yaml"
 
 # the machine's command, as the host image prints it
@@ -105,6 +114,12 @@ services_up "after the install"
 [[ $(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' dbdatakit) == unless-stopped ]] || { echo "the host's restart policy is not unless-stopped"; exit 1; }
 [[ $(< "$folders/host-container/image") == $(id_of "$host_image") ]] || { echo "the host's record names $(< "$folders/host-container/image"), not the host image"; exit 1; }
 echo "the install made the host's container and the host started the services in ${took[install]} s"
+if [[ $tpm == true ]]; then
+  [[ $(docker inspect -f '{{range .HostConfig.Devices}}{{.PathOnHost}} {{end}}' dbdatakit) == *"/dev/tpmrm0"* ]] || { echo "the host's container has no /dev/tpmrm0"; exit 1; }
+  echo "systemd-creds in the host's container: $(docker exec dbdatakit systemd-creds has-tpm2 2>&1 | tr '\n' ' ')"
+  [[ -n $(ls -A "$folders/host-keys" 2> /dev/null) ]] || { echo "the host sealed no master key in $folders/host-keys"; exit 1; }
+  echo "the host in its container sealed the master key to the TPM (/dev/tpmrm0) with systemd-creds; each start below opens it again"
+fi
 
 # 2. the command with a host running: it runs in the host's container (where `host health` answers), and a console command passes to the console
 dbdatakit host health || { echo "the command did not run in the running host's container"; exit 1; }
@@ -123,6 +138,28 @@ joined() {
 }
 joined "after the install"
 echo "the command ran in the running host, and the console, asked through it, lists the Gateway and the Runner as joined"
+
+# a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
+# service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it
+hold_lock() {
+  local service=$1 seconds=$2
+  mapfile -t run < "$folders/host-container/run-options"
+  docker run --rm "${run[@]}" --entrypoint flock "$host_image" "$folders/$service.lock" sleep "$seconds" > /dev/null 2>&1 &
+  sleep 2
+}
+
+# 2b. a service's lock taken in another container: the host's watch leaves the stopped Runner alone until the lock is let go, then starts it again
+mark=$(clock)
+hold_lock runner 20
+docker stop dbdatakit-runner > /dev/null
+sleep 10
+[[ $(state dbdatakit-runner) == "exited "* ]] || { echo "the host started the Runner while another container held its lock: $(state dbdatakit-runner)"; exit 1; }
+docker logs --since 15s dbdatakit 2>&1 | grep -q "Another dbdatakit command works on the runner" || { echo "the host's log does not say it leaves the Runner alone"; exit 1; }
+for _ in $(seq 1 60); do [[ $(state dbdatakit-runner) == running* ]] && break; sleep 1; done
+[[ $(state dbdatakit-runner) == running* ]] || { echo "the host did not start the Runner again once the lock was let go"; exit 1; }
+for _ in $(seq 1 120); do services_up "" > /dev/null 2>&1 && break; sleep 1; done
+took[lock]=$(( $(clock) - mark ))
+echo "the host left the Runner alone while a one-off container of its image held the Runner's lock, and started it again once it was let go (${took[lock]} s)"
 
 # 3. the platform restarts: the restart policy brings the host back, and it starts the services again. Without systemd (a container that runs
 # dockerd itself) the platform is not restarted, and the check says so; CI's runners have it
@@ -212,7 +249,10 @@ echo "the journal read the host's log from a time, after a cursor, and followed 
 # 7. a handover to a second host image
 printf 'FROM %s\nLABEL org.dbdatakit.check=second-host\n' "$host_image" | docker build -q -t "$second" - > /dev/null
 mark=$(clock)
+# a command in another container holds the Runner's lock as the handover begins: the handover waits for it before it stops anything
+hold_lock runner 15
 dbdatakit host handover --image "$second" --wait 600 | tee "$work/handover.txt"
+grep -q "waits for the runner's lock" "$work/handover.txt" || { echo "the handover did not wait for the Runner's lock"; exit 1; }
 took[handover]=$(( $(clock) - mark ))
 for _ in $(seq 1 30); do [[ $(state dbdatakit) == gone ]] && break; sleep 1; done
 [[ $(state dbdatakit) == gone ]] || { echo "the first host's container is $(state dbdatakit), not removed"; exit 1; }
@@ -244,14 +284,14 @@ took[back]=$(( $(clock) - mark ))
 echo "the handover to a failing host was refused after its limit; host.yaml was put back and the services answered again ${took[back]} s after it began"
 
 [[ ${took[platform]} == "not run"* ]] || took[platform]="${took[platform]} s"
-summary="| ${took[install]} s | ${took[platform]} | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"
-echo "install, platform restart, crash, one-off command, journal, handover, refused handover and back: $summary"
+summary="| ${took[install]} s | ${took[lock]} s | ${took[platform]} | ${took[crash]} s | ${took[oneoff]} s | ${took[journal]} s | ${took[handover]} s | ${took[back]} s |"
+echo "install, lock, platform restart, crash, one-off command, journal, handover, refused handover and back: $summary"
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   {
     echo "### The host service from its own image on Docker"
     echo
-    echo "| Install | Platform restart to services up | Crash to ready | One-off command | Journal | Handover | Refused handover (limit 45 s) to services up |"
-    echo "| --- | --- | --- | --- | --- | --- | --- |"
+    echo "| Install | A service's lock in another container | Platform restart to services up | Crash to ready | One-off command | Journal | Handover | Refused handover (limit 45 s) to services up |"
+    echo "| --- | --- | --- | --- | --- | --- | --- | --- |"
     echo "$summary"
   } >> "$GITHUB_STEP_SUMMARY"
 fi

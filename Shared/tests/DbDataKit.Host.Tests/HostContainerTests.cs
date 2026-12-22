@@ -254,6 +254,35 @@ public sealed class HostContainerTests
         Assert.True(held.Held);
     }
 
+    [Fact]
+    public async Task A_handover_waits_for_a_command_that_holds_a_service_s_lock_before_it_stops_anything()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var machine = new Machine();
+        machine.Platform.NextHealth = "healthy";
+        using var held = new HostLockHold(machine.Folders);
+        held.Take();
+        // a command (key rotate, a state command) works on the Runner and holds its lock for a moment
+        var command = ServiceLock.TryTake(machine.Folders, "runner")!;
+        var said = new List<string>();
+        var stoppedWhileHeld = -1;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(500);
+            stoppedWhileHeld = machine.Platform.Stopped.Count;
+            command.Dispose();
+        });
+
+        var result = await machine.Handover().RunAsync("dbdatakit", "dbdatakit-host:2", TimeSpan.FromSeconds(5), held, said.Add, TestContext.Current.CancellationToken);
+
+        Assert.True(result.HandedOver, result.Message);
+        Assert.Equal(0, stoppedWhileHeld);
+        Assert.Contains(said, s => s.Contains("waits for the runner's lock", StringComparison.Ordinal));
+        // the locks are the next host's once the handover started it
+        using var free = ServiceLock.TryTake(machine.Folders, "runner");
+        Assert.NotNull(free);
+    }
+
     // a machine with a console and a Runner running, its settings file and the services' folders
     private sealed class Machine : IDisposable
     {

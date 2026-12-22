@@ -298,10 +298,10 @@ jobs:
           done
           docker build -f dist/images/Dockerfile.runtime -t dbdatakit-runtime:release dist/images
           docker build -f dist/images/Dockerfile.egress -t dbdatakit-egress:release .
-          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained "-p:Version=${VERSION%%-*}" "-p:InformationalVersion=$VERSION" \
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false "-p:Version=${VERSION%%-*}" "-p:InformationalVersion=$VERSION" \
             -o "$RUNNER_TEMP/host-image-program"
           docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:release .
-          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:release /check/check-image.sh
+          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:release /check/check-image.sh /check/native-parts-host.txt
       - name: No setuid or setgid file, every licence, each service its own user, the runtime image without the services
         run: dist/images/check-images.sh release
       # The console's state is on SQL Server or PostgreSQL: a PostgreSQL container beside it, named by the console's state variables.

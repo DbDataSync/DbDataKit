@@ -118,9 +118,14 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
             await platform.RemoveAsync(left.Id, cancel);
         }
 
-        await StopServicesAsync(Say, cancel);
+        // every service's lock, before anything stops: a command that works on a service (key rotate, the state commands) ends first, and none
+        // starts while the services stop and their folders are copied; the next host takes them again at its start
         var wayBack = WayBackIn(settings.Folders);
-        KeepWayBack(wayBack);
+        using (await TakeServiceLocksAsync(Say, cancel))
+        {
+            await StopServicesAsync(Say, cancel);
+            KeepWayBack(wayBack);
+        }
         Say($"The host keeps the way back: the host image it runs, and copies of {settingsPath} and of the services' host folders in {wayBack}.");
 
         held.Release();
@@ -155,10 +160,47 @@ public sealed class HostHandover(HostSettings settings, string settingsPath, ISe
         progress($"The handover is refused: {why}. The host removes {next} and goes back.");
         await platform.RemoveAsync(id, cancel);
         await held.WaitAsync(TimeSpan.FromMinutes(1), _ => progress("The host waits for the lock the next host held."), cancel);
-        await StopServicesAsync(Say, cancel);
-        RestoreWayBack(wayBack);
+        using (await TakeServiceLocksAsync(Say, cancel))
+        {
+            await StopServicesAsync(Say, cancel);
+            RestoreWayBack(wayBack);
+        }
         Say($"The host put the way back in place: {settingsPath} and the services' host folders are as they were, and it starts the services again.");
         return new HostHandoverResult(false, next, image, clock.Elapsed, $"The handover to {image} is refused: {why}. The host in {self} runs the services again on its own image.");
+    }
+
+    // each service's lock (ServiceLock), waiting up to its limit for a command that holds one; refuses the handover when one is still held then
+    private async Task<IDisposable> TakeServiceLocksAsync(Action<string> say, CancellationToken cancel)
+    {
+        var locks = new Locks();
+        try
+        {
+            foreach (var service in settings.Services)
+            {
+                if (ServiceLock.TryTake(settings.Folders, service.Name) is not { } taken)
+                {
+                    say($"The host waits for the {service.Name}'s lock {ServiceLock.PathOf(settings.Folders, service.Name)}, which a dbdatakit command holds.");
+                    taken = await ServiceLock.TakeAsync(settings.Folders, service.Name, ServiceLock.Wait, cancel)
+                        ?? throw new HostUpgradeException($"A dbdatakit command kept the {service.Name}'s lock {ServiceLock.PathOf(settings.Folders, service.Name)} for {ServiceLock.Wait.TotalMinutes:0} minutes, so the host hands nothing over; run the handover again once it ends.");
+                }
+                locks.Add(taken);
+            }
+            return locks;
+        }
+        catch
+        {
+            locks.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class Locks : List<IDisposable>, IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var held in this) held.Dispose();
+            Clear();
+        }
     }
 
     private static string Describe(ServiceContainer? seen) => seen switch

@@ -478,9 +478,9 @@ jobs:
           global-json-file: DbDataHost/global.json
       - name: Build the host service's image
         run: |
-          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained -o "$RUNNER_TEMP/host-image-program"
+          dotnet publish DbDataHost/src/DbDataHost -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/host-image-program"
           docker build -f dist/images/Dockerfile.host --build-context "program=$RUNNER_TEMP/host-image-program" -t dbdatakit-host:dev .
-          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:dev /check/check-image.sh
+          docker run --rm --user 0 --entrypoint /bin/bash -v "$PWD/dist/images:/check:ro" dbdatakit-host:dev /check/check-image.sh /check/native-parts-host.txt
           mkdir -p "$RUNNER_TEMP/vm-inputs"
           docker save -o "$RUNNER_TEMP/vm-inputs/host-image.tar" dbdatakit-host:dev
       - name: Build the images of the console, the Gateway, the Runner and the sandboxed runs
@@ -626,9 +626,25 @@ jobs:
         run: |
           docker load -i "$RUNNER_TEMP/vm-inputs/images.tar"
           docker load -i "$RUNNER_TEMP/vm-inputs/host-image.tar"
-      - name: The host service runs from its image, comes back after the platform restarts, and hands over to another image
+      # a software TPM 2.0 the kernel serves as /dev/tpmrm0 (swtpm through the vTPM proxy), which the host seals its master key to
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: host-image-swtpm
+          packages: swtpm
+      - name: A TPM for the host's master key
         run: |
-          sudo DbDataHost/tests/check-host-image.sh dbdatakit-host:dev console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
+          if [ ! -e /dev/tpmrm0 ]; then
+            sudo modprobe tpm_vtpm_proxy
+            sudo mkdir -p /var/lib/swtpm-ci
+            sudo swtpm chardev --vtpm-proxy --tpm2 --tpmstate dir=/var/lib/swtpm-ci --flags startup-clear --daemon
+            for _ in $(seq 1 20); do [ -e /dev/tpmrm0 ] && break; sleep 1; done
+          fi
+          ls -l /dev/tpm*
+      - name: The host service runs from its image, comes back after the platform restarts, and hands over to another image
+        env:
+          DBDATAKIT_TEST_TPM: required
+        run: |
+          sudo --preserve-env=DBDATAKIT_TEST_TPM DbDataHost/tests/check-host-image.sh dbdatakit-host:dev console=dbdatakit-console:dev gateway=dbdatakit-gateway:dev runner=dbdatakit-runner:dev \
             runtime=dbdatakit-runtime:dev state=postgres:17
       - name: Rootful Podman brings back a container with the policy always at the machine's start
         run: |

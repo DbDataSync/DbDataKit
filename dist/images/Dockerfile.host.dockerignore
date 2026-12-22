@@ -1,5 +1,6 @@
-# The build context of dist/images/Dockerfile.host is the repository's root; the image needs only the install script and the packages CI saved for
-# it. The program comes from the build context `program`.
+# The build context of dist/images/Dockerfile.host is the repository's root; the image needs only the install script, the packages CI saved for
+# it and the suite's licence. The program comes from the build context `program`.
 *
 !scripts/apt-install.sh
 !.apt-archives/images-host
+!LICENSE
