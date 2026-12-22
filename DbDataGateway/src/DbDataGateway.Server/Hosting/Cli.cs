@@ -16,18 +16,9 @@ public static class Cli
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
-    public static async Task<int> RunAsync(string[] args, CliContext context)
-    {
-        // the rename from the old product name is a clean break (plan 20, O14): leftovers of the old name stop every command, once, with a message that names them
-        var renamed = RenamedFrom.Problems(args);
-        if (renamed.Count > 0)
-        {
-            foreach (var problem in renamed) await context.Error.WriteLineAsync(problem);
-            return GatewayConfigException.ExitCode;
-        }
-        return await DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
+    public static Task<int> RunAsync(string[] args, CliContext context) =>
+        DbDataKit.State.ServiceStateEngine.RunRefusingCleanlyAsync(
             () => DbDataKit.Secrets.Store.KeyPermissionException.RunRefusingCleanlyAsync(() => Router().RunAsync(args, context), context.Error), context.Error);
-    }
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
@@ -48,7 +39,7 @@ public static class Cli
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage, environment),
         LineageCommand.Noun(),
         HealthNoun(),
-    ], GatewayHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment), DbDataKit.Hosting.Cli.ContainerServiceCommands.All);
+    ], GatewayHost.Version);
 
     /// <summary>
     /// Where the pairing verbs look: the gateway's <c>server.yaml</c> in the configuration folder of its data directory, and the pairing codes in the data directory itself (not in the folder a person keeps under version control).
@@ -208,9 +199,6 @@ public static class Cli
                     step.CheckFolderPermissions(volume, skip, settingsFile);
                     Directory.CreateDirectory(volume);
                 }
-                // earlier releases wrote the reason of a failed start to this file in the data folder; it describes no start of this one
-                try { File.Delete(Path.Combine(dataDirectory, "start-failure.txt")); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 // the first start of a service writes its starter settings file, as the service's own account (the install makes only the data folder)
                 // Design: docs/install.md#a-service-owns-its-data
                 // only in a data folder that exists (the install made it, or the person who runs the server did): a start on a folder that is not there

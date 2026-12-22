@@ -44,7 +44,7 @@ public static class ConsoleCli
         KnowledgeCli(environment),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(ConsoleState.SettingsFileIn(Path.GetFullPath(repo ?? ConsoleSettings.DefaultDirectory(environment)))), "--repo <console directory>"),
-    ], ConsoleHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment), [.. ContainerServiceCommands.All, ContainerServiceCommands.SingleServer]);
+    ], ConsoleHost.Version);
 
     /// <summary>The console's certificate is self-signed, so a probe of its own address cannot validate it; it is accepted for a loopback address only, where the answer is this machine and the probe reads a status code and no body.</summary>
     private static HttpClient LoopbackTolerantClient() => new(new HttpClientHandler

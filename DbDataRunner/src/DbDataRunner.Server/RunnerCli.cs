@@ -61,7 +61,7 @@ public static class RunnerCli
         RunnerCert.CertNoun(environment),
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(Path.Combine(Path.GetFullPath(repo ?? RunnerSettings.DefaultDirectory(environment)), "server.yaml"))),
-    ], RunnerServer.Version, () => SuiteEnvironment.OldNameProblem(environment), ContainerServiceCommands.All);
+    ], RunnerServer.Version);
 
     /// <summary>
     /// The shared <c>secret</c> verbs over the runner's own store (<see cref="RunnerSecretStore"/>), in the folders the server itself uses: in a host's

@@ -16,11 +16,6 @@ public static class CliApp
     /// <param name="environment">Where logins are read from (connection strings in environment variables). Defaults to the process environment.</param>
     public static int Run(string[] args, TextWriter output, TextWriter error, TextReader? input = null, bool interactive = false, Func<string, string?>? environment = null)
     {
-        if (DbDataKit.Cli.RemovedCommands.RefusalOf(args) is { } removed)
-        {
-            error.WriteLine($"{ProductInfo.Cli}: {removed}");
-            return ExitUsage;
-        }
         return Guarded(args, error, () => { DbDataBuild.Execution.DriverSettings.Apply(); return Build(output, error, input ?? TextReader.Null, interactive, environment ?? Environment.GetEnvironmentVariable).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null }).Invoke(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false }); }, output);
     }
 

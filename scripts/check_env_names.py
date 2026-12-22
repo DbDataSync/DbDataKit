@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """The source scan of plan 33 SC31a: no product-prefixed environment variable survives. Every variable of the suite starts `DBDATAKIT_` (plan 33
 section 6c); the product prefixes `DBDATASTORE_`, `DBDATARUNNER_`, `DBDATABUILD_`, `DBDATAWORKSPACE_`, `DBDATASYNC_`, `DBDATAGATEWAY_`,
-`DBDATAPROXY_`, `DBGATEWAY_`, `DBPROXY_`, `DBDATA_` and `DBKIT_` are gone, and a service that finds an old name set refuses to start and names the
-new one (`SuiteEnvironment.OldNames` and `OldPrefixes`). This check fails, naming the file and the line, for any tracked file that holds one of the
-old names, except:
+`DBDATAPROXY_`, `DBGATEWAY_`, `DBPROXY_`, `DBDATA_` and `DBKIT_` are gone; a service does not read an old name, as it reads no other variable
+it does not know. This check fails, naming the file and the line, for any tracked file that holds one of the old names, except:
 
-  * the files that hold the refusal list and the tests of it, the plans that name old and new on purpose, `docs/ci-lessons.md`, `docs/testing-environment.md`, the records of
-    earlier renames, and this script (`EXEMPT_FILES`).
+  * the plans that name old and new on purpose, `docs/ci-lessons.md`, `docs/testing-environment.md`, the records of earlier renames, and this
+    script (`EXEMPT_FILES`).
 
 The variables of tests, harnesses and CI are `DBDATAKIT_TEST_<NAME>` since plan 33 SC31b (the table is `docs/testing-environment.md`), so no
 product-prefixed name is allowed anywhere else.
@@ -26,8 +25,6 @@ OLD_NAME = re.compile(rf"(?<![A-Za-z0-9_])(?:DBDATA(?:{PRODUCTS})_|DBGATEWAY_|DB
 
 # Files that name old variables on purpose: path (relative, '/') -> why.
 EXEMPT_FILES = {
-    "Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs": "the refusal list (OldNames, OldPrefixes)",
-    "Shared/tests/DbDataKit.State.Engines.Tests/SuiteEnvironmentTests.cs": "the tests of the refusal list",
     "dist/tests/test_dist.py": "asserts that the machine variables of earlier releases are not set any more",
     "docs/release-notes-pending.md": "release notes: old and new names, on purpose",
     "docs/testing-environment.md": "the table of the old test variable names and the new ones",
@@ -41,9 +38,6 @@ EXEMPT_FILES = {
     "scripts/check_env_names.py": "this script holds the patterns",
     "scripts/tests/test_check_env_names.py": "the test of this script",
 }
-
-# Each product's tests of the refusal live in a file of this name: they name the old variables they set.
-EXEMPT_SUFFIXES = ("/SuiteEnvironmentRefusalTests.cs",)
 
 
 def tracked_files(root):
@@ -63,7 +57,7 @@ def tracked_files(root):
 
 
 def is_exempt(path):
-    return path in EXEMPT_FILES or path.endswith(EXEMPT_SUFFIXES)
+    return path in EXEMPT_FILES
 
 
 def check(root):

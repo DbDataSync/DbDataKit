@@ -153,7 +153,7 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             if (!caller.Holds(ServerRole.Admin) && !caller.Holds(ServerRole.Publisher)) return Denied(ServerRole.Admin);
             return await secrets.HandleAsync(method, route[(Prefix.Length + 1)..].Split('/'), body, caller, cancellationToken);
         }
-        if (route is Prefix + "/identities" or Prefix + "/auth" || route.StartsWith(Prefix + "/users/", StringComparison.Ordinal))
+        if (route is Prefix + "/identities" or Prefix + "/auth")
         {
             if (identities is null) return ManagementResult.Problem(404, "There is no such call.");
             if (!caller.Holds(ServerRole.Admin)) return Denied(ServerRole.Admin);

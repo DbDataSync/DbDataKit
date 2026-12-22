@@ -163,10 +163,5 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         var broken = (await TestAsync(project, draft, "upper-name"))["answer"]!;
         Assert.False((bool)broken["ok"]!);
         Assert.Contains("did not compile", (string)broken["message"]!);
-
-        // the route that tested a script on the Workspace server answers where a script is tested now
-        var old = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/script-test", new JsonObject { ["name"] = "upper-name" });
-        Assert.Equal(HttpStatusCode.Gone, old.Status);
-        Assert.Contains("on a Runner", (string)old.Body!["error"]!);
     }
 }

@@ -20,8 +20,7 @@ namespace DbDataGateway.Server.Hosting;
 /// state database, with the Gateway's certificate.
 /// <para>
 /// The signing keys live in the state, protected with the group's key (<see cref="GroupSessionKey"/>), which the console hands every instance at its join, so no
-/// key is copied between instances by hand. The earlier secret <see cref="RetiredSigningKeySecret"/> is not read: an instance whose store still holds it refuses to
-/// start, naming it.
+/// key is copied between instances by hand.
 /// Design: docs/install.md#groups
 /// </para>
 /// </summary>
@@ -29,9 +28,6 @@ public sealed class GatewayIdentityModule(
     IOptionsMonitor<GatewayOptions> options, StateDatabase state, GatewayOwnCertificate certificate, SecretsRuntime secrets, GroupSessionKey sessionKey, ILoggerFactory loggers, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null,
     DbDataGateway.Server.Management.GatewayKerberosAccounts? kerberos = null) : IHostedService, IServingModule, IAsyncDisposable
 {
-    /// <summary>The secret that held the key the signing keys were protected with before the group's key protected them; a start refuses a store that still holds it.</summary>
-    public const string RetiredSigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
-
     /// <summary>The home's own sign-in: its cookie, its configuration section, and what a person is told to run for an invitation.</summary>
     public static readonly AuthProduct Auth = new("DbDataGatewayIdentity", "dbdatakit-gateway identity invite --email <address>");
 
@@ -79,7 +75,7 @@ public sealed class GatewayIdentityModule(
     {
         var current = options.CurrentValue;
         var publicUrl = PublicUrlOf(current, hostNames?.Current() ?? HostNameList.Empty);
-        var protector = await ProtectorAsync(current, cancellationToken);
+        var protector = Protector();
 
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: the home may be first
         certificate.Load();
@@ -142,20 +138,11 @@ public sealed class GatewayIdentityModule(
     }
 
     /// <summary>
-    /// The group's key, checked against the signing keys in the state. A store that still holds the earlier secret <see cref="RetiredSigningKeySecret"/> stops the start,
-    /// naming it; keys that do not open with the group's key stop it too, naming the group's key.
+    /// The group's key, checked against the signing keys in the state: keys that do not open with the group's key stop the start, naming the group's key.
     /// </summary>
-    private async Task<ISigningKeyProtector> ProtectorAsync(GatewayOptions current, CancellationToken cancellationToken)
+    private ISigningKeyProtector Protector()
     {
         sessionKey.Ensure();
-        var store = SecretsRuntime.OpenStore(current);
-        using (var held = await store.TryResolveAsync(SecretRef.Parse("secret:" + RetiredSigningKeySecret), cancellationToken))
-        {
-            if (held is not null)
-                throw new SecretConfigurationException(RetiredSigningKeySecret,
-                    $"The secret {RetiredSigningKeySecret} is no longer read: the identity home's signing keys are protected with the group's key {GroupSessionKey.Secret}. " +
-                    $"Delete it (dbdatakit-gateway secret delete {RetiredSigningKeySecret}) and start again.");
-        }
         try
         {
             new SigningKeys(state, sessionKey).Current();

@@ -80,8 +80,6 @@ public static class ConsoleHost
             .AddApplicationPart(typeof(AuthController).Assembly)
             .AddApplicationPart(typeof(ConsoleHost).Assembly)
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        // the console embeds no runner (plan 35 I2): a settings.yaml that still has the runner: section is refused, naming where its settings went
-        RemovedEmbeddedRunner.Refuse(settings.Directory);
         // an install policy with an error stops the console at start, naming the file and the error; while it runs, the rule stage stops every agent's call until the file reads
         ConsoleAgents.RefuseUnreadablePolicy(settings.Volume);
         // the file an earlier release kept the delivery channels' confirmations in stops the start, naming it: a confirmation is a field of bindings.yml now

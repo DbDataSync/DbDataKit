@@ -268,7 +268,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     [InlineData("GET", "api/v1/projects/orders/workspaces/ada-draft/builds/not-a-build")]
     [InlineData("GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/publish")]
     [InlineData("GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/result")]
-    // the routes the Workspace server no longer has (it answers 410 naming the console's call): the relay does not pass them
+    // routes the Workspace server does not have: the relay does not pass them
     [InlineData("POST", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/publish")]
     [InlineData("POST", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/run")]
     [InlineData("POST", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/contract")]

@@ -112,21 +112,6 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
-    public void A_configuration_folder_an_earlier_release_made_a_git_repository_is_refused_naming_its_git_folder_and_what_to_do()
-    {
-        string dir = NewDataDirectory(FileSettings);
-        string git = Path.Combine(GatewayConfigFile.DirectoryIn(dir), ".git");
-        Directory.CreateDirectory(git);
-
-        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
-        Assert.Contains(git, ex.Message);
-        Assert.Contains("Delete that .git folder", ex.Message);
-
-        Directory.Delete(git);
-        Assert.Null(GatewayConfigFile.EarlierRepositoryMessage(dir));
-    }
-
-    [Fact]
     public async Task The_settings_come_from_the_config_folder_the_variables_and_the_command_line_and_no_json_file_of_the_framework()
     {
         string dir = NewDataDirectory(FileSettings);
@@ -248,8 +233,8 @@ public sealed class ConfigStartupTests
     [Fact]
     public async Task A_start_that_fails_leaves_its_cause_in_the_shared_startup_failure_file_for_a_service_that_has_no_console()
     {
-        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs),
-        // no longer start-failure.txt in the data folder; the tests of this class share the folder and may run in any order
+        // the failure file is startup-failure-dbdatakit-gateway.txt in the logs folder of the data folder (for an install, C:\ProgramData\DbDataKit\logs);
+        // the tests of this class share the folder and may run in any order
         Directory.CreateDirectory(DataDir);
         using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, DataDir));
@@ -265,7 +250,6 @@ public sealed class ConfigStartupTests
         Assert.Contains(DataDir, text);
         Assert.Contains("Gateway:Bogus", text);
         Assert.DoesNotContain("FailSecret-31", text);
-        Assert.False(File.Exists(Path.Combine(DataDir, "start-failure.txt")));
         File.Delete(file);
     }
 
@@ -294,15 +278,13 @@ public sealed class ConfigStartupTests
         Assert.Contains($"Data folder: {dir}", text);
         Assert.Contains("Exception chain:", text);
         Assert.Contains(file, error.ToString());
-        Assert.False(File.Exists(Path.Combine(dir, "start-failure.txt")));
         TryDelete(dir);
     }
 
     [Fact]
-    public async Task A_clean_start_leaves_no_failure_file_and_removes_the_one_earlier_releases_wrote()
+    public async Task A_clean_start_leaves_no_failure_file()
     {
         var dir = NewDataDirectory(null);
-        File.WriteAllText(Path.Combine(dir, "start-failure.txt"), "dbdatakit-gateway did not start (an earlier release)");
         using var stop = new CancellationTokenSource();
         var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
@@ -311,13 +293,12 @@ public sealed class ConfigStartupTests
 
         // the sequence writes the file before its first step and deletes it once every step succeeded
         var deadline = DateTime.UtcNow.AddSeconds(90);
-        while (!run.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file) && !File.Exists(Path.Combine(dir, "start-failure.txt"))) && DateTime.UtcNow < deadline)
+        while (!run.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file)) && DateTime.UtcNow < deadline)
             await Task.Delay(100);
         // on purpose: the gateway serving means it does not stop, which no event says; half a second for a failure to show
         await Task.Delay(500);
         Assert.False(run.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : ""));
         Assert.False(File.Exists(file));
-        Assert.False(File.Exists(Path.Combine(dir, "start-failure.txt")));
         stop.Cancel();
         Assert.Equal(0, await run);
         TryDelete(dir);

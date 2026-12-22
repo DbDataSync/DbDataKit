@@ -16,18 +16,6 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
-    public async Task Ui_mcp_is_refused_with_the_way_to_connect_an_agent_to_the_gateways_mcp_endpoint()
-    {
-        var removed = await Run("ui", "mcp");
-
-        Assert.Equal(CliExit.Usage, removed.Exit);
-        Assert.Equal($"dbdatakit-gateway: {RemovedCommands.UiMcp}\n", removed.Error);
-        Assert.Contains("/mcp", removed.Error);
-        Assert.Contains("registered MCP client", removed.Error);
-        Assert.Contains("is not a command", (await Run("nonsense", "mcp")).Error);
-    }
-
-    [Fact]
     public async Task The_help_lists_the_nouns()
     {
         var result = await Run("help");
@@ -58,19 +46,6 @@ public sealed class CliGrammarTests
             Add --format json to any command for a JSON document instead of text.
 
             """.Replace("\r\n", "\n"), result.Out);
-    }
-
-    [Fact]
-    public async Task The_removed_service_verbs_are_refused_naming_the_host_service()
-    {
-        foreach (var verb in new[] { "install", "uninstall", "status", "unit" })
-        {
-            var refused = await Run("service", verb);
-            Assert.Equal(CliExit.Usage, refused.Exit);
-            Assert.Equal($"dbdatakit-gateway: {DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal}\n", refused.Error);
-        }
-        Assert.Contains("dbdatakit service install", DbDataKit.Hosting.Cli.ContainerServiceCommands.Service.Refusal);
-        Assert.DoesNotContain((await Run("help")).Out.Split('\n'), line => line.StartsWith("  service ", StringComparison.Ordinal));
     }
 
     [Fact]
