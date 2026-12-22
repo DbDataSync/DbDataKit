@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.Vault</PackageId>
+    <Description>A fake vault for tests: the parts of OpenBao's (and HashiCorp Vault's) API and of Azure Key Vault's the suite uses, in process on the loopback address, so a test of a vault: reference needs no live vault.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

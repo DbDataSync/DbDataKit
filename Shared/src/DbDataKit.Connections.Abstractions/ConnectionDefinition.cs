@@ -115,11 +115,12 @@ public sealed class GrantsSpec
 /// secret <see cref="RefreshTokenSecret"/> and every access token is got from it), <c>client_certificate</c> (a PKCS#12 file or a secret holding it as Base64)
 /// <c>windows</c> (kind <c>report-catalog</c> only; NTLM or Negotiate: <see cref="User"/> and <see cref="PasswordSecret"/>) and <c>integrated</c> (kinds <c>http</c> and <c>report-catalog</c>: no key in the file, the service's Kerberos account <see cref="KerberosAccount"/> or the identity the host process runs as),
 /// or <c>signed_webhook</c> (plan 22a GP18 fold: the request body is signed with HMAC-SHA256 and a timestamp using the shared secret <see cref="KeySecret"/>, sent in the header <see cref="Name"/>, default <c>X-DbData-Signature</c>).
+/// A vault (kinds <c>openbao</c> and <c>hashicorp-vault</c>) also signs in with <c>token</c> (the vault token in <see cref="KeySecret"/>) and <c>approle</c> (the role id <see cref="ClientId"/> and the secret id <see cref="ClientSecretSecret"/>).
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "How a connection of an outside kind signs in (connection/2).")]
 public sealed class SignInSpec
 {
-    [ConfigKey(Pattern = "none|api_key|basic|oauth2_client_credentials|oauth2_authorization_code|client_certificate|signed_webhook|ssh_key|kerberos|windows|integrated|access_key|shared_key|sas_token")]
+    [ConfigKey(Pattern = "none|api_key|basic|oauth2_client_credentials|oauth2_authorization_code|client_certificate|signed_webhook|ssh_key|kerberos|windows|integrated|access_key|shared_key|sas_token|token|approle")]
     public string Method { get; set; } = "none";
 
     /// <summary>api_key: where the key goes, <c>header</c> or <c>query</c>.</summary>
@@ -212,6 +213,42 @@ public sealed class ReportCatalogSpec
 
     /// <summary>The report server's URL-access address (<c>https://reports.example.com/ReportServer</c>) when it is not the portal's address with the last segment <c>Reports</c> replaced by <c>ReportServer</c>.</summary>
     public string? ReportServerAddress { get; set; }
+}
+
+/// <summary>
+/// The <c>vault:</c> section of a connection of kind <c>openbao</c>, <c>hashicorp-vault</c> or <c>azure-key-vault</c> (<c>connection/2</c>, additive): a vault the suite reads
+/// secrets from by <c>vault:&lt;connection&gt;/&lt;path&gt;#&lt;field&gt;</c> references. The vault's address is the connection's <c>endpoint</c>; how the suite signs in to it is <c>sign_in</c>.
+/// Design: docs/vaults.md#a-vault-connection
+/// </summary>
+[ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "A vault the suite reads secrets from (connection/2, kinds openbao, hashicorp-vault, azure-key-vault).")]
+public sealed class VaultSpec
+{
+    /// <summary>The key-value engine (version 2) the paths are in (OpenBao and HashiCorp Vault); <c>secret</c> when left out. Azure Key Vault has none.</summary>
+    [ConfigKey(Pattern = "[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")]
+    public string? Mount { get; set; }
+
+    /// <summary>The namespace the paths and the sign-in are in (OpenBao and HashiCorp Vault Enterprise); none when left out.</summary>
+    [ConfigKey(Pattern = "[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")]
+    public string? Namespace { get; set; }
+
+    /// <summary>Where the sign-in method is mounted (OpenBao and HashiCorp Vault): <c>cert</c> for <c>client_certificate</c>, <c>approle</c> for <c>approle</c> when left out.</summary>
+    [ConfigKey(Pattern = "[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*")]
+    public string? AuthMount { get; set; }
+
+    /// <summary>The role of the certificate sign-in (<c>client_certificate</c>); left out, the vault picks the role the certificate matches.</summary>
+    [ConfigKey(Pattern = "[A-Za-z0-9_.-]+")]
+    public string? Role { get; set; }
+
+    /// <summary>How long a value read is kept in the reading part's memory: <c>90s</c>, <c>5m</c> (the default), <c>2h</c>, at most <c>24h</c>; <c>off</c> reads the vault every time. Never on disk.</summary>
+    [ConfigKey(Pattern = "off|[1-9][0-9]{0,5}(s|m|h)")]
+    public string Cache { get; set; } = "5m";
+
+    /// <summary>The default key-value engine.</summary>
+    public const string DefaultMount = "secret";
+
+    /// <summary>The key-value engine of the connection (<see cref="Mount"/>, or <see cref="DefaultMount"/>).</summary>
+    [ConfigIgnore]
+    public string MountName => Mount ?? DefaultMount;
 }
 
 /// <summary>
@@ -391,7 +428,22 @@ public static class ConnectionKinds
     /// <summary>An external report server (SSRS, Power BI Report Server) whose reports the report catalog lists (plan 32 RC01): an <c>endpoint</c> (the portal), a <c>report_catalog</c> section and a sign-in.</summary>
     public const string ReportCatalog = "report-catalog";
 
-    public static readonly string[] All = [Database, Http, ModelProvider, Smtp, Sftp, Scp, Ftps, Smb, S3, AzureBlob, ReportCatalog];
+    /// <summary>An OpenBao server or cluster the suite reads secrets from (<c>vault:</c> references); every install runs one.</summary>
+    public const string OpenBao = "openbao";
+
+    /// <summary>A HashiCorp Vault server: the same API as <see cref="OpenBao"/>, kept by the customer.</summary>
+    public const string HashiCorpVault = "hashicorp-vault";
+
+    /// <summary>An Azure Key Vault the suite reads secrets from.</summary>
+    public const string AzureKeyVault = "azure-key-vault";
+
+    public static readonly string[] All = [Database, Http, ModelProvider, Smtp, Sftp, Scp, Ftps, Smb, S3, AzureBlob, ReportCatalog, OpenBao, HashiCorpVault, AzureKeyVault];
+
+    /// <summary>The kinds that are a vault (<see cref="ConnectionKindGroup.Vault"/>): an <c>endpoint</c>, a <c>vault</c> section and a sign-in.</summary>
+    public static bool IsVault(string? kind) => kind is OpenBao or HashiCorpVault or AzureKeyVault;
+
+    /// <summary>The vault kinds that speak OpenBao's API (OpenBao and HashiCorp Vault).</summary>
+    public static bool SpeaksOpenBao(string? kind) => kind is OpenBao or HashiCorpVault;
 
     /// <summary>The kinds that are a file store (<see cref="ConnectionKindGroup.FileStore"/>): they have a <c>file_server</c> section and no <c>endpoint</c>.</summary>
     public static bool IsFileServer(string? kind) => kind is Sftp or Scp or Ftps or Smb;
@@ -467,6 +519,9 @@ public sealed class ConnectionDefinition
 
     /// <summary>The report server (kind <c>report-catalog</c>; plan 32 RC01).</summary>
     public ReportCatalogSpec? ReportCatalog { get; set; }
+
+    /// <summary>The vault (kinds <c>openbao</c>, <c>hashicorp-vault</c>, <c>azure-key-vault</c>).</summary>
+    public VaultSpec? Vault { get; set; }
 
     /// <summary>How an outside kind signs in; null: it does not.</summary>
     public SignInSpec? SignIn { get; set; }

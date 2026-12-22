@@ -2,11 +2,11 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace DbDataKit.Secrets;
 
-public enum SecretRefKind { Secret, Env, File, Dpapi }
+public enum SecretRefKind { Secret, Env, File, Dpapi, Vault }
 
 /// <summary>
 /// A reference to a secret, as written in config. Forms: <c>secret:&lt;name&gt;</c>, <c>env:NAME</c>,
-/// <c>file:/path</c>, <c>dpapi:&lt;base64&gt;</c>.
+/// <c>file:/path</c>, <c>dpapi:&lt;base64&gt;</c>, <c>vault:&lt;connection&gt;/&lt;path&gt;[#&lt;field&gt;]</c> (a secret in a vault connection; <see cref="VaultReference"/>).
 /// </summary>
 public sealed record SecretRef(SecretRefKind Kind, string Target)
 {
@@ -16,6 +16,7 @@ public sealed record SecretRef(SecretRefKind Kind, string Target)
         ("env:", SecretRefKind.Env),
         ("file:", SecretRefKind.File),
         ("dpapi:", SecretRefKind.Dpapi),
+        ("vault:", SecretRefKind.Vault),
     ];
 
     /// <summary>True when the text starts with one of the known reference schemes (does not validate the rest).</summary>
@@ -42,11 +43,16 @@ public sealed record SecretRef(SecretRefKind Kind, string Target)
                 error = $"Secret reference '{prefix}' has no target.";
                 return false;
             }
+            if (kind == SecretRefKind.Vault && !VaultReference.TryParse(target, out _, out var vaultError))
+            {
+                error = vaultError;
+                return false;
+            }
             result = new SecretRef(kind, target);
             error = null;
             return true;
         }
-        error = "Unknown secret reference scheme; expected secret:, env:, file: or dpapi:.";
+        error = "Unknown secret reference scheme; expected secret:, env:, file:, dpapi: or vault:.";
         return false;
     }
 
