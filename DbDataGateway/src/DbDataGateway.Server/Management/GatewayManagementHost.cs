@@ -159,7 +159,11 @@ public static class GatewayManagementHost
             RunsService = DbDataGateway.Server.State.GatewayState.ServiceId,
             Modules = [.. DbDataGateway.Server.State.GatewayState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(Secrets.SecretsRuntime.OpenStore(options, dataDirectory)),
-            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret)],
+            SecretKeys =
+            [
+                (DbDataKit.Recovery.RecoveryKeys.GroupKey, "the key of its group", DbDataGateway.Server.State.GroupSessionKey.Secret),
+                (DbDataKit.Recovery.RecoveryKeys.SuiteAuthority, "the key of its suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
+            ],
             MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(
             [
                 new(DbDataKit.Recovery.RecoveryKeys.GatewayMaskKey, "the mask key", "the group's state", "encrypted with the group's key", Covered: backedUp),

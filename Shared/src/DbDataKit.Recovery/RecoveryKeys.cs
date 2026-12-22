@@ -27,6 +27,7 @@ public static class RecoveryKeys
     public const string GroupKey = "group-key";
     public const string GatewayMaskKey = "gateway-mask-key";
     public const string ServiceCertificate = "service-certificate";
+    public const string SuiteAuthority = "suite-authority";
     public const string ConsoleDataProtection = "console-data-protection";
     public const string IdentityHomeSigningKeys = "identity-home-signing-keys";
     public const string StateLoginPassword = "state-login-password";
@@ -91,6 +92,13 @@ public static class RecoveryKeys
             Rotates: null,
             Expires: "after 365 days.",
             Lost: "the service makes a new certificate at its next start. The console never listed it, so the console's calls to the server fail. Join the server again: make a new command on the Add a server screen and run it on the server."),
+        new(SuiteAuthority, "The suite's authority and each member's suite certificate",
+            Protects: "the certificates the suite's members present to each other and the policy the console publishes ([suite-trust.md](suite-trust.md)).",
+            Kept: "the console keeps the suite's root, issuing key and policy key in its secret store, and their certificates in its `trust/` folder. Each member keeps the suite's root, the issuing key's certificate, its own certificate and the policy it holds in `trust/` of its volume, and its certificate's key in its own store under `dbdatakit:server:trust:key`. A host service keeps its key in `/etc/dbdatakit/host-keys/suite/key.pem`.",
+            Made: "the authority at the console's first start; a member's key and certificate when it joins.",
+            Rotates: null,
+            Expires: "the root after ten years; a member's certificate after 30 days.",
+            Lost: "a lost root means every member joins again. Lost issuing and policy keys are made again from the sealed root with `dbdatakit-console trust replace-keys`. A member that lost its key or certificate joins again."),
         new(ConsoleDataProtection, "The framework's key ring of the console",
             Protects: "the refresh tokens of people who signed in through an identity home.",
             Kept: "`dataprotection/` in the console's volume.",

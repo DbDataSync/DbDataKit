@@ -100,7 +100,11 @@ public static class RunnerServer
             RunsService = RunnerState.ServiceId,
             Modules = [.. RunnerState.Modules.Select(m => m.Name)],
             Store = _ => Task.FromResult<DbDataKit.Secrets.Store.ISecretAdmin?>(new RunnerSecretStore(settings.Directory).Open()),
-            SecretKeys = [(DbDataKit.Recovery.RecoveryKeys.GroupKey, $"the key of the group {settings.Group}", RunnerGroupSecrets.KeySecret)],
+            SecretKeys =
+            [
+                (DbDataKit.Recovery.RecoveryKeys.GroupKey, $"the key of the group {settings.Group}", RunnerGroupSecrets.KeySecret),
+                (DbDataKit.Recovery.RecoveryKeys.SuiteAuthority, "the key of its suite certificate", DbDataKit.Trust.SecretStoreSuiteKeys.Name.ToString()),
+            ],
             MoreKeys = _ => Task.FromResult<IReadOnlyList<DbDataKit.Recovery.RecoveryKey>>(groupSecrets.Held ? [] :
                 [new(DbDataKit.Recovery.RecoveryKeys.GroupKey, "the group's key in the state", null, Note: "This instance does not hold the group's key: join it again from the console.")]),
             Configuration = () =>

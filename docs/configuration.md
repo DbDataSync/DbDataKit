@@ -369,7 +369,8 @@ The Gateway has the same commands, `dbdatakit-gateway group-key show` and `dbdat
 - **Exported:** `dbdatakit-console trust export-root <file>` seals the root with a passphrase and takes it off the console. Keep the file and its
   passphrase apart, off the console's machine.
 - **Stolen issuing or policy key:** `dbdatakit-console trust replace-keys <sealed file>` makes new ones from the root.
-- **Lost root:** every member joins again.
+- **Lost:** a lost root means every member joins again. Lost issuing and policy keys are made again from the sealed root with
+  `dbdatakit-console trust replace-keys`. A member that lost its key or certificate joins again.
 
 ### The framework's key ring of the console
 
