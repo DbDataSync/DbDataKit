@@ -3,7 +3,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>
 /// The DuckDB engine (libduckdb) for the machine this runs on, taken from the repository's <c>duckdb.pin</c> (embedded in this assembly):

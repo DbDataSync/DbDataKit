@@ -9,6 +9,7 @@ using DbDataRunner.Server;
 using DbDataSync.TaskRunner.Runner;
 using Microsoft.AspNetCore.Builder;
 using SyncRoot = DbDataSync.Cli.PackageCommand;
+using DbDataKit.Sync.Packaging;
 
 namespace DbDataSync.Cli.Tests;
 

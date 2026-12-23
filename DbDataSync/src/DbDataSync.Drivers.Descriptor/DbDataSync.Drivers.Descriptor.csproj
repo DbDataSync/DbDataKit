@@ -20,7 +20,7 @@
     <DbDataKitReference Include="Sync.Core" />
     <DbDataKitReference Include="Sync.Drivers.Abstractions" />
     <DbDataKitReference Include="Sync.Drivers.Generic" />
-    <ProjectReference Include="..\DbDataSync.Libraries\DbDataSync.Libraries.csproj" />
+    <DbDataKitReference Include="Sync.Libraries" />
   </ItemGroup>
 
 </Project>

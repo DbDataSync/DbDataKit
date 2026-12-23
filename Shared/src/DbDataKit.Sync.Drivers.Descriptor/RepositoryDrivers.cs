@@ -1,6 +1,4 @@
 using DbDataKit.Sync.Libraries;
-using DbDataSync.Drivers.Descriptor;
-using DbDataSync.Libraries;
 
 namespace DbDataKit.Sync.Drivers.Descriptor;
 

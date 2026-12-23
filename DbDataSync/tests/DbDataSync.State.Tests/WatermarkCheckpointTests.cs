@@ -12,7 +12,7 @@ public sealed class WatermarkCheckpointTests : IClassFixture<LibraryInstallFixtu
     private const string Task = "crm-sync";
     private readonly string _tempDir = Directory.CreateTempSubdirectory("dbdatasync-watermark-").FullName;
     private readonly List<StateEngineFixture> _fixtures = [];
-    private readonly DbDataSync.Libraries.LibraryRegistry _libraries;
+    private readonly DbDataKit.Sync.Libraries.LibraryRegistry _libraries;
     private readonly Clock _clock = new(DateTimeOffset.Parse("2026-11-07T10:00:00Z"));
 
     public WatermarkCheckpointTests(LibraryInstallFixture libraries) => _libraries = libraries.Registry;

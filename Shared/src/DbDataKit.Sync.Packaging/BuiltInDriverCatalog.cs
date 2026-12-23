@@ -1,6 +1,6 @@
 using DbDataKit.State;
 using DbDataKit.Sync.Core.Config;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataKit.Sync.Packaging;
 

@@ -3,7 +3,7 @@ using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Scripting;
 
 namespace DbDataSync.TaskRunner.Runner;
