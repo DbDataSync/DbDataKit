@@ -88,13 +88,11 @@ public static class GatewayHost
         builder.Services.AddSingleton<IOptionsMonitor<GatewayOptions>>(sp =>
             new GatewayOptionsMonitor(configRoot, loaded.Value!, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Config"), loadGuard));
 
-        // One redactor for the process: every resolved secret is registered with it, every logger and every client-facing
-        // error text passes through it.
-        var redactor = new Redactor();
-        builder.Services.AddSingleton(redactor);
-        builder.Services.AddSingleton<IRedactor>(redactor);
+        // the process's one redactor: every resolved secret is registered with it, every client-facing error text passes through it,
+        // and the shared host passes every logger through it
+        builder.Services.AddSingleton(Redactor.Process);
+        builder.Services.AddSingleton<IRedactor>(Redactor.Process);
         builder.Services.AddSingleton<SecretsRuntime>();
-        RedactLogging(builder.Services, redactor);
 
         var options = loaded.Value!;
         // the development flag gives every request without credentials a person: only on this machine, and never under a service manager
@@ -131,15 +129,6 @@ public static class GatewayHost
         return app;
     }
 
-    /// <summary>Replaces the logger factory with one whose loggers scrub secrets from message and exception text.</summary>
-    private static void RedactLogging(IServiceCollection services, IRedactor redactor)
-    {
-        var original = services.LastOrDefault(d => d.ServiceType == typeof(ILoggerFactory) && d.ImplementationType is not null)
-            ?? throw new InvalidOperationException("Logging is not configured.");
-        services.Remove(original);
-        services.AddSingleton<ILoggerFactory>(sp =>
-            new RedactingLoggerFactory((ILoggerFactory)ActivatorUtilities.CreateInstance(sp, original.ImplementationType!), redactor));
-    }
     /// <summary>
     /// Service/systemd integration, drain on stop, /health and /version, and request limits come from the shared host.
     /// The limits are set so that nothing a client could do before is refused: a Flight stream may run for hours and

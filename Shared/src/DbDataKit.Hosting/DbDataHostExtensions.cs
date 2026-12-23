@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using DbDataKit.Outbound;
 
@@ -35,6 +36,10 @@ public static class DbDataHostExtensions
 
         var services = builder.Services;
         services.AddSingleton(options);
+        // one redactor for the process: the secret resolvers register every value with it, and every log line of the host passes through it
+        services.TryAddSingleton(DbDataKit.Secrets.Redactor.Process);
+        services.TryAddSingleton<DbDataKit.Secrets.IRedactor>(DbDataKit.Secrets.Redactor.Process);
+        RedactedLogging.Add(services, DbDataKit.Secrets.Redactor.Process);
         // the outbound list: the gate every connection of the service's own code goes through; the telemetry endpoint is on it without being listed
         if (options.Outbound is { } outbound)
         {
