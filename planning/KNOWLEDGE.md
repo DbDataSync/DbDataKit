@@ -91,7 +91,7 @@ A verified query is a question people ask, the query that answers it and someone
   run directly (`query run-verified <id>` with parameters) or adapted, the turn recording which one it used; an answer from a verified query says so to
   the person ("verified by Maria, 6 November"), an adapted one says that instead.
 - **They are the front-end agents' evaluation cases:** the question goes to the agent, the agent's query and the verified query both run as the same
-  service account against the same data, and their rows are compared; no judge model is needed, and the set grows as people verify answers.
+  service account against the same data, and their rows are compared; no judge model is needed, and the set grows as people verify answers. AGENTS-3 runs the evaluation sets.
 - **When the model changes**, one that fails the re-check is marked "needs re-verification": still found, no longer given as verified, its owner told;
   a model change is never blocked by its verified queries.
 
