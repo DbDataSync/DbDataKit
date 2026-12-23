@@ -327,7 +327,7 @@
       "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "the https address of the console's listener for peers, `suite_root` (the SHA-256 fingerprint of the suite's root, `sha256:` and 64 hex digits; version 1 had `console_thumbprint`, the console's own certificate), the single-use join token and optionally the address the console calls the server at; read and written by `JoinRequestFile` of DbDataKit.Join (readable by its owner only on Linux), which the servers' `pair` command and join step use; a `join-request/1` file is refused naming both schemas; another schema, an unknown key or a missing key is refused naming the file; the token in it never leaves the machine (the join carries a signature made with a key derived from it)",
+      "note": "the https address of the console's listener for peers, `suite_root` (the SHA-256 fingerprint of the suite's root, `sha256:` and 64 hex digits; version 1 had `console_thumbprint`, the console's own certificate), the single-use join token and optionally the address the console calls the server at and the name it lists the server under (`name`, from `pair --name`); read and written by `JoinRequestFile` of DbDataKit.Join (readable by its owner only on Linux), which the servers' `pair` command and join step use; a `join-request/1` file is refused naming both schemas; another schema, an unknown key or a missing key is refused naming the file; the token in it never leaves the machine (the join carries a signature made with a key derived from it)",
       "version_source": { "file": "Shared/src/DbDataKit.Join/JoinRequestFile.cs", "pattern": "Schema = \"join-request/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Join/JoinRequestFile.cs", "sha256": null } ]
     },

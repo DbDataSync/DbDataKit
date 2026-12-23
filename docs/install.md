@@ -688,7 +688,9 @@ Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https
 Did not restart the service (--no-restart). Start the server to join: dbdatakit-runner server run --repo /srv/runner-dev
 ```
 
-`pair` refuses to run in a container the host service started, since the host joins its services.
+`pair` refuses to run in a container the host service started, since the host joins its services. `--name` gives the name the console lists
+the server under, so two servers on one machine are told apart: `--name "Night runner"`. Without it the server gives its machine's name. A name
+has 1 to 100 characters and no control characters.
 
 Example: Ana opens Add a server, chooses "A machine's services", ticks Runner with the group `eu`, Gateway and Workspace, keeps admin and presses Make the
 command. On the other machine she runs the command as root, with the token in it. The host service restarts, the Runner and the Gateway join at their start, the token

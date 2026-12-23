@@ -280,10 +280,11 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
 ### The console's signing key
 
 - **Protects:** who the console is to the servers it manages. The console signs each call's token with it, and each server checks the token against
-  the public half it received when the console joined it.
+  the public half the trust policy the console publishes carries.
 - **Kept:** in the console's secret store, `dbdatakit:server:identity:signing-key`, with the console's id.
 - **Made:** at the console's first start.
-- **Rotates:** `dbdatakit-console instance rotate-key` gives every server a new key and keeps the old one until each server holds the new one.
+- **Rotates:** a new key reaches every server with the next policy the console publishes, since each server reads the console's key from the
+  policy it holds.
 - **Lost:** the console makes a new id and key at its next start, and every server refuses its calls. Each server joins again with a new command
   from the Add a server screen.
 

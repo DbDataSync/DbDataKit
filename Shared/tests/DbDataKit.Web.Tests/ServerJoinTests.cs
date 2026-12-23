@@ -101,6 +101,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     private DbDataKit.Trust.SuiteTrustFolder _trust = null!;
     private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
     private TestServer _consoleHost = null!, _serverHost = null!;
+    private readonly List<JoinedServer> _joined = [];
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -108,7 +109,8 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         _trust = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(_folder.FullName), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(_folder.FullName, "suite-key.pem")));
         _consoleHost = await TestServer.StartConsoleAsync(_suite, (app, holder) =>
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock)));
+            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock),
+                (server, _) => { lock (_joined) _joined.Add(server); return Task.CompletedTask; }));
         _serverHost = await TestServer.StartAsync((app, _) => app.MapJoinCallback(_pending));
     }
 
@@ -159,6 +161,31 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Equal(_consoleHost.Url.GetLeftPart(UriPartial.Authority), _trust.Console()!.GetLeftPart(UriPartial.Authority));
         Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
         Assert.Null(await Step());   // no request: nothing to join
+        Assert.Equal("Runner one", Assert.Single(_joined).Name);   // with no --name the server gives its own
+    }
+
+    [Fact]
+    public async Task The_name_the_command_is_given_is_the_name_the_console_lists_the_server_under()
+    {
+        var (exit, _, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint), "--name", "Night runner");
+        Assert.True(exit == 0, error);
+        Assert.Equal("Night runner", JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Name);
+
+        await Step();
+
+        Assert.Equal("Night runner", Assert.Single(_joined).Name);
+    }
+
+    [Fact]
+    public async Task A_name_that_is_empty_too_long_or_has_a_control_character_is_refused_and_nothing_is_written()
+    {
+        foreach (var name in new[] { " ", new string('n', JoinRequestFile.MaxNameLength + 1), "night\nrunner" })
+        {
+            var (exit, _, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint), "--name", name);
+            Assert.Equal(CliExit.Usage, exit);
+            Assert.Contains("cannot be used", error);
+            Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
+        }
     }
 
     private sealed class OutboundAudit : DbDataKit.Outbound.IOutboundAudit

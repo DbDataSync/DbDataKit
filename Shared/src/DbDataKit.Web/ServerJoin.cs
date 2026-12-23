@@ -52,6 +52,8 @@ public static class ServerJoin
         // the console a server joins is on its outbound list without being listed: the join goes through the gate, and the list shows it
         outbound?.Add(DbDataKit.Outbound.OutboundReasons.Console, file.Console);
         var me = self();
+        // the name the pair command was given is the one the console lists the server under; without one the server gives its machine's name
+        if (file.Name is { } name) me = me with { Name = name };
         // the key of the server's suite certificate is made here and never leaves the server; only its request is sent
         using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
         me = me with { CertificateRequest = DbDataKit.Trust.SuiteCredential.Request(suiteKey) };

@@ -4,7 +4,7 @@ The runner: it schedules and runs the tasks of published packages, each in a pro
 
 ```
 dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840]
-dbdatakit-runner pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
+dbdatakit-runner pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--name <name>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
 dbdatakit-runner server id [--repo <server directory>]   # the instance id this runner joined with
 dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
 dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]
