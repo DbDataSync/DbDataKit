@@ -35,6 +35,7 @@ What `install` does:
   `/etc/systemd/system/dbdatakit-sandbox.service`.
 - It never installs a container platform itself, since one changes the machine for every other program on it. Without Docker or Podman, what the
   Runner and the Workspace do with author code is under "When no sandbox answers".
+- Use Docker or Podman run as root. Rootless Podman on cgroup v1 ignores a run's memory, CPU and process limits.
 
 Running `install` for the Runner's account and then the Workspace's gives one launcher that serves both accounts. A later release runs the same
 command again: it replaces the program in `/opt/dbdatakit-sandbox` and the release's runtime images, and keeps every other line of the settings
@@ -198,6 +199,8 @@ uses the ptrace platform and turns gVisor's own network off. Where Docker drives
 at the end, which stops the containers it runs. Podman is not registered by the script.
 
 Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
+
+A run under gVisor starts about 150 ms later than under runc.
 
 Under gVisor, the container's process limit also counts gVisor's own processes and threads. The launcher adds `gvisor_processes` to the limit a
 run asks for, so a run's limit means the same under runc and gVisor. The ceiling `processes` applies to the total: with the defaults, a run may ask
