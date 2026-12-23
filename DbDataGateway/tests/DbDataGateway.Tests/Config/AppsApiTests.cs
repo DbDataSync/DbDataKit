@@ -198,7 +198,7 @@ public sealed class AppsApiTests : IAsyncLifetime
             return await http.SendAsync(request);
         }
 
-        // AP24a: reading apps is for a viewer too (the console's Apps screen); changing them is not
+        // reading apps is for a viewer too (the console's Apps screen); changing them is not
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/v1/apps", ServerRole.Viewer)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Put, "/api/v1/apps/notes", ServerRole.Viewer, "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/v1/app-approvals", ServerRole.Viewer, "{}")).StatusCode);

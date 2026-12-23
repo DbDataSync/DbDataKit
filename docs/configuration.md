@@ -283,10 +283,11 @@ $ sudo dbdatakit key export /root/dbdatakit-master.yaml
   the public half the trust policy the console publishes carries.
 - **Kept:** in the console's secret store, `dbdatakit:server:identity:signing-key`, with the console's id.
 - **Made:** at the console's first start.
-- **Rotates:** a new key reaches every server with the next policy the console publishes, since each server reads the console's key from the
-  policy it holds.
-- **Lost:** the console makes a new id and key at its next start, and every server refuses its calls. Each server joins again with a new command
-  from the Add a server screen.
+- **Rotates:** a console that has none makes a new key at its start, and the new key reaches every server with the next policy the console publishes,
+  since each server reads the console's key from the policy it holds.
+- **Lost:** the console makes a new id and key at its next start and publishes them with its next policy; a server refuses the console's calls until
+  it holds that policy. What the console published on a Gateway carries the old id until an administrator hands it over to the new one
+  (docs/publishing.md).
 
 ### The console's publisher key
 

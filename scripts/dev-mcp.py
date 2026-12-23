@@ -12,8 +12,8 @@ The tools it lists are the committed list `scripts/dev-mcp-tools.json`, so a ses
 Nothing of the Gateway's `mcp` module is listed: that module is what an end user's agent sees, and it is not mixed with the console's tools.
 
 A call goes to the address the service pinned in its settings file under `.dev/`, which must be a loopback address, over TLS that trusts only the
-instance's own certificates: the console's (its SHA-256 in `.dev/run/console.sha256`, written by `start`) and those the console pinned when the
-servers joined it (`.dev/server/instances.yaml`). It signs in with the token `start` wrote, `.dev/console-token` (an MCP client of the development
+console's certificate (its SHA-256 in `.dev/run/console.sha256`, written by `start`): every call goes to the console, which reaches the servers
+itself. It signs in with the token `start` wrote, `.dev/console-token` (an MCP client of the development
 administrator). When the instance does not
 answer, the call returns the tool error "the development instance is not running; run `scripts/dev-instance.sh start`". The forwarder never starts
 the instance.
@@ -134,16 +134,14 @@ def instances(root: Path) -> list[dict]:
                 if value[:1] in ("'", '"'):
                     value = value[1:-1].replace("''", "'")
                 entry[key] = value
-        # the server's trust list: every certificate the console accepts from it (`certificates: [{fingerprint: ..., added: ...}, ...]`)
-        entry["fingerprints"] = re.findall(r"\{\s*fingerprint:\s*'?\"?([0-9A-Fa-f:sha]+)", line)
         if "id" in entry and "url" in entry:
             found.append(entry)
     return found
 
 
 def fingerprints(root: Path) -> set[str]:
-    """The SHA-256 of each certificate of the instance: the console's and those on the trust list of each server it manages."""
-    known = {f.lower().removeprefix("sha256:") for e in instances(root) for f in e["fingerprints"]}
+    """The SHA-256 of the certificate the forwarder trusts: the console's, the one address every call goes to."""
+    known: set[str] = set()
     console = (read(dev(root) / "run" / "console.sha256") or "").strip().lower().removeprefix("sha256:")
     if console:
         known.add(console)

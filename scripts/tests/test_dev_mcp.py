@@ -165,9 +165,9 @@ class FakeInstance(unittest.TestCase):
         # three servers on one machine share its name: the first keeps it, the others are named by their ids (as the console names them)
         (dev / "server" / "instances.yaml").write_text(
             "instances:\n"
-            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', certificates: [{{fingerprint: {self.fingerprint('gateway')}, added: '2026-12-02T10:00:00Z'}}], apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n"
-            "  - {id: 3d4e5f, name: Dev-Box, url: 'https://127.0.0.1:7840/', certificates: [{fingerprint: 00, added: '2026-12-02T10:00:00Z'}], apiVersion: 1, paired: '2026-12-02T10:00:01Z'}\n"
-            "  - {id: 9f8e7d, name: dev box, url: 'https://127.0.0.1:7860/', certificates: [{fingerprint: 00, added: '2026-12-02T10:00:00Z'}], apiVersion: 1, paired: '2026-12-02T10:00:02Z'}\n",
+            "  - {id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', peer: 'dbdatakit:gateway:main:0a1b2c', apiVersion: 1, joined: '2026-12-02T10:00:00Z'}\n"
+            "  - {id: 3d4e5f, name: Dev-Box, url: 'https://127.0.0.1:7840/', peer: 'dbdatakit:runner:main:3d4e5f', apiVersion: 1, joined: '2026-12-02T10:00:01Z'}\n"
+            "  - {id: 9f8e7d, name: dev box, url: 'https://127.0.0.1:7860/', peer: 'dbdatakit:workspace:main:9f8e7d', apiVersion: 1, joined: '2026-12-02T10:00:02Z'}\n",
             encoding="utf-8")
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")
