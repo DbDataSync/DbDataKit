@@ -257,28 +257,30 @@ public sealed class VaultSpec
 }
 
 /// <summary>
-/// The <c>odbc_proxy:</c> section of a database connection of engine <c>odbc</c> (<c>connection/2</c>, additive): the connection is reached through the ODBC proxy a Windows machine runs, whose address, group and source it names.
-/// The connection keeps its engine, so its dialect and its connection API are those of any ODBC database; it is read-only, since the proxy never writes, and it has no address, connection string or login of its own: the proxy holds the source's login. The caller
-/// is known to the proxy by its suite certificate, and the console's policy says which groups may read the source.
+/// The <c>odbc_proxy:</c> section of a database connection of engine <c>odbc</c> (<c>connection/2</c>, additive): the connection is reached through the ODBC proxy a Windows machine runs, named by the name the console lists it under,
+/// and the source on it. The connection keeps its engine, so its dialect and its connection API are those of any ODBC database; it is read-only, since the proxy never writes, and it has no address, connection string or login of its own:
+/// the proxy holds the source's login. The caller takes the proxy's address from the console's list of joined proxies, takes only that proxy's suite certificate, and the console's policy says which groups may read the source.
 /// Design: docs/odbc-proxy.md#reading-through-the-proxy
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "The ODBC proxy an odbc connection is reached through (connection/2).")]
 public sealed class OdbcProxySpec
 {
-    /// <summary>Where the proxy listens: <c>https://host:port</c>, with no path, user name or query.</summary>
-    [ConfigKey(Required = true)]
-    public string Address { get; set; } = "";
-
-    /// <summary>The proxy's group: the caller accepts only a proxy of that group whose suite certificate chains to the suite's root, so the address alone never decides which proxy reads the source.</summary>
-    [ConfigKey(Required = true, Pattern = "[A-Za-z0-9._-]{1,64}")]
-    public string Group { get; set; } = "";
-
-    /// <summary>The pin of the proxy's certificate that this section had before the proxy was known by its suite certificate; a file that still has it is refused, naming the key.</summary>
-    public string? Certificate { get; set; }
+    /// <summary>The joined proxy: the name the console lists it under (<c>winsrv01</c>, <c>winsrv01-x32</c> for the 32-bit program), or its instance id.</summary>
+    [ConfigKey(Required = true, Pattern = "[A-Za-z0-9][A-Za-z0-9._-]{0,99}")]
+    public string Proxy { get; set; } = "";
 
     /// <summary>The name of the source on the proxy (its screen in the console lists them).</summary>
     [ConfigKey(Required = true, Pattern = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")]
     public string Source { get; set; } = "";
+
+    /// <summary>The proxy's address that this section had before it named a joined proxy; a file that still has it is refused, naming the file and the key.</summary>
+    public string? Address { get; set; }
+
+    /// <summary>The proxy's group that this section had before it named a joined proxy; a file that still has it is refused, naming the file and the key.</summary>
+    public string? Group { get; set; }
+
+    /// <summary>The pin of the proxy's certificate that this section had before the proxy was known by its suite certificate; a file that still has it is refused, naming the file and the key.</summary>
+    public string? Certificate { get; set; }
 }
 
 /// <summary>
