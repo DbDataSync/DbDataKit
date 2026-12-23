@@ -239,23 +239,19 @@ internal static partial class StateInitVerb
     {
         var engine = settings.EngineId;
         string admin;
-        var secrets = new List<string>();
         try
         {
             admin = StateOpener.ResolveConnectionString(adminText, target.Secrets?.Invoke(), engine);
-            secrets.AddRange(ConnectionStringReferences.CredentialValues(admin));
-            if (ConnectionStringReferences.IsWholeReference(adminText, out _)) secrets.Add(admin);
+            foreach (var credential in ConnectionStringReferences.CredentialValues(admin)) DbDataKit.Secrets.Redactor.Process.Register(credential);
+            if (ConnectionStringReferences.IsWholeReference(adminText, out _)) DbDataKit.Secrets.Redactor.Process.Register(admin);
         }
         catch (InvalidOperationException ex)
         {
             return (StateExit.Settings, $"{ex.Message} Store the secret ({context.Program} secret set <name>) or set the environment variable it names.");
         }
 
-        string Scrub(string text)
-        {
-            foreach (var secret in secrets.Where(s => s.Length >= 3).OrderByDescending(s => s.Length)) text = text.Replace(secret, "***", StringComparison.Ordinal);
-            return text;
-        }
+        // the credentials resolved above are registered with the process's redactor, which takes them out of a message
+        static string Scrub(string text) => DbDataKit.Secrets.Redactor.Process.Redact(text);
 
         string First(Exception ex)
         {

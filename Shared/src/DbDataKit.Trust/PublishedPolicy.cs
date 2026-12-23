@@ -19,7 +19,7 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 /// <summary>
 /// The policy as the console publishes it to every peer (<c>published-policy/1</c>): the rules and zones of <c>trust-policy.yaml</c>, a sequence number,
 /// the time it was made and the time of the next one, the revocation list, the list of every certificate the console issued, the console's token key and
-/// the issuing keys' certificates, signed with the policy key. A peer keeps the
+/// the issuing keys' certificates and the ODBC proxies that joined it (<see cref="Proxies"/>), signed with the policy key. A peer keeps the
 /// newest it was given in <c>trust/policy.json</c> and decides by it while the console is down. It takes one only when its signer's certificate was
 /// signed by the root it holds, and never one with a lower number than it holds.
 /// Design: docs/suite-trust.md#the-policy
@@ -36,6 +36,9 @@ public sealed class PublishedPolicyException(string message, Exception? inner = 
 public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, string Authority, TrustPolicy Policy, IReadOnlyList<RevokedCertificate> Revoked,
     string? ConsoleKey, IReadOnlyList<X509Certificate2> Issuing, DateTimeOffset NextUpdate, IReadOnlyList<IssuedCertificate> Certificates)
 {
+    /// <summary>The ODBC proxies joined to the console: where a caller that names a proxy by its name finds it, also while the console is down.</summary>
+    public IReadOnlyList<JoinedProxy> Proxies { get; init; } = [];
+
     /// <summary>How long after its issue the console publishes the next policy at the latest: it publishes every hour.</summary>
     public static readonly TimeSpan UpdateEvery = TimeSpan.FromHours(1);
 
@@ -52,7 +55,7 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
     };
 
     private sealed record Body(string? Schema, long Sequence, DateTimeOffset Issued, DateTimeOffset NextUpdate, string? Authority, int StaleDays, TrustZone[]? Zones, TrustRule[]? Rules,
-        RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, string? ConsoleKey, string[]? Issuing);
+        RevokedCertificate[]? Revoked, IssuedCertificate[]? Certificates, string? ConsoleKey, string[]? Issuing, JoinedProxy[]? Proxies = null);
 
     private sealed record Signed(string? Policy, string? Signature, string? Signer);
 
@@ -71,10 +74,10 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
 
     /// <summary>The policy signed by <paramref name="authority"/>'s policy key, as the console sends it and a peer keeps it.</summary>
     public static string Sign(SuiteAuthority authority, long sequence, DateTimeOffset issued, TrustPolicy policy, IReadOnlyList<RevokedCertificate> revoked, string? consoleKey,
-        IReadOnlyList<IssuedCertificate>? certificates = null)
+        IReadOnlyList<IssuedCertificate>? certificates = null, IReadOnlyList<JoinedProxy>? proxies = null)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(new Body(Schema, sequence, issued, issued + UpdateEvery, authority.Fingerprint, policy.StaleDays, [.. policy.Zones], [.. policy.Rules],
-            [.. revoked], [.. certificates ?? []], consoleKey, [Convert.ToBase64String(authority.Issuing.RawData)]), Json);
+            [.. revoked], [.. certificates ?? []], consoleKey, [Convert.ToBase64String(authority.Issuing.RawData)], [.. proxies ?? []]), Json);
         return JsonSerializer.Serialize(new Signed(Convert.ToBase64String(body), Convert.ToBase64String(authority.SignPolicy(body)), Convert.ToBase64String(authority.Policy.RawData)), Json);
     }
 
@@ -119,7 +122,8 @@ public sealed record PublishedPolicy(long Sequence, DateTimeOffset Issued, strin
         }
         return new PublishedPolicy(read.Sequence, read.Issued, read.Authority ?? "",
             new TrustPolicy(read.Rules ?? []) { Zones = read.Zones ?? [], StaleDays = read.StaleDays is >= 1 and <= 90 ? read.StaleDays : TrustPolicy.DefaultStaleDays },
-            read.Revoked ?? [], read.ConsoleKey, issuing, read.NextUpdate, read.Certificates ?? []);
+            read.Revoked ?? [], read.ConsoleKey, issuing, read.NextUpdate, read.Certificates ?? [])
+        { Proxies = [.. (read.Proxies ?? []).Where(p => p is { Name.Length: > 0, Instance.Length: > 0, Group.Length: > 0, Address.Scheme: "https" })] };
     }
 
     /// <summary>The policy in the file at <paramref name="path"/>, checked as <see cref="Verify"/> does; null when there is none.</summary>

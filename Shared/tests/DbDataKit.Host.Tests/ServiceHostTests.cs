@@ -46,6 +46,54 @@ public sealed class ServiceHostTests : IDisposable
         Assert.Contains(first[1].Container!, platform.Removed);
     }
 
+    /// <summary>
+    /// `dbdatakit logs` reads the container under the service's name. A container removed between the look and the read, because the host made the
+    /// service's container again, is looked for once more and its successor's output is read; a service with no container left answers nothing.
+    /// </summary>
+    [Fact]
+    public async Task The_logs_of_a_container_made_again_while_they_are_read_are_those_of_the_new_container()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = new LogContainers { User = TestAccount.User(root) };
+        var settings = Settings(SuiteServices.Console, SuiteServices.Runner);
+        var started = await new ServiceHost(settings, platform).StartAsync(Cancel);
+        var host = new ServiceHost(settings, platform);
+        var runner = started[1].Container!;
+
+        // the host makes the runner's container again just as its output is asked for
+        platform.BeforeTail = id =>
+        {
+            if (id != runner) return;
+            platform.Remove(id);
+            platform.Add(new ServiceContainer("again", host.ContainerName(settings.Services[1]), platform.LabelsOf(runner), ServiceContainerState.Running, null, 0));
+        };
+        Assert.Equal("output of again", await host.LogsAsync(settings.Services[1].Name, 10, Cancel));
+
+        platform.BeforeTail = platform.Remove;
+        Assert.Null(await host.LogsAsync(settings.Services[1].Name, 10, Cancel));
+    }
+
+    // a platform that keeps output: each container's is its id, read only while the container is there
+    private sealed class LogContainers : FakeContainers, IContainerLogs
+    {
+        private readonly Dictionary<string, IReadOnlyDictionary<string, string>> labels = [];
+
+        public Action<string>? BeforeTail { get; set; }
+
+        public IReadOnlyDictionary<string, string> LabelsOf(string id) => labels[id];
+
+        public void Remove(string id) => RemoveAsync(id, CancellationToken.None).GetAwaiter().GetResult();
+
+        public async Task<string?> TailAsync(string id, int lines, CancellationToken cancel)
+        {
+            if (await FindAsync(id, cancel) is { } found) labels[id] = found.Labels;
+            BeforeTail?.Invoke(id);
+            return await FindAsync(id, cancel) is null ? null : $"output of {id}";
+        }
+
+        public IAsyncEnumerable<ContainerLogLine> ReadAsync(string id, DateTimeOffset? since, bool follow, CancellationToken cancel) => throw new NotSupportedException();
+    }
+
     [Fact]
     public async Task The_host_removes_the_containers_of_services_the_machine_no_longer_runs_and_leaves_others_alone()
     {

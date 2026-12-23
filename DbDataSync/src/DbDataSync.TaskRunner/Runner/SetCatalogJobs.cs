@@ -73,7 +73,7 @@ public static class SetCatalogSteps
             var list = JsonSerializer.Deserialize<List<string>>(text);
             return list is { Count: > 0 } ? list : null;
         }
-        catch (JsonException) { throw new ArgumentException($"The input `schemas` is a JSON list of schema names, such as [\"dbo\"], not '{(text.Length > 60 ? text[..60] + "..." : text)}'."); }
+        catch (JsonException ex) { throw new ArgumentException($"The input `schemas` is a JSON list of schema names, such as [\"dbo\"], not '{(text.Length > 60 ? text[..60] + "..." : text)}'.", ex); }
     }
 }
 
@@ -157,7 +157,7 @@ internal sealed class SetCatalogRead(ConfigRepository config, IConnectionFactory
     {
         if (string.IsNullOrWhiteSpace(connectionName)) throw new ArgumentException("Name the set's connection to read: the input `connection`.");
         try { return config.LoadConnection(connectionName); }
-        catch (FileNotFoundException) { throw new ArgumentException($"The set has no connection '{connectionName}' (config/connections/{connectionName}.yaml)."); }
+        catch (FileNotFoundException ex) { throw new ArgumentException($"The set has no connection '{connectionName}' (config/connections/{connectionName}.yaml).", ex); }
     }
 }
 
@@ -176,7 +176,7 @@ public sealed class SetDiscoverJob : RunnerJob<SetDiscoverInput, NoProgress, NoS
         Status($"{SetCatalogSteps.Discover} {Input.Connection}");
         CacheConnection answer;
         try { answer = await read.DiscoverAsync(Input.Connection, SetCatalogSteps.SchemasOf(Input.Schemas), Input.Pattern, Input.Table, ct).ConfigureAwait(false); }
-        catch (ArgumentException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message); }
+        catch (ArgumentException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
         var json = CatalogCache.ToJson(answer);
         json.Remove("read");
         await Step(SetDiscoverSteps.Discover, Run.Id.ToString("D")).Repeatable().StreamAsync(async (stream, token) =>
@@ -211,7 +211,7 @@ public sealed class SetDescribeJob : RunnerJob<SetDescribeInput, NoProgress, NoS
         Status($"{SetCatalogSteps.Describe} {Input.Connection}");
         SetDescribeAnswer answer;
         try { answer = await read.DescribeAsync(Input.Connection, Input.Sql, ct).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
         await Step(SetDescribeSteps.Describe, Run.Id.ToString("D")).Repeatable().RunAsync(_ => Task.FromResult(answer), ct).ConfigureAwait(false);
     }
 }

@@ -21,12 +21,13 @@ namespace DbDataSync.State;
 /// <param name="mappingName">The mapping this collided on.</param>
 /// <param name="segmentLabel">The segment label that collided — <see cref="WorkQueueStore.NoSegment"/>
 /// for an unsegmented unit of work.</param>
+/// <param name="inner">The engine's or the queue's own failure that said so, kept for whoever investigates it.</param>
 public sealed class WorkQueueCollisionException(
-    string taskName, RunKind runKind, string mappingName, string segmentLabel)
+    string taskName, RunKind runKind, string mappingName, string segmentLabel, Exception? inner = null)
     : Exception(
         $"A {runKind} is already in progress for mapping '{mappingName}' on '{taskName}'" +
         (segmentLabel == WorkQueueStore.NoSegment ? "" : $" (segment '{segmentLabel}')") +
-        " — this will retry automatically once it finishes.")
+        " — this will retry automatically once it finishes.", inner)
 {
     public string TaskName { get; } = taskName;
     public RunKind RunKind { get; } = runKind;

@@ -34,6 +34,16 @@ catch (OdbcException ex) when (cancellationToken.IsCancellationRequested)
 }
 ```
 
+A gRPC answer passes the original as the status's debug exception. The client gets the status code and the detail text; the debug exception stays
+in the server's process, where its log and the failure's stored detail can read it:
+
+```csharp
+catch (OperationCanceledException ex) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+{
+    throw new RpcException(new Status(StatusCode.Cancelled, "The query was cancelled by an administrator.", ex));
+}
+```
+
 **A message that can hold a secret still keeps the original.** The new exception's message is the one people see, so it uses the classified words
 or the redacted text. The original goes in as the inner exception unchanged, even when its message quotes a password, a key or a connection
 string:
@@ -50,18 +60,32 @@ Secrets are taken out where a failure's detail is written: a log line, the store
 the whole text, inner exceptions included, through a redactor.
 
 Example: a state move to PostgreSQL with `Password=secret:state-db` fails, and the driver's message quotes the resolved connection string. The
-person running the move sees the message after the state redactor has replaced the password with `***`. The inner exception keeps the driver's
+person running the move sees the message after the redactor has replaced the password with `***`. The inner exception keeps the driver's
 message as the driver wrote it.
 
-**Planned:** each process will have one redactor that knows every secret value the process resolves, and the hosting library's logging will pass
-every message and exception text (`ex.ToString()`, inner exceptions included) through it. Until then, a log that writes `ex.ToString()` of such
-an exception prints the secret.
+Each process has one redactor, `Redactor.Process` (`DbDataKit.Secrets`). Every secret value the process resolves is registered with it: the
+secret resolvers register what they return, and code that resolves a credential another way (a connection's composed webhook address, a state
+connection's password, a git token, a model provider's key) registers it before it shows a message. The hosting library passes every log line of a
+service through it: the message, and the exception's whole text (`ex.ToString()`, inner exceptions and stacks included). A log line whose exception
+held a secret carries a stand-in exception with the same text, the secret replaced by `***`; the exception itself goes on unchanged.
+
+Example: the Gateway resolves `secret:dbdatakit:server:datasource:crm` for a data source, a query fails, and the driver's message quotes the
+password. The Gateway logs the failure: its log line shows `***` where the password was, in the message and in the inner exception's text.
+
+The redactor also hides every `Password=...` style fragment of a connection string and the password of an address (`scheme://user:password@host`),
+whether or not the value was registered. A secret reference in its place (`Password=secret:state-db`) stays: it names the secret, not its value.
+
+A value shorter than three characters is not registered: it would blank ordinary words. A registered value is hidden in every text of the process
+from then on, so a secret that is also an ordinary phrase (`the password`) blanks that phrase in every later message too; a test gives each secret
+a value no message holds.
 
 The files that held such catches when the check was added are listed in `scripts/caught_exceptions_baseline.txt`, each with its count, for example
 `Shared/src/DbDataKit.State/UserStore.cs: 3`. A listed file may hold up to that many. The list only shrinks:
 
 - A new case in a file that is not listed, or one more than a file's count, fails the check.
 - Fixing a listed case fails the check until the count in the list is lowered, or the line is deleted when the file has none left.
+
+The files still listed hold code that is being removed (a command line's verbs, a worker process); a line leaves the list with its file.
 
 **Cleanup never hides the first error.** A `Dispose`, `finally` or test cleanup that runs while an exception is already on its way out must not throw
 in its place. It checks whether it has anything to do (a lock on a connection that is closed already ended with the session). When its own step fails,
@@ -75,3 +99,19 @@ beside the `catch` (a file that may not exist, a retry that is about to happen).
 
 **What a person is shown** is a separate rule: a user of a front end gets classified words and an id; an administrator gets the full detail
 (`docs/security.md`). Both come from the same kept exception, so nothing here depends on who reads it.
+
+**A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
+service's pipeline), makes its detail with `DbDataKit.Failures` and keeps it in the process's store, `IFailureDetails`, which holds the newest
+1,000 in memory. It writes a log line with the same id, so the detail outlives a restart in the log. The caller gets a 500 with the words and
+the id:
+
+```json
+{"error": "The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)", "failure": "7f3a2c..."}
+```
+
+The detail holds the type, message and stack of the exception and of each inner exception (the first 20), the engine's own message and code
+when a database failed, and what failed (the request's method and path), every text passed through the process's redactor. A driver's
+failure gets the classified words of `DbDataKit.Connections`; any other failure gets "The service could not complete the request.". A request
+the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
+exception, the detail is still kept and logged, and the caller sees a broken answer.
+

@@ -1045,7 +1045,6 @@ Shared/src/DbDataKit.Connections.Http/HttpConnections.cs: 1
 Shared/src/DbDataKit.Connections.Http/HttpFailures.cs: 2
 Shared/src/DbDataKit.Connections.Http/OAuthAuthorizationCode.cs: 2
 Shared/src/DbDataKit.Connections.Http/README.md: 3
-Shared/src/DbDataKit.Connections.Http/SecretRedaction.cs: 1
 Shared/src/DbDataKit.Connections.Http/SignInHandler.cs: 2
 Shared/src/DbDataKit.Connections.Http/SignedWebhook.cs: 2
 Shared/src/DbDataKit.Connections.Odbc/DbDataKit.Connections.Odbc.csproj: 1
@@ -1094,7 +1093,6 @@ Shared/src/DbDataKit.Hosting.Cli/HostingNouns.cs: 1
 Shared/src/DbDataKit.Hosting.WindowsService/DirectoryLayout.cs: 2
 Shared/src/DbDataKit.Hosting/DbDataHostExtensions.cs: 1
 Shared/src/DbDataKit.Hosting/DbDataHostOptions.cs: 1
-Shared/src/DbDataKit.Hosting/README.md: 1
 Shared/src/DbDataKit.Identity/AccessTokenEndpoints.cs: 2
 Shared/src/DbDataKit.Identity/AccessTokens.cs: 4
 Shared/src/DbDataKit.Identity/AppTokens.cs: 3

@@ -30,8 +30,12 @@ public sealed record GitCredential(string Username, string Token, string Name)
 
     public override string ToString() => $"git credential '{Name}' (user '{Username}')";
 
-    /// <summary>Takes the token (and the whole value) out of a message.</summary>
-    internal string Scrub(string text) => string.IsNullOrEmpty(Token) ? text : text.Replace(Token, "***", StringComparison.Ordinal);
+    /// <summary>Takes the token (and the whole value) out of a message, with the process's redactor, which knows the token from then on.</summary>
+    internal string Scrub(string text)
+    {
+        if (!string.IsNullOrEmpty(Token)) DbDataKit.Secrets.Redactor.Process.Register(Token);
+        return DbDataKit.Secrets.Redactor.Process.Redact(text);
+    }
 }
 
 /// <summary>Presents a <see cref="GitCredential"/> once and notices when the remote asks again, which is the remote refusing it.</summary>
