@@ -58,7 +58,7 @@ public sealed record HostOutcome<T>(int Status, T? Answer, string? Reason, strin
 /// the token names, then records the machine with the host's own public key. From then on the host asks for a single-use token for each of those services
 /// whenever one is to join (<see cref="TokenAsync"/>), signed with its key, and writes the service's join request itself, so a service added to the host's
 /// settings later joins with no command. Every refusal names why and is audited; a refused try counts against the machine's token as a server's does.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins, InstanceRegistry? registry = null, TimeProvider? clock = null, ConsoleSuiteTrust? trust = null)
 {

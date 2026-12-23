@@ -137,7 +137,7 @@ public static class RunnerServer
         RunnerConfigCopyApi.UseBindings(state, configCopy);
         var groupConfig = RunnerGroupConfig.Open(configCopy);
         // the outbound list: the group's, in runner.yaml, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
-        // The console it joins, the console it announces itself to and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
+        // The console it joins and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
         DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);
         var groupOutbound = new GroupOutboundList(groupConfig);
         var outboundText = groupOutbound.Text();

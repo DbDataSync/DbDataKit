@@ -26,7 +26,7 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 /// service, which joins at its start as its own account (<see cref="ServerJoin"/>). With no service registered it says how to start the server.
 /// <c>--token -</c> asks for the token without echo at a terminal, or reads the first line piped in. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
 /// a server run from a checkout or a second data folder joins at its own start, and an installed service on the same machine keeps running untouched.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public static class JoinPairCommand
 {

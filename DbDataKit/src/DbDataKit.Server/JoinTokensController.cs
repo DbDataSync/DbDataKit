@@ -53,7 +53,7 @@ public sealed record WaitingJoinToken(string Id, string Product, IReadOnlyList<s
 /// <see cref="ServerAreaOperations"/> as the signed-in person, the same operation an agent calls; its decision point refuses one who is not an administrator,
 /// since a token lets a server join with the console's signing key. The operation records each call (<c>join-token.create</c>, <c>join-token.cancel</c>),
 /// never with the token's value.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 [ApiController]
 [Authorize(Policy = Policies.Viewer)]

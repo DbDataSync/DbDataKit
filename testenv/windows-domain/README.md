@@ -410,7 +410,7 @@ redirected from a file, or it waits.
 
 ## The ODBC proxy on srv1
 
-A Runner task reads a source through the ODBC proxy (`docs/odbc-proxy.md`, "Reading through the proxy"). The suite's policy for who may read a source is not built, so the credential is a lab step: a signed credential made by hand with the library (`OdbcProxyGrantIssuer`), by a console key the lab tool derives from a fixed seed. The check reads the lab's SQL Server through the proxy's Windows service:
+A Runner task reads a source through the ODBC proxy (`docs/odbc-proxy.md`, "Reading through the proxy"). The trust policy decides who may read a source; the lab tool below stands in for the console as the suite's authority. The check reads the lab's SQL Server through the proxy's Windows service:
 
 1. Install the proxy on `srv1` with Scoop as an administrator, from its release (`scoop install -g <the release's dbdatakit-proxy-x64.json>`); for a build that is not released, pack it (`DbDataOdbcProxy/scripts/package.sh win-x64 <version> <folder>`, `SHA256SUMS`), bind it (`dist/dist.py bind --meta DbDataOdbcProxy/dist-x64.json ... --base-url http://192.168.150.1:8099`) and serve it from this machine as for the host service. The service is `DbDataOdbcProxy64`; its Flight listener is `flight_listen` of `C:\ProgramData\DbDataKit\proxy-x64\server.yaml` (7881).
 2. Let the service sign in to SQL Server: `CREATE LOGIN [NT SERVICE\DbDataOdbcProxy64] FROM WINDOWS`.

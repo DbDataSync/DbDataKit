@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, the person who redeemed an invitation, a server paired, confirmed, rejected,
+/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, the person who redeemed an invitation, a server joined,
 /// linked or forgotten, any other change made through the console's own API, and every <b>write</b> a person relays to a server (who, which server, the method and the path, the status). Reads are not recorded,
 /// and neither is a route that calls one of the console's operations (<see cref="OperationRoute"/>): the operation records that call (<see cref="ConsoleOperationAudit"/>).
 /// <para>

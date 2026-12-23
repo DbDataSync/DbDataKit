@@ -61,7 +61,7 @@ public sealed class JoinFailedException(string message, bool refused, Exception?
 /// command named (<see cref="DbDataKit.Trust.SuiteRootPin"/>), signed with the key
 /// made from the token (the token itself is never sent), waits for the console's callback (<see cref="PendingJoins"/>, which the server's
 /// <see cref="JoinCallbackEndpoint"/> answers), and returns the console it now trusts.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public static class JoinClient
 {

@@ -312,16 +312,6 @@
       "files": [ { "path": "Shared/src/DbDataKit.Secrets.Store/SecretKeyBackup.cs", "sha256": null } ]
     },
     {
-      "id": "bundle",
-      "title": "The single-machine bundle (bundle.json beside the console's data, schema: bundle/N)",
-      "current": 1,
-      "previous": 1,
-      "status": "open",
-      "note": "new with plan 23a FQ18 (D8, QF6): which products the console pairs with by itself when they announce from this machine with the bundle token, and where the token file is (relative to the console's directory); no secret in it; written by `dbdatakit-console bundle init`, read by the console at each announcement (a file that cannot be used is a warning in the log and no automatic pairing); the token file is the account's own (mode 600, refused otherwise)",
-      "version_source": { "file": "DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs", "pattern": "Schema = \"bundle/(\\d+)\";" },
-      "files": [ { "path": "DbDataKit/src/DbDataKit.Server/ConsoleBundle.cs", "sha256": null } ]
-    },
-    {
       "id": "package-lineage",
       "title": "Design lineage a Runner package carries (lineage/design.json, schema: package-lineage/N)",
       "current": 1,
@@ -463,13 +453,13 @@
     },
     {
       "id": "odbc-proxy",
-      "title": "The ODBC proxy's protocol (the Arrow Flight calls a caller makes to the ODBC proxy, and the credential a console signs for a caller, version N)",
-      "current": 1,
+      "title": "The ODBC proxy's protocol (the Arrow Flight calls a caller makes to the ODBC proxy, version N)",
+      "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "spoken by DbDataKit.OdbcProxy on both ends: OdbcProxyFlightServer in the proxy and OdbcProxyConnection in a caller. Every call carries the header x-odbc-proxy-version (a call of another version is refused naming both), the caller's credential in x-odbc-proxy-grant and the caller's certificate in the TLS handshake; the optional header x-odbc-proxy-for names the run or person the caller reads for (printable ASCII, at most 200 characters), which the proxy records in its audit and does not check, an additive header with no version move. A query is a DoGet whose ticket is a JSON OdbcProxyQuery (source, sql, parameters with a type of null|int|long|decimal|double|boolean|string|date|datetime|bytes and the value as invariant text, batchRows, timeoutSeconds); the actions are `catalog` (one JSON entry per table, its columns as an Arrow IPC schema in base64) and `server-facts` (the source's ServerFacts as JSON). A refusal names its rule in the trailer x-odbc-proxy-rule; a source's failure carries x-failure-kind and x-failure-code. The credential is `base64url(header).base64url(claims).base64url(Ed25519 signature)` of the type dbdata-odbc-proxy-grant with the claims iss, aud, grp, src, cnf (the SHA-256 fingerprint of the caller's certificate), jti, iat, exp and v (this version). Design: docs/odbc-proxy.md#the-protocol, docs/odbc-proxy.md#the-callers-credential",
+      "note": "spoken by DbDataKit.OdbcProxy on both ends: OdbcProxyFlightServer in the proxy and OdbcProxyConnection in a caller. Every call carries the header x-odbc-proxy-version (a call of another version is refused naming both) and the caller's suite certificate in the TLS handshake; the proxy reads a source only when the trust policy's read_source rules let the caller's kind and group read it. The optional header x-odbc-proxy-for names the run or person the caller reads for (printable ASCII, at most 200 characters), which the proxy records in its audit and does not check. A query is a DoGet whose ticket is a JSON OdbcProxyQuery (source, sql, parameters with a type of null|int|long|decimal|double|boolean|string|date|datetime|bytes and the value as invariant text, batchRows, timeoutSeconds); the actions are `catalog` (one JSON entry per table, its columns as an Arrow IPC schema in base64) and `server-facts` (the source's ServerFacts as JSON). A refusal names its rule in the trailer x-odbc-proxy-rule (no-certificate, not-allowed, and the source's own); a source's failure carries x-failure-kind and x-failure-code. Version 2 dropped the signed credential of version 1 (x-odbc-proxy-grant): a caller of version 1 is refused naming both versions. Design: docs/odbc-proxy.md#the-protocol, docs/odbc-proxy.md#who-may-read-a-source",
       "version_source": { "file": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyProtocol.cs", "pattern": "public const int Version = (\\d+);" },
-      "files": [ { "path": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyProtocol.cs", "sha256": null }, { "path": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyGrant.cs", "sha256": null } ]
+      "files": [ { "path": "Shared/src/DbDataKit.OdbcProxy/OdbcProxyProtocol.cs", "sha256": null } ]
     },
     {
       "id": "release-trust",

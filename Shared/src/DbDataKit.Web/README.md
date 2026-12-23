@@ -4,14 +4,14 @@ Trust between a console and the servers it manages (plan 13, W12).
 
 ## Rules
 
-* **The client calls the server. A server calls a console once, to join it** ("Joining the console" below); every other call is the console calling the server. A server needs no credentials for any console and keeps running (schedules, replication, queries) when every console is gone; monitoring, notifications and run history are pulled by the console. A server calls *another* server only as that server's paired client, for one purpose (a Workspace publishing into a Gateway or a Runner, a Runner telling a Gateway's cache that data changed: see `OwnerScope`), never in a cycle.
-* **A server can be paired with several clients** (a team console and an operations console, a standby, another server). Each pairing has its own key and role ceiling and is revoked on its own; nothing assumes the other end is a console.
+* **The client calls the server. A server calls the console to join it** ("Joining the console" below), and afterwards only to renew its suite certificate and fetch the trust policy; every other call is the console calling the server. A server needs no credentials for any console and keeps running (schedules, replication, queries) when every console is gone; monitoring, notifications and run history are pulled by the console. A server calls *another* server only where the trust policy lets its group, for one purpose (a Runner telling a Gateway's cache that data changed, or reading its lineage), never in a cycle.
+* **One standard for every call between services.** Each service holds a suite certificate the console's authority issued at its join, and every call between services is mutual TLS with those certificates, decided by the signed trust policy (`docs/suite-trust.md`). The console's call also carries its token, for the person it acts for; any other service calls only in an area the server names and the policy allows.
 * **The server is the security boundary.** A console hides what a user may not do, but the server checks every call itself and never trusts the UI.
-* **Transport.** The management API is always HTTPS on a listener of its own (on the Gateway never the Flight port, never on the query path). It binds to loopback when the console is on the same machine; a bind address that is not loopback and not covered by TLS gives a start-up warning. Certificates are self-signed by default because the client pins the fingerprint at pairing.
+* **Transport.** The management API is always HTTPS on a listener of its own (on the Gateway never the Flight port, never on the query path). It binds to loopback when the console is on the same machine; a bind address that is not loopback and not covered by TLS gives a start-up warning. A server serves its suite certificate once it has joined, and a self-signed one before.
 * **Roles follow the command's effect class** (`ManagementAuthorization.RoleFor`): offline-only and target-read-only commands need Viewer; repo-file writes (a project's files and commits) Author; target data writes (run now, pause, cancel, restart) Operator; tracking-table changes and configuration (connections, data sources, replications, schedules, certificates) Admin; anything that changes a target's structure or data under a plan, Approver. The effective role is the lower of the user's role in the token and the client's ceiling; a long operation is authorised when it starts and runs to its end under that user.
 * **Several clients at once.** Every write carries the version it was based on (`WriteGuard`) and a stale one is refused with the current version, never merged silently. The server audits the client id and the user of every change, and authors its configuration commits as `user name <console name>`.
 * **Secrets.** No console holds database credentials. A secret typed into a console is sent once to the server's management API, which stores it in its own secret store; the console keeps only the reference.
-* **A browser reaches a server only through the console** (the console relays every call; see `DbDataKit`'s README), so servers stay off the browser's network and pinned self-signed certificates work.
+* **A browser reaches a server only through the console** (the console relays every call; see `DbDataKit`'s README), so servers stay off the browser's network.
 * **Compatibility.** A console and a server release on their own, so they can differ in version: see "Management API version" below.
 
 ## The token
@@ -21,30 +21,28 @@ Trust between a console and the servers it manages (plan 13, W12).
   console screen: the console's relay sets it for a request signed in with the console's session, and never for a call the console makes for an agent
   working as the person. A server that takes a decision only from a person, such as the Gateway's answer to an agent's step, checks it (`ValidatedToken.SignedIn`). Format: `base64url(header).base64url(claims).base64url(signature)` with header `{"alg":"EdDSA","typ":"dbdata-console","kid":<key fingerprint>}`.
   It travels in a header, so it works through reverse proxies.
-* `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be a paired console (`IPairedClients`); the signature must verify with that console's key; then audience, expiry
+* `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be the console of this server's suite (`IPairedClients`; on a server, `PolicyConsoles`: the console's token key from the trust policy, its ceiling from the server's own suite certificate); the signature must verify with that console's key; then audience, expiry
   (30 s of clock skew forgiven), lifetime, the console's **ceiling** (a token claiming a role the ceiling does not allow is refused, not trimmed), and last that the token id has not been seen (`IReplayCache`).
   A refused token is never remembered, so garbage cannot fill the cache. The result carries a `TokenFailure` for the server's log; a caller is only told it was refused.
 * `ServerRole` is a set: Viewer, Operator, Author, Approver, Admin. Operator, Author and Approver can read; Admin holds every other role (operator, author, approver and viewer); Author does not approve and Approver does not author; Publisher stands alone (`ServerRoles.Close`).
 * `ConsoleSigningKey`: the key pair (BouncyCastle Ed25519, since .NET has none), its fingerprint, the 32-byte seed to keep protected.
 
-## Pairing (server side)
+## Calls between services (`SuiteAccess`, `SuiteListener`, `SuiteClient`)
 
-A client is a console, another server or a command line (`ClientKind`); a server that has a state database keeps them in the `paired_client` table of its `trust` module (`StatePairedClients`), and also reads the `pairedClients` list of `server.yaml`, one flow mapping per client (`id`, `name`, `kind`, `publicKey`, `ceiling`, `paired`), which a server without a state database keeps.
-
-* `PairedClientsFile` reads the list (the file's bytes are compared on every `Find`, so an `unpair` made by the command line takes effect on the server's next call) and edits it surgically (comments and the rest of the file stay). An entry that is not valid is skipped and named in `Problems`, never trusted. Edits take a lock between processes.
-* `PairingCodes`: `server pair` makes a code (20 characters, 100 bits, shown once; only its hash is kept: in the `pairing_code` table of the `trust` module on a server with a state database, else in `pairing-codes.json` next to `server.yaml`). It works once, expires (10 minutes by default), and five wrong codes in a row cancel every code waiting.
-* `PairingService.Pair(request)`: checks the shape of the request, then spends the code and adds the client with the ceiling the code carried. Pairing an id again replaces its entry (a new key). The outcome carries the server's instance id and certificate fingerprint for the client to pin. The HTTPS endpoint that calls it is `PairingEndpoint.MapPairing` (`GET` says which server and API version; `POST` pairs; a refusal is a `403` that does not say why).
-* `PairingVerbs.Create(files)`: `pair [--max-role <roles>] [--name <label>] [--minutes <n>]`, `clients`, `unpair <client>` for a product's `server` noun (`Noun.With`). `--max-role` defaults to admin.
-
-## Pairing (client side)
-
-* **The code never crosses the wire.** Both ends hold a key made from the code (the hash the server keeps). The client's proof (`PairingProof.ForRequest`) covers its id, public key, kind and the fingerprint of the certificate it saw; the server's (`ForResponse`) covers its instance id, its certificate and the client. Someone who terminates TLS with their own certificate cannot make either, so the client pins the server it meant to and the server pairs the client that holds the code.
-* `PairingClient.PairAsync(url, code, identity, kind, name)`: looks at the certificate, proves, checks the server's proof, and returns a `PairedServer` (instance id, certificate fingerprint to pin, API version, ceiling). `PairingClient.Pinned(fingerprints)` is the handler for every later call: it accepts the certificates of the server's trust list and no other, whatever they chain to. The console renews a server's certificate by adding the next one to that list before the server serves it (`ConsoleCertificateRenewal`, `ManagementCertificateEndpoints`; [docs/install.md](../../../docs/install.md#renewing-the-management-certificates)), so a renewal keeps the link.
-* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, the trust list of the server's certificates as `TrustedCertificates`, API version); an entry with no `certificates:` list is refused, naming the file and saying to join the server again; an entry without a pin, or over plain HTTP, is not trusted.
+* `SuiteListener` and `UseSuiteHttps`: a server's listener presents its suite certificate (the one it holds at each handshake, so a renewal needs no
+  restart) and asks the caller for its own; before the join it presents its self-signed certificate.
+* `SuiteAccess.Decide(context, hasToken)`: who may call the management API, by the connection's certificate. The console's call must carry its token,
+  and a token is taken only from the console's connection, so a token taken from the console cannot be spent elsewhere. Another service calls without
+  a token, only in an area the server names for the path (`PeerArea`, with the role the call has there) and only when the policy lets its kind and
+  group call this server's kind and group in that area. No certificate is a `401`; a refusal by the policy is a `403` whose error names the rule, so
+  the caller's link health shows what is missing.
+* `SuiteClient` (in `DbDataKit.Trust`): the handler a service calls another with: it presents its own suite certificate and accepts only a server
+  whose certificate chains to the suite's root and names the kind and group expected (`SuiteExpectation`).
+* `ConsoleKeyStore` keeps the console's id and signing seed in the secret store (`dbdatakit:server:identity:signing-key`); a damaged entry is reported, never replaced. `InstanceRegistry` is the console's `instances.yaml` (id, name, url, kind and group, API version).
 
 ## Joining the console (`JoinTokens`, `JoinService`, `JoinClient`)
 
-A server joins a console with a single-use token the console made for it (`docs/install.md`, "Pairing"). This library has both halves of the
+A server joins a console with a single-use token the console made for it (`docs/install.md`, "Joining the console"). This library has both halves of the
 exchange, the token table, the servers' `pair` command and their join step. The console maps the join route and makes tokens with
 `dbdatakit-console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
 the Workspace have the `pair` command and run the join step at their start.
@@ -94,8 +92,8 @@ not right, and the message names the file. `Delete` removes the file.
    and signs the join id, the console, the address and the certificate with the server's key. The console checks that signature with the public
    key the request carried.
 5. Only then does the console spend the token. It answers with its id, its name, the key its tokens are signed with, the ceiling, the group and
-   the server's suite certificate (`JoinAnswer`), and hands the host the `JoinedServer` to record and pin. The server gets back a `JoinedConsole`; `AsPairedClient()` turns it
-   into the paired client that validates the console's tokens.
+   the server's suite certificate (`JoinAnswer`), and hands the host the `JoinedServer` to record. The server gets back a `JoinedConsole` and keeps its suite certificate; from then on it takes
+   the console's tokens by the policy (`PolicyConsoles`).
 
 **The server's group.** A console that passes `IJoinGroups` to `JoinService` is asked about the server's group once the token's checks passed and
 before the callback (`PrepareAsync`): it refuses (`JoinGroupDecision.Refuse`, which counts as a refused try and tells the server why) or says what
@@ -115,8 +113,7 @@ apply.
 folder and restarts the server's registered service (`ServiceRestarter` of `DbDataKit.Hosting.Cli`: the Windows service, or the systemd unit when it
 is installed), then waits up to 90 seconds for the service to delete the request. With no service registered it prints the `server run` command
 to start. `ServerJoin.RunAsync` is the join step: with a request in the data folder it joins while the server's listener is up (so it answers
-the callback), adds the console as a paired client, keeps the console's address and certificate thumbprint in the group's settings
-(`JoinedConsoles`, the setting `joined-console:<console id>`) and deletes the request. A refused join keeps the request and throws
+the callback), keeps its suite certificate and the console's address in its trust folder and deletes the request. A refused join keeps the request and throws
 `ServerJoinException` with the console's answer; the server turns it into the join step's failure (`StartupStepException.JoinFailed`), so the
 start stops and `startup-failure-<program>.txt` names the console and what it said.
 
@@ -142,32 +139,24 @@ throws `JoinFailedException` with "The join token was already used", and that re
 
 ## Management API version
 
-`ManagementApi.Version` is the integer version of the management API (plan 13, D17). A server says it at pairing and in the `X-DbData-Api-Version` header of every response (`UseManagementApiVersion()`); a client supports its own version and the one before (`ManagementApi.Supports`), and `ManagementVersionHandler` (what `PairingClient.Pinned` returns) states the client's version on every request and refuses the response of a server outside that range, or one that reports none, with `IncompatibleServerException` and a message that says which side to upgrade. Pairing checks it before it sends anything.
+`ManagementApi.Version` is the integer version of the management API (plan 13, D17). A server says it at the join and in the `X-DbData-Api-Version` header of every response (`UseManagementApiVersion()`); a client supports its own version and the one before (`ManagementApi.Supports`), and `ManagementVersionHandler` states the client's version on every request and refuses the response of a server outside that range, or one that reports none, with `IncompatibleServerException` and a message that says which side to upgrade. The join checks it before it sends anything.
 
 `SuiteCompatibility.Generation` is the **compatibility generation** of the suite (plan 24, section 2; 24a D1 and D2), an integer that a change bumps when it changes a contract between parts. "Release N" in "N and N-1" means a
 generation, not a CalVer release. A part works with its own generation and the one before it, so a pair is within N and N-1 when the generations are at most one apart, either way (`SuiteCompatibility.Supports`). A server
-states its generation and program version in the `X-DbData-Generation` and `X-DbData-Program-Version` headers of every response (`UseManagementApiVersion()` sets them, so `/version` carries them) and in the pairing hello; a
-client states its own in the pairing request and on every call. `PairingClient.PairAsync` refuses a server further apart, and so does the pairing endpoint a client further apart (`409`, before the code is spent), and
-`ManagementVersionHandler` refuses it on every call after that, so a server that was upgraded is reached again by the next call, with `IncompatibleServerException` and a message that names both program versions and
+states its generation and program version in the `X-DbData-Generation` and `X-DbData-Program-Version` headers of every response (`UseManagementApiVersion()` sets them, so `/version` carries them) ; a
+client states its own on every call, and `ManagementVersionHandler` refuses a server further apart on every call, so a server that was upgraded is reached again by the next call, with `IncompatibleServerException` and a message that names both program versions and
 generations, how far apart they are and the side to upgrade. The management API integer is checked first and is untouched. A peer that states no generation predates the idea and is taken to be in range. The generation is
-recorded where a pairing is: the console's `instances.yaml` (`generation`, rewritten when the server reports another; an older console ignores the key and an entry without it reads as none) and the paired client in the
-group's state (the `trust` module's `paired_client.generation`). A single server's `server.yaml` is deliberately not written with it: the Gateway reads those entries with a strict schema, so the key would stop the release before this one from loading its own file after a rollback; an entry that a person gave a `generation` is still read.
-
-## Key rotation
-
-A client replaces its signing key without pairing again. `KeyRotationRequest` carries the new public key signed by the old key (it is the paired client asking) and by the new one (it holds what it registers), over the server's instance id, the client's id, a time and a nonce; `KeyRotationService` (the server, `MapKeyRotation`) checks both signatures, the minute either side of now and that the nonce is new, and replaces the key and nothing else. Old tokens fail on the next call, new ones pass. Asking again for the key already on record, signed by it, succeeds and changes nothing, so a console that did not hear the answer can retry.
-
-`ConsoleKeyRotation.RunAsync(keys, registry)` is the console's side: `ConsoleKeyStore.BeginRotationAsync` makes the new key and keeps it beside the current one, each server is asked to take it, `InstanceRegistry.SetKey` records which key each server has (so the console signs for each server with the key that server knows, `ForKeyAsync`), and only when every server has the new key does `PromoteNextAsync` make it the current one. A server that could not be reached stays on the old key, which keeps working for it; running the rotation again continues.
+recorded in the console's `instances.yaml` (`generation`, rewritten when the server reports another; an entry without it reads as none).
 
 The role check per command and the audit are in `ManagementAuthorization` and `ManagementIdentity`.
 
 ## Publishers and owner scope (`OwnerScope`)
 
-A server client that publishes into a server (a Workspace's publisher key creating Gateway data sources) holds `ServerRole.Publisher`, whose ceiling is set at pairing (`server pair --max-role publisher`). `OwnerScope.Authorize(token, action, object)` is the rule the called server applies on every call: a Publisher may create (the object is then stamped `managed_by: <client id>`, `OwnerScope.Stamp`) and may change or delete only objects carrying its own id; an object made by hand, one that belongs to another client and the server's own policy (`ManagedObject.IsServerPolicy`) are refused with a reason for the log. An Admin is not limited by owner. Taking an object over (`--adopt`) is `OwnerScope.AuthorizeAdopt`: a person's act with the admin role, never a server client's. Taking an object over is `OwnerScope.AuthorizeAdopt` (an administrator's act as a person, never a server client's); the Gateway offers it as `POST /api/v1/data-sources/{name}/adopt` naming the client that takes the data source over (plan 13a, T12).
+A server client that publishes into a server (a Workspace's publisher key creating Gateway data sources) holds `ServerRole.Publisher`, whose ceiling is the join token's (`setup invite ... --max-role`), carried in the server's suite certificate. `OwnerScope.Authorize(token, action, object)` is the rule the called server applies on every call: a Publisher may create (the object is then stamped `managed_by: <client id>`, `OwnerScope.Stamp`) and may change or delete only objects carrying its own id; an object made by hand, one that belongs to another client and the server's own policy (`ManagedObject.IsServerPolicy`) are refused with a reason for the log. An Admin is not limited by owner. Taking an object over (`--adopt`) is `OwnerScope.AuthorizeAdopt`: a person's act with the admin role, never a server client's. Taking an object over is `OwnerScope.AuthorizeAdopt` (an administrator's act as a person, never a server client's); the Gateway offers it as `POST /api/v1/data-sources/{name}/adopt` naming the client that takes the data source over (plan 13a, T12).
 
 ## Authenticating calls (`ManagementAuthentication`)
 
-`UseManagementAuthentication(validator, refused)` puts the token check in front of every request under `/api/`: the token is read from the `X-DbData-Token` header and validated by `ConsoleTokenValidator`, and the validated token is on the request for the endpoint (`context.ManagementToken()`), which decides what the caller may do with `ManagementAuthorization`. A refused call is a `401` with no body; `refused` hears why, for the server's log. Pairing and key rotation are outside the prefix because a client that is not paired yet has no token. Every server of the suite uses it.
+`UseManagementAuthentication(validator, refused)` puts the token check in front of every request under `/api/`: the token is read from the `X-DbData-Token` header and validated by `ConsoleTokenValidator`, and the validated token is on the request for the endpoint (`context.ManagementToken()`), which decides what the caller may do with `ManagementAuthorization`. A refused call is a `401` with no body; `refused` hears why, for the server's log. With `suite` (`SuiteAccess`), the caller's certificate is checked before the token, as "Calls between services" says. The join's callback is outside the prefix because a server that has not joined yet has no certificate. Every server of the suite uses it.
 
 ## Development mode (`DevelopmentAdministrator`)
 
@@ -236,4 +225,6 @@ for a principal signed in with a client's token it becomes an agent's call throu
 client's name), so the agent data rules and an agent's approvals hold for it. The console registers one (`McpClientCredentials`, over the
 `agents` state module's clients; docs/agent-tools.md, "MCP clients").
 
-`CertificateStatusEndpoint` (UI10): `app.MapCertificateStatus(() => certificate)` maps `GET /api/v1/certificate` for a server that presents one certificate (Build, Store, Runner; the Workspace server still has to add it): the subject, issuer, thumbprint, names, `days_left` and `needs_renewal` (inside 30 days of the end), in the shape of the Gateway's route, never the key. A paired console's token with any role is enough. `MapManagementCertificate` adds the staged certificate to that answer, and `MapCertificateRenewal` adds the calls the console renews with: `POST /api/v1/certificate/next`, `POST /api/v1/certificate/switch` and `PUT /api/v1/certificate/console` (admin, audited as `certificate.stage`, `certificate.switch`, `certificate.trust_console`). The console's Monitoring reads it for every server and for the console itself.
+`SuiteTrustEndpoints.MapSuiteTrust` maps the routes every server has for the suite's trust: the console's push of the signed policy, the server's link
+health for Monitoring (`GET /api/v1/links`) and, for a server with no route of its own, `GET /api/v1/certificate`: the certificate it serves (its
+suite certificate once it joined), described for Monitoring, never its key.

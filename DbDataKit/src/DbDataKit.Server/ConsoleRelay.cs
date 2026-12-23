@@ -61,7 +61,7 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// </summary>
     private (ServerRole Roles, Dictionary<string, ServerRole>? Projects) HeldOn(RegisteredInstance instance, string userId)
     {
-        // A server paired before the ceiling was recorded is asked for reading only.
+        // A server recorded with no ceiling is asked for reading only.
         var ceiling = instance.Ceiling == ServerRole.None ? ServerRole.Viewer : instance.Ceiling;
         // A person who signs in through the identity home holds what the home says on this server and its projects; the console's ceiling still limits it.
         if (federated?.RolesOn(userId, instance.InstanceId) is { } held)

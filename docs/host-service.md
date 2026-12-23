@@ -499,7 +499,7 @@ The file is edited by the machine's administrator. The host reads it when it sta
 ### A Runner's group
 
 Runners that share a state database and a group name are one group: they share the group's work, its instance id on the console and its key
-([install.md](install.md#pairing), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
+([install.md](install.md#joining-the-console), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
 console, so the line is a value of the machine, never one the console sends.
 
 Before the host starts the Runner's container, it writes the line from the Runner's entry in `host.yaml` into

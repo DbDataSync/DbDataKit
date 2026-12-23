@@ -7,9 +7,9 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// Servers joining the console by a single-use token: the tokens are rows of the console's state (<see cref="StateJoinTokenStore"/>), the command a
-/// person runs on the server's machine is made here (<see cref="Command"/>), and a server that joined is recorded in <c>instances.yaml</c> with the
-/// certificate it presented pinned, as a server paired by code is. Every token made and every join is in the console's audit; the token's value never is.
-/// Design: docs/install.md#pairing
+/// person runs on the server's machine is made here (<see cref="Command"/>), and a server that joined is recorded in <c>instances.yaml</c> with its
+/// kind and group, which its suite certificate must name on every call. Every token made and every join is in the console's audit; the token's value never is.
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 /// <param name="keys">The key the console signs with; needed to answer a join, not to make a token.</param>
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>

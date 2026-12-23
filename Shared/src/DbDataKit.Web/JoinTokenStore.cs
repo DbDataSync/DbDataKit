@@ -7,7 +7,7 @@ namespace DbDataKit.Web.Trust;
 /// The console's join tokens as rows of the <c>join_token</c> table of the <c>trust</c> module. A row holds the token's verifier, never the token. A change to
 /// one token reads the row and writes it back only while its <c>row_version</c> is still the one read, and tries again otherwise, so two joins with one token
 /// cannot both spend it on any engine, and two consoles on one database (a standby) share the tokens.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public sealed class StateJoinTokenStore(StateDatabase database) : IJoinTokenStore
 {

@@ -182,7 +182,7 @@ export function WaitingTokensView({ tokens, products, loading, listError, busy, 
  * Add a server: an administrator makes the command a Gateway, a Runner, a Workspace or an ODBC proxy joins the console with, copies it to that server's machine, and
  * sees the tokens still waiting, each of which they can cancel. The same token as `dbdatakit-console setup invite` makes.
  *
- * Design: docs/install.md#pairing
+ * Design: docs/install.md#joining-the-console
  */
 export function AddServerPage() {
   const isAdmin = useIsAdmin()

@@ -1,6 +1,6 @@
 # Testing dashboards and reports end to end
 
-A script for a tester (plan 32 DBR11b): publish the retail model and its dashboard to a Gateway, open them from the console as two people whose access differs, resize, switch layout and edit. It needs a Gateway, a console paired to it, the retail project's data on an engine the Gateway can read, and a Workspace server paired with the console, with a publisher key paired with the Gateway, for the model.
+A script for a tester (plan 32 DBR11b): publish the retail model and its dashboard to a Gateway, open them from the console as two people whose access differs, resize, switch layout and edit. It needs a Gateway, a console it joined, the retail project's data on an engine the Gateway can read, and a Workspace server paired with the console, with a publisher key paired with the Gateway, for the model.
 
 What is real today and what is not: the **model** is published from a build project of the Workspace (it has the physical layer); the **dashboard** is published by the Gateway's own verb (`dbdatakit-gateway views publish`) or from the console's editor; the dashboard is read through the Gateway's `views` module. **Different access** today is the data source's home groups (a person outside them gets a `denied` entry in every widget that needs the data): row-level rules are plan 22's and are not built, so two people never see two row sets yet. The report is listed but not drawn (DBR14).
 
@@ -19,7 +19,7 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 2. Publish the model, then the dashboard
 
-1. **The model.** In the Workspace, make a build project from the `retail` template, build it and publish it to the paired Gateway (the **Builds** tab, **Publish** with the Gateway as the target): its semantic model goes through the Gateway's shared publish route. Its data source is created read-only on the Gateway. Give the data source a **home group** in the project's connection file (`grants: { groups: [analysts] }`, `schema: connection/2`, and publish again; plan 22a GP03): only that group may read it.
+1. **The model.** In the Workspace, make a build project from the `retail` template, build it and publish it to the joined Gateway (the **Builds** tab, **Publish** with the Gateway as the target): its semantic model goes through the Gateway's shared publish route. Its data source is created read-only on the Gateway. Give the data source a **home group** in the project's connection file (`grants: { groups: [analysts] }`, `schema: connection/2`, and publish again; plan 22a GP03): only that group may read it.
 2. **The dashboard**, from this repository:
 
    ```
