@@ -1,10 +1,10 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>Writes the metadata documents of `metadata` into the target's `metadata_document` table, only the ones that changed. Used by `publish-metadata` and, when configured, after `apply`.</summary>
 internal static class MetadataPublisher

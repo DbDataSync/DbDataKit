@@ -1,11 +1,11 @@
 using System.Data;
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>What an administrator's repair of a key map does (plan 25 K10): the four cases that happen in an emergency, a recovery or after a bug.</summary>
 public enum KeyMapOperation

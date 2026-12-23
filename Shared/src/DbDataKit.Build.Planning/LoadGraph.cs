@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>
 /// The dependency graph a loads file carries (<see cref="LoadsFile.Dependencies"/>), read for what a refresh needs of it: which loads a load waits for, which loads a failed load makes unreachable, and the model

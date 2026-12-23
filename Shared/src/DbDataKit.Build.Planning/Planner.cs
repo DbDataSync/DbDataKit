@@ -1,15 +1,15 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
-using DbDataBuild.Sql;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.Schema.Planning;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>A hook for one target with its script read from the project. The text is executed exactly as written.</summary>
 public sealed record PlannedHook(ResolvedHook Hook, string Text, string FileHash);
@@ -214,8 +214,8 @@ public static class Planner
         try { native = c.Ddl.MapAll(def); }
         catch (DdlUnsupportedException ex) { blocks.Add(ex.Diagnostic); return false; }
 
-        var (outcome, body) = DbDataBuild.Targets.Rules.TargetRules.Transpile(DbDataBuild.Targets.Rules.TargetRules.Apply(c.Model.BodySql, c.Input.Engine, RewriteCatalog.For(c.Input.Config, c.Def), c.Input.Config.TargetVersions.TryGetValue(c.Input.Target, out var tv) ? tv : null).Sql, Dialects.Canonical, TargetRegistry.Get(c.Input.Engine).Dialect);
-        if (body != null) body = DbDataBuild.Targets.Rules.TargetRules.Finish(body, c.Input.Engine);
+        var (outcome, body) = DbDataKit.Build.Targets.Rules.TargetRules.Transpile(DbDataKit.Build.Targets.Rules.TargetRules.Apply(c.Model.BodySql, c.Input.Engine, RewriteCatalog.For(c.Input.Config, c.Def), c.Input.Config.TargetVersions.TryGetValue(c.Input.Target, out var tv) ? tv : null).Sql, Dialects.Canonical, TargetRegistry.Get(c.Input.Engine).Dialect);
+        if (body != null) body = DbDataKit.Build.Targets.Rules.TargetRules.Finish(body, c.Input.Engine);
         if (body != null && c.Model.Natives is { Count: > 0 } natives)
         {
             // a view over a native select: the native text is spliced into the view's own text (DDL binds no values, so a native text with parameters cannot be a view's)

@@ -1,4 +1,5 @@
-using DbDataBuild.Sql.Analysis;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

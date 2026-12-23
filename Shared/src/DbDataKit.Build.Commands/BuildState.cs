@@ -2,7 +2,7 @@ using DbDataKit.Scheduling;
 using DbDataKit.Secrets;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The state database of a directory Build keeps results in (the <c>--results</c> directory of <c>connection refresh</c>: the results of the models' checks, plan 23a FQ09): the first place that names it of the environment
@@ -25,7 +25,7 @@ internal static class BuildState
     public static string SqlitePath(string directory) => Path.Combine(directory, "state.db");
 
     /// <summary>The scheduling module, the <c>quality</c> module (the results of the models' checks: install scope) and the modules of the copy of the tracking tables (plan 28c E16), as the database was made; a database made by an earlier structure is refused naming the file.</summary>
-    public static IReadOnlyList<StateModule> Modules { get; } = [SchedulingModule.Module, RunsModule.Module, DbDataBuild.State.BuildRunsModule.Module, .. DbDataKit.Tracking.Build.BuildTrackingState.Modules, QualityModule.Module];
+    public static IReadOnlyList<StateModule> Modules { get; } = [SchedulingModule.Module, RunsModule.Module, DbDataKit.Build.State.BuildRunsModule.Module, .. DbDataKit.Tracking.Build.BuildTrackingState.Modules, QualityModule.Module];
 
     /// <summary>Install-scoped modules ignore it; the copy's modules are kept for the group <c>main</c>.</summary>
     public static StateScope Scope => DbDataKit.Tracking.Build.BuildTrackingState.Scope;

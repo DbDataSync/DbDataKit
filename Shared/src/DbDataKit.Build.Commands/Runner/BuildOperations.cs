@@ -4,7 +4,7 @@ using DbDataKit.Jobs;
 using DbDataKit.State;
 using DbDataKit.Tracking.Build;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks (no write login on a server: every person-driven write is a manual runner task). What each task runs is the command

@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <RootNamespace>DbDataBuild.Cli</RootNamespace>
+    <RootNamespace>DbDataKit.Build.Commands</RootNamespace>
     <Version>0.4.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <Description>Build's commands on a project folder (check, compile, sample, lineage, import, package, and the commands a Runner task runs), each writing one report: the dbdatabuild program and the Workspace run them in process.</Description>

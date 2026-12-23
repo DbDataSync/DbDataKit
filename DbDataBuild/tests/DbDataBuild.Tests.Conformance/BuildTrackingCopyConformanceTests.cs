@@ -1,14 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 using Xunit;
-using AuditLog = DbDataBuild.Execution.AuditLog;
+using DbDataKit.Build.Commands;
+using AuditLog = DbDataKit.Build.Execution.AuditLog;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -27,7 +28,7 @@ public class BuildTrackingCopyConformanceTests
     private static LoginSettings Login(Engine e, Login which) => LoginSettings.FromEnvironment(e.Name, which, _ => e.ConnectionString).Settings!;
 
     private static async Task<MutationGate> GateAsync(Engine e) =>
-        await MutationGate.OpenAsync(Login(e, DbDataBuild.Execution.Login.Write), "test", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
+        await MutationGate.OpenAsync(Login(e, DbDataKit.Build.Execution.Login.Write), "test", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
 
     private static StateDatabase OpenState(Engine e) =>
         StateOpener.Open(new StateSettings(e.Name == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres, e.ConnectionString), "unused.db", BuildTrackingState.Modules, BuildTrackingState.Scope);
@@ -67,7 +68,7 @@ public class BuildTrackingCopyConformanceTests
 
     private static BuildTrackingCopier CopierFor(ReadSession read, Engine engine, TrackingScope scope, StateDatabase state, TimeSpan? lag = null)
     {
-        var login = Login(engine, DbDataBuild.Execution.Login.Read);
+        var login = Login(engine, DbDataKit.Build.Execution.Login.Read);
         var identity = BuildTrackingIdentity.For(login, scope);
         return new BuildTrackingCopier(identity, new BuildTrackingSource(read, scope, identity, lag ?? TimeSpan.Zero), new BuildTrackingStore(state), (kind, json) => MetadataInfoRows.HasRows(kind) ? MetadataInfoRows.From(kind, json) : null);
     }
@@ -94,7 +95,7 @@ public class BuildTrackingCopyConformanceTests
         var scope = new TrackingScope(name, SchemaName, "sales");
         await using (var gate = await GateAsync(engine)) { await TrackingStore.InitAsync(gate, name, SchemaName); await SeedAsync(gate, scope); }
         var state = OpenState(engine);
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var copier = CopierFor(read, engine, scope, state);
 
         var result = await copier.RunAsync(TimeSpan.FromSeconds(60));
@@ -179,7 +180,7 @@ public class BuildTrackingCopyConformanceTests
         var scope = new TrackingScope(name, SchemaName, "sales");
         await using (var gate = await GateAsync(engine)) { await TrackingStore.InitAsync(gate, name, SchemaName); await SeedAsync(gate, scope); }
         var localState = OpenState(engine);
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var local = CopierFor(read, engine, scope, localState);
         Assert.True((await local.RunAsync(TimeSpan.FromSeconds(60))).Ok);
 
@@ -217,7 +218,7 @@ public class BuildTrackingCopyConformanceTests
         await AuditLog.BeginRunAsync(gate, scope, "r1", run, "marts.v1", "load", "p1", null, Hash, null, "load", null, null, null, null);
         await AuditLog.BeginDdlAsync(gate, scope, "d1", ddl, "marts.v1", "CREATE", Hash, null, "me", "p1", null);
         var state = OpenState(engine);
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var copier = CopierFor(read, engine, scope, state);
         var store = new BuildTrackingStore(state);
 
@@ -252,7 +253,7 @@ public class BuildTrackingCopyConformanceTests
         for (var i = 0; i < 5; i++) await TrackingStore.RecordSchemaVersionAsync(gate, production, $"s{i}", $"marts.v{i}", Hash, null, "tool", "p1", null);
         await TrackingStore.RecordSchemaVersionAsync(gate, development, "dev", "marts.dev", Hash, null, "tool", "p9", null);
         var state = OpenState(engine);
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var prod = CopierFor(read, engine, production, state);
         var dev = CopierFor(read, engine, development, state);
         var store = new BuildTrackingStore(state);
@@ -290,7 +291,7 @@ public class BuildTrackingCopyConformanceTests
         await TrackingStore.InitAsync(gate, name, SchemaName);
         await TrackingStore.RecordSchemaVersionAsync(gate, scope, "s1", "marts.v1", Hash, null, "tool", "p1", null);
         var state = OpenState(engine);
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
 
         var none = await CopierFor(read, engine, scope, state).RunAsync(TimeSpan.Zero);
         Assert.Empty(none.Streams);
@@ -321,7 +322,7 @@ public class BuildTrackingCopyConformanceTests
         await engine.ExecAsync($"ALTER TABLE {q(SchemaName)}.{q("operation_interval")} DROP COLUMN {q("recorded_utc")}");
         await engine.ExecAsync($"DELETE FROM {q(SchemaName)}.{q("tracking_version")} WHERE {q("version")} = 10");
         await engine.ExecAsync($"INSERT INTO {q(SchemaName)}.{q("tracking_version")} ({q("version")}, {q("tool_version")}, {q("applied_utc")}) VALUES (9, 'old', {(name == EngineNames.Postgres ? "now()" : "SYSUTCDATETIME()")})");
-        await using (var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read)))
+        await using (var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read)))
         {
             var status = await TrackingStore.StatusAsync(read, name, SchemaName);
             Assert.Equal(new TrackingStatus(TrackingState.UnknownLayout, 9), status);

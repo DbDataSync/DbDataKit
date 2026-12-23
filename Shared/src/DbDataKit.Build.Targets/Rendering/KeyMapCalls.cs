@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Targets.Rendering;
+namespace DbDataKit.Build.Targets.Rendering;
 
 /// <summary>A key kept in a map (plan 25 K10) that a lowered query selects: the key's name, the schema name of its owner (where its map is) and the output column that carries it.</summary>
 public sealed record KeyMapSelection(string KeyName, string OwnerSchema, string Column)

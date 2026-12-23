@@ -1,14 +1,14 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>One file of the package: where it goes inside it and where it is now.</summary>
 internal sealed record PackageFile(string Path, string Source);
@@ -82,7 +82,7 @@ internal static class RunnerProject
 
         var configDiagnostics = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(root, configDiagnostics);
-        if (configDiagnostics.Any(d => d.Severity == DbDataBuild.Core.Severity.Error)) { diagnostics.AddRange(configDiagnostics.Where(d => d.Severity == DbDataBuild.Core.Severity.Error)); return null; }
+        if (configDiagnostics.Any(d => d.Severity == DbDataKit.Build.Core.Severity.Error)) { diagnostics.AddRange(configDiagnostics.Where(d => d.Severity == DbDataKit.Build.Core.Severity.Error)); return null; }
 
         var rendered = Path.Combine(root, RenderCommand.RenderedDir);
         var connections = Directory.Exists(rendered)

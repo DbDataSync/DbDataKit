@@ -5,6 +5,7 @@ using Apache.Arrow.Adbc;
 using Apache.Arrow.Adbc.Drivers.Apache.Spark;
 using System.Net.Http.Json;
 using Oracle.ManagedDataAccess.Client;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

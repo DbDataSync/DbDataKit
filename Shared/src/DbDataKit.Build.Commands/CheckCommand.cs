@@ -1,10 +1,10 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Semantic;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection check` (effect: target read-only; plan 14 R1, plan 19 J09). Runs the data checks generated from the project's semantic models (<see cref="SemanticChecks"/>) against a connection: each hierarchy

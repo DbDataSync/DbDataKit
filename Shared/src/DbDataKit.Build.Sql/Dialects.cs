@@ -1,7 +1,7 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 using PolyglotDialectNames = DbDataKit.Dialect.PolyglotDialectNames;
 
-namespace DbDataBuild.Sql;
+namespace DbDataKit.Build.Sql;
 
 /// <summary>Maps DbDataBuild targets to polyglot dialect names. DuckDB is the canonical dialect.</summary>
 public static class Dialects

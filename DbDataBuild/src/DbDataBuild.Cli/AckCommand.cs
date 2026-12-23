@@ -1,9 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Planning;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.State;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets.Ddl;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 

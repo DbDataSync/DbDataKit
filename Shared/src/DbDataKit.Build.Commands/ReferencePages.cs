@@ -1,9 +1,9 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Build's reference pages: every diagnostic code, the support matrix with its rewrites, and the dialects. They are generated from the same catalogs the tool checks against (<see cref="DiagnosticCatalog"/>,

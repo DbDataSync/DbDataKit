@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Cli;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>The groups the commands sit under, with what each is for.</summary>
 public static class CommandGroups

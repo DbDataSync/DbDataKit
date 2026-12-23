@@ -1,6 +1,6 @@
-using DbDataBuild.Core.Questions;
+using DbDataKit.Build.Core.Questions;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Asks questions on a text terminal. Pick an option by number or key; press <c>a</c> to accept the inferred proposal when there is one.

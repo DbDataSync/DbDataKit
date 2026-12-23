@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project show graph` (effect: offline only; DESIGN.md 9.9). The dependency graph of the project, or the part of it a selector names: which table each model reads, as a leveled list, a Graphviz or Mermaid diagram, or JSON.

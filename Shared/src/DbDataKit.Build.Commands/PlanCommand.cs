@@ -1,12 +1,12 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection deploy` and `dbdatabuild connection status` (DESIGN.md 9.1, 10.1, 11). Effect class: target read-only; `plan` also writes plan files under the project.
@@ -96,7 +96,7 @@ internal static class PlanCommand
 
         // ---- build, write ----
         var (commit, dirty) = GitInfo.Read(root);
-        var draft = new DbDataBuild.Planning.Plan("", session.Target, commit, dirty, ProductInfo.Version, result.Bases, result.UsedAnswers, result.Steps, result.Noticed,
+        var draft = new DbDataKit.Build.Planning.Plan("", session.Target, commit, dirty, ProductInfo.Version, result.Bases, result.UsedAnswers, result.Steps, result.Noticed,
             RefreshPlanBuilder.ProjectHash(session.Context, session.Target, RefreshPlanBuilder.ModelsOf(session.Context, session.Target)));
         var plan = draft with { Id = PlanDocument.CreateId(DateOnly.FromDateTime(DateTime.UtcNow), draft) };
         var keep = session.Context.Config.LifecycleOf(session.Target).Deploy.Keep;
@@ -138,7 +138,7 @@ internal static class PlanCommand
     /// `plans.deploy.keep: database`: the plan is kept in the tracking tables and nowhere else, to be applied by id (by another person or a job that has the write login). No file is written. Needs the tracking
     /// connection's write login: that is where the plan goes.
     /// </summary>
-    private static int StoreInDatabase(CommandSpec spec, string root, PlanningSession session, DbDataBuild.Planning.Plan plan, PlanResult result, Action<string>? written, bool hintApply, TextWriter output, TextWriter error, Func<string, string?> env)
+    private static int StoreInDatabase(CommandSpec spec, string root, PlanningSession session, DbDataKit.Build.Planning.Plan plan, PlanResult result, Action<string>? written, bool hintApply, TextWriter output, TextWriter error, Func<string, string?> env)
     {
         var config = session.Context.Config;
         var tracking = CommandTracking.Require(config, config.Connections[session.Target], env, needWrite: true, error, spec.Name);
@@ -208,7 +208,7 @@ internal static class PlanCommand
     private static (AuditLog.EventRow? Deploy, AuditLog.EventRow? Refresh, string? Why) LastEvents(ProjectConfig config, string connection, Func<string, string?> env)
     {
         if (config.TrackingOf(connection).Target is not { } t) return (null, null, "unknown: nothing is tracked");
-        var (login, _) = LoginSettings.FromEnvironment(config, t.Connection, DbDataBuild.Execution.Login.Read, env);
+        var (login, _) = LoginSettings.FromEnvironment(config, t.Connection, DbDataKit.Build.Execution.Login.Read, env);
         if (login == null) return (null, null, "unknown: the tracking connection's read login is not set");
         try
         {
@@ -219,7 +219,7 @@ internal static class PlanCommand
                 return (events.FirstOrDefault(e => e.Lane == "deploy"), events.FirstOrDefault(e => e.Lane == "refresh"), (string?)null);
             }).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return (null, null, $"unknown: the events could not be read ({ex.GetType().Name}{DbDataBuild.Execution.Failures.Number(ex)})"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return (null, null, $"unknown: the events could not be read ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)})"); }
     }
 
     private static string Ago(DateTime utc)
@@ -248,7 +248,7 @@ internal static class PlanCommand
 
         // the columns declared `trimmed`, counted on the connection (no value is read)
         var trimmedFindings = new List<Diagnostic>();
-        var (checkLogin, _) = LoginSettings.FromEnvironment(session.Target, session.Context.Config.EngineOf(session.Target) ?? session.Target, DbDataBuild.Execution.Login.Read, env);
+        var (checkLogin, _) = LoginSettings.FromEnvironment(session.Target, session.Context.Config.EngineOf(session.Target) ?? session.Target, DbDataKit.Build.Execution.Login.Read, env);
         if (checkLogin != null) trimmedFindings.AddRange(TrimmedCheck.Run(session.Context, session.Target, checkLogin));
         foreach (var d in trimmedFindings) error.Diag(d);
 

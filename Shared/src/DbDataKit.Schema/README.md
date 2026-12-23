@@ -1,6 +1,6 @@
 # DbDataKit.Schema
 
-What a table's structure is, once, for every product that creates or changes tables (lane H; plan 15, section 4). Moved out of `DbDataBuild.State` without a change of behaviour: Build's golden tests of its structure decisions (H01) and its tracking tables record the hashes, so a hash must not change.
+What a table's structure is, once, for every product that creates or changes tables (lane H; plan 15, section 4). Moved out of `DbDataKit.Build.State` without a change of behaviour: Build's golden tests of its structure decisions (H01) and its tracking tables record the hashes, so a hash must not change.
 
 | Type | What it is |
 | --- | --- |
@@ -17,4 +17,4 @@ What a table's structure is, once, for every product that creates or changes tab
 
 What a product supplies: a `DesiredTable` (columns already mapped to the engine's types, declared renames, the indexes that apply), an `IStructureHost` (how to ask the person and where to note things), and `Func<string, bool>` for "the person allowed this change made outside the tool". Build's planner does that for its models and keeps the loads, hooks, copies and the plan file (H02).
 
-Still in `DbDataBuild.Targets` (H02/H04 next): the logical-to-native type table of each engine, and the reading of the actual structure through `DbDataKit.Metadata`.
+Still in `DbDataKit.Build.Targets` (H02/H04 next): the logical-to-native type table of each engine, and the reading of the actual structure through `DbDataKit.Metadata`.

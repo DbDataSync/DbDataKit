@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// Compares a table on one connection with a table on another, which may be another engine (DESIGN.md 9.10.1). The two engines cannot join, so each one computes, inside the engine, a 64-bit digest of

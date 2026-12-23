@@ -1,8 +1,9 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Dialect;
 using DuckDB.NET.Data;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

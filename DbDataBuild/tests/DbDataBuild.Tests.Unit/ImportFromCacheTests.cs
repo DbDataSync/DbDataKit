@@ -1,7 +1,8 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -192,7 +193,7 @@ public class ImportFromCacheTests : IDisposable
         var column = CachedImportCatalog.Shape(engine, new DbDataKit.Catalog.CacheColumn("c", text, true, false));
         var catalog = new CachedImportCatalog(new DbDataKit.Catalog.CacheConnection(engine, [new("s", "t", "table", [new("c", text, true, false)])]), engine);
         var shape = (await catalog.ObjectsAsync("s")).Values.Single();
-        var imported = DbDataBuild.State.MappedModelImport.Describe(engine, shape, null);
+        var imported = DbDataKit.Build.State.MappedModelImport.Describe(engine, shape, null);
         Assert.Equal(logical, imported.Columns.Single().LogicalType ?? "(none)");
         Assert.Equal(column, shape.Columns.Single());
     }

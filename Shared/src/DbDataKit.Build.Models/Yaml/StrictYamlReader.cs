@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 
-namespace DbDataBuild.Models.Yaml;
+namespace DbDataKit.Build.Models.Yaml;
 
 /// <summary>
 /// Reads the strict YAML subset (DESIGN.md 6.3): scalars stay strings, duplicate keys are errors,

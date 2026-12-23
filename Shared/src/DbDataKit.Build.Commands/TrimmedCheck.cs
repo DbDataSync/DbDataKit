@@ -1,11 +1,11 @@
 using System.Data.Common;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `check` for the columns a project declares `trimmed: true` (DDB-237): each one is counted on the connection, the rows whose value ends in a space. The answer is a count, never a value; a table that does not
@@ -29,7 +29,7 @@ internal static class TrimmedCheck
             await using var read = await ReadSession.OpenAsync(login);
             foreach (var (table, file, column) in work.OrderBy(w => w.Table, StringComparer.Ordinal).ThenBy(w => w.Column.Name, StringComparer.Ordinal))
             {
-                var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(table);
+                var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(table);
                 var c = quote.Quote(column.Name);
                 var text = engine == EngineNames.Postgres
                     ? $"SELECT COUNT(*) FROM {quote.Quote(schema)}.{quote.Quote(name)} WHERE length({c}) <> length(rtrim({c}))"

@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project show plan` (DESIGN.md 9.7). Effect class: offline. Reads plan files the way `apply` does (a plan carries a hash of its own content, and an edited one does not parse) and shows them: with no

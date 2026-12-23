@@ -1,5 +1,6 @@
 using DbDataKit.Runner.Client;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Why a column set is worth an index: the load reads or merges on it.</summary>
 public enum IndexReason { MergeKey, TimeColumn, Watermark, RangeColumn }

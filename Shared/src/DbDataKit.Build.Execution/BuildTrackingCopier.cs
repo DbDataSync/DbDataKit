@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>What one run of the copier did, stream by stream. A value, never an exception: the code that asked for a copy goes on whatever it says.</summary>
 public sealed record BuildTrackingResult(IReadOnlyList<(string Stream, TrackingRunResult Result)> Streams, int Reconciled, bool SnapshotsRebuilt, string? Error)

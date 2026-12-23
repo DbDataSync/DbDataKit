@@ -1,8 +1,9 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
 using DbDataKit.SampleData;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

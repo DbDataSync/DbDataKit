@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Semantic;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project show semantic` (effect: offline only). The semantic models of the project (`semantic/`) as they compile: the connections they read, what every attribute and measure is

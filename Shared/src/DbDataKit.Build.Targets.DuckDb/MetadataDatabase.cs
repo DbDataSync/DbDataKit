@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>One metadata document to load: what `metadata` prints and `publish-metadata` stores.</summary>
 public sealed record MetadataDocument(string SubjectKind, string Subject, string Json, string Hash);

@@ -3,11 +3,12 @@ using Apache.Arrow.Flight;
 using Apache.Arrow.Flight.Client;
 using Apache.Arrow.Flight.Sql;
 using Apache.Arrow.Flight.Sql.Client;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using Google.Protobuf;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

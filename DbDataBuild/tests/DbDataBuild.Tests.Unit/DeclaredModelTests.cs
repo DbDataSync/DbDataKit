@@ -1,6 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

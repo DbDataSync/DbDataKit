@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

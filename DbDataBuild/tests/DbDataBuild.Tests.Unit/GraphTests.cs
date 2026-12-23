@@ -2,9 +2,10 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.DuckDb;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -302,7 +303,7 @@ public class GraphTests
     public void The_ancestors_view_gives_every_table_a_model_depends_on_with_its_distance()
     {
         var ctx = ProjectContext.Load(Project());
-        using var db = MetadataDatabase.Open(MetadataPublisher.Collect(ctx, null, null).Select(d => new MetadataDocument(d.SubjectKind, d.Subject, d.Json, d.Hash)), DbDataBuild.Core.ProductInfo.Version);
+        using var db = MetadataDatabase.Open(MetadataPublisher.Collect(ctx, null, null).Select(d => new MetadataDocument(d.SubjectKind, d.Subject, d.Json, d.Hash)), DbDataKit.Build.Core.ProductInfo.Version);
         var run = db.Run("SELECT ancestor, depth FROM metadata_ancestors WHERE model = 'marts.big' ORDER BY depth, ancestor", 20);
         Assert.Equal(RuleOutcome.Ran, run.Outcome);
         Assert.Equal(["marts.fct_orders:1", "stg.customers:2", "stg.orders:2", "staging.customers:3", "staging.orders:3"], run.Rows.Select(r => $"{r["ancestor"]}:{r["depth"]}"));

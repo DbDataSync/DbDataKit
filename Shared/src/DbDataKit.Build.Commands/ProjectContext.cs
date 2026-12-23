@@ -1,12 +1,12 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets.Rendering;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 internal sealed record LoadedModel(BuiltModel Model, string Sql);
 
@@ -23,7 +23,7 @@ internal sealed class ProjectContext
     public required ModelLowering Lowering { get; init; }
 
     /// <summary>The project's semantic files (`semantic/`), compiled against its models; empty when it has none. Their problems are in <see cref="Diagnostics"/>.</summary>
-    public required DbDataBuild.Semantic.SemanticProject Semantic { get; init; }
+    public required DbDataKit.Build.Semantic.SemanticProject Semantic { get; init; }
 
     public static ProjectContext Load(string root)
     {
@@ -38,7 +38,7 @@ internal sealed class ProjectContext
         var matrix = MatrixLoader.LoadEmbedded(matrixDiags);
         if (matrixDiags.Count > 0) throw new InvalidOperationException("The embedded support matrix is invalid: " + string.Join("; ", matrixDiags.Select(d => d.Found)));
         var linter = new MatrixLinter(matrix);
-        var semantic = DbDataBuild.Semantic.SemanticProject.Load(root, ProjectModels.Of(project, config.DefaultConnections), config, diags);
+        var semantic = DbDataKit.Build.Semantic.SemanticProject.Load(root, ProjectModels.Of(project, config.DefaultConnections), config, diags);
         return new ProjectContext { Root = root, Project = project, Config = config, Matrix = matrix, Linter = linter, Renderer = new LoadRenderer(matrix, linter, config), Diagnostics = diags, Lowering = new ModelLowering(project.Models, project.DeclaredModelsAndStaging, config, project.Macros), Semantic = semantic };
     }
 
@@ -85,7 +85,7 @@ internal sealed class ProjectContext
     /// Where a copy reads from, for one destination connection: each connection of the model it copies (validation guarantees there is at least one and that the destination is not among them), its engine, the table there,
     /// and, for a copy with a slice, the value that tells that origin's rows apart (`${origin.name}` is the origin's parameter, `${connection.name}` the destination's). Empty for a model that is not a copy.
     /// </summary>
-    public IReadOnlyList<DbDataBuild.Planning.CopyOrigin> OriginsOf(ModelDefinition model, string destination)
+    public IReadOnlyList<DbDataKit.Build.Planning.CopyOrigin> OriginsOf(ModelDefinition model, string destination)
     {
         if (!model.IsCopy || model.LocalCopy || model.From == null) return [];
         var connections = Project.Models.FirstOrDefault(m => string.Equals(m.Name, model.From, StringComparison.OrdinalIgnoreCase)) is { } originModel
@@ -99,7 +99,7 @@ internal sealed class ProjectContext
         });
         var native = Project.NativeModels.FirstOrDefault(n => string.Equals(n.Name, model.From, StringComparison.OrdinalIgnoreCase));
         var use = native == null ? null : NativeInline.Prepare(native, Config);
-        return connections.Select(c => new DbDataBuild.Planning.CopyOrigin(c, Config.EngineOf(c) ?? c, model.From, Value(c), null, use, native == null ? null : NativeInline.Values(native, use!, Config, c))).ToList();
+        return connections.Select(c => new DbDataKit.Build.Planning.CopyOrigin(c, Config.EngineOf(c) ?? c, model.From, Value(c), null, use, native == null ? null : NativeInline.Values(native, use!, Config, c))).ToList();
     }
 
     /// <summary>
@@ -143,7 +143,7 @@ internal sealed class ProjectContext
         if (semantics.Collations.TryGetValue("default", out var byEngine) && byEngine.TryGetValue(EngineNames.DuckDb, out var name) && SafeCollation.IsMatch(name)) collation = name;
         var sql = valuesSql;
         var trailing = "";
-        if (semantics.TrailingSpace == DbDataBuild.Models.TrailingSpace.Ignored)
+        if (semantics.TrailingSpace == DbDataKit.Build.Models.TrailingSpace.Ignored)
         {
             if (!Lowering.Enabled) notes.Add("trailing spaces are not ignored in this run: lowering is off, so the query is run as written");
             else
@@ -158,12 +158,12 @@ internal sealed class ProjectContext
     }
 
     /// <summary>What binding a query that calls macros needs (null for one that does not): the macros it reaches and the tables its bound plan scans.</summary>
-    public DbDataBuild.Define.MacroSupport? MacroSupportFor(BuiltModel built, string sql)
+    public DbDataKit.Build.Define.MacroSupport? MacroSupportFor(BuiltModel built, string sql)
     {
         var (called, mentioned) = Project.Macros.ReachedBy(sql);
         if (called.Count == 0 && mentioned.Count == 0) return null;
         var scanned = Lowering.TablesRead(built, sql, built.QueryParameterList(Root, Config)) ?? [];
-        return new DbDataBuild.Define.MacroSupport(Project.Macros.PreludeFor([sql]), scanned, called, AnalysisSql(built, sql));
+        return new DbDataKit.Build.Define.MacroSupport(Project.Macros.PreludeFor([sql]), scanned, called, AnalysisSql(built, sql));
     }
 
     /// <summary>

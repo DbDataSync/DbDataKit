@@ -1,7 +1,7 @@
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using DbDataKit.Lineage;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// The identity a copy of Build's tracking is kept under (plan 28c E16, plan 18 section 4): the tracking store as lineage names a dataset (engine, server, database and the schema of the tracking tables, worked out from the address of the login, so two

@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataKit.Cli;
 using DbDataKit.Semantic.Cli;
 using Json.Schema;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

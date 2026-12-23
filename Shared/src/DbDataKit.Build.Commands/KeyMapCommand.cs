@@ -1,11 +1,11 @@
 using System.Data;
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>A key of the project that is kept in a map (`method: key_map`): where its map is and how many arguments a business key of it has.</summary>
 internal sealed record MappedKey(string Name, string OwnerModel, string Schema, int Parts, int Line);

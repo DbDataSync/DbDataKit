@@ -1,7 +1,8 @@
 using System.Data.Common;
 using System.Globalization;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Targets.DuckDb;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;

@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>A value an expression may name: an input of the load, a parameter or a run variable. <see cref="Value"/> is invariant-culture text of <see cref="Type"/> (null is SQL NULL).</summary>
 /// <param name="Type">DATE, TIMESTAMP, TIMESTAMPTZ, INTEGER, BIGINT, SMALLINT or VARCHAR.</param>

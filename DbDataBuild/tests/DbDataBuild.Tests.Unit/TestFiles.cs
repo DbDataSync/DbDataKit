@@ -1,7 +1,8 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests;
 

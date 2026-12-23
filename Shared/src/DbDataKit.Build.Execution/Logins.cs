@@ -1,15 +1,15 @@
 using DbDataKit.Odbc.Metadata;
 using System.Data.Common;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Connections;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DuckDB.NET.Data;
 using Microsoft.Data.SqlClient;
 using Npgsql;
 using DbDataKit.Secrets;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 public enum Login { Read, Write }
 

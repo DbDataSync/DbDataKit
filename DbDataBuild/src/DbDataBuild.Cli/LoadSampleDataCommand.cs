@@ -1,13 +1,14 @@
 using System.Data;
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.SampleData;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 
@@ -109,7 +110,7 @@ internal static class LoadSampleDataCommand
                 try { holding = Task.Run(() => RowsHeldAsync(write!, ddl, tables.Select(t => t.Source.Name).ToList())).GetAwaiter().GetResult(); }
                 catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
                 {
-                    error.WriteLine($"The rows the sample tables hold on `{target}` could not be counted ({ex.GetType().Name}{DbDataBuild.Execution.Failures.Number(ex)}), so nothing was replaced.");
+                    error.WriteLine($"The rows the sample tables hold on `{target}` could not be counted ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)}), so nothing was replaced.");
                     return CliApp.ExitFindings;
                 }
                 if (ReplaceRefusal(holding, confirmReplace, target) is { } refused) { error.WriteLine(refused); return CliApp.ExitFindings; }

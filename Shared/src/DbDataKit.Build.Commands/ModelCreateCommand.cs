@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project model create <schema_name.object_name>`: a model to start from, in the project's own layout: a query that runs (it returns the one column the definition declares) and the definition

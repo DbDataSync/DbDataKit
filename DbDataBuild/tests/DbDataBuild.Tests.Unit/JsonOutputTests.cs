@@ -4,6 +4,7 @@ using DbDataBuild.Cli;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

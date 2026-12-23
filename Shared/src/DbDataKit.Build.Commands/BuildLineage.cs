@@ -1,10 +1,10 @@
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using DbDataKit.Connections;
 using DbDataKit.Lineage;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Build's part of the suite's lineage graph (plan 18, G05 and G06), in the shared <c>DbDataKit.Lineage</c> types and the identity <see cref="LineageIdentity"/> gives a table, so Build's tables and the same tables seen by Sync or Proxy are one node.
@@ -37,7 +37,7 @@ internal static class BuildLineage
         var identityOf = IdentityOf(config, environment);
         return RunTables.Datasets(loaded.Select(l =>
         {
-            var (schema, table) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(l.Model);
+            var (schema, table) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(l.Model);
             return new RunTable(identityOf(l.Connection), schema, table);
         }));
     }
@@ -57,7 +57,7 @@ internal static class BuildLineage
 
         string DatasetId(string connection, string table)
         {
-            var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(Canonical(table));
+            var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(Canonical(table));
             var def = Definition(connection);
             return LineageIdentity.Dataset(def, schema, name).ToString();
         }
@@ -83,7 +83,7 @@ internal static class BuildLineage
         string ColumnId(string connection, string table, string column) => LineageIdentity.Column(Definition(connection), IdentityDataset(Definition(connection), Canonical(table)), column);
         DatasetIdentity IdentityDataset(ConnectionDefinition def, string table)
         {
-            var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(table);
+            var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(table);
             return LineageIdentity.Dataset(def, schema, name);
         }
         void Column(string connection, string table, string column, bool knownUpstream)
@@ -206,7 +206,7 @@ internal static class BuildLineage
         var columnsOf = design.Nodes.Where(n => n.Kind == NodeKind.Column && n.Id.LastIndexOf('#') > 0).GroupBy(n => n.Id[..n.Id.LastIndexOf('#')], StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(n => n.Id).ToList(), StringComparer.Ordinal);
         foreach (var load in lastLoads)
         {
-            var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(load.Model);
+            var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(load.Model);
             var id = LineageIdentity.Dataset(definition, schema, name).ToString();
             var at = new DateTimeOffset(DateTime.SpecifyKind(load.EndedUtc, DateTimeKind.Utc));
             var outcome = load.Succeeded ? RunOutcome.Succeeded : RunOutcome.Failed;

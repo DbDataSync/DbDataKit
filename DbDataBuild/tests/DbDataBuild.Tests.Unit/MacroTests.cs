@@ -1,7 +1,8 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -341,7 +342,7 @@ public class MacroTests
     public void A_macro_default_that_is_a_clock_function_is_DDB_325_with_the_fix_where_the_macro_is_defined_and_where_a_query_reaches_it()
     {
         // with the clock kept as calls (what DuckDB 2.0 needs; forced on here so that DuckDB 1.5 behaves the same) DuckDB refuses the default itself, and the tool says why and what to write instead
-        using var _ = DbDataBuild.Targets.DuckDb.PlanningConnection.UseMode(DbDataBuild.Targets.DuckDb.ClockOverrideMode.Always);
+        using var _ = DbDataKit.Build.Targets.DuckDb.PlanningConnection.UseMode(DbDataKit.Build.Targets.DuckDb.ClockOverrideMode.Always);
         var dir = Project(WithDefaults.Replace("lag_days := 0", "lag_days := 0, live_as_of := current_date"));
         Write(dir, "models/marts/live_totals.sql", "SELECT * FROM totals('src.orders')\n");
         Write(dir, "models/marts/snap_totals.sql", "SELECT * FROM totals('src.orders_snap', 'snap_date')\n");

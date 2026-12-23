@@ -1,4 +1,4 @@
-namespace DbDataBuild.Models.Yaml;
+namespace DbDataKit.Build.Models.Yaml;
 
 /// <summary>Node of the strict YAML subset. All scalars are strings; every node carries its source position (1-based).</summary>
 public abstract record YamlNode(int Line, int Column)

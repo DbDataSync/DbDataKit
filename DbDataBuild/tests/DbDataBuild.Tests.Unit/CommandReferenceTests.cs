@@ -1,5 +1,6 @@
 using DbDataBuild.Cli;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

@@ -1,12 +1,13 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Lowering;
-using DbDataBuild.Models;
-using DbDataBuild.Sql;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Targets.Rules;
 using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -171,7 +172,7 @@ public class FunctionRulesTests
     public void An_interval_text_the_reader_does_not_know_is_not_rewritten_and_the_matrix_refuses_it(string sql)
     {
         Assert.Empty(TargetRules.Apply(sql, EngineNames.SqlServer).Rules);
-        var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
+        var linter = new DbDataKit.Build.Sql.Matrix.MatrixLinter(DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
         Assert.Contains(linter.Lint(TargetRules.Apply(sql, EngineNames.SqlServer).Sql, "m.sql", [EngineNames.SqlServer]), d => d.Code == "DDB-301" && d.Found.Contains("op.interval_text"));
         Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, EngineNames.Postgres).Sql, "m.sql", [EngineNames.Postgres]), d => d.Code == "DDB-301");
     }
@@ -180,7 +181,7 @@ public class FunctionRulesTests
     public void An_interval_the_rule_rewrote_is_not_reported_by_the_matrix()
     {
         var sql = TargetRules.Apply("SELECT dt + INTERVAL '1 month 2 days' AS v FROM d", EngineNames.SqlServer).Sql;
-        var diags = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([])).Lint(sql, "m.sql", [EngineNames.SqlServer]);
+        var diags = new DbDataKit.Build.Sql.Matrix.MatrixLinter(DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadEmbedded([])).Lint(sql, "m.sql", [EngineNames.SqlServer]);
         Assert.DoesNotContain(diags, d => d.Code == "DDB-301");
     }
 
@@ -368,10 +369,10 @@ public class FunctionRulesTests
     public void The_operators_are_covered_by_the_matrix_after_their_rules_have_run(string sql)
     {
         var lowered = Lowered(sql);
-        var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
+        var linter = new DbDataKit.Build.Sql.Matrix.MatrixLinter(DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
         foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Fabric, EngineNames.Postgres })
         {
-            var diags = linter.Lint(TargetRules.Apply(lowered, target).Sql, "m.sql", [target]).Where(d => d.Severity != DbDataBuild.Core.Severity.Note && d.Code != "DDB-304").ToList();
+            var diags = linter.Lint(TargetRules.Apply(lowered, target).Sql, "m.sql", [target]).Where(d => d.Severity != DbDataKit.Build.Core.Severity.Note && d.Code != "DDB-304").ToList();
             Assert.True(diags.Count == 0, $"{sql} on {target}: {string.Join(" | ", diags.Select(d => d.Code + " " + d.Found))}");
         }
     }
@@ -444,7 +445,7 @@ public class FunctionRulesTests
     {
         foreach (var rule in FunctionTemplates.RuleNames)
         {
-            var entry = DbDataBuild.Models.RewriteCatalog.Find(rule);
+            var entry = DbDataKit.Build.Models.RewriteCatalog.Find(rule);
             Assert.NotNull(entry);
             var targets = FunctionTemplates.All.Where(t => t.Rule == rule).SelectMany(t => t.Targets).Distinct().Order().ToList();
             Assert.Equal(targets, entry!.RequiredOn.Order());                     // the engine lacks the function: without the rule the call fails
@@ -468,8 +469,8 @@ public class FunctionRulesTests
         Assert.Contains("log-base-ten", policy.Disabled);                                                                                              // the one that only keeps the answer equal is
     }
 
-    private static DbDataBuild.Core.RewritePolicy RewriteCatalog_Native(string target) =>
-        DbDataBuild.Models.RewriteCatalog.Resolve(new DbDataBuild.Models.RewriteSettings("native", [], [], 1), null, [target], "m", null);
+    private static DbDataKit.Build.Core.RewritePolicy RewriteCatalog_Native(string target) =>
+        DbDataKit.Build.Models.RewriteCatalog.Resolve(new DbDataKit.Build.Models.RewriteSettings("native", [], [], 1), null, [target], "m", null);
 
     // ---- FLOAT (32 bits) ----
 
@@ -620,7 +621,7 @@ public class FunctionRulesTests
     public void The_shapes_age_cannot_be_exact_in_are_left_for_the_matrix_to_refuse_on_SQL_Server(string sql)
     {
         var r = TargetRules.Apply(sql, EngineNames.SqlServer);
-        var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
+        var linter = new DbDataKit.Build.Sql.Matrix.MatrixLinter(DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
         Assert.Contains(linter.Lint(r.Sql, "m.sql", [EngineNames.SqlServer]), d => d.Code == "DDB-301" && d.Found.Contains("fn.age"));
         Assert.DoesNotContain(linter.Lint(TargetRules.Apply(sql, EngineNames.Postgres).Sql, "m.sql", [EngineNames.Postgres]), d => d.Code == "DDB-301");
     }
