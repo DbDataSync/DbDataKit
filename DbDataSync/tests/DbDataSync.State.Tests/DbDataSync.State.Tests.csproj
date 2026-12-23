@@ -34,12 +34,14 @@
     <!-- LibraryRegistry/LibraryInstaller/KnownLibraries — LibraryInstallFixture uses these to restore
          microsoft-data-sqlclient/npgsql for real, once per test class, the same way
          the descriptor-driver tests do for MySqlConnector. -->
-    <ProjectReference Include="..\..\src\DbDataSync.Libraries\DbDataSync.Libraries.csproj" />
+    <DbDataKitReference Include="Sync.Libraries" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- One scratch-database teardown for every test project that makes one; see its doc comment. -->
     <Compile Include="..\Shared\MsSqlScratch.cs" Link="Shared\MsSqlScratch.cs" />
+    <!-- Where the test engines are (DBDATAKIT_TEST_* variables); see its doc comment. -->
+    <Compile Include="..\Shared\TestEngines.cs" Link="Shared\TestEngines.cs" />
   </ItemGroup>
 
 </Project>
