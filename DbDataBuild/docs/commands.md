@@ -494,7 +494,7 @@ Usage: `dbdatabuild project publish [options]`
 
 | Option | Meaning |
 |---|---|
-| `--operations` | Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `sample_data`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding |
+| `--operations` | Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack`, `sample_data`, `seeds`, `init`, `publish` and `key_map_repair`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding |
 | `--out` `<text>` | Write the package (package.yaml and files/; for --to gateway gateway.json, models/ and data-sources/) to this directory; nothing is sent, the console deploys it |
 | `--package` `<text>` | The package's name on the runner (default: the project folder's name) |
 | `--project` `<path>` | Project root |
