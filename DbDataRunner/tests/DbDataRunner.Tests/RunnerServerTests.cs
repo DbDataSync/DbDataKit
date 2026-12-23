@@ -65,9 +65,12 @@ public sealed class RunnerServerTests
         var (code, certificate) = await h.GetAsync("/api/v1/certificate");
 
         Assert.Equal(HttpStatusCode.OK, code);
+        // a server that joined serves its suite certificate, which the console renews
         Assert.True((bool)certificate!["present"]!);
-        Assert.StartsWith("CN=", Text(certificate, "subject"));
-        Assert.True((int)certificate["days_left"]! > 30);
+        Assert.Equal("suite", Text(certificate, "mode"));
+        using (var held = h.TrustFolder.Certificate())
+            Assert.Equal(held!.Thumbprint, Text(certificate, "thumbprint"));
+        Assert.True((int)certificate["days_left"]! > 20);
         Assert.False((bool)certificate["needs_renewal"]!);
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.CallAsync(HttpMethod.Get, "/api/v1/certificate", ServerRole.Viewer, token: false)).Status);
     }
@@ -86,7 +89,7 @@ public sealed class RunnerServerTests
         Assert.Equal("runner", Text(report!, "service"));
         Assert.Contains(report!["keys"]!.AsArray(), k => Text(k!, "kind") == "service-certificate" && k!["expires"] is not null);
         Assert.Contains(report["keys"]!.AsArray(), k => Text(k!, "kind") == "group-key");
-        Assert.Contains(report["configuration"]!.AsArray(), c => Text(c!, "kind") == "gateways-list");
+        Assert.Contains(report["configuration"]!.AsArray(), c => Text(c!, "kind") == "config-copy");
         Assert.NotNull(report["state"]!["engine"]);
     }
 

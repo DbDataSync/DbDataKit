@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What the console recorded (UI05; <see cref="ConsoleAuditTrail"/> says what that is): sign-ins, invitations and who redeemed them, people's roles, servers paired and forgotten, the console's other changes and every write a person
+/// What the console recorded (UI05; <see cref="ConsoleAuditTrail"/> says what that is): sign-ins, invitations and who redeemed them, people's roles, servers joined and forgotten, the console's other changes and every write a person
 /// relayed to a server, newest first, paged with <c>beforeId</c>. Administrators only. This is the console's own audit; the entries the other services wrote to a shared state database are <c>GET api/activity/audit</c>.
 /// </summary>
 [ApiController]

@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using Apache.Arrow;
@@ -14,7 +15,7 @@ namespace DbDataGateway.Tests.Config;
 /// <summary>What the gateway is doing now (plan 13, P06): the sessions, the running queries and their cancellation, the limits with the slots in use, and the login throttle.</summary>
 public sealed partial class ManagementTests
 {
-    private async Task<JsonNode> GetJson(PairedServer server, string path) =>
+    private async Task<JsonNode> GetJson(AdmittedGateway server, string path) =>
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, path, ServerRole.Admin)).Content.ReadAsStringAsync())!;
 
     [Fact]
@@ -179,16 +180,14 @@ public sealed partial class ManagementTests
     {
         await StartAsync();
         var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
 
+        // the management listener presents the Gateway's suite certificate, which names its group and instance
         var certificate = await GetJson(server, "/api/v1/certificate");
-        Assert.Equal("selfsigned", (string)certificate["mode"]!);
+        Assert.Equal("suite", (string)certificate["mode"]!);
         Assert.True((bool)certificate["present"]!);
-        Assert.True((bool)certificate["self_signed"]!);
-        Assert.Equal(holder.Current!.Thumbprint, (string)certificate["thumbprint"]!);
-        Assert.True((int)certificate["days_left"]! > 30);
+        Assert.False((bool)certificate["self_signed"]!);
+        Assert.Equal($"dbdatakit:gateway:{server.Group}:{server.InstanceId}", (string)certificate["peer"]!);
         Assert.False((bool)certificate["needs_renewal"]!);
-        Assert.Contains("localhost", certificate["names"]!.AsArray().Select(n => (string)n!));
         Assert.DoesNotContain("PRIVATE", certificate.ToJsonString());
 
         var sink = app.Services.GetRequiredService<RecentFailures>();
@@ -202,7 +201,6 @@ public sealed partial class ManagementTests
         Assert.DoesNotContain(Sentinel, failures.ToJsonString());                                       // the driver's text stays in the log
         Assert.DoesNotContain("Login failed for user", failures.ToJsonString());
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/certificate", ServerRole.Viewer)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Get, "/api/v1/failures", ServerRole.Viewer)).StatusCode);
     }
 
@@ -221,46 +219,12 @@ public sealed partial class ManagementTests
         Assert.Contains(keys, k => (string)k!["kind"]! == "group-key");
         Assert.Contains(report["configuration"]!.AsArray(), c => (string)c!["kind"]! == "config-copy");
     }
-
-    [Fact]
-    public async Task The_console_renews_the_certificate_by_staging_and_switching_and_a_client_that_lists_the_new_fingerprint_keeps_its_link()
-    {
-        await StartAsync();
-        var server = await PairAsync();
-        var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
-        var oldThumbprint = holder.Current!.Thumbprint;
-
-        // the gateway has no renew call of its own any more: the console renews it with the calls every server has
-        Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Viewer)).StatusCode);
-
-        var staged = await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/next", ServerRole.Admin);
-        Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
-        var fingerprint = (string)JsonNode.Parse(await staged.Content.ReadAsStringAsync())!["fingerprint"]!;
-        Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);                                       // staged, not served
-        var described = await GetJson(server, "/api/v1/certificate");
-        Assert.Equal(fingerprint, (string)described["staged"]!["fingerprint"]!);
-        Assert.Equal(server.CertificateFingerprint, (string)described["fingerprint"]!);
-        Assert.True((bool)described["renewable"]!);
-
-        // a switch to a certificate that is not the staged one is refused and changes nothing
-        Assert.Equal(HttpStatusCode.Conflict, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + new string('0', 64) + "\"}")).StatusCode);
-        Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);
-
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/switch", ServerRole.Admin, "{\"fingerprint\": \"" + fingerprint + "\"}")).StatusCode);
-        Assert.NotEqual(oldThumbprint, holder.Current!.Thumbprint);
-        Assert.Equal(fingerprint, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(holder.Current));
-
-        // a client that pinned only the old certificate is refused; one that lists the new fingerprint reaches the gateway with the same pairing
-        await Assert.ThrowsAnyAsync<HttpRequestException>(() => CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer));
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server with { CertificateFingerprint = fingerprint }, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
-    }
 }
 
 /// <summary>The gateway tells the notification feed what a monitoring view should show (plan 13, P10).</summary>
 public sealed partial class ManagementTests
 {
-    private async Task<IReadOnlyList<JsonNode>> NotificationsAsync(PairedServer server, ServerRole role = ServerRole.Viewer, long? since = null) =>
+    private async Task<IReadOnlyList<JsonNode>> NotificationsAsync(AdmittedGateway server, ServerRole role = ServerRole.Viewer, long? since = null) =>
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/notifications" + (since is null ? "" : $"?since_id={since}"), role)).Content.ReadAsStringAsync())!["notifications"]!.AsArray().Select(n => n!).ToList();
 
     [Fact]

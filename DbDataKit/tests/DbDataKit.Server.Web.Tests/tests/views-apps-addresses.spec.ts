@@ -6,7 +6,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { joinAtStart } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
 
 // Plan 26 AP08 (and AP27): an instance is served at a name of its own. The Addresses section of the instance editor (the console's Gateway Apps screen, through its relay) adds a subdomain of the host's apps domain, the apps host
 // routes by `Host` from then on (the same listener, no restart), a name that is not the instance's subdomain is refused in the Gateway's words, and removing the address stops the routing. The apps domain is `localhost`
@@ -20,7 +22,6 @@ const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-views-app
 const managementPort = 8671
 const homePort = 8672
 const appsPort = 8673
-const gatewayUrl = `https://localhost:${managementPort}`
 const fallbackWords = 'The apps host of this DbDataGateway'
 
 let gateway: ChildProcess | undefined
@@ -71,18 +72,14 @@ test.beforeAll(async ({ browser, baseURL }) => {
   fs.writeFileSync(path.join(folder, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><title>Notes</title></head><body>notes</body></html>\n')
   run(['apps', 'publish', '--dir', folder])
   run(['apps', 'instance-save', '--name', 'sales', '--app', 'notes'])
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, 'Addresses gateway', 'admin,approver')   // it joins the console at its start
   gateway = spawn('dotnet', ['exec', gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`], { stdio: 'ignore' })
   for (let i = 0; i < 120 && !((await live(`https://localhost:${appsPort}/health/live`)) && (await live(`https://localhost:${homePort}/health/live`))); i++) await new Promise((r) => setTimeout(r, 500))
 
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
   screen = await context.newPage()
   await signInNewAdmin(screen, context, baseURL!, 'Addresses Tester', `views-apps-addresses-${Date.now()}@example.com`)
-  const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--max-role', 'admin,approver', '--repo', gatewayDirectory], { encoding: 'utf8' })
   await screen.goto('/instances')
-  await screen.getByTestId('pair-url-input').fill(gatewayUrl)
-  await screen.getByTestId('pair-code-input').fill(/Pairing code: (\S+)/.exec(made)![1])
-  await screen.getByTestId('pair-name-input').fill('Addresses gateway')
-  await screen.getByTestId('pair-button').click()
   const row = screen.getByTestId('instance-row-Addresses gateway')
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()

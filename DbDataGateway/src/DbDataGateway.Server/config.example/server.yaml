@@ -44,8 +44,8 @@ tls:
 # Clients can override per call with the "x-compression" header (none, gzip, zstd, lz4) unless disabled here.
 compression: { mode: arrow, codec: zstd, level: 3, allowClientOverride: true }
 
-# The management API a console uses (on by default, on this machine only): https on a port of its own, never the Flight port, with the pairing every DbData server has.
-# Pair a console with:  dbdatakit-gateway server pair   (it prints a single-use code); list and remove pairings with  server clients  and  server unpair.
+# The management API a console uses (on by default, on this machine only): https on a port of its own, never the Flight port. The console calls it with
+# its suite certificate; join the Gateway to a console with the `dbdatakit-gateway pair` command the console's Add a server page prints.
 # The localChannel is for the command line on this machine only: a named pipe (Windows) or a Unix socket reachable by the service's account and administrators.
 # `enabled: false` turns it off, and a `listen` on 0.0.0.0 lets a console on another machine reach it; with no `listen` it takes a free port of the block on 127.0.0.1. With `tls.mode: none` set `enabled: false` (the API is https only).
 # management: { enabled: true, listen: https://127.0.0.1:7822, localChannel: false }

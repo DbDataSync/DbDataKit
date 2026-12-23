@@ -36,7 +36,7 @@ public sealed class NoAgentModels : IAgentModels
 /// </summary>
 public interface IAgentOperations
 {
-    /// <summary>What an agent may call now: the console's operations and every paired server's (a server is asked for its list when the one kept is old).</summary>
+    /// <summary>What an agent may call now: the console's operations and every server's (a server is asked for its list when the one kept is old).</summary>
     Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation);
 
     /// <summary>The same without asking any server: what a definition is checked against and its screens describe.</summary>

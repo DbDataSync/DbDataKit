@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 
 namespace DbDataKit.State;
 
-/// <summary>One group's shared publish API as a caller reaches it (plan 30 PB06): a request relative to <c>/api/v1/</c> (no leading slash), sent as the caller the link stands for. A paired runner or Gateway, or a test's in-process group, is one.</summary>
+/// <summary>One group's shared publish API as a caller reaches it (plan 30 PB06): a request relative to <c>/api/v1/</c> (no leading slash), sent as the caller the link stands for. A runner or Gateway the console reaches, or a test's in-process group, is one.</summary>
 public interface IDefinitionsLink
 {
     /// <summary>What the group is called in a message (its name or address).</summary>

@@ -13,8 +13,9 @@ namespace DbDataGateway.Server.Serving;
 /// </summary>
 public static class SemanticModelsLoader
 {
-    /// <param name="proxyCredentials">The certificate and credential this Gateway presents to the ODBC proxy a model's Analysis Services connection names (<c>proxy=https://host:port;certificate=sha256:...;source=name</c>); null: it holds none, and such a connection cannot be read.</param>
-    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null, Func<OdbcProxyTarget, OdbcProxyCredentials?>? proxyCredentials = null)
+    /// <param name="proxyClient">This Gateway's suite client, which presents its suite certificate to the ODBC proxy a model's Analysis Services connection names (<c>proxy=https://host:port;group=name;source=name</c>);
+    /// the proxy reads the source when the console's policy lets the Gateway's group read it. Null: the Gateway has not joined, and such a connection cannot be read.</param>
+    public static SemanticModels Load(GatewayOptions options, string dataDirectory, SecretsRuntime? secrets = null, Action<string>? warn = null, Func<DbDataKit.Trust.SuiteClient?>? proxyClient = null)
     {
         DbDataKit.Semantic.Sandbox.Limits = options.Semantic.Combine.ToLimits();
         var models = new SemanticModels
@@ -30,7 +31,7 @@ public static class SemanticModelsLoader
                 if (OdbcProxyTarget.IsProxy(resolved))
                 {
                     var target = OdbcProxyTarget.Parse(resolved);
-                    return new ProxySsasExecutor(target, () => proxyCredentials?.Invoke(target), fallback);
+                    return new ProxySsasExecutor(target, () => proxyClient?.Invoke(), fallback);
                 }
                 return new SsasExecutor(resolved, fallback);
             },

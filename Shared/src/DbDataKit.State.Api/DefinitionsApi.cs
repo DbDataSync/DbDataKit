@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataKit.State.Api;
 
-/// <summary>Who calls the shared publish API: the id the audit and the version's publisher record, the roles, and for a paired client its id (the owner rules read it; null for a person signed in to a console).</summary>
+/// <summary>Who calls the shared publish API: the id the audit and the version's publisher record, the roles, and for a client its id (the owner rules read it; null for a person signed in to a console).</summary>
 public sealed record DefinitionsCaller(string Actor, bool Admin, bool Publisher, bool Viewer, string? ClientId = null)
 {
     /// <summary>What the host knows of the caller beyond this (the runner's actor, for its audit); the API does not read it.</summary>
@@ -593,13 +593,21 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
     {
         if (!caller.Admin && !caller.Viewer) return Error(403, "This needs the viewer role.");
         if (handovers is null) return Error(404, "This host keeps no hand-overs.");
-        return new(200, new JsonObject { ["handovers"] = new JsonArray([.. handovers.All().Values.OrderBy(h => h.From, StringComparer.Ordinal).Select(h => (JsonNode)Describe(h))]) });
+        var all = handovers.All();
+        // the owners of the definitions now, after the hand-overs: where a caller finds the ids it may hand over
+        var owners = kinds.All.Where(k => k.TargetTypes.Contains(targetType))
+            .SelectMany(k => publisher.Names(k.Name).Select(n => Owner(k.Name, n, all))).OfType<string>().Where(o => o.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        return new(200, new JsonObject
+        {
+            ["handovers"] = new JsonArray([.. all.Values.OrderBy(h => h.From, StringComparer.Ordinal).Select(h => (JsonNode)Describe(h))]),
+            ["owners"] = new JsonArray([.. owners.Select(o => (JsonNode)o)]),
+        });
     }
 
     private static JsonObject Describe(OwnerHandover h) => new() { ["from"] = h.From, ["to"] = h.To, ["by"] = h.By, ["at"] = h.At.UtcDateTime.ToString("O") };
 
     /// <summary>
-    /// <c>PUT settings/handovers/{from}</c> <c>{"to": "&lt;client id&gt;"}</c>: from now on what the client <paramref name="from"/> owns belongs to <c>to</c>, a paired client. An administrator's call; the audit has one
+    /// <c>PUT settings/handovers/{from}</c> <c>{"to": "&lt;client id&gt;"}</c>: from now on what the client <paramref name="from"/> owns belongs to <c>to</c>, a client the host knows (the console). An administrator's call; the audit has one
     /// <c>definition.handover</c> entry and a <c>definition.owner</c> entry for each definition whose owner changes, and the answer lists them.
     /// </summary>
     private DefinitionsResult HandOver(string from, string? body, DefinitionsCaller caller)
@@ -608,9 +616,9 @@ public sealed partial class DefinitionsApi(DefinitionPublisher publisher, Defini
         if (handovers is null) return Error(404, "This host keeps no hand-overs.");
         var json = Json(body, out var badJson);
         if (json is null) return badJson!;
-        if (Text(json, "to") is not { Length: > 0 } to) return Error(400, "The body is {\"to\": \"<the id of the paired client that takes over>\"}.");
+        if (Text(json, "to") is not { Length: > 0 } to) return Error(400, "The body is {\"to\": \"<the id of the client that takes over>\"}.");
         if (string.Equals(from, to, StringComparison.Ordinal)) return Error(400, $"'{from}' is the client handed over and the client that takes over; name another client in \"to\".");
-        if (isClient is not null && !isClient(to)) return Error(404, $"There is no paired client '{to}'.");
+        if (isClient is not null && !isClient(to)) return Error(404, $"There is no client '{to}': this host holds no console key from the trust policy.");
         var all = handovers.All();
         if (OwnerHandovers.Resolve(to, all) == from) return Error(409, $"What '{to}' owns is handed to '{from}' already, so this would hand it back in a circle; end that hand-over first (DELETE settings/handovers/{to}).");
         var moving = OwnedBy(from, all);

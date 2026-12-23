@@ -113,21 +113,21 @@ def cs_files(folder):
 
 
 def shared_nouns(root):
-    """'Class.Method' -> (noun, verbs) for every shared factory in Shared/src that makes a noun, or makes verbs (noun None) that a product lists under a noun of its own
-    (the pairing verbs under `server`, the identity home's under `identity`)."""
+    """'Class.Method' -> (noun, verbs) for every shared factory in Shared/src that makes a noun, or makes one verb or several (noun None) that a product lists under a
+    noun of its own (`server id` under `server`, the identity home's under `identity`)."""
     index = {}
     for path in cs_files(os.path.join(root, "Shared", "src")):
         text = read(path)
         for cls in re.finditer(r"static\s+class\s+(\w+)", text):
             for chunk in re.split(r"(?=public\s+static\s)", text[cls.end():]):
-                head = re.match(r"public\s+static\s+(?:Noun|Verb\[\])\s+(\w+)\(", chunk)
+                head = re.match(r"public\s+static\s+(?:Noun|Verb\[\]|Verb)\s+(\w+)\(", chunk)
                 if not head:
                     continue
                 if one := re.search(ONE_WORD, chunk):
                     index[f"{cls.group(1)}.{head.group(1)}"] = ("", [one.group("one")])   # a command of one word: no noun, the word alone
                     continue
                 noun = re.search(NOUN_DEF, chunk)
-                if noun is None and "Verb[]" not in head.group(0):   # a factory of something else
+                if noun is None and "Verb" not in head.group(0):   # a factory of something else
                     continue
                 verbs = [m.group("verb") or m.group("verb2") for m in VERB_ONLY.finditer(chunk)]
                 index[f"{cls.group(1)}.{head.group(1)}"] = (noun.group("noun") if noun else None, verbs)

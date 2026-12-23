@@ -5,7 +5,7 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>What a join token lets a server become: which product it is, the most the console may grant itself there, and the group it joins (null for none).</summary>
 /// <param name="Product">The joining product in lower case (<c>gateway</c>, <c>runner</c>, <c>workspace</c>).</param>
-/// <param name="Ceiling">The role ceiling the console is paired with on the joined server.</param>
+/// <param name="Ceiling">The role ceiling the console has on the joined server.</param>
 /// <param name="Group">The group the server joins; null when the token names none.</param>
 public sealed partial record JoinScope(string Product, ServerRole Ceiling, string? Group = null)
 {
@@ -70,7 +70,7 @@ public sealed record MintedJoinToken(string Token, JoinTokenRecord Record);
 /// The single-use join token: 128 random bits written as 26 lower-case base32 characters, scoped to a product, a role ceiling and a group, alive for
 /// <see cref="DefaultLifetime"/> unless the person asks for up to <see cref="MaxLifetime"/>. The token never leaves the machine it is given to: the join
 /// carries a signature made with a key derived from it (<see cref="KeyFor"/>), and the console checks it with the public half it kept.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public static class JoinTokens
 {

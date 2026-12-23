@@ -50,16 +50,15 @@ public sealed class RunCancelApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-cancel-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Operator));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Operator);
-            var runId = Guid.Parse((await client.RunNowAsync(server, code, "sample", "dev", "waits"))!);
+            var runId = Guid.Parse((await client.RunNowAsync("sample", "dev", "waits"))!);
             await h.WaitAsync(() => Task.FromResult(h.Runs.Logs(runId).Any(l => l.Message == "ready") ? "ready" : null), "the task to be ready");
 
-            Assert.True(await client.CancelRunAsync(server, null, runId));
-            Assert.False(await client.CancelRunAsync(server, null, Guid.NewGuid()));
+            Assert.True(await client.CancelRunAsync(runId));
+            Assert.False(await client.CancelRunAsync(Guid.NewGuid()));
             await h.WaitAsync(() => Task.FromResult(h.Runs.Get(runId)?.Run.Outcome == RunOutcome.Stopped ? "stopped" : null), "the run to stop");
-            Assert.False(await client.CancelRunAsync(server, null, runId));
+            Assert.False(await client.CancelRunAsync(runId));
         }
         finally
         {

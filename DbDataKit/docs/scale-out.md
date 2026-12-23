@@ -14,7 +14,7 @@ dbdatakit-console state move --to-engine postgres --to-connection "Host=db;Datab
 
 (`--to-engine sqlserver` for SQL Server.) The move copies every table, checks the copy against a snapshot and against the old database, and only then writes the `state:` section of `settings.yaml`; the old database is left as it was, and the command prints the way back. The password stays a reference (`env:`, `secret:` or `file:`); a written-out password is refused.
 
-What moves is everything the console keeps in its state: people and sessions, the setup checklist, delivery messages, the results of data quality checks and which of them were alerted (a failure alerted before the move is not alerted again after it), and the audit. What does **not** move is files, because they were never state: the servers the console is paired with, the console's certificate and secrets, and `settings.yaml`. They stay where they are, and the console on the new engine still lists the servers that joined it.
+What moves is everything the console keeps in its state: people and sessions, the setup checklist, delivery messages, the results of data quality checks and which of them were alerted (a failure alerted before the move is not alerted again after it), and the audit. What does **not** move is files, because they were never state: the list of servers that joined the console, the console's certificates and secrets, and `settings.yaml`. They stay where they are, and the console on the new engine still lists the servers that joined it.
 
 Do the same for each server of the machine (`dbdatakit-runner state move`, ...) when it should share a database; `state show` and `state test` say where each one is.
 

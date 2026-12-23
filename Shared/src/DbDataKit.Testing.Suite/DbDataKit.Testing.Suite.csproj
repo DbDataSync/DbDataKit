@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.Suite</PackageId>
+    <Description>A console for a server's tests, in the test's process: a suite authority, the console's suite certificate and its token key. It admits a server as a join would (its certificate, the root and a policy that names the console's key in the server's trust folder) and calls the server as the console does.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Trust\DbDataKit.Trust.csproj" />
+    <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
+  </ItemGroup>
+</Project>

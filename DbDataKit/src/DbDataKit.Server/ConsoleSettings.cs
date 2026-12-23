@@ -5,11 +5,10 @@ namespace DbDataKit.Server;
 /// <summary>Where a console keeps what is its own, and where it listens.</summary>
 /// <param name="Directory">The console's directory (<c>--repo</c>): <c>settings.yaml</c>, <c>FIRST-RUN.txt</c> until the first administrator exists, and the startup logs. Its other files are in <see cref="Volume"/>.</param>
 /// <param name="Listen">The address it listens on; HTTPS. A passkey is bound to the host name, so a name such as <c>localhost</c> works and a bare IP address does not.</param>
-/// <param name="AnnounceListen">A private address (plain HTTP) where servers on the network the console shares with them announce themselves, to wait for an administrator to confirm them; null: none. It serves nothing else, and must not be published outside that network.</param>
 /// <param name="State">The engine of the state database, SQL Server or PostgreSQL; null: the environment and <c>settings.yaml</c> in <see cref="Directory"/> say. It is a database of its own (the Gateway uses another), named by a connection string whose password is a secret reference.</param>
 /// <param name="Home">The identity home this console signs people in through, when it keeps no users of its own (plan 13a U14); null: the console is its own home and signs people in itself.</param>
 /// <param name="PublicUrl">The address people open it at, when that is not the address it listens on (a container listens on every address; a gateway answers on a name of its own). A passkey is bound to this name and port, and an invitation link is made from it, so it has to be the one in the browser's address bar. Null: the address it listens on, or <c>localhost</c> on the same port where that is every address.</param>
-public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUrl = null, Uri? AnnounceListen = null, StateSettings? State = null)
+public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUrl = null, StateSettings? State = null)
 {
     /// <summary>
     /// The address of its listener for peers (<c>--peers-listen</c>): where servers and machines join and renew their suite certificates, over TLS
@@ -73,8 +72,6 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
     public static string DirectoryVariable => SuiteEnvironment.FolderVariable(ServiceName);
 
     public string InstancesPath => System.IO.Path.Combine(Volume, "instances.yaml");
-
-    public string PendingPath => System.IO.Path.Combine(Volume, "pending.json");
 
     public string StatePath => System.IO.Path.Combine(Volume, "state.db");
 

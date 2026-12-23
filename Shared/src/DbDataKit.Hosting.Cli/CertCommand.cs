@@ -12,8 +12,8 @@ public sealed class CertCommand(
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    /// <summary>What <c>renew</c> prints for a server that joined a console, whose console renews its certificate over the link.</summary>
-    public const string JoinedServerNote = "The service serves the new certificate from its next start. A server that joined a console needs no renew: the console renews its certificate, and a certificate renewed here is not on the console's list, so the server has to join again.";
+    /// <summary>What <c>renew</c> prints for a server that joined a console: its management listener serves its suite certificate, which it renews itself.</summary>
+    public const string JoinedServerNote = "The service serves the new certificate from its next start where it serves this one. A server that joined a console answers and calls the services of the suite with its suite certificate, which it renews itself; renewing this one does not change that.";
 
     public const string Usage = "Usage: cert <status|show|ensure|renew|check>\n  status  show the certificate in use (never creates or changes anything); 'show' is the same\n  ensure  create or rotate the managed certificate if needed\n  renew   replace the managed self-signed certificate now, for a service that has not joined a console (clients must trust the new .cer)\n  check   exit 1 when rotation is due or the certificate is missing";
 

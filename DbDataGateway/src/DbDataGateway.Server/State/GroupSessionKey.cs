@@ -13,7 +13,7 @@ namespace DbDataGateway.Server.State;
 /// (<see cref="AwaitingJoin"/>). An instance that never joins a console makes its own at its first start. The state holds a value encrypted with the key, so an instance given another key refuses to start, naming the secret,
 /// instead of failing sessions one by one. The identity home's signing keys are protected with it too, so an instance joined to the group opens them with no other key copied.
 /// The key is the suite's shared group key (<see cref="GroupKey"/>, plan 28c E20d), which the Runner's group uses too.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public sealed class GroupSessionKey : DbDataKit.Identity.ISigningKeyProtector
 {

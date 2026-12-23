@@ -8,6 +8,7 @@ using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
@@ -48,6 +49,7 @@ public class ProjectPublishOnRunnerTests
         private readonly string _root = Directory.CreateTempSubdirectory("dbdr-e07-").FullName;
         private readonly RunnerStateDatabase _state = RunnerStateDatabase.Create();
         private readonly List<string> _log = [];
+        private readonly DbDataKit.Testing.Suite.TestSuiteConsole _console = new();
         private WebApplication? _app;
 
         public StateDatabase State { get; private set; } = null!;
@@ -81,6 +83,8 @@ public class ProjectPublishOnRunnerTests
             foreach (var channel in new[] { "dev", "test" }) RunnerPackageInstaller.Install(runner.State, Path.Combine(runtime, "package.yaml"), Path.Combine(runtime, "files"), channel, "test");
 
             runner._app = RunnerServer.Build(runner.Settings, RunnerServer.Certificate(data), runner._log.Add, runner.State);
+            // admitted as a join admits it: the runner serves its suite certificate and takes the console's tokens
+            await runner._console.AdmitAsync(runner._app.Services.GetRequiredService<SuiteTrustService>().Folder, DbDataKit.Trust.SuiteKinds.Runner, runner.Settings.Group, RunnerServer.InstanceId(runner.State));
             await runner._app.StartAsync();
             runner.Url = runner._app.Urls.First();
             return runner;
@@ -88,7 +92,9 @@ public class ProjectPublishOnRunnerTests
 
         private static string ProductVersion() => BuildRuntimePackage.Version;
 
-        public string Code() => new PairingFiles(Settings.ServerYaml, Group: State).Codes().Create(ServerRoles.Close(ServerRole.Admin)).Code;
+        /// <summary>The client the console's deploy uses, calling this runner as the console does for the administrator <c>ada</c>.</summary>
+        public RunnerPublishClient Client() =>
+            RunnerPublishClient.ForLink(_console.Link(new Uri(Url), DbDataKit.Trust.SuiteKinds.Runner, Settings.Group, RunnerServer.InstanceId(State), "ada", ServerRoles.Close(ServerRole.Admin)));
 
         public DefinitionHead? Head(string package, string channel) => new DefinitionPublisher(State, RunnerPackages.Kinds(), null, "runner").Head(RunnerPublishing.Kind, package, channel);
 
@@ -114,6 +120,7 @@ public class ProjectPublishOnRunnerTests
         {
             if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
             _state.Dispose();
+            _console.Dispose();
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories))
@@ -133,17 +140,15 @@ public class ProjectPublishOnRunnerTests
     /// (<see cref="RunnerPublishClient"/>) binds the channel's slots and stages the version. With `--promote-from` nothing is written: the client binds the target channel and promotes the version the source channel serves. The answer is
     /// the command's `data` with what the runner said added (`version`, `mode`, `changed`, `uploaded`, `skipped`, `promoted_from`); a refusal of the runner is exit code 1 with its words.
     /// </summary>
-    internal static (int Exit, JsonNode Doc, string Text) Publish(string project, string clientDir, params string[] args)
+    internal static (int Exit, JsonNode Doc, string Text) Publish(string project, Runner runner, params string[] args)
     {
-        string? server = null, code = null, channel = null, from = null;
+        string? channel = null, from = null;
         var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
         var rest = new List<string>();
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
             {
-                case "--server": server = args[++i]; break;
-                case "--code": code = args[++i]; break;
                 case "--channel": channel = args[++i]; break;
                 case "--promote-from": from = args[++i]; break;
                 case "--bind": var eq = args[++i].IndexOf('='); bindings[args[i][..eq]] = args[i][(eq + 1)..]; break;
@@ -151,14 +156,14 @@ public class ProjectPublishOnRunnerTests
             }
         }
 
-        Assert.True(server is not null && channel is not null, "a publish names the runner and the channel");
-        var client = new RunnerPublishClient(new RunnerClientStore(clientDir), _ => null);
+        Assert.True(channel is not null, "a publish names the channel");
+        var client = runner.Client();
         try
         {
             if (from is not null)
             {
-                if (bindings.Count > 0) client.BindAsync(server!, code, "sales", channel!, bindings).GetAwaiter().GetResult();
-                var promoted = client.PromoteAsync(server!, bindings.Count > 0 ? null : code, "sales", from, channel!).GetAwaiter().GetResult();
+                if (bindings.Count > 0) client.BindAsync("sales", channel!, bindings).GetAwaiter().GetResult();
+                var promoted = client.PromoteAsync("sales", from, channel!).GetAwaiter().GetResult();
                 return (0, new JsonObject { ["data"] = new JsonObject { ["package"] = "sales", ["channel"] = channel, ["version"] = promoted.Version, ["promoted_from"] = from } }, $"{promoted.State}. {promoted.Message}");
             }
 
@@ -169,8 +174,8 @@ public class ProjectPublishOnRunnerTests
                 var exit = CliApp.Run(["project", "publish", "--to", "runner", "--project", project, "--package", "sales", "--out", folder, "--format", "json", .. rest], o, e, environment: _ => null);
                 if (exit != 0) return (exit, JsonNode.Parse(o.ToString())!, o + "\n" + e);
                 var doc = JsonNode.Parse(o.ToString())!;
-                if (bindings.Count > 0) client.BindAsync(server!, code, "sales", channel!, bindings).GetAwaiter().GetResult();
-                var published = client.PublishAsync(server!, bindings.Count > 0 ? null : code, Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), channel!, stage: true, expectedVersion: null).GetAwaiter().GetResult();
+                if (bindings.Count > 0) client.BindAsync("sales", channel!, bindings).GetAwaiter().GetResult();
+                var published = client.PublishAsync(Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), channel!, stage: true, expectedVersion: null).GetAwaiter().GetResult();
                 var data = doc["data"]!;
                 data["channel"] = published.Channel;
                 data["version"] = published.Version;
@@ -195,17 +200,16 @@ public class ProjectPublishOnRunnerTests
     public async Task Publishing_the_same_project_twice_sends_no_file_the_second_time_and_the_version_stays()
     {
         var project = Project();
-        var client = Path.Combine(project, "client");
         await using var runner = await Runner.StartAsync();
 
-        var first = Data(Publish(project, client, "--server", runner.Url, "--code", runner.Code(), "--channel", "dev", "--bind", "sqlserver=wh_dev"));
+        var first = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"));
         Assert.True(first["uploaded"]!.GetValue<int>() > 0);
         Assert.Equal("stage", first["mode"]!.GetValue<string>());
         Assert.True(first["changed"]!.GetValue<bool>());
         Assert.Equal(["sqlserver-hourly"], first["tasks"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()));
         var version = first["version"]!.GetValue<int>();
 
-        var second = Data(Publish(project, client, "--server", runner.Url, "--channel", "dev"));
+        var second = Data(Publish(project, runner, "--channel", "dev"));
         Assert.Equal(0, second["uploaded"]!.GetValue<int>());
         Assert.Equal(first["uploaded"]!.GetValue<int>() + first["skipped"]!.GetValue<int>(), second["skipped"]!.GetValue<int>());
         Assert.False(second["changed"]!.GetValue<bool>());
@@ -220,13 +224,12 @@ public class ProjectPublishOnRunnerTests
     public async Task Staging_on_two_runners_ends_with_the_version_ready_on_both_and_the_channel_active()
     {
         var project = Project();
-        var client = Path.Combine(project, "client");
         await using var one = await Runner.StartAsync();
         await using var two = await Runner.StartAsync();
 
         foreach (var runner in new[] { one, two })
         {
-            var published = Data(Publish(project, client, "--server", runner.Url, "--code", runner.Code(), "--channel", "dev", "--bind", "sqlserver=wh_dev"));
+            var published = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"));
             await runner.WaitActiveAsync("sales", "dev", published["version"]!.GetValue<int>());
             Assert.All(runner.InstanceStates("sales", "dev"), s => Assert.True(s.EndsWith(":ready", StringComparison.Ordinal) || s.EndsWith(":active", StringComparison.Ordinal), s));     // ready on this runner, and active once the group is ready (the instance reports active a pass later)
             Assert.NotEmpty(runner.InstanceStates("sales", "dev"));
@@ -237,10 +240,9 @@ public class ProjectPublishOnRunnerTests
     public async Task A_version_whose_slots_are_not_bound_in_the_channel_is_refused_naming_the_slot_and_the_channel()
     {
         var project = Project();
-        var client = Path.Combine(project, "client");
         await using var runner = await Runner.StartAsync();
 
-        var refused = Publish(project, client, "--server", runner.Url, "--code", runner.Code(), "--channel", "dev");
+        var refused = Publish(project, runner, "--channel", "dev");
 
         Assert.Equal(1, refused.Exit);
         Assert.Contains("'sqlserver'", refused.Text);
@@ -252,18 +254,17 @@ public class ProjectPublishOnRunnerTests
     public async Task Promotion_moves_the_stored_version_to_another_channel_and_binds_that_channels_own_connections()
     {
         var project = Project();
-        var client = Path.Combine(project, "client");
         await using var runner = await Runner.StartAsync();
-        var version = Data(Publish(project, client, "--server", runner.Url, "--code", runner.Code(), "--channel", "dev", "--bind", "sqlserver=wh_dev"))["version"]!.GetValue<int>();
+        var version = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"))["version"]!.GetValue<int>();
         await runner.WaitActiveAsync("sales", "dev", version);
 
         // without the channel's own binding the runner refuses, naming the slot and the channel
-        var unbound = Publish(project, client, "--server", runner.Url, "--channel", "test", "--promote-from", "dev");
+        var unbound = Publish(project, runner, "--channel", "test", "--promote-from", "dev");
         Assert.Equal(1, unbound.Exit);
         Assert.Contains("'sqlserver'", unbound.Text);
         Assert.Contains("channel 'test'", unbound.Text);
 
-        var promoted = Data(Publish(project, client, "--server", runner.Url, "--channel", "test", "--promote-from", "dev", "--bind", "sqlserver=wh_test"));
+        var promoted = Data(Publish(project, runner, "--channel", "test", "--promote-from", "dev", "--bind", "sqlserver=wh_test"));
         Assert.Equal(version, promoted["version"]!.GetValue<int>());
         Assert.Equal("dev", promoted["promoted_from"]!.GetValue<string>());
         Assert.Equal(version, runner.Head("sales", "test")!.Active);
@@ -271,7 +272,7 @@ public class ProjectPublishOnRunnerTests
         Assert.Equal("wh_test", runner.Bindings("sales", "test").Single().BoundTo);
 
         // nothing to promote from a channel that serves nothing (bound first, so it is the missing version the runner-side check names)
-        var none = Publish(project, client, "--server", runner.Url, "--channel", "test", "--promote-from", "nowhere", "--bind", "sqlserver=wh_test");
+        var none = Publish(project, runner, "--channel", "test", "--promote-from", "nowhere", "--bind", "sqlserver=wh_test");
         Assert.Equal(1, none.Exit);
         Assert.Contains("no active version in channel 'nowhere'", none.Text);
     }
@@ -280,12 +281,11 @@ public class ProjectPublishOnRunnerTests
     public async Task A_published_task_is_the_runners_to_schedule_from_the_first_activation_and_no_owner_is_recorded()
     {
         var project = Project();
-        var client = Path.Combine(project, "client");
         await using var runner = await Runner.StartAsync();
         var owners = new TaskOwnerStore(runner.State);
 
         // the Build server's scheduler is gone (plan 33 SC23): nothing is handed back to it, so the runner schedules the plan as soon as the version is active
-        var first = Data(Publish(project, client, "--server", runner.Url, "--code", runner.Code(), "--channel", "dev", "--bind", "sqlserver=wh_dev"));
+        var first = Data(Publish(project, runner, "--channel", "dev", "--bind", "sqlserver=wh_dev"));
         Assert.Null(first["owner_old"]);
         Assert.Null(owners.Get("sales", "dev", "sqlserver-hourly"));
         await runner.WaitActiveAsync("sales", "dev", first["version"]!.GetValue<int>());

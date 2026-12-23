@@ -274,7 +274,7 @@ public sealed class GatewayLineage(Func<GatewayOptions> options, Func<IEnumerabl
     public ManagementResult Handle(string method, ManagementCaller caller)
     {
         if (method != "GET") return ManagementResult.Problem(405, "The lineage is read, not written.");
-        // a paired server that publishes here (the Publisher role) reads it too: Build's plan and the Store's contract step ask it before a column goes (plan 21 CH06); reader names stay the administrator's
+        // a caller with the Publisher role (the console, or a peer the policy lets read lineage) reads it too: Build's plan and the Store's contract step ask it before a column goes (plan 21 CH06); reader names stay the administrator's
         if (!caller.Holds(ServerRole.Viewer) && !caller.Holds(ServerRole.Publisher)) return ManagementResult.Problem(403, "This call needs the viewer or publisher role.");
         try
         {

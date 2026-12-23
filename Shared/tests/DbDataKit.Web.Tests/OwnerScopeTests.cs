@@ -9,7 +9,7 @@ public class OwnerScopeTests
     private const ServerRole Everything = ServerRole.Viewer | ServerRole.Operator | ServerRole.Author | ServerRole.Approver | ServerRole.Admin | ServerRole.Publisher;
 
     private static ValidatedToken Token(ServerRole roles, string client = "build-1", ClientKind kind = ClientKind.Server, ServerRole ceiling = Everything) =>
-        new(new PairedClient(client, "Build", new byte[32], ceiling, kind), "user-7", "Ada", false, roles, new Dictionary<string, ServerRole>(),
+        new(new TrustedTokenIssuer(client, "Build", new byte[32], ceiling, kind), "user-7", "Ada", false, roles, new Dictionary<string, ServerRole>(),
             "token-0001", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddMinutes(5));
 
     private static ValidatedToken Publisher(string client = "build-1") => Token(ServerRole.Publisher, client, ceiling: ServerRole.Publisher);

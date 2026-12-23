@@ -5,7 +5,7 @@ import type { AccessCoverage, AccessExplanation, AccessRulesAnswer } from './acc
 import type { CacheOverview } from './cacheTypes'
 import type { ReplayResult, RunDetail, RunResult, RunRow, SavedQueryRow, SavedQueryVersionRow } from './runTypes'
 import type {
-  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, ServerClient, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
+  AdoptAnswer, DefinitionDescription, ExportComponentState, PruneAnswer, SemanticCatalogView, EntityModelDetail, EntityModelRow, SemanticModelDetail, SemanticModelRow, AppApprovals, AppCheck, AppDomainCheck, AppDetail, AppInstances, AppsList, NavigationSetRow, CertificateInfo, JwtMapping, DataSourceFile, DataSourceSummary, FailureRow, Identities, Limits, NotificationRow, Overview, HostNameList, HostNamesAnswer, QueryRow, SecretWritten, SecretsList, ServerSettings, SettingsCheck, SettingsEdit, SettingsWritten, SessionRow, TestResult, WriteDataSourceResult,
 } from './types'
 
 const v1 = '/api/v1'
@@ -47,8 +47,8 @@ export const gatewayApi = {
     setRequired: (kind: string, required: boolean) => put<{ required: boolean }>(`${v1}/settings/signatures/${enc(kind)}`, { required }),
     setGroupMode: (mode: 'test' | 'production') => put<{ mode: string }>(`${v1}/settings/group`, { mode }),
   } satisfies TrustApi,
-  /** The paired server clients a data source can be handed to. */
-  clients: () => request<{ clients: ServerClient[] }>(`${v1}/clients`).then((r) => r.clients),
+  /** The client ids that own definitions here now (`owners` of the hand-overs): the ids a person most often hands a data source to. */
+  owners: () => request<{ owners: string[] }>(`${v1}/settings/handovers`).then((r) => r.owners),
   /** The models the group serves (plan 33 UE12): semantic models (versions, serve an earlier one, remove) and the entity models a DbDataStore publishes (versions, remove). The calls are an administrator's or a publisher's. */
   models: {
     semantic: {

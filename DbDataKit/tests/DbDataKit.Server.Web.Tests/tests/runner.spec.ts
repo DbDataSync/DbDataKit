@@ -1,6 +1,5 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
@@ -9,12 +8,12 @@ import { runnerServer, scratchDirectory } from '../playwright.config'
 import { publishThroughConsole } from './runner-publish'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
-// Plan 28a, R19: the console and a real runner. The console pairs with a `dbdatakit-runner` that serves the sample package, lists its instances (one of them gone) and tasks, runs a task from the browser, pauses and resumes it,
+// Plan 28a, R19: the console and a real runner. A `dbdatakit-runner` that joined the console at its start serves the sample package, lists its instances (one of them gone) and tasks, runs a task from the browser, pauses and resumes it,
 // lists the runs and shows one, shows the runner in the Monitoring page, and, when the administrator stages version 2 of the package through the console (which resets a progress value the task has moved: a loss), shows the staging with its loss list and activates it
 // after the loss is confirmed. Each version is allowed to run unsandboxed by the administrator first: the sample is author code whose tasks are not written for hosted connections (Design: docs/integrations.md#how-a-package-runs). Everything is asked of the runner through the console's relay, as the signed-in administrator.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
-const name = 'Runner e2e'
+const name = runnerServer.name
 const goneHost = 'retired-box'
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {
@@ -37,7 +36,7 @@ async function instanceId(request: APIRequestContext): Promise<string> {
 
 const task = (page: Page, key: string) => page.locator(`[data-testid="runner-task"][data-task="${key}"]`)
 
-test('the console pairs with a runner, runs, pauses and resumes a task, shows a gone instance, and stages and activates a package version with a loss', async ({ page, context, baseURL }) => {
+test('the console lists a runner that joined it, runs, pauses and resumes a task, shows a gone instance, and stages and activates a package version with a loss', async ({ page, context, baseURL }) => {
   const request = context.request
   test.setTimeout(240_000)
   await signInAsAdmin(page, context, baseURL!)
@@ -51,12 +50,8 @@ test('the console pairs with a runner, runs, pauses and resumes a task, shows a 
       ['2d1f0f7a-0000-4000-8000-000000000001', PRODUCT.runner, goneHost, '0.1.0.0', now, now, 'Gone'])
   } finally { await db.end() }
 
-  // ---- pair it like any server
+  // ---- it is listed like any server that joined
   await page.goto('/instances')
-  await page.getByTestId('pair-url-input').fill(runnerServer.url)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'runner-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill(name)
-  await page.getByTestId('pair-button').click()
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   const id = await instanceId(request)

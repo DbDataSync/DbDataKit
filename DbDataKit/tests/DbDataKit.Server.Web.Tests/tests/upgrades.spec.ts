@@ -13,7 +13,7 @@ import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 // Sorts after `identity-home` (it invites an administrator, which uses the first-run invitation up): see docs/ci-lessons.md.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
-const serverName = 'Upgrade runner'
+const serverName = upgradeRunner.name
 const mirror = upgradeRunner.mirror
 const newest = '2099.1.1.1200'
 
@@ -49,10 +49,7 @@ test('the Servers page and the Upgrades screen show what is available, and a ser
 
   await page.goto('/instances')
   await expect(page.getByTestId('instances-page')).toBeVisible()
-  await page.getByTestId('pair-url-input').fill(`https://localhost:${upgradeRunner.port}`)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'upgrade-runner-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill(serverName)
-  await page.getByTestId('pair-button').click()
+  // the runner joined the console at its start
   const row = page.getByTestId(`instance-row-${serverName}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await expect(row.getByTestId('instance-newer')).toContainText(`Newer available: ${newest}`, { timeout: 30_000 })

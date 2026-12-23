@@ -259,7 +259,7 @@ public sealed class McpApprovalTests : IDisposable
     private static ValidatedToken ConsoleToken(string id, string name, ServerRole roles, bool signedIn = true, bool console = false, ClientKind kind = ClientKind.Console)
     {
         var now = DateTimeOffset.UtcNow;
-        return new ValidatedToken(new PairedClient("console-1", "console", [], ServerRole.Admin | ServerRole.Approver, kind), id, name, console, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5)) { SignedIn = signedIn };
+        return new ValidatedToken(new TrustedTokenIssuer("console-1", "console", [], ServerRole.Admin | ServerRole.Approver, kind), id, name, console, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5)) { SignedIn = signedIn };
     }
 
     [Fact]

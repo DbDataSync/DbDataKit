@@ -8,7 +8,7 @@ A server's settings are YAML files in the `config` folder of its data directory:
 
 ```
 <data>/config/
-  server.yaml                   the server's own settings (listen, TLS, state store, secrets, the pairedClients list), schemaVersion
+  server.yaml                   the server's own settings (listen, TLS, state store, secrets, the instance id), schemaVersion
   connections/<name>.yaml       this server's connections (connection/1); the file name is the connection's name
   <product>/                    files that are only the product's (the Gateway's is gateway/auth.yaml)
 ```

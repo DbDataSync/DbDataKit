@@ -51,7 +51,7 @@ public static class CertCli
                 if (directory is not null && !Directory.Exists(directory))
                     DbDataKit.Security.Acl.AclHelper.EnsureRestrictedDirectory(directory, GatewayAcl.KeyFileIdentities(serviceName));
                 int rc = command.Execute(rest.ToArray(), console);
-                if (rc == 0) console.Out.WriteLine("A running gateway serves the new certificate from its next start, and a console that trusts only the old one has to pair with it again. A gateway that joined a console needs no renew: the console renews its certificate.");
+                if (rc == 0) console.Out.WriteLine("A running gateway serves the new certificate from its next start. A gateway that joined a console calls with its suite certificate, which it renews itself.");
                 return rc;
 
             default:

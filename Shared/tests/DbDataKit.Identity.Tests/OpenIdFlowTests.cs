@@ -133,7 +133,7 @@ public sealed class OpenIdFlowTests : IAsyncLifetime
         var issuer = new ConsoleTokenIssuer("console-a", consoleKey);
         var token = HomeTokens.Issue(issuer, _home.Users, _home.Directory, _ada.Id, Server)!;
 
-        var validator = new ConsoleTokenValidator(Server, new Consoles(new PairedClient("console-a", "Operations", consoleKey.PublicKey, ServerRole.Admin | ServerRole.Author | ServerRole.Approver)), new MemoryReplayCache());
+        var validator = new ConsoleTokenValidator(Server, new Consoles(new TrustedTokenIssuer("console-a", "Operations", consoleKey.PublicKey, ServerRole.Admin | ServerRole.Author | ServerRole.Approver)), new MemoryReplayCache());
         var result = validator.Validate(token);
 
         Assert.NotNull(result.Token);
@@ -142,7 +142,7 @@ public sealed class OpenIdFlowTests : IAsyncLifetime
         Assert.False(ServerRoles.Allows(result.Token.Roles, ServerRole.Admin));
         Assert.True(ServerRoles.Allows(result.Token.Projects["retail"], ServerRole.Author));
         // A console whose ceiling is lower still limits what the home gave.
-        var viewerConsole = new ConsoleTokenValidator(Server, new Consoles(new PairedClient("console-a", "Operations", consoleKey.PublicKey, ServerRole.Viewer)), new MemoryReplayCache());
+        var viewerConsole = new ConsoleTokenValidator(Server, new Consoles(new TrustedTokenIssuer("console-a", "Operations", consoleKey.PublicKey, ServerRole.Viewer)), new MemoryReplayCache());
         Assert.Null(viewerConsole.Validate(HomeTokens.Issue(issuer, _home.Users, _home.Directory, _ada.Id, Server)).Token);
     }
 
@@ -277,9 +277,9 @@ public sealed class OpenIdFlowTests : IAsyncLifetime
         Assert.DoesNotContain(old, after);
     }
 
-    private sealed class Consoles(params PairedClient[] list) : IPairedClients
+    private sealed class Consoles(params TrustedTokenIssuer[] list) : ITrustedTokenIssuers
     {
-        public PairedClient? Find(string id) => list.FirstOrDefault(c => c.Id == id);
+        public TrustedTokenIssuer? Find(string id) => list.FirstOrDefault(c => c.Id == id);
     }
 
     // ---- plan 13a U17: refresh tokens and RP-Initiated Logout ----

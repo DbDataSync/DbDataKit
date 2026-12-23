@@ -10,12 +10,12 @@ namespace DbDataKit.Server;
 /// <param name="Password">Stored in the console's secret store; empty on an edit keeps the stored one.</param>
 public sealed record SaveStateConnectionRequest(string Engine, string? Connection, string? Password, string? Note);
 
-/// <param name="Server">The paired server whose state is moved: its id or name.</param>
+/// <param name="Server">The server whose state is moved: its id or name.</param>
 /// <param name="Connection">The name of the state connection that is the target.</param>
 public sealed record StateMoveRequest(string Server, string Connection);
 
 /// <summary>
-/// State databases as connections of kind <c>state</c> and the move of a paired server's state onto one (plan 29b, C06). Administrators only, by the fallback policy: a state connection holds a login, and a move changes what a server runs on.
+/// State databases as connections of kind <c>state</c> and the move of a server's state onto one (plan 29b, C06). Administrators only, by the fallback policy: a state connection holds a login, and a move changes what a server runs on.
 /// The checks are the shared library's (<see cref="DbDataKit.State.Cli.StateConnectionCheck"/>, the checks of <c>state test</c>) and the servers' own (<c>GET /api/v1/state</c>, the move preflight), reached through the relay as the signed-in person.
 /// </summary>
 [ApiController]
@@ -200,7 +200,7 @@ public sealed class StateConnectionsController(ConsoleStateConnections connectio
 
     private sealed record ServerUse(string Id, string Name, string Product, string Identity);
 
-    /// <summary>The state database each paired server (and this console) reports using, as an identity comparable with a connection's.</summary>
+    /// <summary>The state database each server (and this console) reports using, as an identity comparable with a connection's.</summary>
     private async Task<List<ServerUse>> ServerStatesAsync(CancellationToken cancellationToken)
     {
         var uses = new List<ServerUse>();

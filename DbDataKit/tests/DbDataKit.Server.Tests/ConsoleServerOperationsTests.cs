@@ -29,14 +29,14 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // the fake server's own operations, served the way every server serves them, through its own pipeline
-        server = await PairableServer.StartAsync(map: (web, _, _) => web.MapServerOperations(new OperationCatalog(notes.Operations), new OperationPipeline()));
+        server = await PairableServer.StartAsync(map: web => web.MapServerOperations(new OperationCatalog(notes.Operations), new OperationPipeline()));
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside }, actions: { reads-data: refuse } }\n");
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: TestHome.In(directory));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Fake", default);
+        await server.JoinAsync(app, ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver, "Fake");
     }
 
     public async ValueTask DisposeAsync()
@@ -196,7 +196,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         var (_, session) = SignIn("Ana", ConsoleRole.Admin);
         var token = await TokenFor(session, "claude-desktop");
         // paired again as a server that lets this console grant reading only: an administrator of the console holds viewer there
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Viewer), "Fake", default);
+        await server.JoinAsync(app, ServerRole.Viewer, "Fake");
 
         var refused = await Call(token, "note_add_on_fake", new JsonObject { ["title"] = "Q3 plan" });
 

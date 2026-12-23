@@ -77,7 +77,7 @@ public sealed class GatewayCallsTests
         {
             Answer = (method, path, body) => (method, path) switch
             {
-                ("GET", "clients") => (200, new JsonObject { ["clients"] = new JsonArray(new JsonObject { ["id"] = "workspace-0a1b", ["name"] = "dbdatakit-workspace@ws1" }, new JsonObject { ["id"] = "build-1", ["name"] = "a Build server" }) }),
+                ("GET", "settings/handovers") => (200, new JsonObject { ["handovers"] = new JsonArray(), ["owners"] = new JsonArray("workspace-0a1b", "console-1") }),
                 ("PUT", "settings/handovers/workspace-0a1b") => (200, new JsonObject
                 {
                     ["handover"] = new JsonObject { ["from"] = "workspace-0a1b", ["to"] = (string?)JsonNode.Parse(body!)!["to"] }, ["unchanged"] = false,
@@ -90,7 +90,7 @@ public sealed class GatewayCallsTests
 
         var done = await GatewayCalls.HandOverAsync(link, Gateway, "console-1", null, steps.Add);
 
-        Assert.Equal(["GET clients", "PUT settings/handovers/workspace-0a1b"], link.Calls.Select(c => $"{c.Method} {c.Path}"));
+        Assert.Equal(["GET settings/handovers", "PUT settings/handovers/workspace-0a1b"], link.Calls.Select(c => $"{c.Method} {c.Path}"));
         Assert.Equal("console-1", (string?)JsonNode.Parse(link.Calls[1].Body!)!["to"]);
         Assert.Equal("erp", (string?)done["handovers"]![0]!["definitions"]![0]!["name"]);
         Assert.Equal(["edge handed what 'workspace-0a1b' owns to 'console-1': 1 definition(s)."], steps);
@@ -103,7 +103,7 @@ public sealed class GatewayCallsTests
         var refused = await Assert.ThrowsAsync<DeployException>(() => GatewayCalls.HandOverAsync(refusing, Gateway, "console-1", ["workspace-0a1b"], _ => { }));
         Assert.Equal((403, "edge refused to hand what 'workspace-0a1b' owns to 'console-1' (403): This call is refused: this needs the admin role."), (refused.Status, refused.Message));
 
-        using var none = new FakeLink(Gateway.Url) { Answer = (_, path, _) => path == "clients" ? (200, new JsonObject { ["clients"] = new JsonArray() }) : null };
+        using var none = new FakeLink(Gateway.Url) { Answer = (_, path, _) => path == "settings/handovers" ? (200, new JsonObject { ["owners"] = new JsonArray() }) : null };
         var steps = new List<string>();
         var done = await GatewayCalls.HandOverAsync(none, Gateway, "console-1", null, steps.Add);
         Assert.Empty(done["handovers"]!.AsArray());

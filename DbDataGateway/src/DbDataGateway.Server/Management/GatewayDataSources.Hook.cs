@@ -111,7 +111,7 @@ public sealed partial class GatewayDataSources
 
     /// <summary>
     /// <c>POST definitions/data-source/{name}/adopt</c> on the shared API (plan 33 SW01): the route's <c>POST /api/v1/data-sources/{name}/adopt</c> as it is, in its words: an administrator's call (a person, never a server client whatever its ceiling) that hands a data source
-    /// made by hand, or by another client, to a paired server client by writing <c>managed_by</c> into its file; the body is <c>{"client": "&lt;id&gt;", "adopt": true}</c> (the second only for a data source that carries a serving policy).
+    /// made by hand, or by another client, to a client by writing <c>managed_by</c> into its file; the body is <c>{"client": "&lt;id&gt;", "adopt": true}</c> (the second only for a data source that carries a serving policy).
     /// </summary>
     internal async Task<DefinitionsResult?> AdoptSharedAsync(LifecycleHookContext context, CancellationToken ct)
     {

@@ -127,7 +127,7 @@ public sealed record GroupKeyDecision(string? Key, string? Reason = null, string
 /// group the instance id it belongs to. A further instance of the group (the same instance id, joining from another address) is handed the group's key and, for a
 /// Gateway, the first instance's listen settings, so it listens on the same ports. A token for a group whose instances share another state database is refused,
 /// as is a token for another group than the one the instance is known under.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public sealed class ConsoleJoinGroups(StateDatabase state, EncryptedFileSecretStore keys) : IJoinGroups
 {

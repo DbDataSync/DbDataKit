@@ -4,11 +4,11 @@ using System.Text.Json;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it among its paired consoles, check the signature against that
+/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it (the console key the trust policy carries), check the signature against that
 /// console's key, then the audience (this server's instance id), the times, the lifetime, the console's ceiling and, last, that the token id has not been used before. Each refusal has a
 /// <see cref="TokenFailure"/> for the server's log; the caller is only told it was refused. Nothing is cached before the signature has been verified, so garbage cannot fill the replay cache.
 /// </summary>
-public sealed class ConsoleTokenValidator(string instanceId, IPairedClients clients, IReplayCache replay, TimeProvider? clock = null)
+public sealed class ConsoleTokenValidator(string instanceId, ITrustedTokenIssuers clients, IReplayCache replay, TimeProvider? clock = null)
 {
     /// <summary>The longest a token may live from issue to expiry, whatever its console wrote.</summary>
     public const int MaximumLifetimeSeconds = 600;
@@ -45,7 +45,7 @@ public sealed class ConsoleTokenValidator(string instanceId, IPairedClients clie
             var issuer = Str(root, "iss");
             if (issuer is null) return TokenResult.Refused(TokenFailure.MissingClaim, "iss");
             var console = clients.Find(issuer);
-            if (console is null) return TokenResult.Refused(TokenFailure.UnknownIssuer, $"console '{issuer}' is not paired");
+            if (console is null) return TokenResult.Refused(TokenFailure.UnknownIssuer, $"console '{issuer}' is not the console of this server's suite");
 
             var signingInput = Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]);
             if (!ConsoleSigningKey.Verify(console.PublicKey, signingInput, signature))

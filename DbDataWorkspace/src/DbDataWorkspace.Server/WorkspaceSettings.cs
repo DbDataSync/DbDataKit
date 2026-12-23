@@ -62,8 +62,8 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     public TimeSpan? OutboundRefresh { get; init; }
 
     /// <summary>
-    /// Where the server reads the variables that ask it to announce itself to a console (<see cref="DbDataKit.Web.Trust.ConsoleAnnouncer.UrlVariable"/> and the others of
-    /// <see cref="DbDataKit.Web.Trust.ConsoleAnnouncer"/>); null: the process's environment. <c>server run</c> passes the environment its command line was given.
+    /// Where the server reads its environment variables (the host's endpoint among them); null: the process's environment. <c>server run</c> passes the
+    /// environment its command line was given.
     /// </summary>
     public Func<string, string?>? Variables { get; init; }
 

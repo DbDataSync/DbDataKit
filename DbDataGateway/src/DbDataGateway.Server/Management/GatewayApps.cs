@@ -23,10 +23,10 @@ namespace DbDataGateway.Server.Management;
 /// <item><c>POST /api/v1/apps/{name}/rollback</c> (<c>{"to": n}</c>, or empty for the version before): move the version an app serves (publisher or admin).</item>
 /// <item><c>PUT /api/v1/app-navigation/{name}</c> (<c>{"title", "entries": [{"instance", "label", "icon"}], "rename_from"}</c>): make or change a navigation set, the ordered list of instances a menu shows; the store refuses an unknown or repeated member, a set with none and a name that is not a name, in its own words (400). <c>rename_from</c> names a set to take the new name from: it is saved under the new name and the old one is retired in one step (publisher or admin). <c>DELETE /api/v1/app-navigation/{name}</c>: stop serving a set, its instances are not touched (404 when it is not served; publisher or admin).</item>
 /// <item><c>PUT /api/v1/app-instances/{name}</c> (<c>{"app", "pin", "title", "settings", "bindings"}</c>): make or change an instance (publisher or admin).</item>
-/// <item><c>POST /api/v1/app-approvals</c> (<c>{"manifest", "files"}</c> or <c>{"app", "hash"}</c> or <c>{"app", "version"}</c>, and <c>"by"</c>, <c>"note"</c>, <c>"egress"</c>): approve exact bytes of a trusted app (the approver role, which a publisher pairing never has).</item>
+/// <item><c>POST /api/v1/app-approvals</c> (<c>{"manifest", "files"}</c> or <c>{"app", "hash"}</c> or <c>{"app", "version"}</c>, and <c>"by"</c>, <c>"note"</c>, <c>"egress"</c>): approve exact bytes of a trusted app (the approver role).</item>
 /// </list>
 /// Every answer to a read says what the caller may do (<c>caller</c>: <c>can_publish</c>, <c>can_approve</c>), so a screen can say why a button is off; the roles are enforced here on every call, never by the screen.
-/// The author recorded is the person the token names, or the paired client when none is: never the operating-system user of the machine the command ran on.
+/// The author recorded is the person the token names: never the operating-system user of the machine the command ran on.
 /// </summary>
 public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Serving.AppAddressVerifier? addressVerifier = null) : IDisposable
 {
@@ -56,12 +56,12 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
 
     private sealed record ApproveRequest(string? Manifest, Dictionary<string, string>? Files, string? App, string? Hash, int? Version, string? By, string? Note, string? Egress);
 
-    /// <summary>The refusal for a caller without the role the call needs; it says which pairing makes it.</summary>
+    /// <summary>The refusal for a caller without the role the call needs; it says which role that is.</summary>
     public static ManagementResult NeedsPublisher() =>
-        ManagementResult.Problem(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway.");
+        ManagementResult.Problem(403, "This call needs the publisher role (or admin) on this Gateway, within the ceiling it joined the console with.");
 
     public static ManagementResult NeedsApprover() =>
-        ManagementResult.Problem(403, "Approving an app needs the approver role, which this client's pairing does not allow. Pair again with a code made by 'dbdatakit-gateway server pair --max-role approver' on the gateway, and name a user of the identity home who holds the Approver role with --by.");
+        ManagementResult.Problem(403, "Approving an app needs the approver role on this Gateway, within the ceiling it joined the console with, and the approver named must be a user of the identity home who holds the Approver role.");
 
     public static ManagementResult NeedsViewer() =>
         ManagementResult.Problem(403, "This call needs the viewer role (or publisher).");

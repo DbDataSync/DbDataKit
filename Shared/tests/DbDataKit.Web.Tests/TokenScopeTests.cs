@@ -12,7 +12,7 @@ public class TokenScopeTests
 
     private (ConsoleTokenIssuer Issuer, ConsoleTokenValidator Validator) Make() =>
         (new ConsoleTokenIssuer(Host, _key, _clock),
-         new ConsoleTokenValidator(Server, new Consoles(new PairedClient(Host, "Apps", _key.PublicKey, ServerRole.Viewer | ServerRole.Author, ClientKind.Server)), new MemoryReplayCache(_clock), _clock));
+         new ConsoleTokenValidator(Server, new Consoles(new TrustedTokenIssuer(Host, "Apps", _key.PublicKey, ServerRole.Viewer | ServerRole.Author, ClientKind.Server)), new MemoryReplayCache(_clock), _clock));
 
     [Fact]
     public void The_app_and_the_scope_come_back_from_a_validated_token()

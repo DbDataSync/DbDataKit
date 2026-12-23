@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Web.Trust;
 using DbDataKit.Server;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
@@ -25,23 +26,25 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
     private string edgeDirectory = null!;
     private string coreDirectory = null!;
 
-    /// <summary>A Gateway of its own directory with a management listener, a certificate of its own and the data sources given (file name and text), answering; its pairing code and the address of its management API.</summary>
-    private static async Task<(string Code, Uri Url, RealProcess Process)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment, params (string Name, string Text)[] sources)
+    /// <summary>A Gateway of its own directory with a management listener and the data sources given (file name and text), joined to the console and answering; the address of its management API.</summary>
+    private async Task<(Uri Url, RealProcess Process)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment, params (string Name, string Text)[] sources)
     {
         Directory.CreateDirectory(Path.Combine(directory, "config", "connections"));
         Directory.CreateDirectory(Path.Combine(directory, "config", "gateway"));
         File.WriteAllText(Path.Combine(directory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
         File.WriteAllText(Path.Combine(directory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
         foreach (var (name, text) in sources) File.WriteAllText(Path.Combine(directory, "config", "connections", name + ".yaml"), text);
-        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", directory, "--max-role", "admin"));
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", directory, ServerRole.Admin);
         var (process, url) = await RealProcess.StartGatewayAsync(directory, environment);
-        return (code, url, process);
+        return (url, process);
     }
 
     public async ValueTask InitializeAsync()
     {
         (edgeDirectory, coreDirectory) = (Path.Combine(root, "edge"), Path.Combine(root, "core"));
         var consoleDirectory = Path.Combine(root, "console");
+        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        await console.StartAsync();
 
         // two Gateways: the edge one has a data source made by hand, the core one has none
         var startingEdge = StartGatewayAsync(edgeDirectory, null, ("erp",
@@ -57,12 +60,9 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
         }
         var (edge, core) = (startingEdge.Result, startingCore.Result);
 
-        console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
-        await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
-        var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        edgeId = (await instances.PairAsync(edge.Url, edge.Code, "Edge gateway")).InstanceId;
-        coreId = (await instances.PairAsync(core.Url, core.Code, "Core gateway")).InstanceId;
+        edgeId = (await Programs.JoinedAsync(console, edge.Url, edge.Process, "Edge gateway")).InstanceId;
+        coreId = (await Programs.JoinedAsync(console, core.Url, core.Process, "Core gateway")).InstanceId;
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
     }
 

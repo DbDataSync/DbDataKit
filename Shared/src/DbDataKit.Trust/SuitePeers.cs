@@ -218,7 +218,10 @@ public static class SuiteRootPin
     /// An HTTP handler that takes only a server whose certificate chains to <paramref name="root"/>, and tells <paramref name="observe"/> the
     /// fingerprint of the certificate it was shown when it does not.
     /// </summary>
-    public static System.Net.Http.SocketsHttpHandler Socket(X509Certificate2 root, Action<string>? observe = null, TimeProvider? clock = null) => new()
+    public static System.Net.Http.SocketsHttpHandler Socket(X509Certificate2 root, Action<string>? observe = null, TimeProvider? clock = null) => Socket(root, null, observe, clock);
+
+    /// <summary>As the other overload, taking only a peer of <paramref name="kind"/> (any kind when null): what a person's command line expects of the server it names.</summary>
+    public static System.Net.Http.SocketsHttpHandler Socket(X509Certificate2 root, string? kind, Action<string>? observe = null, TimeProvider? clock = null) => new()
     {
         SslOptions = new SslClientAuthenticationOptions
         {
@@ -226,7 +229,8 @@ public static class SuiteRootPin
             {
                 if (certificate is null) return false;
                 var server = certificate as X509Certificate2 ?? X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
-                var good = SuitePeers.Chain(server, root, SuitePeers.Sent(chain).Append(root), (clock ?? TimeProvider.System).GetUtcNow(), length: 3) is null;
+                var good = SuitePeers.Chain(server, root, SuitePeers.Sent(chain).Append(root), (clock ?? TimeProvider.System).GetUtcNow(), length: 3) is null
+                    && (kind is null || SuiteCertificates.NameOf(server)?.Kind == kind);
                 if (!good) observe?.Invoke(DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(server));
                 return good;
             },

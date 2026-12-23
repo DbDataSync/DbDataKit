@@ -431,7 +431,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     private static DbDataGateway.Server.Management.ManagementCaller CallerHolding(ServerRole roles)
     {
         var now = DateTimeOffset.UtcNow;
-        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        var client = new DbDataKit.Web.Trust.TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
         return new DbDataGateway.Server.Management.ManagementCaller(new DbDataKit.Web.Trust.ValidatedToken(client, "ada", "Ada", false, roles, new Dictionary<string, ServerRole>(), "token-1", now, now.AddMinutes(5)));
     }
 
@@ -445,7 +445,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
             identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), identityHome: () => home, audit: new ListAudit());
         var now = DateTimeOffset.UtcNow;
-        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        var client = new DbDataKit.Web.Trust.TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
         DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
             new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
 
@@ -470,7 +470,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",
             identityAdmin: new IdentityAdminApi(database, "https://gateway.example.invalid:7820/identity/"), audit: new ListAudit());
         var now = DateTimeOffset.UtcNow;
-        var client = new DbDataKit.Web.Trust.PairedClient("console-1", "Console", [], ServerRole.Admin);
+        var client = new DbDataKit.Web.Trust.TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
         DbDataGateway.Server.Management.ManagementCaller Console(ServerRole roles) =>
             new(new DbDataKit.Web.Trust.ValidatedToken(client, "console-1", "Console", true, roles, new Dictionary<string, ServerRole>(), "token-" + roles, now, now.AddMinutes(5)));
         var ada = new IdentityUserStore(database).CreateUser("Ada Lovelace", "ada@example.invalid", emailVerified: true);

@@ -15,7 +15,7 @@ public sealed record ApprovedRunBody(string? Statements, bool Approved, Dictiona
 
 /// <summary>
 /// The only way a DDL task (a task that creates, alters or drops tables) starts: <c>POST api/runner-runs/{server}/{package}/{channel}/{task}</c> after a person approved the exact statements. The console signs the request with its own key and the Runner
-/// refuses a DDL run without that signature, so the Runner's own screens, its command line and a paired server cannot start one. The person must hold the operator role on the Runner.
+/// refuses a DDL run without that signature, so the Runner's own screens, its command line and another server cannot start one. The person must hold the operator role on the Runner.
 /// </summary>
 [ApiController]
 [Route("api/runner-runs")]

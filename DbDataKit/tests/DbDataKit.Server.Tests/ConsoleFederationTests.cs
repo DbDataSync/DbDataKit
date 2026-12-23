@@ -85,9 +85,9 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         (appB, var portB) = await StartConsole("b", "Console B", "console-b", clockB);
         consoleA = ConsoleClient(portA);
         consoleB = ConsoleClient(portB);
-        await appA.Services.GetRequiredService<ConsoleInstances>().PairAsync(serverA.Url, serverA.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Server A", default);
+        await serverA.JoinAsync(appA, ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver, "Server A");
         // the second console may grant reading only on its server, whatever the home says
-        await appB.Services.GetRequiredService<ConsoleInstances>().PairAsync(serverB.Url, serverB.NewCodeWith(ServerRole.Viewer), "Server B", default);
+        await serverB.JoinAsync(appB, ServerRole.Viewer, "Server B");
 
         ada = users.CreateUser("Ada Lovelace", "ada@example.invalid");
         bob = users.CreateUser("Bob", null);
@@ -226,7 +226,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     public async Task A_workspace_servers_relay_checks_the_roles_the_home_gives_there_and_in_a_project_not_the_consoles_own()
     {
         var reached = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        await using var workspace = await PairableServer.StartAsync(instanceId: "workspace-a", product: ServerProducts.Workspace, map: (app, _, _) =>
+        await using var workspace = await PairableServer.StartAsync(instanceId: "workspace-a", product: ServerProducts.Workspace, map: app =>
         {
             IResult Needs(HttpContext c, string project, ServerRole role)
             {
@@ -237,7 +237,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
             app.MapPost("/api/v1/projects/{project}/workspaces", (string project, HttpContext c) => Needs(c, project, ServerRole.Author));
             app.MapPost("/api/v1/projects/{project}/workspaces/{id}/merge", (string project, HttpContext c) => Needs(c, project, ServerRole.Approver));
         });
-        await appA.Services.GetRequiredService<ConsoleInstances>().PairAsync(workspace.Url, workspace.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
+        await workspace.JoinAsync(appA, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspaces");
         var adaSubject = AssignmentSubject.User(ada.Id);
         directory.Assign(adaSubject, "workspace-a", ServerRole.Author);                              // an author on the server ...
         directory.Assign(adaSubject, "workspace-a", ServerRole.Approver, project: "orders");         // ... and an approver in one project

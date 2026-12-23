@@ -263,8 +263,8 @@ public sealed class ConsoleHostServicesTests : IAsyncDisposable
         var endpoint = Serve(api, "console");
         await StartConsoleAsync(endpoint);
         var registry = _app!.Services.GetRequiredService<ConsoleInstances>().Registry;
-        var beside = registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://runner:7840"), "runner-beside", "AA", 1, "runner", DbDataKit.Web.Trust.ServerRole.Admin));
-        registry.Add(new DbDataKit.Web.Trust.PairedServer(new Uri("https://other.example.com:7840"), "runner-elsewhere", "BB", 1, "far runner", DbDataKit.Web.Trust.ServerRole.Admin));
+        var beside = TestJoins.Listed(registry, new Uri("https://runner:7840"), "runner-beside", "runner", DbDataKit.Trust.SuiteKinds.Runner, DbDataKit.Web.Trust.ServerRole.Admin);
+        TestJoins.Listed(registry, new Uri("https://other.example.com:7840"), "runner-elsewhere", "far runner", DbDataKit.Trust.SuiteKinds.Runner, DbDataKit.Web.Trust.ServerRole.Admin);
         var repository = _app.Services.GetRequiredService<ConsoleConfigRepository>();
         void Write(string instance, string text)
         {

@@ -10,16 +10,15 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 24a UC13 and plan 27a IX12 on a real Runner server with real task processes: a task that reports what it read and wrote with the DbDataKit.Jobs library's <c>run.Lineage</c> has its dataset writes told to the serving groups the server is paired with (the identity lines
-/// only, signed as the server, never an outside system or a table a task named in its own words), what it reported is kept, and the runner's lineage route (<c>GET /api/v1/lineage</c>) shows the outside systems beside the package. The pairing calls
-/// (<c>/api/v1/gateways</c>) need an administrator.
+/// On a real Runner server with real task processes: a task that reports what it read and wrote with the DbDataKit.Jobs library's <c>run.Lineage</c> has its dataset writes told to the Gateway groups its group is linked with (the identity lines
+/// only, never an outside system or a table a task named in its own words), what it reported is kept, and the runner's lineage route (<c>GET /api/v1/lineage</c>) shows the outside systems beside the package. A viewer reads the links
+/// (<c>GET /api/v1/gateways</c>).
 /// </summary>
 public sealed class RunnerDataChangedTests : IDisposable
 {
-    private readonly string pairingDirectory = Directory.CreateTempSubdirectory("dbdr-gw-").FullName;
     private readonly List<string> bodies = [];
 
-    public void Dispose() { try { Directory.Delete(pairingDirectory, true); } catch (IOException) { } }
+    public void Dispose() { }
 
     private sealed class Gateway(List<string> bodies) : HttpMessageHandler
     {
@@ -31,13 +30,12 @@ public sealed class RunnerDataChangedTests : IDisposable
         }
     }
 
-    private RunnerHarness Harness(out DataChangeNotifier notifier, bool paired)
+    private RunnerHarness Harness(out DataChangeNotifier notifier, bool linked)
     {
         var h = new RunnerHarness();
-        var pairings = RunnerDataChanges.PairingsIn(h.Directory);
-        if (paired) pairings.Add(new GatewayPairing("edge", "https://127.0.0.1:1", "gw", "ab", DateTimeOffset.UnixEpoch));
-        notifier = new DataChangeNotifier(RunnerDataChanges.Product, pairings, _ => Task.FromResult(new ConsoleIdentity("runner-1", ConsoleSigningKey.Generate())), handler: _ => new Gateway(bodies));
-        h.Settings = h.Settings with { DataChanges = new RunnerDataChanges(notifier, pairings) };
+        var links = new GatewayLinkList(() => linked ? ["gateway/edge https://127.0.0.1:1"] : []);
+        notifier = new DataChangeNotifier(RunnerDataChanges.Product, links, (_, _) => Task.FromResult<HttpMessageHandler>(new Gateway(bodies)));
+        h.Settings = h.Settings with { DataChanges = new RunnerDataChanges(notifier, links) };
         return h;
     }
 
@@ -56,9 +54,9 @@ public sealed class RunnerDataChangedTests : IDisposable
     }
 
     [Fact]
-    public async Task A_task_that_wrote_a_dataset_tells_the_paired_group_that_identity_only_and_the_lineage_route_shows_the_outside_systems_it_touched()
+    public async Task A_task_that_wrote_a_dataset_tells_the_linked_group_that_identity_only_and_the_lineage_route_shows_the_outside_systems_it_touched()
     {
-        await using var h = Harness(out var notifier, paired: true);
+        await using var h = Harness(out var notifier, linked: true);
         h.Install(SamplePackage.Task("reports"));
         await h.StartAsync();
 
@@ -86,9 +84,9 @@ public sealed class RunnerDataChangedTests : IDisposable
     }
 
     [Fact]
-    public async Task A_runner_with_no_pairing_tells_no_one_and_the_pairing_calls_need_an_administrator()
+    public async Task A_runner_with_no_link_tells_no_one_and_a_viewer_reads_the_links()
     {
-        await using var h = Harness(out var notifier, paired: false);
+        await using var h = Harness(out var notifier, linked: false);
         h.Install(SamplePackage.Task("reports"));
         await h.StartAsync();
 
@@ -97,12 +95,9 @@ public sealed class RunnerDataChangedTests : IDisposable
         await notifier.FlushAsync();
         Assert.Empty(bodies);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Post, "/api/v1/gateways", ServerRole.Operator, new { name = "edge", url = "https://127.0.0.1:1", code = "x" })).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.CallAsync(HttpMethod.Post, "/api/v1/gateways", ServerRole.Admin, new { name = "Edge", url = "http://x", code = "x" })).Status);
         var (listed, body) = await h.GetAsync("/api/v1/gateways", ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.OK, listed);
         Assert.Empty(body!["gateways"]!.AsArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await h.CallAsync(HttpMethod.Delete, "/api/v1/gateways/edge", ServerRole.Admin)).Status);
     }
 
     [Fact]

@@ -62,7 +62,7 @@ function certificateLine(subject: string, days: number): { state: 'failed' | 'ex
 const productOf = (product: string | null): MonitorRow['product'] => (isManagedProduct(product) || product === PRODUCT.console ? product : 'unknown')
 
 /** The console's own certificate as a server of its own for the rows: `GET /api/v1/certificate` of the console, not through the relay (UI10). */
-export const consoleServer: InstanceSummary = { id: 'console', name: 'This console', url: '', product: PRODUCT.console, version: null, apiVersion: null, reachable: true, ready: true, problem: null, pairedAt: null }
+export const consoleServer: InstanceSummary = { id: 'console', name: 'This console', url: '', product: PRODUCT.console, version: null, apiVersion: null, reachable: true, ready: true, problem: null, joinedAt: null }
 
 /** A certificate of a server that is expired (a failure) or within its warning window (expiring); null when it is fine, when the server has none, or when it cannot say. A valid certificate is no row. It has no buttons: the console renews each server's certificate and its own, and the Servers page says how that stands. */
 export function certificateRow(server: InstanceSummary, cert: GatewayCertificate): MonitorRow | null {
@@ -168,7 +168,7 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
-      // a peer of the suite says how its links are; a paired server of a deleted product is asked nothing
+      // a peer of the suite says how its links are; a joined server of a deleted product is asked nothing
       if (isManagedProduct(server.product)) await linksOf(server, relay(server, '/api/v1/links'), rows)
       if (server.product === PRODUCT.gateway) {
         const cert = await request<GatewayCertificate>(relay(server, '/api/v1/certificate')).then((c) => certificateRow(server, c), () => null)

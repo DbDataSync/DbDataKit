@@ -127,8 +127,6 @@ Shared/src/DbDataKit.Identity/FederatedUsers.cs federated_person people what the
 Shared/src/DbDataKit.Identity/FederatedUsers.cs home_session ephemeral a session that came from the identity home
 Shared/src/DbDataKit.Identity/FederatedUsers.cs identity_home derived the identity home the console's join with a Gateway set up
 Shared/src/DbDataKit.Web/GroupTrustStores.cs setting environment values a server writes for itself: its instance id, the pins of servers it joined, package owners, sign-in failure counts
-Shared/src/DbDataKit.Web/GroupTrustStores.cs paired_client secret a paired client and its key
-Shared/src/DbDataKit.Web/GroupTrustStores.cs pairing_code ephemeral a pairing code until it is used
 Shared/src/DbDataKit.Web/GroupTrustStores.cs group_key secret the group's key, protected
 Shared/src/DbDataKit.Web/GroupTrustStores.cs group_secret secret a secret of the group, encrypted with its key
 Shared/src/DbDataKit.Web/GroupTrustStores.cs join_token ephemeral a join token until it is used

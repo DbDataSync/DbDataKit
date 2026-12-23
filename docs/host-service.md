@@ -499,7 +499,7 @@ The file is edited by the machine's administrator. The host reads it when it sta
 ### A Runner's group
 
 Runners that share a state database and a group name are one group: they share the group's work, its instance id on the console and its key
-([install.md](install.md#pairing), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
+([install.md](install.md#joining-the-console), "Groups"). A Runner reads its group from the line `group:` of its `server.yaml` before it opens its state or reaches the
 console, so the line is a value of the machine, never one the console sends.
 
 Before the host starts the Runner's container, it writes the line from the Runner's entry in `host.yaml` into
@@ -826,9 +826,11 @@ service:
 The front passes the connections of a management API and of the console's listener for trusted suite peers through unopened: TLS runs from end to end, so
 each side checks the other's own certificate, as it does on Linux. The service sees the front's address on those connections.
 
-On the ports it serves through HTTP.sys, the front reaches the service over TLS and accepts the certificate the service presents without checking
-it. In the keeper's VM the service answers at the VM's address on the keeper's internal network, where no other program on the machine can take
-its port, so the certificate adds nothing there.
+On the ports it serves through HTTP.sys, the front stands where the container platform's port forwarding stands on Linux. A person's client
+checks the certificate the front serves for the name it asked for (below): the certificate an administrator bound, or the one generated for that
+service ([suite-trust.md](suite-trust.md#the-certificate-a-persons-client-sees)). The front reaches the service over TLS and accepts the
+certificate the service presents without checking it. In the keeper's VM the service answers at the VM's address on the keeper's internal network,
+where no other program on the machine can take its port, so this hop is checked no more than port forwarding on Linux checks its own.
 
 A published port that is not in this table stops the host's start with a message naming the port.
 

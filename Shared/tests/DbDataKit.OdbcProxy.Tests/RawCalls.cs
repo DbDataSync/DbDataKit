@@ -8,30 +8,38 @@ using Grpc.Net.Client;
 
 namespace DbDataKit.OdbcProxy.Tests;
 
-/// <summary>Calls to the proxy made by hand, to send what a well-behaved connection never sends: no credential, another version, a console's token, an upload.</summary>
+/// <summary>Calls to the proxy made by hand, to send what a well-behaved connection never sends: no certificate, another version, a certificate of another suite, an upload.</summary>
 internal sealed class RawCalls : IDisposable
 {
     private readonly GrpcChannel _channel;
 
-    public RawCalls(OdbcProxyEndpoint endpoint, X509Certificate2? clientCertificate)
+    /// <param name="endpoint">The proxy.</param>
+    /// <param name="handler">The caller's TLS (<see cref="ProxyRig.HandlerAsync"/>), or <see cref="Bare"/>'s.</param>
+    public RawCalls(OdbcProxyEndpoint endpoint, SocketsHttpHandler handler)
     {
-        var handler = new SocketsHttpHandler();
-        if (clientCertificate is not null) handler.SslOptions.ClientCertificates = [clientCertificate];
-        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) => certificate is not null && OdbcProxyGrant.Fingerprint(certificate) == endpoint.CertificateFingerprint;
         _channel = GrpcChannel.ForAddress(endpoint.Address, new GrpcChannelOptions { HttpHandler = handler, DisposeHttpClient = true });
         Client = new FlightClient(_channel);
         Invoker = _channel.CreateCallInvoker();
+    }
+
+    /// <summary>TLS that presents <paramref name="clientCertificate"/> (none when null) and takes the proxy's certificate by its SHA-256 hash, <paramref name="proxyCertificate"/>.</summary>
+    public static SocketsHttpHandler Bare(X509Certificate2? clientCertificate, string proxyCertificate)
+    {
+        var handler = new SocketsHttpHandler();
+        if (clientCertificate is not null) handler.SslOptions.ClientCertificates = [clientCertificate];
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+            certificate is not null && certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256) == proxyCertificate;
+        return handler;
     }
 
     public FlightClient Client { get; }
 
     public CallInvoker Invoker { get; }
 
-    public static Grpc.Core.Metadata Headers(string? grant, int? version = OdbcProxyProtocol.Version, string? compression = null)
+    public static Grpc.Core.Metadata Headers(int? version = OdbcProxyProtocol.Version, string? compression = null)
     {
         var headers = new Grpc.Core.Metadata();
         if (version is { } v) headers.Add(OdbcProxyProtocol.VersionHeader, v.ToString(CultureInfo.InvariantCulture));
-        if (grant is not null) headers.Add(OdbcProxyProtocol.GrantHeader, grant);
         if (compression is not null) headers.Add(OdbcProxyProtocol.CompressionHeader, compression);
         return headers;
     }
