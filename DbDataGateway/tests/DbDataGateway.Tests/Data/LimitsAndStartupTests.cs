@@ -126,6 +126,14 @@ public class LimitsAndStartupTests
         ConfigTestSupport.LoadJson("{ \"Gateway\": { \"SchemaVersion\": 2, \"DataSources\": { \"d\": { " + source + " } } } }");
 
     [Fact]
+    public void The_removed_LogDriverErrors_setting_is_an_unknown_key_naming_it()
+    {
+        var load = ConfigTestSupport.LoadJson("{ \"Gateway\": { \"SchemaVersion\": 2, \"LogDriverErrors\": false } }");
+        Assert.False(load.Ok);
+        Assert.Contains("LogDriverErrors", ConfigTestSupport.Format(load), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_new_keys_validate_and_default_to_off()
     {
         var load = Load("\"Provider\": \"duckdb\", \"ConnectionString\": \"x\"");
