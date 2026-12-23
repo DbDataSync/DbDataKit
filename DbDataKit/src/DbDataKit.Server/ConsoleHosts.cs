@@ -113,11 +113,12 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// Makes a machine's token for <paramref name="grants"/> (checked with <see cref="Check"/>), recorded among the console's join tokens as product
     /// <see cref="Product"/> with the grants beside it, and audited as <c>server.invite</c> when <paramref name="audited"/>.
     /// </summary>
-    public MintedJoinToken Mint(IReadOnlyList<HostGrant> grants, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person", bool audited = true)
+    public async Task<MintedJoinToken> MintAsync(IReadOnlyList<HostGrant> grants, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person",
+        bool audited = true, CancellationToken ct = default)
     {
         Check(grants);
         var ceiling = grants.Aggregate(ServerRole.None, (all, g) => ServerRoles.TryParse(g.Roles, out var c) ? all | c : all);
-        var minted = joins.Mint(new JoinScope(Product, ceiling), madeBy, madeByName, lifetime, actorKind, audited);
+        var minted = await joins.MintAsync(new JoinScope(Product, ceiling), madeBy, madeByName, lifetime, actorKind, audited, ct);
         state.Retry(() =>
         {
             using var connection = state.OpenConnection();
@@ -154,7 +155,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// Forgets the machine with this id or name, so its host gets no more tokens and its suite certificate is revoked: the services that joined stay listed until they are removed on the
     /// Servers page. Null when there is none; throws <see cref="ArgumentException"/> when a name fits more than one.
     /// </summary>
-    public JoinedHost? Forget(string idOrMachine, string by, string actorKind)
+    public async Task<JoinedHost?> ForgetAsync(string idOrMachine, string by, string actorKind, CancellationToken ct = default)
     {
         var matches = List().Where(h => h.Id == idOrMachine || string.Equals(h.Machine, idOrMachine, StringComparison.OrdinalIgnoreCase)).ToList();
         if (matches.Count > 1) throw new ArgumentException($"{matches.Count} machines are named {idOrMachine}; forget one by its id ({string.Join(", ", matches.Select(h => h.Id))}).");
@@ -166,7 +167,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
             cmd.Bind(state, "id", host.Id).ExecuteNonQuery();
         });
         // the host's suite certificate goes on the revocation list the peers hold
-        trust?.Revoke(host.Id);
+        if (trust is not null) await trust.RevokeAsync(host.Id, ct);
         Audit(actorKind, by, ForgetVerb, AuditEvent.Ok, host.Machine, new() { ["host"] = host.Id });
         return host;
     }
@@ -228,7 +229,8 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         DbDataKit.Trust.SuiteIssued issued;
         try
         {
-            issued = await suite.IssueAsync(Convert.FromBase64String(request.CertificateRequest!), DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Host, null, host.Id), [host.Machine], [], ct);
+            issued = await suite.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Host, null, host.Id), [host.Machine], [],
+                Convert.FromBase64String(request.CertificateRequest!), DbDataKit.Trust.SuiteJoinClaim.HostJoin, JsonSerializer.Serialize(request, Json)), ct);
         }
         catch (Exception ex) when (ex is DbDataKit.Trust.SuiteIssueException or ArgumentException or FormatException)
         {
@@ -245,7 +247,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
     /// the console must have issued to a host and not revoked, and the service must be one its token named with the same group. A service whose
     /// instance the console lists already gets no token.
     /// </summary>
-    public HostOutcome<HostTokenAnswer> Token(HostTokenRequest request, System.Security.Cryptography.X509Certificates.X509Certificate2? caller)
+    public async Task<HostOutcome<HostTokenAnswer>> TokenAsync(HostTokenRequest request, System.Security.Cryptography.X509Certificates.X509Certificate2? caller, CancellationToken ct = default)
     {
         string? unknown = null;
         DbDataKit.Trust.SuiteName? peer = null;
@@ -272,7 +274,7 @@ public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins
         var grant = host.Grants.First(g => g.Service == request.Service);
         if (!ServerRoles.TryParse(grant.Roles, out var ceiling) || ceiling == ServerRole.None)
             return Refuse(403, $"the {grant.Service}'s ceiling {string.Join(',', grant.Roles)} names no role", $"The console's record of this machine names no role for the {grant.Service}. Make a new command on the console (dbdatakit-console setup invite host).");
-        var minted = joins.Mint(new JoinScope(grant.Service, ceiling, grant.Group), host.MadeBy, $"{host.Machine} (host service)", ServiceTokenLifetime, actorKind: "host");
+        var minted = await joins.MintAsync(new JoinScope(grant.Service, ceiling, grant.Group), host.MadeBy, $"{host.Machine} (host service)", ServiceTokenLifetime, actorKind: "host", ct: ct);
         return new HostOutcome<HostTokenAnswer>(200, new HostTokenAnswer(false, minted.Token, minted.Record.ExpiresAt), null, null);
     }
 
@@ -385,7 +387,7 @@ public static class ConsoleHostJoinRoutes
         var token = app.MapPost(HostJoinPaths.Token, async (HttpContext http) =>
         {
             if (await ReadAsync<HostTokenRequest>(http) is not { } request) return Results.Json(new { error = "the request is not valid JSON" }, Json, statusCode: 400);
-            var outcome = http.RequestServices.GetRequiredService<ConsoleHosts>().Token(request, http.Connection.ClientCertificate);
+            var outcome = await http.RequestServices.GetRequiredService<ConsoleHosts>().TokenAsync(request, http.Connection.ClientCertificate, http.RequestAborted);
             // the answer holds a token: no cache along the way keeps it
             http.Response.Headers.CacheControl = "no-store";
             return Answer(http, outcome, "A host's request for a service's join token was refused");

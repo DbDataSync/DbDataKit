@@ -6,8 +6,28 @@ namespace DbDataKit.Trust;
 public sealed record SuiteIssued(string Certificate, string Issuing, string Authority, string? Policy);
 
 /// <summary>
-/// The console's suite authority as a join sees it: the fingerprint of the root a joining peer pinned, and a certificate for the peer once its token is
-/// spent. Throws <see cref="SuiteIssueException"/> for a request it does not issue for.
+/// A join token as the signer records it when the console makes it: the public key the join's proof is checked with, the product it joins, its group
+/// (null for none), the role names of its ceiling and when it stops working. The token's value never leaves the console's answer to the person.
+/// </summary>
+public sealed record SuiteToken(string Verifier, string Product, string? Group, IReadOnlyList<string> Ceiling, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// What a join hands the signer to issue a certificate: the name, addresses and ceiling the console expects, the certificate request, and the join as
+/// the peer sent it (<see cref="Evidence"/>, the JSON of a server's or a host's join request, of the kind <see cref="EvidenceKind"/>), which the signer
+/// checks against the token it recorded. An issuer that keeps no tokens issues for the name, addresses and ceiling.
+/// </summary>
+public sealed record SuiteJoinClaim(SuiteName Name, IReadOnlyList<string> Addresses, IReadOnlyList<string> Ceiling, byte[] Request, string EvidenceKind, string Evidence)
+{
+    /// <summary>The evidence of a server's join: the JSON of its join request.</summary>
+    public const string ServerJoin = "join";
+
+    /// <summary>The evidence of a machine's join by its host service: the JSON of the host's join request.</summary>
+    public const string HostJoin = "host-join";
+}
+
+/// <summary>
+/// The suite's authority as a join sees it: the fingerprint of the root a joining peer pinned, the tokens the console makes, and a certificate for the
+/// peer once its token is spent. Throws <see cref="SuiteIssueException"/> for a request it does not issue for.
 /// </summary>
 public interface ISuiteIssuer
 {
@@ -20,11 +40,17 @@ public interface ISuiteIssuer
     /// <summary>The SHA-256 of the certificate the console presents on its own listener.</summary>
     string? ConsoleThumbprint { get; }
 
-    Task<SuiteIssued> IssueAsync(byte[] request, SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling, CancellationToken ct);
+    /// <summary>Records a join token the console made, so a join that spends it can be issued a certificate.</summary>
+    Task RecordTokenAsync(SuiteToken token, CancellationToken ct);
+
+    /// <summary>Ends a token the console cancelled.</summary>
+    Task CancelTokenAsync(string verifier, CancellationToken ct);
+
+    Task<SuiteIssued> IssueAsync(SuiteJoinClaim claim, CancellationToken ct);
 }
 
 /// <summary>
-/// An issuer over an authority held in this process, which issues every request and publishes the empty policy with the certificates it issued: for
+/// An issuer over an authority held in this process, which issues every request and keeps no tokens, and publishes the empty policy with the certificates it issued: for
 /// the tests of a program that joins, which need a console's authority and not its state.
 /// </summary>
 public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
@@ -51,11 +77,16 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
 
     public string? ConsoleThumbprint { get; set; }
 
-    public Task<SuiteIssued> IssueAsync(byte[] request, SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling, CancellationToken ct)
+    public Task RecordTokenAsync(SuiteToken token, CancellationToken ct) => Task.CompletedTask;
+
+    public Task CancelTokenAsync(string verifier, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>Issues for the claim's name, addresses and ceiling; this issuer keeps no tokens, so the join's evidence is not looked at.</summary>
+    public Task<SuiteIssued> IssueAsync(SuiteJoinClaim claim, CancellationToken ct)
     {
         var now = _clock.GetUtcNow();
-        using var certificate = Authority.Issue(request, name, addresses, ceiling, now);
-        lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
+        using var certificate = Authority.Issue(claim.Request, claim.Name, claim.Addresses, claim.Ceiling, now);
+        lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, claim.Name.Kind, claim.Name.Group));
         var policy = Policy();
         return Task.FromResult(new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData),
             Convert.ToBase64String(Authority.Root.RawData), policy));

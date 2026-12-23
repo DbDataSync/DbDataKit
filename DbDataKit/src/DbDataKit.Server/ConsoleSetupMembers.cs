@@ -87,7 +87,8 @@ public static class ConsoleSetupMembers
     /// </summary>
     /// <param name="console">The address the peers reach the console's listener for peers at.</param>
     /// <param name="rootFingerprint">The fingerprint of the suite's root, which the request pins.</param>
-    public static IReadOnlyList<string> WriteRequests(IReadOnlyList<Member> members, ConsoleJoins joins, Uri console, string rootFingerprint, TimeProvider? clock = null)
+    public static async Task<IReadOnlyList<string>> WriteRequestsAsync(IReadOnlyList<Member> members, ConsoleJoins joins, Uri console, string rootFingerprint, TimeProvider? clock = null,
+        CancellationToken ct = default)
     {
         var now = (clock ?? TimeProvider.System).GetUtcNow();
         var written = new List<string>();
@@ -98,7 +99,7 @@ public static class ConsoleSetupMembers
             var label = Label(member);
             var last = tokens.Where(t => t.MadeByName == label).MaxBy(t => t.MadeAt);
             if (last is not null && last.StateAt(now) != JoinTokenState.Expired) continue;
-            var minted = joins.Mint(new JoinScope(member.Server, ServerRole.Admin, member.Group), ConsoleSettings.Product, label, actorKind: "service");
+            var minted = await joins.MintAsync(new JoinScope(member.Server, ServerRole.Admin, member.Group), ConsoleSettings.Product, label, actorKind: "service", ct: ct);
             var path = ServerJoin.RequestPath(member.Folder);
             JoinRequestFile.From(console.GetLeftPart(UriPartial.Authority), Thumbprints.Format(rootFingerprint), minted.Token).Write(path);
             written.Add(path);

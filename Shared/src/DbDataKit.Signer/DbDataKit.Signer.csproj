@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The suite's signer: it holds the keys that make the suite's trust (the issuing key and the policy key under the offline root) and its own records (the join tokens the console made, the certificates it issued, the policy's number), and issues and signs only by its own rules, answering the console in the signer's protocol (signer/1).</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Join\DbDataKit.Join.csproj" />
+    <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Trust\DbDataKit.Trust.csproj" />
+  </ItemGroup>
+</Project>

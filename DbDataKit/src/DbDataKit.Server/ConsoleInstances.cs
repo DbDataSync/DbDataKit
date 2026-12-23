@@ -57,10 +57,10 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
         new ManagementVersionHandler(await client.HandlerAsync(instance.Expect, ct: ct), observed: version, observedGeneration: generation);
 
     /// <summary>Forgets a server and revokes its suite certificates (every instance of its group), which the peers learn in the next policy.</summary>
-    public bool Remove(string idOrName)
+    public async Task<bool> RemoveAsync(string idOrName, CancellationToken ct = default)
     {
         if (registry.Find(idOrName) is not { } found || !registry.Remove(found.InstanceId)) return false;
-        trust?.Revoke(found.InstanceId);
+        if (trust is not null) await trust.RevokeAsync(found.InstanceId, ct);
         return true;
     }
 

@@ -13,8 +13,8 @@ namespace DbDataKit.Server;
 /// </summary>
 /// <param name="keys">The key the console signs with; needed to answer a join, not to make a token.</param>
 /// <param name="registry">Where a joined server is recorded; needed to answer a join, not to make a token.</param>
-/// <param name="suite">The console's suite authority: the root a command pins, and the certificate a joining server is issued; needed to make the
-/// command of a token (<see cref="Invite"/>) and to answer a join.</param>
+/// <param name="suite">The suite's signer as the console reaches it: the root a command pins, the tokens it records, and the certificate a joining
+/// server is issued; needed to make a token (<see cref="MintAsync"/>) and to answer a join.</param>
 /// <param name="groupKeys">The console's encrypted store, where the keys of the groups it manages are kept; null: a join hands no group anything.</param>
 /// <param name="peersPort">The port of the console's listener for peers, where a server joins; null: the default.</param>
 public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = null, InstanceRegistry? registry = null, TimeProvider? clock = null, DbDataKit.Trust.ISuiteIssuer? suite = null,
@@ -54,12 +54,16 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     private ConsoleKeyStore Keys => keys ?? throw new InvalidOperationException("This console's joins were opened to make tokens only.");
 
     /// <summary>
-    /// Makes a token and, when <paramref name="audited"/>, audits it as <see cref="InviteVerb"/> (who made it, for what, until when; never its value). The
-    /// command line audits its tokens here; the operation <c>join-token create</c> records its own entry, so it makes its tokens unaudited.
+    /// Makes a token, records it with the signer (which issues a certificate only for a token it recorded) and, when <paramref name="audited"/>, audits
+    /// it as <see cref="InviteVerb"/> (who made it, for what, until when; never its value). The command line audits its tokens here; the operation
+    /// <c>join-token create</c> records its own entry, so it makes its tokens unaudited.
     /// </summary>
-    public MintedJoinToken Mint(JoinScope scope, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person", bool audited = true)
+    public async Task<MintedJoinToken> MintAsync(JoinScope scope, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person", bool audited = true,
+        CancellationToken ct = default)
     {
+        var signer = suite ?? throw new InvalidOperationException("This console's joins were opened without its suite authority, so a token cannot be recorded with the signer.");
         var minted = JoinTokens.Mint(scope, madeBy, madeByName, lifetime, _clock);
+        await signer.RecordTokenAsync(new DbDataKit.Trust.SuiteToken(minted.Record.Verifier, scope.Product, scope.Group, ServerRoles.Names(scope.Ceiling), minted.Record.ExpiresAt), ct);
         Tokens.Add(minted.Record);
         if (audited)
             new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, madeBy, InviteVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: minted.Record.Id,
@@ -75,10 +79,11 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// server screen shows once. The command names the console's listener for peers on that host, and the suite's root, which the console's certificate
     /// there chains to. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
     /// </summary>
-    public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
+    public async Task<(MintedJoinToken Minted, string Command)> InviteAsync(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null,
+        CancellationToken ct = default)
     {
         var root = RootFingerprint ?? throw new InvalidOperationException("This console's joins were opened without its suite authority.");
-        var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
+        var minted = await MintAsync(scope, madeBy, madeByName, lifetime, audited: false, ct: ct);
         return (minted, Command(scope.Product, PeersAddress(address), minted.Token, root));
     }
 
@@ -93,10 +98,12 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// Ends a waiting token, so the command made with it no longer joins anything. Returns the token as it is now, or null when there is no token with
     /// this id; a token that is no longer waiting (spent, expired, cancelled) is returned unchanged. The operation that calls this records the call.
     /// </summary>
-    public JoinTokenRecord? Cancel(string id)
+    public async Task<JoinTokenRecord?> CancelAsync(string id, CancellationToken ct = default)
     {
         var now = _clock.GetUtcNow();
-        return Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
+        var token = Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
+        if (token is { CancelledAt: { } at } && at == now && suite is not null) await suite.CancelTokenAsync(token.Verifier, ct);
+        return token;
     }
 
     /// <summary>The fingerprint of the suite's root, which a join command pins; null when the joins were opened without the suite authority.</summary>

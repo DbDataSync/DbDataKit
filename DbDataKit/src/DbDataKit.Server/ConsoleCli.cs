@@ -158,7 +158,7 @@ public static class ConsoleCli
                 // each peer joins at the console's listener for peers, pinned to the suite's root
                 var root = (await app!.Services.GetRequiredService<ConsoleSuiteTrust>().StatusAsync(ct)).Root;
                 var at = new UriBuilder(ServerJoin.AddressFor(listen!.Address)) { Port = app.Services.GetRequiredService<ConsolePeersListener>().Port }.Uri;
-                var written = ConsoleSetupMembers.WriteRequests(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>());
+                var written = await ConsoleSetupMembers.WriteRequestsAsync(members, app.Services.GetRequiredService<ConsoleJoins>(), at, root, app.Services.GetService<TimeProvider>(), ct);
                 foreach (var path in written) context.Out.WriteLine($"Wrote the join request {path}; the server that takes it joins this console at its start.");
             })
             .RunAsync(context.Cancellation);
@@ -198,12 +198,15 @@ public static class ConsoleCli
         return (new ConsoleInstances(registry, client), keys, registry);
     }
 
-    // the console's suite authority, opened by a command that revokes or reads it while the console may be stopped
+    // the console's side of the suite's trust with the signer in this process, opened by a command that revokes or reads it while the console may be stopped
     private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment, StateDatabase database)
     {
         var directory = DirectoryOf(parsed, environment);
         var store = ConsoleSecrets.Open(directory, environment);
-        return new ConsoleSuiteTrust(database, store, store, new ConsoleKeyStore(store, store), ConsoleSettings.VolumeOf(directory, environment), () => null, () => []);
+        var volume = ConsoleSettings.VolumeOf(directory, environment);
+        var signer = ConsoleSuiteTrust.LocalSigner(store, store, volume);
+        return new ConsoleSuiteTrust(database, new DbDataKit.Signer.SignerClient(new DbDataKit.Signer.LocalSignerChannel(signer)), store, store, new ConsoleKeyStore(store, store), volume,
+            () => null, () => [], owned: signer);
     }
 
     private static Noun InstanceNoun(Func<string, string?>? environment) => new("instance", "The servers this console manages",
@@ -263,16 +266,18 @@ public static class ConsoleCli
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
         var status = await trust.StatusAsync(context.Cancellation);
         await context.Out.WriteLineAsync($"The suite's root is {Thumbprints.Format(status.Root)}; " + (status.RootHeld
-            ? "this console still holds it: export it with `trust export-root <file>` and keep the file off this machine."
+            ? "the signer still holds it: export it with `trust export-root <file>` and keep the file off this machine."
             : "it is kept only in its sealed export."));
         await context.Out.WriteLineAsync($"The policy is number {status.Sequence}; {status.Issued} certificates are current, {status.Revoked} of them revoked.");
-        if (status.RestoredAt is { } restored) await context.Out.WriteLineAsync($"The console was restored from a backup (found at {restored:u}); it renews no certificate until `trust confirm-restore`.");
-        if (status.PolicyProblem is { } problem) await context.Out.WriteLineAsync($"The policy file cannot be used, so the console publishes the last one that could: {problem}");
+        if (status.RestoredAt is { } restored) await context.Out.WriteLineAsync($"The signer's records were restored from a backup (found at {restored:u}); it renews no certificate until `trust confirm-restore`.");
+        if (status.PolicyProblem is { } problem) await context.Out.WriteLineAsync($"The policy file cannot be used, so the signer signs the last one that could: {problem}");
+        await context.Out.WriteLineAsync($"The keys are held by {status.Signer}.");
         context.Data["root"] = Thumbprints.Format(status.Root);
         context.Data["root_held"] = status.RootHeld;
         context.Data["sequence"] = status.Sequence;
         context.Data["issued"] = status.Issued;
         context.Data["revoked"] = status.Revoked;
+        context.Data["signer"] = status.Signer;
         if (status.RestoredAt is { } at) context.Data["restored_at"] = at.ToString("O");
         if (status.PolicyProblem is { } said) context.Data["policy_problem"] = said;
         return CliExit.Ok;
@@ -297,7 +302,7 @@ public static class ConsoleCli
             await context.Out.WriteLineAsync(sealedText);
             return CliExit.Failure;
         }
-        await context.Out.WriteLineAsync($"The suite's root is sealed in {file} and no longer on this console. Keep the file and its passphrase apart, off this machine.");
+        await context.Out.WriteLineAsync($"The suite's root is sealed in {file} and no longer held by the signer. Keep the file and its passphrase apart, off this machine.");
         context.Data["file"] = file;
         return CliExit.Ok;
     }
@@ -320,10 +325,10 @@ public static class ConsoleCli
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust confirm-restore [--repo <console directory>]"); return CliExit.Usage; }
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
-        var confirmed = trust.ConfirmRestore();
+        var confirmed = await trust.ConfirmRestoreAsync(context.Cancellation);
         await context.Out.WriteLineAsync(confirmed
-            ? "Confirmed: the console renews peers' certificates again. Forget again any server or machine that was forgotten after the backup was made."
-            : "The console was not restored from a backup; there is nothing to confirm.");
+            ? "Confirmed: the signer renews peers' certificates again. Forget again any server or machine that was forgotten after the backup was made."
+            : "The signer's records were not restored from a backup; there is nothing to confirm.");
         context.Data["confirmed"] = confirmed;
         return CliExit.Ok;
     }
@@ -372,7 +377,8 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: host forget <id or machine> [--repo <console directory>]"); return CliExit.Usage; }
         var database = OpenState(parsed, environment);
         JoinedHost? forgot;
-        try { forgot = new ConsoleHosts(database, new ConsoleJoins(database), trust: OpenTrust(parsed, environment, database)).Forget(parsed.Words[0], Environment.UserName, "command"); }
+        using var trust = OpenTrust(parsed, environment, database);
+        try { forgot = await new ConsoleHosts(database, new ConsoleJoins(database), trust: trust).ForgetAsync(parsed.Words[0], Environment.UserName, "command", context.Cancellation); }
         catch (ArgumentException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         if (forgot is null) { await context.Error.WriteLineAsync($"No machine is called '{parsed.Words[0]}'. 'host list' shows them."); return CliExit.Failure; }
         await context.Out.WriteLineAsync($"Forgot the machine {forgot.Machine} ({forgot.Id}): its host gets no more join tokens. Its services stay listed until 'instance remove'.");
@@ -386,9 +392,10 @@ public static class ConsoleCli
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 1) { await context.Error.WriteLineAsync("Usage: instance remove <id or name> [--repo <console directory>]"); return CliExit.Usage; }
         var (opened, _, registry) = OpenInstances(parsed, environment);
         // the server's suite certificates are revoked in the console's state; the running console publishes the list at its next publication
-        var instances = new ConsoleInstances(registry, opened.Client, OpenTrust(parsed, environment, OpenState(parsed, environment)));
+        using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
+        var instances = new ConsoleInstances(registry, opened.Client, trust);
         var found = registry.Find(parsed.Words[0]);
-        if (found is null || !instances.Remove(found.InstanceId))
+        if (found is null || !await instances.RemoveAsync(found.InstanceId, context.Cancellation))
         {
             await context.Error.WriteLineAsync($"No server is called '{parsed.Words[0]}'. 'instance list' shows them.");
             return CliExit.Failure;
@@ -655,22 +662,23 @@ public static class ConsoleCli
         var database = OpenState(parsed, environment);
         // a joining server or machine pins the suite's root, which the console makes at its first start
         string fingerprint;
+        using var trust = OpenTrust(parsed, environment, database);
         try
         {
-            using var trust = OpenTrust(parsed, environment, database);
             fingerprint = (await trust.StatusAsync(context.Cancellation)).Root;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or InvalidDataException
+            or SuiteTrustRefusedException or DbDataKit.Signer.SignerUnreachableException)
         {
-            await context.Error.WriteLineAsync($"The suite's authority of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
+            await context.Error.WriteLineAsync($"The suite's signer of the console in {directory} cannot be read: {ex.Message} Run the command as the console's account, once the console has started.");
             return CliExit.Failure;
         }
-        // servers and machines join at the console's listener for peers
-        var joins = new ConsoleJoins(database, peersPort: () => peersPort ?? new ConsoleSettings(directory, address).PeersAddress.Port);
+        // servers and machines join at the console's listener for peers; the token is recorded with the signer, which issues only for a token it recorded
+        var joins = new ConsoleJoins(database, peersPort: () => peersPort ?? new ConsoleSettings(directory, address).PeersAddress.Port, suite: trust);
         address = joins.PeersAddress(address);
         var minted = host
-            ? new ConsoleHosts(database, joins).Mint(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command")
-            : joins.Mint(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command");
+            ? await new ConsoleHosts(database, joins).MintAsync(grants, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command", ct: context.Cancellation)
+            : await joins.MintAsync(scope, Environment.UserName, $"{Environment.UserName} (command line)", lifetime, actorKind: "command", ct: context.Cancellation);
         var command = host ? ConsoleHosts.Command(address, minted.Token, fingerprint) : ConsoleJoins.Command(product, address, minted.Token, fingerprint);
         if (host)
         {

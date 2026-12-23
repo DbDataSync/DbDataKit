@@ -1,0 +1,135 @@
+using System.Security.Cryptography.X509Certificates;
+using DbDataKit.Trust;
+using DbDataKit.Web.Trust;
+
+namespace DbDataKit.Signer;
+
+/// <summary>The signer could not be reached, or did not answer in its protocol; the message says why.</summary>
+public sealed class SignerUnreachableException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Carries one request line to the signer and its answer line back.</summary>
+public interface ISignerChannel
+{
+    /// <summary>Where the signer is, for messages (<c>the signer in this process</c>, <c>the signer through the host</c>).</summary>
+    string Where { get; }
+
+    /// <summary>The signer's answer line to <paramref name="line"/>; throws <see cref="SignerUnreachableException"/> when the signer cannot be reached.</summary>
+    Task<string> CallAsync(string line, CancellationToken ct);
+}
+
+/// <summary>
+/// A signer in the console's own process: the console holds the signer's keys, in a secret store of its own, and the channel only carries the
+/// protocol's lines, so the console decides nothing the signer's rules do not allow.
+/// </summary>
+public sealed class LocalSignerChannel(SuiteSigner signer) : ISignerChannel
+{
+    public SuiteSigner Signer => signer;
+
+    public string Where => "the signer in the console's process";
+
+    public Task<string> CallAsync(string line, CancellationToken ct) => signer.HandleAsync(line, ct);
+}
+
+/// <summary>The suite's root, issuing key and policy key, as the signer gave them.</summary>
+public sealed record SignerAuthority(X509Certificate2 Root, X509Certificate2 Issuing, X509Certificate2 PolicyKey, bool RootHeld) : IDisposable
+{
+    public string Fingerprint => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(Root);
+
+    public void Dispose()
+    {
+        Root.Dispose();
+        Issuing.Dispose();
+        PolicyKey.Dispose();
+    }
+}
+
+/// <summary>A policy the signer signed, and what the console is told about it.</summary>
+/// <param name="Text">The signed policy (<c>published-policy/1</c>).</param>
+/// <param name="Sequence">Its number.</param>
+/// <param name="RestoredAt">When the signer found its records were restored; null when they were not.</param>
+/// <param name="Widened">The reads of a secret or a source it grants that the policy before did not.</param>
+public sealed record SignedPolicy(string Text, long Sequence, DateTimeOffset? RestoredAt, IReadOnlyList<string> Widened);
+
+/// <summary>
+/// The console's side of the signer's protocol: each method sends one request and reads the answer. A call the signer's rules refused throws
+/// <see cref="SignerRefusedException"/> with the signer's reason; a signer that cannot be reached throws <see cref="SignerUnreachableException"/>.
+/// Design: docs/suite-trust.md#the-signer
+/// </summary>
+public sealed class SignerClient(ISignerChannel channel)
+{
+    public ISignerChannel Channel => channel;
+
+    private async Task<SignerAnswer> CallAsync(SignerRequest request, CancellationToken ct)
+    {
+        var line = await channel.CallAsync(SignerProtocol.Write(request with { Schema = SignerProtocol.Schema }), ct);
+        SignerAnswer? answer;
+        try { answer = SignerProtocol.Read<SignerAnswer>(line); }
+        catch (System.Text.Json.JsonException ex) { throw new SignerUnreachableException($"{channel.Where} did not answer in its protocol: {ex.Message}", ex); }
+        if (answer is null || answer.Schema != SignerProtocol.Schema) throw new SignerUnreachableException($"{channel.Where} answered {answer?.Schema ?? "with no schema"}, not {SignerProtocol.Schema}");
+        if (answer.Error is { } error) throw new SignerUnreachableException($"{channel.Where} could not read the console's request: {error}");
+        if (answer.Refused is { } refused) throw new SignerRefusedException(refused);
+        return answer;
+    }
+
+    private static SignerRequest Call(string call) => new(SignerProtocol.Schema, call);
+
+    /// <summary>The suite's root and the keys under it.</summary>
+    public async Task<SignerAuthority> AuthorityAsync(CancellationToken ct)
+    {
+        var answer = await CallAsync(Call(SignerProtocol.Authority), ct);
+        return new SignerAuthority(Certificate(answer.Root), Certificate(answer.Issuing), Certificate(answer.PolicyKey), answer.RootHeld == true);
+    }
+
+    public Task RecordTokenAsync(SuiteToken token, CancellationToken ct) =>
+        CallAsync(Call(SignerProtocol.Token) with { Token = new SignerToken(token.Verifier, token.Product, token.Group, [.. token.Ceiling], token.ExpiresAt) }, ct);
+
+    public Task CancelTokenAsync(string verifier, CancellationToken ct) => CallAsync(Call(SignerProtocol.Cancel) with { Verifier = verifier }, ct);
+
+    /// <summary>A server's certificate for its join; <paramref name="expected"/> is the name the console expects it to carry.</summary>
+    public async Task<SuiteIssued> JoinAsync(JoinRequest join, SuiteName expected, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.Join) with { ServerJoin = join, Name = expected.ToString() }, ct));
+
+    /// <summary>A host's certificate for its machine's join, named for the host id the console gave the machine.</summary>
+    public async Task<SuiteIssued> HostJoinAsync(HostJoinRequest join, SuiteName host, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.HostJoin) with { MachineJoin = join, Name = host.ToString() }, ct));
+
+    /// <summary>The console's own certificate, while the signer holds no current one.</summary>
+    public async Task<SuiteIssued> ConsoleAsync(string consoleId, byte[] request, IReadOnlyList<string> addresses, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.Console) with { Instance = consoleId, Request = Convert.ToBase64String(request), Addresses = [.. addresses] }, ct));
+
+    public async Task<SuiteIssued> RenewAsync(X509Certificate2 caller, string? request, RenewalProof? proof, CancellationToken ct) =>
+        Issued(await CallAsync(Call(SignerProtocol.Renew) with { Certificate = Convert.ToBase64String(caller.RawData), Request = request, Proof = proof }, ct));
+
+    /// <summary>Revokes every current certificate of <paramref name="instance"/>; how many.</summary>
+    public async Task<int> RevokeAsync(string instance, CancellationToken ct) => (await CallAsync(Call(SignerProtocol.Revoke) with { Instance = instance }, ct)).Revoked ?? 0;
+
+    /// <summary>The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records.</summary>
+    public async Task<SignedPolicy> PublishAsync(string? text, string? consoleKey, long? held, CancellationToken ct)
+    {
+        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, ConsoleKey = consoleKey, Held = held }, ct);
+        return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
+            answer.RestoredAt, answer.Widened ?? []);
+    }
+
+    /// <summary>The certificates the signer issued that have not ended, of <paramref name="instance"/> or of every instance, newest first.</summary>
+    public async Task<IReadOnlyList<SignerCertificate>> CertificatesAsync(string? instance, CancellationToken ct) =>
+        (await CallAsync(Call(SignerProtocol.Certificates) with { Instance = instance }, ct)).Certificates ?? [];
+
+    /// <summary>The signer's numbers.</summary>
+    public async Task<SignerAnswer> StatusAsync(CancellationToken ct) => await CallAsync(Call(SignerProtocol.Status), ct);
+
+    /// <summary>Hands the signer the records the console kept before it; refused once the signer keeps records of its own.</summary>
+    public Task AdoptAsync(SignerAdoption adoption, CancellationToken ct) => CallAsync(Call(SignerProtocol.Adopt) with { Adoption = adoption }, ct);
+
+    private static SuiteIssued Issued(SignerAnswer answer) =>
+        new(answer.Certificate ?? throw new SignerUnreachableException("the signer answered with no certificate"), answer.Issuing ?? "", answer.Root ?? "", null);
+
+    private X509Certificate2 Certificate(string? base64)
+    {
+        try { return X509CertificateLoader.LoadCertificate(Convert.FromBase64String(base64 ?? throw new FormatException("no certificate"))); }
+        catch (Exception ex) when (ex is FormatException or System.Security.Cryptography.CryptographicException)
+        {
+            throw new SignerUnreachableException($"{channel.Where} answered with a certificate that cannot be read: {ex.Message}", ex);
+        }
+    }
+}
