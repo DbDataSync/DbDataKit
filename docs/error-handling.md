@@ -34,6 +34,16 @@ catch (OdbcException ex) when (cancellationToken.IsCancellationRequested)
 }
 ```
 
+A gRPC answer passes the original as the status's debug exception. The client gets the status code and the detail text; the debug exception stays
+in the server's process, where its log and the failure's stored detail can read it:
+
+```csharp
+catch (OperationCanceledException ex) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+{
+    throw new RpcException(new Status(StatusCode.Cancelled, "The query was cancelled by an administrator.", ex));
+}
+```
+
 **A message that can hold a secret still keeps the original.** The new exception's message is the one people see, so it uses the classified words
 or the redacted text. The original goes in as the inner exception unchanged, even when its message quotes a password, a key or a connection
 string:
@@ -62,6 +72,8 @@ The files that held such catches when the check was added are listed in `scripts
 
 - A new case in a file that is not listed, or one more than a file's count, fails the check.
 - Fixing a listed case fails the check until the count in the list is lowered, or the line is deleted when the file has none left.
+
+The files still listed hold code that is being removed (a command line's verbs, a worker process); a line leaves the list with its file.
 
 **Cleanup never hides the first error.** A `Dispose`, `finally` or test cleanup that runs while an exception is already on its way out must not throw
 in its place. It checks whether it has anything to do (a lock on a connection that is closed already ended with the session). When its own step fails,

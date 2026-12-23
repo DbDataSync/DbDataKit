@@ -75,10 +75,10 @@ public sealed class TrackedExecutor(IQueryExecutor inner, ActiveQueries queries,
         {
             return new TrackedResult(await inner.ExecuteQueryAsync(request, handle.Token).ConfigureAwait(false), handle);
         }
-        catch (OperationCanceledException) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             handle.Dispose();
-            throw new RpcException(new Status(StatusCode.Cancelled, "The query was cancelled by an administrator."));
+            throw new RpcException(new Status(StatusCode.Cancelled, "The query was cancelled by an administrator.", ex));
         }
         catch
         {
@@ -94,9 +94,9 @@ public sealed class TrackedExecutor(IQueryExecutor inner, ActiveQueries queries,
         {
             return await inner.ExecuteNonQueryAsync(request, handle.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (handle.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw new RpcException(new Status(StatusCode.Cancelled, "The statement was cancelled by an administrator."));
+            throw new RpcException(new Status(StatusCode.Cancelled, "The statement was cancelled by an administrator.", ex));
         }
     }
 

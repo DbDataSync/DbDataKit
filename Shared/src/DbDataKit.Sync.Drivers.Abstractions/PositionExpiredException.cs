@@ -21,12 +21,13 @@ namespace DbDataKit.Sync.Drivers.Abstractions;
 /// <param name="oldestAvailable">The oldest position the source still holds.</param>
 /// <param name="mechanism">Which change mechanism said so, for a message that names the thing to go
 /// and look at.</param>
+/// <param name="inner">The engine's or the queue's own failure that said so, kept for whoever investigates it.</param>
 public sealed class PositionExpiredException(
-    string tableName, string storedPosition, string oldestAvailable, string mechanism)
+    string tableName, string storedPosition, string oldestAvailable, string mechanism, Exception? inner = null)
     : Exception(
         $"{mechanism} history for '{tableName}' no longer covers position '{storedPosition}' " +
         $"(the oldest still available is '{oldestAvailable}'). The changes in between are gone, so " +
-        "this table has to be reloaded — its stored watermark cannot be caught up.")
+        "this table has to be reloaded — its stored watermark cannot be caught up.", inner)
 {
     public string TableName { get; } = tableName;
     public string StoredPosition { get; } = storedPosition;

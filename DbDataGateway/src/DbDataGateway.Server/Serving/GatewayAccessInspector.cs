@@ -14,7 +14,7 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataGateway.Server.Serving;
 
 /// <summary>A question to the access inspector that has an answer in words: the management route turns it into a problem with this status.</summary>
-public sealed class AccessInspectorException(int status, string message) : Exception(message)
+public sealed class AccessInspectorException(int status, string message, Exception? inner = null) : Exception(message, inner)
 {
     public int Status { get; } = status;
 }
@@ -249,10 +249,10 @@ public sealed class GatewayAccessInspector(GatewayAccess semantic, Func<Semantic
         if (engine is null) throw new AccessInspectorException(502, $"The data source '{served.DataSource}' is {source.Provider}; a model's tables are on SQL Server or PostgreSQL.");
         string text;
         try { text = secrets.ResolveConnectionString($"Gateway:DataSources:{served.DataSource}:ConnectionString", source.ConnectionString, source.Provider) ?? source.ConnectionString; }
-        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException) { throw new AccessInspectorException(502, $"The login of the data source '{served.DataSource}' cannot be found here."); }
+        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException) { throw new AccessInspectorException(502, $"The login of the data source '{served.DataSource}' cannot be found here.", ex); }
         DbConnection connection = engine == EngineNames.SqlServer ? new Microsoft.Data.SqlClient.SqlConnection(text) : new Npgsql.NpgsqlConnection(text);
         try { await connection.OpenAsync().ConfigureAwait(false); }
-        catch (DbException) { await connection.DisposeAsync().ConfigureAwait(false); throw new AccessInspectorException(502, $"The database of the data source '{served.DataSource}' could not be reached."); }
+        catch (DbException ex) { await connection.DisposeAsync().ConfigureAwait(false); throw new AccessInspectorException(502, $"The database of the data source '{served.DataSource}' could not be reached.", ex); }
         return new OpenConnection(connection, engine);
     }
 }
