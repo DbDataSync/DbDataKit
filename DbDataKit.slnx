@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/DbDataBuild/src/">
     <Project Path="DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj" />
+    <Project Path="DbDataBuild/src/DbDataBuild.Runtime/DbDataBuild.Runtime.csproj" />
     <Project Path="DbDataBuild/src/DbDataBuild.Tui/DbDataBuild.Tui.csproj" />
   </Folder>
   <Folder Name="/DbDataBuild/tests/">
@@ -102,6 +103,7 @@
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Runner/DbDataKit.Build.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Core/DbDataKit.Build.Core.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Define/DbDataKit.Build.Define.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Execution/DbDataKit.Build.Execution.csproj" />

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The program of Build's runtime package: the engine's job classes under the shared runtime host; it has no command line. -->
+  <ItemGroup>
+    <DbDataKitReference Include="Build.Runner" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatabuild-runtime</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

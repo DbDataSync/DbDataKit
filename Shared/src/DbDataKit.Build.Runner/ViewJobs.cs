@@ -50,9 +50,9 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
             return;
         }
 
-        var args = BuildViews.Arguments(View, inputs, project);
+        var call = BuildViews.Call(View, inputs, project);
         Status($"{View} {(inputs.TryGetValue("connection", out var c) ? c : "")}".TrimEnd());
-        var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+        var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
         using var _ = document;
         var recorded = BuildViews.Recorded(View, exit, document);
         await Step(BuildViews.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
@@ -61,7 +61,7 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
         {
             var said = RefreshJob.Describe(document);
             if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors")).TakeLast(5));
-            throw new TaskFailureException(exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`{string.Join(' ', args.TakeWhile(a => a != "--project"))}` ended with exit code {exit}. {said}".TrimEnd());
+            throw new TaskFailureException(exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`{string.Join(' ', call.Arguments.TakeWhile(a => a != "--project"))}` ended with exit code {exit}. {said}".TrimEnd());
         }
     }
 }

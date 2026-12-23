@@ -7,6 +7,4 @@ Console.OutputEncoding = utf8;
 Console.InputEncoding = utf8;
 Console.Out.NewLine = "\n";      // like everything the tool writes: the same bytes on every platform, so a captured run diffs cleanly
 Console.Error.NewLine = "\n";
-if (args is [DbDataBuild.Cli.Runner.RunnerHost.Argument])
-    return await DbDataBuild.Cli.Runner.RunnerHost.RunAsync();
 return DbDataBuild.Cli.CliApp.Run(args, Console.Out, Console.Error, Console.In, interactive: !Console.IsInputRedirected);

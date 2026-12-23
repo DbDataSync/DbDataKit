@@ -5,10 +5,9 @@ using DbDataKit.Build.Models;
 using DbDataKit.Build.Planning;
 using DbDataKit.Build.State;
 using DbDataKit.Build.Targets.Ddl;
-using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection monitor` (DESIGN.md 9.1, 12.3). Effect class: target read-only. Shows what the tracking tables say happened: applied plans, DDL, loads, each object's
@@ -17,20 +16,23 @@ namespace DbDataBuild.Cli;
 /// </summary>
 internal static class ReportCommand
 {
+    /// <summary>How many recent rows of each history are shown when nobody said.</summary>
+    public const int DefaultLast = 10;
+
     public static int Run(CommandSpec spec, string root, string? targetArg, int last, string? lane, string? eventId, bool attentionOnly, string? plan, TextWriter output, TextWriter error, Func<string, string?> env)
     {
         var config = ProjectConfigLoader.LoadFromProject(root, new List<Diagnostic>());
         var connection = CommandTargets.Resolve(config, targetArg, error, readOnlyOk: true);
-        if (connection == null) return CliApp.ExitUsage;
+        if (connection == null) return CommandExit.Usage;
         var target = connection.Name; var engine = connection.Engine;
-        if (last < 1) { error.WriteLine("--last must be at least 1."); return CliApp.ExitUsage; }
-        if (eventId != null && (lane != null || attentionOnly)) { error.WriteLine("--event shows one event in detail; it does not go with --lane or --attention."); return CliApp.ExitUsage; }
+        if (last < 1) { error.WriteLine("--last must be at least 1."); return CommandExit.Usage; }
+        if (eventId != null && (lane != null || attentionOnly)) { error.WriteLine("--event shows one event in detail; it does not go with --lane or --attention."); return CommandExit.Usage; }
         bool InLane(string planId) => lane == null || planId.StartsWith("ref-", StringComparison.Ordinal) == (lane == "refresh");
         var (login, missing) = LoginSettings.FromEnvironment(connection, Login.Read, env);
         var tracking = CommandTracking.Require(config, connection, env, needWrite: false, error, spec.Name);
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {target}  |  login: {login?.Describe() ?? "none"}; records on {tracking?.Target.Connection ?? "none"}");
-        if (missing != null) { error.Diag(missing); return CliApp.ExitFindings; }
-        if (tracking == null) return CliApp.ExitFindings;
+        if (missing != null) { error.Diag(missing); return CommandExit.Findings; }
+        if (tracking == null) return CommandExit.Findings;
 
         var scope = tracking.Scope;
         var schema = scope.SchemaName;
@@ -46,7 +48,7 @@ internal static class ReportCommand
             await using var ownTrackingReader = tracking.Read.Connection == login!.Connection ? null : await ReadSession.OpenAsync(tracking.Read);
             var trackRead = ownTrackingReader ?? read;
             var status = await TrackingStore.StatusAsync(trackRead, scope.Engine, schema);
-            if (status.AsDiagnostic(schema) is { } notReady) { error.Diag(notReady); return CliApp.ExitFindings; }
+            if (status.AsDiagnostic(schema) is { } notReady) { error.Diag(notReady); return CommandExit.Findings; }
 
             if (plan != null) return await RefreshViews.MonitorPlanAsync(trackRead, scope, plan, last, root, target, output, error);
 
@@ -60,7 +62,7 @@ internal static class ReportCommand
                 if (states.Count == 0)
                 {
                     error.WriteLine($"No event `{eventId}` is recorded for `{target}`. The first table of `{ProductInfo.Cli} connection monitor` lists them.");
-                    return CliApp.ExitFindings;
+                    return CommandExit.Findings;
                 }
                 var steps = await trackRead.QueryAsync($"SELECT {C("executed_utc")}, {C("object_name")}, {C("status")}, {C("statement_hash")} FROM {T("ddl_log")} WHERE {C("connection")} = @connection AND {C("plan_id")} = @plan_id ORDER BY {C("executed_utc")}", id);
                 var loads = await trackRead.QueryAsync($"SELECT {C("started_utc")}, {C("model")}, {C("operation")}, {C("status")}, {C("rows_affected")}, {C("ended_utc")}, {C("watermark_used")} FROM {T("run_log")} WHERE {C("connection")} = @connection AND {C("plan_id")} = @plan_id ORDER BY {C("started_utc")}", id);
@@ -83,7 +85,7 @@ internal static class ReportCommand
                 output.WriteLine($"Loads ({loads.Count})");
                 foreach (var r in loads) output.WriteLine($"  {Cell(r[0])}  {Cell(r[1]),-24} {Cell(r[2]),-10} {Cell(r[3]),-8} rows {Cell(r[4])}{(Cell(r[6]).Length > 0 ? $", watermark {Cell(r[6])}" : "")}");
                 output.Next("connection monitor");
-                return CliApp.ExitOk;
+                return CommandExit.Ok;
             }
 
             string Cell(object? v) => v switch { null => "", DateTime dt => dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), string s => s.Trim(), _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "" };
@@ -181,7 +183,7 @@ internal static class ReportCommand
             output.WriteLine($"Needs attention ({open.Count})");
             foreach (var o in open) output.WriteLine("  - " + o);
             if (open.Count == 0) output.WriteLine("  nothing");
-            return open.Count == 0 ? CliApp.ExitOk : CliApp.ExitFindings;
+            return open.Count == 0 ? CommandExit.Ok : CommandExit.Findings;
         }).GetAwaiter().GetResult();
     }
 }

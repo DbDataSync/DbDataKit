@@ -87,13 +87,13 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             return;
         }
 
-        var args = BuildOperations.Arguments(Operation, inputs, project, planFile, Run.DryRun);
+        var call = BuildOperations.Call(Operation, inputs, project, planFile, Run.DryRun);
         Status($"{Operation} {inputs["connection"]} for {actor}{(Run.DryRun ? " (dry run)" : "")}");
         int exit;
         System.Text.Json.JsonDocument document;
         // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
         using (TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking)))
-            (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Env), ct).ConfigureAwait(false);
+            (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Env), ct).ConfigureAwait(false);
         using var _ = document;
         var recorded = BuildOperations.Recorded(Operation, exit, document);
         await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
@@ -104,7 +104,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             {
                 var said = RefreshJob.Describe(document);
                 if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors")).TakeLast(5));
-                throw new TaskFailureException(TaskFailureKind.Permanent, $"`{string.Join(' ', args.Take(3))}` ended with exit code {exit}. {said}".TrimEnd());
+                throw new TaskFailureException(TaskFailureKind.Permanent, $"`{string.Join(' ', call.Arguments.Take(3))}` ended with exit code {exit}. {said}".TrimEnd());
             }
         }
         finally

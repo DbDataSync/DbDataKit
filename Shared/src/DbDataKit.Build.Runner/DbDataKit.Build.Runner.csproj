@@ -12,6 +12,7 @@
     <ProjectReference Include="..\DbDataKit.Build.Commands\DbDataKit.Build.Commands.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\DbDataKit.Quality.Runner\DbDataKit.Quality.Runner.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.EngineHost\DbDataKit.Runner.EngineHost.csproj" />
   </ItemGroup>
 
   <ItemGroup>

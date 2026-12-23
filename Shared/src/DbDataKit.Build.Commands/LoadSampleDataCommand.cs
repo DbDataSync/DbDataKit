@@ -8,9 +8,8 @@ using DbDataKit.Build.Sample;
 using DbDataKit.Build.Targets;
 using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.SampleData;
-using DbDataKit.Build.Commands;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection sample-data` (effect: target writes; DESIGN.md 15.6). Runs the project's sample queries in DuckDB, then creates each sample table (a mapped model) on a target and fills it. It is how a sandbox
@@ -20,6 +19,9 @@ namespace DbDataBuild.Cli;
 /// </summary>
 internal static class LoadSampleDataCommand
 {
+    /// <summary>The variable `seed` the sample queries read when nobody gave one.</summary>
+    public const int DefaultSeed = 1;
+
     /// <summary>Both engines take far more, but SQL Server stops at 2,100 parameters and 1,000 rows in one VALUES list.</summary>
     internal const int MaxParametersPerStatement = 2000;
     internal const int MaxRowsPerStatement = 1000;
@@ -30,9 +32,9 @@ internal static class LoadSampleDataCommand
         var diags = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(root, diags);
         foreach (var d in diags.Where(d => d.Severity == Severity.Error)) error.Diag(d);
-        if (diags.Any(d => d.Severity == Severity.Error)) return CliApp.ExitFindings;
+        if (diags.Any(d => d.Severity == Severity.Error)) return CommandExit.Findings;
         var connection = CommandTargets.Resolve(config, targetArg, error);
-        if (connection == null) return CliApp.ExitUsage;
+        if (connection == null) return CommandExit.Usage;
         var target = connection.Name; var engine = connection.Engine;
 
         LoginSettings? write = null;
@@ -43,7 +45,7 @@ internal static class LoadSampleDataCommand
             {
                 output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {target}  |  login: none");
                 error.Diag(missing);
-                return CliApp.ExitFindings;
+                return CommandExit.Findings;
             }
             write = settings;
         }
@@ -51,7 +53,7 @@ internal static class LoadSampleDataCommand
 
         var ctx = ProjectContext.Load(root);
         var queries = TableQueryLoader.Load(root);
-        if (queries.IsEmpty) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql, or its rows in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.yaml."); return CliApp.ExitUsage; }
+        if (queries.IsEmpty) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql, or its rows in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.yaml."); return CommandExit.Usage; }
         foreach (var warning in queries.Warnings) error.WriteLine($"warning: {warning}");
 
         var ddl = TargetRegistry.Get(engine).CreateDdl(config.ForConnection(target));
@@ -61,7 +63,7 @@ internal static class LoadSampleDataCommand
             SampleShapes.CheckQueries(ctx.Project.MappedModels, queries);
             data = TableQueryData.Run(SampleShapes.Of(ctx.Project.MappedModels), queries, seed, scale);
         }
-        catch (SampleDataException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
+        catch (SampleDataException ex) { error.WriteLine(ex.Message); return CommandExit.Findings; }
 
         using (data)
         {
@@ -75,7 +77,7 @@ internal static class LoadSampleDataCommand
                     tables.Add((t, source, source.Columns.Select(c => ddl.Map(source.Name, c)).ToList()));
                 }
             }
-            catch (DdlUnsupportedException ex) { error.Diag(ex.Diagnostic); return CliApp.ExitFindings; }
+            catch (DdlUnsupportedException ex) { error.Diag(ex.Diagnostic); return CommandExit.Findings; }
 
             var summary = tables.Select(t => new { name = t.Loaded.Name, rows = t.Loaded.Rows, statements = Statements(t.Loaded.Rows, t.Columns.Count) + (replace ? 3 : 2) }).ToList();
             output.Payload("connection", target);
@@ -100,7 +102,7 @@ internal static class LoadSampleDataCommand
                 output.WriteLine();
                 output.WriteLine($"Nothing was executed. Run `{ProductInfo.Cli} {spec.Name} {target} --apply` with the write login configured to create and fill these tables{(replace ? "; a table that already holds rows is replaced only when --confirm-replace names it" : " (it stops at a table that already exists; --replace drops and recreates)")}.");
                 output.Next($"connection sample-data {target} --apply");
-                return CliApp.ExitOk;
+                return CommandExit.Ok;
             }
 
             if (replace)
@@ -111,9 +113,9 @@ internal static class LoadSampleDataCommand
                 catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
                 {
                     error.WriteLine($"The rows the sample tables hold on `{target}` could not be counted ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)}), so nothing was replaced.");
-                    return CliApp.ExitFindings;
+                    return CommandExit.Findings;
                 }
-                if (ReplaceRefusal(holding, confirmReplace, target) is { } refused) { error.WriteLine(refused); return CliApp.ExitFindings; }
+                if (ReplaceRefusal(holding, confirmReplace, target) is { } refused) { error.WriteLine(refused); return CommandExit.Findings; }
             }
 
             var runId = Guid.NewGuid();
@@ -125,13 +127,13 @@ internal static class LoadSampleDataCommand
                 output.WriteLine($"Loaded {loaded.Count} table(s), {loaded.Sum(t => t.Rows)} row(s).");
                 output.Next("connection deploy");
             }
-            catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CliApp.ExitFindings; }
+            catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CommandExit.Findings; }
             catch (LoadFailedException ex)
             {
                 error.WriteLine($"Stopped at {ex.Table}: {ex.Reason}. The tables before it are loaded; tables from this one on are not (the statement log has the details).");
-                return CliApp.ExitFindings;
+                return CommandExit.Findings;
             }
-            return CliApp.ExitOk;
+            return CommandExit.Ok;
         }
     }
 

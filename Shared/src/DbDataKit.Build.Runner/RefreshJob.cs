@@ -26,7 +26,7 @@ public static class RefreshCounters
 public sealed record LoadResult(string Name, string State, string? Detail, long Rows);
 
 /// <summary>
-/// One refresh plan as a runner task (plan 28c E01): runs `connection refresh &lt;connection&gt; &lt;plan&gt; --project &lt;package directory&gt;` in this process through <see cref="CliApp"/>, so the rows written to the target
+/// One refresh plan as a runner task: runs `connection refresh &lt;connection&gt; &lt;plan&gt;` in this process with the command's own class (<see cref="BuildCall.Refresh"/>), so the rows written to the target
 /// and the tracking rows are exactly what the same command gives, and maps the command's document onto the run's end: no failed load is `Succeeded`, some failed loads with others done (`on_failure: continue`) is `CompletedWithFailures`,
 /// and a refused or failed plan is `Failed` with the diagnostic code or the load named. The logins come from `DBDATAKIT_BUILD_&lt;CONNECTION&gt;_&lt;READ|WRITE&gt;` in the environment, as for the command.
 /// </summary>
@@ -76,17 +76,17 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 
     private async Task RefreshAsync(string project, Func<string, string?> Env, CancellationToken ct)
     {
-        var args = new[] { "connection", "refresh", Input.Connection, Input.Plan, "--project", project, "--format", "json" };
+        var call = BuildCall.Refresh(Input.Connection, Input.Plan, project);
         Status($"refresh {Input.Connection} {Input.Plan}");
         // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
         // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run (plan 35 I3)
         using var qualityResults = ModelQuality.UseRunner(Quality);
-        var (exit, document) = await Task.Run(() => Invoke(args, Env), ct).ConfigureAwait(false);
+        var (exit, document) = await Task.Run(() => Invoke(call, Env), ct).ConfigureAwait(false);
         using var _ = document;
 
         var data = document.RootElement.TryGetProperty("data", out var d) ? d : default;
-        if (exit == CliApp.ExitBusy) throw new TaskFailureException(TaskFailureKind.Temporary, $"Another refresh of `{Input.Connection}` holds the lock ({Describe(document)}).");
+        if (exit == CommandExit.Busy) throw new TaskFailureException(TaskFailureKind.Temporary, $"Another refresh of `{Input.Connection}` holds the lock ({Describe(document)}).");
 
         var results = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("results", out var r) && r.ValueKind == JsonValueKind.Array ? Results(r) : null;
         if (results is null) throw FailureOf(exit, document);
@@ -102,7 +102,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }, ct).ConfigureAwait(false);
 
         var outcome = data.TryGetProperty("outcome", out var o) ? o.GetString() : null;
-        if (outcome is "failed" or "stopped" || (exit != CliApp.ExitOk && !results.Any(l => l.State == "failed")))
+        if (outcome is "failed" or "stopped" || (exit != CommandExit.Ok && !results.Any(l => l.State == "failed")))
         {
             var first = results.FirstOrDefault(l => l.State == "failed");
             throw new TaskFailureException(TaskFailureKind.Permanent, first is null ? $"The refresh ended {outcome ?? "with exit code " + exit}: {Describe(document)}" : $"The load `{first.Name}` failed and no load of the plan finished", first?.Name);
@@ -129,20 +129,19 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }
     }
 
-    internal static (int Exit, JsonDocument Document) Invoke(string[] args, Func<string, string?> env)
+    /// <summary>Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal.</summary>
+    internal static (int Exit, JsonDocument Document) Invoke(BuildCall call, Func<string, string?> env)
     {
-        var output = new StringWriter { NewLine = "\n" };
-        var error = new StringWriter { NewLine = "\n" };
-        var exit = CliApp.Run(args, output, error, TextReader.Null, interactive: false, environment: env);
+        var (exit, output, error) = call.Run(env);
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(output.ToString());
+            document = JsonDocument.Parse(output);
         }
         catch (JsonException)
         {
             // a command that failed before it wrote its document (the guard writes text); keep what it said
-            document = JsonDocument.Parse(JsonSerializer.Serialize(new { exit_code = exit, messages = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries), errors = error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries) }));
+            document = JsonDocument.Parse(JsonSerializer.Serialize(new { exit_code = exit, messages = output.Split('\n', StringSplitOptions.RemoveEmptyEntries), errors = error.Split('\n', StringSplitOptions.RemoveEmptyEntries) }));
         }
 
         foreach (var line in Lines(document, "messages")) Console.Out.WriteLine(line);

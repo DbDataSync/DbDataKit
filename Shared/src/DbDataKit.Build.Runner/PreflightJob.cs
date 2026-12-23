@@ -33,8 +33,8 @@ public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots
         foreach (var connection in connections)
         {
             Status($"{Preflight.TaskName} {connection}");
-            var args = BuildViews.Arguments(BuildViews.Status, new Dictionary<string, string> { ["connection"] = connection }, project);
-            var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+            var call = BuildViews.Call(BuildViews.Status, new Dictionary<string, string> { ["connection"] = connection }, project);
+            var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
             using var _ = document;
             var recorded = Preflight.Document($"status {connection}", BuildPreflight.Findings(connection, exit, document), JsonNode.Parse(document.RootElement.GetRawText()));
             await Step(BuildPreflight.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
