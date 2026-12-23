@@ -55,6 +55,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 46 | [CONFIG](CONFIG.md) | One source of configuration in the console's repository with local copies on each DbDataKit service; secrets managed from the console and kept in OpenBao or the customer's vault | needs review | unassigned |
 | 47 | [IDENTITY](IDENTITY.md) | One directory of people, kept by the Gateway group's identity module; the console signs people in through it and keeps only break-glass administrators | needs review | unassigned |
 | 48 | [CODEQUALITY](CODEQUALITY.md) | Guidelines for async work, threads and disposal with a written escape hatch; analyzers turned on only after a trial shows what they find | needs review | unassigned |
+| 49 | [DEADCODE](DEADCODE.md) | Code nothing uses but is tested and may be useful again, listed so it is neither mistaken for live code nor deleted as a chore | queued | unassigned |
 
 ## Plans
 

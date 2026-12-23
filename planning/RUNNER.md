@@ -24,7 +24,6 @@ its groups are tested for availability and outages; sandboxed tasks run apart fr
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | RUNNER-1 | Concurrency limit per connection: a second resource per work item claimed together, set as a Runner setting per connection copy | none | M | a task over a connection with limit 1 holds a second task on that connection while another package's task runs |
-| RUNNER-2 | The cgroup v2 limits path run somewhere: a CI job on a host that delegates a subtree, or a documented manual run | none | S | the cgroup test runs and passes in that job (or the manual run's result is in the Runner README) |
 | RUNNER-8 | Lineage retention on the Runner (`task_lineage` pruned with the run retention), Store packages' design lineage, the apps host's own graph | none | M | runs older than the retention are gone after a prune; a published Store model's package shows its entities in the console's graph |
 | RUNNER-12 | In a group of Runners, a run whose answer the console waits for (**Preview rows**, **Try**) is pinned to the instance that takes the call: that instance queues it for itself only, and the console's call that waits for the answer reaches the same instance, so the rows never leave that instance's memory and the first ask is answered. `docs/authoring-metadata.md` ("What the Runner does with an answer") follows; until it is built, a call that reaches another instance answers `gone` | none | M | a test with a group of two Runner instances behind one address: a `preview` taken by one instance runs there, and the console's answer call returns its rows on the first ask, never `gone` |
 | RUNNER-13 | The `DbDataKit.Jobs` library's `OutsideHttp` sends only to the hosts of its connection. Today a request whose path is a full address (`GetAsync("https://other.example/x")`) goes to that address with the connection's sign-in attached. The client refuses such a path before anything is sent, as `HttpConnector` already does, and follows the connection's host list ("Which hosts an HTTP connection may reach", `docs/integrations.md`): a request to an extra host is allowed, and the sign-in goes only to the hosts marked for it | none | S | tests in `DbDataKit.Jobs.Http.Tests`: a full or scheme-relative address that is not on the list is refused and nothing is sent; a request to an extra host with no sign-in goes out without the sign-in header |
@@ -46,7 +45,6 @@ way an unsandboxed version is allowed, labelled and audited.
 
 ## Needs from other subjects
 
-- RUNNER-2 (limits) is to be rewritten against the runs the host service starts (`docs/host-service.md`, "Sandboxed runs"), whose limits are the container's.
 
 ## Proposed decisions
 
