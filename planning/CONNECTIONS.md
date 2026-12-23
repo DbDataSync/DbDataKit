@@ -18,6 +18,8 @@ Each kind is proven against a real system before it is called supported.
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 - A Sync run on a Runner takes the address and user from the connection file in the package and only the password from the binding, found by
   the connection's name.
+- Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env`, which the
+  shared provider refuses (`Shared/src/DbDataKit.Connections.FlightSql/FlightSqlProvider.cs`); they go when the Runner opens Build's connections.
 
 ## Direction
 
@@ -27,8 +29,8 @@ currently turn the shared connection file into models of their own and get their
 - **A project holds connection slots, not connections.** A project's connection file is a slot: it says what the project needs (the engine, the
   dialect, the access and the engine's own settings) and carries no address and no login. A published package carries no server names. Addresses
   and logins live only in the connections of the console's configuration.
-- **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. Set up for development binds a
-  connection the person picks or creates in the console, instead of copying the project's file. Refresh, Describe and Test read on the Runner
+- **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. **Configure connection** (today's **Set up for development**, which works in any channel, not only `dev`) binds a
+  connection the person picks or creates in the console to the slot in the channel they pick, instead of copying the project's file. Refresh, Describe and Test read on the Runner
   through the connection the slot is bound to in the chosen channel, so metadata can be read before anything is published.
 - **The Runner opens the connection.** In a Runner task, Build and Sync ask the Runner for the connection bound to their slot and get it open with
   its login resolved; they resolve no secret reference themselves. A connection routed through an ODBC proxy (an `odbc` connection with an

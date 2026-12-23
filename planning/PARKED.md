@@ -257,6 +257,14 @@ network access to a service's database (SQL Server Express, a private container 
 login, limited to those three modules); how the console falls back to the API when the database is unreachable; and a test on SQL Server and PostgreSQL that the grant is
 read-only and limited to those modules, which is the "Done when" of a task made when the owner schedules this.
 
+## Each kind of project as a plugin
+
+Parked (owner, 2026-12-23): the idea kept from the subject PLUGINS, whose design (NuGet plugins loaded from a feed at run time) does not fit the
+signed service images and needs a new design. Each kind of project (Sync, Build, the Store, apps and the kinds that come later) brings its parts for
+each role (authoring in the Workspace, tasks on the Runner, serving on the Gateway, its screens in the console) through one set of standard contracts
+for secrets, connections, deployment, agents and lineage. Those contracts are being written by OPENBAO (secrets), CONNECTIONS, TRUST and the
+operations (`docs/architecture.md`, "Operations").
+
 ## wslc, paused until Microsoft releases a stable version
 
 Parked (owner, 2026-12-21): on Windows the suite runs in the VM keeper's VM (`docs/vm-keeper.md`), and wslc, WSL's containers, waits for a stable
