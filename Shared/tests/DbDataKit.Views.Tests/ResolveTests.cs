@@ -101,7 +101,7 @@ public class ResolveTests
 
     private static IEnumerable<string> Violations(JsonNode document)
     {
-        var result = RenderedSchema.Value.Evaluate(document, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        var result = Conformance.Evaluate(RenderedSchema.Value, document);
         return result.IsValid ? [] : result.Details.Where(d => d.Errors is not null).SelectMany(d => d.Errors!.Select(e => $"{d.InstanceLocation}: {e.Value}"));
     }
 

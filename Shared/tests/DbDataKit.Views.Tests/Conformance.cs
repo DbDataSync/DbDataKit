@@ -26,6 +26,18 @@ internal static class Conformance
         }
     }
 
+    private static readonly object EvaluationGate = new();
+
+    /// <summary>
+    /// Evaluates a document against a schema, one evaluation at a time in the whole test assembly. A schema builds parts of itself the first time it is used,
+    /// and the schemas reference the ones registered here: two evaluations that reach the same referenced schema at once race on that state even when each
+    /// class locks its own, and the loser can skip a constraint (seen as a bad widget map judged valid). An evaluation is short.
+    /// </summary>
+    public static Json.Schema.EvaluationResults Evaluate(Json.Schema.JsonSchema schema, JsonNode document)
+    {
+        lock (EvaluationGate) return schema.Evaluate(document, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+    }
+
     private static string? TryRead(string name) { try { return ViewsLoader.Schema(name); } catch (ArgumentException) { return null; } }
 
     public static string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));

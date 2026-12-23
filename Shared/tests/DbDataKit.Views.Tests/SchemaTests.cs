@@ -12,7 +12,6 @@ namespace DbDataKit.Views.Tests;
 /// </summary>
 public class SchemaTests
 {
-    private static readonly object Gate = new();
     private static readonly Lazy<Dictionary<string, JsonSchema>> Schemas = new(() =>
     {
         Conformance.RegisterSchemas();
@@ -192,8 +191,7 @@ public class SchemaTests
                 var doc = JsonNode.Parse(Conformance.Read(file))!;
                 var kind = doc["kind"]?.GetValue<string>() ?? "dashboard";
                 if (kind is not ("dashboard" or "report")) continue;
-                EvaluationResults one;
-                lock (Gate) one = bundled[kind].Evaluate(doc, new EvaluationOptions { OutputFormat = OutputFormat.List });
+                var one = Conformance.Evaluate(bundled[kind], doc);
                 Assert.True(one.IsValid == (Errors(kind, file).Count == 0), $"{file}: the bundle says {(one.IsValid ? "valid" : "invalid")}, the package's schema says the opposite");
                 judged++;
             }
@@ -203,8 +201,7 @@ public class SchemaTests
     private static List<string> Errors(string kind, string file)
     {
         var doc = JsonNode.Parse(Conformance.Read(file))!;
-        EvaluationResults result;
-        lock (Gate) result = Schemas.Value[kind].Evaluate(doc, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        var result = Conformance.Evaluate(Schemas.Value[kind], doc);
         if (result.IsValid) return [];
         return [.. result.Details.Where(d => d.HasErrors).SelectMany(d => d.Errors!.Select(e => $"{d.InstanceLocation}: {e.Value}")).Take(5)];
     }
