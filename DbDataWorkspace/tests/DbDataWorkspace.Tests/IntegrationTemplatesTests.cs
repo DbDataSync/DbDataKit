@@ -29,7 +29,7 @@ public sealed class IntegrationTemplatesTests
         public string Project(string template, string id = "my-integration", string? title = "My integration")
         {
             var folder = Path.Combine(Root, "project");
-            foreach (var file in new IntegrationProjectKind(new RunnerTool(), new DotnetTool()).Template(id, title, template))
+            foreach (var file in new IntegrationProjectKind(new IntegrationBuildSettings([], Path.Combine(Path.GetTempPath(), "ddw-template-cache"))).Template(id, title, template))
             {
                 var target = Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -66,7 +66,7 @@ public sealed class IntegrationTemplatesTests
     [Fact]
     public void The_integration_kind_lists_its_templates_and_the_plain_one_is_still_the_default()
     {
-        var kind = new IntegrationProjectKind(new RunnerTool(), new DotnetTool());
+        var kind = new IntegrationProjectKind(new IntegrationBuildSettings([], Path.Combine(Path.GetTempPath(), "ddw-template-cache")));
         Assert.Equal(Names, kind.Templates.Select(t => t.Name));
         Assert.All(kind.Templates, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
         Assert.Contains(kind.Template("x", null, null), f => f.Path == "src/hello.csx");

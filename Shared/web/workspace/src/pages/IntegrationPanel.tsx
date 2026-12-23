@@ -8,6 +8,9 @@ import type { LiveCheck } from '../useLiveCheck'
 import { StructuredEditor } from './StructuredPanel'
 import { CheckFailedNote, findingsKey } from './SyncSetPanel'
 
+/** What the panel says about the tests; the server's build says the same in its result. */
+export const TESTS_NOT_RUN = 'The tests are not run here: they run the integration\'s code, which runs only in the Workspace\'s sandbox, and the sandbox is not built yet.'
+
 const schemas = new SchemaSet({ [INTEGRATION_MANIFEST_SCHEMA]: integrationManifestSchema })
 
 /** The manifest of an integration as a form (from the schema) or as YAML, with the check of the draft beside it: the Runner's own reader and the compile are what the check answers with. */
@@ -26,11 +29,11 @@ export function IntegrationManifestEditor({ path, text, onText, readOnly, live, 
 
 /**
  * The integration at a glance (plan 27a IX24): its tasks as the manifest lists them, the code files and the tests, each opening its file with the count of findings of the check, a form that adds a task together with its class and its test,
- * and the button that runs the tests (a build: the tests first, then the package; the Builds tab shows the result and publishes it).
+ * and the button that builds the package (the Builds tab shows the result and publishes it). The tests are listed and not run here: they run the integration's code, which runs only in the Workspace's sandbox.
  */
-export function IntegrationSetPanel({ manifest, paths, canWrite, busy, onOpen, onCreate, findings, onRunTests, running }: {
+export function IntegrationSetPanel({ manifest, paths, canWrite, busy, onOpen, onCreate, findings, onBuild, building }: {
   manifest: string | null; paths: readonly string[]; canWrite: boolean; busy: boolean; onOpen: (path: string) => void; onCreate: (files: { path: string; text: string }[]) => void
-  findings?: readonly CheckDiagnostic[]; onRunTests: () => void; running: boolean
+  findings?: readonly CheckDiagnostic[]; onBuild: () => void; building: boolean
 }) {
   const files = integrationFilesOf(paths)
   const tasks = manifest === null ? [] : tasksOf(manifest)
@@ -57,11 +60,11 @@ export function IntegrationSetPanel({ manifest, paths, canWrite, busy, onOpen, o
             <span className="mono">{t.name}</span><span className="hint">{t.when}{t.slots > 0 ? `, ${t.slots} connection slot${t.slots === 1 ? '' : 's'}` : ''}</span>
           </div>
         ))}
-        <div className="hint" style={{ margin: '10px 0 4px' }}>Code (C# files; a build needs no .NET SDK)</div>
+        <div className="hint" style={{ margin: '10px 0 4px' }}>Code (C# files, or a .NET project's .cs files; a build needs no .NET SDK)</div>
         {files.code.length === 0 && <div className="hint" data-testid="wsp-int-no-code">No file in src/.</div>}
         {files.code.map((p) => row(p, 'wsp-int-code'))}
-        <div className="hint" style={{ margin: '10px 0 4px' }}>Tests (a script passes when it finishes)</div>
-        {files.tests.length === 0 && <div className="hint" data-testid="wsp-int-no-tests">No test yet; a build says so.</div>}
+        <div className="hint" style={{ margin: '10px 0 4px' }}>Tests (a script passes when it finishes; not run here)</div>
+        {files.tests.length === 0 && <div className="hint" data-testid="wsp-int-no-tests">No test yet.</div>}
         {files.tests.map((p) => row(p, 'wsp-int-test'))}
         {canWrite && (
           <>
@@ -74,22 +77,23 @@ export function IntegrationSetPanel({ manifest, paths, canWrite, busy, onOpen, o
           </>
         )}
         <div style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn-primary" disabled={!canWrite || running} data-testid="wsp-int-run-tests" onClick={onRunTests}>{running ? 'Starting...' : 'Run the tests'}</button>
-          <span className="hint" style={{ marginLeft: 8 }}>This is a build: the tests first, then the package. Its result and the publish to a Runner are on the Builds tab.</span>
+          <button type="button" className="btn btn-primary" disabled={!canWrite || building} data-testid="wsp-int-build" onClick={onBuild}>{building ? 'Starting...' : 'Build the package'}</button>
+          <span className="hint" style={{ marginLeft: 8 }}>A build compiles the code and makes the package; its result and the publish to a Runner are on the Builds tab.</span>
+          <div className="hint" style={{ marginTop: 6 }} data-testid="wsp-int-tests-not-run">{TESTS_NOT_RUN}</div>
         </div>
       </div>
     </div>
   )
 }
 
-/** The integration with its manifest read, its findings counted and its tests started; every save invalidates the findings (`findingsKey`), so the counts follow the files. */
+/** The integration with its manifest read, its findings counted and its build started; every save invalidates the findings (`findingsKey`), so the counts follow the files. */
 export function IntegrationOverview({ project, id, paths, canWrite, busy, onOpen, onCreate, onBuildStarted }: { project: string; id: string; paths: readonly string[]; canWrite: boolean; busy: boolean; onOpen: (path: string) => void; onCreate: (files: { path: string; text: string }[]) => void; onBuildStarted: () => void }) {
   const check = useQuery({ queryKey: findingsKey(project, id), queryFn: () => workspaceApi.check(project, id), staleTime: 30_000, retry: false })
   const manifest = useQuery({ queryKey: ['workspace', 'integration-manifest', project, id, paths.includes(MANIFEST_PATH), check.dataUpdatedAt], queryFn: () => workspaceApi.readFile(project, id, MANIFEST_PATH), enabled: paths.includes(MANIFEST_PATH), staleTime: 5_000, retry: false })
   const run = useMutation({ mutationFn: () => workspaceApi.requestBuild(project, id), onSuccess: onBuildStarted })
   return (
     <>
-      <IntegrationSetPanel manifest={manifest.data ?? null} paths={paths} canWrite={canWrite} busy={busy} onOpen={onOpen} onCreate={onCreate} findings={check.data?.diagnostics} onRunTests={() => run.mutate()} running={run.isPending} />
+      <IntegrationSetPanel manifest={manifest.data ?? null} paths={paths} canWrite={canWrite} busy={busy} onOpen={onOpen} onCreate={onCreate} findings={check.data?.diagnostics} onBuild={() => run.mutate()} building={run.isPending} />
       <CheckFailedNote error={check.error} />
       <ErrorBanner error={run.error} />
     </>

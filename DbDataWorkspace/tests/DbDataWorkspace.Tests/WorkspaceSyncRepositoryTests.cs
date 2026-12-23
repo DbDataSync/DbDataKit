@@ -104,4 +104,17 @@ public sealed class WorkspaceSyncRepositoryTests
         Assert.False((bool)unknown!["ok"]!);
         Assert.Contains("no node 'no-such-node'", (string)unknown["diagnostics"]![0]!["message"]!);
     }
+
+    /// <summary>The server's outbound list does not hold nuget.org: a library install is refused at the restore by the server's gate, before anything connects, and nothing is installed.</summary>
+    [Fact]
+    public async Task A_library_install_from_a_source_not_on_the_outbound_list_is_refused_and_installs_nothing()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
+        var id = await DraftAsync(server);
+        var (response, body) = await server.AsAda(HttpMethod.Post, Project + id + "/sync/libraries/install", """{"packages":["mysql-connector"],"version":"2.4.0"}""");
+        Assert.False(response.IsSuccessStatusCode && (bool)body!["ok"]!, body?.ToJsonString());
+        Assert.Contains(DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation, body!.ToJsonString());
+        Assert.Empty((JsonArray)(await OkAsync(server, HttpMethod.Get, Project + id + "/sync/libraries"))["libraries"]!);
+        Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
+    }
 }
