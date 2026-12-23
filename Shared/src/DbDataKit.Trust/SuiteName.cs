@@ -20,6 +20,12 @@ public static class SuiteKinds
     /// <summary>An OpenBao node; its group is its zone. Copying secrets to another zone is a job of the source zone's vault nodes, under this kind.</summary>
     public const string Vault = "vault";
 
+    /// <summary>The group an ODBC proxy joins when its join token names none: a caller's connection names a proxy by its group, so a proxy always has one.</summary>
+    public const string ProxyDefaultGroup = "windows";
+
+    /// <summary>The group a peer of <paramref name="kind"/> is in when neither it nor its join token names one: <see cref="ProxyDefaultGroup"/> for a proxy, none for the others.</summary>
+    public static string? DefaultGroup(string? kind) => kind == Proxy ? ProxyDefaultGroup : null;
+
     /// <summary>Every kind, in the order the docs list them.</summary>
     public static IReadOnlyList<string> All { get; } = [Console, Gateway, Runner, Workspace, Proxy, Host, Vault];
 

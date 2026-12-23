@@ -164,7 +164,7 @@ public sealed partial class JoinService(
         }) ?? record;
         if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
 
-        var joinedGroup = request.Group ?? record.Group ?? handover?.Group;
+        var joinedGroup = request.Group ?? record.Group ?? handover?.Group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(DbDataKit.Trust.SuiteKinds.ForProduct(record.Product));
         DbDataKit.Trust.SuiteIssued issued;
         try
         {

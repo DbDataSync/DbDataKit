@@ -1,6 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Cli;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
@@ -10,13 +8,14 @@ using DbDataKit.Testing;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataOdbcProxy.Tests;
 
 /// <summary>
-/// The proxy as it runs on a machine: it joins a console with the command the console printed, keeps the console as its paired client, and then
-/// accepts on its Flight listener the credentials that console signs. Its two listeners keep their ports from the first start.
+/// The proxy as it runs on a machine: it joins a console with the command the console printed, which hands it its suite certificate, and then
+/// serves on its Flight listener the callers the console's policy lets read. Its two listeners keep their ports from the first start.
 /// </summary>
 public sealed class ProxyTests : IAsyncLifetime
 {
@@ -59,20 +58,8 @@ public sealed class ProxyTests : IAsyncLifetime
         _suite.Dispose();
     }
 
-    private static X509Certificate2 SelfSigned(string name)
-    {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddDnsName("localhost");
-        names.AddIpAddress(IPAddress.Loopback);
-        request.CertificateExtensions.Add(names.Build());
-        using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
-    }
-
     [Fact]
-    public async Task The_proxy_joins_the_console_with_the_printed_command_and_then_accepts_what_that_console_signs()
+    public async Task The_proxy_joins_the_console_with_the_printed_command_and_then_serves_the_callers_the_policy_lets_read()
     {
         var service = SuiteServices.OdbcProxy64;
         var minted = JoinTokens.Mint(new JoinScope(ProxyServer.JoinProduct(service), ServerRole.Admin), "user-7", "Ada");
@@ -94,28 +81,34 @@ public sealed class ProxyTests : IAsyncLifetime
         await ProxyServer.JoinAsync(app, settings, certificate, Ct);
 
         Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
-        var paired = settings.Pairing.Clients().Find(_console.Id)!;
-        Assert.Equal(ClientKind.Console, paired.Kind);
-        Assert.NotNull(new JoinedConsoles(new FileServerSettings(Path.Combine(_folder.FullName, FileServerSettings.FileName))).Find(_console.Id));
+        var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
+        DbDataKit.Trust.SuiteName proxy;
+        using (var held = trust.Certificate())
+            proxy = DbDataKit.Trust.SuiteCertificates.NameOf(Assert.IsType<System.Security.Cryptography.X509Certificates.X509Certificate2>(held))!;
+        // a token that names no group puts the proxy in the group windows
+        Assert.Equal((DbDataKit.Trust.SuiteKinds.Proxy, DbDataKit.Trust.SuiteKinds.ProxyDefaultGroup), (proxy.Kind, proxy.Group));
 
-        // a credential the joined console signs passes the proxy's check; the proxy serves no source yet, so the read is refused as unknown-source
-        using var holder = SelfSigned("runner-group");
-        var grant = new OdbcProxyGrantIssuer(_console.Id, _console.Key).Issue(
-            new OdbcProxyGrantRequest(settings.InstanceId(), "group-1", "sales", OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromMinutes(5));
-        var endpoint = new OdbcProxyEndpoint(settings.FlightListen, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate));
-        await using (var connection = new OdbcProxyConnection(endpoint, "sales", holder, grant))
+        // the console's policy lets runner group-1 read sales through this proxy's group; runner group-2 reads nothing
+        _suite.Rules = DbDataKit.Trust.TrustPolicy.Read(
+            $"schema: trust-policy/1\nrules:\n  - caller: runner/group-1\n    read_source: sales\n    proxy: proxy/{proxy.Group}\n", "trust-policy.yaml");
+        var runner = await Admit(DbDataKit.Trust.SuiteName.Of("runner", "group-1", "runner-1"));
+        var stranger = await Admit(DbDataKit.Trust.SuiteName.Of("runner", "group-2", "runner-2"));
+        _suite.Publish(trust, runner, stranger);
+        var endpoint = new OdbcProxyEndpoint(settings.FlightListen, proxy.Group!);
+
+        // the proxy serves no source yet, so the read the policy allows is refused as unknown-source
+        await using (var connection = await OdbcProxyConnection.OpenAsync(new DbDataKit.Trust.SuiteClient(runner), endpoint, "sales", ct: Ct))
         {
             var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT 1"), cancellationToken: Ct));
             Assert.Equal(OdbcProxyRules.UnknownSource, refused.Failure.Code);
         }
 
-        // one another console signed is refused before the source is looked at
-        var stranger = new OdbcProxyGrantIssuer("console-other", ConsoleSigningKey.Generate()).Issue(
-            new OdbcProxyGrantRequest(settings.InstanceId(), "group-1", "sales", OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromMinutes(5));
-        await using (var connection = new OdbcProxyConnection(endpoint, "sales", holder, stranger))
+        // a runner of a group the policy does not list is refused before the source is looked at
+        await using (var connection = await OdbcProxyConnection.OpenAsync(new DbDataKit.Trust.SuiteClient(stranger), endpoint, "sales", ct: Ct))
         {
             var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => connection.QueryAsync(new DatabaseCommand("SELECT 1"), cancellationToken: Ct));
-            Assert.NotEqual(OdbcProxyRules.UnknownSource, refused.Failure.Code);
+            Assert.Equal(OdbcProxyRules.NotAllowed, refused.Failure.Code);
+            Assert.Contains("group-2", refused.Message, StringComparison.Ordinal);
         }
 
         // the management API answers /version as the program, and its status only to a console's token
@@ -123,6 +116,14 @@ public sealed class ProxyTests : IAsyncLifetime
         Assert.Contains("\"product\":\"dbdatakit-proxy-x64\"", await client.GetStringAsync(new Uri(settings.Listen[0], "/version"), Ct));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri(settings.Listen[0], "/api/v1/status"), Ct)).StatusCode);
         await app.StopAsync(Ct);
+    }
+
+    private async Task<DbDataKit.Trust.SuiteTrustFolder> Admit(DbDataKit.Trust.SuiteName name)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(_folder.FullName, "peers", name.Instance)).FullName;
+        var folder = new DbDataKit.Trust.SuiteTrustFolder(directory, new DbDataKit.Trust.FileSuiteKeys(Path.Combine(directory, "keys.json")));
+        await _suite.AdmitAsync(folder, name, ["127.0.0.1", "localhost"], [], Ct);
+        return folder;
     }
 
     [Fact]
