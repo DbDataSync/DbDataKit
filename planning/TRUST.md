@@ -152,30 +152,34 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
 
-### TRUST-P7: the keys and the records move into the signer's container once, by the host on the machine (awaiting the owner)
+### TRUST-P7: the console hands its keys and records to the signer once, when its host first runs a signer (awaiting the owner)
 
 Today the signer runs in the console's process: its keys are in the console's secret store and its records in `signer/signer-records.json` in the
 console's volume. When the host starts the signer in a container of its own, they move there. Example: an administrator upgrades a machine whose
-console has 12 joined servers to the release with the signer's container. At its next start the host stops the console, moves the issuing key, the
-policy key, the root (when the signer still holds it) and the records file into the signer's folder, deletes them from the console's store and
-volume, starts the signer and then the console. The 12 servers keep their certificates and renew as before, and the host's output says what moved.
+console has 12 joined servers to the release with the signer's container. At its start the console finds that its host runs a signer and that its
+own volume still holds the keys; it hands the issuing key, the policy key, the root (when the signer still holds it) and the records file to the
+signer, and deletes them from its store and volume. The 12 servers keep their certificates and renew as before, and the console's output says what
+moved.
 
-- A (recommended): the host moves them once, on the machine, while the console is stopped. The keys never travel over a channel the console's
-  container can read, and nobody joins again. The host refuses to start the console while the console's store still holds a key the signer has,
-  naming it.
+- A: the host moves them on the machine, while the console is stopped: it starts a container of the host's image with the console's volume and the
+  signer's folder mounted, and gives it both keys. More to build (a container of its own for the move, and a way to give it the console's key), and
+  no safer: until the move the console holds the keys anyway.
 - B: a new signer makes a new root, and every server and machine joins again with a new command. Simpler to build, a clean break for every install.
-- C: the console hands the keys to the signer over the `signer` call. The console's container would read and send the keys, which is what the
-  signer's container exists to prevent.
+- C (recommended): the console hands them over with the signer's call `hand-over`. The signer takes them only while it has issued no certificate
+  and signed no policy, and refuses once it has, so a console can never replace the keys of a signer in use. The keys leave the console's container
+  once, which holds them until then in any case.
 
-### TRUST-P8: the signer is a program and image of its own, released with the services (awaiting the owner)
+### TRUST-P8: the host's own image runs the signer (awaiting the owner)
 
-The signer's container needs a program. Example: `images.json` of a release lists `dbdatakit-signer@sha256:...` beside the console's image; the
-host on the console's machine starts it with no network and only its own folder, and the image holds `dotnet` and the signer's program only.
+The signer's container needs a program. Example: on the console's machine the host makes `dbdatakit-signer` from the image the host itself runs,
+and starts `dbdatakit signer serve` in it, with no network and only its own folder.
 
-- A (recommended): a product folder `DbDataSigner/` with the program `dbdatakit-signer` and its own image, in the same release as the console's
-  image, so the console and the signer always speak the same version of `signer/1`. One more image to build, attest and pin.
-- B: the host's own image started as the signer (`dbdatakit signer serve`). No new image, but the host is released apart from the services, so the
-  console and the signer could be a release apart, and the signer's container would carry the host's whole program.
+- A: a product folder `DbDataSigner/` with the program `dbdatakit-signer` and its own image, in the same release as the console's image. One more
+  image to build, attest and pin in every release and CI workflow, and a host of the release before cannot start it.
+- B (recommended): the host's image runs the signer (`dbdatakit signer serve`, a command of the host's program). No new image: the host's image is
+  on every machine whose host runs from its image, and the signer moves with the host's own upgrade, apart from the services'. The console and the
+  signer can be a release apart, so a change to the protocol is a new `signer/<n>` that the signer answers beside the one before, as the host
+  API does.
 
 ### TRUST-P9: the host keeps a sealed copy of the signer's records each day (awaiting the owner)
 
