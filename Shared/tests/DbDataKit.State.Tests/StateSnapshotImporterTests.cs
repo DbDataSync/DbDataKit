@@ -126,7 +126,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     private static List<string> RegisteredModules(StateDatabase database)
     {
         using var connection = database.OpenConnection();
-        if (!database.Dialect.TableExists(connection, database.Layout!.Registry)) return [];
+        if (!database.Dialect.TableExists(connection, database.Layout.Registry)) return [];
         using var command = database.Command(connection, $"SELECT module FROM {database.Layout.Registry} ORDER BY module;");
         using var reader = command.ExecuteReader();
         var names = new List<string>();
@@ -137,13 +137,13 @@ public sealed class StateSnapshotImporterTests : IDisposable
     private static bool TableExists(StateDatabase database, string module, string table)
     {
         using var connection = database.OpenConnection();
-        return database.Dialect.TableExists(connection, database.Layout!.Table(module, table));
+        return database.Dialect.TableExists(connection, database.Layout.Table(module, table));
     }
 
     /// <summary>Exports the target again with the exporter and compares every table with the manifest it was imported from: counts and row digests.</summary>
     private async Task AssertSameAsManifest(StateDatabase target, SnapshotManifest manifest, params string[] except)
     {
-        var again = await Export(target, NewDirectory(), [.. manifest.Modules.Select(m => target.Layout!.Namespace(m.Name).Module)]);
+        var again = await Export(target, NewDirectory(), [.. manifest.Modules.Select(m => target.Layout.Namespace(m.Name).Module)]);
         foreach (var module in manifest.Modules)
         {
             var exported = again.Manifest.Modules.Single(m => m.Name == module.Name);
@@ -189,7 +189,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
         // the target's rows are the manifest's (checked by the exporter, independently of the importer)
         Assert.Equal(exported.Rows, result.Rows);
         Assert.Equal(exported.Tables, result.Tables);
-        Assert.Equal(target.Layout!.Namespaces.Select(n => n.Module.Name), result.Modules);
+        Assert.Equal(target.Layout.Namespaces.Select(n => n.Module.Name), result.Modules);
         Assert.True(result.Migrated);
         Assert.Empty(result.Warnings);
         await AssertSameAsManifest(target, exported.Manifest);
@@ -393,7 +393,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     private static int RegisteredVersion(StateDatabase database, string module)
     {
         using var connection = database.OpenConnection();
-        using var command = database.Command(connection, $"SELECT version FROM {database.Layout!.Registry} WHERE module = $module;");
+        using var command = database.Command(connection, $"SELECT version FROM {database.Layout.Registry} WHERE module = $module;");
         command.Bind(database, "module", module);
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
@@ -609,8 +609,8 @@ public sealed class StateSnapshotImporterTests : IDisposable
         var target = OpenTarget(engine, [SnapshotTestModules.Types]);   // other schema and prefix
         await Import(directory, target, [SnapshotTestModules.Types]);
 
-        var sourceName = source.Layout!.Table("snapshot_types", "sample");
-        var targetName = target.Layout!.Table("snapshot_types", "sample");
+        var sourceName = source.Layout.Table("snapshot_types", "sample");
+        var targetName = target.Layout.Table("snapshot_types", "sample");
         Assert.NotEqual(sourceName, targetName);
         Assert.Equal(sourceName, exported.Manifest.Modules[0].Tables.Single(t => t.Name == "sample").PhysicalName);
         Assert.Equal(2, Count(target, "snapshot_types", "sample"));
@@ -623,7 +623,7 @@ public sealed class StateSnapshotImporterTests : IDisposable
     private static string RegisteredPlacement(StateDatabase database)
     {
         using var connection = database.OpenConnection();
-        using var command = database.Command(connection, $"SELECT schema_name FROM {database.Layout!.Registry} WHERE module = 'snapshot_types';");
+        using var command = database.Command(connection, $"SELECT schema_name FROM {database.Layout.Registry} WHERE module = 'snapshot_types';");
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture)!;
     }
 

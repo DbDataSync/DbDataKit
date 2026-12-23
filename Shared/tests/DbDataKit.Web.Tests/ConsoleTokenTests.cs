@@ -229,9 +229,9 @@ public class ConsoleTokenTests
         try
         {
             using var states = new TestStateDatabases();
-            var state = states.Open("state.db", new DbDataKit.State.StateSchema([DbDataKit.State.OneTimeSchema.Values]));
+            var state = states["state.db"].Open([DbDataKit.State.IdentityModule.Module], time: _clock);
             var consoles = new Consoles(new TrustedTokenIssuer(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
-            ConsoleTokenValidator Instance() => new(Server, consoles, new StateReplayCache(new DbDataKit.State.OneTimeValues(state, _clock), "management:" + Server), _clock);
+            ConsoleTokenValidator Instance() => new(Server, consoles, new StateReplayCache(new DbDataKit.State.IdentityOneTimeValues(state), "management:" + Server), _clock);
             var (a, b) = (Instance(), Instance());
             var issuer = new ConsoleTokenIssuer(ConsoleId, _key, _clock);
 

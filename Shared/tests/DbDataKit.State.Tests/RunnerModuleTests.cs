@@ -37,7 +37,7 @@ public sealed class RunnerModuleTests : IDisposable
     public void The_layout_builds_and_every_table_is_there(string engine)
     {
         var database = Open(engine);
-        var layout = database.Layout!;
+        var layout = database.Layout;
         using var connection = database.OpenConnection();
         foreach (var table in new[] { "instance", "instance_label", "capability", "task_projection", "trigger_state" })
         {
@@ -137,7 +137,7 @@ public sealed class RunnerModuleTests : IDisposable
     {
         var database = Open(engine);
         Assert.DoesNotContain("posture_choice", DbDataKit.State.Snapshots.StateTableDefinitions.Read(RunnerModule.Module).Select(t => t.Name));
-        Assert.DoesNotContain("posture_choice", database.Layout!.Namespace(RunnerModule.Name).ExistingTables.Keys);
+        Assert.DoesNotContain("posture_choice", database.Layout.Namespace(RunnerModule.Name).ExistingTables.Keys);
         using var connection = database.OpenConnection();
         using var cmd = database.Command(RunnerModule.Name, connection, "SELECT COUNT(*) FROM {table:posture_choice};");
         Assert.ThrowsAny<System.Data.Common.DbException>(() => cmd.ExecuteScalar());

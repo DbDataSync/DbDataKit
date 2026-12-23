@@ -5,8 +5,8 @@ using Microsoft.Data.Sqlite;
 namespace DbDataKit.State;
 
 /// <summary>
-/// A product's state database, shared by its server and every process it starts. The product says which tables it has
-/// through a <see cref="StateSchema"/>; the shared fragments (<see cref="IdentitySchema"/>, <see cref="NotificationSchema"/>) are part of it.
+/// A product's state database, shared by its server and every process it starts, built from the modules the product names (<see cref="StateLayout"/>): opening it
+/// applies each module's missing migrations.
 /// <para>
 /// SQLite by default and on any deployment that has not said otherwise — phase 63 added SQL Server and
 /// PostgreSQL as alternatives for operators who would rather this lived on infrastructure they already
@@ -35,18 +35,13 @@ public partial class StateDatabase
 
     public StateDialect Dialect { get; }
 
-    private readonly StateSchema? _schema;
-
     private readonly string _appliedBy;
 
     /// <summary>False for a database opened by <see cref="OpenForImport"/>: nothing is created or migrated until the snapshot importer (or <see cref="ApplyMigrations"/>) does it.</summary>
     private bool _migrate = true;
 
-    /// <summary>
-    /// Where the database's modules are (plan 29): null for a database built from a <see cref="StateSchema"/> (the structure being replaced, kept until every product has
-    /// moved), set for one built from modules.
-    /// </summary>
-    public StateLayout? Layout { get; }
+    /// <summary>Where the database's modules are.</summary>
+    public StateLayout Layout { get; }
 
     /// <summary>The clock for every time the state layer writes itself (the registry's <c>applied_at</c>, retention, ids); tests give it a fake one.</summary>
     public TimeProvider Time { get; }
@@ -104,7 +99,6 @@ public partial class StateDatabase
     /// <summary>Applies every missing migration of the layout (what opening a database does) to a database opened for import; from then on it behaves like any other.</summary>
     public void ApplyMigrations()
     {
-        if (Layout is null) throw new InvalidOperationException("Only a database built from modules has migrations to apply.");
         using var connection = OpenRawConnection();
         StateMigrator.Apply(connection, this, Layout, _appliedBy);
         _migrate = true;
@@ -116,7 +110,6 @@ public partial class StateDatabase
     /// </summary>
     public IReadOnlyList<StateRegisteredModule> RegisteredModules()
     {
-        if (Layout is null) throw new InvalidOperationException("Only a database built from modules has a registry.");
         using var connection = OpenRawConnection();
         return [.. StateMigrator.RegisteredModules(connection, this, Layout).Select(r => new StateRegisteredModule(r.Module, r.Scope, r.Version))];
     }
@@ -127,25 +120,6 @@ public partial class StateDatabase
     {
         var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName();
         return name?.Name is { } n ? $"{n} {name.Version}" : "unknown";
-    }
-
-    /// <summary>A SQLite file.</summary>
-    public StateDatabase(string sqliteFilePath, StateSchema schema)
-        : this(StateEngineIds.Sqlite, SqliteConnectionString(sqliteFilePath), schema)
-    {
-    }
-
-    public StateDatabase(string engine, string connectionString, StateSchema schema)
-    {
-        ArgumentNullException.ThrowIfNull(schema);
-        Dialect = StateDialect.For(engine);
-        _connectionString = connectionString;
-        _schema = schema;
-        Time = TimeProvider.System;
-        _appliedBy = "";
-
-        using var connection = OpenRawConnection();
-        EnsureSchema(connection);
     }
 
     /// <summary>
@@ -188,9 +162,8 @@ public partial class StateDatabase
     public DbConnection OpenConnection()
     {
         var connection = OpenRawConnection();
-        // A server engine is verified once, when the database is opened (a pooled connection to a server is not subject to the file problem described above);
-        // the older structure keeps re-checking on every open on every engine.
-        if (_migrate && (Layout is null || Dialect.Engine == StateEngineIds.Sqlite))
+        // A server engine is verified once, when the database is opened (a pooled connection to a server is not subject to the file problem described above).
+        if (_migrate && Dialect.Engine == StateEngineIds.Sqlite)
             EnsureSchema(connection);
         return connection;
     }
@@ -216,7 +189,7 @@ public partial class StateDatabase
             throw;
         }
         Dialect.OnConnectionOpened(connection);
-        if (Layout is not null) Dialect.OnConnectionOpened(connection, Layout);
+        Dialect.OnConnectionOpened(connection, Layout);
         return connection;
     }
 
@@ -247,16 +220,15 @@ public partial class StateDatabase
     public DbCommand Command(DbConnection connection, string sql) => Command(connection, sql, module: null);
 
     /// <summary>
-    /// The same for a store of one module, whose statements may say <c>{table:name}</c> for the module's own tables as well as <c>{table:module.name}</c>; a database built from
-    /// modules renders those, and the convention type tokens (<c>CAST($doc AS {{json}})</c>), before the placeholders are rewritten.
+    /// The same for a store of one module, whose statements may say <c>{table:name}</c> for the module's own tables as well as <c>{table:module.name}</c>; the database renders
+    /// those, and the convention type tokens (<c>CAST($doc AS {{json}})</c>), before the placeholders are rewritten.
     /// </summary>
     public DbCommand Command(string module, DbConnection connection, string sql) => Command(connection, sql, module);
 
     private DbCommand Command(DbConnection connection, string sql, string? module)
     {
         if (StateCommands.Enabled) StateCommands.Add(1, new KeyValuePair<string, object?>("statement", StatementName(module, sql)), new KeyValuePair<string, object?>("engine", Dialect.Engine));
-        if (Layout is not null)
-            sql = StateTemplates.Render(Layout.Render(sql, module), Dialect);
+        sql = StateTemplates.Render(Layout.Render(sql, module), Dialect);
         var command = connection.CreateCommand();
         command.CommandText = Dialect.Engine == StateEngineIds.Sqlite
             ? sql
@@ -305,7 +277,7 @@ public partial class StateDatabase
     /// else it is <see cref="DbConnection.BeginTransaction()"/>. A store of a module that may be placed in a file (the runner's progress, run logs) begins its transactions here.
     /// </summary>
     public DbTransaction BeginTransaction(DbConnection connection, string? module = null) =>
-        module is not null && Dialect.Engine == StateEngineIds.Sqlite && Layout?.Namespace(module).File is not null && connection is SqliteConnection sqlite
+        module is not null && Dialect.Engine == StateEngineIds.Sqlite && Layout.Namespace(module).File is not null && connection is SqliteConnection sqlite
             ? sqlite.BeginTransaction(deferred: true)
             : connection.BeginTransaction();
 
@@ -343,35 +315,7 @@ public partial class StateDatabase
         return null;
     });
 
-    private void EnsureSchema(DbConnection connection)
-    {
-        if (Layout is not null)
-        {
-            StateMigrator.Apply(connection, this, Layout, _appliedBy);
-            return;
-        }
-
-        var scripts = _schema!.ScriptsFor(Dialect);
-        var currentVersion = Dialect.GetSchemaVersion(connection);
-
-        for (var i = currentVersion; i < scripts.Count; i++)
-        {
-            using (var transaction = connection.BeginTransaction())
-            {
-                foreach (var statement in scripts[i])
-                {
-                    using var cmd = connection.CreateCommand();
-                    cmd.Transaction = transaction;
-                    cmd.CommandText = statement;
-                    cmd.ExecuteNonQuery();
-                }
-
-                transaction.Commit();
-            }
-
-            Dialect.SetSchemaVersion(connection, i + 1);
-        }
-    }
+    private void EnsureSchema(DbConnection connection) => StateMigrator.Apply(connection, this, Layout, _appliedBy);
 }
 
 /// <summary>Parameter binding, in the one shape every store uses.</summary>
@@ -392,8 +336,8 @@ public static class StateCommandExtensions
     {
         var parameter = command.CreateParameter();
         parameter.ParameterName = database.Dialect.ParameterName(name);
-        // the convention types (plan 29 section 3.3) are written in their one shape only on a database built from modules; the older structure keeps handing the provider what it was given
-        parameter.Value = (database.Layout is null ? value : StateValues.ForParameter(database.Dialect, value)) ?? DBNull.Value;
+        // the convention types are written in their one shape on every engine
+        parameter.Value = StateValues.ForParameter(database.Dialect, value) ?? DBNull.Value;
         if (type is not null)
             parameter.DbType = type.Value;
         command.Parameters.Add(parameter);

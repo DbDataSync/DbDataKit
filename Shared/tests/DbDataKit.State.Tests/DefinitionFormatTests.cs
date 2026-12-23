@@ -289,7 +289,7 @@ public sealed class DefinitionFormatTests : IDisposable
         Assert.Null(instances.Get(without)!.DefinitionFormats);
 
         using var connection = database.OpenConnection();
-        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(connection, null, database.Layout!, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
+        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(connection, null, database.Layout, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
         Assert.Equal(new DefinitionFormats(1, 2), live.Single(i => i.Id == id.ToString()).DefinitionFormats!["integration"]);
         Assert.Null(live.Single(i => i.Id == without.ToString()).DefinitionFormats);
     }
