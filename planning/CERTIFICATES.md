@@ -29,8 +29,6 @@ certificates a company CA issues for the endpoints outside clients use. A certif
 
 ## Needs from other subjects
 
-- ALERTING-4: a notification when a management certificate is inside its renewal window and not renewed; the console's Servers page shows the
-  warning meanwhile.
 
 ## Open designs
 

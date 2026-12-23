@@ -94,7 +94,7 @@ the per-service Windows and systemd hosting of the four services are gone; the h
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret` (for the bootstrap and recovery secrets a service needs before it reaches the console, such as its state login and its TLS certificate's password; every other secret is set, rotated and expired from the console, OPENBAO), `cert`, `state`, `user invite` and the rest call the running service through its local channel; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (its socket is in the service's volume, docs/install.md, "The data folder and the volume") | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
+| INSTALLER-7 | Admin commands through the local API (`DbDataKit.Hosting.Local`) for all four servers: `secret` (for the bootstrap and recovery secrets a service needs before it reaches the console, such as its state login and its TLS certificate's password; every other secret is set, rotated and expired from the console, OPENBAO), and `user invite` call the running service through its local channel, each running the service's existing operation (`user invite` runs `invite create`) rather than code of its own; opening the files is `--recovery`, refused while the service runs. Under the host service the command runs inside the service's container (the host's `exec` of the service's program), so the channel never leaves the container (its socket is in the service's volume, docs/install.md, "The data folder and the volume") | none | M | with the service running, `secret set` adds the value through the channel; a direct open while it runs is refused naming `--recovery`; a test runs the command through the host in a container |
 | INSTALLER-28 | Serving groups upgrade rolling, draining first, by image under the host service (waits for the first stable release) | TESTING-5 | L | the servers suite upgrades a two-instance group with a query running; no query fails; the second instance waits for the first |
 
 ## Needs from other subjects
@@ -114,11 +114,11 @@ Moved from ENDPOINTS, whose listeners are built, because each overlaps this subj
 
 *Why here:* the clean break changes the apps test's setup, which starts the Gateway through the host service since `dist/compose` was deleted; what the quickstart becomes is decided with the container install.
 
-**Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status and pairing calls to a server carry `traceparent` like its relayed calls
+**Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status calls to a server carry `traceparent` like its relayed calls
 
 *Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
 
-*Why here:* "The console's status and pairing calls" include code pairing, which TRUST-2 deletes; which calls carry `traceparent` depends on what survives.
+*Why here:* which console calls carry `traceparent` depends on what TRUST-2 leaves.
 
 ## Proposed decisions
 
