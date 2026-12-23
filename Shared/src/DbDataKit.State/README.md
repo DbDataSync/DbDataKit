@@ -1,6 +1,6 @@
 # DbDataKit.State
 
-What the suite's own services keep to run: identity, sessions, pairings, published definitions, schedules, the work queue, runs, notifications, audit, lineage and the runner's progress. It is not the customer's data (warehouses, DbDataStore entities and their history), which lives in the customer's databases. The library is the mechanism; `DbDataKit.State.Engines` opens it on an engine, `DbDataKit.State.Cli` and `DbDataKit.State.Api` are the `state` verbs and endpoints every product has (their READMEs say what they do).
+What the suite's own services keep to run: identity, sessions, join tokens, published definitions, schedules, the work queue, runs, notifications, audit, lineage and the runner's progress. It is not the customer's data (warehouses, DbDataStore entities and their history), which lives in the customer's databases. The library is the mechanism; `DbDataKit.State.Engines` opens it on an engine, `DbDataKit.State.Cli` and `DbDataKit.State.Api` are the `state` verbs and endpoints every product has (their READMEs say what they do).
 
 ## Modules
 

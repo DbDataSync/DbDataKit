@@ -57,7 +57,7 @@ Everything above runs in CI with stand-ins (`UpstreamSignInTests` with a fake th
 
 ## How a console signs people in
 
-A console signs people in through the identity home of the first Gateway that joins it or is paired with it. Nobody sets this up by hand:
+A console signs people in through the identity home of the first Gateway that joins it. Nobody sets this up by hand:
 
 1. The Gateway joins the console (the host service does this for a container install).
 2. The console asks the Gateway where its home is (`GET /api/v1/identity/home` on the Gateway's management API, with the console's own token as `admin`). The answer is the home's issuer, its port and the fingerprint of the certificate it presents.

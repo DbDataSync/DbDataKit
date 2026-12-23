@@ -5,9 +5,7 @@ The server where people (and, later, agents) author projects in git workspaces (
 
 ```
 dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlserver|postgres --state-connection <connection string>]
-dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
 dbdatakit-workspace pair --host <console address> --token <token|-> --suite-root sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` says the server is restarted by hand
-dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
 dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
 dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
 dbdatakit-workspace project list [--repo <server directory>]
@@ -352,7 +350,7 @@ Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `
 
 ## The management API
 
-Every call needs a token a paired console issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
+Every call needs the console's suite certificate and a token it issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
 holds on the whole server or in that project.
 
 These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its

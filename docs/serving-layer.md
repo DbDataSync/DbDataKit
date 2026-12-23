@@ -17,7 +17,7 @@ Why one layer, in the owner's words:
 | **Work and authoring** (the Runner group; the Workspace) | the Runner runs everything scheduled or queued (Build's refreshes, Sync's replications, a Store model's deploy, integrations) with the bulk-write and schema-change logins; the Workspace authors and publishes what the serving layer needs | the console; the serving layer only through the paths of `docs/architecture.md`, "What runs where" |
 | **Control plane** (the console) | administration through the management APIs | administrators, on the private side |
 
-A console calls servers and a server never calls a console. The serving layer is one more paired server (a *serving group*).
+A console calls servers and a server never calls a console. The serving layer is one more server the console manages (a *serving group*).
 
 ## Principles
 

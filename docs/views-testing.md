@@ -62,13 +62,13 @@ What is real today and what is not: the **model** is published from a build proj
 
 ## 5b. Dashboards and reports as files of a Build project (plan 32 DBR29)
 
-Needs a Workspace server paired with the console and a build project made from the `retail` template; the tab **Views** of a workspace of it (`BuildViewsPanel.tsx`).
+Needs a Workspace server joined to the console and a build project made from the `retail` template; the tab **Views** of a workspace of it (`BuildViewsPanel.tsx`).
 
 1. **Open a workspace** of the project (the author role; without it the buttons are off and say so). The sample dashboard and report of the template are listed as `dashboards/retail-sales-today.yaml` and `reports/retail-sales-monthly.yaml`.
 2. **New dashboard**: name it, give it a title, add a chart and a metric, place them, **Save**. The file `dashboards/<name>.yaml` is in the workspace (its files list it). The **Fields** of a widget list the measures and attributes of the project's own semantic model (read from the workspace, not from a Gateway); a project with no model says so and takes typed names.
 3. Type a field the model does not have (`products.colour`) into a well, Save, go back and press **Check the project**: the finding names the file, the line and the engine's code (`unknown_member`). `dbdatabuild project compile --check` says the same. A report in `dashboards/` is `DBD-VIEW-001`.
 4. Open the same file in two tabs, save in one, save in the other: a **conflict** naming the stored version (the file's hash), with a reload. Saving needs the author role of the project; a viewer's Save is off with the reason.
-5. **Rows from**: choose a paired Gateway that runs the views module and the widget previews draw its rows through the console's relay (the preview of an unsaved draft, as you). With none chosen the preview says how to get rows; saving and publishing do not need them.
+5. **Rows from**: choose a Gateway the console manages that runs the views module and the widget previews draw its rows through the console's relay (the preview of an unsaved draft, as you). With none chosen the preview says how to get rows; saving and publishing do not need them.
 6. Commit and merge the workspace. Publishing a project's dashboards and reports to a Gateway from the Workspace is not built (plan 33 SC20n): publish the merged file with `dbdatakit-gateway views publish --file <the file>`, after the model (step 2). `dbdatakit-gateway views list` shows it.
 
 ## 6. Get a PDF (plan 32 DBR15)

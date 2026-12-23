@@ -170,9 +170,9 @@ its publisher. The client handed over can no longer read or change them. Nothing
 `DELETE /api/v1/settings/handovers/{client}`; what carries the client's id is then its own again.
 
 When a Workspace server of this version starts, it deletes the publisher keys an earlier version kept in its secret store
-(`dbdatakit:workspace:publisher-key:<name>`) and its list of targets, `publish-targets.json`, and says so in its log. The key's client stays paired
-on each Gateway and Runner. Hand what it published to the console first, then remove the pairing on that server:
-`dbdatakit-gateway server unpair workspace-0a1b2c` (or `dbdatakit-runner server unpair ...`).
+(`dbdatakit:workspace:publisher-key:<name>`) and its list of targets, `publish-targets.json`, and says so in its log. What the key published on a Gateway keeps its
+owner `workspace-<id>` until it is handed over: hand it to the console (`POST /api/deploys/handover`), which finds those owners in the Gateway's
+`owners` list.
 
 ### Preflight before activation
 
@@ -348,7 +348,7 @@ The Gateway's stores (`PublishedSemanticModels`, `PublishedDataSources`, `Publis
 ## Rules that hold for every kind
 
 - **A channel is part of a version's key** (preview, test, prod). Promotion publishes the same version to the next channel; bindings, not the definition, differ between channels.
-- **The publisher is a paired Publisher** with an owner scope (plan 13 W12): it sees and changes only what it published.
+- **The publisher holds the Publisher role** with an owner scope (plan 13 W12): it sees and changes only what it published.
 - **Versions are kept** until an administrator prunes them, through an API and a screen that show the active, staged and previous versions, each instance's status and what pruning would remove; an artifact goes when no kept version names it. `DefinitionPublisher.Prune` removes the versions an administrator names (or all but the newest N), never one a channel has active, staged or as its previous, nor one another version pins in `depends_on`; a file goes when no kept version names it. It is `POST /api/v1/definitions/integration/{name}/prune` on the runner and `POST /api/v1/definitions/{kind}/{name}/prune` on the Gateway's management listener (administrator; body `keep` or `versions`, and `dry_run`, which is true unless the call says false). The runner's `PackagesPage.tsx` and the Gateway's models screen show the dry run before the button that removes works. The console's versions panel of dashboards and reports (UE04) uses it too; plan 14a SL07 does not yet.
 - **Clean break, not silent:** a version in a format the program does not read is refused naming the kind, the name and both numbers.
 
