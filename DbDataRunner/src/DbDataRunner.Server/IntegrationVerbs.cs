@@ -37,6 +37,8 @@ internal static class IntegrationVerbs
             Offline = parsed.Has("offline"),
             RequirePinned = parsed.Has("locked"),
             WriteLock = !parsed.Has("no-lock-write"),
+            // a test binds its slots to connection fakes with the test connector runtime this program carries
+            TestLibraries = [typeof(DbDataKit.Connectors.Hosted.TestConnections).Assembly.Location],
         }, null);
     }
 

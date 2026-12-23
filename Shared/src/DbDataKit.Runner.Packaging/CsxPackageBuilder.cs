@@ -30,6 +30,12 @@ public sealed class PackageBuildOptions
 
     /// <summary>Makes the handler the restore's requests go through, one per source: a server passes its outbound gate's; null uses NuGet's own.</summary>
     public Func<HttpMessageHandler>? HttpHandler { get; init; }
+
+    /// <summary>
+    /// The assemblies a test script compiles against beside DbDataKit.Jobs and the simulator: the test connector runtime (<c>DbDataKit.Connectors.Hosted.dll</c>) and what it uses, as the test host that runs the tests has them.
+    /// With <c>DbDataKit.Connectors.Hosted</c> among them a test has <c>TestConnections</c> by its name.
+    /// </summary>
+    public IReadOnlyList<string> TestLibraries { get; init; } = [];
 }
 
 /// <summary>What a build made: whether it worked, a sentence, every finding, the package, its tasks and the files of the package (relative to <c>files/</c>).</summary>

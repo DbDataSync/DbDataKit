@@ -57,7 +57,7 @@ public sealed class IntegrationTests(IntegrationBuildSettings build, Integration
         try
         {
             var packaged = Path.Combine(scratch, "build");
-            var options = build.Options(writeLock: false);
+            var options = build.Options(writeLock: false, IntegrationTester.TestLibrariesIn(Path.GetDirectoryName(TestHostPath())!));
             var built = IntegrationProject.ProjectFile(root) is { } file
                 ? await CsxPackageBuilder.BuildCompiledAsync(root, file, packaged, options, cancellationToken).ConfigureAwait(false)
                 : await CsxPackageBuilder.BuildAsync(root, packaged, options, cancellationToken).ConfigureAwait(false);

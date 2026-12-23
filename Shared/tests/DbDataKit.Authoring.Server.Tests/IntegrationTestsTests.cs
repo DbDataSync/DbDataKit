@@ -96,18 +96,58 @@ public sealed class IntegrationTestsTests : IClassFixture<IntegrationTestsTests.
         Test("socket.csx", "using var client = new System.Net.Sockets.TcpClient();\nawait client.ConnectAsync(\"1.1.1.1\", 443);\n");
         Test("reads.csx", $"var text = System.IO.File.ReadAllText(\"{secret}\");\n");
         Test("fixture.csx", "True(System.IO.File.Exists(System.IO.Path.Combine(Project, \"package.yaml\")), \"the project's copy is missing\");\n");
+        File.WriteAllText(Path.Combine(Project, "src", "count.csx"), Count);
+        File.AppendAllText(Path.Combine(Project, "package.yaml"), "  - name: count\n    entry: { type: Integration.Count }\n    capabilities: [hosted-connections]\n    triggers:\n      - manual: true\n");
+        Test("count.csx", CountTest);
 
         await using var served = Serve();
         var report = await RunAsync(new IntegrationTestSettings(new SandboxClient(served.Socket, LauncherFolder), SandboxMissing.Refuse));
 
         Assert.Equal("sandboxed", report.Isolation);
-        Assert.True(report.Tests.Count == 4, report.Message);
+        Assert.True(report.Tests.Count == 5, report.Message);
         Assert.Contains(report.Tests, t => t.File == "tests/hello.csx" && t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/fixture.csx" && t.Passed);
+        Assert.Contains(report.Tests, t => t.File == "tests/count.csx" && t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/socket.csx" && !t.Passed);
         Assert.Contains(report.Tests, t => t.File == "tests/reads.csx" && !t.Passed);
         Assert.True(Directory.Exists(Path.Combine(LauncherFolder, "shared", IntegrationTests.TestHostShares)));
     }
+
+    // a job written for hosted connections, and its test with the test connector runtime: a file share and a DuckDB table, no network
+    private const string Count = """
+        namespace Integration;
+
+        public sealed class CountSlots : Slots
+        {
+            public Slot<DbDataKit.Connections.Api.Files.IFilesConnection> Inbox { get; } = new("inbox", "sftp");
+            public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", "duckdb");
+        }
+
+        [RunnerTask("count"), HostedConnections]
+        public sealed class Count : RunnerJob<NoInput, NoProgress, CountSlots>
+        {
+            protected override async Task RunAsync(CancellationToken ct)
+            {
+                await using var inbox = await Slots.Inbox.OpenAsync(ct);
+                var files = await inbox.ListAsync("/", cancellationToken: ct);
+                await using var warehouse = await Slots.Warehouse.OpenAsync(ct);
+                await warehouse.ExecuteAsync(new DbDataKit.Connections.Api.Database.DatabaseCommand($"insert into counts values ({files.Count})"), ct);
+            }
+        }
+
+        """;
+
+    private const string CountTest = """
+        var connections = new TestConnections("count").Files("inbox", new FakeFileShare().Put("a.csv", "1").Put("b.csv", "2")).Database("warehouse");
+        await connections.ExecuteAsync("warehouse", "create table counts (n integer)");
+        var sim = new RunSimulator<Integration.Count>(slots: connections.Opener);
+        await sim.RunAsync();
+        True(sim.Outcome == DbDataKit.Monitoring.RunOutcome.Succeeded, "the run did not succeed: " + sim.Failure?.Message);
+        True(connections.Calls.Any(c => c.Operation == "database.execute"), "the job wrote nothing");
+        sim.Dispose();
+        await connections.DisposeAsync();
+
+        """;
 
     private sealed record Served(string Socket, CancellationTokenSource Stop, Task Serving, Socket Listener) : IAsyncDisposable
     {

@@ -50,6 +50,13 @@ public static class IntegrationTester
 {
     public static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>The assembly, and namespace, of the test connector runtime (<c>TestConnections</c>) a test binds its slots with.</summary>
+    public const string TestConnectionsAssembly = "DbDataKit.Connectors.Hosted";
+
+    /// <summary>The test libraries of a test host's folder (<see cref="PackageBuildOptions.TestLibraries"/>): its <c>DbDataKit.*</c> assemblies, which hold the test connector runtime and what it uses.</summary>
+    public static IReadOnlyList<string> TestLibrariesIn(string folder) =>
+        Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder, "DbDataKit.*.dll").Order(StringComparer.Ordinal)] : [];
+
     public static async Task<PackageTestResult> TestAsync(string root, PackageBuildOptions options, CancellationToken cancellationToken = default)
     {
         root = Path.GetFullPath(root);
@@ -92,15 +99,20 @@ public static class IntegrationTester
         root = Path.GetFullPath(root);
         var closure = new Closure();
         foreach (var (key, value) in build.Closure!.Compile) closure.Compile[key] = value;
-        var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly, typeof(DbDataKit.Connectors.Hosted.TestConnections).Assembly)
+        var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly)
             .Concat(CsxPackageBuilder.LibraryReferences()).Append(build.AssemblyPath!).Concat(build.Closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // the test libraries the references do not hold already, by simple name: one copy of each assembly
+        var names = hostReferences.Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        hostReferences.AddRange(options.TestLibraries.Where(l => names.Add(Path.GetFileNameWithoutExtension(l))));
+        var hosted = hostReferences.Any(r => Path.GetFileNameWithoutExtension(r).Equals(TestConnectionsAssembly, StringComparison.OrdinalIgnoreCase));
         var compiler = new CsxCompiler(new CsxCompilerOptions
         {
             CacheDirectory = Path.Combine(options.CacheDirectory, "csx"),
             HostReferences = hostReferences,
             BannedNamespaces = [],
             GlobalsType = typeof(IntegrationTestGlobals),
-            Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Connectors.Hosted", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
+            Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State",
+                .. (hosted ? new[] { TestConnectionsAssembly } : [])],
         });
 
         var compiled = new List<CompiledTest>();
