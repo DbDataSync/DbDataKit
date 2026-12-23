@@ -21,13 +21,16 @@ namespace DbDataKit.Server.Servers.Tests;
 /// <summary>
 /// An ODBC proxy joined to a real console, in this process: an administrator publishes a source through the console's relay, a Runner group the console's
 /// policy lets read it reads it with its suite certificate, a group the policy does not list is refused, and the proxy keeps serving the source after a
-/// restart while the console is stopped. Each read is in the proxy's audit with the group and the run it was for. A build machine has no ODBC driver for an Access file, so the proxy opens a DuckDB file in its place
+/// restart while the console is stopped. Each read is in the proxy's audit with the group and the run it was for. A Runner's task connection names the proxy only by the name the console
+/// lists it under, and the Runner finds its address and its peer in the policy the console published. A build machine has no ODBC driver for an Access file, so the proxy opens a DuckDB file in its place
 /// (<see cref="DuckDbInPlaceOfOdbc"/>), after resolving the source's login from its store as it does for a driver.
 /// </summary>
 public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
 {
     private const string Group = "runner-group-1";
     private const string ProxyGroup = "plant-a";
+    /// <summary>The name the console lists the proxy under, as the 32-bit program of the machine winsrv01 joins.</summary>
+    private static readonly string ProxyName = ProxyServer.JoinName(SuiteServices.OdbcProxy32, "winsrv01");
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-e2e-proxy-" + Guid.NewGuid().ToString("N")[..8]);
     private DbDataKit.Trust.SuiteTrustFolder caller = null!;
     private WebApplication console = null!;
@@ -71,7 +74,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         // the policy lets the Runners of the group read the source sales through the proxies of group plant-a
         Assert.Null(console.Services.GetRequiredService<ConsoleSuiteTrust>().SavePolicy(
             $"schema: {DbDataKit.Trust.TrustPolicy.Schema}\nrules:\n  - caller: runner/{Group}\n    read_source: sales\n    proxy: proxy/{ProxyGroup}\n"));
-        proxyId = (await JoinProxyAsync("Access proxy")).InstanceId;
+        proxyId = (await JoinProxyAsync(ProxyName)).InstanceId;
         // an instance of the Runner group, as the caller: its suite certificate from the same console
         caller = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(root, "runner-trust"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "runner-key.pem")));
         await TestJoins.IssueAsync(console, caller, "127.0.0.1", "runner-1", DbDataKit.Trust.SuiteKinds.Runner, Group);
@@ -79,10 +82,10 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         viewerId = TestPeople.Create(console.Services, "Val Viewer", ConsoleRole.Viewer).Id;
     }
 
-    /// <summary>Joins the proxy as its join token does: its suite certificate of group plant-a, listed by the console, holding the console's policy.</summary>
+    /// <summary>Joins the proxy as its join token does: its suite certificate of group plant-a, listed by the console with the Flight listener its join tells, holding the console's policy.</summary>
     private Task<RegisteredInstance> JoinProxyAsync(string name) =>
         TestJoins.JoinAsync(console, proxy!.Services.GetRequiredService<SuiteTrustService>().Folder, settings.Listen[0], settings.InstanceId(), DbDataKit.Trust.SuiteKinds.Proxy, ProxyGroup,
-            ServerRole.Admin, name, ProxyServer.JoinProduct(SuiteServices.OdbcProxy32));
+            ServerRole.Admin, name, ProxyServer.JoinProduct(SuiteServices.OdbcProxy32), ProxyServer.JoinListeners(settings));
 
     /// <summary>The console's policy now, kept by the proxy and the caller as the console's push keeps it: it lists every certificate the console issued.</summary>
     private async Task PublishAsync()
@@ -206,6 +209,69 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.Contains(entries, e => e.Command.StartsWith("source.", StringComparison.Ordinal) && e.UserId == "runner-group-2" && e.Outcome.StartsWith("refused", StringComparison.Ordinal));
     }
 
+    private sealed class NoLogins : DbDataKit.Runner.Connections.ISlotResolver
+    {
+        public IReadOnlyDictionary<string, string> Handles(DbDataKit.Jobs.TaskRef task, IReadOnlyList<DbDataKit.Runner.Connections.ConnectionSlot> slots) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<DbDataKit.Runner.Connections.ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<DbDataKit.Runner.Connections.ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) => throw new NotSupportedException("a proxy source has no login of its own on the Runner");
+    }
+
+    /// <summary>
+    /// The ids a Runner's task reads from the source sales through its hosted connection, the connection file naming the proxy only by <paramref name="proxyName"/>: the Runner in
+    /// <paramref name="from"/> takes the proxy's address and peer from the policy it holds, as the Runner's host does.
+    /// </summary>
+    private static async Task<List<string>> ReadThroughRunnerAsync(DbDataKit.Trust.SuiteTrustFolder from, string proxyName)
+    {
+        var loaded = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(
+            $"schema: connection/2\nname: sales-access\nengine: odbc\naccess: readonly\nodbc_proxy: {{ proxy: {proxyName}, source: sales }}\n", "connections/sales-access.yml");
+        Assert.DoesNotContain(loaded.Diagnostics, d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error);
+        var runtime = new DbDataKit.Runner.Connectors.RunnerConnectorRuntime(new DbDataKit.Runner.Connections.InMemoryConnectionCatalog([loaded.Definition!]),
+            new DbDataKit.Secrets.SecretResolverChain([new DbDataKit.Secrets.EnvSecretProvider(_ => null)]), new NoLogins(), new DbDataKit.Runner.Connectors.ConnectorRuntimeOptions
+            {
+                OdbcProxyClient = new DbDataKit.Trust.SuiteClient(from),
+                OdbcProxies = () => from.Policy()?.Proxies,
+            });
+        var hosted = await runtime.OpenAsync(new DbDataKit.Runner.Protocol.Server.HostedOpenRequest(Guid.NewGuid(), new DbDataKit.Jobs.TaskRef("orders", "prod", "pull"), "sales", "sales-access",
+            DbDataKit.Connections.Api.Database.DatabaseApi.Id, "default", false), Ct);
+        await using var db = (IDatabaseConnection)hosted.Connection;
+        await using var result = await db.QueryAsync(new DatabaseCommand("SELECT region FROM orders WHERE region = 'east' ORDER BY id"), cancellationToken: Ct);
+        var regions = new List<string>();
+        await foreach (var batch in result.ReadBatchesAsync(Ct))
+            for (var i = 0; i < batch.Length; i++) regions.Add(((Apache.Arrow.StringArray)batch.Column(0)).GetString(i));
+        return regions;
+    }
+
+    [Fact]
+    public async Task A_Runner_reads_a_source_of_the_proxy_named_only_by_its_joined_name_and_a_group_the_policy_does_not_list_is_refused()
+    {
+        var reference = ProxySources.LoginReference("sales");
+        Assert.Equal(HttpStatusCode.OK, (await As(adminId, HttpMethod.Put, $"/relay/{proxyId}/api/v1/sources/sales", new
+        {
+            connection_string = "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=C:\\data\\sales.accdb;Uid=reader;Pwd=" + reference,
+            logins = new Dictionary<string, string> { [reference] = "Pa55-word" },
+        })).Status);
+
+        // the console lists the proxy under its machine's name with the Flight listener its join told, and publishes that in the policy every peer holds
+        var listed = Assert.Single(caller.Policy()!.Proxies);
+        Assert.Equal((ProxyName, proxyId, ProxyGroup, settings.FlightListen.GetLeftPart(UriPartial.Authority)), (listed.Name, listed.Instance, listed.Group, listed.Address.GetLeftPart(UriPartial.Authority)));
+        Assert.Equal(["east", "east"], await ReadThroughRunnerAsync(caller, ProxyName));
+
+        // a Runner of a group the policy lists no rule for finds the proxy the same way, and the proxy refuses it naming the source and its group
+        var other = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(root, "other-trust"), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "other-key.pem")));
+        await TestJoins.IssueAsync(console, other, "127.0.0.1", "runner-9", DbDataKit.Trust.SuiteKinds.Runner, "runner-group-2");
+        await PublishAsync();
+        var refused = await Assert.ThrowsAsync<DbDataKit.Connections.Api.ConnectionApiException>(() => ReadThroughRunnerAsync(other, ProxyName));
+        Assert.Equal(OdbcProxyRules.NotAllowed, refused.Failure.Code);
+        Assert.Contains("runner group runner-group-2", refused.Message, StringComparison.Ordinal);
+
+        // a name no joined proxy has is refused before anything connects, naming the proxies that did join
+        var unknown = await Assert.ThrowsAsync<DbDataKit.Connections.Api.ConnectionApiException>(() => ReadThroughRunnerAsync(caller, "winsrv09"));
+        Assert.Equal(DbDataKit.Runner.Connectors.RunnerConnectorRuntime.OdbcProxyUnknown, unknown.Failure.Code);
+        Assert.Contains(ProxyName, unknown.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_source_is_kept_in_the_consoles_repository_and_a_proxy_that_replaces_a_lost_one_gets_it_back_and_reads_only_once_its_login_is_typed()
     {
@@ -235,7 +301,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Directory.CreateDirectory(ProxyDirectory);
         proxyCertificate = ProxyServer.Certificate(SuiteServices.OdbcProxy32, ProxyDirectory);
         await StartProxyAsync();
-        proxyId = (await JoinProxyAsync("Access proxy 2")).InstanceId;
+        proxyId = (await JoinProxyAsync("winsrv02-x32")).InstanceId;
         await PublishAsync();
         Assert.NotEqual(lost, proxyId);
         var (early, refusedEarly) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");

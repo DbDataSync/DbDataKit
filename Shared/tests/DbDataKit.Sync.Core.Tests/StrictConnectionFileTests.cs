@@ -43,7 +43,7 @@ public sealed class StrictConnectionFileTests : IDisposable
     [Fact]
     public void A_connection_reached_through_an_odbc_proxy_is_refused_naming_the_rule_so_a_replication_cannot_use_it_as_a_source_or_a_target()
     {
-        var ex = Refused("schema: connection/2\nname: orders\nengine: odbc\naccess: readonly\nodbc_proxy: { address: 'https://winsrv01:7860', certificate: 'sha256:" + new string('a', 64) + "', source: sales }\n");
+        var ex = Refused("schema: connection/2\nname: orders\nengine: odbc\naccess: readonly\nodbc_proxy: { proxy: winsrv01, source: sales }\n");
         var d = Assert.Single(ex.Diagnostics, x => x.KeyPath == "odbc_proxy");
         Assert.Equal(DbDataKit.Connections.ConnectionDefinitionLoader.KindNotKept, d.Code);
         Assert.Contains("'orders'", d.Message);

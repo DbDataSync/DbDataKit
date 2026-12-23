@@ -10,6 +10,13 @@ namespace DbDataKit.Web.Trust;
 /// </summary>
 public sealed record RegisteredInstance(string InstanceId, string Name, Uri Url, string Kind, string? Group, int ApiVersion, DateTimeOffset? JoinedAt, ServerRole Ceiling = ServerRole.None, int? Generation = null)
 {
+    /// <summary>Where the services read through it, for an ODBC proxy: its Flight listener, as its join told the console (<c>flight:</c>); null for every other server.</summary>
+    public Uri? Flight { get; init; }
+
+    /// <summary>The ODBC proxy this entry is, as the published policy lists it; null when it is not a proxy, or its join told no Flight listener.</summary>
+    public DbDataKit.Trust.JoinedProxy? AsProxy() =>
+        Kind == DbDataKit.Trust.SuiteKinds.Proxy && Flight is { } flight && Group is { Length: > 0 } group ? new(Name, InstanceId, group, flight) : null;
+
     /// <summary>The peer the server's suite certificate names.</summary>
     public DbDataKit.Trust.SuiteName Peer => DbDataKit.Trust.SuiteName.Of(Kind, Group, InstanceId);
 
@@ -44,8 +51,9 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
             _ = int.TryParse(Text("apiVersion"), CultureInfo.InvariantCulture, out var version);
             var ceiling = entry.Get("ceiling") is YamlSequence roles && ServerRoles.TryParse(roles.Items.OfType<YamlScalar>().Select(r => r.Value), out var parsed) ? parsed : ServerRole.None;
             int? generation = int.TryParse(Text("generation"), CultureInfo.InvariantCulture, out var g) && g >= 1 ? g : null;
+            Uri? flight = Text("flight") is { } f && Uri.TryCreate(f, UriKind.Absolute, out var parsedFlight) && parsedFlight.Scheme == Uri.UriSchemeHttps ? parsedFlight : null;
             if (all.All(i => i.InstanceId != id))
-                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation));
+                all.Add(new RegisteredInstance(id, Text("name") ?? id, uri, peer.Kind, peer.Group, version, Time(Text("joined")), ceiling, generation) { Flight = flight });
         }
         return all;
     }
@@ -74,7 +82,10 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
     public RegisteredInstance Add(JoinedServer server)
     {
         var kind = DbDataKit.Trust.SuiteKinds.ForProduct(server.Product) ?? throw new ArgumentException($"'{server.Product}' is not a server that joins.", nameof(server));
-        var instance = Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, kind, server.Group, ManagementApi.Version, server.JoinedAt, server.Ceiling, server.Generation));
+        // an ODBC proxy tells its Flight listener at its join; the services that read through it find it by its name in the published policy
+        var flight = kind == DbDataKit.Trust.SuiteKinds.Proxy && server.Listeners?.GetValueOrDefault(DbDataKit.Trust.JoinedProxy.FlightListenSetting) is [var listen, ..]
+            ? DbDataKit.Trust.JoinedProxy.FlightAddress(server.Address, listen) : null;
+        var instance = Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, kind, server.Group, ManagementApi.Version, server.JoinedAt, server.Ceiling, server.Generation) { Flight = flight });
         Recorded?.Invoke(instance);
         return instance;
     }
@@ -89,7 +100,7 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
     {
         _file.Upsert(instance.InstanceId,
             $"{{id: {YamlText.FlowScalar(instance.InstanceId)}, name: {YamlText.FlowScalar(instance.Name)}, url: {YamlText.FlowScalar(instance.Url.AbsoluteUri)}, peer: {YamlText.FlowScalar(instance.Peer.ToString())}, " +
-            $"apiVersion: {instance.ApiVersion.ToString(CultureInfo.InvariantCulture)}, {(instance.Ceiling != ServerRole.None ? $"ceiling: {YamlText.FlowList(ServerRoles.Names(instance.Ceiling))}, " : "")}{(instance.Generation is { } generation ? $"generation: {generation.ToString(CultureInfo.InvariantCulture)}, " : "")}joined: {Stamp(instance.JoinedAt ?? _clock.GetUtcNow())}}}");
+            $"apiVersion: {instance.ApiVersion.ToString(CultureInfo.InvariantCulture)}, {(instance.Ceiling != ServerRole.None ? $"ceiling: {YamlText.FlowList(ServerRoles.Names(instance.Ceiling))}, " : "")}{(instance.Generation is { } generation ? $"generation: {generation.ToString(CultureInfo.InvariantCulture)}, " : "")}{(instance.Flight is { } f ? $"flight: {YamlText.FlowScalar(f.GetLeftPart(UriPartial.Authority))}, " : "")}joined: {Stamp(instance.JoinedAt ?? _clock.GetUtcNow())}}}");
         return instance;
     }
 

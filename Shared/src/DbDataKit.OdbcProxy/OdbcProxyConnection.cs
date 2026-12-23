@@ -16,12 +16,22 @@ using Grpc.Net.Client;
 namespace DbDataKit.OdbcProxy;
 
 /// <summary>
-/// Where a proxy listens and the group it belongs to: a caller accepts a proxy whose suite certificate chains to the suite's root and names that group.
+/// Where a proxy listens, the group it belongs to and, when the caller named a joined proxy, its instance: a caller accepts a proxy whose suite
+/// certificate chains to the suite's root and names that group (and that instance).
 /// </summary>
-public sealed record OdbcProxyEndpoint(Uri Address, string Group)
+public sealed record OdbcProxyEndpoint(Uri Address, string Group, string? Instance = null)
 {
     /// <summary>What a caller expects of the proxy's certificate.</summary>
-    public DbDataKit.Trust.SuiteExpectation Expect => DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
+    public DbDataKit.Trust.SuiteExpectation Expect => Instance is { } instance
+        ? DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteName.Of(DbDataKit.Trust.SuiteKinds.Proxy, Group, instance))
+        : DbDataKit.Trust.SuiteExpectation.Exactly(DbDataKit.Trust.SuiteKinds.Proxy, Group);
+
+    /// <summary>The joined proxy <paramref name="proxy"/> as the published policy lists it: its Flight listener, and only its own certificate taken.</summary>
+    public static OdbcProxyEndpoint Of(DbDataKit.Trust.JoinedProxy proxy)
+    {
+        ArgumentNullException.ThrowIfNull(proxy);
+        return new(proxy.Address, proxy.Group, proxy.Instance);
+    }
 }
 
 /// <summary>
