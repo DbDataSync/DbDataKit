@@ -131,12 +131,11 @@ The other routes are outside these paths and stay: `GET /api/v1/info`, `GET|POST
 
 | Part | What it does today | Goes |
 | --- | --- | --- |
-| `WorkspaceServer.Build` | wires the engine | **Stays**; the `WorkspacePublishing` it made with the secret store is gone, and it deletes the publisher keys an earlier version kept (`WorkspaceSecrets.ForgetPublisherKeysAsync`) |
+| `WorkspaceServer.Build` | wires the engine | **Stays**; the `WorkspacePublishing` it made with the secret store is gone |
 | `WorkspaceAdminCommand.Publisher` (`dbdataworkspace publisher pair\|list`) and its line in `WorkspaceCli` | pairs a key with a target from the command line, and lists the keys | **Removed** |
 | `WorkspaceAdminCommand.Project`, `WorkspaceAdminCommand.Workspace`, `WorkspaceCli`, `WorkspaceService`, `WorkspaceState` | the server's command line, its service and its state | **Stays** |
-| `WorkspaceSecrets` | the server's secret store: the state connection's login, and the publisher keys (`dbdatakit:workspace:publisher-key:<name>`) | **Stays** for the state login; the server deletes the publisher keys in it when it starts (`ForgetPublisherKeysAsync`) |
+| `WorkspaceSecrets` | the server's secret store: the state connection's login | **Stays**: the server's secret store, for the state login |
 | `WorkspaceSettings`: `BuildExecutable`, `SyncPlatform`, `RunnerExecutable`, `DotnetExecutable`, `IntegrationSources`, `IntegrationCache` | where the child programs and the integrations' packages are, and the platform a Sync package's libraries are restored for | **Stays** until CLI replaces the programs |
-| `WorkspaceStore`: `SetPublisherKey`, `PublisherKeys`, `RemovePublisherKey`; the table `publisher_key` of `WorkspaceModule` (`DbDataKit.State`) | the references to the keys | **Removed** (the table goes by the module's second migration) |
 
 ### Callers outside these projects
 
