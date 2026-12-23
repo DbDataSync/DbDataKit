@@ -31,6 +31,5 @@
     <None Include="..\..\..\Shared\tests\DbDataKit.Semantic.Tests\conformance\catalog\**;..\..\..\Shared\tests\DbDataKit.Semantic.Tests\conformance\data\**" Link="semantic\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="PdfPig" />
     <ProjectReference Include="..\..\src\DbDataGateway.Server\DbDataGateway.Server.csproj" />
-    <ProjectReference Include="..\..\src\DbDataGateway.Worker\DbDataGateway.Worker.csproj" />
   </ItemGroup>
 </Project>

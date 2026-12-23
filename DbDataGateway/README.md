@@ -6,17 +6,16 @@ back as Arrow record batches, **compressed**. Its main job is shrinking result s
 dictate how you use it.
 
 ```
-Flight SQL client ──gRPC/TLS──▶ DbDataGateway (x64) ──▶ SQL Server / DuckDB / 64-bit ODBC drivers
-                                      │
-                                      └─ loopback Flight ─▶ DbDataGateway.Worker (x86) ──▶ 32-bit ODBC drivers
+Flight SQL client ──gRPC/TLS──▶ DbDataGateway (x64) ──▶ SQL Server / DuckDB / PostgreSQL / 64-bit ODBC drivers
 ```
 
 * .NET 10, Kestrel. It runs in a Linux container under the host service (`dbdatakit`, [docs/host-service.md](../docs/host-service.md)), which
   starts it and joins it to the console, on Linux and on Windows (in the VM keeper's VM). Its release is one linux-x64 zip (framework-dependent, needs
-  the .NET 10 runtime), which its image is built from. Analysis Services sources, Windows password sign-in (`Auth.Windows`) and `Bitness: x86` ODBC
-  sources are Windows-only (no 32-bit worker on Linux): a Linux server refuses a configuration that asks for them, naming the setting. The ODBC
-  proxy serves Windows-only and 32-bit ODBC drivers to it from a Windows machine ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
-* The 32-bit worker and the Analysis Services executor are built and tested on Windows from the checkout (`build/publish.ps1`).
+  the .NET 10 runtime), which its image is built from. Analysis Services sources and Windows password sign-in (`Auth.Windows`) are Windows-only: a
+  Linux server refuses a configuration that asks for them, naming the setting. An Analysis Services model is read through the ODBC proxy
+  on a Windows machine ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
+* A data source reads only the 64-bit ODBC drivers installed beside the Gateway. A source behind a 32-bit or Windows-only driver is read
+  by a Runner task through the 32-bit ODBC proxy (`dbdatakit-proxy-x32`, [docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 * It generates its own self-signed TLS certificate.
 
 ## Engines
@@ -35,7 +34,7 @@ Flight SQL client ──gRPC/TLS──▶ DbDataGateway (x64) ──▶ SQL Serv
 ## Quick start
 
 ```powershell
-./build/publish.ps1                 # -> artifacts/publish/win-x64 (dbdatakit-gateway.exe + worker\)
+./build/publish.ps1                 # -> artifacts/publish/win-x64 (dbdatakit-gateway.exe)
 cd artifacts/publish/win-x64
 ./dbdatakit-gateway.exe identity service-account-add --name me && ./dbdatakit-gateway.exe identity token-create --account me --name laptop   # a home user and its personal access token (shown once)
 # edit %ProgramData%\DbDataKit\gateway\config\server.yaml (see config.example\), then:
@@ -99,7 +98,7 @@ data source selectable it describes the gateway alone.
 | `FLIGHT_SQL_SERVER_ARROW_VERSION` | The Apache Arrow library version |
 | `FLIGHT_SQL_SERVER_READ_ONLY` | `true` when the data source has no `AllowWrites` (see the caveat under Limitations) |
 | `FLIGHT_SQL_SERVER_SQL` / `_SUBSTRAIT` / `_CANCEL` / `_BULK_INGESTION` | `true` / `false` / `false` / `false` |
-| `SQL_IDENTIFIER_QUOTE_CHAR` | `"` for SQL Server and DuckDB; the driver's own character for ODBC (the 32-bit worker's too) |
+| `SQL_IDENTIFIER_QUOTE_CHAR` | `"` for SQL Server and DuckDB; the driver's own character for ODBC |
 | `SQL_IDENTIFIER_CASE`, `SQL_QUOTED_IDENTIFIER_CASE`, `SQL_NULL_ORDERING` | SQL Server and DuckDB only: case-insensitive; nulls sort low (SQL Server) or at the end (DuckDB) |
 
 ## Parameters
@@ -121,8 +120,7 @@ this for you.
 ## Releases and installation
 
 DbDataGateway lives in the DbDataKit repository. Work happens on short feature branches and reaches `main` by pull request (rebase
-merge); `.github/workflows/dbdatagateway-ci.yml` runs on the pull request and again on `main`: the Linux suite, and on Windows the tests of the
-32-bit worker. A release is cut by dispatching `.github/workflows/dbdatagateway-release.yml` against `main` (or `-f sha=<commit>` for an older
+merge); `.github/workflows/dbdatagateway-ci.yml` runs on the pull request and again on `main`: the suite, on Linux. A release is cut by dispatching `.github/workflows/dbdatagateway-release.yml` against `main` (or `-f sha=<commit>` for an older
 commit on it), which needs a green CI run for that exact commit. It builds with `scripts/package.sh` and publishes a GitHub release in this
 repository containing `dbdatakit-gateway-v<version>-linux-x64.zip`, its PDF export component, `SHA256SUMS` and `install.sh`, tagged `dbdatakit-gateway/v<version>`; it pushes no
 branch. The version is the UTC build time, `YYYY.M.D.HHmm` (for example `2026.10.17.1530`); a `-beta` suffix marks a prerelease. See
@@ -142,7 +140,7 @@ Settings are YAML files in the `config` folder of the data directory: `/data/con
 
 ```
 config/
-  server.yaml            listen, tls, secrets, compression, hosting, worker, logging switches, schemaVersion
+  server.yaml            listen, tls, secrets, compression, hosting, logging switches, schemaVersion
   gateway/auth.yaml        sessions, lockout, pass-through, Windows sign-in, JWT and its mappings
   connections/<name>.yaml  one data source per file, in the shared connection format (connection/1); the file name is the data source name
 ```
@@ -155,7 +153,7 @@ repository at its next pass. A file changed both on the Gateway and in the conso
 the Gateway back until a person keeps one side; the Gateway's read of its copy and its log say why. Every gateway of a group follows the part the
 console sent to one of them through the group's state, keeping its own listen addresses in `server.yaml`.
 
-A data source is the same file a Sync or Build connection is (`schema: connection/1`): `engine` (`sqlserver`, `odbc`, `duckdb`, `postgres` or `flightsql`), `connection_string` (or `address` for SQL Server, or a whole-string `connection_string_secret`), the login as `auth: { mode: sql, user: ..., password_secret: env:NAME }` (a reference, never the password; a plaintext credential in the connection string is refused), `tls`, `timeouts: { command_s: ... }`, and what only the gateway has under `extensions.gateway` (`pass_through`, `bitness`, `classifier`, `allow_writes`, `metadata`, `allowed_directories`, the limits, `batch_size`, `compression`; snake_case keys). **`allow_writes` and `allowed_directories` are not part of any published definition** (plan 13c D19, owner decision of 2026-11-09, corrected the same day): a publishing client's definition that carries either is refused (403, naming the field and the line), and a publish replaces the whole file, so a data source a client publishes is read-only and reads no directories outside its database. Editing a published data source file on the gateway is not supported (the next publish overwrites it); nothing guards against it. A source that cannot write connects with the read login and one that can with the write login. A data source file of earlier releases (no `schema:`) is refused with a message naming it.
+A data source is the same file a Sync or Build connection is (`schema: connection/1`): `engine` (`sqlserver`, `odbc`, `duckdb`, `postgres` or `flightsql`), `connection_string` (or `address` for SQL Server, or a whole-string `connection_string_secret`), the login as `auth: { mode: sql, user: ..., password_secret: env:NAME }` (a reference, never the password; a plaintext credential in the connection string is refused), `tls`, `timeouts: { command_s: ... }`, and what only the gateway has under `extensions.gateway` (`pass_through`, `classifier`, `allow_writes`, `metadata`, `allowed_directories`, the limits, `batch_size`, `compression`; snake_case keys). **`allow_writes` and `allowed_directories` are not part of any published definition** (plan 13c D19, owner decision of 2026-11-09, corrected the same day): a publishing client's definition that carries either is refused (403, naming the field and the line), and a publish replaces the whole file, so a data source a client publishes is read-only and reads no directories outside its database. Editing a published data source file on the gateway is not supported (the next publish overwrites it); nothing guards against it. A source that cannot write connects with the read login and one that can with the write login. A data source file of earlier releases (no `schema:`) is refused with a message naming it.
 
 The first start creates `server.yaml` with only `schemaVersion: 2` if there is none. Defaults are in the code, not in a shipped file, and
 `config.example/` beside the executable has one example of each file with every option. Keys are camelCase in the files (matched ignoring case).
@@ -195,7 +193,7 @@ The two are kept apart by the connection they arrive on, not by number: a manage
 * **A model on a data source made by hand** (plan 33 SC21f): a publishing client may put an entity model (`PUT /api/v1/entity-models/<name>`) or a semantic model (`PUT /api/v1/semantic-models/<name>`) only on data sources it made itself, unless the request carries `"adopt": "<data source>"` (a semantic model: a name or a list of names) naming a data source that was made by hand or by an administrator. The refusal without it names the data source and says how (`adopt` in the answer: `data_source`, `made_by`), which is what the Workspace's publish form asks the person about. A data source another client made is never taken this way (an administrator hands it over, above). An adoption is recorded when the publish succeeds: in the audit (`data-source adopt`: the client, the person it vouched for and the model) and in the data source's metadata, `adoptions/<name>.json` of the configuration folder, which an administrator's read of the data source (`GET /api/v1/data-sources/<name>`) lists as `adoptions` (client, person, time, model). The data source's file is not changed by it.
 * **Slots of a model** (plan 33 SW01, plan 30 PB02): through the shared publish API (`PUT /api/v1/definitions/semantic-model|entity-model/<name>`) a model names the data sources it needs in its manifest (`slots`, each a data source the version uses). A version that names a slot is refused, naming it (`409`, code `unboundslot`), until the channel binds it (`PUT /api/v1/bindings/<channel>/<kind>/<name>`, `{"slots": {"<data source>": "<data source>"}}`: a slot is bound to the data source of the same name). A publishing client binds only the data sources it made; a data source made by hand or by an administrator is bound by an administrator, once, and that binding (who and when are recorded; audit `definition.bind`) takes the place of the per-publish `adopt` above: a publish over it needs no confirmation (audit `data-source use`, and the data source's `adoptions` list it with the kind marked `(slot)`). Nobody binds a data source another client made (an administrator hands it over first: `POST /api/v1/definitions/data-source/<name>/adopt`, `{"client": "<id>"}`, the same call as `POST /api/v1/data-sources/<name>/adopt`). A caller that only publishes lists the names it owns and no others (`GET /api/v1/definitions/<kind>`).
 * **The secrets of a data source are slots** (plan 30 PB02, owner decision of 2026-11-16): every secret reference a data source's file names (`connection_string_secret`, a login's `password_secret`, `connection_string_secret` and `token_secret`, and a credential key of `connection_string` whose value is a reference) is a slot of the data source, whoever made it: by hand, through `PUT /api/v1/data-sources/<name>` or through the shared route. The slot is named by the secret: `dbdatakit:gateway:managed-build-1:sales_conn` for `secret:dbdatakit:gateway:managed-build-1:sales_conn`, `env:ERP_PW` and `file:/run/x` as written, and `dpapi:<16 hex digits of the blob's SHA-256>` for an inline DPAPI value. Each channel binds each slot to the secret of the same name (`PUT /api/v1/bindings/<channel>/data-source/<name>`, `{"slots": {"<slot>": "<slot>"}}`; a binding names a secret, never a value, and another name is refused: mapping a slot to a differently named secret is not built), and a version is refused while its channel has no binding for a slot (`409`, code `unboundslot`): a publish through either route, a promotion, a `switch` or an `activate` (a `rollback` is not checked, as for a model). The refusal names the data source, the slot, the channel and how to bind it; the per-kind route's answer also carries `slots` (each with its path in the file and whether the Gateway holds the secret) and `bind` (the call). A slot is never inherited from production: each channel binds its own. Who binds: an administrator any secret, a publishing client only the secrets it stored itself (`PUT /api/v1/secrets/<name>` keeps them under `dbdatakit:gateway:managed-<client>:`, its owner rules unchanged); the Gateway must hold the secret (its store or the group's, a variable of its environment, a file it reads; an inline DPAPI value carries itself and is not checked). The value is still pushed with `PUT /api/v1/secrets/<name>`. There is no migration and no exemption: a data source already served keeps serving (a file made by hand on disk is read as it always was, and removing a binding stops nothing), and its next change through the Gateway is refused until its secrets are bound. The data source's read (`GET /api/v1/data-sources/<name>`) carries `secret_slots` (each slot with its path, production's binding, who bound it and when, and whether the Gateway holds it), and the data source screen's **Secret slots** box shows them and lets an administrator bind and remove them (a refused save shows the slots it named). The Workspace binds the slots of a data source document it publishes when the secret is its own, and says otherwise that an administrator binds it; `dbdatastore model publish` binds the write login it stores before it writes the data source.
-* **What its clients publish** (plan 20 O04b): a data source a publishing client (the console) makes through any instance of a group is the group's: kept in the state as a published definition, served by every instance, and written by each one to `group/connections/` of its data directory, which the configuration reads after `connections/` (a hand-made data source of the same name wins, and one made by hand stays the instance's own file and history). The secrets such a client keeps on the group (`PUT /api/v1/secrets`, its read login) are kept in the state too, encrypted with the group's key, so every instance can connect; an operator's secrets stay in each instance's store. `GET /api/v1/data-sources` marks the group's with `"group": true`. **The serving policy is the published definition's too** (plan 13c D19, owner decision of 2026-11-09): the connection file's `extensions.gateway` (`pass_through`, `bitness`, `classifier`, `metadata`, `default`, the limits, `batch_size`, `compression`) is sent with the data source and a republish replaces it whole, no merge, `allow_writes` and `allowed_directories` are not part of a definition (refused). `GET /api/v1/data-sources` and the data source screen show it (`policy: {origin, fields, blocked}`, read-only). **The Publisher role is therefore high-trust**: a client that holds it chooses the serving policy of the data sources it publishes (pass-through login, limits, classifier mode, batch size, compression), everything but those two fields, which a definition cannot carry; pair a publisher only when its operators may be trusted with that. A Gateway-side ceiling per client is a later option, not built. **Who may read it is the published definition's `grants` section** (plan 22a GP03, owner decision of 2026-11-08; `schema: connection/2`, written in a Build project's connection file): `grants: {groups: [finance]}` or `grants: {everyone: true}`. A republish replaces the whole file, so it replaces the grants: groups removed from the list lose access at once, groups added gain it, a publish with no change leaves access as it was, and a publish with no `grants` closes the data source to home users. The Gateway has no grants of its own to add and does not restrict the definition's (it still refuses a caller who is not signed in or not in a granted group); the data source screen and `GET /api/v1/data-sources` show them (`grants: {groups, everyone, source}`) and change nothing: 'Granted by the published definition; change them in the project and publish again'. A publishing client still may not send `extensions.gateway`, and a file that has `grants` and `extensions.gateway.groups` or `everyone` is refused (`grants` is the one place). A Gateway that rejects a publish contradicting its own settings is a possible later feature, not built. With the semantic models (O03), a package a publisher deploys once through one instance is served by all of them, and by one started later with the publisher stopped.
+* **What its clients publish** (plan 20 O04b): a data source a publishing client (the console) makes through any instance of a group is the group's: kept in the state as a published definition, served by every instance, and written by each one to `group/connections/` of its data directory, which the configuration reads after `connections/` (a hand-made data source of the same name wins, and one made by hand stays the instance's own file and history). The secrets such a client keeps on the group (`PUT /api/v1/secrets`, its read login) are kept in the state too, encrypted with the group's key, so every instance can connect; an operator's secrets stay in each instance's store. `GET /api/v1/data-sources` marks the group's with `"group": true`. **The serving policy is the published definition's too** (plan 13c D19, owner decision of 2026-11-09): the connection file's `extensions.gateway` (`pass_through`, `classifier`, `metadata`, `default`, the limits, `batch_size`, `compression`) is sent with the data source and a republish replaces it whole, no merge, `allow_writes` and `allowed_directories` are not part of a definition (refused). `GET /api/v1/data-sources` and the data source screen show it (`policy: {origin, fields, blocked}`, read-only). **The Publisher role is therefore high-trust**: a client that holds it chooses the serving policy of the data sources it publishes (pass-through login, limits, classifier mode, batch size, compression), everything but those two fields, which a definition cannot carry; pair a publisher only when its operators may be trusted with that. A Gateway-side ceiling per client is a later option, not built. **Who may read it is the published definition's `grants` section** (plan 22a GP03, owner decision of 2026-11-08; `schema: connection/2`, written in a Build project's connection file): `grants: {groups: [finance]}` or `grants: {everyone: true}`. A republish replaces the whole file, so it replaces the grants: groups removed from the list lose access at once, groups added gain it, a publish with no change leaves access as it was, and a publish with no `grants` closes the data source to home users. The Gateway has no grants of its own to add and does not restrict the definition's (it still refuses a caller who is not signed in or not in a granted group); the data source screen and `GET /api/v1/data-sources` show them (`grants: {groups, everyone, source}`) and change nothing: 'Granted by the published definition; change them in the project and publish again'. A publishing client still may not send `extensions.gateway`, and a file that has `grants` and `extensions.gateway.groups` or `everyone` is refused (`grants` is the one place). A Gateway that rejects a publish contradicting its own settings is a possible later feature, not built. With the semantic models (O03), a package a publisher deploys once through one instance is served by all of them, and by one started later with the publisher stopped.
 * **Notifications** (viewer): the gateway tells its notification feed (in its state database) when a client is locked out after failed logins (`LoginLockedOut`: the user and the client address), when a statement is refused on a read-only data source (`StatementRefused`: the user, the data source and the rule, never the statement), and when a data source turns a caller away because every slot is in use (`LimitReached`). The same kind about the same subject is told once per ten minutes. `GET /api/v1/notifications?since_id=N` returns what is newer than the id a console holds.
 * **The overview** (`GET /api/v1/overview`, viewer: version, instance, uptime, the addresses Flight SQL listens on (`flightsql.listen`, a list), counts of data sources, users, sessions, running queries, clients locked out, failures in the last hour).
 * **The local copy** (admin; the console calls these as itself, they are not relayed for a person): `GET /api/v1/config/copy` gives the commit the Gateway holds, the digest of its files as they are, the changes recorded since and the files themselves. `PUT /api/v1/config/copy` (`{"commit", "digest", "basis", "files"}`) replaces the folder with the console's part: the Gateway loads the files as it would at start and refuses them (422, naming the file and line) if it could not run from them, refuses a `basis` that is not the digest of its files now (409: a change came in between), then writes them, reloads and audits `config.copy.apply`. `PUT` with `{"problem": "..."}` and no files records why the console holds the Gateway back (a conflict, a secret's value): the read gives it as `problem`, and the Gateway logs it, until the next part clears it. In a group the read also lists every gateway's commit (`instances`). `.config-copy.json` and any other name starting with a dot are never part of the copy. A `config` folder with a `.git` folder of an earlier release stops the start, naming it; delete it and start again.
@@ -252,8 +250,7 @@ Every Gateway that serves https serves the install's **identity home**: who peop
 The configuration is the files above, with the same environment and command line overrides as before. It is read through the shared `DbDataKit.Config` strict binder, so a typo is no longer ignored:
 
 * **Strict at startup.** An unknown key (`Gateway:FlightSql:Listen:Prot`), a value of the wrong type, a number out of range, a
-  user that names an undefined data source, `Tls.Mode` `File` without `CertificatePath`, `Bitness` `x86` with a
-  provider other than `odbc`, `PassThrough` on DuckDB, an unknown provider, a duplicate or empty user name, a codec the
+  user that names an undefined data source, `Tls.Mode` `File` without `CertificatePath`, `PassThrough` on DuckDB, an unknown provider, a duplicate or empty user name, a codec the
   compression mode does not support, JWT without `Audience`, ... all stop the service before it listens. Every problem is
   listed once with its key path in environment-variable form, where it came from (file with line and column, `env:NAME`,
   `cli:args`) and, for unknown keys, a "did you mean" suggestion. Secret values are never printed.
@@ -294,10 +291,10 @@ Clients never send connection strings. They name a configured data source with t
 | `duckdb` | DuckDB.NET (handy for local testing) |
 | `flightsql` | Another Arrow Flight SQL server, through the shared `DbDataKit.Connections.FlightSql` client; read only. The connection string is `grpc://host:port;user=...;password=...` or `grpc+tls://host:port;token=...` (see below) |
 | `postgres` | Npgsql. Takes a `Host=...;Database=...` connection string (`address:` is SQL Server only); can pass the caller's credentials through |
-| `odbc` | System.Data.Odbc. `"Bitness": "x86"` runs the query in the 32-bit worker process |
+| `odbc` | System.Data.Odbc, with the 64-bit drivers installed beside the Gateway |
 
 Connections are made by the shared `DbDataKit.Connections` providers (SQL Server, DuckDB, ODBC, PostgreSQL, Flight SQL): the data source's
-settings become a shared `ConnectionDefinition` (the Gateway-only ones, such as bitness, pass-through, metadata mode and
+settings become a shared `ConnectionDefinition` (the Gateway-only ones, such as pass-through, metadata mode and
 batch size, travel in its `extensions.gateway`), the composer builds the connection string, and failures are classified by
 the shared failure model. The configuration keys are unchanged. Statements are read-only unless the data
 source sets `"AllowWrites": true` (this only gates statements sent as *updates*; the database account's own
@@ -531,11 +528,9 @@ Always run with TLS (`SelfSigned`, `File` or `Store`) outside local testing: cre
 
 ### 32-bit ODBC
 
-A 64-bit process cannot load 32-bit drivers, so `Bitness: "x86"` ODBC sources are executed by
-`dbdatagateway-worker.exe` (published `win-x86`, in `worker\`). The gateway starts it on first use, talks to it over a
-loopback Flight connection guarded by a random per-launch secret, restarts it if it dies and stops it with the
-service; the worker also exits if the gateway disappears. If you publish the whole gateway as `win-x86`
-(`./build/publish.ps1 -Runtime win-x86`) the sources run in-process and no worker is needed.
+A 64-bit process cannot load 32-bit drivers, and the Gateway is a 64-bit process. A data source that still names `Bitness` is refused at
+start as an unknown key (`DBP-104`, naming the file and the key). A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
+`dbdatakit-proxy-x32`, on the Windows machine that has the driver ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 
 ## Security
 
@@ -572,7 +567,7 @@ What the gateway enforces and where the responsibility stays with the database (
   | anything else | `Internal` (with the exception type name) |
 
   Messages the gateway writes itself (a `?`-marker count mismatch, an ODBC column type to `CAST`, the classifier's refusal) are passed on. The driver's own text
-  (scrubbed by the redactor) goes to the server log; `Gateway:LogDriverErrors: false` logs only kind and code. 32-bit worker failures travel the same way.
+  (scrubbed by the redactor) goes to the server log; `Gateway:LogDriverErrors: false` logs only kind and code.
 * **Limits (off by default)**: `MaxConcurrentQueries` per data source and `MaxConcurrentQueriesPerUser` cap the queries running at once (a streaming result counts until it
   is read to the end or discarded); a request waits up to `AcquireTimeoutSeconds` (30) and is then refused with `ResourceExhausted`.
   Every command now has a timeout (`CommandTimeoutSeconds`, else 300 s).
@@ -615,9 +610,8 @@ exe: queries with every compression setting, updates, metadata and wrong-passwor
 * `GetExportedKeys`/`GetImportedKeys`/`GetCrossReference` and `GetXdbcTypeInfo`.
 * Catalog metadata comes from the shared `DbDataKit.Metadata` readers, one implementation for every Flight SQL metadata call (catalogs, schemas,
   tables, primary keys, per-table schemas and `GetSqlInfo`). ODBC sources use the driver's catalog functions (`SQLTables`, `SQLColumns`,
-  `SQLPrimaryKeys`, `SQLGetInfo`), so text/Excel/Access and other drivers without `INFORMATION_SCHEMA` work, including through the 32-bit
-  worker; SQL Server sources use the `sys` catalog views and DuckDB its `duckdb_*()` functions, both of which answer exactly what `INFORMATION_SCHEMA`
-  did (tests compare recorded responses of a DuckDB file and the text driver byte for byte, and SQL Server against `INFORMATION_SCHEMA` live). Set a
+  `SQLPrimaryKeys`, `SQLGetInfo`), so text/Excel/Access and other drivers without `INFORMATION_SCHEMA` work; SQL Server sources use the `sys` catalog views and DuckDB its `duckdb_*()` functions, both of which answer exactly what `INFORMATION_SCHEMA`
+  did (tests compare recorded responses of a DuckDB file byte for byte, and SQL Server against `INFORMATION_SCHEMA` live). Set a
   data source's `"Metadata"` to `"odbc"` (ODBC sources only) or `"informationschema"` (generic `INFORMATION_SCHEMA` reader) to override the default
   (`"auto"`). Per-table schemas (`include_schema`) take decimal precision/scale and nullability (key columns are NOT NULL) from the catalog, because a zero-row
   query cannot always report them (one catalog read per table). Names are quoted with the driver's own identifier character and fall back to shorter names when
@@ -633,7 +627,7 @@ exe: queries with every compression setting, updates, metadata and wrong-passwor
 * Transactions, `DoPut` bulk ingestion.
 * **Microsoft Fabric warehouse** (`engine: fabric`) is not a data source (open, needs a Fabric test tenant; `docs/engine-support.md` lists it as no for the Gateway). The endpoint speaks TDS but accepts only Entra ID, and the Gateway cannot make that login. The default when it is built: reference `Microsoft.Data.SqlClient.Extensions.Azure` from `DbDataGateway.Server`, map `engine: fabric` onto the SQL Server provider with the `fabric` dialect, put the Entra credential in the connection string (`Authentication=Active Directory Service Principal;User Id=...;Password=env:...`, or managed identity) with no pass-through, and stop refusing `fabric` in Build's publish (`ProxyPublishing.cs`). Done when a Fabric data source answers a query with the read-only classifier applied and its publish is tested, on a tenant. A token source inside the Gateway (`auth: {mode: token}`, the Gateway renewing the token itself) was the other option; not chosen, because the provider already does this.
 * Pass-through and Windows-account logon have not been exercised against real accounts.
-* **Linux, what was run (plan 33 SC01 to SC03).** `scripts/package.sh linux-x64 <version> <dir>` built `dbdatakit-gateway-v<version>-linux-x64.zip` (framework-dependent, about 60 MB, `libduckdb.so` and `apps-views/` at the root, no worker), the zip was unzipped, `./dbdatakit-gateway help` printed the usage, and `./dbdatakit-gateway server run` with a fresh data directory answered `https://127.0.0.1:<port>/health/live` (management API, self-signed). The suites run on Linux in CI (and the Linux unit tests of the Windows-only refusals: `Auth.Windows`, `Bitness: x86` and `Ssas` each fail the start with the setting named); the installer tests install a Linux zip of this shape with `install.sh`; the systemd unit has a golden test. **Not run:** ODBC drivers on Linux outside CI's SQL Server driver, Windows sign-in from a real browser on a domain member (the test domain's run uses .NET's Negotiate client), the container (`Dockerfile`) in this environment, `systemd` itself starting the unit, and any Windows-only path from Linux.
+* **Linux, what was run (plan 33 SC01 to SC03).** `scripts/package.sh linux-x64 <version> <dir>` built `dbdatakit-gateway-v<version>-linux-x64.zip` (framework-dependent, about 60 MB, `libduckdb.so` and `apps-views/` at the root), the zip was unzipped, `./dbdatakit-gateway help` printed the usage, and `./dbdatakit-gateway server run` with a fresh data directory answered `https://127.0.0.1:<port>/health/live` (management API, self-signed). The suites run on Linux in CI (and the Linux unit tests of the Windows-only refusals: `Auth.Windows` and `Ssas` each fail the start with the setting named); the installer tests install a Linux zip of this shape with `install.sh`; the systemd unit has a golden test. **Not run:** ODBC drivers on Linux outside CI's SQL Server driver, Windows sign-in from a real browser on a domain member (the test domain's run uses .NET's Negotiate client), the container (`Dockerfile`) in this environment, `systemd` itself starting the unit, and any Windows-only path from Linux.
 
 ## Development
 
@@ -641,13 +635,11 @@ exe: queries with every compression setting, updates, metadata and wrong-passwor
 dotnet test            # unit + end-to-end tests (DuckDB; SQL Server tests skip when .\SQLEXPRESS is unreachable)
 ```
 
-The tests publish the 32-bit worker on demand into `artifacts/worker-x86` and use the 32-bit-only Microsoft Text ODBC
-driver to prove queries really run in a 32-bit process. Set `DBDATAKIT_TEST_MSSQL_SERVER` to point the SQL Server tests at
+Set `DBDATAKIT_TEST_MSSQL_SERVER` to point the SQL Server tests at
 another instance (Windows authentication).
 
-Layout: the shared `DbDataKit.*` packages (ODBC catalog, Connections providers, ...; project references into the hub while the adoption pass is offline), `src/DbDataGateway.Core` (Arrow conversion, ADO.NET executor, client, worker protocol),
-`src/DbDataGateway.Server` (Kestrel host, Flight SQL server, auth, TLS, service/CLI),
-`src/DbDataGateway.Worker` (32-bit ODBC worker), `tests/DbDataGateway.Tests`.
+Layout: the shared `DbDataKit.*` packages (ODBC catalog, Connections providers, ...; project references into the hub while the adoption pass is offline), `src/DbDataGateway.Core` (Arrow conversion, ADO.NET executor, client),
+`src/DbDataGateway.Server` (Kestrel host, Flight SQL server, auth, TLS, service/CLI), `tests/DbDataGateway.Tests`.
 
 ## License
 

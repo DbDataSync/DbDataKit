@@ -92,7 +92,6 @@ public sealed class GatewayOptions
     public SecretsOptions Secrets { get; set; } = new();
     public CompressionOptions Compression { get; set; } = new();
     public AuthOptions Auth { get; set; } = new();
-    public WorkerOptions Worker { get; set; } = new();
     public HostingOptions Hosting { get; set; } = new();
 
     /// <summary>The checks of the server's own start (<c>startup:</c>): read at start.</summary>
@@ -720,24 +719,12 @@ public sealed class AuthOptions
 }
 
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
-public sealed class WorkerOptions
-{
-    /// <summary>Path to the 32-bit worker executable. Defaults to "worker/dbdatagateway-worker.exe" beside the service.</summary>
-    public string? Path { get; set; }
-    [ConfigKey(Min = 1, Max = 3600)]
-    public int StartupTimeoutSeconds { get; set; } = 30;
-}
-
-[ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class DataSourceOptions
 {
     /// <summary>"odbc", "sqlserver", "duckdb", "postgres" or "flightsql".</summary>
     public string Provider { get; set; } = EngineNames.Odbc;
     // Not [Secret]: `config show` masks only the credential parts of a connection string (references stay visible).
     public string ConnectionString { get; set; } = "";
-
-    /// <summary>"x64" (in-process, the default) or "x86" (routes through the 32-bit worker; ODBC only).</summary>
-    public string Bitness { get; set; } = "x64";
 
     /// <summary>Connect with the caller's own credentials (UID/PWD injected into the connection string).</summary>
     public bool PassThrough { get; set; }

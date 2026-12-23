@@ -37,7 +37,7 @@ public static class GatewayHost
             builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 Args = args,
-                // A Windows service starts in System32; settings and the worker are found relative to the executable.
+                // A Windows service starts in System32; the settings are found relative to the executable.
                 ContentRootPath = AppContext.BaseDirectory,
             });
             // The settings live in the data directory's config folder (Configuration/GatewayConfigFile.cs), the variables and the command line: the framework's
@@ -349,11 +349,6 @@ public static class GatewayHost
         services.AddSingleton<QueryLimits>();
         services.AddSingleton<ActiveQueries>();
         services.AddSingleton<RecentFailures>();
-        if (OperatingSystem.IsWindows())
-        {
-            services.AddSingleton<WorkerProcessHost>();
-            services.AddSingleton<IWorkerExecutorFactory>(sp => sp.GetRequiredService<WorkerProcessHost>());
-        }
         services.AddSingleton<DataSourceCatalog>();
 
         services.AddHostedService<MaintenanceService>();

@@ -105,22 +105,17 @@ public class PassThroughSafetyTests
     }
 
     [Fact]
-    public void Through_the_catalog_a_hostile_login_reaches_the_worker_as_one_value_or_is_answered_unauthenticated()
+    public void Through_the_catalog_a_login_the_composer_refuses_is_answered_unauthenticated()
     {
-        var worker = new CapturingWorker();
         var options = new GatewayOptions
         {
-            DataSources = { ["legacy"] = new DataSourceOptions { Provider = EngineNames.Odbc, Bitness = "x86", PassThrough = true, ConnectionString = OdbcBase } },
+            DataSources = { ["legacy"] = new DataSourceOptions { Provider = EngineNames.Odbc, PassThrough = true, ConnectionString = OdbcBase } },
         };
-        var catalog = new DataSourceCatalog(new StaticMonitor(options), TestSources.Registry(), worker);
+        var catalog = new DataSourceCatalog(new StaticMonitor(options), TestSources.Registry());
 
+        // a hostile login the composer can quote reaches the source as one value (Odbc_login_survives_unchanged_and_nothing_integrated_remains)
         const string user = "x};Driver={evil};UID={";
-        catalog.Resolve(new GatewayPrincipal(user, "passthrough", ["legacy"], null, new DbCredentials(user, ";Trusted_Connection=yes")), "legacy");
-        var pairs = OdbcConnectionString.Parse(worker.LastConnectionString!);
-        Assert.Equal(user, Assert.Single(pairs, p => p.Key.Equals("UID", StringComparison.OrdinalIgnoreCase)).Value);
-        Assert.Equal(";Trusted_Connection=yes", Assert.Single(pairs, p => p.Key.Equals("PWD", StringComparison.OrdinalIgnoreCase)).Value);
-        Assert.DoesNotContain(pairs, p => p.Key.Equals("Trusted_Connection", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(1, pairs.Count(p => p.Key.Equals("Driver", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal("legacy", catalog.Resolve(new GatewayPrincipal(user, "passthrough", ["legacy"], null, new DbCredentials(user, ";Trusted_Connection=yes")), "legacy").Name);
 
         var ex = Assert.Throws<RpcException>(() => catalog.Resolve(
             new GatewayPrincipal("bob", "passthrough", ["legacy"], null, new DbCredentials("bob", "line\nbreak")), "legacy"));
@@ -131,16 +126,5 @@ public class PassThroughSafetyTests
     {
         foreach (var key in keys)
             Assert.DoesNotContain(CredentialPolicy.NormalizeKey(key), IntegratedKeys);
-    }
-
-    private sealed class CapturingWorker : IWorkerExecutorFactory
-    {
-        public string? LastConnectionString;
-
-        public IQueryExecutor Create(string connectionString, bool readOnly = false, string? metadataMode = null)
-        {
-            LastConnectionString = connectionString;
-            return new DbQueryExecutor(TestSources.Odbc(connectionString));
-        }
     }
 }

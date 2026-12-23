@@ -24,7 +24,6 @@ public static class DataSourceDefinitions
     {
         var entries = new List<YamlEntry>
         {
-            Entry("bitness", o.Bitness.ToLowerInvariant()),
             Entry("pass_through", o.PassThrough),
             Entry("allow_writes", o.AllowWrites),
             Entry("classifier", o.Classifier.ToString().ToLowerInvariant()),

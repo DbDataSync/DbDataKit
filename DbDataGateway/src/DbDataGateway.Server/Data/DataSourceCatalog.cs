@@ -14,20 +14,13 @@ namespace DbDataGateway.Server.Data;
 
 public sealed record ResolvedDataSource(string Name, DataSourceOptions Options, IQueryExecutor Executor);
 
-/// <summary>Builds executors for the 32-bit ODBC worker; absent when the platform cannot host one.</summary>
-public interface IWorkerExecutorFactory
-{
-    IQueryExecutor Create(string connectionString, bool readOnly = false, string? metadataMode = null);
-}
-
 /// <summary>
 /// Maps (caller, requested data source name) to an executor: enforces per-user access, injects pass-through
-/// credentials, and routes 32-bit ODBC sources through the worker process.
+/// credentials, and builds the executor of the source's engine in this process.
 /// </summary>
 public sealed class DataSourceCatalog(
     IOptionsMonitor<GatewayOptions> options,
     ProviderRegistry providers,
-    IWorkerExecutorFactory? worker = null,
     SecretsRuntime? secrets = null,
     QueryLimits? limits = null,
     ILoggerFactory? loggerFactory = null,
@@ -114,7 +107,7 @@ public sealed class DataSourceCatalog(
         var connection = SourceConnection.Create(provider, DataSourceDefinitions.Build(name, source, connectionString), connectionString);
         try
         {
-            // Validates the configuration (malformed string, ODBC policy) once, before a worker or a driver sees it.
+            // Validates the configuration (malformed string, ODBC policy) once, before a driver sees it.
             _ = connection.Compose();
         }
         catch (ConnectionPolicyException ex)
@@ -122,7 +115,7 @@ public sealed class DataSourceCatalog(
             throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an invalid connection configuration ({ex.Rule}); see the server log."));
         }
 
-        var executor = CreateExecutor(name, source, connection, connectionString);
+        var executor = CreateExecutor(name, connection);
         if (limits?.For(name, source) is { } gate) executor = new LimitedExecutor(executor, gate, principal.Name, name,
             (source, user) => events?.Raise(DbDataKit.Monitoring.NotificationKinds.LimitReached, source, $"Data source '{source}' turned a caller away ('{user}'): every slot is in use."));
         // outermost: a query that is cancelled by an administrator also stops waiting for a slot
@@ -130,17 +123,8 @@ public sealed class DataSourceCatalog(
         return new ResolvedDataSource(name, source, executor);
     }
 
-    private IQueryExecutor CreateExecutor(string name, DataSourceOptions source, SourceConnection connection, string connectionString)
+    private IQueryExecutor CreateExecutor(string name, SourceConnection connection)
     {
-        // A 32-bit gateway process can load 32-bit drivers itself; a 64-bit one hands them to the worker.
-        if (source.Bitness.Equals("x86", StringComparison.OrdinalIgnoreCase) && Environment.Is64BitProcess)
-        {
-            if (connection.Engine != EngineNames.Odbc)
-                throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}': only ODBC sources can use bitness x86."));
-            if (worker is null)
-                throw new RpcException(new Status(StatusCode.Unavailable, "The 32-bit worker is not available on this platform."));
-            return worker.Create(connectionString, connection.ReadOnly, connection.MetadataMode);
-        }
         // Failures leave as kind + code; the redacted driver text goes only to the local log (Gateway:LogDriverErrors).
         return new DbQueryExecutor(connection, new FailureTranslator(
             connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, options.CurrentValue.LogDriverErrors, _sink));

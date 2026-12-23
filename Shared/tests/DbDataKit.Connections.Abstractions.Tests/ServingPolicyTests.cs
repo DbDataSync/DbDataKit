@@ -15,7 +15,7 @@ public sealed class ServingPolicyTests
     [Fact]
     public void The_published_fields_pass_and_the_two_blocked_ones_are_named_with_their_line()
     {
-        Assert.Empty(ServingPolicy.Check(Gateway("    pass_through: true\n    bitness: x86\n    classifier: strict\n    metadata: auto\n    batch_size: 1000\n    max_concurrent_queries: 4\n    compression:\n      enabled: true\n")));
+        Assert.Empty(ServingPolicy.Check(Gateway("    pass_through: true\n    classifier: strict\n    metadata: auto\n    batch_size: 1000\n    max_concurrent_queries: 4\n    compression:\n      enabled: true\n")));
 
         var problems = ServingPolicy.Check(Gateway("    batch_size: 1000\n    allow_writes: true\n    allowed_directories: [/data]\n"));
         Assert.Equal(["allow_writes", "allowed_directories"], problems.Select(p => p.Field));

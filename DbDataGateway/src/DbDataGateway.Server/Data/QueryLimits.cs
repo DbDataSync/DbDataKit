@@ -10,7 +10,7 @@ namespace DbDataGateway.Server.Data;
 /// <summary>
 /// Optional concurrency caps per data source and per user (S-6), off by default. One shared <see cref="ConcurrencyGate"/> per data source, rebuilt
 /// when its limits change in the configuration. (The shared connection pool is not used: it limits pooled <c>DbConnection</c>s, while the Gateway has to limit
-/// streaming results and work handed to the 32-bit worker, which hold no connection of ours.)
+/// streaming results, which outlive the call that opened their connection.)
 /// </summary>
 public sealed class QueryLimits
 {
