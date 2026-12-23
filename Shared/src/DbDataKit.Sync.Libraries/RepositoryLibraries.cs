@@ -25,7 +25,7 @@ public static class RepositoryLibraries
     /// </summary>
     public static async Task<LibraryInstaller.LibraryInstallResult> InstallAsync(
         string repoRoot, IReadOnlyList<string> packageIds, string? version, string? id = null, string? factoryType = null, string? source = null,
-        string? cacheRoot = null, CancellationToken cancellationToken = default)
+        string? cacheRoot = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         if (packageIds.Count == 0) throw new RepositoryRequestException("Name at least one package to install.");
         if (version is null) throw new RepositoryRequestException("Pass a version: a library install is pinned, never \"latest\".");
@@ -36,12 +36,12 @@ public static class RepositoryLibraries
         IReadOnlyList<PackageRef> packages = catalogEntry is not null
             ? [new PackageRef(catalogEntry.PackageId, version)]
             : [.. packageIds.Select(p => new PackageRef(p, version))];
-        try { return await LibraryInstaller.InstallOrDeferAsync(repoRoot, libraryId, packages, factory, cacheRoot, source, cancellationToken); }
+        try { return await LibraryInstaller.InstallOrDeferAsync(repoRoot, libraryId, packages, factory, cacheRoot, source, cancellationToken, httpHandler); }
         catch (InvalidOperationException ex) { throw new RepositoryRequestException(ex.Message, ex); }
     }
 
     /// <summary>Restores the store of one library, or of every library when <paramref name="id"/> is null, from each one's <c>library.csx</c>. Returns the ids restored.</summary>
-    public static async Task<IReadOnlyList<string>> SyncAsync(string repoRoot, string? id = null, CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<string>> SyncAsync(string repoRoot, string? id = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         List<string> ids;
         if (id is not null)
@@ -59,7 +59,7 @@ public static class RepositoryLibraries
         }
         foreach (var each in ids)
         {
-            try { await LibraryInstaller.SyncAsync(repoRoot, each, cancellationToken); }
+            try { await LibraryInstaller.SyncAsync(repoRoot, each, cancellationToken, httpHandler); }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { throw new RepositoryRequestException($"Library '{each}': {ex.Message}", ex); }
         }
         return ids;

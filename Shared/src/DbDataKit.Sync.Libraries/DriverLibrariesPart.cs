@@ -55,7 +55,7 @@ public static class DriverLibrariesPart
     /// is what puts it where a runner's read-only view finds it, and the repository is not written).
     /// </summary>
     public static async Task<DriverLibrariesPartIndex> BuildAsync(
-        string repoRoot, string partRoot, string platform, IReadOnlyCollection<LibraryManifest> builtIns, string? nugetSource = null, CancellationToken cancellationToken = default)
+        string repoRoot, string partRoot, string platform, IReadOnlyCollection<LibraryManifest> builtIns, string? nugetSource = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         var rids = RidChainOf(platform);
         if (Directory.Exists(partRoot) && Directory.EnumerateFileSystemEntries(partRoot).Any())
@@ -93,7 +93,7 @@ public static class DriverLibrariesPart
                 if (packages.Count == 0) continue;
 
                 Closure closure;
-                try { closure = await LibraryResolution.RestoreAsync(targetDir, packages, nugetSource, cancellationToken, lockName, rids); }
+                try { closure = await LibraryResolution.RestoreAsync(targetDir, packages, nugetSource, cancellationToken, lockName, rids, httpHandler); }
                 catch (Exception ex) when (ex is PackageResolutionException or PackageIntegrityException)
                 {
                     throw new InvalidOperationException($"{kind} '{id}' cannot be restored for {platform}: {ex.Message}", ex);
@@ -126,7 +126,7 @@ public static class DriverLibrariesPart
             Directory.CreateDirectory(targetDir);
             manifest.Write(LibraryPaths.ManifestPath(targetDir));
             Closure closure;
-            try { closure = await LibraryResolution.RestoreAsync(targetDir, manifest.Packages, nugetSource, cancellationToken, LibraryResolution.LockFileName, rids); }
+            try { closure = await LibraryResolution.RestoreAsync(targetDir, manifest.Packages, nugetSource, cancellationToken, LibraryResolution.LockFileName, rids, httpHandler); }
             catch (Exception ex) when (ex is PackageResolutionException or PackageIntegrityException)
             {
                 throw new InvalidOperationException($"library '{manifest.Id}' (of a built-in driver) cannot be restored for {platform}: {ex.Message}", ex);

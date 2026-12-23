@@ -22,7 +22,7 @@ public static class LibraryInstaller
     /// </summary>
     public static async Task<LibraryManifest> InstallAsync(
         string repoRoot, string id, IReadOnlyList<PackageRef> packages, string? factoryType,
-        string? nugetSource = null, CancellationToken cancellationToken = default)
+        string? nugetSource = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         var libraryDir = LibraryPaths.LibraryDir(repoRoot, id);
         var libDir = LibraryPaths.LibDir(libraryDir);
@@ -36,7 +36,7 @@ public static class LibraryInstaller
         Closure closure;
         try
         {
-            closure = await LibraryResolution.RestoreAsync(libraryDir, packages, nugetSource, cancellationToken);
+            closure = await LibraryResolution.RestoreAsync(libraryDir, packages, nugetSource, cancellationToken, httpHandler: httpHandler);
             // DuckDB.NET.Data has managed bindings only; the engine comes from the repository's pin (duckdb.pin), hash-checked.
             if (DuckDbEngine.Needs(packages))
                 await DuckDbEngine.EnsureAsync(libDir, cancellationToken);
@@ -79,11 +79,11 @@ public static class LibraryInstaller
     /// "pending restore" state (a manifest in git whose <c>lib/</c>, which is not tracked, is not on this machine yet):
     /// <see cref="InstallAsync"/> restores into <c>lib/</c> unconditionally, whether or not one was already there,
     /// so it restores for the first time exactly the same way a re-sync of a normal library does.</summary>
-    public static async Task SyncAsync(string repoRoot, string id, CancellationToken cancellationToken = default)
+    public static async Task SyncAsync(string repoRoot, string id, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         var libraryDir = LibraryPaths.LibraryDir(repoRoot, id);
         var manifest = LibraryManifest.Read(LibraryPaths.ManifestPath(libraryDir));
-        await InstallAsync(repoRoot, id, manifest.Packages, manifest.FactoryType.Length > 0 ? manifest.FactoryType : null, cancellationToken: cancellationToken);
+        await InstallAsync(repoRoot, id, manifest.Packages, manifest.FactoryType.Length > 0 ? manifest.FactoryType : null, cancellationToken: cancellationToken, httpHandler: httpHandler);
     }
 
     /// <summary>The outcome of <see cref="InstallOrDeferAsync"/>.</summary>
@@ -103,7 +103,7 @@ public static class LibraryInstaller
     /// </summary>
     public static async Task<LibraryInstallResult> InstallOrDeferAsync(
         string repoRoot, string id, IReadOnlyList<PackageRef> packages, string? factoryType,
-        string? cacheRoot = null, string? nugetSource = null, CancellationToken cancellationToken = default)
+        string? cacheRoot = null, string? nugetSource = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         var cache = cacheRoot ?? DefaultCacheRoot;
         var catalogMatch = packages.Count == 1 && nugetSource is null
@@ -119,7 +119,7 @@ public static class LibraryInstaller
             return new(manifest, LibraryInstallOutcome.InstalledFromCache);
         }
 
-        var installed = await InstallAsync(repoRoot, id, packages, factoryType, nugetSource, cancellationToken);
+        var installed = await InstallAsync(repoRoot, id, packages, factoryType, nugetSource, cancellationToken, httpHandler);
         return new(installed, LibraryInstallOutcome.Installed);
     }
 

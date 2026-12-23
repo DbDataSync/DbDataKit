@@ -46,16 +46,10 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it; null: the machine's own.</summary>
     public string? SyncPlatform { get; init; }
 
-    /// <summary>The path of <c>dbdatakit-runner</c> when it is not beside the server or on PATH: an integration project (csx) is checked, tested and built with its <c>package build</c> and <c>package test</c>, which need only the .NET runtime.</summary>
-    public string? RunnerExecutable { get; init; }
-
-    /// <summary>The path of <c>dotnet</c> when it is not on PATH: only a compiled integration project is built with it, and only where the SDK is installed.</summary>
-    public string? DotnetExecutable { get; init; }
-
-    /// <summary>Where a csx integration finds NuGet packages: v3 index addresses or folders in the global-packages layout (an offline feed); null: nuget.org.</summary>
+    /// <summary>Where an integration finds NuGet packages: v3 index addresses or folders in the global-packages layout (an offline feed); null: nuget.org.</summary>
     public IReadOnlyList<string>? IntegrationSources { get; init; }
 
-    /// <summary>Where the packages of csx integrations are kept; null: <c>integration-cache</c> in the server's directory.</summary>
+    /// <summary>Where the packages of integrations are kept; null: <c>integration-cache</c> in the server's directory.</summary>
     public string? IntegrationCache { get; init; }
 
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
