@@ -16,8 +16,8 @@ public static class SignerProtocol
 {
     public const string Schema = "signer/1";
 
-    /// <summary>The longest line either side takes.</summary>
-    public const int MaxLine = 256 * 1024;
+    /// <summary>The longest line either side takes: a hand-over carries the whole records file.</summary>
+    public const int MaxLine = 4 * 1024 * 1024;
 
     /// <summary>The suite's root, the issuing key's certificate and the policy key's certificate.</summary>
     public const string Authority = "authority";
@@ -54,6 +54,12 @@ public static class SignerProtocol
 
     /// <summary>Takes over the certificates and the policy's number the console kept before the signer, once, while the signer has none.</summary>
     public const string Adopt = "adopt";
+
+    /// <summary>
+    /// Takes the keys and the records a signer in the console's process kept, once, while this signer has issued no certificate and signed no policy:
+    /// how they move when the host first runs the signer in a container of its own.
+    /// </summary>
+    public const string HandOver = "hand-over";
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -117,7 +123,18 @@ public sealed record SignerRequest(string? Schema, string? Call)
 
     /// <summary><see cref="SignerProtocol.Adopt"/>: what the console kept before the signer.</summary>
     public SignerAdoption? Adoption { get; init; }
+
+    /// <summary><see cref="SignerProtocol.HandOver"/>: what the signer in the console's process kept.</summary>
+    public SignerHandOver? HandOver { get; init; }
 }
+
+/// <summary>
+/// What a signer in the console's process kept, handed to the signer in its own container.
+/// </summary>
+/// <param name="Authority">The issuing key, the policy key and their certificates, as the signer's secret store keeps them.</param>
+/// <param name="Root">The root's key and certificate, when the signer still held them; null once a person exported the root.</param>
+/// <param name="Records">The records file's text (<c>signer-records/1</c>); null when it had none.</param>
+public sealed record SignerHandOver(string Authority, string? Root, string? Records);
 
 /// <summary>A join token, as the console tells the signer of it.</summary>
 public sealed record SignerToken(string? Verifier, string? Product, string? Group, string[]? Ceiling, DateTimeOffset? ExpiresAt);

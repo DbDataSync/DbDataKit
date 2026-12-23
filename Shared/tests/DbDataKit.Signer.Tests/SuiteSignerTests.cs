@@ -237,4 +237,76 @@ public sealed class SuiteSignerTests : IDisposable
         Assert.Equal(root, (await _client.AuthorityAsync(Ct)).Fingerprint);
         Assert.Equal(1, (await _signer.StatusAsync(Ct)).Issued);
     }
+
+    [Fact]
+    public async Task A_signer_in_its_own_container_takes_the_console_s_keys_and_records_once_and_refuses_them_once_in_use()
+    {
+        // what the signer in the console's process holds: a certificate issued, a policy signed, the root still held
+        var (join, key) = await JoinAsync(await RecordAsync());
+        using var issued = X509CertificateLoader.LoadCertificate(Convert.FromBase64String((await _client.JoinAsync(join, Runner(), Ct)).Certificate));
+        var published = await _client.PublishAsync(null, null, null, Ct);
+        var root = (await _client.AuthorityAsync(Ct)).Fingerprint;
+        var handOver = new SignerHandOver(_secrets.Values[SuiteSigner.AuthorityName.ToString()], _secrets.Values[SuiteSigner.RootName.ToString()],
+            await File.ReadAllTextAsync(_signer.Records.FilePath, Ct));
+
+        // the signer in its own container, reached over a socket as the host carries the console's calls to it
+        var folder = Path.Combine(Path.GetTempPath(), "ddk-signer-" + Guid.NewGuid().ToString("N")[..8]);
+        var socket = Path.Combine(folder, "signer.sock");
+        Directory.CreateDirectory(folder);
+        var secrets = new MemorySecrets();
+        using var other = new SuiteSigner(secrets, secrets, Path.Combine(folder, "records"), _clock);
+        using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socket));
+        listener.Listen();
+        var serving = Task.Run(async () =>
+        {
+            using var connection = await listener.AcceptAsync(Ct);
+            await using var stream = new System.Net.Sockets.NetworkStream(connection, ownsSocket: false);
+            await SignerLines.ServeAsync(other, stream, Ct);
+        }, Ct);
+        var channel = new StreamSignerChannel("the signer through the host", async ct =>
+        {
+            var client = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            await client.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(socket), ct);
+            return new System.Net.Sockets.NetworkStream(client, ownsSocket: true);
+        });
+        var remote = new SignerClient(channel);
+        try
+        {
+            // a signer that made its own keys at its start and has used none of them yet takes the console's
+            Assert.NotEqual(root, (await remote.AuthorityAsync(Ct)).Fingerprint);
+            Assert.Equal(root, await remote.HandOverAsync(handOver, Ct));
+            Assert.Equal(root, (await remote.AuthorityAsync(Ct)).Fingerprint);
+            Assert.True((await remote.StatusAsync(Ct)).RootHeld);
+            Assert.Equal([issued.SerialNumber.ToLowerInvariant()], (await remote.CertificatesAsync(null, Ct)).Select(c => c.Serial.ToLowerInvariant()));
+            // the policy's number goes on from the console's, and the certificate it issued renews
+            Assert.Equal(published.Sequence, (await remote.PublishAsync(null, null, null, Ct)).Sequence);
+            var request = Convert.ToBase64String(SuiteCredential.Request(SuiteCredential.NewKey()));
+            await remote.RenewAsync(issued, request, RenewalProof.Make(key, request, _clock.GetUtcNow()), Ct);
+
+            // once in use it takes no keys from a console again, so a console cannot replace them
+            var foreign = new SignerHandOver(handOver.Authority, null, null);
+            Assert.Contains("issued certificates or signed a policy already", (await Assert.ThrowsAsync<SignerRefusedException>(() => remote.HandOverAsync(foreign, Ct))).Message);
+        }
+        finally
+        {
+            await channel.DisposeAsync();
+            await serving;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_hand_over_whose_root_is_not_the_root_of_its_keys_is_refused()
+    {
+        (await _client.AuthorityAsync(Ct)).Dispose();
+        var authority = _secrets.Values[SuiteSigner.AuthorityName.ToString()];
+        using var stranger = SuiteRoot.Create("s-stranger", _clock.GetUtcNow());
+        var secrets = new MemorySecrets();
+        using var fresh = new SuiteSigner(secrets, secrets, Path.Combine(_folder, "fresh"), _clock);
+        var client = new SignerClient(new LocalSignerChannel(fresh));
+        Assert.Contains("not the root of its keys",
+            (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver(authority, stranger.Export(), null), Ct))).Message);
+        Assert.Contains("do not read", (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver("{}", null, null), Ct))).Message);
+    }
 }

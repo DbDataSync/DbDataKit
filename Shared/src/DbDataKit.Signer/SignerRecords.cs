@@ -104,14 +104,19 @@ public sealed class SignerRecords(string folder, TimeProvider? clock = null) : I
         finally { _gate.Release(); }
     }
 
-    private SignerBook Load()
+    private SignerBook Load() => File.Exists(FilePath) ? Parse(File.ReadAllText(FilePath), $"'{FilePath}'") : new SignerBook();
+
+    /// <summary>
+    /// The records in <paramref name="text"/>, the text of a records file; throws <see cref="InvalidDataException"/> naming <paramref name="source"/>
+    /// when it is not JSON or not <see cref="Schema"/>.
+    /// </summary>
+    public static SignerBook Parse(string text, string source)
     {
-        if (!File.Exists(FilePath)) return new SignerBook();
         SignerBook? book;
-        try { book = JsonSerializer.Deserialize<SignerBook>(File.ReadAllText(FilePath), Json); }
-        catch (JsonException ex) { throw new InvalidDataException($"The signer's records '{FilePath}' are not valid JSON: {ex.Message}", ex); }
+        try { book = JsonSerializer.Deserialize<SignerBook>(text, Json); }
+        catch (JsonException ex) { throw new InvalidDataException($"The signer's records {source} are not valid JSON: {ex.Message}", ex); }
         if (book is null || book.Schema != Schema)
-            throw new InvalidDataException($"The signer's records '{FilePath}' are {book?.Schema ?? "of no schema"}; this signer reads {Schema}.");
+            throw new InvalidDataException($"The signer's records {source} are {book?.Schema ?? "of no schema"}; this signer reads {Schema}.");
         return book;
     }
 
