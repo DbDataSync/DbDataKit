@@ -2,8 +2,8 @@
 
 ## Goal
 
-The Runner limits work per connection, runs sandboxed tasks apart from the Runner's files (SANDBOX), follows Sync's state on the target,
-shows and resolves divergence, keeps run lineage under retention, and its groups are tested for availability and outages.
+The Runner limits work per connection, follows Sync's state on the target, shows and resolves divergence, keeps run lineage under retention, and
+its groups are tested for availability and outages; sandboxed tasks run apart from its files under SANDBOX.
 
 ## What exists today
 
