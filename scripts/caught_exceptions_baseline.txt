@@ -3,6 +3,3 @@
 DbDataGateway/src/DbDataGateway.Server/Data/WorkerProcessHost.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/LineageCommand.cs: 2
 DbDataStore/src/DbDataStore.Server/StoreConnections.cs: 5
-DbDataSync/src/DbDataSync.TaskRunner/Runner/MappingPreview.cs: 4
-DbDataSync/src/DbDataSync.TaskRunner/Runner/SetCatalogJobs.cs: 4
-DbDataSync/src/DbDataSync.TaskRunner/Runner/StrategyTrial.cs: 3
