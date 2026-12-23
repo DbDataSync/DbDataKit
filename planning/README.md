@@ -15,7 +15,6 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 5 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers from their own image, each with its own folder, and reach the Runner's socket directly | queued | unassigned |
 | 6 | [KERBEROS](KERBEROS.md) | The containers sign in to SQL Server, PostgreSQL and HTTP with a keytab made from a service account's password, and accept Windows sign-in on Linux | queued | unassigned |
 | 7 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a read-only Windows proxy, joined to the suite, that the console configures | queued | unassigned |
-| 8 | [INSTALLER](INSTALLER.md) | Services start one way, fail in words, join the console by a generated command; no pairing codes (hosting moves to CONTAINERS) | active | unassigned |
 | 9 | [TRUSTZONES](TRUSTZONES.md) | The console links Gateway and Runner groups; Serving asks Work through an outbox; Work tells and reads Serving; logins per service | next | unassigned |
 | 10 | [CERTIFICATES](CERTIFICATES.md) | Certificates a company CA issues for the endpoints outside clients use, in open designs; calls between trusted suite peers use TRUST's suite certificates | active | unassigned |
 | 11 | [ALERTING](ALERTING.md) | Failed runs, checks, approvals, a silent console or a dead server reach a person, from the console and from each service | queued | unassigned |

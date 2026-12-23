@@ -10,6 +10,8 @@ change.
 
 - The Runner's per-process limits (`ProcessLimits`, `CgroupV2`, the memory watchdog): the cgroup path almost never applies inside the Runner's
   container, and the watchdog still guards memory for tasks run outside the sandbox.
+- Sync's published marker (`PublishedDefinition`, `PublishedMarker` in `Shared/src/DbDataKit.Sync.Libraries`): nothing writes or reads it since
+  the command lines stopped publishing to a Runner.
 
 ## Tasks
 
