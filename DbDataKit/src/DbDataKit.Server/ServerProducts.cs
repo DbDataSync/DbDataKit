@@ -70,6 +70,7 @@ public static class ServerProducts
         new("GET", "api/v1/upgrade", ServerRole.Viewer),                                                    // UC09: the status of its own upgrade
         new("GET", "api/v1/certificate", ServerRole.Viewer),                                                // UI10: days left and subject of the certificate it presents, for Monitoring
         new("GET", "api/v1/links", ServerRole.Viewer),                                                      // the health of its links to the console and its peers, for Monitoring
+        new("GET", "api/v1/failures/{name}", ServerRole.Admin),                                             // the detail of a failure by its id (the engine's message, the stack), for the Runs page of an administrator
         new("GET", "api/v1/secrets/overview", ServerRole.Admin),                                            // UI06: names, dates and references of the secrets and what names them, never a value
         new("PUT", "api/v1/secrets/{secret}", ServerRole.Admin),                                            // E20d: a run login set on the Packages page (BindingsCard); the group's state keeps it when the group has a key; write-only
         new("GET", "api/v1/group/key", ServerRole.Viewer),                                                  // E20d: whether the instance answering holds the group's key (never the key)
