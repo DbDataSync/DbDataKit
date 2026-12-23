@@ -74,7 +74,7 @@ public interface IJoinCallback
 /// state, product and group, calls the server back at the address it gave with that certificate pinned, and only then spends the token and answers with
 /// its own identity and the server's suite certificate, which names its kind, group and instance and carries the token's role ceiling. Every refusal is audited with who made the token and the token's id, never its value; a refused try counts against the token, and
 /// <see cref="JoinTokens.MaxTries"/> of them cancel it. The joining server is told why only once it has proved it holds the token.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 /// <param name="console">The console's identity: its id and the key its tokens are signed with.</param>
 /// <param name="consoleName">The console's name, as servers list it.</param>
@@ -164,7 +164,7 @@ public sealed partial class JoinService(
         }) ?? record;
         if (!spentNow) return Refuse(403, $"token {record.Id} was used by another join at the same time", "The join token was already used. Make a new command on the console (dbdatakit-console setup invite).", counts: false);
 
-        var joinedGroup = request.Group ?? record.Group ?? handover?.Group;
+        var joinedGroup = request.Group ?? record.Group ?? handover?.Group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(DbDataKit.Trust.SuiteKinds.ForProduct(record.Product));
         DbDataKit.Trust.SuiteIssued issued;
         try
         {

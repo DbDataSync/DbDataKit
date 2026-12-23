@@ -77,11 +77,11 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
 
-        // the runner, paired with the console, which the runner trusts to sign what it deploys
-        var code = Programs.CodeIn(await RealProcess.RunAsync(runnerDll, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
+        // the runner, joined to the console, which the runner trusts to sign what it deploys
+        await Programs.PairAsync(console, runnerDll, "runner", runnerDirectory, ServerRole.Admin);
         (runner, var url) = await RealProcess.StartRunnerAsync(runnerDll, runnerDirectory, environment: environment);
         started.Add(runner);
-        runnerId = (await instances.PairAsync(url, code, "Runner")).InstanceId;
+        runnerId = (await Programs.JoinedAsync(console, url, runner, "Runner")).InstanceId;
         var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
         Assert.True(trusted.Done, trusted.Problem);
 
@@ -90,8 +90,7 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
         Directory.CreateDirectory(directory);
         workspace = TestConsole.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
-        var pairing = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-        workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), pairing.Code, "Workspace", default)).InstanceId;
+        workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, directory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
     }
 
     public async ValueTask DisposeAsync()

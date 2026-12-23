@@ -60,7 +60,7 @@ public sealed class SsasProxyTests : IAsyncLifetime
     [InlineData("-- a comment\nEVALUATE Budget")]
     public async Task A_dax_mdx_or_dmv_query_is_run_and_its_rows_come_back_as_arrow(string text)
     {
-        await using var connection = _rig.Connect("budget");
+        await using var connection = await _rig.ConnectAsync("budget");
         var (columns, rows) = await Read(connection, text);
         Assert.Equal(["Region", "Amount", "When"], columns);
         Assert.Equal(3, rows.Count);
@@ -77,7 +77,7 @@ public sealed class SsasProxyTests : IAsyncLifetime
     [InlineData("  ", "empty")]
     public async Task An_xmla_or_tmsl_command_or_any_other_statement_is_refused_naming_the_rule_and_never_reaches_the_server(string text, string reason)
     {
-        await using var connection = _rig.Connect("budget");
+        await using var connection = await _rig.ConnectAsync("budget");
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => Read(connection, text));
         Assert.Equal(OdbcProxyRules.NotAQuery, refused.Failure.Code);
         Assert.Contains(reason, refused.Message, StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class SsasProxyTests : IAsyncLifetime
     {
         var writing = new FakeRunner("process the database");
         await using var rig = await ProxyRig.StartAsync(10, Source("budget-writer"), ssas: writing);
-        await using var connection = rig.Connect("budget-writer");
+        await using var connection = await rig.ConnectAsync("budget-writer");
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => Read(connection, "EVALUATE Budget"));
         Assert.Equal(OdbcProxyRules.ReadOnly, refused.Failure.Code);
         Assert.Contains("may process the database", refused.Message, StringComparison.Ordinal);
@@ -99,7 +99,7 @@ public sealed class SsasProxyTests : IAsyncLifetime
     [Fact]
     public async Task What_an_account_may_do_is_asked_once_for_the_queries_of_a_minute()
     {
-        await using var connection = _rig.Connect("budget");
+        await using var connection = await _rig.ConnectAsync("budget");
         for (var i = 0; i < 3; i++) await Read(connection, "EVALUATE Budget");
         Assert.Equal(1, _runner.Probes);
     }
@@ -107,10 +107,10 @@ public sealed class SsasProxyTests : IAsyncLifetime
     [Fact]
     public async Task An_analysis_services_source_has_no_catalog_and_a_proxy_with_no_runner_refuses_one()
     {
-        await using var connection = _rig.Connect("budget");
+        await using var connection = await _rig.ConnectAsync("budget");
         await Assert.ThrowsAsync<ConnectionApiException>(async () => { await foreach (var _ in connection.ReadCatalogAsync(new DatabaseCatalogRequest(null, null))) { } });
         await using var rig = await ProxyRig.StartAsync(10, Source("budget2"));
-        await using var other = rig.Connect("budget2");
+        await using var other = await rig.ConnectAsync("budget2");
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => Read(other, "EVALUATE Budget"));
         Assert.Contains("runs none", refused.Message, StringComparison.Ordinal);
     }
@@ -126,16 +126,19 @@ public sealed class SsasProxyTests : IAsyncLifetime
     }
 
     [Fact]
-    public void A_model_s_connection_names_a_proxy_and_its_source()
+    public void A_model_s_connection_names_a_proxy_its_group_and_its_source()
     {
-        var pin = "sha256:" + new string('a', 64);
-        var target = OdbcProxyTarget.Parse($"proxy=https://winsrv01:7881;certificate={pin.ToUpperInvariant().Replace("SHA256", "sha256")};source=budget");
-        Assert.Equal(("winsrv01", 7881, pin, "budget"), (target.Address.Host, target.Address.Port, target.Certificate, target.Source));
+        var target = OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;GROUP=windows;source=budget");
+        Assert.Equal(("winsrv01", 7881, "windows", "budget"), (target.Address.Host, target.Address.Port, target.Group, target.Source));
         Assert.True(OdbcProxyTarget.IsProxy("proxy=https://x:1"));
         Assert.False(OdbcProxyTarget.IsProxy("Data Source=ssas1;Catalog=x"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=http://winsrv01:7881;certificate=" + pin + ";source=b"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;certificate=sha256:abc;source=b"));
-        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;certificate=" + pin));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=http://winsrv01:7881;group=windows;source=b"));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;group=two words;source=b"));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;source=b"));
+        Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;group=windows"));
+        // the pin of the earlier form is refused with what to write instead
+        var pinned = Assert.Throws<FormatException>(() => OdbcProxyTarget.Parse("proxy=https://winsrv01:7881;certificate=sha256:" + new string('a', 64) + ";source=b"));
+        Assert.Contains("group=<name>", pinned.Message, StringComparison.Ordinal);
     }
 
     private sealed class Unused : ISourceExecutor
@@ -150,8 +153,8 @@ public sealed class SsasProxyTests : IAsyncLifetime
     [Fact]
     public async Task The_executor_of_a_gateway_reads_the_dax_through_the_proxy_and_gives_its_rows_as_the_ssas_executor_does()
     {
-        var target = new OdbcProxyTarget(_rig.Endpoint.Address, "sha256:" + _rig.Endpoint.CertificateFingerprint, "budget");
-        var executor = new ProxySsasExecutor(target, () => new OdbcProxyCredentials(_rig.GroupCertificate, _rig.Grant("budget")), new Unused());
+        var target = new OdbcProxyTarget(_rig.Endpoint.Address, _rig.Endpoint.Group, "budget");
+        var executor = new ProxySsasExecutor(target, () => _rig.Caller, new Unused());
         var rows = await Task.Run(() => executor.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 100));
         Assert.Equal(["Region", "Amount", "When"], rows.Columns);
         Assert.Equal(3, rows.Rows.Count);
@@ -161,6 +164,6 @@ public sealed class SsasProxyTests : IAsyncLifetime
         Assert.Equal("2026-01-05", rows.Rows[0]["When"]);   // a date is an ISO string
         Assert.Throws<NotSupportedException>(() => executor.ExecuteNativeText("budget", new NativeQuery("dax", "{\"refresh\":{}}"), 100));
         var none = new ProxySsasExecutor(target, () => null, new Unused());
-        Assert.Contains("holds no certificate and credential", Assert.Throws<InvalidOperationException>(() => none.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 1)).Message, StringComparison.Ordinal);
+        Assert.Contains("holds no suite certificate", Assert.Throws<InvalidOperationException>(() => none.ExecuteNativeText("budget", new NativeQuery("dax", "EVALUATE Budget"), 1)).Message, StringComparison.Ordinal);
     }
 }

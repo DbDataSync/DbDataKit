@@ -1,5 +1,5 @@
 using DbDataKit.Runner.Execution;
-using DbDataKit.Secrets;
+using DbDataKit.Trust;
 using DbDataKit.Serving.Notify;
 using DbDataKit.Web.Trust;
 using Microsoft.Extensions.Logging;
@@ -7,39 +7,25 @@ using Microsoft.Extensions.Logging;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The Runner's producer of <c>data.changed/1</c> (plan 24a UC13): when a task's run ends, the datasets it reported writing with the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> are told to the serving groups this server is paired with
-/// (<c>gateways.json</c> in the server's directory; <c>gateway add</c>, the console's Link or <c>POST /api/v1/gateways</c>). A write line that is a dataset identity (<c>engine://server/database.schema.table</c>, what
-/// <c>LineageIdentity.Dataset</c> gives, the name a Gateway's graph holds) is sent; a free-text name a task chose for a table, and an outside system (<c>external://</c>), are not: no serving group serves them. The server signs as itself (a run has no
-/// person), delivery never changes the run, and a runner with no pairing sends nothing.
+/// The Runner's producer of <c>data.changed/1</c>: when a task's run ends, the datasets it reported writing with the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> are told to the Gateways the group is linked with
+/// (<c>gateways</c> in the group's <c>runner.yaml</c>; the console's Link writes it). A write line that is a dataset identity (<c>engine://server/database.schema.table</c>, what
+/// <c>LineageIdentity.Dataset</c> gives, the name a Gateway's graph holds) is sent; a free-text name a task chose for a table, and an outside system (<c>external://</c>), are not: no Gateway serves them. The server calls as itself with its suite certificate
+/// (a run has no person), the Gateway takes it when the policy lets the Runner's group call its area <c>data</c>, delivery never changes the run, and a runner with no link sends nothing.
 /// </summary>
-public sealed class RunnerDataChanges(IDataChangeNotifier notifier, GatewayPairingsFile pairings)
+public sealed class RunnerDataChanges(IDataChangeNotifier notifier, IGatewayLinks links)
 {
     public const string Product = "runner";
-    public const string FileName = "gateways.json";
 
     public IDataChangeNotifier Notifier => notifier;
 
-    public GatewayPairingsFile Pairings => pairings;
-
-    public static GatewayPairingsFile PairingsIn(string directory) => new(Path.Combine(RunnerSettings.VolumeOf(directory), FileName));
+    public IGatewayLinks Links => links;
 
     /// <summary>
-    /// The notifier of a runner whose directory is <paramref name="directory"/>: its own key is opened from the runner's secret store only when there is a pairing to send to.
-    /// With <paramref name="outbound"/>, each call to a Gateway goes through the server's outbound gate.
+    /// The notifier of a runner: it calls the Gateways <paramref name="links"/> names with the runner's suite certificate (<paramref name="client"/>). With <paramref name="outbound"/>,
+    /// each call to a Gateway goes through the server's outbound gate.
     /// </summary>
-    public static RunnerDataChanges Create(string directory, RunnerSecretStore secrets, ILogger? log = null, DataChangeNotifierOptions? options = null, DbDataKit.Outbound.OutboundGate? outbound = null)
-    {
-        var pairings = PairingsIn(directory);
-        return new RunnerDataChanges(new DataChangeNotifier(Product, pairings, ct => Identity(secrets).GetOrCreateAsync(ct), log, options,
-            handler: outbound is null ? null : p => PairingClient.Pinned(p.Fingerprint, outbound, RunnerOutbound.GatewayNotifyOperation)), pairings);
-    }
-
-    /// <summary>The runner's own identity in its secret store, the key its pairings were made with.</summary>
-    public static ConsoleKeyStore Identity(RunnerSecretStore secrets)
-    {
-        var store = secrets.Open();
-        return new ConsoleKeyStore(store, store);
-    }
+    public static RunnerDataChanges Create(IGatewayLinks links, SuiteClient client, ILogger? log = null, DataChangeNotifierOptions? options = null, DbDataKit.Outbound.OutboundGate? outbound = null) =>
+        new(new DataChangeNotifier(Product, links, GatewayCalls.Handler(client, outbound, RunnerOutbound.GatewayNotifyOperation), log, options), links);
 
     /// <summary>Whether a line a task reported is a dataset identity (<c>namespace/name</c> with a scheme) rather than a free-text name or an outside system.</summary>
     public static bool IsDataset(string line) =>

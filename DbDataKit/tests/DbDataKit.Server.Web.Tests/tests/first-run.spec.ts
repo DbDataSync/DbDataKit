@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { firstRunRunner, gatewayUrl, scratchDirectory } from '../playwright.config'
+import { firstRunRunner, scratchDirectory } from '../playwright.config'
 import { viewsStory } from './views'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
@@ -20,7 +20,8 @@ function firstRunCode() {
 }
 
 // One story, in order: the person who installed the console redeems the first-run invitation, is signed in as the administrator, signs out and back in with the same
-// passkey, sees themselves in the users list, makes an invitation for someone else, and pairs a runner with the code made on it (a Build server until plan 33 SC23 deleted it, with its screens and the publishing it did). A test per step would each need the one before it.
+// passkey, sees themselves in the users list, makes an invitation for someone else, finds the runner and the Gateway that joined the console at their start, opens their screens and forgets the runner. A test per step
+// would each need the one before it.
 test('first run: invitation, passkey, sign-in, users, servers', async ({ page, context }) => {
   await addAuthenticator(context, page)
 
@@ -74,23 +75,11 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('invite-create-button').click()
   await expect(page.getByTestId('invite-link')).toHaveValue(/\/invite#.+/)
 
-  // Servers: none yet; pair a real runner with the code made on it, see it answer, forget it.
+  // Servers: the runner joined the console at its start, under the name its join was given; it answers.
   await page.getByTestId('rail-instances').click()
-  await expect(page.getByTestId('instances-empty')).toBeVisible()
-
-  // A wrong code is refused in words and nothing is paired.
-  await page.getByTestId('pair-url-input').fill(firstRunRunner.url)
-  await page.getByTestId('pair-code-input').fill('AAAAA-BBBBB-CCCCC-DDDDD')
-  await page.getByTestId('pair-button').click()
-  await expect(page.getByText('did not accept the code')).toBeVisible()
-  await expect(page.getByTestId('instances-empty')).toBeVisible()
-
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'first-run-runner-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill('Runner one')
-  await page.getByTestId('pair-button').click()
   const instance = page.getByTestId('instance-row-Runner one')
-  await expect(instance).toBeVisible()
-  await expect(instance.getByTestId('instance-status')).toHaveText('Ready')
+  await expect(instance).toBeVisible({ timeout: 30_000 })
+  await expect(instance.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await expect(instance).toContainText(PRODUCT.runner)
 
   // Its screens open inside the console, under the server's address, through the relay: the tasks it runs (none yet).
@@ -102,15 +91,11 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await expect(page.getByTestId('instances-page')).toBeVisible()
 
   await instance.getByTestId('instance-forget-button').click()
-  await expect(page.getByTestId('instances-empty')).toBeVisible()
+  await expect(instance).toHaveCount(0)
 
-  // A Gateway: its screens open inside the console too. The overview, the data source it was started with, a JWT claim mapping made here, the certificate and the history of its configuration.
-  await page.getByTestId('pair-url-input').fill(gatewayUrl)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'gateway-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill('Gateway one')
-  await page.getByTestId('pair-button').click()
+  // A Gateway, joined at its start too: its screens open inside the console. The overview, the data source it was started with, a JWT claim mapping made here, the certificate and the history of its configuration.
   const gateway = page.getByTestId('instance-row-Gateway one')
-  await expect(gateway.getByTestId('instance-status')).toHaveText('Ready')
+  await expect(gateway.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await expect(gateway).toContainText(PRODUCT.gateway)
   await gateway.getByTestId('instance-open-link').click()
   await expect(page.getByTestId('gateway-overview')).toBeVisible()
@@ -167,8 +152,10 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('copy-submit').click()
   await expect(page.getByTestId('copy-failed')).toContainText('did not accept the copy')
 
-  // One view across the servers: the Gateway answers and nothing is failing (the rows themselves are tested on what the servers return)
+  // One view across the servers: every server answers, and the links between the console and the servers that joined it are OK, nothing failing
+  // (the rows themselves are tested on what the servers return)
   await page.goto('/monitoring')   // the rail inside a server's screens is that product's own
-  await expect(page.getByTestId('monitoring-none')).toBeVisible()
+  await expect(page.getByTestId('monitoring-row').filter({ hasText: 'This console' }).filter({ hasText: 'Gateway one' })).toHaveAttribute('data-state', 'ok')
+  await expect(page.locator('[data-testid="monitoring-row"]:not([data-state="ok"])')).toHaveCount(0)
   await expect(page.getByTestId('monitoring-problem')).toHaveCount(0)
 })

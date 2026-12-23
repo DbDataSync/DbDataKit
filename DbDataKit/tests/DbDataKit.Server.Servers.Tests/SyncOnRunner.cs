@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Web.Trust;
 using DbDataKit.Runner.Client;
 using DbDataKit.Server;
 using DbDataKit.Secrets;
@@ -23,8 +24,8 @@ namespace DbDataKit.Server.Servers.Tests;
 /// bound to the connections the runner knows: <c>connection/2</c> files in the runner's <c>connections</c> directory and the
 /// logins as <c>DBDATAKIT_SECRET_*</c> in the runner's environment (plan 28c E02);</item>
 /// <item>the tasks (a replication's drain, <c>provision</c>) run on the runner with their inputs (<c>run_all</c>, <c>requests</c>: a bulk load, a verification, a resync; <c>provision</c>'s replication, mapping and action): run now, pause
-/// and resume through a <b>console</b> in this process paired with the runner, as a person on the Runner's screens does; what only a paired client may do (a work item for a drain that is up, a checkpoint, a step and its payload) with the
-/// client the publish paired, as the Sync server's API did.</item>
+/// and resume through a <b>console</b> in this process joined to the runner, as a person on the Runner's screens does; what no screen does (a work item for a drain that is up, a checkpoint, a step and its payload) with the
+/// client the publish used, which calls the runner as the console does for Ada, as the Sync server's API did.</item>
 /// </list>
 /// </summary>
 internal sealed class SyncOnRunner : IAsyncDisposable
@@ -51,8 +52,6 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
     public string RunnerDirectory => Path.Combine(Root, "runner");
 
-    public string ClientDirectory => Path.Combine(Root, "sync-client");
-
     public string SourceDatabase { get; } = "e12e_src_" + Guid.NewGuid().ToString("N")[..10];
 
     public string TargetDatabase { get; } = "e12e_tgt_" + Guid.NewGuid().ToString("N")[..10];
@@ -66,7 +65,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
     public RealProcess RunnerProcess { get; private set; } = null!;
 
-    /// <summary>The client <c>package publish</c> paired with the runner (its store is <see cref="ClientDirectory"/>).</summary>
+    /// <summary>The runner client the package was published with: it calls the runner as the console does for Ada.</summary>
     private RunnerPublishClient client = null!;
 
     public static string? EnginesMissing =>
@@ -257,22 +256,21 @@ internal sealed class SyncOnRunner : IAsyncDisposable
             environment[EnvSecretProvider.VariableNameFor("dbdatakit:sync:connection:" + name)] = password;
         }
 
-        var consoleCode = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", RunnerDirectory, "--max-role", "admin"));
-        var syncClientCode = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", RunnerDirectory, "--max-role", "admin"));
+        await Programs.PairAsync(console, runner, "runner", RunnerDirectory, ServerRole.Admin);
         (RunnerProcess, RunnerUrl) = await RealProcess.StartRunnerAsync(runner, RunnerDirectory, environment: environment);
         started.Add(RunnerProcess);
-        RunnerId = (await instances.PairAsync(RunnerUrl, consoleCode, "Runner")).InstanceId;
+        var runnerInstance = await Programs.JoinedAsync(console, RunnerUrl, RunnerProcess, "Runner");
+        RunnerId = runnerInstance.InstanceId;
 
         Step("runner is up");
 
-        // the replication set: the verb writes the package, and the runner client sends it (pairing with the code), with the slots bound to the runner's connections and the version served at once
+        // the replication set: the verb writes the package, and the runner client sends it as the console does for Ada, with the slots bound to the runner's connections and the version served at once
         var packageFolder = Path.Combine(Root, "sync-package");
         var written = await RealProcess.RunAsync(sync, "package", "publish", "--to", "runner", "--repo", SyncDirectory, "--package", Package, "--runtime-range", "*", "--out", packageFolder);
         Assert.Contains("Wrote the package", written);
-        client = new RunnerPublishClient(new RunnerClientStore(ClientDirectory), Environment.GetEnvironmentVariable);
-        var server = RunnerUrl.AbsoluteUri.TrimEnd('/');
-        await client.BindAsync(server, syncClientCode, Package, Channel, new Dictionary<string, string> { ["src"] = "src", ["tgt"] = "tgt", ["dw"] = "dw" });
-        var published = await client.PublishAsync(server, null, Path.Combine(packageFolder, "package.yaml"), Path.Combine(packageFolder, "files"), Channel, stage: false, expectedVersion: null);
+        client = RunnerPublishClient.ForLink(new TestServerLink(console, runnerInstance, personId, ServerRole.Admin | ServerRole.Operator));
+        await client.BindAsync(Package, Channel, new Dictionary<string, string> { ["src"] = "src", ["tgt"] = "tgt", ["dw"] = "dw" });
+        var published = await client.PublishAsync(Path.Combine(packageFolder, "package.yaml"), Path.Combine(packageFolder, "files"), Channel, stage: false, expectedVersion: null);
         Assert.True(published.Version >= 1, $"{published.Mode} {published.Version}");
         Step("replication set published");
     }
@@ -415,7 +413,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
         return (response.StatusCode, text.Length > 0 ? JsonNode.Parse(text) : null);
     }
 
-    /// <summary>The console in this process, paired with the runner as <see cref="RunnerId"/>.</summary>
+    /// <summary>The console in this process, joined to the runner as <see cref="RunnerId"/>.</summary>
     public WebApplication Console => console;
 
     /// <summary>The administrator every call is made as.</summary>
@@ -465,20 +463,20 @@ internal sealed class SyncOnRunner : IAsyncDisposable
         if (status == HttpStatusCode.Accepted) return;
         Assert.True(status == HttpStatusCode.Conflict, $"run now of {replication} with requests: {status} {body}");
         foreach (var request in requests)
-            await client.EnqueueWorkAsync(RunnerUrl.AbsoluteUri.TrimEnd('/'), null, Package, Channel, replication, "Request", (string)request["mapping"]!, (string)request["id"]!, request.ToJsonString());
+            await client.EnqueueWorkAsync(Package, Channel, replication, "Request", (string)request["mapping"]!, (string)request["id"]!, request.ToJsonString());
     }
 
-    /// <summary>The items of a checkpoint of a task, read with the paired client (the relay serves a person the list of checkpoints, not one).</summary>
-    public Task<IReadOnlyList<ClientCheckpointItem>> CheckpointAsync(string task, string name) => client.CheckpointAsync(RunnerUrl.AbsoluteUri.TrimEnd('/'), null, Package, Channel, task, name);
+    /// <summary>The items of a checkpoint of a task, read as the console does for a person (the relay serves a person the list of checkpoints, not one).</summary>
+    public Task<IReadOnlyList<ClientCheckpointItem>> CheckpointAsync(string task, string name) => client.CheckpointAsync(Package, Channel, task, name);
 
-    /// <summary>The recorded steps of one name of a task, newest first, read with the paired client.</summary>
-    public Task<IReadOnlyList<ClientStep>> StepsAsync(string task, string step) => client.StepsAsync(RunnerUrl.AbsoluteUri.TrimEnd('/'), null, Package, Channel, task, step);
+    /// <summary>The recorded steps of one name of a task, newest first, read as the console does for a person.</summary>
+    public Task<IReadOnlyList<ClientStep>> StepsAsync(string task, string step) => client.StepsAsync(Package, Channel, task, step);
 
     /// <summary>The streamed result of a step (a verification's parquet file), or null when the runner no longer has it.</summary>
     public async Task<byte[]?> StepPayloadAsync(string task, string step, Guid payload)
     {
         using var buffer = new MemoryStream();
-        return await client.StepPayloadAsync(RunnerUrl.AbsoluteUri.TrimEnd('/'), null, Package, Channel, task, step, payload, buffer) ? buffer.ToArray() : null;
+        return await client.StepPayloadAsync(Package, Channel, task, step, payload, buffer) ? buffer.ToArray() : null;
     }
 
     /// <summary>Waits until <paramref name="condition"/> holds, asking every 500 ms; fails with <paramref name="what"/> and the end of both servers' output.</summary>

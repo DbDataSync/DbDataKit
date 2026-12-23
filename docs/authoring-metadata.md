@@ -379,7 +379,7 @@ every mapping or model the change touches. The screen makes that comparison itse
 edits included; the read answers only the new entry, and nothing of the draft is sent with the request.
 
 On the Files area, the tab **Catalog** has **Refresh from a Runner**. The person picks a connection of the draft, and either the whole connection or one
-of its cached tables. The channel picker lists the Runners paired with the console and the channels of the project's package on the chosen Runner:
+of its cached tables. The channel picker lists the Runners that joined the console and the channels of the project's package on the chosen Runner:
 
 - The cache says the connection was read from a Runner channel, and that channel still binds the slot: that Runner and channel are offered first.
 - Otherwise: the first channel that is not `prod` and binds the slot is offered.

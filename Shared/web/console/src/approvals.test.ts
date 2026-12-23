@@ -3,7 +3,7 @@ import { appRows, decideRequest, gatewayStoreRows, mcpDecisionPath, mcpRows, dec
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
-const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
 const gateway = server('gw1', 'Gateway prod', PRODUCT.gateway)
 
 const request = (over: Partial<StoreRequestList['requests'][number]> = {}) => ({

@@ -4,10 +4,18 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { joinAtStart as joinConsole, type JoinedConsole } from './e2e-join'
 import { settingsFileOf, useStateDatabase } from './e2e-state'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../..')
+
+// A passkey is bound to the host name and the port it was made on, and the server builds its list of allowed origins from the address it is told to listen on,
+// so the address is fixed here and the test opens exactly that.
+const port = 8481
+const origin = `https://localhost:${port}`
+// the console's listener for peers, where servers join and renew their suite certificates (8483 is the Gateway's public port here)
+export const peersOrigin = 'https://localhost:8480'
 
 // The console's directory for this run: cleared and recreated here, synchronously, before the server that uses it starts. Only in the process that starts the
 // run — Playwright evaluates this file again in every worker, and clearing it then would delete the state the server is using.
@@ -25,18 +33,25 @@ if (!isWorker) {
   fs.writeFileSync(path.join(scratchDirectory, 'bindings.yml'), 'bindings: 1\ndelivery:\n  e2e-hook: e2e-hook-conn\n')   // the channel is a binding (plan 27a IX23)
 }
 
-// A runner for the first-run story to pair with, see answer and forget: a real one, in a directory of its own (short: its task socket lives in it), with a pairing code made before it starts and written where the test can read it.
-// (It was a Build server until plan 33 SC23 deleted the Build server; the Build screens of that story went with it.)
+/** This run's console, as a server that joins it needs it (e2e-join.ts). */
+export const storiesConsole: JoinedConsole = { folder: scratchDirectory, url: origin, peers: peersOrigin }
+
+/** Joins a server to this run's console at the server's start, under `name`, with `roles` as the console's ceiling on it. */
+function joinAtStart(product: 'runner' | 'workspace' | 'gateway', dll: string, directory: string, name: string, roles: string) {
+  joinConsole(storiesConsole, product, dll, directory, name, roles)
+}
+
+// A runner for the first-run story to see answer and forget: a real one, in a directory of its own (short: its task socket lives in it), joined to the console at its start as "Runner one".
 export const firstRunRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-first'), port: 8482, url: 'https://localhost:8482', dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll') }
 if (!isWorker) {
   fs.rmSync(firstRunRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(firstRunRunner.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(firstRunRunner.directory), 'first_run_runner')
-  const made = execFileSync('dotnet', ['exec', firstRunRunner.dll, 'server', 'pair', '--minutes', '120', '--repo', firstRunRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'first-run-runner-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('runner', firstRunRunner.dll, firstRunRunner.directory, 'Runner one', 'viewer,operator,admin')
 }
 
-// A Gateway too: a real one, with its management listener on, a self-signed certificate of its own, one data source (nothing needs to answer behind it) and a pairing code that lets the console grant admin.
+// A Gateway too: a real one, with its management listener on, a self-signed certificate of its own, one data source (nothing needs to answer behind it), joined to the console at its start as "Gateway one"
+// with admin as the ceiling. It is the first Gateway that joins, so its identity home is the console's.
 export const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway')
 export const gatewayPort = 8484
 export const gatewayManagementPort = 8485
@@ -61,29 +76,12 @@ if (!isWorker) {
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'connections', 'ledger.yaml'), [
     'schema: connection/1', 'name: ledger', 'engine: sqlserver', 'address: { host: localhost, database: Ledger }',
     "auth: { mode: sql, user: reader, password_secret: 'env:LEDGER_DB_PASSWORD' }", ''].join('\n'))
-  const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', gatewayDirectory, '--max-role', 'admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'gateway-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
-}
-
-// Two runners that announce themselves to the console instead of being paired with a code (plan 13a, L03): each is told where the console takes announcements and which address to give,
-// and waits as pending until the test confirms or rejects it. A runner with nothing published is enough: what is tested is the console's list and the pairing a confirmation makes. (They were Build servers until plan 33 SC23.)
-export const announceListen = 'http://127.0.0.1:8486'
-const announcerDll = path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll')
-export const announcers = [
-  { name: 'Announcing confirm', port: 8487, directory: path.join(os.tmpdir(), 'ddk-e2e-ann-c') },
-  { name: 'Announcing reject', port: 8488, directory: path.join(os.tmpdir(), 'ddk-e2e-ann-r') },
-]
-if (!isWorker) {
-  for (const announcer of announcers) {
-    fs.rmSync(announcer.directory, { recursive: true, force: true })
-    fs.mkdirSync(announcer.directory, { recursive: true })
-    useStateDatabase(settingsFileOf.server(announcer.directory), `announcer_${announcer.port}`)
-  }
+  joinAtStart('gateway', gatewayDll, gatewayDirectory, 'Gateway one', 'admin')
 }
 
 // A server for the monitoring story (plan 13a, M12): a Gateway the story sends failed logins to (the Build server with a failing schedule and the Sync server with a lagging replication went with those servers, plan 33 SC23).
-// It is separate from the servers above, whose pairing codes the first-run story spends.
-export const monitorGateway = { directory: path.join(os.tmpdir(), 'dbdatakit-console-e2e-monitor-gateway'), flightPort: 8491, managementPort: 8492, publicPort: 8489 }
+// It is separate from the servers above, and joins the console at its start as "Monitored gateway" once "Gateway one" has joined, so the identity home stays the first Gateway's.
+export const monitorGateway = { name: 'Monitored gateway', directory: path.join(os.tmpdir(), 'dbdatakit-console-e2e-monitor-gateway'), flightPort: 8491, managementPort: 8492, publicPort: 8489 }
 if (!isWorker) {
   fs.rmSync(monitorGateway.directory, { recursive: true, force: true })
   fs.mkdirSync(path.join(monitorGateway.directory, 'config', 'gateway'), { recursive: true })
@@ -92,14 +90,14 @@ if (!isWorker) {
   useStateDatabase(settingsFileOf.gateway(monitorGateway.directory), 'monitor_gateway')
   fs.writeFileSync(path.join(monitorGateway.directory, 'config', 'gateway', 'auth.yaml'), 'jwt:\n  signingKey: console-e2e-signing-key-0123456789abcdef\n  audience: api://console-e2e\n')
   fs.copyFileSync(path.join(gatewayDirectory, 'config', 'connections', 'erp.yaml'), path.join(monitorGateway.directory, 'config', 'connections', 'erp.yaml'))
-  const madeGateway = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', monitorGateway.directory, '--max-role', 'admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'monitor-gateway-pairing-code.txt'), /Pairing code: (\S+)/.exec(madeGateway)![1])
+  joinAtStart('gateway', gatewayDll, monitorGateway.directory, monitorGateway.name, 'admin')
 }
 
 // A runner for the runner story (plan 28a, R19): a real `dbdatakit-runner` with the sample package of the runner's tests (`DbDataKit.Runner.TestPackage`, published to a folder here) published on the `dev` channel by the story (as version 1, then 2), two tasks:
-// `ok` (every hour, so it also has a next time) and `tally` (by hand, with a progress value `seen` its runs move). A pairing code lets the console grant admin; the story publishes both versions through the console (version 2 resets
+// `ok` (every hour, so it also has a next time) and `tally` (by hand, with a progress value `seen` its runs move). It joins the console at its start as "Sample runner" with admin in its ceiling; the story publishes both versions through the console (version 2 resets
 // `seen`: a loss). The runner's directory is short: its task socket lives in it and a Unix socket path is limited.
 export const runnerServer = {
+  name: 'Sample runner',
   directory: path.join(os.tmpdir(), 'ddk-e2e-runner'),
   port: 8496,
   url: 'https://localhost:8496',
@@ -124,25 +122,24 @@ if (!isWorker) {
     '          parts:', `            - { name: value, type: int${seenReset ? ', reset: true' : ''} }`, ''].join('\n')
   fs.writeFileSync(path.join(runnerServer.manifests, 'v1.yaml'), manifest(false))
   fs.writeFileSync(path.join(runnerServer.manifests, 'v2.yaml'), manifest(true))
-  const made = execFileSync('dotnet', ['exec', runnerServer.dll, 'server', 'pair', '--minutes', '120', '--minutes', '120', '--repo', runnerServer.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'runner-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('runner', runnerServer.dll, runnerServer.directory, runnerServer.name, 'viewer,operator,admin')
 }
 
-// A runner for the runner-scheduling story (plan 33, UE06): `runner-schedule.spec.ts` moves a task of the sample package between schedulers on the runner's screens. The runner has the console's pairing code (admin); the story
+// A runner for the runner-scheduling story (plan 33, UE06): `runner-schedule.spec.ts` moves a task of the sample package between schedulers on the runner's screens. The runner joins the console at its start (admin); the story
 // publishes the sample package through the console. (The Build server that published to it in `runner-publish.spec.ts` went with the Build server, plan 33 SC23.)
 export const publishRunner = {
+  name: 'Publish runner',
   directory: path.join(os.tmpdir(), 'ddk-e2e-pubrunner'),
   port: 8503,
   url: 'https://localhost:8503',
   dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll'),
 }
-// Plan 22a GP34: `apps-authoring.spec.ts` starts a Gateway of its own on 8601 (identity home), 8602 (apps host) and 8603 (management); no entry here, the story spawns it.
+// Plan 22a GP34: `x-apps-authoring.spec.ts` starts a Gateway of its own on 8601 (identity home), 8602 (apps host) and 8603 (management), joined to this console; no entry here, the story spawns it.
 if (!isWorker) {
   fs.rmSync(publishRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(publishRunner.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(publishRunner.directory), 'publish_runner')
-  const made = execFileSync('dotnet', ['exec', publishRunner.dll, 'server', 'pair', '--minutes', '120', '--minutes', '120', '--repo', publishRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'publish-runner-console-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('runner', publishRunner.dll, publishRunner.directory, publishRunner.name, 'viewer,operator,admin')
 }
 
 // Plan 24a UC08 and UC09: a runner for the upgrades story (`upgrades.spec.ts`), port 8591 (a port table: 8591 upgrades runner; a Build server until plan 33 SC23). It runs by hand, not as a service, so the console shows what is available for it and says why it is not
@@ -153,18 +150,18 @@ function byHandEnvironment() {
   for (const name of ['INVOCATION_ID', 'JOURNAL_STREAM', 'SYSTEMD_EXEC_PID']) delete env[name]
   return env
 }
-export const upgradeRunner = { directory: path.join(os.tmpdir(), 'ddk-e2e-upgrade'), port: 8591, mirror: path.join(os.tmpdir(), 'dbdatakit-console-e2e-upgrade-mirror'), dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll') }
+export const upgradeRunner = { name: 'Upgrade runner', directory: path.join(os.tmpdir(), 'ddk-e2e-upgrade'), port: 8591, mirror: path.join(os.tmpdir(), 'dbdatakit-console-e2e-upgrade-mirror'), dll: path.join(repoRoot, 'DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll') }
 if (!isWorker) {
   fs.rmSync(upgradeRunner.directory, { recursive: true, force: true })
   fs.mkdirSync(upgradeRunner.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(upgradeRunner.directory), 'upgrade_runner')
-  const made = execFileSync('dotnet', ['exec', upgradeRunner.dll, 'server', 'pair', '--minutes', '120', '--repo', upgradeRunner.directory, '--max-role', 'viewer,operator,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'upgrade-runner-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('runner', upgradeRunner.dll, upgradeRunner.directory, upgradeRunner.name, 'viewer,operator,admin')
 }
 
 // Plan 22a GP31: a Workspace server for the workspaces story (`workspaces.spec.ts`), port 8611 (a port table: 8611 the Workspace server; 8541 to 8544, 8551, 8561 and up, 8571 and up, 8581 to 8586 and 8591 are other stories'). One project, `orders`,
-// made by the server's own command; the console's pairing code lets it grant admin, author and approver (the story makes a workspace as an author and abandons it).
+// made by the server's own command; it joins the console at its start with admin, author and approver as the ceiling (the story makes a workspace as an author and abandons it).
 export const workspaceServer = {
+  name: 'Orders workspace',
   directory: path.join(os.tmpdir(), 'ddk-e2e-workspace'),
   port: 8611,
   url: 'https://localhost:8611',
@@ -176,13 +173,13 @@ if (!isWorker) {
   fs.mkdirSync(workspaceServer.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(workspaceServer.directory), 'workspace')
   execFileSync('dotnet', ['exec', workspaceServer.dll, 'project', 'create', workspaceServer.project, '--title', 'Orders', '--repo', workspaceServer.directory], { stdio: 'ignore' })
-  const made = execFileSync('dotnet', ['exec', workspaceServer.dll, 'server', 'pair', '--minutes', '120', '--repo', workspaceServer.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'workspace-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('workspace', workspaceServer.dll, workspaceServer.directory, workspaceServer.name, 'viewer,author,approver,admin')
 }
 
 // Plan 22a GP35a: a second Workspace server for the editing story (`workspace-files.spec.ts`), port 8621 (a port table: 8611 the first Workspace server, 8621 this one; 8541 to 8544, 8551, 8561 and up, 8571 and up, 8581 to 8586 and 8591 are other
 // stories'). It has its own directory so the first story's server is left as it was. One project, `orders`, from the server's own command; the story makes a workspace, writes a file, commits and merges, so it needs the approver role.
 export const workspaceEditServer = {
+  name: 'Editing workspace',
   directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-edit'),
   port: 8621,
   url: 'https://localhost:8621',
@@ -194,8 +191,7 @@ if (!isWorker) {
   fs.mkdirSync(workspaceEditServer.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(workspaceEditServer.directory), 'workspace_edit')
   execFileSync('dotnet', ['exec', workspaceEditServer.dll, 'project', 'create', workspaceEditServer.project, '--title', 'Orders', '--repo', workspaceEditServer.directory], { stdio: 'ignore' })
-  const made = execFileSync('dotnet', ['exec', workspaceEditServer.dll, 'server', 'pair', '--minutes', '120', '--repo', workspaceEditServer.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'workspace-edit-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('workspace', workspaceEditServer.dll, workspaceEditServer.directory, workspaceEditServer.name, 'viewer,author,approver,admin')
 }
 
 // Plan 22a GP35b: the Workspace server of the publishing story (`workspace-publish.spec.ts`), port 8631 (a port table: 8631 this Workspace server, 8632 to 8634 the Gateway the story starts for it: 8632 the identity home,
@@ -204,6 +200,7 @@ if (!isWorker) {
 // and sets `isolation: auto` so a runner that cannot make a network namespace still builds, visibly: the story reads the isolation line either way.
 // Its `sandbox:` section sets `missing: allow`: the story is about publishing, not sandboxing, and a CI runner has no sandbox launcher, so the app builds unsandboxed, as on a machine whose administrator allowed that.
 export const workspacePublish = {
+  name: 'Publishing workspace',
   directory: path.join(os.tmpdir(), 'ddk-e2e-workspace-publish'),
   port: 8631,
   url: 'https://localhost:8631',
@@ -217,18 +214,10 @@ if (!isWorker) {
   fs.mkdirSync(workspacePublish.directory, { recursive: true })
   useStateDatabase(settingsFileOf.server(workspacePublish.directory), 'workspace_publish')
   execFileSync('dotnet', ['exec', workspacePublish.dll, 'project', 'create', workspacePublish.project, '--title', 'Sales', '--repo', workspacePublish.directory], { stdio: 'ignore' })
-  const made = execFileSync('dotnet', ['exec', workspacePublish.dll, 'server', 'pair', '--minutes', '120', '--repo', workspacePublish.directory, '--max-role', 'viewer,author,approver,admin'], { encoding: 'utf8' })
-  fs.writeFileSync(path.join(scratchDirectory, 'workspace-publish-pairing-code.txt'), /Pairing code: (\S+)/.exec(made)![1])
+  joinAtStart('workspace', workspacePublish.dll, workspacePublish.directory, workspacePublish.name, 'viewer,author,approver,admin')
   const settings = path.join(workspacePublish.directory, 'server.yaml')
   fs.appendFileSync(settings, `${fs.existsSync(settings) && !fs.readFileSync(settings, 'utf8').endsWith('\n') ? '\n' : ''}apps:\n  packageStore: '${workspacePublish.packageStore}'\n  isolation: auto\n  buildTimeoutSeconds: 240\nsandbox:\n  missing: allow\n`)
 }
-
-// A passkey is bound to the host name and the port it was made on, and the server builds its list of allowed origins from the address it is told to listen on,
-// so the address is fixed here and the test opens exactly that.
-const port = 8481
-const origin = `https://localhost:${port}`
-// the console's listener for peers, where servers join and renew their suite certificates (8483 is the Gateway's public port here)
-export const peersOrigin = 'https://localhost:8480'
 
 export default defineConfig({
   testDir: './tests',
@@ -252,7 +241,6 @@ export default defineConfig({
       'dotnet', 'exec', path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll'),
       'server', 'run', '--repo', JSON.stringify(scratchDirectory), '--listen', origin,
       '--web-root', JSON.stringify(path.join(repoRoot, 'Shared/web/console/dist')),
-      '--announce-listen', announceListen,
       '--peers-listen', peersOrigin,
     ].join(' '),
     url: `${origin}/health/live`,
@@ -316,16 +304,6 @@ export default defineConfig({
       stdout: 'pipe' as const,
       stderr: 'pipe' as const,
     },
-    ...announcers.map((announcer) => ({
-      command: ['dotnet', 'exec', JSON.stringify(announcerDll), 'server', 'run', '--repo', JSON.stringify(announcer.directory), '--listen', `https://localhost:${announcer.port}`].join(' '),
-      url: `https://localhost:${announcer.port}/health/live`,
-      ignoreHTTPSErrors: true,
-      reuseExistingServer: false,
-      timeout: 60_000,
-      stdout: 'pipe' as const,
-      stderr: 'pipe' as const,
-      env: { DBDATAKIT_ANNOUNCE_URL: announceListen, DBDATAKIT_ADVERTISE_URL: `https://localhost:${announcer.port}`, DBDATAKIT_INSTANCE_NAME: announcer.name },
-    })),
     {
       command: ['dotnet', 'exec', JSON.stringify(gatewayDll), 'server', 'run',
         `--Gateway:DataDirectory=${JSON.stringify(gatewayDirectory)}`, `--Gateway:FlightSql:Listen=https://127.0.0.1:${gatewayPort}`, `--Gateway:Public:Listen=https://127.0.0.1:${gatewayPublicPort}`,
@@ -350,7 +328,8 @@ export default defineConfig({
       stderr: 'pipe' as const,
     },
     {
-      command: ['dotnet', 'exec', JSON.stringify(gatewayDll), 'server', 'run',
+      // it starts once "Gateway one" has joined, so the console's identity home is that Gateway's
+      command: ['node', JSON.stringify(path.join(__dirname, 'wait-joined.mjs')), JSON.stringify(gatewayDirectory), '&&', 'dotnet', 'exec', JSON.stringify(gatewayDll), 'server', 'run',
         `--Gateway:DataDirectory=${JSON.stringify(monitorGateway.directory)}`, `--Gateway:FlightSql:Listen=https://127.0.0.1:${monitorGateway.flightPort}`, `--Gateway:Public:Listen=https://127.0.0.1:${monitorGateway.publicPort}`,
         '--Gateway:Management:Enabled=true', `--Gateway:Management:Listen=https://127.0.0.1:${monitorGateway.managementPort}`].join(' '),
       url: `https://localhost:${monitorGateway.managementPort}/health/live`,

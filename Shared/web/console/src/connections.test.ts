@@ -3,7 +3,7 @@ import { ApiError, PRODUCT } from '@dbdatakit/shell'
 import { canCopy, copyFailure, keepsConnections, loadConnections, gatewayConnectionRow, sortConnections } from './connections'
 import type { InstanceSummary } from './api'
 
-const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, joinedAt: null })
 const second = server('p2', 'Gateway core', PRODUCT.gateway)
 const gateway = server('p1', 'Gateway edge', PRODUCT.gateway)
 const build = server('b1', 'Build', 'dbdatabuild')

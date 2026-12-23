@@ -34,7 +34,7 @@ public sealed class RunnerCalls
     {
         try
         {
-            var runId = await client.RunVersionAsync(target.Name, null, package, channel, task, version, inputs, actor, step, ct)
+            var runId = await client.RunVersionAsync(package, channel, task, version, inputs, actor, step, ct)
                 ?? throw new DeployException($"{package}/{channel}/{task} is queued or running already on {target.Name}; wait for that run to end.", 409);
             step($"Started {task} of {package} version {version} on {channel}: run {runId}.");
             return new JsonObject { ["run_id"] = runId, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = version, ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
@@ -50,7 +50,7 @@ public sealed class RunnerCalls
     {
         try
         {
-            var runId = await client.RunNowAsync(target.Name, null, package, channel, task, inputs, actor, step, ct)
+            var runId = await client.RunNowAsync(package, channel, task, inputs, actor, step, ct)
                 ?? throw new DeployException($"{package}/{channel}/{task} is queued or running already on {target.Name}; wait for that run to end (a request to a drain that is running is sent with its next run).", 409);
             step($"Started {task} of {package} as served on {channel}: run {runId}.");
             return new JsonObject { ["run_id"] = runId, ["task"] = task, ["package"] = package, ["channel"] = channel, ["version"] = "served", ["target"] = target.Name, ["runner"] = target.Url, ["instance"] = target.InstanceId, ["on_behalf_of"] = actor };
@@ -63,7 +63,7 @@ public sealed class RunnerCalls
     {
         try
         {
-            if (await client.RunAsync(target.Name, null, runId, null, ct) is not { } run) return null;
+            if (await client.RunAsync(runId, null, ct) is not { } run) return null;
             var answer = new JsonObject
             {
                 ["id"] = run.Id, ["task"] = run.Task, ["outcome"] = run.Outcome, ["started"] = run.Started, ["finished"] = run.Finished, ["version"] = run.PackageVersion,
@@ -72,7 +72,7 @@ public sealed class RunnerCalls
             if (stepName is not null)
             {
                 // a step is keyed by what it is about, not by the run: the steps of this run are those that started while it ran
-                var steps = await client.StepsAsync(target.Name, null, package, channel, run.Task, stepName, 20, null, null, null, ct);
+                var steps = await client.StepsAsync(package, channel, run.Task, stepName, 20, null, null, null, ct);
                 answer["steps"] = new JsonArray([.. steps.Where(s => s.Started >= run.Started && (run.Finished is null || s.Started <= run.Finished)).OrderBy(s => s.Started)
                     .Select(s => (JsonNode?)new JsonObject { ["key"] = s.Key, ["started"] = s.Started, ["completed"] = s.Completed, ["result"] = s.Result is null ? null : JsonNode.Parse(s.Result) })]);
             }
@@ -87,7 +87,7 @@ public sealed class RunnerCalls
     /// </summary>
     public async Task<(int Status, JsonObject Body)> AnswerOfAsync(Guid runId, string actor, CancellationToken ct = default)
     {
-        try { return await client.RunAnswerAsync(target.Name, null, runId, actor, null, ct); }
+        try { return await client.RunAnswerAsync(runId, actor, null, ct); }
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 
@@ -97,7 +97,7 @@ public sealed class RunnerCalls
     public async Task<JsonObject?> NewestRunAsync(string package, string channel, string task, string? stepName, CancellationToken ct = default)
     {
         IReadOnlyList<ClientRun> runs;
-        try { runs = await client.RunsAsync(target.Name, null, package, channel, task, 1, null, null, null, ct); }
+        try { runs = await client.RunsAsync(package, channel, task, 1, null, null, null, ct); }
         catch (RunnerClientException ex) { throw Refused(ex); }
         return runs.Count == 0 ? null : await RunOfAsync(package, channel, runs[0].Id, stepName, ct);
     }
@@ -110,7 +110,7 @@ public sealed class RunnerCalls
     {
         try
         {
-            var check = await client.TestBindingAsync(target.Name, null, package, channel, slot, role, null, ct);
+            var check = await client.TestBindingAsync(package, channel, slot, role, null, ct);
             return new JsonObject
             {
                 ["slot"] = slot, ["ok"] = check.Ok, ["step"] = check.Step, ["message"] = check.Message, ["connected"] = check.Connected,
@@ -126,7 +126,7 @@ public sealed class RunnerCalls
     /// </summary>
     public async Task<int?> ActivateAsync(string package, string channel, string? reason, CancellationToken ct = default)
     {
-        try { return await client.ActivateAsync(target.Name, null, package, channel, reason, null, ct); }
+        try { return await client.ActivateAsync(package, channel, reason, null, ct); }
         catch (RunnerClientException ex) { throw Refused(ex); }
     }
 

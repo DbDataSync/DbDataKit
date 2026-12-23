@@ -157,10 +157,9 @@ public static class ServerProducts
         new("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher),
         new("PUT", "api/v1/bindings/{name}/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),         // a channel's own bindings, written before a promoted version is published
         new("DELETE", "api/v1/bindings/{name}/{name}/{name}/{name}", ServerRole.Admin, ServerRole.Publisher),
-        new("GET", "api/v1/settings/handovers", ServerRole.Viewer),                                         // what one paired client owns, handed to another
+        new("GET", "api/v1/settings/handovers", ServerRole.Viewer),                                         // what one client owns, handed to another, and the owners of the definitions
         new("PUT", "api/v1/settings/handovers/{name}", ServerRole.Admin),
         new("DELETE", "api/v1/settings/handovers/{name}", ServerRole.Admin),
-        new("GET", "api/v1/clients", ServerRole.Admin),                                                      // the paired server clients: the Workspace servers' publisher keys among them
     ];
 
     /// <summary>
@@ -255,7 +254,7 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/commit", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/push", ServerRole.Author),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/merge", ServerRole.Approver),
-        // GP35b: what a server can build with (the package store and what is missing), the builds of a draft and each one's result, the preview of a build (read only, a sandbox with no network) and its publish to a paired Gateway
+        // GP35b: what a server can build with (the package store and what is missing), the builds of a draft and each one's result, the preview of a build (read only, a sandbox with no network) and its publish to a Gateway
         // plan 33 SC20a: the kinds of project (what a new project can be and where each publishes) and the check of a draft by its kind's validators
         ("GET", "api/v1/project-kinds", ServerRole.Viewer),
         ("GET", "api/v1/projects/{p}/workspaces/{id}/check", ServerRole.Viewer),

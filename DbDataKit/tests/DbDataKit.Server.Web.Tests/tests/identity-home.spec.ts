@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { signInNewAdmin } from './people'
 
-// The console signs people in through the identity home of the first Gateway paired with it (first-run pairs the test Gateway, so this file sorts after it). A break-glass
+// The console signs people in through the identity home of the first Gateway that joined it (the test Gateway joins at its start; this file sorts after first-run, which needs a console with no user). A break-glass
 // administrator invites a person on the Users screen; the person makes a passkey at the home's invitation page and signs in to the console through the home, and the Users screen lists them
 // with the role the invitation gave. The console keeps no account for them: its own accounts are the break-glass administrators.
 
@@ -9,7 +9,7 @@ test('a person invited on the Users screen signs in to the console through the i
   test.setTimeout(180_000)
   await signInNewAdmin(page, context, baseURL!, 'Home Admin', `home-admin-${Date.now()}@example.com`)
 
-  // the home is set up by the console itself once the Gateway is paired: no flag, no command
+  // the home is set up by the console itself once the Gateway has joined: no flag, no command
   await expect.poll(async () => (await context.request.get('/api/identity/home')).status(), { timeout: 60_000 }).toBe(200)
   await page.getByTestId('rail-users').click()
   await expect(page.getByTestId('home-people')).toBeVisible()

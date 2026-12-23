@@ -3,7 +3,7 @@ using DbDataKit.Connections.Api.Database;
 
 namespace DbDataKit.OdbcProxy.Tests;
 
-/// <summary>Each call a caller with a good credential makes for a source is recorded: the group, the source, the call, the run it says it reads for and how it ended.</summary>
+/// <summary>Each call a caller with a suite certificate makes for a source is recorded: the caller, the source, the call, the run it says it reads for and how it ended.</summary>
 public sealed class AuditTests
 {
     private sealed class Records : IOdbcProxyAudit
@@ -23,21 +23,24 @@ public sealed class AuditTests
     {
         var records = new Records();
         await using var rig = await ProxyRig.StartAsync(rows: 10, audit: records);
-        await using (var sales = rig.Connect("sales", onBehalfOf: "run:42\u0007"))
+        await using (var sales = await rig.ConnectAsync("sales", onBehalfOf: "run:42\u0007"))
         {
             await using (var result = await sales.QueryAsync(new DatabaseCommand("SELECT id FROM orders"), cancellationToken: Token))
                 await foreach (var _ in result.ReadBatchesAsync(Token)) { }
             await Assert.ThrowsAsync<ConnectionApiException>(() => sales.QueryAsync(new DatabaseCommand("DELETE FROM orders"), cancellationToken: Token));
         }
-        await using (var nowhere = rig.Connect("nowhere"))
+        await using (var nowhere = await rig.ConnectAsync("nowhere"))
             await Assert.ThrowsAsync<ConnectionApiException>(() => nowhere.QueryAsync(new DatabaseCommand("SELECT 1"), cancellationToken: Token));
-        // a credential for another source is refused before the proxy knows who calls: the log has it, the audit does not
-        await using (var hr = rig.Connect("hr", grant: rig.Grant("sales")))
+        // a caller the policy does not let read the source is recorded with the refusal
+        await using (var hr = await rig.ConnectAsync("hr", by: rig.Stranger))
             await Assert.ThrowsAsync<ConnectionApiException>(() => hr.QueryAsync(new DatabaseCommand("SELECT 1"), cancellationToken: Token));
 
         Assert.Equal(
-            [("sales", OdbcProxyCalls.Query, "run:42", "ok"), ("sales", OdbcProxyCalls.Query, "run:42", "refused: not-a-select"), ("nowhere", OdbcProxyCalls.Query, null, "refused: unknown-source")],
+            [("sales", OdbcProxyCalls.Query, "run:42", "ok"), ("sales", OdbcProxyCalls.Query, "run:42", "refused: not-a-select"), ("nowhere", OdbcProxyCalls.Query, null, "refused: unknown-source"),
+                ("hr", OdbcProxyCalls.Query, null, "refused: not-allowed")],
             records.All.Select(r => (r.Caller.Source, r.Call, r.OnBehalfOf, r.Outcome)).ToList());
-        Assert.All(records.All, r => Assert.Equal((ProxyRig.ConsoleId, ProxyRig.Group), (r.Caller.ConsoleId, r.Caller.Group)));
+        Assert.Equal([ProxyRig.Group, ProxyRig.Group, ProxyRig.Group, ProxyRig.OtherGroup], records.All.Select(r => r.Caller.Group));
+        Assert.All(records.All, r => Assert.Equal("runner", r.Caller.Kind));
+        Assert.Equal($"dbdatakit:runner:{ProxyRig.Group}:runner-1", records.All[0].Caller.Peer);
     }
 }

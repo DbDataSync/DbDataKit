@@ -70,7 +70,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     public async Task A_runner_the_console_manages_trusts_its_key_and_a_version_the_console_signs_verifies_there()
     {
         await using var runner = await PairedRunner.StartAsync();
-        await runner.PairAsync(app);
+        await runner.JoinAsync(app);
         var instance = Get<InstanceRegistry>().All().Single();
         var key = await Get<ConsolePublisherKeyStore>().GetOrCreateAsync();
         var consoleId = (await Get<ConsoleKeyStore>().GetOrCreateAsync()).Id;
@@ -122,7 +122,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     public async Task A_key_an_administrator_revoked_is_not_added_again()
     {
         await using var runner = await PairedRunner.StartAsync();
-        await runner.PairAsync(app);
+        await runner.JoinAsync(app);
         var instance = Get<InstanceRegistry>().All().Single();
         var key = await Get<ConsolePublisherKeyStore>().GetOrCreateAsync();
         Assert.True((await Get<ConsoleTrust>().EnsureAsync(instance)).Done);
@@ -136,7 +136,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     }
 
     /// <summary>A Gateway's trust calls (the shared publish API's, for two serving kinds), behind the token check of a real server.</summary>
-    private static Action<WebApplication, PairingCodes, PairedClientsFile> GatewayTrust(StateDatabase state) => (server, _, _) =>
+    private static Action<WebApplication> GatewayTrust(StateDatabase state) => server =>
     {
         var kinds = new DefinitionKinds()
             .Register(new DefinitionKind("semantic-model", ["serving"], PublishMode.Serve))
@@ -163,7 +163,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         using var databases = new TestStateDatabases();
         var state = databases["gateway"].Open([DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main"));
         await using var gateway = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-1", map: GatewayTrust(state));
-        await Get<ConsoleInstances>().PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Admin), "Gateway one", default);
+        await gateway.JoinAsync(app, ServerRole.Admin, "Gateway one");
         var instance = Get<InstanceRegistry>().All().Single();
         var key = await Get<ConsolePublisherKeyStore>().GetOrCreateAsync();
 
@@ -175,7 +175,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         // a console paired for reading only with another group cannot trust its key there: the pass says why, and the console's audit has the refusal
         var otherState = databases["gateway-2"].Open([DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "other"));
         await using var readOnly = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-2", map: GatewayTrust(otherState));
-        await Get<ConsoleInstances>().PairAsync(readOnly.Url, readOnly.NewCode(), "Gateway two", default);
+        await readOnly.JoinAsync(app, ServerRole.Viewer, "Gateway two");
         var second = Get<InstanceRegistry>().All().Single(i => i.InstanceId == "gateway-2");
         var refused = await Get<ConsoleTrust>().EnsureAsync(second);
         Assert.False(refused.Done);
@@ -187,10 +187,10 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     public async Task The_pass_leaves_a_workspace_alone_and_keeps_a_runner_that_does_not_answer_due_again()
     {
         await using var workspace = await PairableServer.StartAsync(product: ServerProducts.Workspace, instanceId: "workspace-1");
-        await Get<ConsoleInstances>().PairAsync(workspace.Url, workspace.NewCodeWith(ServerRole.Admin), "Workspace", default);
+        await workspace.JoinAsync(app, ServerRole.Admin, "Workspace");
         var runner = await PairedRunner.StartAsync();
         await using var _ = runner;
-        await runner.PairAsync(app);
+        await runner.JoinAsync(app);
         await runner.Server.StopAsync();
 
         var service = Get<ConsoleTrustService>();

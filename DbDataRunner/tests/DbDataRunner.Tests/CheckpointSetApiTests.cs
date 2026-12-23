@@ -88,17 +88,16 @@ public sealed class CheckpointSetApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-set-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Operator));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Operator);
             var set = new Dictionary<string, ClientPartValue> { ["hold"] = new("text", "Paused") };
 
-            var moved = await client.SetCheckpointAsync(server, code, "sample", "dev", "ok", "watermark", "k1", 7, set, []);
-            var done = await client.SetCheckpointAsync(server, null, "sample", "dev", "ok", "watermark", "k1", 1, set, []);
+            var moved = await client.SetCheckpointAsync("sample", "dev", "ok", "watermark", "k1", 7, set, []);
+            var done = await client.SetCheckpointAsync("sample", "dev", "ok", "watermark", "k1", 1, set, []);
 
             Assert.Null(moved);
             Assert.Equal(2, done);
-            var items = await client.CheckpointAsync(server, null, "sample", "dev", "ok", "watermark");
+            var items = await client.CheckpointAsync("sample", "dev", "ok", "watermark");
             Assert.Equal(("17", "Paused"), (items.Single().Parts["position"], items.Single().Parts["hold"]));
         }
         finally

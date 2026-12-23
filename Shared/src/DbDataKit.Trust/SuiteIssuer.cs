@@ -55,26 +55,64 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     {
         var now = _clock.GetUtcNow();
         using var certificate = Authority.Issue(request, name, addresses, ceiling, now);
-        string policy;
-        lock (_issued)
-        {
-            _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
-            policy = PublishedPolicy.Sign(Authority, ++_sequence, now, TrustPolicy.Empty, [], null, [.. _issued]);
-        }
+        lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
+        var policy = Policy();
         return Task.FromResult(new SuiteIssued(Convert.ToBase64String(certificate.RawData), Convert.ToBase64String(Authority.Issuing.RawData),
             Convert.ToBase64String(Authority.Root.RawData), policy));
+    }
+
+    /// <summary>The console's token key (base64url Ed25519) the policies this issuer publishes carry; null for none.</summary>
+    public string? ConsoleKey { get; set; }
+
+    /// <summary>The rules the policies this issuer publishes carry.</summary>
+    public TrustPolicy Rules { get; set; } = TrustPolicy.Empty;
+
+    /// <summary>The certificates this issuer revoked, which the policies it publishes list.</summary>
+    public List<RevokedCertificate> Revoked { get; } = [];
+
+    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="ConsoleKey"/>, the revocations and every certificate issued so far, under the next number.</summary>
+    public string Policy()
+    {
+        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], ConsoleKey, [.. _issued]);
     }
 
     /// <summary>
     /// A peer's credential issued here for <paramref name="name"/> at <paramref name="addresses"/>, with a new key, listed in the next policy this
     /// issuer publishes: what a test's console presents on its listener for peers.
     /// </summary>
-    public SuiteCredential Peer(SuiteName name, params string[] addresses)
+    public SuiteCredential Peer(SuiteName name, params string[] addresses) => Peer(name, addresses, []);
+
+    /// <summary>As <see cref="Peer(SuiteName, string[])"/>, with the role ceiling a join token would have given it.</summary>
+    public SuiteCredential Peer(SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling)
     {
         var key = SuiteCredential.NewKey();
-        using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, [], _clock.GetUtcNow());
+        using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
         lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
         return new SuiteCredential(key, certificate, Authority.Issuing, Authority.Root);
+    }
+
+    /// <summary>
+    /// Admits a peer as a join would: a certificate for <paramref name="name"/> kept in <paramref name="folder"/> with its key, and the policy
+    /// signed after it, so the folder's peer can serve, call and take the console's tokens.
+    /// </summary>
+    public async Task AdmitAsync(SuiteTrustFolder folder, SuiteName name, IReadOnlyList<string> addresses, IReadOnlyList<string> ceiling, CancellationToken ct = default)
+    {
+        var key = SuiteCredential.NewKey();
+        try
+        {
+            using var certificate = Authority.Issue(SuiteCredential.Request(key), name, addresses, ceiling, _clock.GetUtcNow());
+            lock (_issued) _issued.Add(new IssuedCertificate(certificate.SerialNumber, name.Kind, name.Group));
+            await folder.KeepAsync(key, certificate, Authority.Issuing, Authority.Root, ct).ConfigureAwait(false);
+        }
+        finally { key.Dispose(); }
+        folder.KeepPolicy(Policy(), "the test's issuer");
+    }
+
+    /// <summary>Signs a new policy and keeps it in each of <paramref name="folders"/>, as the console's push does.</summary>
+    public void Publish(params SuiteTrustFolder[] folders)
+    {
+        var policy = Policy();
+        foreach (var folder in folders) folder.KeepPolicy(policy, "the test's issuer");
     }
 
     public void Dispose()

@@ -28,7 +28,7 @@ public sealed class ConsoleSigningKey
 
     public byte[] PublicKey { get; }
 
-    /// <summary>A short, stable name for the public key (the first 16 hex digits of its SHA-256), shown when pairing and in the token header.</summary>
+    /// <summary>A short, stable name for the public key (the first 16 hex digits of its SHA-256), shown in the trust policy and in the token header.</summary>
     public string Fingerprint => Fingerprints.Of(PublicKey);
 
     /// <summary>The seed to store. Treat it like a password.</summary>

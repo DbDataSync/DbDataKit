@@ -32,7 +32,7 @@ export function ServerStatePage() {
   const data = state.data
   const crumbs = [{ label: 'Servers', to: '/instances' }, { label: `${name}: state`, heading: true }]
 
-  if (!own && servers.isSuccess && !server) return <ConsoleShell crumbs={crumbs}><div className="pane"><div className="empty" data-testid="state-no-server">That server is not paired with this console.</div></div></ConsoleShell>
+  if (!own && servers.isSuccess && !server) return <ConsoleShell crumbs={crumbs}><div className="pane"><div className="empty" data-testid="state-no-server">That server has not joined this console.</div></div></ConsoleShell>
   if (!own && server && !server.reachable) return <ConsoleShell crumbs={crumbs}><div className="pane"><div className="empty" data-testid="state-unreachable">{`${server.name} is not answering: ${server.problem ?? 'no answer'}.`}</div></div></ConsoleShell>
   if (!own && server && !offersState(server.product)) return <ConsoleShell crumbs={crumbs}><div className="pane"><div className="empty" data-testid="state-not-offered">{`${server.name} (${server.product}) has no state panel: it does not offer the state API.`}</div></div></ConsoleShell>
 

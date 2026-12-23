@@ -1,18 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { gatewayDirectory, gatewayUrl } from '../playwright.config'
 import { signInNewAdmin, signInNewPerson } from './people'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
 // A Gateway's entries in the console's navigation: Overview, then the groups Serving, Access
 // and Server, nested under the Gateway's name; a viewer sees none of the pages that answer "This screen is for administrators". It uses the test Gateway
-// of `playwright.config.ts` (the one `first-run.spec.ts` pairs as "Gateway one"), and pairs it with a new code when no story before it did. It signs in
+// of `playwright.config.ts`, which joins the console at its start as "Gateway one". It signs in
 // new people, so it sorts after `first-run` and `identity-home`.
-
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 
 const groups: [string, [string, string][]][] = [
   ['', [['Overview', 'rail-overview']]],
@@ -22,16 +15,12 @@ const groups: [string, [string, string][]][] = [
 ]
 const adminOnly = new Set(['rail-data-sources', 'rail-identities', 'rail-identity-home', 'rail-secrets', 'rail-tls', 'rail-activity', 'rail-settings'])
 
-/** The test Gateway's id in this console: the one paired already, or paired now with a new code. */
+/** The test Gateway's id in this console: it joined the console at its start as "Gateway one". */
 async function testGateway(request: APIRequestContext): Promise<string> {
-  type Server = { id: string; url: string; product: string | null }
-  const at = (list: Server[]) => list.find((s) => s.product === PRODUCT.gateway && s.url.replace(/\/+$/, '') === gatewayUrl)
-  const paired = at(await (await request.get('/api/instances')).json())
-  if (paired) return paired.id
-  const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--minutes', '120', '--repo', gatewayDirectory, '--max-role', 'admin'], { encoding: 'utf8' })
-  const answer = await request.post('/api/instances', { data: { url: gatewayUrl, code: /Pairing code: (\S+)/.exec(made)![1], name: 'Navigation gateway' } })
-  expect(answer.status(), await answer.text()).toBe(200)
-  return ((await answer.json()) as Server).id
+  type Server = { id: string; name: string; product: string | null }
+  const find = async () => ((await (await request.get('/api/instances')).json()) as Server[]).find((s) => s.product === PRODUCT.gateway && s.name === 'Gateway one')?.id
+  await expect.poll(find, { timeout: 60_000, message: 'the console does not list Gateway one' }).toBeTruthy()
+  return (await find())!
 }
 
 /** The Gateway's entries under its name, as the page shows them: each group's heading and the names of its entries. */

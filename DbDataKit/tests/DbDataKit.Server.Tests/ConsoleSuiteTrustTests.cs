@@ -105,4 +105,13 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         Assert.True(third.Sequence > second.Sequence);
         Assert.Equal(third.Issued + TimeSpan.FromDays(3), third.ExpiresAt);
     }
+
+    [Fact]
+    public async Task Publishes_asked_for_at_once_on_a_new_console_all_succeed_with_one_number()
+    {
+        using var rootCertificate = X509Certificate2.CreateFromPem(Trust.RootPem);
+        var published = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => Trust.PublishAsync(null, Ct))));
+        var sequences = published.Select(p => PublishedPolicy.Verify(p, rootCertificate, "at once", clock.GetUtcNow()).Sequence).Distinct();
+        Assert.Single(sequences);
+    }
 }

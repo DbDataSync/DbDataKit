@@ -39,7 +39,7 @@ export const groups: { prefix: string; label: string }[] = [
   { prefix: 'signin.', label: 'Sign-ins' },
   { prefix: 'invite.', label: 'Invitations' },
   { prefix: 'user.', label: 'People' },
-  { prefix: 'server.', label: 'Servers paired and removed' },
+  { prefix: 'server.', label: 'Servers joined and removed' },
   { prefix: 'join_token.', label: 'Join tokens' },
   { prefix: 'relay.', label: 'Writes made on a server' },
   { prefix: 'console.', label: 'Other changes in the console' },
@@ -91,7 +91,7 @@ export function what(e: AuditEntry): string {
     case 'server.confirm': return `confirmed the waiting server ${server}`
     case 'server.reject': return `rejected the waiting server ${server}`
     case 'server.forget': return `removed the server ${server}`
-    case 'server.link': return `paired the Runner ${server} with a Gateway`
+    case 'server.link': return `linked the Runner ${server} with a Gateway`
     case 'server.join': return `handed an instance the key of the group of ${server}`
     case 'server.list': return 'listed the servers'
     case 'server.pending_list': return 'listed the servers that wait'

@@ -43,8 +43,8 @@ public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicK
     /// <summary>The server's suite certificate the console issued, with what it chains to and the published policy; null when the join asked for none.</summary>
     public DbDataKit.Trust.SuiteIssued? Suite { get; init; }
 
-    /// <summary>The console as a paired client of this server, which validates the console's tokens.</summary>
-    public PairedClient AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
+    /// <summary>The console as a client of this server, which validates the console's tokens.</summary>
+    public TrustedTokenIssuer AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
 }
 
 /// <summary>Why a join did not happen. <see cref="Refused"/> is true when the console answered and said no (a new command is needed), false when it could not be reached or was not the console the command named.</summary>
@@ -61,7 +61,7 @@ public sealed class JoinFailedException(string message, bool refused, Exception?
 /// command named (<see cref="DbDataKit.Trust.SuiteRootPin"/>), signed with the key
 /// made from the token (the token itself is never sent), waits for the console's callback (<see cref="PendingJoins"/>, which the server's
 /// <see cref="JoinCallbackEndpoint"/> answers), and returns the console it now trusts.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public static class JoinClient
 {

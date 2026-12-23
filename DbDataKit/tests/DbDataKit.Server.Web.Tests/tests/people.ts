@@ -18,7 +18,7 @@ export async function signInNewAdmin(page: Page, context: BrowserContext, baseUR
 /**
  * A new person of the role given. An administrator is one of the console's break-glass administrators, invited from the command line. Anyone else is a person of the identity home (the
  * console keeps no other accounts): invited at the home by `by` (an administrator's requests) through the relay, as the Users screen does, enrolled at the home's invitation page, and signed in
- * to the console through the home. The home is the first Gateway paired with the test console (first-run pairs it).
+ * to the console through the home. The home is the first Gateway that joined the test console (the test Gateway, which joins at its start).
  */
 export async function signInNewPerson(page: Page, context: BrowserContext, baseURL: string, name: string, email: string, role: 'admin' | 'viewer', by?: APIRequestContext) {
   await addAuthenticator(page, context)
@@ -31,7 +31,7 @@ export async function signInNewPerson(page: Page, context: BrowserContext, baseU
     return
   }
   if (!by) throw new Error('A person of the identity home is invited by an administrator: pass their requests.')
-  await expect.poll(async () => (await by.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway was paired' }).toBe(200)
+  await expect.poll(async () => (await by.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway has joined' }).toBe(200)
   const home = (await (await by.get('/api/identity/home')).json()) as { server: string; app: string }
   const invited = await by.post(`/relay/${encodeURIComponent(home.server)}/api/v1/identity/people`, { data: { email, role, app: home.app, server: home.server } })
   expect(invited.status(), await invited.text()).toBe(200)

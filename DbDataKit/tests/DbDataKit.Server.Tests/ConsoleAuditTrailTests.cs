@@ -107,7 +107,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     public async Task A_relayed_write_is_recorded_with_who_which_server_the_method_and_the_path_and_never_the_body()
     {
         var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
-        var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver), "Fake", default);
+        var paired = await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Operator | DbDataKit.Web.Trust.ServerRole.Author | DbDataKit.Web.Trust.ServerRole.Approver, "Fake");
 
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, $"/relay/{paired.InstanceId}/api/echo", admin)).StatusCode);
         await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/echo/check", admin, "{}");   // asks a question: not a write
@@ -132,7 +132,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     public async Task A_store_projects_sample_run_is_not_recorded_while_a_commit_is()
     {
         var (admin, _) = Session(ConsoleRole.Admin, "Ada");
-        var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author), "Fake", default);
+        var paired = await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author, "Fake");
 
         // the Sample tab of the store project mdm, tried with three seeds: it changes nothing in the draft
         foreach (var seed in new[] { 1, 2, 3 })
@@ -148,7 +148,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     public async Task A_sync_projects_sample_run_is_not_recorded_while_a_commit_is()
     {
         var (admin, _) = Session(ConsoleRole.Admin, "Ada");
-        var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author), "Fake", default);
+        var paired = await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author, "Fake");
 
         // the Sample tab of the sync project crm, tried with two seeds on the replication orders: it changes nothing in the draft
         foreach (var seed in new[] { 1, 2 })
@@ -165,7 +165,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     {
         var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         var (viewer, viewerId) = Session(ConsoleRole.Viewer, "Vic");
-        var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCode(), "Fake", default);
+        var paired = await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Viewer, "Fake");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, $"/api/instances/{paired.InstanceId}", viewer)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/api/instances/{paired.InstanceId}", admin)).StatusCode);
@@ -181,35 +181,19 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_new_server_is_recorded_under_the_address_it_was_paired_at_and_an_invitation_without_a_person_is_not_a_line()
-    {
-        var (admin, _) = Session(ConsoleRole.Admin, "Ada");
-        var paired = await Send(HttpMethod.Post, "/api/instances", admin, $$"""{"url":"{{server.Url.AbsoluteUri}}","code":"{{server.NewCode()}}","name":"Paired here"}""");
-        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
-        // nobody is signed in: the policy's answer, not an act
-        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, "/api/instances", null, "{}")).StatusCode);
-
-        var entry = Assert.Single(await Audit(admin, "?verb=server.pair"))!;
-        Assert.Equal(("server", server.Url.AbsoluteUri), ((string)entry["targetKind"]!, (string)entry["targetId"]!));   // the operation's target is the address it was given
-        Assert.DoesNotContain("anonymous", (await Audit(admin)).ToJsonString());
-    }
-
-    [Fact]
     public async Task A_persons_click_on_the_servers_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
     {
         var (admin, adminId) = Session(ConsoleRole.Admin, "Ada");
         var before = (await Audit(admin)).Count;
 
-        // pairing and forgetting are one entry each; the list the screen reads between them is not recorded
-        var paired = await Send(HttpMethod.Post, "/api/instances", admin, $$"""{"url":"{{server.Url.AbsoluteUri}}","code":"{{server.NewCode()}}","name":"Clicked"}""");
-        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
-        var id = (string)JsonNode.Parse(await paired.Content.ReadAsStringAsync())!["id"]!;
+        // forgetting is one entry; the list the screen reads before it is not recorded
+        var id = (await server.JoinAsync(app, DbDataKit.Web.Trust.ServerRole.Viewer, "Clicked")).InstanceId;
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/instances", admin)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/api/instances/{id}", admin)).StatusCode);
 
         var all = await Audit(admin);
         var entries = all.Take(all.Count - before).ToList();
-        Assert.Equal([("server.forget", id), ("server.pair", server.Url.AbsoluteUri)], entries.Select(e => ((string)e!["verb"]!, (string)e["targetId"]!)));
+        Assert.Equal(new[] { ("server.forget", id) }, entries.Select(e => ((string)e!["verb"]!, (string)e["targetId"]!)));
         Assert.All(entries, e => Assert.Equal(adminId, (string)e!["actor"]!));
     }
 

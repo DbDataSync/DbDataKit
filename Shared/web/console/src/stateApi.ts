@@ -3,7 +3,7 @@ import { isManagedProduct, request } from '@dbdatakit/shell'
 /** A module the registry of a state database lists. */
 export interface FoundModule { module: string; scope: string; version: number }
 
-/** A paired server that uses a state database. */
+/** A joined server that uses a state database. */
 export interface StateUser { id: string; name: string; product: string }
 
 /** A state database the console knows by name (plan 29b, C06): a connection of kind `state`. */
@@ -83,7 +83,7 @@ export interface MoveProgress {
 }
 
 const enc = encodeURIComponent
-/** Where a server's state endpoints are: through the relay for a paired server, direct for the console itself. */
+/** Where a server's state endpoints are: through the relay for a joined server, direct for the console itself. */
 export const stateBase = (instance: string) => (instance === 'console' ? '' : `/relay/${enc(instance)}`)
 
 export const stateApi = {

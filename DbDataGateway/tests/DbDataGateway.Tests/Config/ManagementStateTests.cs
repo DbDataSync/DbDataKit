@@ -24,9 +24,7 @@ public sealed partial class ManagementTests
         using var database = TestStateDatabase.Create(engine);
         {
             await StartOnAsync(database);
-            // a group (a server engine) keeps its pairing codes in the state it shares
-            var codes = new PairingFiles(DbDataGateway.Server.Configuration.GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), app.Services.GetRequiredService<StateDatabase>()).Codes();
-            var server = await PairingClient.PairAsync(ManagementUrl, codes.Create(ServerRoles.Close(ServerRole.Admin)).Code, console);
+            var server = await PairAsync();
 
             var response = await CallAsync(server, HttpMethod.Get, "/api/v1/state", ServerRole.Viewer);
             var text = await response.Content.ReadAsStringAsync();

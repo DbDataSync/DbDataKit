@@ -10,45 +10,32 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>The console brokers a pairing between two servers it manages (plan 13, T11; plan 24a UC13): the gateway makes a code, the runner pairs with it to tell the gateway's cache when it wrote data, as the signed-in person, and nobody types a code.</summary>
+/// <summary>
+/// The console links a Runner group with a Gateway group it manages: the Gateway's address goes into the Runner group's settings and a rule into the
+/// trust policy, both committed to the console's configuration repository, and the policy it publishes lets the Runner group call the Gateway group.
+/// Nothing is sent to either server and no code is made.
+/// </summary>
 public sealed class ConsoleLinkTests : IAsyncLifetime
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly List<string> codeAskers = [];
     private WebApplication app = null!;
     private HttpClient http = null!;
     private PairableServer gateway = null!;
     private PairableServer workspace = null!;
     private PairableServer runner = null!;
-    private readonly List<(string Route, JsonNode Body)> tellers = [];
 
     public async ValueTask InitializeAsync()
     {
-        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, codes, _) =>
-            server.MapPost(PairingCodeIssuer.Path, (HttpContext context) =>
-            {
-                var token = context.ManagementToken();
-                codeAskers.Add(token.SubjectName ?? token.SubjectId);
-                var (status, body) = PairingCodeIssuer.Issue(codes, ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed, null);
-                return Results.Json(body, statusCode: status);
-            }));
-        runner = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "runner-1", map: (server, _, _) =>
-            server.MapPost("/api/v1/gateways", async (HttpContext context) =>
-            {
-                if (!ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Admin).Allowed) return Results.Json(new { error = "needs admin" }, statusCode: 403);
-                var body = (await context.Request.ReadFromJsonAsync<JsonObject>())!;
-                tellers.Add(("/api/v1/gateways", body));
-                return Results.Json(new { name = (string?)body["name"] });
-            }));
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1");
+        runner = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "runner-1");
         workspace = await PairableServer.StartAsync(product: "dbdatakit-workspace", instanceId: "workspace-1");
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        var instances = app.Services.GetRequiredService<ConsoleInstances>();
         var every = ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver;
-        await instances.PairAsync(gateway.Url, gateway.NewCodeWith(every), "Edge gateway", default);
-        await instances.PairAsync(runner.Url, runner.NewCodeWith(every), "Runner", default);
-        await instances.PairAsync(workspace.Url, workspace.NewCodeWith(every), "Authoring", default);
+        await gateway.JoinAsync(app, every, "Edge gateway", group: "edge");
+        await runner.JoinAsync(app, every, "Runner", group: "eu");
+        await workspace.JoinAsync(app, every, "Authoring");
     }
 
     public async ValueTask DisposeAsync()
@@ -68,30 +55,43 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         return http.SendAsync(request);
     }
 
-    [Fact]
-    public async Task A_runner_is_linked_to_a_gateway_through_its_own_route_with_a_code_the_gateway_made_for_it_and_no_code_is_typed()
-    {
-        Assert.Equal(HttpStatusCode.OK, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" })).StatusCode);
+    private string Volume => app.Services.GetRequiredService<ConsoleConfigRepository>().Directory;
 
-        var (route, paired) = Assert.Single(tellers);
-        Assert.Equal("/api/v1/gateways", route);
-        Assert.Equal("edge-gateway", (string)paired["name"]!);                                   // the gateway's name, made into an id
-        Assert.Equal(gateway.Url.AbsoluteUri.TrimEnd('/'), (string)paired["url"]!);
-        Assert.Equal(["Ana"], codeAskers);                                                     // the gateway made the code for the signed-in person
-        // the code the runner received is the one the gateway made: it works once, and carries the publisher ceiling and nothing else
-        Assert.Equal(ServerRole.Publisher, gateway.Codes.Redeem((string)paired["code"]!)!.Ceiling);
+    [Fact]
+    public async Task A_runner_group_is_linked_with_a_gateway_group_by_its_settings_and_a_policy_rule_that_the_published_policy_carries()
+    {
+        var linked = await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" });
+        Assert.Equal(HttpStatusCode.OK, linked.StatusCode);
+        var answer = JsonNode.Parse(await linked.Content.ReadAsStringAsync())!;
+        Assert.Equal("{ caller: runner/eu, call: gateway/edge, areas: [data, lineage] }", (string)answer["rule"]!);
+        var address = $"gateway/edge {gateway.Url.GetLeftPart(UriPartial.Authority)}";
+        Assert.Equal(address, (string)answer["address"]!);
+
+        // the Runner group's settings name the Gateway, and the policy has the rule
+        Assert.Contains(address, File.ReadAllText(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
+        Assert.Contains("caller: runner/eu", File.ReadAllText(Path.Combine(Volume, DbDataKit.Trust.TrustPolicy.FileName)));
+        // the policy the console publishes lets a Runner of group eu call the data and lineage of a Gateway of group edge, and nothing else
+        await gateway.PublishAsync(app);
+        var policy = gateway.Trust.Policy()!.Policy;
+        var from = DbDataKit.Trust.SuiteName.Of("runner", "eu", "runner-7");
+        var to = DbDataKit.Trust.SuiteName.Of("gateway", "edge", "gateway-1");
+        Assert.True(policy.MayCall(from, to, "data"));
+        Assert.True(policy.MayCall(from, to, "lineage"));
+        Assert.False(policy.MayCall(DbDataKit.Trust.SuiteName.Of("runner", "us", "runner-8"), to, "data"));
+
+        // linking again changes nothing and adds no second rule
+        var again = JsonNode.Parse(await (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1" })).Content.ReadAsStringAsync())!;
+        Assert.Null((string?)again["rule"]);
+        Assert.Single(File.ReadAllLines(Path.Combine(Volume, DbDataKit.Trust.TrustPolicy.FileName)), l => l.Contains("caller: runner/eu", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task A_name_can_be_given_and_only_a_runner_and_a_gateway_can_be_linked()
+    public async Task Only_a_runner_and_a_gateway_can_be_linked()
     {
-        Assert.Equal(HttpStatusCode.OK, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "gateway-1", name = "edge" })).StatusCode);
-        Assert.Equal("edge", (string)tellers.Single().Body["name"]!);
-
-        foreach (var wrong in new[] { new { from = "workspace-1", to = "gateway-1", name = (string?)null }, new { from = "runner-1", to = "workspace-1", name = (string?)null }, new { from = "gateway-1", to = "runner-1", name = (string?)null }, new { from = "runner-1", to = "runner-1", name = (string?)null } })
+        foreach (var wrong in new[] { new { from = "workspace-1", to = "gateway-1" }, new { from = "runner-1", to = "workspace-1" }, new { from = "gateway-1", to = "runner-1" }, new { from = "runner-1", to = "runner-1" } })
             Assert.Equal(HttpStatusCode.BadRequest, (await Link(ConsoleRole.Admin, wrong)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Link(ConsoleRole.Admin, new { from = "runner-1", to = "nobody" })).StatusCode);
-        Assert.Single(tellers);
+        Assert.False(File.Exists(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
     }
 
     [Fact]
@@ -99,7 +99,6 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
     {
         var response = await Link(ConsoleRole.Viewer, new { from = "runner-1", to = "gateway-1" });
         Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized, response.StatusCode.ToString());
-        Assert.Empty(tellers);
-        Assert.Empty(codeAskers);
+        Assert.False(File.Exists(Path.Combine(Volume, "servers", "runner-1", "runner.yaml")));
     }
 }

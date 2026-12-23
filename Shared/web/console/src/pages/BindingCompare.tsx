@@ -56,7 +56,7 @@ export function BindingComparePanel() {
         <button type="button" className="btn btn-sm" onClick={() => void view.refetch()} data-testid="compare-refresh">Compare again</button>
         {view.data && <span className="hint" data-testid="compare-summary">{summary(items)}</span>}
       </div>
-      {servers.isSuccess && options.length === 0 && <div className="empty" data-testid="compare-no-server">No paired Runner or Gateway answers. Pair one on the Servers page to compare the console&apos;s bindings with it.</div>}
+      {servers.isSuccess && options.length === 0 && <div className="empty" data-testid="compare-no-server">No joined Runner or Gateway answers. Add one on the Servers page to compare the console&apos;s bindings with it.</div>}
       <ErrorBanner error={view.error} />
       {view.data?.problems.map((p, i) => <div key={i} className="banner" data-testid="compare-problem">{p}</div>)}
       {view.isSuccess && shown.length === 0 && <div className="empty" data-testid="compare-empty">{items.length === 0 ? 'Nothing here is held by both sides.' : 'Everything is the same.'}</div>}

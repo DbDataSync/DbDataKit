@@ -24,7 +24,7 @@ public static class ConsoleOperations
     /// run; a handler called anyway fails.
     /// </summary>
     public static IReadOnlyList<Operation> Described() =>
-        Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!, null!, null!), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!),
+        Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!),
             new ConnectionOperations(null!, null!), new DeliveryOperations(null!), new ConsoleMcp(null!, null!, null!, null!, null!, null!, null!));
 
     private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, KnowledgeOperations knowledge, ReleaseOperations releases, ConnectionOperations connections, DeliveryOperations delivery, ConsoleMcp mcp) =>

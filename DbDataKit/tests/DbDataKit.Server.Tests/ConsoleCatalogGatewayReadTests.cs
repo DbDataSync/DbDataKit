@@ -49,9 +49,8 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         session = console.Services.GetRequiredService<ISessionStore>().Create(console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id).Id;
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-        workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default)).InstanceId;
-        await instances.PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Admin | ServerRole.Publisher), "Gateway one", default);
+        workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
+        await gateway.JoinAsync(console, ServerRole.Admin | ServerRole.Publisher, "Gateway one");
 
         var (made, body) = await As(HttpMethod.Post, $"/relay/{workspaceId}/api/v1/projects", new { id = Project, kind = "sync" });
         Assert.True(made == HttpStatusCode.Created, $"{made} {body}");
@@ -72,7 +71,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
     /// The Gateway's schema call, as the real one answers it: <c>warehouse</c> was made by the console's deploy and is read at once; <c>legacy</c> was made by hand and is read only with <c>{"adopt": "legacy"}</c>, else refused with
     /// the data source to confirm. Every call is kept with the person the token names.
     /// </summary>
-    private void MapGateway(WebApplication server, PairingCodes codes, PairedClientsFile clients) =>
+    private void MapGateway(WebApplication server) =>
         server.MapPost("/api/v1/data-sources/{name}/schema", async (string name, HttpContext c) =>
         {
             var body = JsonNode.Parse(await new StreamReader(c.Request.Body).ReadToEndAsync()) as JsonObject;

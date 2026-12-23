@@ -8,6 +8,7 @@ import { HomePage } from './pages/HomePage'
 import { InstancesPage } from './pages/InstancesPage'
 import { UpgradesPage } from './pages/UpgradesPage'
 import { AddServerPage } from './pages/AddServerPage'
+import { TrustPolicyPage } from './pages/TrustPolicyPage'
 import { MonitoringPage } from './pages/MonitoringPage'
 import { ApprovalsPage } from './pages/ApprovalsPage'
 import { RunsPage } from './pages/RunsPage'
@@ -48,6 +49,7 @@ export default function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/instances" element={<InstancesPage />} />
       <Route path="/add-server" element={<AddServerPage />} />
+      <Route path="/trust-policy" element={<TrustPolicyPage />} />
       <Route path="/upgrades" element={<UpgradesPage />} />
       <Route path="/state/:instance" element={<ServerStatePage />} />
       <Route path="/servers/:instance/*" element={<ServerModule />} />

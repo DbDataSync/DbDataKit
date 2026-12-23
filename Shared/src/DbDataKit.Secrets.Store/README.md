@@ -27,7 +27,7 @@ The shared secret store (plan 13, W13): secrets encrypted in a file, with the ke
 A key file made by one kind of protection is never read as another (a DPAPI key on a machine without it, a raw key where DPAPI is expected).
 Every service and command line picks its protection with `KeyProtectors.ForService` (`DbDataKit.Secrets.Windows`): the host's key when `DBDATAKIT_HOST_ENDPOINT` is set, DPAPI on Windows otherwise, and the restricted file elsewhere.
 
-On Windows the service and the elevated command line (the install, `instance add`, `secret set`) open the same files, whichever made them first, so the list a file must have is
+On Windows the service and the elevated command line (the install, `secret set`) open the same files, whichever made them first, so the list a file must have is
 the current user (an elevated administrator counts through Administrators), SYSTEM, Administrators and the accounts of the Windows services that run on the data directory
 (`WindowsServiceAccounts`): a service whose registered command line names the directory (`server run --repo <dir>`), or one of the suite's executables registered with no folder
 (the Gateway's `server run`) whose folder, resolved from the service's environment as the product resolves it (`DBDATAKIT_DATA_<X>`, `DBDATAKIT_DATA\<x>`, `%ProgramData%\DbDataKit\<x>`),

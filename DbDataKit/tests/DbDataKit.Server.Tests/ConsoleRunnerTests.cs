@@ -58,15 +58,6 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_runner_may_announce_itself_and_is_confirmed_as_any_server_is()
-    {
-        var pending = app.Services.GetRequiredService<PendingInstances>();
-        var announcement = new Announcement(ServerProducts.Runner, "runner-2", "Second runner", 1, null, "https://127.0.0.1:1", "CODE", DateTimeOffset.UtcNow.AddMinutes(5));
-        Assert.Null(pending.Announce(announcement, IPAddress.Loopback));
-        Assert.Equal(ServerProducts.Runner, Assert.Single(pending.All()).Product);
-    }
-
-    [Fact]
     public async Task The_status_runs_instances_and_packages_are_relayed_and_the_query_goes_through_untouched()
     {
         Assert.Equal("sample", (string)JsonNode.Parse(await (await Send(HttpMethod.Get, Relay("api/v1/status"), viewer)).Content.ReadAsStringAsync())!["tasks"]![0]!["package"]!);
@@ -146,7 +137,7 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
     [Fact]
     public async Task What_the_runner_lets_the_console_grant_limits_an_administrator_there()
     {
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Viewer), "Runner", default);
+        await runner.JoinAsync(app, ServerRole.Viewer, "Runner");
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, Relay("api/v1/tasks/sample/dev/ok/run"), admin, "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, Relay("api/v1/status"), admin)).StatusCode);
     }
@@ -390,7 +381,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
         Http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(App.Urls.First()) };
         Admin = Session(ConsoleRole.Admin);
         // the runner lets this console grant what its administrators hold (what `server pair --max-role viewer,operator,admin` makes)
-        await App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Runner", default);
+        await Runner.JoinAsync(App, ServerRole.Admin | ServerRole.Operator, "Runner");
         Viewer = Session(ConsoleRole.Viewer);
     }
 
@@ -404,7 +395,7 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
     }
 
     /// <summary>The management calls of a runner as the screens use them, with its role rules, and the calls a console must never reach (they record that they were reached).</summary>
-    private void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    private void Map(WebApplication server)
     {
         IResult Needs(HttpContext context, ServerRole role, Func<IResult> then)
         {
@@ -529,5 +520,5 @@ public sealed class ConsoleRunnerRelay : IAsyncLifetime
 
     /// <summary>Pairs the runner again so that this console may grant at most <paramref name="ceiling"/>; the administrator then holds what both allow, so it stands for a person with exactly that role.</summary>
     public Task HoldOnly(ServerRole ceiling) =>
-        App.Services.GetRequiredService<ConsoleInstances>().PairAsync(Runner.Url, Runner.NewCodeWith(ceiling), "Runner", default);
+        Runner.JoinAsync(App, ceiling, "Runner");
 }

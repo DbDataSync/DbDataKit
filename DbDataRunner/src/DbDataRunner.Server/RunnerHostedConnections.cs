@@ -13,11 +13,12 @@ namespace DbDataRunner.Server;
 /// The Runner's connector runtime (<see cref="RunnerConnectorRuntime"/>): a task's slot typed as a connection API is opened here with the login the runner holds, every call is checked against the slot's binding and the group's
 /// outbound list (the same gate as the server's own connections), and the calls are written to the runner's audit as <c>connection.&lt;operation&gt;</c>. The <c>connections:</c> section of <c>server.yaml</c>
 /// (<see cref="HostedConnectionSettings"/>) says which calls the audit keeps, how many handles a run may hold and whether an HTTP connection that reaches any host may be opened. A statement on a read-only binding is checked by statement kind lexically, then parsed with
-/// polyglot-sql (<see cref="PolyglotStatementParser"/>), whose native library ships beside the program.
+/// polyglot-sql (<see cref="PolyglotStatementParser"/>), whose native library ships beside the program. A connection reached through an ODBC proxy presents the
+/// runner's suite certificate, and the proxy reads the source when the console's policy lets the runner's group read it.
 /// </summary>
 public static class RunnerHostedConnections
 {
-    public static Func<IConnectionCatalog, ISecretResolver, ISlotResolver, IConnectorRuntime> Create(OutboundGate outbound, AuditLog audit, ILogger log, HostedConnectionSettings? settings = null)
+    public static Func<IConnectionCatalog, ISecretResolver, ISlotResolver, IConnectorRuntime> Create(OutboundGate outbound, AuditLog audit, ILogger log, HostedConnectionSettings? settings = null, DbDataKit.Trust.SuiteClient? proxyClient = null)
     {
         var parser = Parser(log);
         return (catalog, secrets, slots) => new RunnerConnectorRuntime(catalog, secrets, slots, new ConnectorRuntimeOptions
@@ -28,6 +29,7 @@ public static class RunnerHostedConnections
             Limits = (settings ?? HostedConnectionSettings.Default).Limits,
             SqlParser = parser,
             AllowAnyHost = (settings ?? HostedConnectionSettings.Default).AllowAnyHost,
+            OdbcProxyClient = proxyClient,
         });
     }
 

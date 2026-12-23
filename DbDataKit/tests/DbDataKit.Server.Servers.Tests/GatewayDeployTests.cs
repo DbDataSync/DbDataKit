@@ -108,9 +108,6 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config", "gateway"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\ndefinitionPollSeconds: 1\n");
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
-        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
-        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
-        started.Add(gateway);
 
         // the Workspace server: Bun from the vendored store for an app, the stand-in for a Build project
         var workspaceDirectory = Path.Combine(root, "workspace");
@@ -131,9 +128,11 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id;
 
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        gatewayId = (await instances.PairAsync(gatewayUrl, code, "Edge gateway")).InstanceId;
-        var workspaceCode = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-        workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), workspaceCode.Code, "Workspace", default)).InstanceId;
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
+        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
+        started.Add(gateway);
+        gatewayId = (await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway")).InstanceId;
+        workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
         // the console's publisher key in the Gateway's trust store, as the console's own pass puts it there once the Gateway is paired
         var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(gatewayId)!);
         Assert.True(trusted.Done, trusted.Problem);

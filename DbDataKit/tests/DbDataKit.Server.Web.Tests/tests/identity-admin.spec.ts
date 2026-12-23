@@ -7,7 +7,7 @@ import { signInNewAdmin } from './people'
 test('an administrator lists and removes a role assignment and an external group mapping on the identity home through the console', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Grace Hopper', `grace-${Date.now()}@example.com`)
   const api = page.request
-  await expect.poll(async () => (await api.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway was paired' }).toBe(200)
+  await expect.poll(async () => (await api.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway has joined' }).toBe(200)
   const home = (await (await api.get('/api/identity/home')).json()) as { server: string }
   const relay = `/relay/${encodeURIComponent(home.server)}/api/v1/identity`
 

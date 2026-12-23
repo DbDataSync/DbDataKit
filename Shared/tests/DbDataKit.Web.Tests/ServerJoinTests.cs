@@ -98,16 +98,19 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     private readonly PendingJoins _pending = new();
     private readonly ConsoleIdentity _console = new("console-test", ConsoleSigningKey.Generate());
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("server-join-");
-    private readonly MemorySettings _settings = new();
+    private DbDataKit.Trust.SuiteTrustFolder _trust = null!;
     private readonly DbDataKit.Trust.LocalSuiteIssuer _suite = new();
     private TestServer _consoleHost = null!, _serverHost = null!;
+    private readonly List<JoinedServer> _joined = [];
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
+        _trust = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(_folder.FullName), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(_folder.FullName, "suite-key.pem")));
         _consoleHost = await TestServer.StartConsoleAsync(_suite, (app, holder) =>
-            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock)));
+            app.MapJoin(new JoinService(_console, "Test console", _suite, _tokens, new HttpJoinCallback(TimeSpan.FromSeconds(10)), _audit, _clock),
+                (server, _) => { lock (_joined) _joined.Add(server); return Task.CompletedTask; }));
         _serverHost = await TestServer.StartAsync((app, _) => app.MapJoinCallback(_pending));
     }
 
@@ -117,17 +120,6 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         await _serverHost.DisposeAsync();
         _folder.Delete(recursive: true);
         _suite.Dispose();
-    }
-
-    private sealed class MemorySettings : IGroupSettings
-    {
-        private readonly Dictionary<string, string> _values = [];
-        public string? Get(string name) => _values.GetValueOrDefault(name);
-        public string Put(string name, string value, string? expected = null)
-        {
-            if (!_values.TryGetValue(name, out var was) || was == expected) _values[name] = value;
-            return _values[name];
-        }
     }
 
     private string Mint()
@@ -146,9 +138,9 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         return (exit, output.ToString(), error.ToString());
     }
 
-    private Task<JoinedConsole?> Step(PairedClientsFile clients) => ServerJoin.RunAsync(_folder.FullName,
+    private Task<JoinedConsole?> Step() => ServerJoin.RunAsync(_folder.FullName,
         () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
-        _pending, clients, new JoinedConsoles(_settings), Ct, TimeSpan.FromSeconds(20));
+        _pending, _trust, Ct, TimeSpan.FromSeconds(20));
 
     [Fact]
     public async Task The_printed_command_writes_the_request_and_the_step_joins_keeps_the_console_and_deletes_the_request()
@@ -159,18 +151,41 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Contains("Start the server to join: dbdatakit-runner server run", output);
         Assert.True(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
 
-        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
-        var joined = await Step(clients);
+        var joined = await Step();
 
+        // the server keeps the suite certificate the console issued it, of its kind, and the console it joined
         Assert.Equal(_console.Id, joined!.ConsoleId);
-        var paired = clients.Find(_console.Id)!;
-        Assert.Equal(ClientKind.Console, paired.Kind);
-        Assert.Equal(_console.Key.PublicKey, paired.PublicKey);
-        Assert.True(ServerRoles.Allows(paired.Ceiling, ServerRole.Operator));
-        var pin = new JoinedConsoles(_settings).Find(_console.Id)!;
-        Assert.Equal((_consoleHost.Fingerprint, _consoleHost.Url.GetLeftPart(UriPartial.Authority)), (pin.CertificateFingerprint, pin.Url.GetLeftPart(UriPartial.Authority)));
+        Assert.True(ServerRoles.Allows(joined.Ceiling, ServerRole.Operator));
+        using (var held = _trust.Certificate())
+            Assert.Equal(DbDataKit.Trust.SuiteKinds.Runner, DbDataKit.Trust.SuiteCertificates.NameOf(held!)!.Kind);
+        Assert.Equal(_consoleHost.Url.GetLeftPart(UriPartial.Authority), _trust.Console()!.GetLeftPart(UriPartial.Authority));
         Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
-        Assert.Null(await Step(clients));   // no request: nothing to join
+        Assert.Null(await Step());   // no request: nothing to join
+        Assert.Equal("Runner one", Assert.Single(_joined).Name);   // with no --name the server gives its own
+    }
+
+    [Fact]
+    public async Task The_name_the_command_is_given_is_the_name_the_console_lists_the_server_under()
+    {
+        var (exit, _, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint), "--name", "Night runner");
+        Assert.True(exit == 0, error);
+        Assert.Equal("Night runner", JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Name);
+
+        await Step();
+
+        Assert.Equal("Night runner", Assert.Single(_joined).Name);
+    }
+
+    [Fact]
+    public async Task A_name_that_is_empty_too_long_or_has_a_control_character_is_refused_and_nothing_is_written()
+    {
+        foreach (var name in new[] { " ", new string('n', JoinRequestFile.MaxNameLength + 1), "night\nrunner" })
+        {
+            var (exit, _, error) = await Pair("--host", _consoleHost.Url.ToString(), "--token", Mint(), "--suite-root", Thumbprints.Format(_suite.RootFingerprint), "--name", name);
+            Assert.Equal(CliExit.Usage, exit);
+            Assert.Contains("cannot be used", error);
+            Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
+        }
     }
 
     private sealed class OutboundAudit : DbDataKit.Outbound.IOutboundAudit
@@ -189,35 +204,20 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
         var audit = new OutboundAudit();
         var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
-        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
         var console = new DbDataKit.Outbound.OutboundDestination("127.0.0.1", _consoleHost.Url.Port);
 
         var joined = await ServerJoin.RunAsync(_folder.FullName,
             () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
-            _pending, clients, new JoinedConsoles(_settings), Ct, TimeSpan.FromSeconds(20), outbound: gate);
+            _pending, _trust, Ct, TimeSpan.FromSeconds(20), outbound: gate);
 
         Assert.NotNull(joined);
         Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Console, console)], gate.Additions);
         Assert.Empty(audit.Entries);
 
         var next = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner");
-        Assert.Null(await ServerJoin.RunAsync(_folder.FullName, () => throw new InvalidOperationException("no request, no join"), _pending, clients, new JoinedConsoles(_settings), Ct, outbound: next));
+        Assert.Null(await ServerJoin.RunAsync(_folder.FullName, () => throw new InvalidOperationException("no request, no join"), _pending, _trust, Ct, outbound: next));
         Assert.True(next.IsAllowed(console));
         Assert.False(next.IsAllowed(new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1)));
-    }
-
-    /// <summary>The console a server announces itself to is added to its list, so the announcement goes through the gate and nothing is refused.</summary>
-    [Fact]
-    public async Task The_console_a_server_announces_itself_to_is_added_to_its_list()
-    {
-        var audit = new OutboundAudit();
-        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
-        var announcer = new ConsoleAnnouncer("dbdatakit-runner", "runner-1", "Runner one", () => 7840, null, new Uri("http://127.0.0.1:1"),
-            new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml")), new PairingCodes(Path.Combine(_folder.FullName, "pairing-codes.json")), hostName: "runner-host");
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-        await announcer.RunAsync(stop.Token, gate);
-        Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Announce, new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1))], gate.Additions);
-        Assert.Empty(audit.Entries);
     }
 
     /// <summary>The group's list in its settings file: absent is every destination, an empty list is none, a wrong entry is refused and nothing is stored.</summary>
@@ -245,12 +245,11 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     public async Task A_spent_token_is_refused_the_request_stays_and_the_failure_names_the_console_and_its_answer()
     {
         var token = Mint();
-        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
         await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
-        await Step(clients);
+        await Step();
         await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
 
-        var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step(clients));
+        var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step());
 
         Assert.Equal(_consoleHost.Url.GetLeftPart(UriPartial.Authority), refused.Console);
         Assert.Contains("already used", refused.Answer);
@@ -264,18 +263,17 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     public async Task What_the_server_cannot_keep_of_its_group_fails_the_step_and_the_spent_request_goes()
     {
         var token = Mint();
-        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
         await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
 
         var failed = await Assert.ThrowsAsync<ServerJoinException>(() => ServerJoin.RunAsync(_folder.FullName,
             () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
-            _pending, clients, new JoinedConsoles(_settings), Ct, TimeSpan.FromSeconds(20), keep: _ => throw new InvalidOperationException("The group's values are protected with another key.")));
+            _pending, _trust, Ct, TimeSpan.FromSeconds(20), keep: _ => throw new InvalidOperationException("The group's values are protected with another key.")));
 
         Assert.Contains("accepted the join, but this server could not keep", failed.Message);
         Assert.Contains("another key", failed.Message);
         Assert.IsType<InvalidOperationException>(failed.InnerException);
         Assert.False(File.Exists(ServerJoin.RequestPath(_folder.FullName)));
-        Assert.Null(clients.Find(_console.Id));
+        using (var held = _trust.Certificate()) Assert.Null(held);
     }
 
     [Fact]
@@ -283,7 +281,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var token = Mint();
         await Pair("--host", "https://127.0.0.1:1", "--token", token, "--suite-root", Thumbprints.Format(_suite.RootFingerprint));
-        var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step(new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"))));
+        var refused = await Assert.ThrowsAsync<ServerJoinException>(() => Step());
         Assert.Null(refused.Answer);
         var failure = DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(refused.Console, refused.Answer, refused.Message, refused);
         Assert.Contains("could not be reached", failure.Message);

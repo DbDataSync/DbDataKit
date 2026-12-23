@@ -21,6 +21,8 @@ describe('linking a server to a gateway', () => {
 
   it('says what the link lets the Runner do, and words the result', () => {
     expect(linkPurpose()).toContain('wrote a dataset')
-    expect(linkDone('Runner one', 'Edge', 'edge')).toBe('Runner one now tells Edge (“edge”) when it writes data.')
+    expect(linkDone('Runner one', 'Edge', '{ caller: runner/main, call: gateway/edge, areas: [data, lineage] }'))
+      .toBe('Runner one now tells Edge when it writes data; the trust policy has the rule { caller: runner/main, call: gateway/edge, areas: [data, lineage] }.')
+    expect(linkDone('Runner one', 'Edge', null)).toBe('Runner one now tells Edge when it writes data; the trust policy already let it.')
   })
 })

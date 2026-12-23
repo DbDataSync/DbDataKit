@@ -36,7 +36,7 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: (server, _, _) =>
+        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: server =>
         {
             server.MapGet("/api/v1/lineage", () =>
             {
@@ -53,17 +53,17 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
                 return Results.Json(document);
             });
         });
-        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: (server, _, _) =>
+        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: server =>
             server.MapGet("/api/v1/lineage", () => { var document = LineageJson.Write(BuildGraph()); document["problems"] = new JsonArray(); return Results.Json(document); }));
-        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, _, _) =>
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: server =>
             server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(LineageGraph.Empty))));
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(sync.Url, sync.NewCodeWith(ServerRole.Viewer), "Runner sync", default);
-        await instances.PairAsync(build.Url, build.NewCodeWith(ServerRole.Viewer), "Runner build", default);
-        await instances.PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Viewer), "Gateway one", default);
+        await sync.JoinAsync(app, ServerRole.Viewer, "Runner sync");
+        await build.JoinAsync(app, ServerRole.Viewer, "Runner build");
+        await gateway.JoinAsync(app, ServerRole.Viewer, "Gateway one");
     }
 
     public async ValueTask DisposeAsync()

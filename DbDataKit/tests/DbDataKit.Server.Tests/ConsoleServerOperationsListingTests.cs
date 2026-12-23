@@ -27,7 +27,7 @@ public sealed class ConsoleServerOperationsListingTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var add = new Operation<NoteInput, NoteDone>("note", "add", "Adds a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new NoteDone(true)));
-        server = await PairableServer.StartAsync(map: (web, _, _) =>
+        server = await PairableServer.StartAsync(map: web =>
         {
             // the server is down for the console's list until the test lets it answer; every request for the list is counted
             web.Use(async (context, next) =>
@@ -75,7 +75,7 @@ public sealed class ConsoleServerOperationsListingTests : IAsyncLifetime
     public async Task A_server_that_answers_only_after_the_first_tries_is_listed_without_an_agents_call()
     {
         var operations = app.Services.GetRequiredService<ConsoleServerOperations>();
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Author), "Fake", default);
+        await server.JoinAsync(app, ServerRole.Admin | ServerRole.Author, "Fake");
 
         // the try when it is paired and one after each of the first waits: six, all refused
         var first = 1 + ConsoleServerOperationsListing.Waits.Count;

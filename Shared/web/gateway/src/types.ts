@@ -36,7 +36,6 @@ export interface DataSourceGrants { groups: string[]; everyone: boolean; source:
 export interface DataSourcePolicy { origin: 'definition' | 'file'; fields: Record<string, string>; blocked: Record<string, string> }
 export interface DataSourceSummary { name: string; version: string; valid: boolean; engine: string | null; access: string | null; managed_by?: string | null; grants?: DataSourceGrants | null; policy?: DataSourcePolicy | null }
 /** A paired server client (a Build server) a data source can be handed to (T13). */
-export interface ServerClient { id: string; name: string }
 /** The gateway's answer to a hand-over: `adopted` is false when the data source already was the client's. */
 export interface AdoptAnswer { name: string; managed_by: string; adopted: boolean; previous_owner?: string | null }
 /** One secret slot of a data source (plan 30 PB02): a secret its file names, and production's binding of it (who bound it and when); `held` says whether the Gateway holds the secret (null for an inline value). */

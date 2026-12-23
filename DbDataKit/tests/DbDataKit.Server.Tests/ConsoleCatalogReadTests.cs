@@ -52,8 +52,8 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null).Id).Id;
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(workspace.Url, workspace.NewCodeWith(ServerRole.Admin | ServerRole.Author | ServerRole.Approver), "Workspaces", default);
-        await instances.PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin), "Runners", default);
+        await workspace.JoinAsync(app, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspaces");
+        await runner.JoinAsync(app, ServerRole.Admin, "Runners");
         var reads = app.Services.GetRequiredService<ConsoleCatalogRead>();
         reads.Poll = TimeSpan.FromMilliseconds(20);
     }
@@ -69,7 +69,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
     }
 
     /// <summary>A Workspace server's project route: <c>crm-to-dw</c> (a sync project, its package), <c>sales-dw</c> and <c>legacy-dw</c> (build projects the Runner holds no version of), <c>site</c> (an app, no package), <c>payroll</c> (the person may not read it).</summary>
-    private void MapWorkspace(WebApplication server, PairingCodes codes, PairedClientsFile clients) =>
+    private void MapWorkspace(WebApplication server) =>
         server.MapGet("/api/v1/projects/{project}", (string project, HttpContext c) =>
         {
             reached.Enqueue($"workspace GET {project} by {c.ManagementToken().SubjectName}");
@@ -84,7 +84,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         });
 
     /// <summary>A Runner's calls a read makes: the package's channels and bindings, the metadata route, a run, its step and the step's payload.</summary>
-    private void MapRunner(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    private void MapRunner(WebApplication server)
     {
         server.MapGet("/api/v1/definitions/integration/{name}", (string name) => name != "crm-to-dw" ? Results.NotFound(new { error = "no such package" }) : Results.Json(new JsonObject
         {

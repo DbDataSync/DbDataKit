@@ -193,7 +193,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     public async Task A_wrong_suite_root_sends_nothing_and_leaves_the_token_waiting()
     {
         var minted = Mint();
-        var other = PairingProof.CertificateFingerprint(TestServer.SelfSigned());
+        var other = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(TestServer.SelfSigned());
 
         var refused = await Refused(File(minted.Token, thumbprint: other), Self());
 
@@ -209,7 +209,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     public async Task A_callback_to_an_address_with_another_certificate_is_refused_and_audited()
     {
         var minted = Mint();
-        var other = PairingProof.CertificateFingerprint(TestServer.SelfSigned());
+        var other = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(TestServer.SelfSigned());
 
         var refused = await Refused(File(minted.Token), Self(fingerprint: other));
 

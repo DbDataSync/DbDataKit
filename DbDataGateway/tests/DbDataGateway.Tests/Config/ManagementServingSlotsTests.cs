@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
@@ -18,7 +19,7 @@ public sealed partial class ManagementTests
 
     private static string SlotBody(string slot, string value) => JsonSerializer(new { slots = new Dictionary<string, string> { [slot] = value } });
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> BindAsync(PairedServer admin, string kind, string name, string slot, string value)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> BindAsync(AdmittedGateway admin, string kind, string name, string slot, string value)
     {
         var response = await CallAsync(admin, HttpMethod.Put, $"/api/v1/bindings/prod/{kind}/{name}", ServerRole.Admin, SlotBody(slot, value));
         return (response.StatusCode, await BodyAsync(response));

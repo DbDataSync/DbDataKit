@@ -18,7 +18,7 @@ export const pagesUnder: Record<string, Record<string, PageUnder>> = {
   console: {
     '/upgrades': { under: '/instances', from: 'All servers (the Upgrades link)' },
     '/state/:instance': { under: '/instances', from: 'All servers (a server\'s state link)' },
-    '/servers/:instance/*': { under: '/instances', from: 'each paired server\'s own entry under Servers, and All servers (Open)' },
+    '/servers/:instance/*': { under: '/instances', from: 'each joined server\'s own entry under Servers, and All servers (Open)' },
     '/restore/bootstrap': { under: '/restore', from: 'Restore (the Bootstrap tab)' },
     '/restore/configuration': { under: '/restore', from: 'Restore (the Configuration tab)' },
     '/restore/configuration/:server': { under: '/restore', from: 'Restore, Configuration (a server of a kind)' },

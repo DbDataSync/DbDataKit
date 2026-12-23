@@ -4,7 +4,7 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Web.Tests;
 
-/// <summary>UI10: what <c>GET /api/v1/certificate</c> of a server says about the certificate it presents, in the shape of the Gateway's route.</summary>
+/// <summary>What <c>GET /api/v1/certificate</c> of a server says about the certificate it serves, for the console's Monitoring.</summary>
 public sealed class CertificateStatusTests
 {
     private static X509Certificate2 Make(string subject, DateTimeOffset notBefore, DateTimeOffset notAfter, params string[] names)
@@ -23,7 +23,7 @@ public sealed class CertificateStatusTests
         var now = new DateTimeOffset(2026, 11, 11, 12, 0, 0, TimeSpan.Zero);
         using var certificate = Make("CN=build.example", now.AddDays(-10), now.AddDays(100).AddHours(3), "build.example", "build");
 
-        var description = CertificateStatusEndpoint.Describe(certificate, "self-signed", now);
+        var description = CertificateDescription.Describe(certificate, "self-signed", now, 30);
 
         Assert.True((bool)description["present"]!);
         Assert.Equal("self-signed", (string)description["mode"]!);
@@ -47,7 +47,7 @@ public sealed class CertificateStatusTests
         var now = new DateTimeOffset(2026, 11, 11, 12, 0, 0, TimeSpan.Zero);
         using var certificate = Make("CN=x", now.AddDays(-400), now.AddDays(days).AddMinutes(5), "x");
 
-        var description = CertificateStatusEndpoint.Describe(certificate, "self-signed", now);
+        var description = CertificateDescription.Describe(certificate, "self-signed", now, 30);
 
         Assert.Equal(days, (int)description["days_left"]!);
         Assert.Equal(renew, (bool)description["needs_renewal"]!);
@@ -56,7 +56,7 @@ public sealed class CertificateStatusTests
     [Fact]
     public void A_server_with_no_certificate_says_so_and_nothing_more()
     {
-        var description = CertificateStatusEndpoint.Describe(null, "self-signed", DateTimeOffset.UtcNow);
+        var description = CertificateDescription.Describe(null, "self-signed", DateTimeOffset.UtcNow, 30);
 
         Assert.False((bool)description["present"]!);
         Assert.Null(description["days_left"]);

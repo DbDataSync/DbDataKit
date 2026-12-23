@@ -1,12 +1,12 @@
 # Working in DbDataWorkspace
 
-The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, with plan 27 (more project kinds) and plan 26 (apps) to follow. It is a server on plan 13's shape (the same shape as DbDataStore and DbDataRunner): HTTPS with the shared pairing, announcement and token check, a management API, a state database, and the `server`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring` (GP30), because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
+The Workspace server (`dbdatakit-workspace`): plan 22a GP31 and decision D8, with plan 27 (more project kinds) and plan 26 (apps) to follow. It is a server on plan 13's shape (the same shape as DbDataStore and DbDataRunner): HTTPS with the suite certificates and the console's token checked by the trust policy, a management API, a state database, and the `server`, `state`, `secret` and `health` nouns from the shared libraries. What it adds is projects and their git workspaces. **The workspace calls are a library**, `DbDataKit.Authoring` (GP30), because Build serves the same calls for its projects: keep them there and only the host here. Do not copy shared code into this product.
 
 | File | What |
 | --- | --- |
 | `WorkspaceCli.cs` | the command line: the router, `server run`, the shared nouns |
 | `WorkspaceAdminCommand.cs` | `project add\|create\|list` and `workspace list` on the server's directory |
-| `WorkspaceServer.cs` | the web host: Kestrel, pairing, announcement to a console, the token check, maintenance, the state API, the management API |
+| `WorkspaceServer.cs` | the web host: Kestrel, the suite certificate, the token check, maintenance, the state API, the management API |
 | `WorkspaceManagement.cs` | the management API: info, projects, the shared workspace calls (`DbDataKit.Authoring.WorkspaceApi`), a draft's events, what a build holds to send and its record, served to the control service that deploys it (`.../builds/{b}/contents` and `.../files/{sha256}`); what happens to a draft is recorded in the state module as it happens |
 | `WorkspaceBuilds.cs`, `WorkspaceAppSettings.cs` | the builds of a draft (a row of `build`, a result file, Bun as the child process with a time limit, the vendored store, the allow-list, the isolation) and the `apps:` section of `server.yaml` they are built with, with the sentences that say what a server lacks |
 | `WorkspaceStoreSamples.cs` | a store draft's sample rows per entity (`DbDataKit.SampleData`'s `ModelSamples`), made in DuckDB in this process and handed to the management API's `store-sample` route; the route lives in `DbDataKit.Authoring.Server`, which serving modules reference and which therefore runs no DuckDB |

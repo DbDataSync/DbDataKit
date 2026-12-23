@@ -33,7 +33,7 @@ test('a client is registered through the connection picked, its rule is set to r
   expect(why).toContain(`'${second}'`)
 
   // a service account of the home, with a role in the console's app, for the client to be registered for
-  await expect.poll(async () => (await api.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway was paired' }).toBe(200)
+  await expect.poll(async () => (await api.get('/api/identity/home')).status(), { timeout: 60_000, message: 'the console has no identity home: no Gateway has joined' }).toBe(200)
   const home = (await (await api.get('/api/identity/home')).json()) as { server: string; app: string }
   const accountName = `e2e-nightly-${Date.now()}`
   const account = await api.post(`/relay/${encodeURIComponent(home.server)}/api/v1/identity/service-accounts`, { data: { name: accountName } })

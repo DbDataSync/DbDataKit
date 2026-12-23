@@ -33,8 +33,8 @@ public static class ConsoleHost
         (typeof(ConsoleHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
     /// <summary>
-    /// The console's certificate, made when there is none. It is never renewed here, even when it is due: the console renews it itself while it runs
-    /// (<see cref="ConsoleCertificateRenewal"/>), after it has told each server its next one, so a command line never replaces it under the servers.
+    /// The certificate of the console's listener for people, made when there is none. It is never renewed here, even when it is due: the console
+    /// renews it itself while it runs, so a command line never replaces it under a running console.
     /// </summary>
     public static X509Certificate2 Certificate(string directory) => DirectoryCertificate.Load(ConsoleSettings.VolumeOf(directory), () => ConsoleSecrets.Open(directory), renewWhenDue: false);
 
@@ -55,8 +55,6 @@ public static class ConsoleHost
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.SettingsPath);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
         });
-        if (settings.AnnounceListen is { } announce && (announce.Scheme != Uri.UriSchemeHttp || (settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen]).Any(l => l.Port == announce.Port)))
-            throw new ArgumentException("The announce address is a plain http address on a port of its own.", nameof(settings));
         // the certificate it presents, renewed in place by its own renewal: each handshake asks for the one served now
         var management = DirectoryCertificate.Manage(settings.Volume, () => ConsoleSecrets.Open(settings.Directory), certificate, log);
         builder.Services.AddSingleton(management);
@@ -68,7 +66,6 @@ public static class ConsoleHost
         {
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
                 o.Listen(AddressOf(each), each.Port, listen => listen.UseHttps(management.Served));
-            if (settings.AnnounceListen is { } announce) o.Listen(AddressOf(announce), announce.Port);
             o.Listen(AddressOf(peers.Address), peers.Address.Port, listen =>
             {
                 peers.Bound = listen;
@@ -97,7 +94,7 @@ public static class ConsoleHost
         // the file an earlier release kept the delivery channels' confirmations in stops the start, naming it: a confirmation is a field of bindings.yml now
         ConsoleBindings.RefuseEarlierChoicesFile(settings.Volume);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
-        // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a paired Runner, never here
+        // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a Runner, never here
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
             ConsoleState.ServiceId, settings.State ?? ConsoleState.Resolve(settings.Directory).Settings, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.Housekeeping")));
         builder.Services.AddSingleton(sp => new NotificationFeedStore(sp.GetRequiredService<StateDatabase>(), ConsoleState.ServiceId));
@@ -120,7 +117,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
         // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
         builder.Services.AddSingleton<ConsoleServerOperations>();
-        // each server's operations listed at the start and when it is paired or joins, so a definition's check knows them before any call
+        // each server's operations listed at the start and when it joins, so a definition's check knows them before any call
         builder.Services.AddHostedService<ConsoleServerOperationsListing>();
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
@@ -137,7 +134,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
         builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
         builder.Services.AddSingleton(_ => new InstanceRegistry(settings.InstancesPath));
-        builder.Services.AddSingleton<ConsoleInstances>();
+        builder.Services.AddSingleton(sp => { var trust = sp.GetRequiredService<ConsoleSuiteTrust>(); return new ConsoleInstances(sp.GetRequiredService<InstanceRegistry>(), trust.Client, trust); });
         // servers that join by a single-use token: the tokens are rows of the console's state, a joined server is pinned in instances.yaml
         builder.Services.AddSingleton(sp => new ConsoleJoins(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<ConsoleKeyStore>(), sp.GetRequiredService<InstanceRegistry>(), sp.GetService<TimeProvider>(),
             sp.GetRequiredService<ConsoleSuiteTrust>(), sp.GetRequiredService<EncryptedFileSecretStore>(), () => peers.Port));
@@ -147,15 +144,14 @@ public static class ConsoleHost
         // the suite's authority: the root, the issuing and policy keys, the certificates of the peers and the policy it publishes to them
         // Design: docs/suite-trust.md#the-suites-authority
         builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(),
-            sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => PairingProof.CertificateFingerprint(management.Current!),
+            sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
             sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>()));
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());
-        // the renewal of every server's management certificate and of the console's own, over the links the old certificates authenticate
-        builder.Services.AddSingleton<ConsoleCertificateRenewal>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleCertificateRenewal>());
+        // the renewal of the certificate of the console's listener for people; no server pins it, so it is renewed in place when due
+        builder.Services.AddHostedService(sp => new ManagementCertificateUpkeep(management, () => true, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Certificate")));
         builder.Services.AddSingleton<ConsoleUpgrades>(sp => new ConsoleUpgrades(settings, sp.GetRequiredService<ConsoleInstances>()));
         // state databases as connections of kind state, and the move of a server's state onto one (plan 29b, C06)
         builder.Services.AddSingleton(settings);
@@ -168,7 +164,6 @@ public static class ConsoleHost
             Distribution = sp.GetRequiredService<ConsoleConfigDistribution>(),
         });
         builder.Services.AddSingleton(sp => new ConsoleStateConnections(settings.Volume, sp.GetRequiredService<EncryptedFileSecretStore>()));
-        builder.Services.AddSingleton(_ => new PendingInstances(settings.PendingPath));
         builder.Services.AddSingleton(RelayTimeouts.Default);
         builder.Services.AddSingleton<ConsoleRelay>();
         builder.Services.AddSingleton(sp => new ConsolePublisherKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
@@ -254,31 +249,6 @@ public static class ConsoleHost
         if (app.Services.GetRequiredService<PasskeyOptions>().Problem() is { } problem)
             log($"Passkeys are misconfigured and will not work: {problem}");
 
-        // The private port answers announcements and nothing else; the announcement path answers on no other port
-        var announcePort = settings.AnnounceListen?.Port;
-        app.Use(async (context, next) =>
-        {
-            var onAnnouncePort = announcePort is { } port && context.Connection.LocalPort == port;
-            var isAnnouncement = context.Request.Path.Equals(ConsoleAnnouncer.Path, StringComparison.Ordinal);
-            if (!onAnnouncePort && !isAnnouncement) { await next(); return; }
-            if (!onAnnouncePort || !isAnnouncement || !HttpMethods.IsPost(context.Request.Method)) { context.Response.StatusCode = StatusCodes.Status404NotFound; return; }
-            if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = 4096;
-            Announcement? announcement;
-            try { announcement = await context.Request.ReadFromJsonAsync<Announcement>(new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web), context.RequestAborted); }
-            catch (Exception ex) when (ex is System.Text.Json.JsonException or Microsoft.AspNetCore.Http.BadHttpRequestException) { announcement = null; }
-            var resolves = announcement?.Host is { } host && PendingInstances.HostPattern().IsMatch(host) && await ResolvesAsync(host);
-            var refusal = announcement is null ? "the body is not an announcement" : context.RequestServices.GetRequiredService<PendingInstances>().Announce(announcement, context.Connection.RemoteIpAddress, resolves);
-            if (refusal is null)
-            {
-                // plan 23a FQ18: a server of the single-machine bundle (the token, from this machine) is paired at once; any other waits for an administrator
-                if (announcement is not null) await AutoPairAsync(context.RequestServices, announcement, context.Connection.RemoteIpAddress, context.RequestAborted);
-                context.Response.StatusCode = StatusCodes.Status204NoContent;
-                return;
-            }
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsJsonAsync(new { error = refusal }, context.RequestAborted);
-        });
-
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
 
@@ -328,18 +298,10 @@ public static class ConsoleHost
         // the console's MCP endpoint: an MCP client's token signs the agent in as its person; the endpoint answers anyone else itself (401 with the bearer challenge, or 403)
         app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
         app.MapGet(ConsoleMcp.Path, DbDataKit.Web.McpHttp.NoStream).AllowAnonymous();
-        // the certificate this console presents: days left and subject, for its own Monitoring row (UI10); the shape of every server's `GET /api/v1/certificate`
-        // with how its own renewal stands (when it was last checked, and what stopped it), which the Servers page shows beside the servers'
-        app.MapGet(CertificateStatusEndpoint.Path, (ConsoleCertificateRenewal renewal) =>
-        {
-            var described = ManagementCertificateEndpoints.Describe(management, "self-signed", TimeProvider.System.GetUtcNow());
-            if (renewal.States.GetValueOrDefault(ConsoleCertificateRenewal.Own) is { } state)
-            {
-                described["checked"] = state.Checked;
-                described["problem"] = state.Problem;
-            }
-            return Results.Json(described);
-        }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
+        // the certificate of the listener for people: days left and subject, for the console's own Monitoring row; the shape of every server's
+        // `GET /api/v1/certificate`
+        app.MapGet("/api/v1/certificate", () => Results.Json(CertificateDescription.Describe(management.Current, "self-signed", TimeProvider.System.GetUtcNow(), CertificateDescription.SuiteRenewBeforeDays)))
+            .RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself;
         // it answers on the listener for peers only, whose certificate chains to the suite's root the join command pinned
         app.MapJoin((http, ct) => http.RequestServices.GetRequiredService<ConsoleJoins>().ServiceAsync(ct),
@@ -408,46 +370,6 @@ public static class ConsoleHost
             var held = RoleClaims.Of(user);
             return DbDataKit.State.Api.StateCaller.FromSession(id, user.Identity?.Name, role => DbDataKit.Web.Trust.ServerRoles.Allows(held, role));
         }).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
-    }
-
-    /// <summary>
-    /// The single-machine bundle's automatic pairing (plan 23a FQ18, D8, QF6): an announcement that carries the bundle token and comes from this machine is confirmed at once, as an administrator's Confirm would, and the audit records it (the server and its
-    /// address, never the token). Anything else, and any failure of the pairing, leaves the server where it is: waiting in the pending list for a person. Without a <c>bundle.json</c> this does nothing.
-    /// </summary>
-    private static async Task AutoPairAsync(IServiceProvider services, Announcement announcement, IPAddress? from, CancellationToken ct)
-    {
-        var settings = services.GetRequiredService<ConsoleSettings>();
-        var (bundle, problem) = ConsoleBundle.Load(settings.Directory);
-        if (bundle is null)
-        {
-            if (problem is not null) services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Bundle").LogWarning("bundle: {Problem}", problem);
-            return;
-        }
-
-        if (!bundle.Accepts(announcement.BundleToken, announcement.Product, from)) return;
-        var audit = services.GetRequiredService<AuditLog>();
-        try
-        {
-            var paired = await services.GetRequiredService<ConsoleInstances>().ConfirmAsync(services.GetRequiredService<PendingInstances>(), announcement.InstanceId, ct);
-            audit.Record(new AuditEvent("system", "console", "pairing.auto", AuditEvent.Ok, ViaKind: "bundle", TargetKind: "server", TargetId: paired.InstanceId,
-                Detail: System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?> { ["product"] = announcement.Product, ["name"] = announcement.Name, ["address"] = paired.Url.ToString() })));
-        }
-        catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException or HttpRequestException or TaskCanceledException)
-        {
-            audit.Record(new AuditEvent("system", "console", "pairing.auto", AuditEvent.Failed, ViaKind: "bundle", TargetKind: "server", TargetId: announcement.InstanceId,
-                Detail: System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?> { ["product"] = announcement.Product, ["problem"] = ex.GetType().Name })));
-        }
-    }
-
-    /// <summary>Whether the console can look the name up, which a name on the network the servers share with it can.</summary>
-    private static async Task<bool> ResolvesAsync(string host)
-    {
-        try
-        {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            return (await Dns.GetHostAddressesAsync(host, limit.Token)).Length > 0;
-        }
-        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or OperationCanceledException) { return false; }
     }
 
     // a DNS name or an address a certificate may name: not a listener on every address

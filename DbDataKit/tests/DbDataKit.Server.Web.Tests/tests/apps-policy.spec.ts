@@ -10,7 +10,7 @@ import { useStateDatabase } from '../e2e-state'
 // Plan 26 AP27 and AP14 (with AP31): the browser enforces the egress policy of an app's document. Three instances ask for the same outside address (the identity home's own origin stands in for "another site",
 // it answers `/health/live` and is a different origin from the apps host): a sandboxed app, which is never given one; a trusted app an approver approved it for; and a trusted app the approver approved for nothing.
 // The first and the third are blocked by the browser, the second reaches it, and the third's about page lists the origin as asked for and not approved (AP31). No Store is needed: the apps ask for no data; the Gateway keeps its state in a PostgreSQL database of its own (e2e-state.ts).
-// Needs the built Gateway (the same as `apps-host.spec.ts`). Written for plan 26 AP27; not run where it was written (no browser, no Gateway build there).
+// Needs the built Gateway (the same as `x-apps-host.spec.ts`). Written for plan 26 AP27; not run where it was written (no browser, no Gateway build there).
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')

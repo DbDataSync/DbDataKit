@@ -3,13 +3,13 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Connections.Abstractions.Tests;
 
 /// <summary>
-/// A database connection reached through an ODBC proxy (<c>odbc_proxy:</c> on an <c>odbc</c> connection, connection/2, additive): it keeps its engine, names the proxy's address, the pin of its certificate and the source, and is read-only; the connection's own
+/// A database connection reached through an ODBC proxy (<c>odbc_proxy:</c> on an <c>odbc</c> connection, connection/2, additive): it keeps its engine, names the proxy's address, its group and the source, and is read-only; the connection's own
 /// address, connection string and login are refused by name; a program that keeps the database group (Sync, Build, the Store, the Gateway's data sources) refuses the whole connection naming the file.
 /// </summary>
 public sealed class ConnectionOdbcProxyTests
 {
     private const string Pin = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    private static readonly string Good = $"schema: connection/2\nname: sales-access\nengine: odbc\naccess: readonly\nodbc_proxy: {{ address: 'https://winsrv01:7860', certificate: '{Pin}', source: sales }}\n";
+    private const string Good = "schema: connection/2\nname: sales-access\nengine: odbc\naccess: readonly\nodbc_proxy: { address: 'https://winsrv01:7860', group: windows, source: sales }\n";
 
     private static string[] Problems(string yaml) => [.. ConnectionDefinitionLoader.LoadConnectionOfAnyKind(yaml, "connections/sales-access.yml").Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).Select(d => d.Message)];
 
@@ -19,7 +19,7 @@ public sealed class ConnectionOdbcProxyTests
         var result = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(Good, "connections/sales-access.yml");
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == ConfigSeverity.Error);
         var d = result.Definition!;
-        Assert.Equal((ConnectionKinds.Database, "odbc", "https://winsrv01:7860", Pin, "sales", AccessMode.Readonly), (d.KindName, d.Engine, d.OdbcProxy!.Address, d.OdbcProxy.Certificate, d.OdbcProxy.Source, d.Access));
+        Assert.Equal((ConnectionKinds.Database, "odbc", "https://winsrv01:7860", "windows", "sales", AccessMode.Readonly), (d.KindName, d.Engine, d.OdbcProxy!.Address, d.OdbcProxy.Group, d.OdbcProxy.Source, d.Access));
     }
 
     private static string Write(string text)
@@ -70,16 +70,17 @@ public sealed class ConnectionOdbcProxyTests
     [InlineData("address: 'https://winsrv01:7860'", "address: 'https://winsrv01:7860/x'", "`odbc_proxy.address`")]
     [InlineData("address: 'https://winsrv01:7860'", "address: 'https://u:p@winsrv01:7860'", "`odbc_proxy.address`")]
     [InlineData("source: sales", "source: ''", "`source`")]
+    [InlineData("group: windows", "group: ''", "`group`")]
     public void The_address_and_the_source_are_checked(string was, string now, string expected)
     {
         Assert.Contains(Problems(Good.Replace(was, now, StringComparison.Ordinal)), p => p.Contains(expected, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void The_pin_is_the_sha256_of_a_certificate_and_the_section_belongs_to_a_database_connection_only()
+    public void A_pinned_certificate_is_refused_naming_the_key_and_the_section_belongs_to_a_database_connection_only()
     {
-        Assert.NotEmpty(Problems(Good.Replace(Pin, "sha256:abc", StringComparison.Ordinal)));
-        Assert.Contains(Problems("schema: connection/2\nkind: http\nname: a\nendpoint: https://x.example.com\n" + $"odbc_proxy: {{ address: 'https://h:1', certificate: '{Pin}', source: s }}\n"), p => p.Contains("odbc_proxy", StringComparison.Ordinal));
+        Assert.Contains(Problems(Good.Replace("group: windows", $"group: windows, certificate: '{Pin}'", StringComparison.Ordinal)), p => p.Contains("`odbc_proxy.certificate`", StringComparison.Ordinal));
+        Assert.Contains(Problems("schema: connection/2\nkind: http\nname: a\nendpoint: https://x.example.com\n" + "odbc_proxy: { address: 'https://h:1', group: windows, source: s }\n"), p => p.Contains("odbc_proxy", StringComparison.Ordinal));
         Assert.Contains(Problems(Good.Replace("schema: connection/2", "schema: connection/1", StringComparison.Ordinal)), p => p.Contains("odbc_proxy", StringComparison.Ordinal));
     }
 }

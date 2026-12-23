@@ -7,7 +7,7 @@ namespace DbDataKit.Web.Trust;
 /// <summary>
 /// The compatibility generation of the suite (plan 24, section 2; 24a D1 and D2): an integer that a change bumps when it changes a contract between parts (a management API, a protocol, a definition format, a state
 /// module marked incompatible). "Release N" in "N and N-1" means a generation, because the suite is released every day and "the previous release" would mean yesterday. Every part works with its own generation and the one
-/// before it: a pair whose generations are more than one apart is refused, at pairing and on every call after an upgrade, with a message naming both program versions and generations and the side to upgrade.
+/// before it: a pair whose generations are more than one apart is refused, at the join and on every call after an upgrade, with a message naming both program versions and generations and the side to upgrade.
 /// The management API's own integer (<see cref="ManagementApi.Version"/>) is a separate check and is made first.
 /// </summary>
 public static class SuiteCompatibility

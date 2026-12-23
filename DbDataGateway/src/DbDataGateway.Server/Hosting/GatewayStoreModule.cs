@@ -84,7 +84,7 @@ public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, 
     /// <summary>The group's server id, which the home's roles name (<c>server:&lt;id&gt;</c>): the instance id every instance of the group shares (O04a).</summary>
     public static string ServerIdOf(GatewayOptions options, StateDatabase state)
     {
-        return new PairingFiles(GatewayConfigFile.PathIn(GatewayHost.ResolveHostDirectory(options)), Path.Combine(GatewayHost.ResolveDataDirectory(options), "pairing-codes.json"), state).InstanceId("gateway", "dbdatakit-gateway server");
+        return GroupIdentity.InstanceId(state, GatewayConfigFile.PathIn(GatewayHost.ResolveHostDirectory(options)), "gateway", "dbdatakit-gateway pair");
     }
 
     private void Map(WebApplication app, GroupStoreApi api)

@@ -23,7 +23,7 @@ public static class RecoveryEndpoint
         endpoints.MapGet(Path, async (HttpContext context) =>
         {
             var token = context.ManagementTokenOrNull();
-            if (token is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+            if (token is null) return Results.Json(new { error = "The console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (!ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed) return Results.Json(new { error = "This needs the admin role." }, statusCode: StatusCodes.Status403Forbidden);
             var given = sources();
             var report = await RecoveryReports.BuildAsync(given.Log is null ? given with { Log = context.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(RecoveryEndpoint)) } : given, clock, context.RequestAborted);

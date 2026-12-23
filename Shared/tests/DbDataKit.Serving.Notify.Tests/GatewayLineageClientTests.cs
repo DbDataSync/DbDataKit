@@ -1,33 +1,36 @@
 using System.Net;
 using DbDataKit.Lineage;
 using DbDataKit.Serving.Notify;
-using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Serving.Notify.Tests;
 
-/// <summary>Plan 21 CH06: how a product server reads the lineage of the serving groups it is paired with (fake gateways: the real Gateway's side is in <c>DbDataGateway.Tests</c>), and what the contract guard makes of it.</summary>
+/// <summary>How a server reads the lineage of the Gateway groups it is linked with (fake gateways: the real Gateway's side, over the suite certificates and the policy, is in <c>DbDataGateway.Tests</c>), and what the contract guard makes of it.</summary>
 public sealed class GatewayLineageClientTests
 {
     private const string Table = "sqlserver://dw/sales.orders";
-    private readonly ConsoleIdentity _self = new("store-server-1", ConsoleSigningKey.Generate());
 
-    private sealed class Pairings(params GatewayPairing[] all) : IGatewayPairings
+    private sealed class Links(params GatewayLink[] all) : IGatewayLinks
     {
-        public IReadOnlyList<GatewayPairing> All() => all;
+        public IReadOnlyList<GatewayLink> All() => all;
+    }
+
+    private sealed class Unreadable : IGatewayLinks
+    {
+        public IReadOnlyList<GatewayLink> All() => throw new InvalidDataException("runner.yaml: `gateways` is not a list");
     }
 
     private sealed class Fake(Func<HttpResponseMessage> answer) : HttpMessageHandler
     {
-        public List<(string Path, string Token)> Calls { get; } = [];
+        public List<(string Path, bool Token)> Calls { get; } = [];
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Calls.Add((request.RequestUri!.AbsolutePath, request.Headers.GetValues(ManagementAuthentication.TokenHeader).Single()));
+            Calls.Add((request.RequestUri!.AbsolutePath, request.Headers.Contains(DbDataKit.Web.Trust.ManagementAuthentication.TokenHeader)));
             return Task.FromResult(answer());
         }
     }
 
-    private static GatewayPairing Pairing(string name) => new(name, "https://127.0.0.1:1", "gateway-" + name, "ab", DateTimeOffset.UnixEpoch);
+    private static GatewayLink Link(string name) => new(name, new Uri("https://127.0.0.1:1"), name);
 
     private static HttpResponseMessage Graph()
     {
@@ -37,27 +40,27 @@ public sealed class GatewayLineageClientTests
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(LineageJson.Write(graph).ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
     }
 
-    private GatewayLineageClient Client(IGatewayPairings pairings, Func<GatewayPairing, HttpMessageHandler> handler) =>
-        new(pairings, _ => Task.FromResult(_self), product: "store", handler: handler);
+    private static GatewayLineageClient Client(IGatewayLinks links, Func<GatewayLink, HttpMessageHandler> handler) =>
+        new(links, (link, _) => Task.FromResult(handler(link)));
 
     [Fact]
-    public async Task The_graph_of_each_pairing_is_read_as_the_server_with_the_publisher_role_and_the_guard_names_the_channel()
+    public async Task The_graph_of_each_link_is_read_with_no_token_and_the_guard_names_the_channel()
     {
         var gateway = new Fake(Graph);
-        var result = await Client(new Pairings(Pairing("edge")), _ => gateway).FetchAsync();
+        var result = await Client(new Links(Link("edge")), _ => gateway).FetchAsync();
 
         var call = Assert.Single(gateway.Calls);
-        Assert.Equal("/api/v1/lineage", call.Path);
+        Assert.Equal(("/api/v1/lineage", false), call);   // the server calls as itself, by its suite certificate
         Assert.Empty(result.Unreachable);
         var verdict = ContractGuard.Check([new ContractedColumn("drop the column 'price' of 'sales.orders'", Table + "#price", Table)], result.Graphs, result.Unreachable, []);
         Assert.Contains("the dashboard 'sales' published in channel 'test'", Assert.Single(verdict.Refusals));
     }
 
     [Fact]
-    public async Task No_pairing_asks_nothing_and_finds_nothing_unreachable()
+    public async Task No_link_asks_nothing_and_finds_nothing_unreachable()
     {
         var gateway = new Fake(Graph);
-        var result = await Client(new Pairings(), _ => gateway).FetchAsync();
+        var result = await Client(new Links(), _ => gateway).FetchAsync();
         Assert.Empty(gateway.Calls);
         Assert.Empty(result.Graphs);
         Assert.Empty(result.Unreachable);
@@ -68,7 +71,7 @@ public sealed class GatewayLineageClientTests
     {
         var refusing = new Fake(() => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"This call needs the viewer or publisher role."}""") });
         var good = new Fake(Graph);
-        var result = await Client(new Pairings(Pairing("bad"), Pairing("good")), p => p.Name == "bad" ? refusing : good).FetchAsync();
+        var result = await Client(new Links(Link("bad"), Link("good")), p => p.Name == "bad" ? refusing : good).FetchAsync();
         Assert.Equal(["good"], result.Graphs.Select(g => g.Server));
         var (server, why) = Assert.Single(result.Unreachable);
         Assert.Equal("bad", server);
@@ -77,16 +80,11 @@ public sealed class GatewayLineageClientTests
     }
 
     [Fact]
-    public async Task A_pairings_file_that_cannot_be_read_is_an_unreachable_source_not_a_silent_pass()
+    public async Task A_list_of_links_that_cannot_be_read_is_an_unreachable_source_not_a_silent_pass()
     {
-        var dir = Directory.CreateTempSubdirectory("lineage-client-").FullName;
-        try
-        {
-            var path = Path.Combine(dir, "gateways.json");
-            File.WriteAllText(path, "not json");
-            var result = await Client(new GatewayPairingsFile(path), _ => new Fake(Graph)).FetchAsync();
-            Assert.Equal("pairings", Assert.Single(result.Unreachable).Server);
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        var result = await Client(new Unreadable(), _ => new Fake(Graph)).FetchAsync();
+        var (server, why) = Assert.Single(result.Unreachable);
+        Assert.Equal("gateways", server);
+        Assert.Contains("is not a list", why);
     }
 }

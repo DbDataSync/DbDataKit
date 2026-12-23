@@ -74,7 +74,7 @@ public static partial class CatalogCache
         return WithConnection(existing, name, connection, now);
     }
 
-    /// <summary>The cache with the connection <paramref name="connection"/> replaced by the answer of a paired Gateway's schema call (no channel: a Gateway reads with its own login).</summary>
+    /// <summary>The cache with the connection <paramref name="connection"/> replaced by the answer of a Gateway's schema call (no channel: a Gateway reads with its own login).</summary>
     public static CatalogCacheFile Refreshed(CatalogCacheFile? existing, string connection, JsonObject schema, string server, string product, DateTimeOffset now) =>
         WithConnection(existing, connection, FromAnswer(schema, new CacheRead(server, product, null, Stamp(now))), now);
 

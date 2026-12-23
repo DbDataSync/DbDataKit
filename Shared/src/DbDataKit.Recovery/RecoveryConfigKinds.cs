@@ -21,7 +21,6 @@ public static class RecoveryConfigKinds
     public const string ConfigRepository = "config-repository";
     public const string ConfigCopy = "config-copy";
     public const string Instances = "instances";
-    public const string GatewaysList = "gateways-list";
     public const string StateSettings = "state-settings";
     public const string Projects = "projects";
 
@@ -38,10 +37,8 @@ public static class RecoveryConfigKinds
             "git history on the console's machine; push it to a remote or copy the console's volume."),
         new(ConfigCopy, "A server's copy of the central configuration", "the part of the console's configuration repository the server uses (a Gateway's `config` folder, a Runner's `connections/` and `runner.yaml`), kept so it runs while the console is down.", true,
             "the console's configuration repository: a server that lost its copy is sent it again."),
-        new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the fingerprint of its certificate and the ceiling of its roles.", false,
+        new(Instances, "The servers the console manages", "`instances.yaml`: each server's address, the trusted suite peer its certificate names and the ceiling of its roles.", false,
             "a copy of the console's volume."),
-        new(GatewaysList, "The Gateways a Runner tells", "`gateways.json`: the Gateways it tells when a task wrote data.", false,
-            "nothing; copy the Runner's volume."),
         new(Projects, "The Workspace's projects", "each project as a git repository, and each workspace as a worktree of one. They are content, not settings, and a restore needs them.", false,
             "each project's git history; push each project to a remote of your own."),
         new(StateSettings, "Settings kept in the state", "settings of the group kept in its state database, such as the outbound list and `require_signatures`.", false,
