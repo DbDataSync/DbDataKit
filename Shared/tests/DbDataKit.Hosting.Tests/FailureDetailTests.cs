@@ -44,7 +44,7 @@ public class FailureDetailTests
             a.MapGet("/driver", () =>
             {
                 try { throw new EngineException($"column \"regoin\" does not exist (login {secret})", "42703"); }
-                catch (EngineException engine) { throw new FailureClassifier().ToException(engine, new EngineId("db")); }
+                catch (EngineException engine) { throw new ConnectionFailureException(new FailureClassifier().Classify(engine, new EngineId("db")), engine); }
             });
             a.MapGet("/ours", () => (IResult)Throw());
         });
