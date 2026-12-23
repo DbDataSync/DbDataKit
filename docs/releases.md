@@ -84,7 +84,27 @@ alone still takes `sha`, a commit on `main`. A stable release (not a beta, a sna
 commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
 naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
 require-green`, docs/ci-lessons.md, "The promotion run"). The action `.github/actions/release-guard` is this guard with the version step: it
-picks the commit, checks both green runs and computes the version, and the suite release and every product's release use it. Every release that is not a snapshot also needs a gate on that exact commit:
+picks the commit, checks both green runs and computes the version, and the suite release and every product's release use it.
+
+**Open formats.** A stable release ships only formats that are frozen in `docs/formats.json`, so a file written by that release keeps being read
+by the next ones. The guard runs `python3 -I scripts/check_formats.py --release`, which lists each format whose status is still `open`:
+
+- A stable release with an open format stops before building. The run's summary and its error lines name each open format. Freeze each one (its
+  status `frozen` and the hashes of its files, see the header of `scripts/check_formats.py`) on `dev`, and release once that commit reaches `main`.
+- A beta, a snapshot or a dry run with an open format goes on. The run's summary lists the open formats under "Warning: open formats", and each
+  is a warning line of the run.
+
+The check runs once per release, in the guard of the workflow that was dispatched. When the suite release calls a product's release, that
+product's guard leaves it to the suite's.
+
+```
+$ python3 -I scripts/check_formats.py --release
+2 format(s) of docs/formats.json still open: a stable release ships only frozen formats; freeze each one first
+  model (DbDataStore entity model (schemaVersion))
+  connection (Serving data source (a connection file, schema: connection/N))
+```
+
+Every release that is not a snapshot also needs a gate on that exact commit:
 
 - the console, Gateway, Runner, Store, Workspace, Sync and the ODBC proxy look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
   any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no

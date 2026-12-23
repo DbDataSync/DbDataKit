@@ -12,7 +12,7 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
   checking each request (`SandboxRequestCheck`) and sealing shared folders (`docs/sandbox.md`).
 - On Windows the run's folder is shared from Windows, so a run reaches `runner.sock` through the relay in its container
   (`DbDataKit.Sandbox.Relay`, `docs/sandbox.md`, "The run's one channel on Windows").
-- SANDBOX chose host folders for runs over Docker's named volumes with a subpath (`planning/SANDBOX.md`, "The sandbox"); wslc has no subpaths: a
+- Runs use host folders, not Docker's named volumes with a subpath; wslc has no subpaths: a
   named volume is a whole virtual disk.
 - On Linux, a Runner or a Workspace in a container of the host service asks the host for each run through its endpoint (`docs/host-service.md`,
   "Sandboxed runs"): the host checks the request with `SandboxRequestCheck`, starts the run from the image `runtime` of `host.yaml` with a fresh

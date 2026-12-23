@@ -110,8 +110,10 @@ suite's policy lets it read. No code path of the console and no person reads a v
 - **What stays local.** A DbDataKit service's own store keeps only what it needs before it can reach anything: its state login, its certificate's key and
   password, the host's master key, the signer's keys on the signer (the root is offline), and the group keys that encrypt group state.
 - **The ODBC proxy keeps its logins**, now in OpenBao under rules only the proxy may read; who may read a source through it is TRUST's policy.
-- **Author code never sees a value**: a DbDataKit service's own code opens the connection (`planning/SANDBOX.md`); the suite's Sync and Build engines get only
-  the logins of the slots they are bound to.
+- **Author code sees no value by default**: in the sandbox, a DbDataKit service's own code opens the connection (`planning/SANDBOX.md`). Trusted paths
+  are intended features, never the default: a version an administrator allowed may receive the secrets and connections its bindings and allowances
+  name, in its own memory when it runs unsandboxed, or through the Runner's API from its task. The audit labels each such run. The suite's Sync and
+  Build engines get only the logins of the slots they are bound to.
 
 ## Tasks
 

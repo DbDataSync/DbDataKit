@@ -13,7 +13,14 @@
 
 An open format records no hashes (`sha256` is null): it may still be edited. To freeze one, set its status to frozen and write the hashes
 printed by `python3 -I scripts/check_formats.py --hash <file>`.
-Run from anywhere: python3 -I scripts/check_formats.py [root]
+
+  --release        a stable release ships only frozen formats: lists each format that is still open and fails when there is one. The release
+                   guard (.github/actions/release-guard) runs it before a stable release, which stops naming each open format.
+  --release --warn the same list as a warning, and success: a beta, a snapshot and a dry run go on with open formats.
+                   Under GitHub Actions each open format is also an annotation (::error:: or ::warning::) and the list goes into the step's
+                   summary ($GITHUB_STEP_SUMMARY). Design: docs/releases.md#cutting-a-release
+
+Run from anywhere: python3 -I scripts/check_formats.py [--hash <file> | --release [--warn]] [root]
 """
 import hashlib
 import json
@@ -35,21 +42,42 @@ def file_hash(path):
     return hashlib.sha256(read_bytes(path).replace(b"\r\n", b"\n")).hexdigest()
 
 
-def check(root):
-    """Returns the list of problems."""
+def load(root):
+    """Returns (entries, problems): the registry's list of formats, or the problem that stops it being read."""
     path = os.path.join(root, *REGISTRY.split("/"))
     if not os.path.exists(path):
-        return [f"{REGISTRY}: the format registry is missing"]
+        return None, [f"{REGISTRY}: the format registry is missing"]
     try:
         with open(path, encoding="utf-8") as f:
             registry = json.load(f)
     except ValueError as e:
-        return [f"{REGISTRY}: not valid JSON: {e}"]
+        return None, [f"{REGISTRY}: not valid JSON: {e}"]
     entries = registry.get("formats") if isinstance(registry, dict) else None
     if not isinstance(entries, list) or not entries:
-        return [f"{REGISTRY}: `formats` must be a list with at least one format"]
+        return None, [f"{REGISTRY}: `formats` must be a list with at least one format"]
+    return entries, []
 
-    problems = []
+
+def open_formats(root):
+    """Returns (open, problems): each format that is not frozen as (id, title), or the problem that stops the registry being read."""
+    entries, problems = load(root)
+    if problems:
+        return [], problems
+    found = []
+    for entry in entries:
+        if isinstance(entry, dict) and entry.get("status") != "frozen":
+            name = entry.get("id") if isinstance(entry.get("id"), str) else "?"
+            title = entry.get("title") if isinstance(entry.get("title"), str) else ""
+            found.append((name, title))
+    return found, []
+
+
+def check(root):
+    """Returns the list of problems."""
+    entries, problems = load(root)
+    if problems:
+        return problems
+
     seen = set()
     for index, entry in enumerate(entries):
         name = entry.get("id") if isinstance(entry, dict) else None
@@ -122,11 +150,53 @@ def check_file(root, where, item, status):
     return []
 
 
-def main(argv):
-    if len(argv) == 3 and argv[1] == "--hash":
-        print(file_hash(argv[2]))
+def release(root, warn, env):
+    """The release check: lists each open format; returns 1 when there is one and `warn` is false. `env` is the process environment
+    (GITHUB_ACTIONS and GITHUB_STEP_SUMMARY turn on the annotations and the summary)."""
+    found, problems = open_formats(root)
+    if problems:
+        for p in problems:
+            print(p)
+        return 1
+    if not found:
+        print("every format of docs/formats.json is frozen")
         return 0
-    root = os.path.abspath(argv[1]) if len(argv) > 1 else os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    if warn:
+        headline = f"{len(found)} format(s) of {REGISTRY} still open: a stable release would stop here; this release goes on"
+    else:
+        headline = f"{len(found)} format(s) of {REGISTRY} still open: a stable release ships only frozen formats; freeze each one first"
+    lines = [f"{name} ({title})" if title else name for name, title in found]
+    print(headline)
+    for line in lines:
+        print(f"  {line}")
+    if env.get("GITHUB_ACTIONS") == "true":
+        level = "warning" if warn else "error"
+        for line in lines:
+            print(f"::{level}::format {line} is open in {REGISTRY}")
+    summary = env.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"### {'Warning' if warn else 'Stopped'}: open formats\n\n{headline}.\n\n")
+            f.writelines(f"- `{name}`{': ' + title if title else ''}\n" for name, title in found)
+            f.write("\n")
+    return 0 if warn else 1
+
+
+def main(argv, env=None):
+    env = os.environ if env is None else env
+    args = argv[1:]
+    if len(args) == 2 and args[0] == "--hash":
+        print(file_hash(args[1]))
+        return 0
+    is_release = "--release" in args
+    warn = "--warn" in args
+    rest = [a for a in args if a not in ("--release", "--warn")]
+    if (warn and not is_release) or len(rest) > 1 or any(a.startswith("--") for a in rest):
+        print("usage: check_formats.py [--hash <file> | --release [--warn]] [root]")
+        return 2
+    root = os.path.abspath(rest[0]) if rest else os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    if is_release:
+        return release(root, warn, env)
     problems = check(root)
     for p in problems:
         print(p)
