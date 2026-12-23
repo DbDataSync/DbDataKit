@@ -48,7 +48,7 @@ public static class GatewayHost
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException)
         {
-            throw new GatewayConfigException(DescribeLoadFailure(ex), []);
+            throw new GatewayConfigException(DescribeLoadFailure(ex), [], ex);
         }
         // Quieter defaults for the framework's chattiest categories, unless the settings say otherwise.
         foreach (var (category, level) in new[] { ("Microsoft.AspNetCore", LogLevel.Warning), ("Grpc", LogLevel.Warning) })
