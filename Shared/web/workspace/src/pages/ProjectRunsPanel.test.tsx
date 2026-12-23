@@ -52,6 +52,9 @@ describe('the runs of what a draft published (plan 33 SC20o, SC22l)', () => {
   })
   it('knows the read-only views of a Build package and what each needs (plan 33 SC20p)', () => {
     expect(['tests', 'status', 'compare', 'sqlserver-hourly'].filter(isBuildView)).toEqual(['tests', 'status', 'compare'])
+    expect(['inspect', 'monitor', 'semantic_check', 'key_map_show', 'check', 'catch-up'].filter(isBuildView)).toEqual(['inspect', 'monitor', 'semantic_check', 'key_map_show'])
+    expect(viewProblem('key_map_show', { connection: 'sqlserver' })).toBe('Fill in: key.')
+    expect(viewProblem('key_map_show', { connection: 'sqlserver', key: 'customer_key' })).toBeNull()
     expect(viewProblem('status', {})).toContain('connection')
     expect(viewProblem('status', { connection: 'sqlserver' })).toBeNull()
     expect(viewProblem('compare', { connection: 'sqlserver', table: 'dbo.orders' })).toContain('compared with')
