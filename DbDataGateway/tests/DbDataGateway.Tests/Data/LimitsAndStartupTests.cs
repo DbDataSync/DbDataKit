@@ -135,7 +135,6 @@ public class LimitsAndStartupTests
         Assert.Equal(0, d.MaxConcurrentQueriesPerUser);
         Assert.Equal(30, d.AcquireTimeoutSeconds);
         Assert.Empty(d.AllowedDirectories);
-        Assert.True(load.Value.LogDriverErrors);
 
         var full = Load("\"Provider\": \"duckdb\", \"ConnectionString\": \"x\", \"MaxConcurrentQueries\": 8, \"MaxConcurrentQueriesPerUser\": 2, \"AcquireTimeoutSeconds\": 5, \"AllowedDirectories\": [ \"" +
             (OperatingSystem.IsWindows() ? "C:/data" : "/srv/data") + "\" ]");

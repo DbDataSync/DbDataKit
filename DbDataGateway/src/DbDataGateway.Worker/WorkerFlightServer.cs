@@ -170,13 +170,14 @@ public sealed class WorkerFlightServer(WorkerSecret secret, ILogger<WorkerFlight
     private DbQueryExecutor CreateExecutor(string connectionString, bool readOnly, string? metadataMode) => new(Source(connectionString, readOnly, metadataMode), Translator());
 
     // Driver errors never leave the worker as text: the executor classifies them (kind and code, from the shared ODBC mapper) and they
-    // travel to the gateway as status trailers. The raw text goes to the worker's log, which the gateway folds into its own (redacted) log.
-    private FailureTranslator Translator() => new(Odbc.FailureMapper, Odbc.Engine, "worker", redactor: null, includeRaw: true, sink: new LogSink(log));
+    // travel to the gateway as status trailers. The driver's exception goes to the worker's log, which the gateway folds into its own (redacted) log:
+    // the worker keeps no failure detail of its own.
+    private FailureTranslator Translator() => new(Odbc.FailureMapper, Odbc.Engine, "worker", sink: new LogSink(log));
 
     private sealed class LogSink(ILogger log) : IFailureSink
     {
-        public void Failed(string source, ConnectionFailure failure) =>
-            log.LogWarning("Worker {Source} failure {Failure}: {Raw}", source, FailureTranslator.Describe(failure), failure.Raw ?? "(raw text not kept)");
+        public void Failed(string source, ConnectionFailure failure, Exception cause) =>
+            log.LogWarning(cause, "Worker {Source} failure {Failure}", source, FailureTranslator.Describe(failure));
     }
 
     private RpcException Fail(Exception ex, string what)

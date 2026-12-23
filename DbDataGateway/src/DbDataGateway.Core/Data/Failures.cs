@@ -16,10 +16,10 @@ public sealed class UnsupportedValueException(string message, Exception? inner =
 /// <summary>The statement and its parameters do not agree.</summary>
 public sealed class ParameterMismatchException(string message) : ArgumentException(message), IClientVisible;
 
-/// <summary>Told about every classified failure, with the redacted raw text when raw diagnostics are on (local logs only).</summary>
+/// <summary>Told about every classified failure and the exception it was classified from (local logs only; never sent to a client).</summary>
 public interface IFailureSink
 {
-    void Failed(string source, ConnectionFailure failure);
+    void Failed(string source, ConnectionFailure failure, Exception cause);
 }
 
 /// <summary>
@@ -30,9 +30,9 @@ public interface IFailureSink
 /// Design: docs/error-handling.md#who-reads-a-failures-detail
 /// </summary>
 public sealed class FailureTranslator(
-    IFailureMapper? mapper, EngineId engine, string source, IRedactor? redactor = null, bool includeRaw = false, IFailureSink? sink = null, IFailureDetails? details = null)
+    IFailureMapper? mapper, EngineId engine, string source, IRedactor? redactor = null, IFailureSink? sink = null, IFailureDetails? details = null)
 {
-    private readonly FailureClassifier _classifier = new(mapper is null ? [] : [mapper], redactor, includeRaw);
+    private readonly FailureClassifier _classifier = new(mapper is null ? [] : [mapper]);
 
     public EngineId Engine { get; } = engine;
 
@@ -41,7 +41,7 @@ public sealed class FailureTranslator(
         switch (ex)
         {
             case ConnectionFailureException known when known.Failure.FailureId is not null:
-                sink?.Failed(source, known.Failure);
+                sink?.Failed(source, known.Failure, known);
                 return ex;
             case ConnectionFailureException known:
                 return Report(known.Failure, known);
@@ -49,13 +49,11 @@ public sealed class FailureTranslator(
                 return ex;
             case OdbcCatalogException catalog:
                 return Report(new ConnectionFailure(
-                    SqlStateMap.Classify(catalog.SqlState) ?? ConnectionFailureKind.Other, catalog.SqlState, Engine, includeRaw ? Redact(catalog.ToString()) : null), catalog);
+                    SqlStateMap.Classify(catalog.SqlState) ?? ConnectionFailureKind.Other, catalog.SqlState, Engine), catalog);
             default:
                 return Report(_classifier.Classify(ex, Engine), ex);
         }
     }
-
-    private string Redact(string text) => redactor is null ? text : redactor.Redact(text);
 
     private ConnectionFailureException Report(ConnectionFailure failure, Exception cause)
     {
@@ -66,7 +64,7 @@ public sealed class FailureTranslator(
             details.Keep(detail);
             failure = failure.WithFailureId(detail.Id);
         }
-        sink?.Failed(source, failure);
+        sink?.Failed(source, failure, cause);
         // the driver's exception never leaves with the failure: its text is in the detail, for an administrator
         return new ConnectionFailureException(failure);
     }

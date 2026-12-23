@@ -46,9 +46,8 @@ public sealed class DataSourceCatalog(
     private IDbProvider ProviderFor(DataSourceOptions source, IDbProvider provider)
     {
         if (provider.Engine.Value != EngineNames.DuckDb || source.AllowedDirectories.Count == 0) return provider;
-        bool raw = options.CurrentValue.LogDriverErrors;
-        return _sandboxProviders.GetOrAdd(raw + "\n" + string.Join('\n', source.AllowedDirectories), _ =>
-            new DuckDbProvider(new DuckDbSandboxOptions { AllowedDirectories = [.. source.AllowedDirectories] }, redactor: redactor, includeRawFailures: raw));
+        return _sandboxProviders.GetOrAdd(string.Join('\n', source.AllowedDirectories), _ =>
+            new DuckDbProvider(new DuckDbSandboxOptions { AllowedDirectories = [.. source.AllowedDirectories] }));
     }
 
     /// <summary>
@@ -142,7 +141,7 @@ public sealed class DataSourceCatalog(
         }
         // Failures leave as kind, code and the id of their detail; the driver's text is in the detail, for an administrator of the Gateway
         return new DbQueryExecutor(connection, new FailureTranslator(
-            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, options.CurrentValue.LogDriverErrors, _sink, failureDetails));
+            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, _sink, failureDetails));
     }
 
     private static string ChooseName(GatewayPrincipal principal, string? requested, Dictionary<string, DataSourceOptions> configured)
