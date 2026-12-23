@@ -31,17 +31,10 @@ internal static class ImportCommand
         CachedImportCatalog? cached = null;
         if (fromCache is not null)
         {
-            var path = Path.IsPathRooted(fromCache) ? fromCache : Path.Combine(root, fromCache);
-            if (!File.Exists(path)) { error.WriteLine($"The catalog cache {fromCache} does not exist (the Workspace writes it as catalog-cache.yaml at the root of a draft)."); return CommandExit.Usage; }
-            var load = CatalogCache.Load(File.ReadAllText(path), fromCache);
-            if (!load.Ok)
-            {
-                foreach (var d in load.Diagnostics) error.WriteLine($"{fromCache}:{d.Line}: {d.Code}: {d.Message}");
-                return CommandExit.Findings;
-            }
-            if (!load.Cache!.Connections.TryGetValue(target, out var shape)) { error.WriteLine($"The catalog cache {fromCache} has no entry for the connection `{target}` (it has: {string.Join(", ", load.Cache.Connections.Keys.Order(StringComparer.Ordinal))})."); return CommandExit.Findings; }
-            if (!string.Equals(shape.Engine, engine, StringComparison.OrdinalIgnoreCase)) { error.WriteLine($"The catalog cache says `{target}` is `{shape.Engine}`, and the project's connection `{target}` is `{engine}`: refresh the cache from the right data source."); return CommandExit.Findings; }
-            if (!CachedImportCatalog.Supports(engine)) { error.WriteLine($"`{target}` is `{engine}`: its types are mapped through its dialect's `types:`, which only a connection can load, so a descriptor is not made from the cache. Import from the connection."); return CommandExit.Findings; }
+            var cache = ConnectionCapture.LoadCache(root, fromCache, error, out var absent);
+            if (cache is null) return absent ? CommandExit.Usage : CommandExit.Findings;
+            if (ConnectionCapture.CacheCannotDescribe(cache, fromCache, connection) is { } problem) { error.WriteLine(Capital(problem) + (CachedImportCatalog.Supports(engine) ? "." : ", so a descriptor is not made from the cache. Import from the connection.")); return CommandExit.Findings; }
+            var shape = cache.Connections[target];
             cached = new CachedImportCatalog(shape, engine);
         }
 
@@ -238,6 +231,8 @@ internal static class ImportCommand
         var status = committed == null ? "new" : changes.Count == 0 ? "unchanged" : "changed";
         return new Row(live.QualifiedName, kind, live.File, status, changes, live, descriptor, status is "new" or "changed" ? DeclaredModelWriter.Yaml(descriptor) : null, oldText, hash);
     }
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     internal static (string SchemaName, string Table)? Split(string name)
     {

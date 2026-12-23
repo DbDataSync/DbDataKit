@@ -310,12 +310,16 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         }
     }
 
+    /// <summary>
+    /// Stops the loops first when the host was started and not stopped: a loop left running would keep reading a state database that its owner may
+    /// already have dropped, and nothing could cancel it once the token's source is gone.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
+        if (_loop is not null && !_stopping.IsCancellationRequested) await StopAsync(CancellationToken.None).ConfigureAwait(false);
         if (_host is not null) await _host.DisposeAsync().ConfigureAwait(false);
         _host = null;
-        // a loop that still runs (the host was not stopped) keeps its scheduler
-        if (_loop is null || _loop.IsCompleted) _scheduler?.Dispose();
+        _scheduler?.Dispose();
         _stopping.Dispose();
     }
 }
