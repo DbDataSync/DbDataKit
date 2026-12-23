@@ -92,8 +92,8 @@ replication, a mapping or `checks:`, and reading the draft's connections and scr
 Left on the old server: everything in `Runner/`, `Hubs/`, `RunsController`, `ReplicationLagController`, `MetricsController`, `VerificationController`,
 `ReplicationTrackingController`, the read-state and position routes of `TableMappingsController`, `PreviewController`, `QualityController`,
 `LineageController`, the admin, driver, library and files controllers. Not ported in this pass because only the screens outside a replication used them
-(SYNC's open design "Outside a replication"): a script's compile (`ScriptsController` compile) and where each script is bound
-(`Services/ScriptUsageScanner.cs`), and a driver's capabilities by type (`/api/drivers/{type}/capabilities`). The ported services run in the
+(SYNC's open design "Outside a replication"): a script's compile (`ScriptsController` compile), where each script is bound
+(`Services/ScriptUsageScanner.cs`) and a driver's capabilities by type (`/api/drivers/{type}/capabilities`). The ported services run in the
 Workspace's process on Sync's libraries in `Shared/src/DbDataKit.Sync.*` (`DbDataWorkspace/README.md`).
 
 ## First slice
