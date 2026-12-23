@@ -66,6 +66,5 @@ GRANT USAGE ON SCHEMA dbdatakit_runner_main_runs TO dbdatakit_runner_main;
 ## Limits
 
 - A login that is not the default name works the same way: the schemas still start with the default name.
-- The topology `group` (one database for one group) writes the same per-login names as `install` (`dbdatakit_<service>_<group>_<module>` and its registry schema), and the login is granted those schemas. A group setup made earlier on the built-in names (`dbdatakit_<module>`) is not migrated: the service refuses to start and the message names the settings file and the `state:` setting.
 - A service whose settings already hold data in other schemas keeps them: `state init` refuses to move them and points to `state move`.
 - The console shows another service's runs, audit and notifications through that service's API. This works wherever the console can reach the service, including a service whose database the console has no network path to (SQL Server Express on its machine, a database in a private container network). The console's login reads only its own modules, and no login reads another's schemas.
