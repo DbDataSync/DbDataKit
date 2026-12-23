@@ -826,9 +826,11 @@ service:
 The front passes the connections of a management API and of the console's listener for trusted suite peers through unopened: TLS runs from end to end, so
 each side checks the other's own certificate, as it does on Linux. The service sees the front's address on those connections.
 
-On the ports it serves through HTTP.sys, the front reaches the service over TLS and accepts the certificate the service presents without checking
-it. In the keeper's VM the service answers at the VM's address on the keeper's internal network, where no other program on the machine can take
-its port, so the certificate adds nothing there.
+On the ports it serves through HTTP.sys, the front stands where the container platform's port forwarding stands on Linux. A person's client
+checks the certificate the front serves for the name it asked for (below): the certificate an administrator bound, or the one generated for that
+service ([suite-trust.md](suite-trust.md#the-certificate-a-persons-client-sees)). The front reaches the service over TLS and accepts the
+certificate the service presents without checking it. In the keeper's VM the service answers at the VM's address on the keeper's internal network,
+where no other program on the machine can take its port, so this hop is checked no more than port forwarding on Linux checks its own.
 
 A published port that is not in this table stops the host's start with a message naming the port.
 

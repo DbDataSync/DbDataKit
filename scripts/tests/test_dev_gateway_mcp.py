@@ -139,7 +139,7 @@ sys.exit(0 if ok else 1)
 @unittest.skipUnless(shutil.which("openssl"), "openssl makes the fake endpoints' certificates")
 class FakeServers(unittest.TestCase):
     """A development instance of fake endpoints: the Gateway's public listener with its mcp module, and the console (which no call may reach), with
-    the settings files, the console's instances.yaml and the tokens start writes."""
+    the settings files, the console's instances.yaml, the Gateway's certificate and the tokens start writes."""
 
     @classmethod
     def setUpClass(cls):
@@ -165,9 +165,11 @@ class FakeServers(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server
 
+    def der(self, cert: str) -> bytes:
+        return ssl.PEM_cert_to_DER_cert((self.certs / f"{cert}.pem").read_text(encoding="ascii"))
+
     def fingerprint(self, cert: str) -> str:
-        der = ssl.PEM_cert_to_DER_cert((self.certs / f"{cert}.pem").read_text(encoding="ascii"))
-        return hashlib.sha256(der).hexdigest()
+        return hashlib.sha256(self.der(cert)).hexdigest()
 
     def setUp(self):
         self.root = checkout()
@@ -185,8 +187,10 @@ class FakeServers(unittest.TestCase):
             encoding="utf-8")
         (dev / "server" / "instances.yaml").write_text(
             "instances:\n"
-            f"  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', certificates: [{{fingerprint: {self.fingerprint('gateway')}, added: '2026-12-02T10:00:00Z'}}], apiVersion: 1, paired: '2026-12-02T10:00:00Z'}}\n",
+            "  - {id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', peer: 'dbdatakit:gateway:dev-box:0a1b2c', apiVersion: 1, joined: '2026-12-02T10:00:00Z'}\n",
             encoding="utf-8")
+        # the certificate the Gateway serves on its public listener, beside its .pfx
+        (dev / "gateway" / "dbdatagateway-selfsigned.cer").write_bytes(self.der("gateway"))
         (dev / "run").mkdir()
         (dev / "run" / "console.sha256").write_text(self.fingerprint("console") + "\n", encoding="utf-8")
         (dev / "console-token").write_text("ddk_console\n", encoding="utf-8")
@@ -216,8 +220,7 @@ class WithFakes(FakeServers):
         self.assertEqual([], self.console.seen)
 
     def test_a_certificate_that_is_not_the_instances_is_refused_before_anything_is_sent(self):
-        (self.root / ".dev" / "server" / "instances.yaml").write_text(
-            f"instances:\n  - {{id: 0a1b2c, name: Dev-Box, url: 'https://127.0.0.1:7822/', fingerprint: {self.fingerprint('stranger')}}}\n", encoding="utf-8")
+        (self.root / ".dev" / "gateway" / "dbdatagateway-selfsigned.cer").write_bytes(self.der("stranger"))
         answers = converse(self.root, *initialize(), call(1, "view_list", {}))
         self.assertTrue(answers[1]["result"]["isError"])
         self.assertIn("not one of the development instance's", self.text(answers[1]))

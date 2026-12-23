@@ -29,8 +29,8 @@ currently turn the shared connection file into models of their own and get their
 - **A project holds connection slots, not connections.** A project's connection file is a slot: it says what the project needs (the engine, the
   dialect, the access and the engine's own settings) and carries no address and no login. A published package carries no server names. Addresses
   and logins live only in the connections of the console's configuration.
-- **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. Set up for development binds a
-  connection the person picks or creates in the console, instead of copying the project's file. Refresh, Describe and Test read on the Runner
+- **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. **Configure connection** (today's **Set up for development**, which works in any channel, not only `dev`) binds a
+  connection the person picks or creates in the console to the slot in the channel they pick, instead of copying the project's file. Refresh, Describe and Test read on the Runner
   through the connection the slot is bound to in the chosen channel, so metadata can be read before anything is published.
 - **The Runner opens the connection.** In a Runner task, Build and Sync ask the Runner for the connection bound to their slot and get it open with
   its login resolved; they resolve no secret reference themselves. A connection routed through an ODBC proxy (an `odbc` connection with an
