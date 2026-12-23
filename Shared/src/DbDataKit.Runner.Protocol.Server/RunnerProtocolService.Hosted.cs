@@ -19,9 +19,29 @@ internal sealed partial class RunnerProtocolService
     private static HostedHandles Hosted(RunSession session) =>
         session.Hosted ?? throw Refuse(StatusCode.FailedPrecondition, "This runner hosts no connections: a slot is opened with ResolveConnection.");
 
+    /// <summary>
+    /// <see cref="Guard{T}(Func{Task{T}})"/> for a hosted call: a failure the connection met (a driver's exception inside the classified one) is kept with the run as its detail, for an administrator of
+    /// the runner, and the task gets the classified failure with the detail's id in its message. A refusal of the runtime's own (no inner exception) carries nothing more.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    private static Task<T> Guard<T>(ServerCallContext context, Func<Task<T>> body) => Guard(async () =>
+    {
+        try
+        {
+            return await body().ConfigureAwait(false);
+        }
+        catch (ConnectionApiException ex) when (ex.InnerException is not null && RunTokenInterceptor.TrySessionOf(context) is { Started: true } session)
+        {
+            var detail = DbDataKit.Failures.FailureDetail.From(ex, "a hosted connection's call");
+            var kept = await session.Backend.KeepFailureAsync(detail, CancellationToken.None).ConfigureAwait(false);
+            if (!kept) throw;
+            throw new ConnectionApiException(ex.Failure, $"{ex.Message} (failure {detail.Id})", ex);
+        }
+    });
+
     private static ConnectionApiException Invalid(string code, string message) => new(new ConnectionApiFailure(ConnectionApiFailureKind.Syntax, code), message);
 
-    public override Task<OpenConnectionReply> OpenConnection(OpenConnectionRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<OpenConnectionReply> OpenConnection(OpenConnectionRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var session = Started(context);
         var handles = Hosted(session);
@@ -52,7 +72,7 @@ internal sealed partial class RunnerProtocolService
         return new OpenConnectionReply { Handle = handle, Api = hosted.Api.ToString(), Connection = hosted.Name, Engine = hosted.Engine, ReadOnly = hosted.ReadOnly };
     });
 
-    public override Task<CloseHandleReply> CloseHandle(HandleRef request, ServerCallContext context) => Guard(async () =>
+    public override Task<CloseHandleReply> CloseHandle(HandleRef request, ServerCallContext context) => Guard(context, async () =>
     {
         await Hosted(Started(context)).CloseAsync(request.Handle).ConfigureAwait(false);
         return new CloseHandleReply();
@@ -60,7 +80,7 @@ internal sealed partial class RunnerProtocolService
 
     public override async Task ReadData(HandleRef request, IServerStreamWriter<DataChunk> responseStream, ServerCallContext context)
     {
-        await Guard(async () =>
+        await Guard(context, async () =>
         {
             var session = Started(context);
             var handles = Hosted(session);
@@ -93,7 +113,7 @@ internal sealed partial class RunnerProtocolService
 
     // ---- files
 
-    public override Task<FilesListReply> FilesList(FilesListRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<FilesListReply> FilesList(FilesListRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var files = Hosted(Started(context)).Connection<IFilesConnection>(request.Handle, FilesApi.Id);
         var items = await files.ListAsync(request.Folder.Length == 0 ? "/" : request.Folder, request.IncludeTemporary, context.CancellationToken).ConfigureAwait(false);
@@ -102,7 +122,7 @@ internal sealed partial class RunnerProtocolService
         return reply;
     });
 
-    public override Task<DataHandleReply> FilesOpen(FilesPathRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<DataHandleReply> FilesOpen(FilesPathRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var handles = Hosted(Started(context));
         var files = handles.Connection<IFilesConnection>(request.Handle, FilesApi.Id);
@@ -122,7 +142,7 @@ internal sealed partial class RunnerProtocolService
         return new DataHandleReply { Handle = handle, Size = size };
     });
 
-    public override async Task<FilesWriteReply> FilesWrite(IAsyncStreamReader<FilesWriteRequest> requestStream, ServerCallContext context) => await Guard(async () =>
+    public override async Task<FilesWriteReply> FilesWrite(IAsyncStreamReader<FilesWriteRequest> requestStream, ServerCallContext context) => await Guard(context, async () =>
     {
         var session = Started(context);
         var handles = Hosted(session);
@@ -176,7 +196,7 @@ internal sealed partial class RunnerProtocolService
         return new FilesWriteReply { Size = counted.Count };
     }).ConfigureAwait(false);
 
-    public override Task<FilesMoveReply> FilesMove(FilesMoveRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<FilesMoveReply> FilesMove(FilesMoveRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var files = Hosted(Started(context)).Connection<IFilesConnection>(request.Handle, FilesApi.Id);
         var method = request.Method switch
@@ -189,7 +209,7 @@ internal sealed partial class RunnerProtocolService
         return new FilesMoveReply { Copied = moved == FileMoved.Copied };
     });
 
-    public override Task<FilesDeleteReply> FilesDelete(FilesPathRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<FilesDeleteReply> FilesDelete(FilesPathRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var files = Hosted(Started(context)).Connection<IFilesConnection>(request.Handle, FilesApi.Id);
         await files.DeleteAsync(request.Path, context.CancellationToken).ConfigureAwait(false);
@@ -203,7 +223,7 @@ internal sealed partial class RunnerProtocolService
         message.Parameters.ToDictionary(p => p.Key, p => HostedWire.FromValue(p.Value), StringComparer.Ordinal),
         message.TimeoutMs > 0 ? TimeSpan.FromMilliseconds(message.TimeoutMs) : null);
 
-    public override Task<DataHandleReply> DatabaseQuery(DatabaseCommandMessage request, ServerCallContext context) => Guard(async () =>
+    public override Task<DataHandleReply> DatabaseQuery(DatabaseCommandMessage request, ServerCallContext context) => Guard(context, async () =>
     {
         var handles = Hosted(Started(context));
         var database = handles.Connection<IDatabaseConnection>(request.Handle, DatabaseApi.Id);
@@ -219,13 +239,13 @@ internal sealed partial class RunnerProtocolService
         return new DataHandleReply { Handle = handle, Size = -1, ArrowSchema = HostedWire.SchemaBytes(result.Schema) };
     });
 
-    public override Task<DatabaseExecuteReply> DatabaseExecute(DatabaseCommandMessage request, ServerCallContext context) => Guard(async () =>
+    public override Task<DatabaseExecuteReply> DatabaseExecute(DatabaseCommandMessage request, ServerCallContext context) => Guard(context, async () =>
     {
         var database = Hosted(Started(context)).Connection<IDatabaseConnection>(request.Handle, DatabaseApi.Id);
         return new DatabaseExecuteReply { Rows = await database.ExecuteAsync(Command(request), context.CancellationToken).ConfigureAwait(false) };
     });
 
-    public override async Task<DatabaseWriteReply> DatabaseWrite(IAsyncStreamReader<DatabaseWriteRequest> requestStream, ServerCallContext context) => await Guard(async () =>
+    public override async Task<DatabaseWriteReply> DatabaseWrite(IAsyncStreamReader<DatabaseWriteRequest> requestStream, ServerCallContext context) => await Guard(context, async () =>
     {
         var session = Started(context);
         var handles = Hosted(session);
@@ -270,7 +290,7 @@ internal sealed partial class RunnerProtocolService
 
     public override async Task DatabaseCatalog(DatabaseCatalogQuery request, IServerStreamWriter<DatabaseCatalogItem> responseStream, ServerCallContext context)
     {
-        await Guard(async () =>
+        await Guard(context, async () =>
         {
             var database = Hosted(Started(context)).Connection<IDatabaseConnection>(request.Handle, DatabaseApi.Id);
             var filter = new DatabaseCatalogRequest(request.HasSchema ? request.Schema : null, request.HasTable ? request.Table : null);
@@ -289,7 +309,7 @@ internal sealed partial class RunnerProtocolService
 
     // ---- HTTP
 
-    public override Task<HttpSendReply> HttpSend(HttpSendRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<HttpSendReply> HttpSend(HttpSendRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var http = Hosted(Started(context)).Connection<IHttpConnection>(request.Handle, HttpApi.Id);
         var call = new HttpApiRequest(request.Method, request.Path)
@@ -312,7 +332,7 @@ internal sealed partial class RunnerProtocolService
         return reply;
     });
 
-    public override Task<HttpPageReply> HttpPage(HttpPageRequest request, ServerCallContext context) => Guard(async () =>
+    public override Task<HttpPageReply> HttpPage(HttpPageRequest request, ServerCallContext context) => Guard(context, async () =>
     {
         var http = Hosted(Started(context)).Connection<IHttpConnection>(request.Handle, HttpApi.Id);
         if (request.Paging is null) throw Invalid("paging", "A page request says how the API pages.");

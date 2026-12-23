@@ -84,3 +84,57 @@ public sealed record FailureDetail(
         }
     }
 }
+
+/// <summary>
+/// A failure's detail as a JSON document: how a task sends it to the runner that keeps it with the run, and how a run's store keeps it. The names are
+/// the ones the operation <c>failure show</c> answers with (snake_case), so a stored detail reads the same as an answered one.
+/// </summary>
+public static class FailureDetailJson
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never,
+    };
+
+    /// <summary>The longest text of one exception's message or stack that is kept; a longer one is cut and says so, so one detail stays small enough to store and send.</summary>
+    public const int MaxTextLength = 16 * 1024;
+
+    public static string Write(FailureDetail detail) => System.Text.Json.JsonSerializer.Serialize(detail, Options);
+
+    /// <summary>The detail in <paramref name="json"/>, or null when it is not one (a document of another shape, or one with no id).</summary>
+    public static FailureDetail? Read(string json)
+    {
+        try
+        {
+            var detail = System.Text.Json.JsonSerializer.Deserialize<FailureDetail>(json, Options);
+            return detail is { Id.Length: > 0, Words: not null, Where: not null } ? detail with { Exceptions = detail.Exceptions ?? [] } : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // not a detail: the caller says so in its own words
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The detail passed through <paramref name="redactor"/> again, each text cut at <see cref="MaxTextLength"/>: what a service does with a detail another process made, since this
+    /// process may know secrets the other did not (a runner resolves the logins of hosted connections, which a task never sees).
+    /// </summary>
+    public static FailureDetail Redacted(FailureDetail detail, IRedactor? redactor = null)
+    {
+        ArgumentNullException.ThrowIfNull(detail);
+        var redact = redactor ?? Redactor.Process;
+        string Text(string text) => Cut(redact.Redact(text));
+        string? Maybe(string? text) => text is null ? null : Text(text);
+        return detail with
+        {
+            Where = Text(detail.Where),
+            Words = Text(detail.Words),
+            EngineMessage = Maybe(detail.EngineMessage),
+            Exceptions = [.. (detail.Exceptions ?? []).Take(FailureDetail.MaxExceptions + 1).Select(e => new FailureException(Cut(e.Type), Text(e.Message), Maybe(e.StackTrace)))],
+        };
+    }
+
+    private static string Cut(string text) => text.Length <= MaxTextLength ? text : text[..MaxTextLength] + $" ... ({text.Length - MaxTextLength} more characters are not kept)";
+}

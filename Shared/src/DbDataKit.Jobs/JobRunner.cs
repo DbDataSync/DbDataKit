@@ -14,24 +14,47 @@ internal static class ExceptionClassifier
         return ex;
     }
 
-    public static TaskFailureKind KindOf(Exception ex) => Failure(ex, null).Kind;
-
-    /// <summary>
-    /// A <see cref="TaskFailureException"/> says its own kind; a <see cref="ConnectionFailureException"/> is classified by the connection (network and timeout are temporary); I/O, timeouts and network errors are
-    /// temporary; everything else is permanent, because retrying an unknown problem only repeats it.
-    /// </summary>
-    public static TaskFailure Failure(Exception ex, string? item)
+    public static TaskFailureKind KindOf(Exception ex)
     {
         ex = Unwrap(ex);
         return ex switch
         {
+            TaskFailureException t => t.Kind,
+            ConnectionFailureException c => TaskFailure.KindOf(c.Failure.Kind),
+            DbDataKit.Connections.Api.ConnectionApiException a => a.Failure.IsTemporary ? TaskFailureKind.Temporary : TaskFailureKind.Permanent,
+            FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException => TaskFailureKind.Permanent,
+            TimeoutException or IOException or HttpRequestException or SocketException or OperationCanceledException => TaskFailureKind.Temporary,
+            _ when Driver(ex) is { } classified => TaskFailure.KindOf(classified),
+            _ => TaskFailureKind.Permanent,
+        };
+    }
+
+    /// <summary>
+    /// A <see cref="TaskFailureException"/> says its own kind and its words, which the job wrote for the people who read the run; a <see cref="ConnectionFailureException"/>, or a driver's exception anywhere in the
+    /// chain, is classified by the connection (network and timeout are temporary); I/O, timeouts and network errors are temporary; everything else is permanent, because retrying an unknown problem only repeats it.
+    /// Every failure but a job's own verdict reads as the classified words of <paramref name="detail"/>, since an exception's own text can hold a value; the detail keeps that text for an administrator, and its id goes
+    /// with the failure. Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public static TaskFailure Failure(Exception ex, string? item, DbDataKit.Failures.FailureDetail detail)
+    {
+        ex = Unwrap(ex);
+        var failure = ex switch
+        {
             TaskFailureException t => new TaskFailure(t.Kind, t.Message, t.Item ?? item),
             ConnectionFailureException c => TaskFailure.From(c.Failure, item),
-            FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException => new TaskFailure(TaskFailureKind.Permanent, ex.Message, item),
-            TimeoutException or IOException or HttpRequestException or SocketException => new TaskFailure(TaskFailureKind.Temporary, ex.Message, item),
-            OperationCanceledException => new TaskFailure(TaskFailureKind.Temporary, "An operation was cancelled by its own timeout: " + ex.Message, item),
-            _ => new TaskFailure(TaskFailureKind.Permanent, $"{ex.GetType().Name}: {ex.Message}", item),
+            // a hosted connection's failure is told in the runtime's own words, which hold no value; a driver's failure behind it was kept by the runner, and its id is in the words
+            DbDataKit.Connections.Api.ConnectionApiException a => new TaskFailure(KindOf(a), a.Message, item, a.Failure.Code),
+            _ => new TaskFailure(KindOf(ex), detail.Words, item, detail.Kind),
         };
+        return failure with { FailureId = detail.Id };
+    }
+
+    /// <summary>The class of a driver's exception (a <see cref="System.Data.Common.DbException"/>) in the chain, as the detail of the failure classifies it; null when there is none.</summary>
+    private static ConnectionFailureKind? Driver(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+            if (e is System.Data.Common.DbException db) return new FailureClassifier().Classify(db, new DbDataKit.Dialect.EngineId("db")).Kind;
+        return null;
     }
 }
 
@@ -114,6 +137,7 @@ public static class JobRunner
         }
 
         await ReleaseInboxAsync(context, backend).ConfigureAwait(false);
+        await context.FlushFailuresAsync().ConfigureAwait(false);
         Summarize(context, end);
         try
         {
@@ -128,6 +152,7 @@ public static class JobRunner
         catch (Exception ex) when (ran && ex is not SimulatedCrashException)
         {
             end = Classify(ex, context, ct);
+            await context.FlushFailuresAsync().ConfigureAwait(false);
             Summarize(context, end);
             await backend.FinishAsync(end, CancellationToken.None).ConfigureAwait(false);
         }
@@ -188,12 +213,15 @@ public static class JobRunner
             : new TaskEnd(TaskEndState.Succeeded, Processed(context));
     }
 
+    /// <summary>What a run's failure is said to have failed in: the task, and the step or unit it was in when one was.</summary>
+    private static string Where(RunContext context) => $"the run of {context.Backend.Identity.Task}" + (context.FirstFailedItem is { } item ? $", at {item}" : "");
+
     private static TaskEnd Classify(Exception thrown, RunContext context, CancellationToken ct)
     {
         var ex = ExceptionClassifier.Unwrap(thrown);
         if (ex is ProgressConflictException conflict) return TaskEndMapping.Cancelled(conflict.Message, Processed(context));
         if (ex is OperationCanceledException && ct.IsCancellationRequested) return TaskEndMapping.Cancelled(null, Processed(context));
-        var failure = ExceptionClassifier.Failure(ex, context.FirstFailedItem);
+        var failure = ExceptionClassifier.Failure(ex, context.FirstFailedItem, context.KeepFailure(thrown, Where(context)));
         return new TaskEnd(TaskEndState.Failed, Processed(context), context.FailedUnits + context.Rejected, context.FirstFailedItem, failure);
     }
 
@@ -207,6 +235,7 @@ public static class JobRunner
     {
         var counts = context.Root.Snapshot();
         var text = counts.Count == 0 ? "no counts" : string.Join(", ", counts.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key} {c.Value}"));
-        context.Backend.Log(end.State == TaskEndState.Failed ? "Error" : "Information", $"Run ended {end.State}: {text}" + (context.LastStatus is null ? "" : $"; last status: {context.LastStatus}"));
+        context.Backend.Log(end.State == TaskEndState.Failed ? "Error" : "Information", $"Run ended {end.State}: {text}" + (context.LastStatus is null ? "" : $"; last status: {context.LastStatus}")
+            + (end.Failure is { FailureId: { } failure } f ? $"; {f.Message} (failure {failure})" : ""));
     }
 }

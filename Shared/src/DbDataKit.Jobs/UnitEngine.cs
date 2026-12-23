@@ -89,7 +89,7 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
 
         if (state.Fatal is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(state.Fatal).Throw();
         ct.ThrowIfCancellationRequested();
-        if (state.First is { } first) throw new UnitFailedException(ExceptionClassifier.KindOf(first.Error), $"The unit '{unit.Name}' with key '{first.Key}' failed and the run stops at the first failure: {first.Error.Message}", unit.Name, first.Key, first.Error);
+        if (state.First is { } first) throw new UnitFailedException(ExceptionClassifier.KindOf(first.Error), $"The unit '{unit.Name}' with key '{first.Key}' failed and the run stops at the first failure: {run.Told(first.Error, $"the unit '{unit.Name}'")}", unit.Name, first.Key, first.Error);
         if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
     }
 
@@ -161,10 +161,11 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
         }
         catch (Exception ex)
         {
-            await Backend.FailUnitAsync(unit.Name, key, $"{ex.GetType().Name}: {ex.Message}", scope.Snapshot(), CancellationToken.None).ConfigureAwait(false);
+            var told = run.Told(ex, $"the unit '{unit.Name}'");
+            await Backend.FailUnitAsync(unit.Name, key, told, scope.Snapshot(), CancellationToken.None).ConfigureAwait(false);
             run.AddUnit(new UnitReport(unit.Name, key, UnitState.Failed, clock.Elapsed, scope.Snapshot(), ex.Message));
             run.NoteFailedUnit(key);
-            run.Backend.Log("Warning", $"The unit '{unit.Name}' with key '{key}' failed: {ex.GetType().Name}: {ex.Message}", key);
+            run.Backend.Log("Warning", $"The unit '{unit.Name}' with key '{key}' failed: {told}", key);
             if (stop)
             {
                 state.Stop(key, ex);

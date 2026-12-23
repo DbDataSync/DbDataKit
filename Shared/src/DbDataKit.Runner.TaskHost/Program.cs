@@ -106,7 +106,8 @@ namespace DbDataKit.Runner.TaskHost
             }
             catch (Exception ex)
             {
-                return Fail(ExitCodes.HostFailure, $"The task host failed: {ex.GetType().Name}: {ex.Message}");
+                // the exception's text can hold a value: the runner keeps its detail with the run and shows the words and the id
+                return FailWithDetail(ExitCodes.HostFailure, ex, $"the task host, running the task '{taskName}'");
             }
         }
 
@@ -149,6 +150,14 @@ namespace DbDataKit.Runner.TaskHost
             {
                 // the run is over
             }
+        }
+
+        /// <summary>Ends with <paramref name="code"/> after telling the runner the failure's detail on standard error (<see cref="RunnerProtocolNames.FailureLinePrefix"/>), redacted with what this process knows.</summary>
+        private static int FailWithDetail(int code, Exception exception, string where)
+        {
+            var detail = DbDataKit.Failures.FailureDetail.From(exception, where);
+            Console.Error.WriteLine(RunnerProtocolNames.FailureLinePrefix + DbDataKit.Failures.FailureDetailJson.Write(detail));
+            return code;
         }
 
         private static int Fail(int code, string message)
