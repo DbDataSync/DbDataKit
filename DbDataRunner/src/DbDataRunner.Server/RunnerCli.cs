@@ -246,7 +246,7 @@ public static class RunnerCli
             return settingsExit ?? result.ExitCode;
         }
 
-        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). Pair a client with: dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]");
+        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). A console it has not joined makes the command that joins it on its Add a server page.");
         try
         {
             // the host's own lifetime: Ctrl+C, SIGTERM, systemd and the Windows service manager all stop it the same way; the runner stops its tasks with their grace period first
