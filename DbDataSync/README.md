@@ -8,7 +8,7 @@ DbDataSync is a cross-database replication tool. You define a replication in a s
 [dbdatakit console](https://github.com/DbDataSync/DbDataKit/blob/main/DbDataKit/README.md)) or as the files of a configuration repository — the source table,
 the target table, column mappings, a schedule, and how changes are processed — publish it to a **Runner**, and the Runner keeps the target in sync with
 DbDataSync's engine. It does a full initial load, then applies incremental changes on a schedule or on demand. The Sync server was deleted (plan 33 SC23):
-`dbdatasync` is a command line on a configuration repository, and the engine (`DbDataSync.TaskRunner`, the package `dbdatasync-runtime`) is what a Runner runs.
+`dbdatasync` is a command line on a configuration repository, and the engine (the program `dbdatasync-runtime`, built from `DbDataSync.TaskRunner`, in the package `dbdatasync-runtime`) is what a Runner runs.
 
 A replication's source and target can be different engines — a SQL Server source can feed a
 PostgreSQL target, for example. Support varies by engine:

@@ -59,7 +59,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }
     }
 
-    /// <summary>The follower step after a refresh (plan 28c E16): the tracking rows the refresh wrote are copied into the runner's state. Never fails the run, and never takes longer than a minute.</summary>
+    /// <summary>The follower step after a refresh: the tracking rows the refresh wrote are copied into the runner's state. Never fails the run, and never takes longer than a minute.</summary>
     private async Task CopyTrackingAsync(string project, Func<string, string?> env, CancellationToken ct)
     {
         try
@@ -78,9 +78,9 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
     {
         var call = BuildCall.Refresh(Input.Connection, Input.Plan, project);
         Status($"refresh {Input.Connection} {Input.Plan}");
-        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
+        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
-        // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run (plan 35 I3)
+        // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run
         using var qualityResults = ModelQuality.UseRunner(Quality);
         var (exit, document) = await Task.Run(() => Invoke(call, Env), ct).ConfigureAwait(false);
         using var _ = document;
@@ -110,8 +110,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
     }
 
     /// <summary>
-    /// The loads that finished, as the run's lineage (plan 24a UC13): the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the Gateway groups it is linked with that they changed, under the names the deleted Build server used
-    /// (plan 33 SC23) (<see cref="BuildLineage.LoadedDatasets"/>). A dry run and a refresh that loaded nothing report nothing; a failure to name them is a line of the log,
+    /// The loads that finished, as the run's lineage: the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the Gateway groups it is linked with that they changed, under the names the deleted Build server used
+    /// (<see cref="BuildLineage.LoadedDatasets"/>). A dry run and a refresh that loaded nothing report nothing; a failure to name them is a line of the log,
     /// never a failure of the run.
     /// </summary>
     private void ReportLineage(string project, Func<string, string?> env, JsonDocument document)
@@ -176,11 +176,11 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 public sealed record CatchUpInput(string Connection = "");
 
 /// <summary>
-/// The follower on its own (plan 28c E16): copies the tracking tables of the project's connections into the runner's <c>build_tracking</c> module, so a copy that was down catches up without a refresh, and a project whose
+/// The follower on its own: copies the tracking tables of the project's connections into the runner's <c>build_tracking</c> module, so a copy that was down catches up without a refresh, and a project whose
 /// refreshes are run by another tool still has its tracking in the runner's state. Reads each target with the read login the run holds; writes only through the runner protocol; never fails because a target or the copy is down
 /// (it says so in its log), only because the project is not there.
 /// </summary>
-[RunnerTask("catch-up")]
+[RunnerTask(TaskName)]
 public sealed class CatchUpJob : RunnerJob<CatchUpInput, NoProgress, NoSlots>
 {
     public const string TaskName = RunnerProject.CatchUpTask;

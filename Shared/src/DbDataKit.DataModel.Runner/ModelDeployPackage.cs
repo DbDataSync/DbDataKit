@@ -13,7 +13,7 @@ public sealed record BuiltModelPackage(string Name, PackageManifest Manifest, st
 
 /// <summary>
 /// The definition package of a Store model on the Runner (plan 33 SC24): three manual-only tasks, <c>deploy</c> (<see cref="ModelDeployJob"/>), <c>contract</c> (<see cref="ModelContractJob"/>) and the read-only <c>preflight</c>
-/// (<see cref="ModelPreflightJob"/>: the deploy's dry run and the contract's plan as findings, which a control service runs before it serves a version in production), run by the <c>dbdatastore</c> runtime (<see cref="RuntimeName"/>), with the one slot
+/// (<see cref="ModelPreflightJob"/>: the deploy's dry run and the contract's plan as findings, which a control service runs before it serves a version in production), run by the <c>dbdatastore-runtime</c> program (<see cref="RuntimeName"/>), with the one slot
 /// <c>storage</c> that a channel binds to the model's connection on the Runner, never on a schedule, never retried, under the name of the person who asks. The model goes in the package as written (in the current format), so what a run
 /// deploys is the version the channel serves.
 /// </summary>

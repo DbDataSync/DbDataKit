@@ -23,11 +23,11 @@ Every command that takes `--repo` resolves the repository root the same way (`Db
 4. Otherwise, the machine-wide default folder of the platform (`CliOptions.DefaultRoot`): `%ProgramData%\DbDataKit\sync` on Windows,
    `/Library/Application Support/DbDataKit/sync` on macOS, `/var/db/dbdatakit/sync` on FreeBSD, `/var/lib/dbdatakit/sync` elsewhere.
 
-## DbDataSync.TaskRunner process (Runner task only)
+## The engine's process (Runner task only)
 
-Started by a Runner as the task of a published replication set (`--runner`, plan 28c E03): the Runner is Sync's only scheduler, and
-the program refuses to start without `--runner` (exit code 2). The flags of the old worker (`--repo-root`, `--state-db`, `--state-endpoint`
-and the rest) are gone with it.
+A Runner starts the engine, the program `dbdatasync-runtime` (the project `DbDataSync.TaskRunner`), as the task of a published replication set.
+The Runner is Sync's only scheduler. It starts the program with no arguments and names the task in the environment; the program refuses any
+argument (exit code 64).
 
 Within a drain the engine runs **two independent lanes**, each with its own bounded queue and its own
 pool of consumers:

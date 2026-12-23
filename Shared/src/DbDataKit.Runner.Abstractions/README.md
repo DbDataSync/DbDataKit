@@ -45,7 +45,7 @@ name: dbdatabuild-runtime
 runtime: true
 version: 2.1.0
 platform: linux-x64          # win-x64 or linux-x64: one package per platform, stored as dbdatabuild-runtime-linux-x64 (PackageManifest.PackageName)
-launch: { kind: executable, command: bin/dbdatabuild }
+launch: { kind: executable, command: bin/dbdatabuild-runtime }
 
 # a definition package: `launch.runtime` instead of an assembly or command, and the versions of the runtime it accepts
 schema: package/1

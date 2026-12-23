@@ -316,6 +316,7 @@
     <Project Path="Shared/tests/DbDataKit.Jobs.Outbound.Tests/DbDataKit.Jobs.Outbound.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Testing.Tests/DbDataKit.Jobs.Testing.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Packaging.Tests/DbDataKit.Runner.Packaging.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Runner.EngineHost.Tests/DbDataKit.Runner.EngineHost.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Execution.Tests/DbDataKit.Runner.Execution.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sandbox.Tests/DbDataKit.Sandbox.Tests.csproj" />
@@ -405,6 +406,7 @@
     <Project Path="DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj" />
   </Folder>
   <Folder Name="/DbDataStore/src/">
+    <Project Path="DbDataStore/src/DbDataStore.Runtime/DbDataStore.Runtime.csproj" />
     <Project Path="DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj" />
   </Folder>
   <Folder Name="/DbDataStore/tests/">

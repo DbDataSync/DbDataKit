@@ -66,21 +66,21 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
     }
 }
 
-/// <summary>Runs the project's tests (`project tests run`) on the runner and records their document (plan 33 SC20p).</summary>
+/// <summary>Runs the project's tests (`project tests run`) on the runner and records their document.</summary>
 [RunnerTask(BuildViews.Tests)]
 public sealed class TestsViewJob : ViewJob<TestsViewInput>
 {
     internal override string View => BuildViews.Tests;
 }
 
-/// <summary>Reads where a connection stands (`connection status`) with the read login and records the document (plan 33 SC20p).</summary>
+/// <summary>Reads where a connection stands (`connection status`) with the read login and records the document.</summary>
 [RunnerTask(BuildViews.Status)]
 public sealed class StatusViewJob : ViewJob<StatusViewInput>
 {
     internal override string View => BuildViews.Status;
 }
 
-/// <summary>Compares two tables (`connection compare`) with the read logins and records the document (plan 33 SC20p).</summary>
+/// <summary>Compares two tables (`connection compare`) with the read logins and records the document.</summary>
 [RunnerTask(BuildViews.Compare)]
 public sealed class CompareViewJob : ViewJob<CompareViewInput>
 {

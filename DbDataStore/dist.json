@@ -1,7 +1,7 @@
 {
   "product": "dbdatastore",
   "displayName": "DbDataStore",
-  "description": "The runtime of a Store model's package on a Runner: it creates, expands and contracts the model's tables as the Runner tasks deploy and contract. The Store server was deleted (plan 33 SC23). Needs the .NET 10 runtime.",
+  "description": "A command line on a folder of Store models. A model's tables are created, expanded and contracted by the Runner tasks deploy and contract, run by the program dbdatastore-runtime of the runtime package. The Store server was deleted (plan 33 SC23). Needs the .NET 10 runtime.",
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataStore",
   "license": "MIT",
   "platforms": {
@@ -13,5 +13,5 @@
     }
   },
   "requiresDotnet": "10.0",
-  "notes": "A Runner starts it as dbdatastore --runner for a model's tasks; it has no commands of its own. A Store model is authored in a store project of the Workspace and deployed from its Deploy tab."
+  "notes": "A command line on a folder of models (model put, storage create). A Runner runs a model's tasks with dbdatastore-runtime, which the runtime package carries (scripts/publish-runtime.sh). A Store model is authored in a store project of the Workspace and deployed from its Deploy tab."
 }
