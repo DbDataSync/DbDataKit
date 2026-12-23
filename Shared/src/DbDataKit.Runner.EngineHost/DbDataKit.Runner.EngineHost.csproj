@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The task host a runner starts for one run of one task: it reads the endpoint, the run token and the task from its environment, finds the job class by its task name and runs it through DbDataKit.Jobs against the runner's socket. The Runner's task host loads a package's assembly with it; Build, Sync and the Store's runtime packages carry a program that runs their own job assemblies with it.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.Protocol\DbDataKit.Runner.Protocol.csproj" />
+    <ProjectReference Include="..\DbDataKit.Hosting.Children\DbDataKit.Hosting.Children.csproj" />
+  </ItemGroup>
+</Project>

@@ -64,10 +64,10 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
             // the runtime package: a manifest of the shape scripts/runtime-manifest.sh writes and a file for its command; nothing here runs it
             var runtime = Path.Combine(data, "runtime-src");
             Directory.CreateDirectory(Path.Combine(runtime, "files", "bin"));
-            File.WriteAllText(Path.Combine(runtime, "files", "bin", "DbDataSync.TaskRunner.dll"), "stand-in for the engine");
+            File.WriteAllText(Path.Combine(runtime, "files", "bin", ReplicationSetPackage.RuntimeName + ".dll"), "stand-in for the engine");
             var rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
             File.WriteAllText(Path.Combine(runtime, "package.yaml"), PackageManifestWriter.Write(new PackageManifest(ReplicationSetPackage.RuntimeName, "stand-in",
-                new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/DbDataSync.TaskRunner.dll", "--runner"]), new BuiltAgainst("10.0", "1", RunnerProtocol.V1), [], IsRuntime: true, Version: RuntimeVersion(), Platform: rid)));
+                new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/" + ReplicationSetPackage.RuntimeName + ".dll"]), new BuiltAgainst("10.0", "1", RunnerProtocol.V1), [], IsRuntime: true, Version: RuntimeVersion(), Platform: rid)));
             RunnerPackageInstaller.Install(runner.State, Path.Combine(runtime, "package.yaml"), Path.Combine(runtime, "files"), Channel, "test");
 
             runner._app = RunnerServer.Build(runner.Settings, RunnerServer.Certificate(data), runner._log.Add, runner.State);

@@ -117,7 +117,7 @@ internal sealed class RunnerRig : IDisposable
         var cacheRoot = Directory.CreateTempSubdirectory("dbdatasync-e03-cache-").FullName;
         _cleanups.Add(() => Rewritable(cacheRoot));
         var version = await new ArtifactCache(Path.Combine(cacheRoot, "cache"), new DirectorySource(source), ArtifactLinkMode.Copy).MaterializeAsync("sync-e03@1");
-        // plan 28c E06: the engine as a runtime package of its own, its view beside the definition's, started as its manifest says (`dotnet {runtime}/bin/DbDataSync.TaskRunner.dll --runner`)
+        // plan 28c E06: the engine as a runtime package of its own, its view beside the definition's, started as its manifest says (`dotnet {runtime}/bin/dbdatasync-runtime.dll`)
         var runtime = runtimeSource is null ? null
             : await new ArtifactCache(Path.Combine(cacheRoot, "runtime-cache"), new DirectorySource(runtimeSource), ArtifactLinkMode.Copy).MaterializeAsync("dbdatasync-runtime@1");
         return new TaskRunRequest
@@ -126,8 +126,8 @@ internal sealed class RunnerRig : IDisposable
             PackageDirectory = version.Directory,
             PackageVersion = "1.0.0",
             Launch = runtime is null
-                ? new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{package}/engine/DbDataSync.TaskRunner.dll", "--runner"])
-                : new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/DbDataSync.TaskRunner.dll", "--runner"]),
+                ? new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{package}/engine/" + SyncRuntime.Program + ".dll"])
+                : new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/" + SyncRuntime.Program + ".dll"]),
             RuntimeDirectory = runtime?.Directory,
             CancellationGrace = cancellationGrace ?? TimeSpan.FromSeconds(30),
             RunId = runId ?? Database.NewId(),
@@ -151,7 +151,7 @@ internal sealed class RunnerRig : IDisposable
     public static PackageManifest EngineManifest()
     {
         var manifest = DbDataKit.Jobs.ManifestGenerator.ForAssembly(
-            typeof(DrainJob).Assembly, "sync-e03", new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{package}/engine/DbDataSync.TaskRunner.dll", "--runner"]));
+            typeof(DrainJob).Assembly, "sync-e03", new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{package}/engine/" + SyncRuntime.Program + ".dll"]));
         return manifest with { Tasks = [.. manifest.Tasks.Where(t => t.Name == "drain").Select(t => t with { Entry = new TaskEntry() })] };
     }
 

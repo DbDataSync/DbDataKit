@@ -6,7 +6,7 @@ namespace DbDataKit.DataModel.Runner;
 
 /// <summary>
 /// The model's storage as a task gets it from its slot <c>storage</c>: what the runner resolved for the connection bound there (<see cref="Grant"/>), the definition it stands for (<see cref="Definition"/>: TLS, timeouts, the address; secret
-/// references only), and a way to open it. The opening is the runtime's (<c>dbdatastore --runner</c> makes this from the grant with the database providers, as <c>RemoteRunOptions.SlotFactory</c>), so this library references no driver and a
+/// references only), and a way to open it. The opening is the runtime's (<c>dbdatastore-runtime</c> makes this from the grant with the database providers, as <c>RemoteRunOptions.SlotFactory</c>), so this library references no driver and a
 /// server that only builds the package (the Workspace) reaches no data source.
 /// </summary>
 public sealed class StorageGrant(ConnectionGrant grant, Func<LoginRole, CancellationToken, Task<DbConnection>> open)

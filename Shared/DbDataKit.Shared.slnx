@@ -91,6 +91,7 @@
     <Project Path="src/DbDataKit.Backlog/DbDataKit.Backlog.csproj" />
     <Project Path="src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
     <Project Path="src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
+    <Project Path="src/DbDataKit.Build.Runner/DbDataKit.Build.Runner.csproj" />
     <Project Path="src/DbDataKit.Build.Core/DbDataKit.Build.Core.csproj" />
     <Project Path="src/DbDataKit.Build.Define/DbDataKit.Build.Define.csproj" />
     <Project Path="src/DbDataKit.Build.Execution/DbDataKit.Build.Execution.csproj" />
@@ -136,6 +137,7 @@
     <Project Path="src/DbDataKit.Jobs.Testing/DbDataKit.Jobs.Testing.csproj" />
     <Project Path="src/DbDataKit.Runner.Packaging/DbDataKit.Runner.Packaging.csproj" />
     <Project Path="src/DbDataKit.Runner.TaskHost/DbDataKit.Runner.TaskHost.csproj" />
+    <Project Path="src/DbDataKit.Runner.EngineHost/DbDataKit.Runner.EngineHost.csproj" />
     <Project Path="src/DbDataKit.Scheduling/DbDataKit.Scheduling.csproj" />
     <Project Path="src/DbDataKit.Delivery/DbDataKit.Delivery.csproj" />
     <Project Path="src/DbDataKit.Delivery.Runner/DbDataKit.Delivery.Runner.csproj" />
@@ -297,6 +299,7 @@
     <Project Path="tests/DbDataKit.Jobs.Outbound.Tests/DbDataKit.Jobs.Outbound.Tests.csproj" />
     <Project Path="tests/DbDataKit.Jobs.Testing.Tests/DbDataKit.Jobs.Testing.Tests.csproj" />
     <Project Path="tests/DbDataKit.Runner.Packaging.Tests/DbDataKit.Runner.Packaging.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Runner.EngineHost.Tests/DbDataKit.Runner.EngineHost.Tests.csproj" />
     <Project Path="tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj" />
     <Project Path="tests/DbDataKit.Runner.Execution.Tests/DbDataKit.Runner.Execution.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sandbox.Tests/DbDataKit.Sandbox.Tests.csproj" />

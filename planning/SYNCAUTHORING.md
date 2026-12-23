@@ -168,7 +168,7 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
   Workspace's sandbox.
 - CLI: Sync's check and package are in `Shared/src` (`DbDataKit.Sync.Packaging`, beside Sync's configuration model, slot list, driver registry
   and column reader in `Shared/src/DbDataKit.Sync.*`), and the Workspace calls them in process. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
-  CLI-4 changes the form of the runtime package that holds the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`).
+  the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`) run in the program `dbdatasync-runtime` of the runtime package.
 - AUTHORING-17: `facts` (`docs/authoring-metadata.md`).
 - TESTING-1: its stories of the Sync forms stay the stories of the Files area; this subject's stories cover the Designer (no story is written twice).
 - SYNC-3: reconcile deletes and resync stay paused; they come back with the monitoring pass, not in the Designer's authoring screens.

@@ -90,6 +90,9 @@ public static class PackageManifestValidator
     }
 
     /// <summary>The rules of runtime packages and of the definitions that name one (plan 28c E04).</summary>
+    /// <summary>The arguments that started the programs of older runtime packages (Build's, and Sync's and the Store's); their programs take none now.</summary>
+    private static readonly string[] RetiredRuntimeEntries = ["--runner-task", "--runner"];
+
     private static void Runtime(PackageManifest manifest, Action<string, string> add)
     {
         if (manifest.IsRuntime)
@@ -97,6 +100,8 @@ public static class PackageManifestValidator
             if (manifest.Tasks.Count > 0) add("tasks", "A runtime package (`runtime: true`) has no tasks of its own: the definitions that name it have them. Remove `tasks:`, or remove `runtime: true`.");
             if (manifest.Launch.Kind != LaunchKind.Executable) add("launch.kind", "A runtime package starts as an executable: `kind: executable` with the engine's `command`.");
             if (manifest.Launch.Runtime is not null) add(PackageManifest.LaunchRuntimeKey, "A runtime package is not itself run by another runtime: remove `launch.runtime`.");
+            if (manifest.Launch.ArgList.FirstOrDefault(a => RetiredRuntimeEntries.Contains(a, StringComparer.Ordinal)) is { } retired)
+                add("launch.args", $"`{retired}` started the program of an older runtime package. The program of a runtime package now takes no arguments, because the Runner names the task in its environment: publish the runtime package again from the current release, whose manifest starts its program with no arguments.");
             if (manifest.Version is null) add("version", "A runtime package says its version, for example `version: 2.1.0`, so definitions can name the versions they accept.");
             if (manifest.Platform is null) add(PackageManifest.PlatformKey, $"A runtime package says the platform its files are built for, `platform: {string.Join("` or `platform: ", RuntimePlatforms.Supported)}`, and is published once per platform (a runtime package published before platforms existed has to be published again with one).");
             else if (!RuntimePlatforms.IsSupported(manifest.Platform)) add(PackageManifest.PlatformKey, $"'{manifest.Platform}' is not a platform runtime packages are published for: {string.Join(", ", RuntimePlatforms.Supported)}.");

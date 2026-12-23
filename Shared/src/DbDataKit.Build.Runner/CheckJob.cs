@@ -4,10 +4,10 @@ using DbDataKit.Jobs;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>
-/// The refresh package's <c>check</c> task (plan 35 I3a): the checks of the project's models are evaluated again, read only, with the read logins the package's slots bound, and recorded in the Runner's <c>quality</c> module under this run, so
+/// The refresh package's <c>check</c> task: the checks of the project's models are evaluated again, read only, with the read logins the package's slots bound, and recorded in the Runner's <c>quality</c> module under this run, so
 /// a block clears when the data was fixed, without a refresh. The run is the shared <see cref="QualityCheckJob"/>; Build gives it the source (<see cref="ModelQuality.PackageSourceAsync"/>). Nothing is loaded and nothing is written to a target.
 /// </summary>
 [RunnerTask(QualityCheckTask.Name)]

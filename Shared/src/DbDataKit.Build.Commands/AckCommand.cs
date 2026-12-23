@@ -4,9 +4,8 @@ using DbDataKit.Build.Planning;
 using DbDataKit.Build.Sql.Analysis;
 using DbDataKit.Build.State;
 using DbDataKit.Build.Targets.Ddl;
-using DbDataKit.Build.Commands;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection deploy --ack drift:&lt;object&gt; --reason &lt;why&gt;` (also `definition:&lt;model&gt;` and `history:&lt;model.column&gt;`; DESIGN.md 9.1, 11). Effect class: tracking tables only. A person's decision is recorded with the exact hash it
@@ -18,16 +17,16 @@ internal static class AckCommand
     {
         var ctx = ProjectContext.Load(root);
         var connection = CommandTargets.Resolve(ctx.Config, targetArg, error);
-        if (connection == null) return CliApp.ExitUsage;
+        if (connection == null) return CommandExit.Usage;
         var target = connection.Name; var engine = connection.Engine;
-        if (kind is not ("drift" or "definition" or "history")) { error.WriteLine($"Unknown acknowledgement `{kind}`. One of: drift, definition, history."); return CliApp.ExitUsage; }
-        if (string.IsNullOrWhiteSpace(reason)) { error.WriteLine("--reason is required: an acknowledgement is recorded with who made it and why."); return CliApp.ExitUsage; }
+        if (kind is not ("drift" or "definition" or "history")) { error.WriteLine($"Unknown acknowledgement `{kind}`. One of: drift, definition, history."); return CommandExit.Usage; }
+        if (string.IsNullOrWhiteSpace(reason)) { error.WriteLine("--reason is required: an acknowledgement is recorded with who made it and why."); return CommandExit.Usage; }
 
         var (read, readMissing) = LoginSettings.FromEnvironment(connection, Login.Read, env);
         var tracking = CommandTracking.Require(ctx.Config, connection, env, needWrite: true, error, spec.Name);
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {target}  |  login: read {read?.Describe() ?? "none"}; records on {tracking?.Target.Connection ?? "none"}: write {tracking?.Write?.Describe() ?? "none"}");
         if (readMissing != null) error.Diag(readMissing);
-        if (read == null || tracking?.Write == null) return CliApp.ExitFindings;
+        if (read == null || tracking?.Write == null) return CommandExit.Findings;
         var write = tracking.Write;
         var scope = tracking.Scope;
 
@@ -39,7 +38,7 @@ internal static class AckCommand
             await using var ownTrackingReader = tracking.Read.Connection == read.Connection ? null : await ReadSession.OpenAsync(tracking.Read);
             var trackReader = ownTrackingReader ?? reader;
             var status = await TrackingStore.StatusAsync(trackReader, scope.Engine, scope.SchemaName);
-            if (status.AsDiagnostic(scope.SchemaName) is { } notReady) { error.Diag(notReady); return CliApp.ExitFindings; }
+            if (status.AsDiagnostic(scope.SchemaName) is { } notReady) { error.Diag(notReady); return CommandExit.Findings; }
 
             if (kind == "history")
             {
@@ -51,7 +50,7 @@ internal static class AckCommand
                     error.WriteLine(entries.Any(e => $"{e.Model}.{e.Column}" == name && e.Acknowledgement != null)
                         ? $"`{name}` is already acknowledged. Nothing was recorded."
                         : $"`{name}` has no unacknowledged history inconsistency: there is nothing to acknowledge.");
-                    return entries.Any(e => $"{e.Model}.{e.Column}" == name && e.Acknowledgement != null) ? CliApp.ExitOk : CliApp.ExitFindings;
+                    return entries.Any(e => $"{e.Model}.{e.Column}" == name && e.Acknowledgement != null) ? CommandExit.Ok : CommandExit.Findings;
                 }
                 var historyRun = Guid.NewGuid();
                 using var historyLog = new FileStatementLog(InitCommand.StatementLogPath(root, env), spec.Name, historyRun);
@@ -63,7 +62,7 @@ internal static class AckCommand
                 }
                 output.Payload("acknowledged", open.Select(e => new { kind = "history", subject = name, key = e.AckKey, by = Actor.Of(env, write.User ?? Environment.UserName), reason }).ToList());
                 output.WriteLine($"Recorded: {open.Count} acknowledgement(s) for {name} by {Actor.Of(env, write.User ?? Environment.UserName)}. The report still shows the history, marked as accepted, and no longer lists it as needing attention.");
-                return CliApp.ExitOk;
+                return CommandExit.Ok;
             }
 
             if (kind == "drift")
@@ -74,20 +73,20 @@ internal static class AckCommand
                 if (state != ObjectState.OutOfBand)
                 {
                     error.WriteLine($"`{name}` is {(state == ObjectState.InSync ? "in sync with the last recorded shape" : state == ObjectState.Missing ? "missing on the target" : "not tracked")}: there is no change to acknowledge.");
-                    return CliApp.ExitFindings;
+                    return CommandExit.Findings;
                 }
                 (code, detail) = (DiagnosticCatalog.ObjectChangedOutsideTool.Code, live!.ShapeHash);
             }
             else
             {
                 var model = ctx.Project.BuiltModels.FirstOrDefault(s => s.Definition.Name == name);
-                if (model == null) { error.WriteLine($"`{name}` is not a model of this project."); return CliApp.ExitUsage; }
+                if (model == null) { error.WriteLine($"`{name}` is not a model of this project."); return CommandExit.Usage; }
                 var hash = ctx.DefinitionHashOf(model.ReadQuery(root, ctx.Config));
                 var last = (await TargetSnapshotReader.ReadAsync(reader, trackReader, scope, engine, [objSchema])).LastLoadDefinitionHashes.GetValueOrDefault(name);
                 if (last == null || last == hash)
                 {
                     error.WriteLine($"`{name}` has {(last == null ? "no recorded load" : "an unchanged query since its last load")}: there is no change to acknowledge.");
-                    return CliApp.ExitFindings;
+                    return CommandExit.Findings;
                 }
                 (code, detail) = (DiagnosticCatalog.LoadDefinitionChanged.Code, hash);
             }
@@ -96,7 +95,7 @@ internal static class AckCommand
             if (snapshot.Acknowledged.Contains(Acknowledgements.Key(code, name, detail)))
             {
                 output.WriteLine($"{code} on {name} for hash {detail[..Math.Min(12, detail.Length)]} is already acknowledged. Nothing was recorded.");
-                return CliApp.ExitOk;
+                return CommandExit.Ok;
             }
 
             var runId = Guid.NewGuid();
@@ -106,7 +105,7 @@ internal static class AckCommand
             output.Payload("acknowledged", new[] { new { kind, subject = name, key = $"{code}|{name}|{detail}", by = Actor.Of(env, write.User ?? Environment.UserName), reason } });
             output.WriteLine($"Recorded: {code} on {name} for hash {detail[..Math.Min(12, detail.Length)]} acknowledged by {Actor.Of(env, write.User ?? Environment.UserName)}. The next plan will accept exactly this change.");
             output.Next("connection deploy --write-plan");
-            return CliApp.ExitOk;
+            return CommandExit.Ok;
         }).GetAwaiter().GetResult();
     }
 }

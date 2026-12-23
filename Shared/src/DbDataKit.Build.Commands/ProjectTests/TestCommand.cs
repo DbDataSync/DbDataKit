@@ -14,6 +14,9 @@ namespace DbDataKit.Build.Commands;
 /// </summary>
 internal static class TestCommand
 {
+    /// <summary>How many violating rows of each test are shown when nobody said.</summary>
+    public const int DefaultLimit = 10;
+
     private sealed record Outcome(string Kind, string Name, string File, string? Model, string? Case, string? Description, string Severity, IReadOnlyList<string> Tags,
         string Status, int Violations, IReadOnlyList<string> Columns, IReadOnlyList<Dictionary<string, object?>> Rows, string? Error);
 
