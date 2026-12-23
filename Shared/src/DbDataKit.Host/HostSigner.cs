@@ -51,12 +51,15 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
     /// <summary>The image the signer runs: the host's own.</summary>
     public string Image => image;
 
+    /// <summary>The account the signer runs as and owns its folder: <see cref="Account"/>; a test gives its own.</summary>
+    public (long Uid, long Gid) RunsAs { get; init; } = (Account, Account);
+
     /// <summary>Why the host did not start the signer at its last try, or null.</summary>
     public string? Problem { get; private set; }
 
     /// <summary>The signer's container as the host makes it.</summary>
     public ServiceContainerSpec Spec() =>
-        new(Service, ContainerName, image, $"{Account}:{Account}", FolderOf(settings), null, [], [], settings.Prefix)
+        new(Service, ContainerName, image, $"{RunsAs.Uid}:{RunsAs.Gid}", FolderOf(settings), null, [], [], settings.Prefix)
         {
             RelayFolder = endpoints?.RelayFolder,
             Entrypoint = Command,
@@ -85,13 +88,13 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
             if (OperatingSystem.IsWindows()) return Fail("this host checks host folders on Linux only.");
             try
             {
-                HostFolders.Prepare(spec.HostFolder, Account, Account);
+                HostFolders.Prepare(spec.HostFolder, RunsAs.Uid, RunsAs.Gid);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return Fail($"its host folder {spec.HostFolder} could not be made: {e.Message}", e);
             }
-            if (HostFolders.Check(spec.HostFolder, Service, Account, Account) is { } wrong) return Fail(wrong);
+            if (HostFolders.Check(spec.HostFolder, Service, RunsAs.Uid, RunsAs.Gid) is { } wrong) return Fail(wrong);
             if (found is not null && found.Fingerprint != spec.Fingerprint)
             {
                 log.LogInformation("The host replaces the signer's container {Container}: the host's image or settings changed; its folder {Folder} is kept.", found.Name, spec.HostFolder);

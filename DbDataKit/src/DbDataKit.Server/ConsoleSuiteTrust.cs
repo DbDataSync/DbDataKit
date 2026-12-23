@@ -484,15 +484,22 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
             certificates.Count(c => c.NotAfter > now), certificates.Count(c => c.NotAfter > now && c.RevokedAt is not null), _signer.Channel.Where);
     }
 
-    /// <summary>The signer in the console's process, for the commands that only the signer's machine runs; throws <see cref="InvalidOperationException"/> when it runs elsewhere.</summary>
-    public SuiteSigner Machine => (_signer.Channel as LocalSignerChannel)?.Signer
-        ?? throw new InvalidOperationException($"The signer runs apart from the console ({_signer.Channel.Where}); run this command on the signer's machine.");
+    /// <summary>
+    /// The signer in the console's process, for the commands that only the signer's machine runs; throws <see cref="InvalidOperationException"/> when
+    /// it runs in its own container, whose commands are the host's (<c>dbdatakit signer ...</c>).
+    /// </summary>
+    public async Task<SuiteSigner> MachineAsync(CancellationToken ct = default) => _signer.Channel switch
+    {
+        LocalSignerChannel local => local.Signer,
+        ConsoleSignerChannel chosen => await chosen.LocalAsync(ct),
+        var other => throw new InvalidOperationException($"The signer runs apart from the console ({other.Where}); run this command on the signer's machine: `dbdatakit signer ...`."),
+    };
 
     /// <summary>
     /// The suite's root sealed under <paramref name="passphrase"/>, and the root's key taken out of the signer's secret store. Throws
     /// <see cref="InvalidOperationException"/> when the signer no longer holds it, or runs apart from the console.
     /// </summary>
-    public Task<string> ExportRootAsync(string passphrase, CancellationToken ct = default) => Machine.ExportRootAsync(passphrase, ct);
+    public async Task<string> ExportRootAsync(string passphrase, CancellationToken ct = default) => await (await MachineAsync(ct)).ExportRootAsync(passphrase, ct);
 
     /// <summary>
     /// Makes a new issuing key and policy key with the root in <paramref name="sealedText"/> (an <see cref="ExportRootAsync"/> file): what a person does
@@ -501,12 +508,12 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// </summary>
     public async Task ReplaceKeysAsync(string sealedText, string passphrase, CancellationToken ct = default)
     {
-        await Machine.ReplaceKeysAsync(sealedText, passphrase, ct);
+        await (await MachineAsync(ct)).ReplaceKeysAsync(sealedText, passphrase, ct);
         await EnsureAsync(ct);
         await PublishAsync(null, ct);
         Changed?.Invoke();
     }
 
     /// <summary>A person's word that the signer may renew again after its records were restored; false when they were not.</summary>
-    public Task<bool> ConfirmRestoreAsync(CancellationToken ct = default) => Machine.ConfirmRestoreAsync(ct);
+    public async Task<bool> ConfirmRestoreAsync(CancellationToken ct = default) => await (await MachineAsync(ct)).ConfirmRestoreAsync(ct);
 }

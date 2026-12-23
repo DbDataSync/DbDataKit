@@ -309,4 +309,36 @@ public sealed class SuiteSignerTests : IDisposable
             (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver(authority, stranger.Export(), null), Ct))).Message);
         Assert.Contains("do not read", (await Assert.ThrowsAsync<SignerRefusedException>(() => client.HandOverAsync(new SignerHandOver("{}", null, null), Ct))).Message);
     }
+
+    /// <summary>
+    /// The signer's program answers its machine's commands on a socket of its own: the root's export comes in two steps, so the signer forgets the root
+    /// only once the file that holds it was written, and only for the export it made.
+    /// </summary>
+    [Fact]
+    public async Task The_signer_forgets_its_root_only_for_the_digest_of_an_export_it_made()
+    {
+        await _signer.EnsureAsync(Ct);
+
+        var exported = await SignerService.AnswerMachineAsync(_signer, """{"call":"export-root","passphrase":"a long passphrase"}""", Ct);
+        var sealedText = exported["sealed"]!.GetValue<string>();
+        // the root is still held until the file is kept
+        Assert.True((await _client.StatusAsync(Ct)).RootHeld);
+        Assert.Equal("the signer made no export with that digest since it started; export the root again",
+            (await SignerService.AnswerMachineAsync(_signer, $$"""{"call":"forget-root","digest":"{{new string('0', 64)}}"}""", Ct))["error"]!.GetValue<string>());
+        Assert.True((await _client.StatusAsync(Ct)).RootHeld);
+
+        var forgotten = await SignerService.AnswerMachineAsync(_signer, $$"""{"call":"forget-root","digest":"{{SuiteSigner.Digest(sealedText)}}"}""", Ct);
+        Assert.True(forgotten["forgotten"]!.GetValue<bool>());
+        var status = await SignerService.AnswerMachineAsync(_signer, """{"call":"status"}""", Ct);
+        Assert.False(status["root_held"]!.GetValue<bool>());
+        Assert.Contains("no longer holds the suite's root",
+            (await SignerService.AnswerMachineAsync(_signer, """{"call":"export-root","passphrase":"again"}""", Ct))["error"]!.GetValue<string>());
+
+        // the export replaces the keys under the same root
+        var before = (await _client.AuthorityAsync(Ct)).Issuing.Thumbprint;
+        var replaced = await SignerService.AnswerMachineAsync(_signer, new System.Text.Json.Nodes.JsonObject { ["call"] = "replace-keys", ["sealed"] = sealedText, ["passphrase"] = "a long passphrase" }.ToJsonString(), Ct);
+        Assert.True(replaced["replaced"]!.GetValue<bool>());
+        Assert.NotEqual(before, (await _client.AuthorityAsync(Ct)).Issuing.Thumbprint);
+        Assert.Equal("the signer's machine has no command 'sign'", (await SignerService.AnswerMachineAsync(_signer, """{"call":"sign"}""", Ct))["error"]!.GetValue<string>());
+    }
 }

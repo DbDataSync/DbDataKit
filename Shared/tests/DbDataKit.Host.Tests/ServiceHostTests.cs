@@ -47,6 +47,64 @@ public sealed class ServiceHostTests : IDisposable
     }
 
     /// <summary>
+    /// On the console's machine the host runs the suite's signer before the console: a container of the host's own image running `dbdatakit signer
+    /// serve`, with no network, no volume and no published port, its host folder `signer` its one folder. The host starts it again when it stops,
+    /// reports it, keeps it at its next start, and rewraps its key ring when the master key is rotated.
+    /// </summary>
+    [Fact]
+    public async Task The_host_runs_the_signer_in_a_container_of_its_own_image_with_no_network_and_its_folder_only()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the host service runs on Linux");
+        var platform = Platform();
+        var settings = Settings(SuiteServices.Console, SuiteServices.Runner);
+        var account = TestAccount.User(root).Split(':');
+        HostSigner Signer() => new(settings, platform, "sha256:host", null) { RunsAs = (long.Parse(account[0]), long.Parse(account[1])) };
+        var host = new ServiceHost(settings, platform) { Signer = Signer() };
+
+        var started = await host.StartAsync(Cancel);
+
+        var spec = platform.Created[0];
+        Assert.Equal("signer", spec.Service);
+        Assert.Equal("test-signer", spec.Name);
+        Assert.Equal("sha256:host", spec.Image);
+        Assert.Equal(TestAccount.User(root), spec.User);
+        Assert.Equal(Path.Combine(root, "signer"), spec.HostFolder);
+        Assert.Null(spec.Volume);
+        Assert.Empty(spec.Networks);
+        Assert.Empty(spec.Publish);
+        Assert.Equal(["/opt/dbdatakit/dbdatakit", "signer", "serve"], spec.Entrypoint);
+        Assert.Equal(["signer", "console", "runner"], platform.Created.Select(c => c.Service));
+        Assert.True(Directory.Exists(Path.Combine(root, "signer")));
+        Assert.All(started, s => Assert.Equal(ServiceContainerState.Running, s.State));
+
+        var status = (await host.StatusAsync(Cancel)).Single(s => s.Service == "signer");
+        Assert.Equal(ServiceContainerState.Running, status.State);
+        Assert.Equal("sha256:host", status.Image);
+
+        // stopped, it is started again at the watch's next look; a host that starts again keeps it
+        var id = status.Container!;
+        platform.Stop(id);
+        await host.CheckAsync(Cancel);
+        Assert.Equal(2, platform.Starts[id]);
+        await new ServiceHost(settings, platform) { Signer = Signer() }.StartAsync(Cancel);
+        Assert.Equal(3, platform.Created.Count);
+        Assert.DoesNotContain(id, platform.Removed);
+
+        // the master key's rotation: the signer stops, its ring is written again in a helper of its image with its folder, and it starts again
+        platform.Exec = (_, command) => command.SequenceEqual(["/opt/dbdatakit/dbdatakit", "signer", "rewrap-keys"]) ? (0, "wrote 1 key(s)", "") : (127, "", "no such command");
+        var rewrapped = false;
+        Assert.Null(await Signer().RewrapKeysAsync(() => rewrapped = true, Cancel));
+        Assert.True(rewrapped);
+        var helper = platform.Created[^1];
+        Assert.Equal("test-signer-state-reset", helper.Name);
+        Assert.Equal(["sleep", "infinity"], helper.Entrypoint);
+        Assert.Equal(Path.Combine(root, "signer"), helper.HostFolder);
+        Assert.Empty(helper.Networks);
+        Assert.Equal(ServiceContainerState.Running, (await platform.FindAsync(id, Cancel))!.State);
+        Assert.DoesNotContain(id, platform.Removed);
+    }
+
+    /// <summary>
     /// `dbdatakit logs` reads the container under the service's name. A container removed between the look and the read, because the host made the
     /// service's container again, is looked for once more and its successor's output is read; a service with no container left answers nothing.
     /// </summary>

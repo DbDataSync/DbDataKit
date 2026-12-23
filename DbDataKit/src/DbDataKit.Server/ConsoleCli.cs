@@ -198,14 +198,15 @@ public static class ConsoleCli
         return (new ConsoleInstances(registry, client), keys, registry);
     }
 
-    // the console's side of the suite's trust with the signer in this process, opened by a command that revokes or reads it while the console may be stopped
+    // the console's side of the suite's trust, opened by a command that revokes or reads it while the console may be stopped: the signer is the one
+    // the running console uses, through the host or in this process
     private static ConsoleSuiteTrust OpenTrust(CliArgs parsed, Func<string, string?>? environment, StateDatabase database)
     {
         var directory = DirectoryOf(parsed, environment);
         var store = ConsoleSecrets.Open(directory, environment);
         var volume = ConsoleSettings.VolumeOf(directory, environment);
-        var signer = ConsoleSuiteTrust.LocalSigner(store, store, volume);
-        return new ConsoleSuiteTrust(database, new DbDataKit.Signer.SignerClient(new DbDataKit.Signer.LocalSignerChannel(signer)), store, store, new ConsoleKeyStore(store, store), volume,
+        var signer = ConsoleSignerChannel.FromEnvironment(store, store, volume, environment: environment);
+        return new ConsoleSuiteTrust(database, new DbDataKit.Signer.SignerClient(signer), store, store, new ConsoleKeyStore(store, store), volume,
             () => null, () => [], owned: signer);
     }
 
@@ -314,7 +315,7 @@ public static class ConsoleCli
         if (await PassphraseAsync(context) is not { } passphrase) return CliExit.Usage;
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
         try { await trust.ReplaceKeysAsync(await File.ReadAllTextAsync(parsed.Words[0], context.Cancellation), passphrase, context.Cancellation); }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         await context.Out.WriteLineAsync("The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.");
         context.Data["root"] = Thumbprints.Format(trust.RootFingerprint);
         return CliExit.Ok;
@@ -325,7 +326,9 @@ public static class ConsoleCli
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count != 0) { await context.Error.WriteLineAsync("Usage: trust confirm-restore [--repo <console directory>]"); return CliExit.Usage; }
         using var trust = OpenTrust(parsed, environment, OpenState(parsed, environment));
-        var confirmed = await trust.ConfirmRestoreAsync(context.Cancellation);
+        bool confirmed;
+        try { confirmed = await trust.ConfirmRestoreAsync(context.Cancellation); }
+        catch (InvalidOperationException ex) { await context.Error.WriteLineAsync(ex.Message); return CliExit.Failure; }
         await context.Out.WriteLineAsync(confirmed
             ? "Confirmed: the signer renews peers' certificates again. Forget again any server or machine that was forgotten after the backup was made."
             : "The signer's records were not restored from a backup; there is nothing to confirm.");
