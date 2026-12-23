@@ -304,6 +304,11 @@ client sees the same certificate, so it is trusted once. The Gateway's host-name
 ([serving-layer.md](serving-layer.md#host-names)). The Gateway's management listener is not reached by people; it serves the instance's suite
 certificate.
 
+The rule is the same on Linux and on Windows. On Windows the host's front serves people's ports, as the container platform's port forwarding does
+on Linux: the client checks the certificate the front serves, which is the one bound to the name, or the one generated
+([host-service.md](host-service.md#the-windows-front)). The front's hop to the service in the keeper's VM is checked no more than the hop through
+port forwarding on Linux. Calls between trusted suite peers pass through the front unopened.
+
 ## Planned changes
 
 - **In progress**: The keys that make the suite's trust move into a DbDataKit service of their own, the signer, in its own container reached only from the

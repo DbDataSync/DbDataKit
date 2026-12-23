@@ -27,7 +27,7 @@ The authority, the certificates, the signed policy and the calls between trusted
 
 These local links are not calls between trusted suite peers and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
 container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), and the Windows front and a service
-(`X-DbDataKit-Front`; TRUST-P5). People and clients signing in (the identity home, access tokens)
+(`X-DbDataKit-Front`). People and clients signing in (the identity home, access tokens)
 are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
@@ -114,7 +114,7 @@ are a person's identity, not a peer's, and are IDENTITY's.
 - **The console's calls to a server** keep the console's token for what a person may do (it carries the person's claims, which is IDENTITY's), over
   mutual TLS that proves the caller is the console.
 - **The Windows front** passes a trusted suite peer's calls to the console through unopened, on a listener of the console for peers (as it passes 7822, 7840
-  and 7860), so the peer's certificate reaches the console; the front checks the certificate of each service it serves with the library.
+  and 7860), so the peer's certificate reaches the console.
 - **Command lines that published or managed from a person's desk** (`RunnerPublishClient`, `StorePublishing`, `AppsRemote`, `group-key take`) get
   no sign-in of their own: publishing and managing are console operations (CLI). Their pairing codes and the stores that kept the pairings go; a
   path that only worked through a pairing goes with it, and `group-key take` reaches an instance with the console's own certificate.
@@ -152,20 +152,6 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
   used to pass for the console.
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
-
-### TRUST-P5: the Windows front passes calls between trusted suite peers through, and does not check the services' certificates on people's routes (awaiting the owner)
-
-On Windows, a Runner on another machine reaches the console's listener for peers at `srv1.lab.test:7802`; the front passes that connection through
-unopened, as it passes the management listeners (7822, 7840, 7860), so the Runner and the console check each other's suite certificates end to end.
-A person's browser on `https://srv1.lab.test:7800` is answered by the front's own certificate through HTTP.sys; the front then calls the console in
-the VM over TLS and accepts the certificate the console presents without checking it. The design said "the front checks the certificate of each
-service it serves with the library".
-
-- A (built, recommended): pass every call between trusted suite peers through (built), and keep the front's forwarding of people's routes as it is.
-  Those routes run over the keeper's VM switch, which only the host and the VM reach, and the services present there certificates of their own (the
-  console's web certificate, the Gateway group's certificate), not suite certificates the library can check.
-- B: give the front a suite certificate of its own (as a host) and have each service present its suite certificate on the forwarded routes too,
-  so the front checks them with the library. Each service would serve two certificates on one listener, chosen by who asks.
 
 ## Needs from other subjects
 
