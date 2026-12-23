@@ -1,9 +1,9 @@
 using System.Text;
 using DbDataKit.Scripting;
 using DbDataKit.Sync.Drivers.Descriptor;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
-namespace DbDataSync.Drivers.Descriptor;
+namespace DbDataKit.Sync.Drivers.Descriptor;
 
 /// <summary>
 /// <c>&lt;repo&gt;/drivers/&lt;id&gt;/driver.csx</c> — the compiled-plugin counterpart to <c>driver.yaml</c>: a C# script that asks for its packages with <c>#r "nuget: Id, 1.2.3"</c>

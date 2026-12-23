@@ -2,7 +2,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataSync.Drivers.Descriptor;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using Xunit;
 
 namespace DbDataSync.Drivers.Loader.Tests;
