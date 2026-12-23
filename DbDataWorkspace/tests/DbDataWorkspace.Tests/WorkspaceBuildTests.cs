@@ -38,6 +38,9 @@ public sealed class WorkspaceBuildTests
         return (path, BunLocator.Identify(path).Sha256);
     }
 
+    /// <summary>A pin that records <paramref name="sha256"/> as this platform's program, so a script standing in for Bun passes the server's check.</summary>
+    private static BunPin PinOf(string sha256) => BunPin.Parse($"VERSION=0.0.0\nBIN_SHA256_{BunLocator.CurrentRid().Replace('-', '_')}={sha256}\n", "test.pin");
+
     private static async Task<(string Project, string Workspace)> DraftAsync(WorkspaceHarness server)
     {
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", Orders)).Response.StatusCode);
@@ -169,7 +172,7 @@ public sealed class WorkspaceBuildTests
         // the record names the Bun the build used: its SHA-256, and its version when bun.pin records that program
         var bun = BunLocator.Identify(BunLocator.Locate(settings.Bun).Path!);
         Assert.Equal((bun.Sha256, bun.Version, bun.Path), ((string)result["bun"]!["sha256"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["path"]!));
-        Assert.Equal(bun.Describe(BunLocator.Locate(settings.Bun).Source), (string)result["notes"]!.AsArray()[0]!);
+        Assert.Equal(bun.Describe(), (string)result["notes"]!.AsArray()[0]!);
         Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("Unsandboxed (allowed): ", StringComparison.Ordinal));
 
         // the table has it, from queued through running to succeeded, with who asked
@@ -258,7 +261,7 @@ public sealed class WorkspaceBuildTests
         var folder = Directory.CreateTempSubdirectory("ddw-bun-").FullName;
         var mark = Path.Combine(folder, "started");
         var (fake, sha) = Script(folder, $"touch '{mark}'\nexit 1\n");
-        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake) { AllowedBunSha256 = [sha] });
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake) { Pin = PinOf(sha) });
         var (_, workspace) = await DraftAsync(server);
         var root = $"/api/v1/projects/orders/workspaces/{workspace}";
         await server.AsAda(HttpMethod.Put, root + "/files/src/stamp.ts", new JsonObject { ["content"] = "export const stamp = () => Date.now();\n" }.ToJsonString());
@@ -401,7 +404,7 @@ public sealed class WorkspaceBuildTests
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
         var (fake, sha) = Script(Directory.CreateTempSubdirectory("ddw-bun-").FullName, "sleep 60\n");
-        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 1, fake) { AllowedBunSha256 = [sha] });
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 1, fake) { Pin = PinOf(sha) });
         var (_, workspace) = await DraftAsync(server);
 
         var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
@@ -444,15 +447,16 @@ public sealed class WorkspaceBuildTests
 
         var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
         Assert.True((bool)readiness["ready"]!, readiness.ToJsonString());
-        Assert.Equal((installed, BunLocator.ProgramFolderSource, true), ((string)readiness["bun"]!["path"]!, (string)readiness["bun"]!["source"]!, (bool)readiness["bun"]!["pinned"]!));
+        Assert.Equal((installed, BunLocator.ProgramFolderSource), ((string)readiness["bun"]!["path"]!, (string)readiness["bun"]!["source"]!));
 
         var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
         var done = await FinishedAsync(server, workspace, id);
         var result = done["result"]!;
         Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
-        Assert.Equal((installed, BunLocator.ProgramFolderSource, BunPin.BuiltIn.Version, BunPin.BuiltIn.ProgramSha256(BunLocator.CurrentRid()), true),
-            ((string)result["bun"]!["path"]!, (string)result["bun"]!["found_by"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["sha256"]!, (bool)result["bun"]!["pinned"]!));
-        Assert.Null((string?)result["bun"]!["allowed_by"]);
+        Assert.Equal((installed, BunPin.BuiltIn.Version, BunPin.BuiltIn.ProgramSha256(BunLocator.CurrentRid())),
+            ((string)result["bun"]!["path"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["sha256"]!));
+        // the record names the program and its pin; how it was found is not part of it
+        Assert.Equal(["path", "version", "sha256", "pin"], result["bun"]!.AsObject().Select(p => p.Key));
         Assert.StartsWith($"Bun {BunPin.BuiltIn.Version} (SHA-256 ", (string)result["notes"]!.AsArray()[0]!);
         Directory.Delete(program, true);
     }
@@ -467,12 +471,12 @@ public sealed class WorkspaceBuildTests
         await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, other));
         var (_, workspace) = await DraftAsync(server);
 
-        // the server says it cannot build, and why: the program, how it was found, its hash, and the setting that would allow it
+        // the server says it cannot build, and why: the program, how it was found, its hash, and where the pinned Bun is
         var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
         Assert.False((bool)readiness["ready"]!);
         var problem = readiness["problems"]!.AsArray().Select(p => (string)p!).Single(p => p.Contains(other, StringComparison.Ordinal));
         Assert.Contains($"(found by --bun) has SHA-256 {sha}", problem);
-        Assert.Contains("apps.allowedBunSha256", problem);
+        Assert.Contains("Use the pinned Bun", problem);
 
         var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
         Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
@@ -482,46 +486,16 @@ public sealed class WorkspaceBuildTests
     }
 
     [Fact]
-    public async Task A_bun_whose_hash_an_administrator_allowed_builds_and_the_build_record_names_the_hash_and_the_setting()
-    {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
-        // another program than the pinned one: a script that runs the pinned Bun, so the build works and only the hash differs
-        var folder = Directory.CreateTempSubdirectory("ddw-bun-").FullName;
-        var (other, sha) = Script(folder, $"exec '{NeedBun()}' \"$@\"\n");
-        Assert.NotEqual(BunPin.BuiltIn.ProgramSha256(BunLocator.CurrentRid()), sha);
-        var directory = Directory.CreateTempSubdirectory("ddw-settings-").FullName;
-        File.WriteAllText(Path.Combine(directory, "server.yaml"), $"apps:\n  allowedBunSha256: [{sha.ToUpperInvariant()}]\n");
-        var allowed = WorkspaceAppSettings.Load(directory).AllowedBunSha256;
-        Assert.Equal([sha], allowed);
-        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 120, other) { AllowedBunSha256 = allowed });
-        var (_, workspace) = await DraftAsync(server);
-
-        var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
-        Assert.True((bool)readiness["ready"]!, readiness.ToJsonString());
-        Assert.Equal((false, true, sha), ((bool)readiness["bun"]!["pinned"]!, (bool)readiness["bun"]!["allowed_by_setting"]!, (string)readiness["bun"]!["sha256"]!));
-
-        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
-        var done = await FinishedAsync(server, workspace, id);
-        var result = done["result"]!;
-        Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
-        Assert.Equal((sha, other, false, "apps.allowedBunSha256"), ((string)result["bun"]!["sha256"]!, (string)result["bun"]!["path"]!, (bool)result["bun"]!["pinned"]!, (string?)result["bun"]!["allowed_by"]));
-        Assert.Equal($"Bun at {other} (SHA-256 {sha}), allowed by apps.allowedBunSha256: it is not the pinned Bun {BunPin.BuiltIn.Version}, found by --bun.", (string)result["notes"]!.AsArray()[0]!);
-        Directory.Delete(folder, true);
-        Directory.Delete(directory, true);
-    }
-
-    [Fact]
-    public void An_allowed_bun_is_named_by_a_sha256_and_anything_else_is_refused_naming_the_file_and_line()
+    public void A_server_yaml_that_still_allows_another_bun_by_its_hash_is_refused_naming_the_setting_and_the_line()
     {
         var directory = Directory.CreateTempSubdirectory("ddw-settings-").FullName;
         try
         {
-            Assert.Empty(WorkspaceAppSettings.Load(directory).AllowedBunSha256);                // no allowance unless an administrator writes one
-            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  allowedBunSha256:\n    - 1.2.0\n");
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), $"apps:\n  isolation: auto\n  allowedBunSha256: [{new string('a', 64)}]\n");
             var refused = Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message;
-            Assert.Contains("server.yaml, line 3: apps.allowedBunSha256 lists the SHA-256 of each Bun program", refused);
-            File.WriteAllText(Path.Combine(directory, "server.yaml"), $"apps:\n  allowedBunSha256: {new string('a', 64)}\n");
-            Assert.Contains("apps.allowedBunSha256 is a list of SHA-256 values", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+            Assert.Contains("server.yaml, line 3: apps.allowedBunSha256 is no longer a setting: a build runs only the pinned Bun that the Workspace's image carries beside the program", refused);
+            Assert.EndsWith("Delete the line.", refused);
+            Assert.DoesNotContain("allowedBunSha256", WorkspaceAppSettings.Keys);
         }
         finally { Directory.Delete(directory, true); }
     }

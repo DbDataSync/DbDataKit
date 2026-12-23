@@ -164,8 +164,6 @@ public static class WorkspaceManagement
                 ["bun"] = readiness.BunPath is null ? null : new JsonObject
                 {
                     ["path"] = readiness.BunPath, ["source"] = readiness.BunSource, ["sha256"] = readiness.Bun?.Identity?.Sha256, ["version"] = readiness.Bun?.Identity?.Version,
-                    // the pinned Bun, or another program an administrator allowed by its SHA-256 (apps.allowedBunSha256)
-                    ["pinned"] = readiness.Bun?.Pinned ?? false, ["allowed_by_setting"] = readiness.Bun?.AllowedBySetting ?? false,
                 },
                 ["isolation"] = new JsonObject { ["setting"] = readiness.Isolation, ["available"] = readiness.CanIsolate },
                 ["sandbox"] = readiness.Sandbox is { } sandbox ? new JsonObject { ["missing"] = sandbox.Missing, ["socket"] = sandbox.Socket, ["launcher"] = sandbox.Launcher } : null,
