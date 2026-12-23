@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DbDataKit.Scripting;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>What <c>DriverLibrariesPart.BuildAsync</c> wrote for one library or compiled driver.</summary>
 /// <param name="Kind"><c>library</c> (<c>libraries/&lt;id&gt;</c>) or <c>driver</c> (<c>drivers/&lt;id&gt;</c>, a <c>driver.csx</c>).</param>

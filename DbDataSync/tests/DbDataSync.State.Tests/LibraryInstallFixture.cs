@@ -1,4 +1,4 @@
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.State.Tests;
 

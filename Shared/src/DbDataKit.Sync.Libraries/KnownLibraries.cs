@@ -1,6 +1,6 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <param name="Id">A short, stable catalog id an operator can type instead of spelling out the
 /// package id and factory type by hand — <c>mysql-connector</c>, not

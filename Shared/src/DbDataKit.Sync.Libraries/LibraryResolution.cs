@@ -1,6 +1,6 @@
 using DbDataKit.Scripting;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>
 /// How a library's packages become files: the resolver of <c>DbDataKit.Scripting</c> with the library's own folder as its package store (<c>libraries/&lt;id&gt;/lib/</c>, which is not tracked in git) and

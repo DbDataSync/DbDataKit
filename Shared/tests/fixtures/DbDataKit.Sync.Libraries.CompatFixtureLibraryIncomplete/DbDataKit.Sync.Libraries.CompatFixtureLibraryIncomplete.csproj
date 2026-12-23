@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The "incompatible version" half of the fixture pair — see
+    DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete's own csproj comment for the shape and why
+    <AssemblyName> is pinned to the identical simple name as that sibling project.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Library</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <AssemblyName>DbDataKit.Sync.Libraries.CompatFixtureLibrary</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+  </ItemGroup>
+
+</Project>

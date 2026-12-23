@@ -45,7 +45,7 @@ public static class ScriptCommand
         switch (args[0].ToLowerInvariant())
         {
             case "list":
-                var scripts = List(repository);
+                var scripts = ScriptList.Of(repository);
                 if (data is not null) data["scripts"] = scripts;
                 if (json) Console.WriteLine(JsonSerializer.Serialize(new { scripts }, Json));
                 else foreach (var script in scripts) Console.WriteLine(script.Error is null ? $"{script.Name}\t{script.Kind}" : $"{script.Name}\t(unreadable: {script.Error})");
@@ -74,9 +74,6 @@ public static class ScriptCommand
         Console.Error.WriteLine("Usage: dbdatasync script list | script test <name> [--rows <n>] [--repo <path>] [--json]");
         return 1;
     }
-
-    /// <summary>The scripts and the slot each fills (<see cref="ScriptList"/>).</summary>
-    public static IReadOnlyList<ScriptEntry> List(ConfigRepository repository) => ScriptList.Of(repository);
 
     /// <summary>Compiles the script and runs it against generated sample input (<see cref="ScriptSampleTest"/>). Never opens a connection.</summary>
     public static async Task<TestOutcome> TestAsync(ConfigRepository repository, string name, int rows)

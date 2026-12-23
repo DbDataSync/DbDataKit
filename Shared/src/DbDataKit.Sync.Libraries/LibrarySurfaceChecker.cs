@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>The answer to "does this installed library still have everything the driver's IL uses" —
 /// <see cref="Compatible"/> true and an empty <see cref="MissingMembers"/> for a clean check.</summary>

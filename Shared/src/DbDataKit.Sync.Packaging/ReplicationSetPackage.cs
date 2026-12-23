@@ -6,10 +6,9 @@ using DbDataKit.Sync.Core.Lineage;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
-using DbDataKit.Sync.Packaging;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
-namespace DbDataSync.TaskRunner.Runner;
+namespace DbDataKit.Sync.Packaging;
 
 /// <summary>One file of the package: where it goes inside it and where it is now.</summary>
 public sealed record SetPackageFile(string Path, string Source);
@@ -55,7 +54,7 @@ public static class ReplicationSetPackage
     public const string RepoDir = DefinitionFiles.RepoDir;
 
     /// <summary>The name of the set's manual-only provisioning task (the job <c>ProvisionJob</c>); a replication may not take it.</summary>
-    public const string ProvisionTask = DbDataSync.State.RunnerTaskNames.Provision;
+    public const string ProvisionTask = RunnerTaskNames.Provision;
 
     /// <summary>The name of the set's manual, read-only preflight (the job <c>SetPreflightJob</c>), which a control service runs before it serves a version in production; a replication may not take it.</summary>
     public const string PreflightTask = Preflight.TaskName;
@@ -108,7 +107,7 @@ public static class ReplicationSetPackage
     }
 
     /// <summary>A name as the runner's name rule (lower-case letters, digits, <c>-</c> and <c>_</c>, starting with a letter or digit) writes it: what is not allowed becomes <c>-</c>.</summary>
-    public static string NameOf(string text) => DbDataSync.State.RunnerTaskNames.Of(text);
+    public static string NameOf(string text) => RunnerTaskNames.Of(text);
 
     /// <summary>The slot a connection becomes: its name in the identifier alphabet (lower-case letters, digits and <c>_</c>, starting with a letter).</summary>
     public static string SlotNameOf(string connection) => ConnectionSlots.NameOf(connection);
