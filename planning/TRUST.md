@@ -152,6 +152,43 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
 
+### TRUST-P7: the keys and the records move into the signer's container once, by the host on the machine (awaiting the owner)
+
+Today the signer runs in the console's process: its keys are in the console's secret store and its records in `signer/signer-records.json` in the
+console's volume. When the host starts the signer in a container of its own, they move there. Example: an administrator upgrades a machine whose
+console has 12 joined servers to the release with the signer's container. At its next start the host stops the console, moves the issuing key, the
+policy key, the root (when the signer still holds it) and the records file into the signer's folder, deletes them from the console's store and
+volume, starts the signer and then the console. The 12 servers keep their certificates and renew as before, and the host's output says what moved.
+
+- A (recommended): the host moves them once, on the machine, while the console is stopped. The keys never travel over a channel the console's
+  container can read, and nobody joins again. The host refuses to start the console while the console's store still holds a key the signer has,
+  naming it.
+- B: a new signer makes a new root, and every server and machine joins again with a new command. Simpler to build, a clean break for every install.
+- C: the console hands the keys to the signer over the `signer` call. The console's container would read and send the keys, which is what the
+  signer's container exists to prevent.
+
+### TRUST-P8: the signer is a program and image of its own, released with the services (awaiting the owner)
+
+The signer's container needs a program. Example: `images.json` of a release lists `dbdatakit-signer@sha256:...` beside the console's image; the
+host on the console's machine starts it with no network and only its own folder, and the image holds `dotnet` and the signer's program only.
+
+- A (recommended): a product folder `DbDataSigner/` with the program `dbdatakit-signer` and its own image, in the same release as the console's
+  image, so the console and the signer always speak the same version of `signer/1`. One more image to build, attest and pin.
+- B: the host's own image started as the signer (`dbdatakit signer serve`). No new image, but the host is released apart from the services, so the
+  console and the signer could be a release apart, and the signer's container would carry the host's whole program.
+
+### TRUST-P9: the host keeps a sealed copy of the signer's records each day (awaiting the owner)
+
+The state backup does not hold the signer's records, and losing them makes every server and machine join again. Example: `host.yaml` names
+`signer: {backup_directory: /backup/signer}`; each day the host writes `signer-records-<date>.sealed` there, sealed under the host's master key,
+and keeps the last 14. After the signer's disk is lost, an administrator restores the master key (`dbdatakit key import`), the root
+(`trust replace-keys` on the signer's machine) and the newest copy (`dbdatakit signer restore <file>`); the signer finds it was restored when a peer
+holds a higher policy number and waits for `confirm-restore`.
+
+- A (recommended): a daily sealed copy to a folder `host.yaml` names, as the state backup's housekeeping does; without the setting, the host's
+  status warns that nothing backs up the signer's records.
+- B: no copy of the signer's own: the machine's backup of its host folders is the only one, as for the services' certificates today.
+
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.
