@@ -3,11 +3,11 @@ import { signInNewAdmin } from './people'
 import { SERVER, mockWorkspace } from './workspace-fake'
 
 // Plan 27a IX24 (and IX20): the integration editor in a workspace, through the console. Make an integration project, see its tasks, code and tests, add a task (the manifest, a job class and a test change together), break a source file
-// and see the check name it with its line, fix it, run the tests (a build) and publish the package to a Runner channel. The Workspace server is mocked in the page (`workspace-fake.ts`), so the story needs the signed-in console only.
+// and see the check name it with its line, fix it, build the package (the tests are listed, not run there) and publish the package to a Runner channel. The Workspace server is mocked in the page (`workspace-fake.ts`), so the story needs the signed-in console only.
 // It signs in a new administrator, so its name sorts after `first-run` and `identity-home` (ci-lessons). WRITTEN, NOT RUN where it was written (no console build or browser there): the screens' own logic is vitest (`IntegrationPanel.test.tsx`).
 test.setTimeout(120_000)
 
-test('an integration project: tasks, code and tests, a new task, a finding with its file, the tests run as a build, and the package is published to a Runner', async ({ page, context, baseURL }) => {
+test('an integration project: tasks, code and tests, a new task, a finding with its file, a build, and the package is published to a Runner', async ({ page, context, baseURL }) => {
   await signInNewAdmin(page, context, baseURL!, 'Integration Author', `integration-editor-${Date.now()}@example.com`)
   await mockWorkspace(page)
   await page.goto(`/servers/${SERVER}`)
@@ -28,6 +28,7 @@ test('an integration project: tasks, code and tests, a new task, a finding with 
   await expect(page.locator('[data-testid="wsp-int-task"][data-name="hello"]')).toBeVisible()
   await expect(page.locator('[data-testid="wsp-int-code"][data-path="src/hello.csx"]')).toHaveAttribute('data-errors', '0')
   await expect(page.locator('[data-testid="wsp-int-test"][data-path="tests/hello.csx"]')).toBeVisible()
+  await expect(page.getByTestId('wsp-int-tests-not-run')).toContainText('not run here')
 
   // the manifest opens as a form, with its YAML under a tab
   await page.getByTestId('wsp-int-open-manifest').click()
@@ -56,8 +57,8 @@ test('an integration project: tasks, code and tests, a new task, a finding with 
   await page.getByTestId('wsp-save').click()
   await expect(page.getByTestId('wsp-dirty')).toHaveCount(0)
 
-  // run the tests: a build, shown on the Builds tab, then publish to the Runner target
-  await page.getByTestId('wsp-int-run-tests').click()
+  // build the package, shown on the Builds tab, then publish to the Runner target
+  await page.getByTestId('wsp-int-build').click()
   const done = page.locator('[data-testid="wsp-build-detail"][data-status="succeeded"]')
   await expect(done).toBeVisible({ timeout: 15_000 })
   await done.getByTestId('wsp-publish-target').selectOption('plant')
