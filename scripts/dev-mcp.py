@@ -291,6 +291,10 @@ class Forwarder:
         url, bearer = endpoint(self.root, entry["route"])
         return url, bearer, self.remote_name(entry), entry["route"]
 
+    def known(self) -> set[str]:
+        """The SHA-256 of each certificate a call may be answered with."""
+        return fingerprints(self.root)
+
     def call(self, name, arguments) -> dict:
         entry = self.entries.get(name)
         if entry is None:
@@ -298,7 +302,7 @@ class Forwarder:
         who = entry.get("route", "")
         try:
             url, bearer, remote, who = self.target(entry)
-            known = fingerprints(self.root)
+            known = self.known()
             self.next_id += 1
             status, answer = post(url, {"jsonrpc": "2.0", "id": self.next_id, "method": "tools/call", "params": {"name": remote, "arguments": arguments}},
                                   bearer, known)
