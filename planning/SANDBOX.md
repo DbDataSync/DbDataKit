@@ -591,7 +591,7 @@ proxy second, so the list holds `https://api.nuget.org` and the proxy.
 whether a proxy changes what an entry means; and how this meets the operating-system rules of the design above, one of which is a forward proxy that is the
 only way out.
 
-### From SYNCAUTHORING: drivers, dialects, databases and connection pages
+### From SYNCAUTHORING: drivers, dialects and databases
 
 These open designs came from SYNCAUTHORING. They belong with hosted connections and connectors.
 
