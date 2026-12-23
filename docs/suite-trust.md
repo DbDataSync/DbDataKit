@@ -289,7 +289,7 @@ certificate and decides by the one it is given:
   ```
   the policy does not let runner group eu call the area data of gateway group main
   ```
-- **A caller with no certificate** is refused, unless it is a person's own command line on the Gateway (below).
+- **A caller with no certificate** is refused.
 
 Each service names the console's address only once, when it joins; it never keeps a list of the clients that may call it.
 
