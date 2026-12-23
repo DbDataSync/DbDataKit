@@ -16,7 +16,7 @@ links out to the report on its server.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| REPORTCATALOGS-2 | The catalog read task on any Runner: the package `report-catalogs` with its task `read`, slots resolved by `RunnerSlotResolver` for the kind `report-catalog` and bound on the Runner like any package's (CONNECTIONS' one slot form), the snapshot published over TRUSTZONES-9. The snapshot carries the report server's address (not a secret: the person's own browser signs in to the report server), so the Gateway builds each entry's link without a connection of its own | TRUSTZONES-9 | M | a Runner task reads a recorded SSRS catalog and the linked Gateway shows its list; each entry's link is built from the address in the snapshot with no connection on the Gateway; "read now" is the Runner's run-now |
+| REPORTCATALOGS-2 | The catalog read task on any Runner: the package `report-catalogs` with its task `read`, slots resolved by `RunnerSlotResolver` for the kind `report-catalog` and bound in the Runner's `bindings.yaml` like any package's slots (`docs/channel-bindings.md`), the snapshot published over TRUSTZONES-9. The snapshot carries the report server's address (not a secret: the person's own browser signs in to the report server), so the Gateway builds each entry's link without a connection of its own | TRUSTZONES-9 | M | a Runner task reads a recorded SSRS catalog and the linked Gateway shows its list; each entry's link is built from the address in the snapshot with no connection on the Gateway; "read now" is the Runner's run-now |
 | REPORTCATALOGS-3 | The Gateway's half of the catalog host: the Gateway shows the list (each report opens on its own server, which renders it and checks the person's sign-in): a provider per catalog from the snapshots its channel holds, the merged view per person, the console's relay of `/api/v1/catalog...`; the app manifest's `catalogs` and the instance's `frame` origins reach the merge | REPORTCATALOGS-2 | M | `DbDataGateway.Tests`: an item the person may see is listed, one they may not is not; the console's Catalog tab lists both providers |
 | REPORTCATALOGS-4 | A real report server: record the SSRS and PBIRS answers the tests replay, and the Windows sign-in of the `report-catalog` connection | REPORTCATALOGS-2 | S | checked by hand on a Windows host with a report server (none in CI); the recordings replace the hand-written fixtures |
 
@@ -35,5 +35,5 @@ None.
 
 ## Shared areas touched
 
-- `DbDataKit.ReportCatalogs`, `DbDataKit.Jobs` (slot resolver), the bindings reader (`bindings: 1`), the Gateway's catalog routes.
-- `docs/formats.json` (`bindings` additive), `docs/ui-editors.md`, `docs/views.md`.
+- `DbDataKit.ReportCatalogs`, `DbDataKit.Jobs` (slot resolver), the Gateway's catalog routes.
+- `docs/ui-editors.md`, `docs/views.md`.
