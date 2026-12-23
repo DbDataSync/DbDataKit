@@ -23,10 +23,10 @@ public sealed class PrimaryPassOutcomeTests : IDisposable
         _dbPath = Path.Combine(Path.GetTempPath(), $"dbdatasync-outcome-tests-{Guid.NewGuid():N}.db");
         _database = new StateDatabase(_dbPath);
         _watermarks = new ChangeWatermarkStore(_database);
-        _state = new LocalRunnerState(
+        _state = new StoreRunnerState(
             new TaskRunStore(_database), new WorkQueueStore(_database), new RunLockStore(_database),
             _watermarks, new VerificationResultStore(_database), new LogWriter(_database),
-            new BulkLoadBatchStore(_database), new Lazy<IInitialLoadEnqueuer>(() => new NeverCalledInitialLoadEnqueuer()));
+            new BulkLoadBatchStore(_database));
     }
 
     public void Dispose()
