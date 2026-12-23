@@ -45,9 +45,10 @@ public sealed class ScriptBuildEngine(string script) : IBuildEngine
 
     public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, ["project", "model", "create", name, "--kind", kind, .. connections.SelectMany(c => new[] { "--connection", c }), "--project", root]);
-    public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken) =>
+    // the command line reads mapped models only from a connection, so a catalog cache is Build's engine's alone (InProcessBuildEngine)
+    public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => cache is not null ? throw new NotSupportedException() :
         Run(cancellationToken, root, ["project", "model", "update", .. paths, "--offline", check ? "--check" : "--write", .. Updating(answers, acceptInferred), "--project", root]);
-    public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken) =>
+    public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken) => cache is not null ? throw new NotSupportedException() :
         Run(cancellationToken, root, ["project", "update", .. selectors, "--offline", .. check ? new[] { "--check" } : [], .. Updating(answers, acceptInferred), "--project", root]);
     public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, ["project", "tests", "list", .. Kind(kind), .. tags.SelectMany(t => new[] { "--tag", t }), "--project", root]);

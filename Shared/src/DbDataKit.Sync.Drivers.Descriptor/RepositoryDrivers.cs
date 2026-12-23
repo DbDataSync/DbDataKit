@@ -32,7 +32,7 @@ public static class RepositoryDrivers
     /// </summary>
     public static async Task<DriverInstallResult> InstallDescriptorAsync(
         string repoRoot, string id, string? library, string? version, string? template = null, string? displayName = null, string? factoryType = null,
-        string? source = null, CancellationToken cancellationToken = default)
+        string? source = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         RepositoryLibraries.RequireName(id, "driver");
         KnownDriverEntry? known = null;
@@ -57,7 +57,7 @@ public static class RepositoryDrivers
         {
             var factory = factoryType ?? catalog?.FactoryType ?? KnownLibraries.TryGet(libraryId)
                 ?? throw new RepositoryRequestException($"'{libraryId}' has no known DbProviderFactory type: name one, as \"Namespace.FactoryClass, AssemblyName\".");
-            try { await LibraryInstaller.InstallAsync(repoRoot, libraryId, [new PackageRef(libraryId, version)], factory, source, cancellationToken); }
+            try { await LibraryInstaller.InstallAsync(repoRoot, libraryId, [new PackageRef(libraryId, version)], factory, source, cancellationToken, httpHandler); }
             catch (InvalidOperationException ex) { throw new RepositoryRequestException(ex.Message, ex); }
         }
 
@@ -70,7 +70,7 @@ public static class RepositoryDrivers
 
     /// <summary>Installs a compiled driver: restores <paramref name="package"/> into the driver's own store and writes a <c>driver.csx</c> that ends with <c>new <paramref name="driverType"/>()</c>.</summary>
     public static async Task<DriverInstallResult> InstallCompiledAsync(
-        string repoRoot, string id, PackageRef package, string driverType, string? source = null, CancellationToken cancellationToken = default)
+        string repoRoot, string id, PackageRef package, string driverType, string? source = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         RepositoryLibraries.RequireName(id, "driver");
         var driverDir = Path.Combine(DriversDir(repoRoot), id);
@@ -81,7 +81,7 @@ public static class RepositoryDrivers
         try
         {
             Directory.CreateDirectory(driverDir);
-            await LibraryResolution.RestoreAsync(driverDir, [package], source, cancellationToken, lockFileName: CompiledDriverManifest.LockFileName);
+            await LibraryResolution.RestoreAsync(driverDir, [package], source, cancellationToken, lockFileName: CompiledDriverManifest.LockFileName, httpHandler: httpHandler);
         }
         catch (InvalidOperationException ex)
         {
@@ -93,7 +93,7 @@ public static class RepositoryDrivers
     }
 
     /// <summary>Restores a compiled driver's store from its <c>driver.csx</c>, afresh. A descriptor driver has no store of its own: its library is restored as a library.</summary>
-    public static async Task SyncAsync(string repoRoot, string id, string? source = null, CancellationToken cancellationToken = default)
+    public static async Task SyncAsync(string repoRoot, string id, string? source = null, CancellationToken cancellationToken = default, Func<HttpMessageHandler>? httpHandler = null)
     {
         RepositoryLibraries.RequireName(id, "driver");
         var driverDir = Path.Combine(DriversDir(repoRoot), id);
@@ -104,7 +104,7 @@ public static class RepositoryDrivers
             var manifest = CompiledDriverManifest.Read(manifestPath);
             var libDir = LibraryPaths.LibDir(driverDir);
             if (Directory.Exists(libDir)) Directory.Delete(libDir, recursive: true);
-            await LibraryResolution.RestoreAsync(driverDir, manifest.Packages, source, cancellationToken, lockFileName: CompiledDriverManifest.LockFileName);
+            await LibraryResolution.RestoreAsync(driverDir, manifest.Packages, source, cancellationToken, lockFileName: CompiledDriverManifest.LockFileName, httpHandler: httpHandler);
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException) { throw new RepositoryRequestException(ex.Message, ex); }
     }

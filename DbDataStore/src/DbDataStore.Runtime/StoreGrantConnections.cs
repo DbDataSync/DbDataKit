@@ -6,10 +6,10 @@ using DbDataKit.DataModel.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.Secrets;
 
-namespace DbDataStore.Server;
+namespace DbDataStore.Runtime;
 
 /// <summary>
-/// How the <c>dbdatastore</c> runtime opens a model's storage inside a task (plan 33 SC24): the slot <c>storage</c> is a <see cref="StorageGrant"/>, made here from what the runner handed it (<see cref="SlotFactory"/>, set as
+/// How the <c>dbdatastore-runtime</c> program opens a model's storage inside a task: the slot <c>storage</c> is a <see cref="StorageGrant"/>, made here from what the runner handed it (<see cref="SlotFactory"/>, set as
 /// <c>RemoteRunOptions.SlotFactory</c>), with the connection's definition as the runner keeps it (secret references only, never resolved here), the address and the login of the grant, through the shared providers. SQL Server and
 /// PostgreSQL, the engines a model's storage supports. The login is wiped once the connection is open. The drivers are this program's, not the library's, so a server that only builds a model's package reaches no data source.
 /// </summary>

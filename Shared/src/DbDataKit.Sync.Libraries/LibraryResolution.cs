@@ -17,8 +17,9 @@ public static class LibraryResolution
     /// <summary>How a message names the lock file: its folder (the library's id) and name, for example <c>mysql/library.lock</c>.</summary>
     private static string DisplayName(string libraryDir, string lockFileName) => $"{Path.GetFileName(libraryDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}/{lockFileName}";
 
-    private static PackageResolverOptions Options(string libraryDir, IReadOnlyList<PackageSource> sources, bool offline, LockFile pins, IReadOnlyList<string>? rids = null) => new()
+    private static PackageResolverOptions Options(string libraryDir, IReadOnlyList<PackageSource> sources, bool offline, LockFile pins, IReadOnlyList<string>? rids = null, Func<HttpMessageHandler>? httpHandler = null) => new()
     {
+        HttpHandler = httpHandler,
         Rids = rids ?? Platform.RidChain(),
         Store = new PackageStore(LibraryPaths.LibDir(libraryDir)),
         Sources = sources,
@@ -28,10 +29,10 @@ public static class LibraryResolution
     };
 
     /// <summary>Resolves the packages from a feed into the library's store, records their hashes in <c>library.lock</c> (the lock file is created by the first resolution; a package whose bytes differ from its pin is refused, naming the package, the version and the file) and returns the closure.</summary>
-    public static async Task<Closure> RestoreAsync(string libraryDir, IReadOnlyList<PackageRef> packages, string? source, CancellationToken cancellationToken = default, string lockFileName = LockFileName, IReadOnlyList<string>? rids = null)
+    public static async Task<Closure> RestoreAsync(string libraryDir, IReadOnlyList<PackageRef> packages, string? source, CancellationToken cancellationToken = default, string lockFileName = LockFileName, IReadOnlyList<string>? rids = null, Func<HttpMessageHandler>? httpHandler = null)
     {
         var pins = LockFile.Read(LockPath(libraryDir, lockFileName), DisplayName(libraryDir, lockFileName));
-        using var resolver = new PackageResolver(Options(libraryDir, [new PackageSource(source ?? DefaultSource)], offline: false, pins, rids));
+        using var resolver = new PackageResolver(Options(libraryDir, [new PackageSource(source ?? DefaultSource)], offline: false, pins, rids, httpHandler));
         var closure = await resolver.ResolveAsync(packages.Select(p => PackageRequest.Exact(p.Id, p.Version)), cancellationToken).ConfigureAwait(false);
         pins.Replace(closure.Packages);
         pins.Write(LockPath(libraryDir, lockFileName));

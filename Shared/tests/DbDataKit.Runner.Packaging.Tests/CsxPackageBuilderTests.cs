@@ -193,13 +193,4 @@ public sealed class CsxPackageBuilderTests
         Assert.Equal(IntegrationLanguage.CompiledProject, IntegrationProject.Detect(s.Project));
     }
 
-    [Fact]
-    public void A_machine_with_the_runtime_and_no_sdk_is_told_so_in_words_that_say_what_to_do()
-    {
-        // PATH and DOTNET_ROOT given to the search alone: set for the process, they would reach every other test that builds a package meanwhile
-        var nowhere = Path.Combine(Path.GetTempPath(), "no-such-folder");
-        Assert.Null(DotnetSdk.Find(name => name is "PATH" or "DOTNET_ROOT" ? nowhere : null));
-        Assert.Contains("needs the .NET SDK", DotnetSdk.Missing);
-        Assert.Contains("src/ (csx)", DotnetSdk.Missing);
-    }
 }

@@ -6,7 +6,7 @@ using DbDataKit.Tracking.Build;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What a refresh task is started with: the connection and the plan (the manifest's inputs `connection` and `plan`, with the plan's default `default`).</summary>
 public sealed record RefreshInput(string Connection, string Plan = "default");
@@ -26,7 +26,7 @@ public static class RefreshCounters
 public sealed record LoadResult(string Name, string State, string? Detail, long Rows);
 
 /// <summary>
-/// One refresh plan as a runner task (plan 28c E01): runs `connection refresh &lt;connection&gt; &lt;plan&gt; --project &lt;package directory&gt;` in this process through <see cref="CliApp"/>, so the rows written to the target
+/// One refresh plan as a runner task: runs `connection refresh &lt;connection&gt; &lt;plan&gt;` in this process with the command's own class (<see cref="BuildCall.Refresh"/>), so the rows written to the target
 /// and the tracking rows are exactly what the same command gives, and maps the command's document onto the run's end: no failed load is `Succeeded`, some failed loads with others done (`on_failure: continue`) is `CompletedWithFailures`,
 /// and a refused or failed plan is `Failed` with the diagnostic code or the load named. The logins come from `DBDATAKIT_BUILD_&lt;CONNECTION&gt;_&lt;READ|WRITE&gt;` in the environment, as for the command.
 /// </summary>
@@ -59,7 +59,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }
     }
 
-    /// <summary>The follower step after a refresh (plan 28c E16): the tracking rows the refresh wrote are copied into the runner's state. Never fails the run, and never takes longer than a minute.</summary>
+    /// <summary>The follower step after a refresh: the tracking rows the refresh wrote are copied into the runner's state. Never fails the run, and never takes longer than a minute.</summary>
     private async Task CopyTrackingAsync(string project, Func<string, string?> env, CancellationToken ct)
     {
         try
@@ -76,17 +76,17 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 
     private async Task RefreshAsync(string project, Func<string, string?> Env, CancellationToken ct)
     {
-        var args = new[] { "connection", "refresh", Input.Connection, Input.Plan, "--project", project, "--format", "json" };
+        var call = BuildCall.Refresh(Input.Connection, Input.Plan, project);
         Status($"refresh {Input.Connection} {Input.Plan}");
-        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
+        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target
         using var journalState = TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking));
-        // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run (plan 35 I3)
+        // the checks of the models that loaded are evaluated after the loads, in this process, and recorded in the Runner's quality module under this run
         using var qualityResults = ModelQuality.UseRunner(Quality);
-        var (exit, document) = await Task.Run(() => Invoke(args, Env), ct).ConfigureAwait(false);
+        var (exit, document) = await Task.Run(() => Invoke(call, Env), ct).ConfigureAwait(false);
         using var _ = document;
 
         var data = document.RootElement.TryGetProperty("data", out var d) ? d : default;
-        if (exit == CliApp.ExitBusy) throw new TaskFailureException(TaskFailureKind.Temporary, $"Another refresh of `{Input.Connection}` holds the lock ({Describe(document)}).");
+        if (exit == CommandExit.Busy) throw new TaskFailureException(TaskFailureKind.Temporary, $"Another refresh of `{Input.Connection}` holds the lock ({Describe(document)}).");
 
         var results = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("results", out var r) && r.ValueKind == JsonValueKind.Array ? Results(r) : null;
         if (results is null) throw FailureOf(exit, document);
@@ -102,7 +102,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }, ct).ConfigureAwait(false);
 
         var outcome = data.TryGetProperty("outcome", out var o) ? o.GetString() : null;
-        if (outcome is "failed" or "stopped" || (exit != CliApp.ExitOk && !results.Any(l => l.State == "failed")))
+        if (outcome is "failed" or "stopped" || (exit != CommandExit.Ok && !results.Any(l => l.State == "failed")))
         {
             var first = results.FirstOrDefault(l => l.State == "failed");
             throw new TaskFailureException(TaskFailureKind.Permanent, first is null ? $"The refresh ended {outcome ?? "with exit code " + exit}: {Describe(document)}" : $"The load `{first.Name}` failed and no load of the plan finished", first?.Name);
@@ -110,8 +110,8 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
     }
 
     /// <summary>
-    /// The loads that finished, as the run's lineage (plan 24a UC13): the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the Gateway groups it is linked with that they changed, under the names the deleted Build server used
-    /// (plan 33 SC23) (<see cref="BuildLineage.LoadedDatasets"/>). A dry run and a refresh that loaded nothing report nothing; a failure to name them is a line of the log,
+    /// The loads that finished, as the run's lineage: the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the Gateway groups it is linked with that they changed, under the names the deleted Build server used
+    /// (<see cref="BuildLineage.LoadedDatasets"/>). A dry run and a refresh that loaded nothing report nothing; a failure to name them is a line of the log,
     /// never a failure of the run.
     /// </summary>
     private void ReportLineage(string project, Func<string, string?> env, JsonDocument document)
@@ -129,20 +129,19 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         }
     }
 
-    internal static (int Exit, JsonDocument Document) Invoke(string[] args, Func<string, string?> env)
+    /// <summary>Runs the command in this process and keeps its JSON document; what it said is printed to the run's log as it would be on a terminal.</summary>
+    internal static (int Exit, JsonDocument Document) Invoke(BuildCall call, Func<string, string?> env)
     {
-        var output = new StringWriter { NewLine = "\n" };
-        var error = new StringWriter { NewLine = "\n" };
-        var exit = CliApp.Run(args, output, error, TextReader.Null, interactive: false, environment: env);
+        var (exit, output, error) = call.Run(env);
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(output.ToString());
+            document = JsonDocument.Parse(output);
         }
         catch (JsonException)
         {
             // a command that failed before it wrote its document (the guard writes text); keep what it said
-            document = JsonDocument.Parse(JsonSerializer.Serialize(new { exit_code = exit, messages = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries), errors = error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries) }));
+            document = JsonDocument.Parse(JsonSerializer.Serialize(new { exit_code = exit, messages = output.Split('\n', StringSplitOptions.RemoveEmptyEntries), errors = error.Split('\n', StringSplitOptions.RemoveEmptyEntries) }));
         }
 
         foreach (var line in Lines(document, "messages")) Console.Out.WriteLine(line);
@@ -177,11 +176,11 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
 public sealed record CatchUpInput(string Connection = "");
 
 /// <summary>
-/// The follower on its own (plan 28c E16): copies the tracking tables of the project's connections into the runner's <c>build_tracking</c> module, so a copy that was down catches up without a refresh, and a project whose
+/// The follower on its own: copies the tracking tables of the project's connections into the runner's <c>build_tracking</c> module, so a copy that was down catches up without a refresh, and a project whose
 /// refreshes are run by another tool still has its tracking in the runner's state. Reads each target with the read login the run holds; writes only through the runner protocol; never fails because a target or the copy is down
 /// (it says so in its log), only because the project is not there.
 /// </summary>
-[RunnerTask("catch-up")]
+[RunnerTask(TaskName)]
 public sealed class CatchUpJob : RunnerJob<CatchUpInput, NoProgress, NoSlots>
 {
     public const string TaskName = RunnerProject.CatchUpTask;

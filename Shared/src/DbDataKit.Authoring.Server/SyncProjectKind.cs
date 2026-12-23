@@ -11,7 +11,8 @@ namespace DbDataKit.Authoring.Server;
 /// <param name="Platform">The runtime identifier the runners that take the package run on (<c>linux-x64</c> or <c>win-x64</c>), which decides the driver libraries restored into it; null: the platform of the machine this server runs on.</param>
 /// <param name="RuntimeRange">The versions of <c>dbdatasync-runtime</c> the package accepts (<c>2026.12.x</c>); null: the release line of this server's own version.</param>
 /// <param name="NuGetSource">The feed the set's libraries are restored from; null: nuget.org.</param>
-public sealed record SyncPackageSettings(string? Platform = null, string? RuntimeRange = null, string? NuGetSource = null)
+/// <param name="NuGetHandler">Makes the handler the restore's requests go through: the server's outbound gate's, so a download follows the server's outbound list; null: NuGet's own.</param>
+public sealed record SyncPackageSettings(string? Platform = null, string? RuntimeRange = null, string? NuGetSource = null, Func<HttpMessageHandler>? NuGetHandler = null)
 {
     /// <summary>The platform a package is made for: <see cref="Platform"/>, or this machine's.</summary>
     public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") : Platform.Trim();
@@ -186,7 +187,7 @@ public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null
         var part = Directory.CreateTempSubdirectory("ddw-sync-part-").FullName;
         try
         {
-            try { built = await ReplicationSetPackage.AddLibrariesAsync(built, root, Path.Combine(part, "part"), settings.PlatformOrDefault, settings.NuGetSource, cancellationToken); }
+            try { built = await ReplicationSetPackage.AddLibrariesAsync(built, root, Path.Combine(part, "part"), settings.PlatformOrDefault, settings.NuGetSource, cancellationToken, settings.NuGetHandler); }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
                 return new(false, ex.Message, [new("error", "DBD-WS-SYNC-LIBRARIES", ex.Message)]);

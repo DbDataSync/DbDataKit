@@ -22,7 +22,7 @@ namespace DbDataSync.TaskRunner.Tests.Runner;
 
 /// <summary>
 /// Plan 28c slice E03, the smallest real thing: one replication drained by the runner, beside the old path. A real SQL Server source (Change Tracking) and target, the engine started by a runner's executor as the
-/// process of an executable package (<c>dotnet DbDataSync.TaskRunner.dll --runner</c>) from a read-only view, the position kept as the run's checkpoint in the runner's state, and the same replication run by
+/// process of an executable package (<c>dotnet dbdatasync-runtime.dll</c>) from a read-only view, the position kept as the run's checkpoint in the runner's state, and the same replication run by
 /// <see cref="RunExecutor"/> with Sync's own state as the comparison. Needs the engines of <c>testenv.sh env dbdatasync</c> (SQL Server) and, for the runner's state on other engines, those of
 /// <c>testenv.sh env dbdatakit</c>.
 /// </summary>
@@ -260,7 +260,7 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             var candidate = Path.Combine(directory.FullName, "src", "DbDataSync.TaskRunner", "bin", configuration, framework);
-            if (File.Exists(Path.Combine(candidate, "DbDataSync.TaskRunner.runtimeconfig.json"))) return candidate;
+            if (File.Exists(Path.Combine(candidate, SyncRuntime.Program + ".runtimeconfig.json"))) return candidate;
         }
 
         throw new InvalidOperationException("The engine's build output was not found above " + AppContext.BaseDirectory);

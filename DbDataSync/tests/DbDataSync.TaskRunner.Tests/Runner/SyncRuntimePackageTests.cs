@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DbDataKit.Runner;
+using DbDataSync.TaskRunner.Runner;
 using Xunit;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
@@ -47,7 +48,7 @@ public sealed class SyncRuntimePackageTests
 
     public static PackageManifest Expected(string rid, string version) =>
         new("dbdatasync-runtime", $"The dbdatasync engine {version} for {rid}, run by definition packages that name it",
-            new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/DbDataSync.TaskRunner.dll", "--runner"]),
+            new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/" + SyncRuntime.Program + ".dll"]),
             new BuiltAgainst("10.0", "1", "dbdatakit.runner.v1"), [], IsRuntime: true, Version: version, Platform: rid);
 
     [SkippableTheory]

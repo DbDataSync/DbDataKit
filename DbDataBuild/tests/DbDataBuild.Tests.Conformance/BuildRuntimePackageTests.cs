@@ -109,7 +109,10 @@ public class BuildRuntimePackageTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    /// <summary>The published tool's own start, without a runner: it unpacks into the directory it is given, the first start fills it and the others reuse it, two that start together leave one.</summary>
+    /// <summary>
+    /// The published program's own start, without a runner: it unpacks into the directory it is given before it reads its environment, the first start fills it and the others reuse it, two that start together leave one.
+    /// With no runner named in the environment it refuses to run, with the exit code that says so.
+    /// </summary>
     [Fact]
     public async Task The_engine_unpacks_once_into_the_directory_it_is_given_however_many_start_together()
     {
@@ -119,8 +122,9 @@ public class BuildRuntimePackageTests
         {
             async Task<(int Exit, string Out)> Start()
             {
-                var info = new ProcessStartInfo(tool, "--version") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+                var info = new ProcessStartInfo(tool) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
                 info.Environment["DOTNET_BUNDLE_EXTRACT_BASE_DIR"] = extract;
+                info.Environment.Remove(DbDataKit.Runner.Protocol.RunnerProtocolNames.EndpointVariable);
                 using var process = Process.Start(info)!;
                 var text = process.StandardOutput.ReadToEndAsync();
                 var errors = process.StandardError.ReadToEndAsync();
@@ -129,13 +133,13 @@ public class BuildRuntimePackageTests
             }
 
             var together = await Task.WhenAll(Start(), Start(), Start());
-            Assert.All(together, r => Assert.True(r.Exit == 0, r.Out));
-            Assert.Single(Directory.GetDirectories(Path.Combine(extract, "dbdatabuild")));   // <base>/<program>/<one directory per bundle>
+            Assert.All(together, r => Assert.True(r.Exit == DbDataKit.Runner.EngineHost.TaskHostExitCodes.BadEnvironment, r.Out));
+            Assert.Single(Directory.GetDirectories(Path.Combine(extract, BuildRuntimePackage.Name)));   // <base>/<program>/<one directory per bundle>
             var first = BuildOnRunner.Snapshot(extract);
             Assert.Contains(EngineNames.DuckDb, first, StringComparison.OrdinalIgnoreCase);
 
             var later = await Start();
-            Assert.True(later.Exit == 0, later.Out);
+            Assert.True(later.Exit == DbDataKit.Runner.EngineHost.TaskHostExitCodes.BadEnvironment, later.Out);
             Assert.Equal(first, BuildOnRunner.Snapshot(extract));
         }
         finally { try { Directory.Delete(extract, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ } }

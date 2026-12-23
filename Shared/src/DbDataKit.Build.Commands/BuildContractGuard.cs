@@ -4,14 +4,13 @@ using DbDataKit.Build.Models;
 using DbDataKit.Build.Planning;
 using DbDataKit.Lineage;
 using DbDataKit.Schema.Planning;
-using DbDataKit.Serving.Notify;
 
 namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Build's half of the contract guard: before an apply drops, renames away or retypes a column, the lineage of the serving groups is asked who reads that column, in any channel
-/// (<see cref="GatewayLineageClient"/>, <see cref="ContractGuard"/>). A published dashboard, report, app or semantic model that reads it refuses the step, naming the consumer and its channel (DDB-444), until it is published
-/// without the column or the person allows it by name with <c>--allow-consumer &lt;name&gt;@&lt;channel&gt;</c>; each allowance used is written in the document of the command. The lineage client is given by the caller, and a run
+/// (<see cref="IGatewayLineage"/>, <see cref="ContractGuard"/>). A published dashboard, report, app or semantic model that reads it refuses the step, naming the consumer and its channel (DDB-444), until it is published
+/// without the column or the person allows it by name with <c>--allow-consumer &lt;name&gt;@&lt;channel&gt;</c>; each allowance used is written in the document of the command. The lineage is given by the host that runs the apply (a server's Gateway lineage client), and a run
 /// that is given none asks nothing, and says so. A table is identified as lineage identifies it (<see cref="BuildLineage.IdentityOf"/>), so it is the node the Gateway's graph holds.
 /// </summary>
 internal static class BuildContractGuard
@@ -21,7 +20,7 @@ internal static class BuildContractGuard
         [.. plan.Steps.Where(s => s.Type == StepType.Ddl).Select(s => (Step: s, Change: ContractSteps.Of(s.Description, s.Reasons))).Where(x => x.Change is not null).Select(x => (x.Step, x.Change!.Value.Verb, x.Change.Value.Column))];
 
     /// <summary>The refusals (DDB-444) for the plan's drops and retypes; empty when none is read by a consumer (or the check was allowed). <paramref name="allowed"/> are the <c>--allow-consumer</c> values.</summary>
-    public static async Task<(IReadOnlyList<Diagnostic> Refusals, IReadOnlyList<string> AllowancesUsed, string? Note)> CheckAsync(Plan plan, ProjectConfig config, Func<string, string?> env, IReadOnlyCollection<string> allowed, Func<string, GatewayLineageClient?>? clientFor = null, CancellationToken ct = default)
+    public static async Task<(IReadOnlyList<Diagnostic> Refusals, IReadOnlyList<string> AllowancesUsed, string? Note)> CheckAsync(Plan plan, ProjectConfig config, Func<string, string?> env, IReadOnlyCollection<string> allowed, Func<string, IGatewayLineage?>? clientFor = null, CancellationToken ct = default)
     {
         var steps = Steps(plan);
         if (steps.Count == 0) return ([], [], null);

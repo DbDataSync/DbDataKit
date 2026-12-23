@@ -10,7 +10,7 @@ using DbDataKit.Runner;
 using DbDataKit.SampleData;
 using DbDataKit.Transfer;
 
-namespace DbDataStore.Server;
+namespace DbDataStore.Runtime;
 
 /// <summary>
 /// The seed loader of a model's deploy task in this runtime: the model's seeds (<c>seeds/&lt;model&gt;/&lt;entity&gt;</c>, the layout of sample data; <c>Shared/src/DbDataKit.SampleData/README.md</c>, "Seeds") run in DuckDB

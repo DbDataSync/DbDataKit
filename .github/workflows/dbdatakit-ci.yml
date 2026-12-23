@@ -359,6 +359,8 @@ jobs:
         run: |
           scripts/fetch-native.sh linux-x64
           scripts/publish-runtime.sh linux-x64 "$RUNNER_TEMP/build-runtime"
+          # the command line that compiles and deploys the test's project, beside the package and outside its files
+          scripts/publish.sh linux-x64 "$RUNNER_TEMP/build-runtime/cli"
           find "$GITHUB_WORKSPACE/Shared" "$GITHUB_WORKSPACE/DbDataBuild" -type d \( -name bin -o -name obj \) -prune -exec rm -rf {} +
       - name: Build the images
         run: |

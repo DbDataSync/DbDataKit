@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <DbDataKitReference Include="Jobs" />   <!-- DbDataKit.Jobs, the library a drain is written against, and the protocol client it speaks; plan 28c, E03 -->
+    <DbDataKitReference Include="Runner.EngineHost" />   <!-- the run loop of a runtime package's program: the task named in the environment, its job class, the exit code -->
     <DbDataKitReference Include="Catalog.Cache" />   <!-- the answer of the set's `discover`: one connection of catalog-cache/2 -->
     <DbDataKitReference Include="Sync.Core" />
     <ProjectReference Include="..\DbDataSync.Scripting\DbDataSync.Scripting.csproj" />
@@ -47,6 +48,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatasync-runtime</AssemblyName>   <!-- the program of the runtime package, named as the package is -->
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
