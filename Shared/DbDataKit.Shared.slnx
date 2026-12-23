@@ -331,6 +331,13 @@
     <Project Path="tests/DbDataKit.Sync.Drivers.Abstractions.Tests/DbDataKit.Sync.Drivers.Abstractions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sync.Drivers.Generic.Tests/DbDataKit.Sync.Drivers.Generic.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sync.Drivers.Descriptor.Tests/DbDataKit.Sync.Drivers.Descriptor.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Sync.Libraries.Tests/DbDataKit.Sync.Libraries.Tests.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureDriver/DbDataKit.Sync.Libraries.CompatFixtureDriver.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete/DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureLibraryIncomplete/DbDataKit.Sync.Libraries.CompatFixtureLibraryIncomplete.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureAmbiguous/DbDataKit.Sync.Libraries.FactoryFixtureAmbiguous.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
