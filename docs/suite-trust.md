@@ -17,6 +17,19 @@ The console opens the suite's authority when it first starts. It makes three key
 - **The issuing key**, which signs trusted suite peers' certificates.
 - **The policy key**, which signs the published policy.
 
+Each certificate names its key, so no two keys anywhere share a name. The tag is the first 16 hex digits of the key's identifier:
+
+```
+CN=DbDataKit suite root 5c1e9a07d3b2f468 console-7f3a
+CN=DbDataKit suite issuing key 0a4d7c2e91b8f356
+CN=DbDataKit suite policy key e83f0b6c2d17a945
+```
+
+Windows looks for a certificate's issuer by name. When a trusted suite peer on Windows presents its certificate, .NET adds the issuing key's
+certificate and the root to the machine's Intermediate Certification Authorities store, because Windows' TLS sends only the certificates it finds
+in a store. Adding the root there does not make Windows trust it. A machine that holds the certificates of a replaced key or of another suite never
+takes one of them for the issuer it is looking for, because their names differ.
+
 The console keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's volume:
 
 ```
