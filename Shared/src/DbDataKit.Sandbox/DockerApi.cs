@@ -125,11 +125,12 @@ public sealed class DockerApi : IDisposable
 
     /// <summary>
     /// The last <paramref name="lines"/> lines of the container's output, both streams in the order the container wrote them, at most
-    /// <paramref name="maxBytes"/> from their end.
+    /// <paramref name="maxBytes"/> from their end; null when the container is gone.
     /// </summary>
-    public async Task<string> TailAsync(string id, int lines, int maxBytes, CancellationToken cancel)
+    public async Task<string?> TailAsync(string id, int lines, int maxBytes, CancellationToken cancel)
     {
         using var response = await Call(() => http.GetAsync($"containers/{id}/logs?stdout=1&stderr=1&tail={lines.ToString(System.Globalization.CultureInfo.InvariantCulture)}", HttpCompletionOption.ResponseHeadersRead, cancel));
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
         await EnsureAsync(response, "read the container's output", cancel);
         await using var stream = await response.Content.ReadAsStreamAsync(cancel);
         var kept = new MemoryStream();

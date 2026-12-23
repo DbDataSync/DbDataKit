@@ -72,6 +72,24 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal("dbdatakit:runner:eu:runner-4f2a", SuiteCertificates.NameOf(runner.Certificate)?.ToString());
     }
 
+    [Fact]
+    public void No_two_roots_issuing_keys_or_policy_keys_share_a_name_even_for_one_console()
+    {
+        using var again = SuiteRoot.Create("console-test", Now.AddDays(-1));
+        using var second = again.MakeAuthority(Now);
+        using var replaced = _root.MakeAuthority(Now);
+        var names = new[] { _authority.Root, _authority.Issuing, _authority.Policy, second.Root, second.Issuing, second.Policy, replaced.Issuing, replaced.Policy }
+            .Select(c => c.SubjectName.Name).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+        Assert.All(names, n => Assert.InRange(n.Length - "CN=".Length, 1, 64));
+        Assert.StartsWith("CN=DbDataKit suite root ", _authority.Root.Subject);
+        Assert.Contains("console-test", _authority.Root.Subject);
+        // a long console id is cut, never the key's tag
+        using var longId = SuiteRoot.Create(new string('c', 80), Now);
+        Assert.Equal(64, longId.Certificate.SubjectName.Name.Length - "CN=".Length);
+        Assert.Matches("^CN=DbDataKit suite root [0-9a-f]{16} c+$", longId.Certificate.SubjectName.Name);
+    }
+
     // what Windows turns into text when a certificate is read: each extension's id and each key use
     private static List<string> ObjectIds(X509Certificate2 certificate)
     {

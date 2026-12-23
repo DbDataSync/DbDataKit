@@ -44,7 +44,7 @@ public sealed class SuiteRoot : IDisposable
     public static SuiteRoot Create(string consoleId, DateTimeOffset now)
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest(new X500DistinguishedName($"CN=DbDataKit suite root {consoleId}"), key, HashAlgorithmName.SHA256);
+        var request = new CertificateRequest(new X500DistinguishedName("CN=" + Named($"DbDataKit suite root {KeyTag(key)} {consoleId}")), key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 1, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
@@ -67,7 +67,7 @@ public sealed class SuiteRoot : IDisposable
 
     private X509Certificate2 Sign(ECDsa key, string name, bool ca, DateTimeOffset now)
     {
-        var request = new CertificateRequest(new X500DistinguishedName($"CN={name}"), key, HashAlgorithmName.SHA256);
+        var request = new CertificateRequest(new X500DistinguishedName("CN=" + Named($"{name} {KeyTag(key)}")), key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(ca, ca, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(ca ? X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign : X509KeyUsageFlags.DigitalSignature, true));
         if (!ca)
@@ -112,6 +112,19 @@ public sealed class SuiteRoot : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// The first 16 hex digits of the key's identifier, which each certificate the suite's authority holds carries in its name. Windows finds a
+    /// certificate's issuer among the machine's certificate stores by name, and .NET adds the issuing key's certificate and the root to the machine's
+    /// intermediate store when a peer presents its certificate there; if every suite's certificates had one name, a machine that met many suites (or
+    /// many replaced keys) would try each as an issuer, and Windows gives up building the chain.
+    /// Design: docs/suite-trust.md#the-suites-authority
+    /// </summary>
+    internal static string KeyTag(ECDsa key) =>
+        new X509SubjectKeyIdentifierExtension(new PublicKey(key), false).SubjectKeyIdentifier![..16].ToLowerInvariant();
+
+    // a common name of at most 64 characters, as X.500 allows
+    private static string Named(string name) => name.Length > 64 ? name[..64] : name;
 
     internal static byte[] Serial()
     {

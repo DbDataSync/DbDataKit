@@ -70,7 +70,7 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
 
     public Task StartAsync(string id, CancellationToken cancel) => api.StartAsync(id, cancel);
 
-    public Task<string> TailAsync(string id, int lines, CancellationToken cancel) => api.TailAsync(id, lines, MaxLogBytes, cancel);
+    public Task<string?> TailAsync(string id, int lines, CancellationToken cancel) => api.TailAsync(id, lines, MaxLogBytes, cancel);
 
     public async IAsyncEnumerable<ContainerLogLine> ReadAsync(string id, DateTimeOffset? since, bool follow, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancel)
     {
