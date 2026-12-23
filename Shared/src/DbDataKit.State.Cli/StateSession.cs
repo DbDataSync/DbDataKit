@@ -13,7 +13,6 @@ internal sealed class StateSettingsProblem(string message, Exception? inner = nu
 /// </summary>
 internal sealed class StateSession
 {
-    private readonly List<string> _secrets = [];
 
     private StateSession(StateVerbContext context, StateTarget target, StateLayout layout)
     {
@@ -79,18 +78,13 @@ internal sealed class StateSession
             throw new StateSettingsProblem($"{ex.Message} Store the secret ({Context.Program} secret set <name>) or set the environment variable it names.", ex);
         }
 
-        _secrets.AddRange(ConnectionStringReferences.CredentialValues(resolved));
-        if (ConnectionStringReferences.IsWholeReference(text, out _)) _secrets.Add(resolved);
+        foreach (var credential in ConnectionStringReferences.CredentialValues(resolved)) DbDataKit.Secrets.Redactor.Process.Register(credential);
+        if (ConnectionStringReferences.IsWholeReference(text, out _)) DbDataKit.Secrets.Redactor.Process.Register(resolved);
         return resolved;
     }
 
-    /// <summary>The text with every credential this run resolved replaced by <c>***</c>, in case a provider quotes one in a message.</summary>
-    public string Scrub(string text)
-    {
-        foreach (var secret in _secrets.Where(s => s.Length >= 3).OrderByDescending(s => s.Length))
-            text = text.Replace(secret, "***", StringComparison.Ordinal);
-        return text;
-    }
+    /// <summary>The text with every credential this run resolved replaced by <c>***</c> (each is registered with the process's redactor), in case a provider quotes one in a message.</summary>
+    public string Scrub(string text) => DbDataKit.Secrets.Redactor.Process.Redact(text);
 
     /// <summary>The server, login and database of the connection string as written (references and masks included), for a sentence that says which.</summary>
     public (string? Server, string? User, string? Database) Parts()

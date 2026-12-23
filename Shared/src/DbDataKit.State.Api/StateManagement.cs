@@ -247,10 +247,11 @@ public sealed class StateManagement(StateManagementOptions options) : IDisposabl
         string? written;
         try { written = options.Target().Settings.ConnectionString; }
         catch (InvalidOperationException) { return answer; }
-        var secrets = ConnectionStringReferences.CredentialValues(written).Where(s => s.Length >= 3).OrderByDescending(s => s.Length).ToList();
+        var secrets = ConnectionStringReferences.CredentialValues(written).ToList();
         if (secrets.Count == 0) return answer;
+        foreach (var secret in secrets) DbDataKit.Secrets.Redactor.Process.Register(secret);
         var text = answer.ToJsonString();
-        foreach (var secret in secrets) text = text.Replace(secret, "***", StringComparison.Ordinal);
-        return JsonNode.Parse(text)!;
+        var redacted = DbDataKit.Secrets.Redactor.Process.Redact(text);
+        return text == redacted ? answer : JsonNode.Parse(redacted)!;
     }
 }
