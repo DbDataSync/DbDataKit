@@ -287,7 +287,7 @@ is refused before it reaches the system. [binding-read-only]".
 #### Which hosts an HTTP connection may reach
 
 An HTTP connection reaches the host of its `endpoint`. When the API sends the job to another host, such as a storage host that a download or
-paging link points to, the author lists that host in the connection's `hosts:` section:
+paging link points to, whoever edits the connection in the console lists that host in the connection's `hosts:` section:
 
 ```yaml
 schema: connection/2

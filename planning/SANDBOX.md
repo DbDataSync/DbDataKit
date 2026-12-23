@@ -205,9 +205,7 @@ The sandbox launcher and its policy are built (`docs/sandbox.md`). Every caller 
 Each run gets a fresh container, removed when the run ends (`docs/sandbox.md`, "The container"). Where the services run as containers, the host
 service starts the runs (`docs/host-service.md`, "Sandboxed runs"). Where no container platform answers, `sandbox.missing` decides
 (`docs/sandbox.md`, "When no sandbox answers"). Today that covers a Linux machine without Docker or Podman. On Windows the suite runs in the
-keeper's VM, and wslc is parked (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version"). The comparisons behind these
-choices (socket proxies, folders and volumes, gVisor's releases, start times, warm containers, Bubblewrap and MXC) are in the history of this file,
-at commit 8078932be.
+keeper's VM, and wslc is parked (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version").
 
 ## The job contract
 
@@ -312,8 +310,7 @@ open designs below.
   for the engine, and an engine and image store kept per account (`docs/sandbox.md`, "Install it": rootless Podman on cgroup v1 ignores a run's limits).
 - **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
-- **Bubblewrap directly**, for installs with no container platform, if it is ever wanted (the comparison is in this file's history, at commit
-  8078932be).
+- **Bubblewrap directly**, for installs with no container platform, if it is ever wanted.
 - **WebAssembly** for runtime functions and integrations in languages other than C# (the open design "Hosted connections, later").
 - **The network:** the outbound designs from TRUSTZONES below.
 - **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
