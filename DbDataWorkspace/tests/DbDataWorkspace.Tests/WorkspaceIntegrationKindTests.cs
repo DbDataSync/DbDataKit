@@ -160,7 +160,7 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Equal("orders-pull", (string)info["package"]!);
         Assert.Equal("hello", (string)info["tasks"]!);
         Assert.Equal("csx", (string)info["language"]!);
-        Assert.Equal(IntegrationProjectKind.TestsNotRun, (string)info["tests"]!);
+        Assert.Equal(IntegrationProjectKind.TestsRunApart, (string)info["tests"]!);
         Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + "*"));
     }
 

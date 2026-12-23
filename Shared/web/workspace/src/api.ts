@@ -52,6 +52,12 @@ export interface ProjectKindInfo { name: string; title: string; description: str
 /** One finding of a kind's check of a draft: a code, a severity, and the file and line when the validator names a place. */
 export interface CheckDiagnostic { severity: 'error' | 'warning' | 'info'; code: string; message: string; file: string | null; line: number | null }
 export interface CheckResult { kind: string; ok: boolean; diagnostics: CheckDiagnostic[] }
+/** One test of a test run. */
+export interface TestLine { file: string; passed: boolean; message: string | null; milliseconds: number }
+/** How an integration's tests ran: in the sandbox, without it (allowed), refused for want of it, or not at all (the package did not build, or there is no test). */
+export type TestIsolation = 'sandboxed' | 'unsandboxed-allowed' | 'refused' | 'not-run'
+/** An integration draft's tests run in the Workspace's sandbox (`test run`). */
+export interface TestRun { ok: boolean; message: string; isolation: TestIsolation; tests: TestLine[]; diagnostics: CheckDiagnostic[] }
 /** What a Gateway or a Runner answered a publish with: an app's version, a package's version on a channel, or the models published. */
 export interface PublishedAnswer {
   app?: string; version?: number; hash?: string; target?: string; gateway?: string
@@ -145,6 +151,7 @@ export const workspaceApi = {
   createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}) })),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),
   check: (project: string, id: string) => request<CheckResult>(`${ws(project, id)}/check`),
+  runTests: (project: string, id: string) => request<TestRun>(`${ws(project, id)}/tests`, { method: 'POST' }),
   /** Compiles the draft on a copy, offline (plan 33 SC20l): what `project compile` would write into `rendered/`, shown against what is committed; nothing in the draft changes. */
   compile: (project: string, id: string) => request<CompileResult>(`${ws(project, id)}/compile`, json({})),
   /** The text one model file is lowered and rendered to, read only. */

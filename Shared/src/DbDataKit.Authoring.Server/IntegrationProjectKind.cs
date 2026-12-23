@@ -32,7 +32,7 @@ public sealed record IntegrationBuildSettings(IReadOnlyList<string> Sources, str
 public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : IProjectKind
 {
     /// <summary>What the panel and a build say about the tests: they are not run on this server.</summary>
-    public const string TestsNotRun = "The tests are not run here: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet.";
+    public const string TestsRunApart = "A build runs none of the tests: Run tests runs them in the Workspace's sandbox.";
 
     public string Name => "integration";
     public string Title => "Integration";
@@ -119,7 +119,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
         var files = built.Files?.Count ?? 0;
         var info = new Dictionary<string, string>
         {
-            ["package"] = package, ["tasks"] = string.Join(", ", tasks), ["files"] = files.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tests"] = TestsNotRun,
+            ["package"] = package, ["tasks"] = string.Join(", ", tasks), ["files"] = files.ToString(System.Globalization.CultureInfo.InvariantCulture), ["tests"] = TestsRunApart,
             ["language"] = language == IntegrationLanguage.Csx ? "csx" : "compiled",
         };
         return new(true, $"The package {package}: {tasks.Count} task(s), {files} file(s).", diagnostics, info);
