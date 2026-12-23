@@ -2,7 +2,7 @@
 
 ## Built
 
-- The test connector runtime: `TestConnections` (`Shared/src/DbDataKit.Runner.Connectors`). A test binds each slot to a fake: a folder or a
+- The test connector runtime: `TestConnections` in a new library `Shared/src/DbDataKit.Connectors.Hosted`, which also holds the guards moved out of `DbDataKit.Runner.Connectors` so the Workspace can compile tests against it without the Runner engine. A test binds each slot to a fake: a folder or a
   `FakeFileShare` for files, a DuckDB database for a database, `RecordedHttp` for HTTP. The slot opens through the shipped connectors and the
   Runner's guards, and every call is recorded. Tests: `TestConnectionsTests`.
 

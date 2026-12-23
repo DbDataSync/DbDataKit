@@ -6,7 +6,7 @@ using DbDataKit.Connections.Api.Files;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Dialect;
 
-namespace DbDataKit.Runner.Connectors;
+namespace DbDataKit.Connectors.Hosted;
 
 /// <summary>The refusals the connector runtime makes itself, each a <see cref="ConnectionApiFailureKind.Permission"/> failure with a code and a sentence that names the binding, never a value.</summary>
 internal static class Refusals

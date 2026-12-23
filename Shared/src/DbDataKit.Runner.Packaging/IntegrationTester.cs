@@ -33,6 +33,9 @@ public sealed class IntegrationTestGlobals(string projectFolder)
     private static string Show<T>(T value) => value is null ? "null" : value is string s ? $"\"{s}\"" : value.ToString() ?? "";
 }
 
+/// <summary>One test script compiled: its image, or the reason it has none (it does not compile, or it asks for packages).</summary>
+public sealed record CompiledTest(string File, byte[]? Image, string? Error);
+
 /// <summary>One test script's result.</summary>
 public sealed record TestOutcome(string File, bool Passed, string? Message, TimeSpan Elapsed);
 
@@ -55,46 +58,108 @@ public static class IntegrationTester
         {
             var build = await CsxPackageBuilder.BuildAsync(root, scratch, options, cancellationToken).ConfigureAwait(false);
             if (!build.Succeeded) return new(false, build.Message, build.Diagnostics, [], build);
-            var diagnostics = new List<BuildDiagnostic>(build.Diagnostics);
-
-            var tests = IntegrationProject.TestFiles(root).ToList();
-            if (tests.Count == 0)
-            {
-                diagnostics.Add(new BuildDiagnostic("warning", "DBD-INT-NOTESTS", "The project has no tests: add a script to tests/ (tests/<name>.csx); it passes when it finishes and fails when it throws."));
-                return new(true, "The package builds; there are no tests.", diagnostics, [], build);
-            }
-
-            var outcomes = new List<TestOutcome>();
-            var closure = new Closure();
-            foreach (var (key, value) in build.Closure!.Compile) closure.Compile[key] = value;
-            foreach (var (key, value) in build.Closure.Managed) closure.Managed[key] = value;
-            closure.Managed[Path.GetFileNameWithoutExtension(build.AssemblyPath!)] = build.AssemblyPath!;
-            var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly)
-                .Concat(CsxPackageBuilder.LibraryReferences()).Append(build.AssemblyPath!).Concat(build.Closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var compiler = new CsxCompiler(new CsxCompilerOptions
-            {
-                CacheDirectory = Path.Combine(options.CacheDirectory, "csx"),
-                HostReferences = hostReferences,
-                BannedNamespaces = [],
-                GlobalsType = typeof(IntegrationTestGlobals),
-                Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
-            });
-
-            foreach (var file in tests)
-            {
-                var relative = IntegrationProject.Relative(root, file);
-                var clock = Stopwatch.StartNew();
-                outcomes.Add(await RunOneAsync(compiler, closure, file, relative, root, clock, cancellationToken).ConfigureAwait(false));
-            }
-
-            var failed = outcomes.Count(o => !o.Passed);
-            foreach (var outcome in outcomes.Where(o => !o.Passed)) diagnostics.Add(BuildDiagnostic.Error("DBD-INT-TEST", outcome.Message ?? "The test failed.", outcome.File));
-            return new(failed == 0, failed == 0 ? $"{outcomes.Count} test(s) passed." : $"{failed} of {outcomes.Count} test(s) failed.", diagnostics, outcomes, build);
+            var tests = await CompileTestsAsync(root, build, options, cancellationToken).ConfigureAwait(false);
+            if (tests.Count == 0) return NoTests(build);
+            var outcomes = await RunTestsAsync(tests, RuntimeClosure(build), root, cancellationToken).ConfigureAwait(false);
+            return Result(build, outcomes);
         }
         finally
         {
             RemoveScratch(scratch);
         }
+    }
+
+    /// <summary>What a build whose project has no test script answers: the package builds, with a warning that says where a test goes.</summary>
+    public static PackageTestResult NoTests(PackageBuildResult build) =>
+        new(true, "The package builds; there are no tests.",
+            [.. build.Diagnostics, new BuildDiagnostic("warning", "DBD-INT-NOTESTS", "The project has no tests: add a script to tests/ (tests/<name>.csx); it passes when it finishes and fails when it throws.")], [], build);
+
+    /// <summary>The result of a build and the outcomes of its tests: each failed test is an error naming its file.</summary>
+    public static PackageTestResult Result(PackageBuildResult build, IReadOnlyList<TestOutcome> outcomes)
+    {
+        var diagnostics = new List<BuildDiagnostic>(build.Diagnostics);
+        var failed = outcomes.Count(o => !o.Passed);
+        foreach (var outcome in outcomes.Where(o => !o.Passed)) diagnostics.Add(BuildDiagnostic.Error("DBD-INT-TEST", outcome.Message ?? "The test failed.", outcome.File));
+        return new(failed == 0, failed == 0 ? $"{outcomes.Count} test(s) passed." : $"{failed} of {outcomes.Count} test(s) failed.", diagnostics, outcomes, build);
+    }
+
+    /// <summary>
+    /// Compiles each test script of <paramref name="root"/> against the built package (<paramref name="build"/>), DbDataKit.Jobs, the simulator and the test connector runtime. Compiling runs none of the project's code, so a
+    /// server can compile here and run the images elsewhere (<see cref="RunTestsAsync"/>). A script that does not compile, or asks for packages of its own, is a <see cref="CompiledTest"/> with its error and no image.
+    /// </summary>
+    public static async Task<IReadOnlyList<CompiledTest>> CompileTestsAsync(string root, PackageBuildResult build, PackageBuildOptions options, CancellationToken cancellationToken = default)
+    {
+        root = Path.GetFullPath(root);
+        var closure = new Closure();
+        foreach (var (key, value) in build.Closure!.Compile) closure.Compile[key] = value;
+        var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly, typeof(DbDataKit.Runner.Connectors.TestConnections).Assembly)
+            .Concat(CsxPackageBuilder.LibraryReferences()).Append(build.AssemblyPath!).Concat(build.Closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var compiler = new CsxCompiler(new CsxCompilerOptions
+        {
+            CacheDirectory = Path.Combine(options.CacheDirectory, "csx"),
+            HostReferences = hostReferences,
+            BannedNamespaces = [],
+            GlobalsType = typeof(IntegrationTestGlobals),
+            Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Runner.Connectors", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
+        });
+
+        var compiled = new List<CompiledTest>();
+        foreach (var file in IntegrationProject.TestFiles(root))
+        {
+            var relative = IntegrationProject.Relative(root, file);
+            string text;
+            try { text = await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false); }
+            catch (IOException ex) { compiled.Add(new(relative, null, $"{relative} cannot be read: {ex.Message}")); continue; }
+
+            IReadOnlyList<PackageRequest> asked;
+            string source;
+            try { (asked, source) = ScriptDirectives.Extract(text, exactOnly: true); }
+            catch (ScriptDirectiveException ex) { compiled.Add(new(relative, null, $"{relative}:{ex.Line}: {ex.Message}")); continue; }
+            if (asked.Count > 0)
+            {
+                compiled.Add(new(relative, null, $"{relative}:{asked[0].Line}: a test uses the packages of the integration; ask for '{asked[0].Id}' with #r \"nuget:\" in a file of src/."));
+                continue;
+            }
+
+            var result = compiler.Compile(source, relative, closure);
+            compiled.Add(result.Success ? new(relative, result.Image!, null)
+                : new(relative, null, "It does not compile: " + string.Join(" | ", result.Diagnostics.Where(d => d.IsError).Select(d => $"{relative}:{d.Line}: {d.Message}"))));
+        }
+
+        return compiled;
+    }
+
+    /// <summary>The assemblies a test loads: the package's own and its packages', as the build found them.</summary>
+    public static Closure RuntimeClosure(PackageBuildResult build)
+    {
+        var closure = new Closure();
+        foreach (var (key, value) in build.Closure!.Managed) closure.Managed[key] = value;
+        closure.Managed[Path.GetFileNameWithoutExtension(build.AssemblyPath!)] = build.AssemblyPath!;
+        return closure;
+    }
+
+    /// <summary>The assemblies a test loads from a built package's folder of assemblies (<c>files/bin/</c>): every <c>.dll</c> in it by its simple name.</summary>
+    public static Closure RuntimeClosure(string binFolder)
+    {
+        var closure = new Closure();
+        foreach (var file in Directory.EnumerateFiles(binFolder, "*.dll")) closure.Managed[Path.GetFileNameWithoutExtension(file)] = file;
+        return closure;
+    }
+
+    /// <summary>
+    /// Runs compiled tests one by one, each in a load context of its own over <paramref name="closure"/>, with <paramref name="project"/> as the folder of its fixtures. A test with no image fails with its compile error. This runs the
+    /// project's code: on a server it runs only in the sandbox (the test host).
+    /// </summary>
+    public static async Task<IReadOnlyList<TestOutcome>> RunTestsAsync(IReadOnlyList<CompiledTest> tests, Closure closure, string project, CancellationToken cancellationToken = default)
+    {
+        var outcomes = new List<TestOutcome>();
+        foreach (var test in tests)
+        {
+            var clock = Stopwatch.StartNew();
+            outcomes.Add(test.Image is null ? new(test.File, false, test.Error, clock.Elapsed) : await RunOneAsync(test, closure, project, clock, cancellationToken).ConfigureAwait(false));
+        }
+
+        return outcomes;
     }
 
     /// <summary>
@@ -115,29 +180,13 @@ public static class IntegrationTester
         }
     }
 
-    private static async Task<TestOutcome> RunOneAsync(CsxCompiler compiler, Closure closure, string file, string relative, string root, Stopwatch clock, CancellationToken cancellationToken)
+    private static async Task<TestOutcome> RunOneAsync(CompiledTest test, Closure closure, string root, Stopwatch clock, CancellationToken cancellationToken)
     {
-        string text;
-        try { text = await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false); }
-        catch (IOException ex) { return new(relative, false, $"{relative} cannot be read: {ex.Message}", clock.Elapsed); }
-
-        IReadOnlyList<PackageRequest> asked;
-        string source;
-        try { (asked, source) = ScriptDirectives.Extract(text, exactOnly: true); }
-        catch (ScriptDirectiveException ex) { return new(relative, false, $"{relative}:{ex.Line}: {ex.Message}", clock.Elapsed); }
-        if (asked.Count > 0) return new(relative, false, $"{relative}:{asked[0].Line}: a test uses the packages of the integration; ask for '{asked[0].Id}' with #r \"nuget:\" in a file of src/.", clock.Elapsed);
-
-        var compiled = compiler.Compile(source, relative, closure);
-        if (!compiled.Success)
-        {
-            var errors = compiled.Diagnostics.Where(d => d.IsError).Select(d => $"{relative}:{d.Line}: {d.Message}");
-            return new(relative, false, "It does not compile: " + string.Join(" | ", errors), clock.Elapsed);
-        }
-
+        var relative = test.File;
         var context = new ClosureLoadContext("integration-test:" + relative, closure, CsxPackageBuilder.Shared);
         try
         {
-            await CsxCompiler.RunAsync(compiled.Image!, context, new IntegrationTestGlobals(root)).WaitAsync(TestTimeout, cancellationToken).ConfigureAwait(false);
+            await CsxCompiler.RunAsync(test.Image!, context, new IntegrationTestGlobals(root)).WaitAsync(TestTimeout, cancellationToken).ConfigureAwait(false);
             return new(relative, true, null, clock.Elapsed);
         }
         catch (TimeoutException) { return new(relative, false, $"It ran longer than {TestTimeout.TotalSeconds:0} s.", clock.Elapsed); }

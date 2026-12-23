@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Connectors.Hosted</RootNamespace>
+    <Description>The checks every call on a hosted connection passes (the binding's read-only rule, a dry run, the dialect's statement check), with its trace and audit record, and the test connector runtime that puts connection fakes behind the same checks.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
+    <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Testing\DbDataKit.Jobs.Testing.csproj" />   <!-- TestConnections: a FakeFileShare and recorded HTTP as a slot's connection -->
+    <InternalsVisibleTo Include="DbDataKit.Runner.Connectors" />
+    <InternalsVisibleTo Include="DbDataKit.Runner.Connectors.Tests" />
+    <InternalsVisibleTo Include="DbDataKit.Connectors.Hosted.Tests" />
+  </ItemGroup>
+</Project>

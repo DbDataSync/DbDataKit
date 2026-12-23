@@ -1,10 +1,11 @@
+using DbDataKit.Runner;
 using System.Diagnostics;
 using DbDataKit.Connections.Api;
 using DbDataKit.Outbound;
 using DbDataKit.Jobs;
 using Microsoft.Extensions.Logging;
 
-namespace DbDataKit.Runner.Connectors;
+namespace DbDataKit.Connectors.Hosted;
 
 /// <summary>
 /// A slot of a run as the connector runtime opened it: which run and task, the slot, the connection the channel binds it to, the connection API, the engine or kind, whether the binding allows reads only, and whether the run is a

@@ -1,3 +1,4 @@
+using DbDataKit.Runner;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
@@ -10,7 +11,7 @@ using DbDataKit.Jobs;
 using DbDataKit.Jobs.Http;
 using DbDataKit.Jobs.Testing;
 
-namespace DbDataKit.Runner.Connectors;
+namespace DbDataKit.Connectors.Hosted;
 
 /// <summary>
 /// The test connector runtime: the connections a job's test binds its slots to, each a connection fake behind the same connectors and the same checks the Runner's connector runtime uses. A slot typed

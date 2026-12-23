@@ -8,7 +8,7 @@ using DbDataKit.Jobs.Testing;
 using DbDataKit.Monitoring;
 using Xunit;
 
-namespace DbDataKit.Runner.Connectors.Tests;
+namespace DbDataKit.Connectors.Hosted.Tests;
 
 public sealed class CopySlots : Slots
 {

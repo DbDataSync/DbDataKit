@@ -45,6 +45,7 @@
     <Project Path="Shared/src/DbDataKit.Connections.Api.Database/DbDataKit.Connections.Api.Database.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.Api.Http/DbDataKit.Connections.Api.Http.csproj" />
     <Project Path="Shared/src/DbDataKit.Connectors/DbDataKit.Connectors.csproj" />
+    <Project Path="Shared/src/DbDataKit.Connectors.Hosted/DbDataKit.Connectors.Hosted.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Connectors/DbDataKit.Runner.Connectors.csproj" />
     <Project Path="Shared/src/DbDataKit.Sql.Polyglot/DbDataKit.Sql.Polyglot.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.DuckDb/DbDataKit.Connections.DuckDb.csproj" />
@@ -239,6 +240,7 @@
     <Project Path="Shared/tests/DbDataKit.Connections.Http.Tests/DbDataKit.Connections.Http.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.Api.Tests/DbDataKit.Connections.Api.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connectors.Tests/DbDataKit.Connectors.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Connectors.Hosted.Tests/DbDataKit.Connectors.Hosted.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Connectors.Tests/DbDataKit.Runner.Connectors.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sql.Polyglot.Tests/DbDataKit.Sql.Polyglot.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.DuckDb.Tests/DbDataKit.Connections.DuckDb.Tests.csproj" />
