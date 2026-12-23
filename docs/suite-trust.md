@@ -98,7 +98,7 @@ answers it with the join. A renewed console certificate never breaks a join, bec
 Before it spends the token, the console calls the server back at the address the join names and checks that the server presents the certificate the
 join names. A server that has not joined yet names the certificate it serves until then. A server that holds a suite certificate serves that one, so a
 join it makes again names the suite certificate. This happens when the host service makes a service's container again at an upgrade and writes a new
-join request for it: the Runner joins again under its instance id and gets a new suite certificate. Were the join to name the other certificate, the
+join request for it: the Runner or the Gateway joins again under its instance id and gets a new suite certificate. Were the join to name the other certificate, the
 console would refuse every try with `it presented the certificate sha256:11a3..., not sha256:4195... as the join said` and cancel the token after
 its last try.
 
