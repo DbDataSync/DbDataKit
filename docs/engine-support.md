@@ -66,7 +66,7 @@ Generated from the engine registry (`Shared/src/DbDataKit.Connections.Descriptor
 `odbc`; dialect `ansi`; provider `odbc`; catalog reader `odbc`
 
 - Build origin: yes. The driver's catalog functions, or information_schema when the dialect says so
-- Gateway source: yes. Through the 32-bit worker where the driver is 32-bit
+- Gateway source: yes. With the 64-bit drivers installed beside the Gateway
 
 ### Oracle Database
 

@@ -5,13 +5,13 @@
 .github/workflows/dbdatabuild-ci.yml: 1
 .github/workflows/dbdatabuild-release.yml: 2
 .github/workflows/dbdatagateway-ci.yml: 2
-.github/workflows/dbdatagateway-release.yml: 3
+.github/workflows/dbdatagateway-release.yml: 2
 .github/workflows/dbdatakit-ci.yml: 15
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
 .github/workflows/dbdatastore-release.yml: 2
 .github/workflows/dbdatasync-benchmarks.yml: 1
-.github/workflows/dbdatasync-ci.yml: 2
+.github/workflows/dbdatasync-ci.yml: 1
 .github/workflows/dbdatasync-release.yml: 3
 .github/workflows/dbdataworkspace-ci.yml: 3
 .github/workflows/dbdataworkspace-release.yml: 1
@@ -175,7 +175,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/StructureDecisionGoldenTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/TestFiles.cs: 1
 DbDataBuild/tests/DbDataBuild.Web.Tests/playwright.config.ts: 1
 DbDataGateway/README.md: 62
-DbDataGateway/scripts/package.sh: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/CredentialValidators.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Auth/GatewayPrincipal.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Auth/HomePrincipals.cs: 1
@@ -365,7 +364,6 @@ DbDataGateway/tests/DbDataGateway.Tests/Flight/SemanticFlightTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/Flight/ServingConformanceTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerFlightTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Flight/SqlServerMetadataTests.cs: 1
-DbDataGateway/tests/DbDataGateway.Tests/Flight/WorkerTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/GatewayCacheTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/GatewayLineageTests.cs: 3
 DbDataGateway/tests/DbDataGateway.Tests/GroupMaskKeyTests.cs: 1

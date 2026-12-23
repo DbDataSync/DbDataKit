@@ -25,7 +25,7 @@ public static class ServingPolicy
 
     /// <summary>The policy fields a definition may carry, in the order the editors show them.</summary>
     public static IReadOnlyList<string> Published { get; } =
-        ["pass_through", "bitness", "classifier", "metadata", "default", "max_concurrent_queries", "max_concurrent_queries_per_user", "acquire_timeout_seconds", "batch_size", "compression"];
+        ["pass_through", "classifier", "metadata", "default", "max_concurrent_queries", "max_concurrent_queries_per_user", "acquire_timeout_seconds", "batch_size", "compression"];
 
     /// <summary>What is wrong with one field of a policy block: the field (dotted from <c>extensions.gateway</c>), where it is, and the sentences.</summary>
     public sealed record Problem(string Field, YamlNode At, bool IsBlocked, string Message, string? Fix);
@@ -51,7 +51,7 @@ public static class ServingPolicy
                 problems.Add(new(key, entry.Value, false, $"`extensions.gateway.{key}` must be true or false.", null));
             else if (IntFields.Contains(key) && !(entry.Value is YamlScalar { Value: var n } && int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
                 problems.Add(new(key, entry.Value, false, $"`extensions.gateway.{key}` must be a whole number.", null));
-            else if (key is "bitness" or "classifier" or "metadata" && entry.Value is not YamlScalar)
+            else if (key is "classifier" or "metadata" && entry.Value is not YamlScalar)
                 problems.Add(new(key, entry.Value, false, $"`extensions.gateway.{key}` must be a single value.", null));
             else if (key == "compression" && entry.Value is not YamlMapping)
                 problems.Add(new(key, entry.Value, false, "`extensions.gateway.compression` must be a mapping.", null));

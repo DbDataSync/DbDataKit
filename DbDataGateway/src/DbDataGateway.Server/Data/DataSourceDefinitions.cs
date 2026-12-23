@@ -8,7 +8,7 @@ namespace DbDataGateway.Server.Data;
 /// <summary>
 /// <see cref="DataSourceOptions"/> stays the Gateway's configuration shape (PascalCase keys, nothing renamed); this is the view of it as the shared
 /// <see cref="ConnectionDefinition"/> (schema <c>connection/1</c>). What the shared type has fields for (engine, access, TLS, timeouts) goes into
-/// those fields; what only the Gateway knows (bitness, pass-through, metadata mode, batch size, classifier, limits) goes into <c>extensions.gateway</c>.
+/// those fields; what only the Gateway knows (pass-through, metadata mode, batch size, classifier, limits) goes into <c>extensions.gateway</c>.
 /// </summary>
 public static class DataSourceDefinitions
 {
@@ -24,7 +24,6 @@ public static class DataSourceDefinitions
     {
         var entries = new List<YamlEntry>
         {
-            Entry("bitness", o.Bitness.ToLowerInvariant()),
             Entry("pass_through", o.PassThrough),
             Entry("allow_writes", o.AllowWrites),
             Entry("classifier", o.Classifier.ToString().ToLowerInvariant()),

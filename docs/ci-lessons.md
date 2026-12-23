@@ -210,7 +210,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | `upgrades.spec.ts` cannot find `upgrade-cannot-<server>` ("not started as a Windows service or a systemd unit") on a GitHub runner, and passes locally | the runner agent is a systemd unit, its children inherit `INVOCATION_ID`, and the server took that for "I am the service" (`!Environment.UserInteractive` was the same weakness on Windows) | `ServiceDetection.IsRunningAsService` asks whether this process **is** the unit's main process (`SYSTEMD_EXEC_PID` equals its own id, or, on an older systemd, its parent is process 1 in a `.service` control group; on Windows the parent is `services.exe`); the story's server also starts without `INVOCATION_ID`, `JOURNAL_STREAM` and `SYSTEMD_EXEC_PID` (`byHandEnvironment` in `playwright.config.ts`). Do not judge "am I a service" from an inherited variable alone |
 | the Sync `playwright` job fails before any test: `Command failed: dotnet exec .../DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll package install ...`, `status: 129` | `dotnet exec` of a DLL that does not exist exits 129 ("The application to execute does not exist"); the config of Sync's suite starts a real runner for `runner-publish.spec.ts` and the job built the Sync and the console programs but not the runner | the job has the step "Build the runner" (`dotnet build src/DbDataRunner.Server` in `DbDataRunner`); a program a config starts with `dotnet exec` needs its own build step in the job, and the config's setup commands report what they printed (`runnerCommand`) |
 | a spec fails at once with `ENOENT ... identity/FIRST-RUN.txt` (`apps-policy.spec.ts`, its first run) | the identity home writes `FIRST-RUN.txt` only while it has no account, and the spec had made the approver's service account before starting the server | a spec that makes accounts before the first sign-in takes its invitation from `identity invite --email <address> --role admin --url <home>` (`data.url`; an invitation with an address does not ask for it again), not from the file |
-| `npm test -w @dbdatakit/console` fails locally with `every page link in <page>.md resolves` (`expected 'unavailable' to be 'doc'`) while CI is green | CI built the console but never ran its vitest tests, so a module doc page with a relative `.md` link to a file outside its docs folder (`../../docs/release-notes/...`) went unseen | the `playwright` job of `DbDataKit CI` runs `npm test -w @dbdatakit/console`; a docs page names a file outside its folder in plain text, not as a link |
+| `npm test -w @dbdatakit/console` fails locally with `every page link in <page>.md resolves` (`expected 'unavailable' to be 'doc'`) while CI is green | CI built the console but never ran its vitest tests, so a module doc page with a relative `.md` link to a file outside its docs folder (`../../docs/release-notes/...`) went unseen | the `web-tests` job of `DbDataKit CI` runs `npm test -w @dbdatakit/console`; a docs page names a file outside its folder in plain text, not as a link |
 | `first-run.spec.ts` fails with `ENOENT .../dbdatakit-console-e2e/FIRST-RUN.txt` although it did not change; a spec before it failed or passed | a spec that signs in a new administrator (`signInNewAdmin`) sorts before `first-run`, so it used the first-run invitation up (`approvals.spec.ts` did) | such a spec's file name sorts after `first-run` and `identity-home` (`store-approvals.spec.ts`); the specs run one at a time in the order of their names |
 | `first-run.spec.ts` fails with `ENOENT .../FIRST-RUN.txt` right after a spec was added whose name sorts before `first-run` (`approvals-mcp.spec.ts`); or a connections story fails with `strict mode violation: getByTestId('outside-row') resolved to 2 elements` | the new spec calls `signInNewAdmin`, which uses the first-run invitation up, and its file name sorts before `first-run`; the console is shared by every spec, so a list holds the rows earlier specs left (`e2e-hook-conn`) | name a spec that signs in a new administrator so it sorts after `first-run` and `identity-home` (`x-approvals-mcp.spec.ts`, `store-approvals.spec.ts`); find a row by its name (`[data-testid="outside-row"][data-name="ssrs"]`) and scope what is inside it to that row, never by the test id alone |
 | a spec times out on `getByTestId('rail-approvals').click()` (or another `rail-*` of the console) from a Store, Gateway or Runner page | those pages have the product's own rail (`StoreShell`, ...), not the console's | open the console page by its address (`page.goto('/approvals')`) |
@@ -479,7 +479,7 @@ How it works now, and what to keep true when you add a job:
 - **Docker builds** cannot see the runner's cache, so the cache folder is inside the build context (`.duckdb-archives/`, in no `.dockerignore` of an image that uses it) and the Dockerfiles of Build, Gateway and Sync `COPY duckdb.pin .duckdb-archive[s] /duckdb-archives/` (the pattern matches nothing in a local build, which then downloads as before) and run their fetch with `DUCKDB_RELEASE_BASE=file:///duckdb-archives`. No build flags, so compose files, `docker build` and `build-push-action` all work unchanged.
 - **`scripts/check_duckdb_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a workflow job that needs the engine without the action (or a `DUCKDB_RELEASE_BASE` of its own) before the first such step, a Dockerfile that fetches DuckDB without the context folder, and an action that lost the pin hash in its key.
 
-- **The Build native library has the same arrangement** (`DbDataBuild/scripts/polyglot.pin`, the polyglot-sql FFI archives from github.com/tobilg/polyglot): the action `.github/actions/native-cache` fills `.native-archives/` (key `native-...-<hash of polyglot.pin>`; `rids:` as for DuckDB), `DbDataBuild/scripts/fetch-native.sh [--archives <dir>]` reads `POLYGLOT_RELEASE_BASE` (a `file://` folder, `file:///D:/a/...` on Windows, or https) before upstream's address, retries like `fetch-duckdb.sh`, and still checks every archive against the SHA-256 recorded in the pin (never one fetched from the release). `DbDataBuild/Dockerfile` copies `.native-archive[s]` and builds with `POLYGLOT_RELEASE_BASE=file:///native-archives`. `scripts/check_native_cache.py` is its check; the `native-pin-linux` and `native-pin-windows` jobs of `repo-checks.yml` exercise the cache on both platforms.
+- **The Build native library has the same arrangement** (`DbDataBuild/scripts/polyglot.pin`, the polyglot-sql FFI archives from github.com/tobilg/polyglot): the action `.github/actions/native-cache` fills `.native-archives/` (key `native-...-<hash of polyglot.pin>`; `rids:` as for DuckDB), `DbDataBuild/scripts/fetch-native.sh [--archives <dir>]` reads `POLYGLOT_RELEASE_BASE` (a `file://` folder, `file:///D:/a/...` on Windows, or https) before upstream's address, retries like `fetch-duckdb.sh`, and still checks every archive against the SHA-256 recorded in the pin (never one fetched from the release). `DbDataBuild/Dockerfile` copies `.native-archive[s]` and builds with `POLYGLOT_RELEASE_BASE=file:///native-archives`. `scripts/check_native_cache.py` is its check; the `native-pin-linux` job of `repo-checks.yml` exercises the cache.
 - **The pinned Bun has the same arrangement** (`bun.pin`, the Bun release archives from github.com/oven-sh/bun): the action `.github/actions/bun-cache` fills `.bun-archives/` (key `bun-...-<hash of bun.pin>`; `rids:` as for DuckDB), and `scripts/fetch-bun.sh [--archives <dir>]` reads `BUN_RELEASE_BASE` (a `file://` folder or https) before the pin's address, retries like `fetch-duckdb.sh`, and checks every archive and the program inside it against the pin. Every job that runs `fetch-bun.sh` (the app build tests) and the Workspace's release job, whose `DbDataWorkspace/scripts/package.sh` puts the pinned Bun in each package's `bun/` folder, uses the action first; the release job asks for `rids: linux-x64 win-x64`. `scripts/check_bun_cache.py` is its check (run by the repository checks; test in `scripts/tests`).
 
 | Signature | Cause | Fix |
@@ -619,7 +619,7 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
   `.jdbc-jars/` into the test project's output.
 - **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
   `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
-  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet`, `dotnet-windows` and `dotnet-integration` of
+  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet` and `dotnet-integration` of
   `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
 
 | Signature | Cause | Fix |
@@ -667,7 +667,7 @@ run", below). `scripts/check_workflow_list.py` fails when a workflow file is mis
 | **Pull request** (`pull-request.yml`) | a pull request into `dev`; a push to `dev` | the one workflow a pull request or a push starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
 | **Repository checks** (`repo-checks.yml`) | tier 1 of a pull request or a push; by hand | every `scripts/check_*.py` and the script tests (`scripts/checks.py --tests`), and the solution build check |
 | **Planning work in progress** (`planning-wip.yml`) | tier 1 of a pull request or a push; the promotion run | fails while a file exists under `planning/wip/` |
-| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux and Windows, as two jobs per system (`state` and `rest`), and its engine legs |
+| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux, as two jobs (`state` and `rest`), and its engine legs; on Windows, the tests of the shared libraries the programs that run on Windows use ("Windows legs on a pull request") |
 | **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tier 2; tier 3; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
 | **DbDataOdbcProxy CI** (`dbdataodbcproxy-ci.yml`) | tier 2; tier 3; by hand | the ODBC proxy's tests on Linux, and its Windows install: both programs and a console packed on Linux, then installed with Scoop as services on Windows, joined to the console, updated and uninstalled (`dist/tests/odbc-proxy-scoop-e2e.ps1`) |
 | **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run: the answer of `scripts/affected.py` on a pull request or a push, every job in tier 3 and by hand |
@@ -784,28 +784,36 @@ A change is Windows-sensitive when one of its files is on the `WINDOWS` list of 
 removed) carries a platform mark (`PLATFORM_LINE` in the script):
 
 - **The list:** Windows service hosting and certificates, the Windows secret store, access lists, the sandbox and its wslc code, the libraries
-  that read and write configuration files (`DbDataKit.Config`, `.Config.Yaml`, `.Config.Hosting`), SQLite's own files (any file with `Sqlite` in
-  its name, the state database's opener), child processes and their limits (`Hosting.Children`, `Runner.Limits`, `Runner.TaskHost`), the
-  updater, the Gateway's 32-bit ODBC worker and package script, the MSI, and PowerShell and batch files.
+  that read and write configuration files (`DbDataKit.Config`, `.Config.Yaml`, `.Config.Hosting`), child processes and their limits
+  (`Hosting.Children`, `Runner.Limits`, `Runner.TaskHost`), the updater, the host's front and the VM keeper, the ODBC proxy, and PowerShell and
+  batch files.
 - **The marks:** an operating-system check (`OperatingSystem.IsWindows`, `SupportedOSPlatform`, `#if WINDOWS`), a native call (`DllImport`,
-  `LibraryImport`), SQLite's connection (`SqliteConnection`, `Microsoft.Data.Sqlite`, `journal_mode`, `busy_timeout`), a path separator, a
-  named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows condition or a PowerShell shell.
+  `LibraryImport`), a path separator, a named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows
+  condition or a PowerShell shell.
 - **Workflows:** a change to a workflow job that runs on Windows (its text names a Windows runner, a Windows condition or a PowerShell shell)
   runs that suite's Windows legs, even when the changed line itself names no Windows. A change to a Linux job does not.
 - **Linux-only tests:** a platform mark in a test project that only Linux jobs run (`LINUX_ONLY`: the console's servers tests and browser
   stories) runs no Windows leg.
 
-The Windows legs then run for each suite that builds or tests the sensitive code, or a project that references it:
+Only the programs that run on Windows itself have Windows legs: the host service (`dbdatakit`, with its front and the VM keeper) and the ODBC
+proxy. Every other service runs in a Linux container, on Windows in the keeper's VM, so its suite runs on Linux only. The suites with Windows legs
+(`Suite.windows` in `scripts/affected.py`):
 
-- A changed line `if (OperatingSystem.IsWindows())` in the Gateway's server runs the Gateway's Windows job. The console's suite, which builds the
-  Gateway for its servers job, runs its Windows leg too. Sync's Windows job does not run, since Sync does not reference the Gateway.
+- **Shared CI:** the tests of the shared libraries those programs use, directly or through others (`WINDOWS_PROGRAMS` in the script; `python3 -I
+  scripts/affected.py --windows-tests <filter> <out>` writes the job's filter). The tests of the services' state (State, Scheduling, Runner) do
+  not run there, and no state engine is named: no program on Windows keeps a state database, so a test that needs one skips.
+- **The console's suite:** the host service on Windows with its services in the keeper's VM on Hyper-V (`vm-hyperv`, `windows-host-hyperv`,
+  `windows-host-scoop`).
+- **The ODBC proxy's suite:** its install with Scoop on Windows (`scoop-windows`).
+- **Distribution files:** `install.ps1` in Windows PowerShell 5.1 and PowerShell 7.
+
+The Windows legs then run for each of those suites that builds or tests the sensitive code, or a project that references it:
+
+- A changed line `if (OperatingSystem.IsWindows())` in `Shared/src/DbDataKit.Hosting` runs the shared suite's Windows leg and the ODBC proxy's,
+  which references the library. Sync has no Windows leg, so none runs there.
 - A change to `Shared/src/DbDataKit.Config.Yaml` runs the Windows legs of every suite whose projects reference it.
-- A version bump of `Npgsql` in `Directory.Packages.props` runs every suite on Linux and no Windows leg. A bump of `Microsoft.Data.Sqlite` runs
-  every Windows leg.
-- A change to a workflow's `windows-latest` job runs that suite's Windows leg; a change to its Linux job does not.
-
-Build's `runtime package` job has a `win-x64` leg, which a pull request runs for every Windows-sensitive change that reaches Build, a change to a
-shared library Build references included. It takes about 4 minutes.
+- A version bump of `Npgsql` in `Directory.Packages.props` runs every suite on Linux and no Windows leg.
+- A change to a workflow's Windows job runs that suite's Windows leg; a change to its Linux job does not.
 
 The sandbox libraries, the launcher, the wslc probe, the container spike and the Runner's sandboxed task code are Windows-sensitive as a whole: a
 change to them runs Shared CI's Windows legs. The Sandbox wslc check is not called for them while wslc is paused: start it by hand
@@ -826,16 +834,6 @@ label `ci:full`, written in one fixed form:
 Every job that writes a retry report also prints its test time per assembly and its slowest test classes, in its log and its summary (the step
 "Write the slowest test classes", `scripts/test_retry.py durations`). Read that table before splitting a job or moving tests.
 
-A test that is slow on a Windows runner and tests nothing Windows-specific carries the trait `Category=FullRunOnWindows`. A pull request's
-Windows legs leave it out (`--filter-not-trait "Category=FullRunOnWindows"` for xunit v3, `Category!=FullRunOnWindows` for VSTest); its Linux
-legs and every full run still run it, so it is never skipped everywhere. `grep -rn FullRunOnWindows` lists them. Each carries a comment with its
-reason:
-
-| Test | Windows job | Time on Windows | Why the pull request leaves it out |
-| --- | --- | --- | --- |
-| `PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion` | `sync / dotnet-windows` | 6 minutes | it resolves and compiles a NuGet library; the class's other tests cover the Windows paths of a publish |
-| `RunMetricsStoreTests.TheAggregate_SeeksTheIndexRatherThanScanningTheTable` | `sync / dotnet-windows` | 5 minutes | it writes 2,000 runs one at a time to read a query plan that is the same on both systems |
-
 Jobs that are long even without those tests run as several jobs side by side, each with filters that together select the whole suite:
 
 - `build / conformance`: the `apply` group runs one test at a time for about 17 minutes, so it is `apply-sqlserver` (its SQL Server cases) and
@@ -843,16 +841,15 @@ Jobs that are long even without those tests run as several jobs side by side, ea
 - `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 
-The console's, the Workspace's and the Runner's suites run on Linux only, since those services run in Linux containers under the host service.
-The Gateway's Windows job runs only the test classes of its 32-bit ODBC worker (`WorkerTests`, `WorkerProcessHostTests`, `MetadataGoldenTests`).
+The console's, the Gateway's, the Workspace's, the Runner's, Build's, Sync's and the Store's suites run on Linux only ("Windows legs on a pull
+request").
 
-A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
-this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
+A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job does it this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
 steps:
 
 1. `dotnet build tests/DbDataBuild.Tests.Conformance -c Release -p:RunAnalyzers=false` compiles every project, the tool's references included.
    The analyzers are off because the `unit` job of the same run builds the same projects with them, and runs whenever this job runs.
-2. `scripts/publish-runtime.sh <rid> <dir> --no-dependencies` compiles only the tool for the platform and bundles it. The option passes
+2. `scripts/publish-runtime.sh linux-x64 <dir> --no-dependencies` compiles only the tool for the platform and bundles it. The option passes
    `BuildProjectReferences=false` to `dotnet publish`: `--no-dependencies` on its own only restores the tool without its references, and the
    publish then builds every reference again. The published file holds the same files as a full publish, and the libraries keep the debug
    entry of the tests' build. A release is published without the option.
@@ -862,11 +859,8 @@ Build and publish steps together, measured on pull requests (the runs before 474
 | Leg | Publish first, then the tests' build | Tests' build first, then the tool alone |
 | --- | --- | --- |
 | `linux-x64` | 107 to 140 s (job 2.5 to 3.5 min) | 69 s (job 1.8 min) |
-| `win-x64` | 123 to 222 s (job 4 to 5.7 min) | 131 s (job 4 min) |
 
-A slow Windows runner still takes several times as long. In run 47457335443 the job reached the 20-minute limit, with the publish at 7.3 minutes
-and the tests' build still compiling at 10.5 minutes; its second attempt took 5 minutes. Read the step times of a cancelled job before changing
-its limit.
+Read the step times of a cancelled job before changing its limit.
 
 ### Retries and the retry report
 
@@ -925,7 +919,9 @@ Every job that runs tests ends with the step **Report the retried tests**, which
 
 The step runs `scripts/test_retry.py report`. When at least one test failed in the job, it does three things:
 
-- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days.
+- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days. A cancelled run uploads none:
+  when a newer push cancels a run, the job's cleanup stops the test engines while its tests are still running, and the tests that fail then
+  (`Failed to connect to 127.0.0.1:15432`, `57P03: the database system is shutting down`, a SQL Server pre-login handshake reset) are no flakes.
 - It adds a warning to the run for each test, `Retried test (passed on the retry)` or `Retried test (failed twice)`, so the checks page of a green
   pull request still shows its flakes. A run that was not retried gets one warning, `Tests not retried (more than 20 failed)`, with the
   number of tests that failed in it.
@@ -1049,7 +1045,7 @@ retry setup.
 
 A fix for a test that fails now and then, often on Windows only, is confirmed by running the test many times where it failed, not inferred from
 one green run. The workflow **Test loop** (`.github/workflows/test-loop.yml`), started by hand, builds one test project and runs one named test 20
-times in a row on a Windows runner (the count and the system are inputs), each run on its own and with no retry, through `scripts/test_loop.py`.
+times in a row on a Linux runner (the count and the system are inputs; `-f os=windows-latest` for a test that fails on Windows), each run on its own and with no retry, through `scripts/test_loop.py`.
 The job's summary has a row for each run (passed, failed or no test ran, the tests run, the seconds), and the output of each run that did not pass
 is in the artifact `test-loop-<run id>-<attempt>`. A name that matches no test is a failed run, so a typo never reports 20 passes. The `engines`
 input starts the test SQL Server and PostgreSQL first, on Linux only.
@@ -1573,6 +1569,7 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 | Signature | What it is |
 | --- | --- |
 | `testenv.sh up ...` ends with `container dbkit-test-mssql exited (1)` before any test | the SQL Server container failed to start on that runner; `testenv.sh up` now logs the containers and tries once more (down, up); if the second try fails too, re-run the job and read the logged SQL Server error |
+| the log of a failed `testenv.sh up` shows a SQL Server container's lines as `find: '/proc/.../fdinfo': Permission denied` and `Dump already generated: /var/opt/mssql/log/core.sqlservr...`, with no SQL Server message | SQL Server ended at its start and its dump collector wrote those lines, which fill the 40 lines of the container's log that are shown | `testenv.sh up` prints, under `testenv: the end of <container>'s SQL Server error log`, the server's own error log read from the stopped container, and on the line `testenv: the machine:` the processor, the memory available and the kernel AIO contexts in use; read those, then re-run the job |
 | a job is green but its log has `skipped ... set DBDATAKIT_TEST_SQLSERVER to run on mssql` for every SQL Server test (the Gateway job did, since SC31b) | the job's `testenv.sh env <product>` map did not print the variable the tests read (`dbdatagateway.map` lacked `DBDATAKIT_TEST_SQLSERVER`); the REQUIRE switch only reaches tests that check it, and the scratch-database helpers just `Assert.Skip` | every map used by a job that starts `mssql` prints `DBDATAKIT_TEST_SQLSERVER <- DBDATAKIT_TEST_MSSQL`, and `testenv/selftest.sh` checks it; after a variable rename, grep a job's log for `skipped` and read the reason |
 | `DbDataKit CI` job `test (ubuntu-latest)` logs 31 `set DBDATAKIT_TEST_POSTGRES/SQLSERVER ... to run` skips | the job never started the engines the host's state tests need | the Linux leg starts `testenv.sh up mssql postgres` and loads `env dbdatakit` before the test; the Windows leg has no Docker and keeps the skips |
 | tests all pass (`failed: 0`) but the job fails with `rm: cannot remove '/tmp/tmp.XXXX': Directory not empty` | cleanup race of the e2e job; re-run |

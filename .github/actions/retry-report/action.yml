@@ -42,7 +42,9 @@ runs:
       run: |
         py=$(command -v python3 || command -v python)
         "$py" -I "$GITHUB_WORKSPACE/scripts/test_retry.py" durations --job "$NAME" --results "${RESULTS:-$RUNNER_TEMP/retry-results}" || true
+    # not from a cancelled run: its cleanup stopped the test engines under the tests still running, so what failed then says nothing about a test
     - name: Upload the retry report
+      if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v7
       with:
         name: retry-report-${{ inputs.name }}-${{ github.run_attempt }}

@@ -1,6 +1,6 @@
 # The Chromium every PDF export uses (plan 32, DBR15a): a build of Chrome for Testing, https://googlechromelabs.github.io/chrome-for-testing/ (Google's own
 # builds for automation, kept downloadable by version, which a browser's auto-updating stable channel is not).
-# Read by scripts/fetch-chromium.sh and scripts/fetch-chromium.ps1 (KEY=value lines, nothing else is evaluated). Each archive is checked against the SHA-256
+# Read by scripts/fetch-chromium.sh (KEY=value lines, nothing else is evaluated). Each archive is checked against the SHA-256
 # recorded here, and so is the executable inside it; the whole archive is installed under .chromium/<rid>/ (the browser needs its sibling files).
 # The hashes were computed from the downloaded files (the download layout is BASE/<platform>/<archive>; the bucket's own md5 matched the download). Chrome for Testing
 # publishes no SHA-256, so this pin is what is trusted. To move to a new version: set VERSION and BASE, then for each platform the archive's SHA-256 and the

@@ -36,8 +36,8 @@ public interface ISandboxContainers
     Task RemoveAsync(string id, CancellationToken cancel);
 
     /// <summary>
-    /// Removes the containers an earlier launcher left behind. <paramref name="runIds"/> are the ids of the run folders it left; a platform that can
-    /// list containers by the launcher's label removes every one it finds.
+    /// Removes the containers an earlier launcher on the same folders left behind. <paramref name="runIds"/> are the ids of the run folders it left;
+    /// a platform that can list containers by label removes every one that carries this launcher's <see cref="SandboxLauncher.LauncherLabel"/>.
     /// </summary>
     Task RemoveLeftoversAsync(IReadOnlyCollection<string> runIds, CancellationToken cancel);
 }
@@ -98,7 +98,7 @@ public sealed class DockerContainers(DockerApi api, SandboxLauncherSettings sett
 
     public async Task RemoveLeftoversAsync(IReadOnlyCollection<string> runIds, CancellationToken cancel)
     {
-        foreach (var id in await api.ListAsync(SandboxLauncher.RunLabel, cancel))
+        foreach (var id in await api.ListAsync($"{SandboxLauncher.LauncherLabel}={settings.RunsFolder}", cancel))
             await api.RemoveAsync(id, cancel);
     }
 
@@ -122,7 +122,7 @@ public sealed class DockerContainers(DockerApi api, SandboxLauncherSettings sett
             ["WorkingDir"] = "/work",
             ["Env"] = new JsonArray([.. (request.Variables ?? new Dictionary<string, string>()).Select(v => (JsonNode)$"{v.Key}={v.Value}")]),
             ["NetworkDisabled"] = true,
-            ["Labels"] = new JsonObject { [SandboxLauncher.RunLabel] = container.RunId, [SandboxLauncher.CallerRunLabel] = request.Run },
+            ["Labels"] = new JsonObject { [SandboxLauncher.RunLabel] = container.RunId, [SandboxLauncher.CallerRunLabel] = request.Run, [SandboxLauncher.LauncherLabel] = settings.RunsFolder },
             ["HostConfig"] = new JsonObject
             {
                 ["NetworkMode"] = "none",

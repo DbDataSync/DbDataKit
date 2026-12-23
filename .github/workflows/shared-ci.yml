@@ -66,22 +66,16 @@ jobs:
       affected-only: ${{ github.event_name == 'pull_request' }}
 
   # The PDF exporter on the pinned Chromium (plan 32 DBR15): the pin and the bundled fonts are fetched and hash-checked, the visuals' print page is built, and the exporter's tests and the
-  # module's export tests run against that browser. They fail, not skip, here (DBDATAKIT_TEST_REQUIRE_CHROMIUM): a skipped export test is a test that did not run. The same pin on Windows.
+  # module's export tests run against that browser. They fail, not skip, here (DBDATAKIT_TEST_REQUIRE_CHROMIUM): a skipped export test is a test that did not run.
+  # Linux only: the exporter runs in the services' Linux containers, and no program that runs on Windows itself exports.
   views-export:
-    name: PDF export on the pinned Chromium (${{ matrix.os }})
+    name: PDF export on the pinned Chromium
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
-        exclude:
-          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
-    # The module export tests keep their state in SQLite files on both systems (Shared/src/DbDataKit.Testing.State): this job is about the browser
-    # and starts no database server; without this they ask for PostgreSQL, the default, and skip.
+    # The module export tests keep their state in SQLite files (Shared/src/DbDataKit.Testing.State): this job is about the browser and starts no
+    # database server; without this they ask for PostgreSQL, the default, and skip.
     env:
       DBDATAKIT_TEST_STATE_ENGINE: sqlite
       DBDATAKIT_TEST_REQUIRE_STATE_ENGINE: 'true'
@@ -97,18 +91,10 @@ jobs:
           node-version: "22"
       - uses: ./.github/actions/duckdb-cache
       - name: Fetch the pinned Chromium, the bundled fonts and DuckDB
-        if: runner.os != 'Windows'
         run: |
           scripts/fetch-chromium.sh
           scripts/fetch-fonts.sh
           scripts/fetch-duckdb.sh
-      - name: Fetch the pinned Chromium, the bundled fonts and DuckDB (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/fetch-chromium.ps1
-          ./scripts/fetch-fonts.ps1
-          ./scripts/fetch-duckdb.ps1
       - name: Build the print page
         shell: bash
         working-directory: Shared/web
@@ -119,13 +105,12 @@ jobs:
       - name: Point the tests at them
         shell: bash
         run: |
-          rid=linux-x64; [ "$RUNNER_OS" = "Windows" ] && rid=win-x64
-          echo "DBDATAKIT_TEST_CHROMIUM=$GITHUB_WORKSPACE/.chromium/$rid" >> "$GITHUB_ENV"
+          echo "DBDATAKIT_TEST_CHROMIUM=$GITHUB_WORKSPACE/.chromium/linux-x64" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_PRINT_ASSETS=$GITHUB_WORKSPACE/Shared/web/visuals/dist/print" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_FIXTURE_APP=$GITHUB_WORKSPACE/Shared/web/visuals/dist/fixture-app" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_CHROMIUM=true" >> "$GITHUB_ENV"
           # the runner's kernel may forbid the user namespaces Chromium's sandbox needs
-          [ "$RUNNER_OS" = "Linux" ] && echo "DBDATAKIT_TEST_NOSANDBOX=true" >> "$GITHUB_ENV" || true
+          echo "DBDATAKIT_TEST_NOSANDBOX=true" >> "$GITHUB_ENV"
       - name: Exporter tests
         working-directory: Shared
         run: dotnet test --project tests/DbDataKit.Views.Export.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
@@ -137,7 +122,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: shared-views-export-${{ matrix.os }}
+          name: shared-views-export
 
   # The semantic layer's conformance fixtures (plan 19, J02) on the shared engines, as a check of their own: the engine seeds a scratch
   # database on SQL Server and PostgreSQL and runs every fixture through it. The tests also run in the job above whenever the engines

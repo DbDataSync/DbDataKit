@@ -1,6 +1,6 @@
 name: Test loop
 
-# One named test of one test project, run many times in a row on the system chosen (Windows by default), each run on its own and with no retry,
+# One named test of one test project, run many times in a row on the system chosen (Linux by default), each run on its own and with no retry,
 # so a fix for a test that fails now and then is confirmed by its runs rather than inferred from one green run. Started by hand only:
 #   gh workflow run test-loop.yml --ref <branch> -f project=DbDataKit/tests/DbDataKit.Server.Tests -f test='DbDataKit.Server.Tests.ConsoleDeployTests.A_build_*'
 # The step summary has a row per run; the output of each run that did not pass is in the artifact test-loop-<run id>-<attempt>.
@@ -24,8 +24,8 @@ on:
       os:
         description: "The runner."
         type: choice
-        options: [windows-latest, ubuntu-latest]
-        default: windows-latest
+        options: [ubuntu-latest, windows-latest]
+        default: ubuntu-latest
       engines:
         description: "Start the test SQL Server and PostgreSQL first (Linux only: Docker is on the Linux runner only)."
         type: boolean

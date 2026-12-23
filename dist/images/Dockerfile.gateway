@@ -3,8 +3,8 @@
 # ring, apps and the socket of its local admin channel, in /volume/run/local).
 #   docker build -f dist/images/Dockerfile.gateway -t dbdatakit-gateway:dev dist/images      (after the base image, dbdatakit-base:dev)
 #   docker run -p 7821:7821 -v /etc/dbdatakit/gateway:/data -v gateway-volume:/volume -e DBDATAKIT_STATE_GATEWAY_ENGINE=postgres -e DBDATAKIT_STATE_GATEWAY_CONNECTION=... dbdatakit-gateway:dev
-# ODBC sources use the drivers of the base image (PostgreSQL, MariaDB); the 32-bit worker is Windows-only, so "Bitness": "x86" data sources are not
-# available in a container. The runtime that draws an app of views only is in apps-views/ beside the program.
+# ODBC sources use the drivers of the base image (PostgreSQL, MariaDB); a source behind a 32-bit or Windows-only driver is read through the ODBC
+# proxy (docs/odbc-proxy.md). The runtime that draws an app of views only is in apps-views/ beside the program.
 ARG BASE=dbdatakit-base:dev
 FROM ${BASE}
 RUN install -d -o 10102 -g 10102 -m 0700 /data /volume

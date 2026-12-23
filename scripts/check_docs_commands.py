@@ -33,7 +33,7 @@ RETIRED = [
     (r"\bdbdatakit-gateway(?:\.exe)?\s+(install|uninstall)\b", "the host service, which runs the Gateway (dbdatakit service install on Windows, install.sh on Linux)"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatakit-gateway query run"),
     (r"\bdbdatakit-gateway(?:\.exe)?\s+--healthcheck\b", "dbdatakit-gateway health check"),
-    (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatakit-gateway.exe / dbdatagateway-worker.exe (lower case)"),
+    (r"\bDbDataGateway\.exe\b", "dbdatakit-gateway.exe (lower case)"),
 ]
 
 # Words no tracked file may contain, in any case, alone or inside an identifier, with the word to use instead.

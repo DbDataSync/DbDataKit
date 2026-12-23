@@ -6,7 +6,7 @@ name: DbDataGateway release
 #   gh workflow run dbdatagateway-release.yml --ref main -f sha=<an older commit on main>
 #
 # It releases the newest commit on main, or `sha` (which must be on main), and only if that exact commit has a green "DbDataGateway CI" run.
-# It packages the linux-x64 zip (DbDataGateway/scripts/package.sh: framework-dependent like the Runner's, no 32-bit worker; the Gateway has no Windows
+# It packages the linux-x64 zip (DbDataGateway/scripts/package.sh: framework-dependent like the Runner's; the Gateway has no Windows
 # package, since on Windows the host service runs the suite in the VM keeper's VM), builds the export component (dbdatakit-gateway-export-v<version>-linux-x64.zip,
 # an optional asset the product downloads on request: dist/README.md), tags the commit dbdatakit-gateway/v<version> and publishes a GitHub Release in THIS
 # repository (the zip, the export component, one SHA256SUMS, and the standard install.sh, bound by .github/actions/publish-dist from DbDataGateway/dist.json). No branch is pushed or merged: a release is a tag and its
@@ -75,7 +75,7 @@ defaults:
     working-directory: DbDataGateway
 
 jobs:
-  # The Linux zip: framework-dependent, the program files at the zip root, and no 32-bit worker (plan 33 SC01).
+  # The Linux zip: framework-dependent, the program files at the zip root.
   package:
     runs-on: ubuntu-latest
     # The ceiling fails a hung build fast instead of after GitHub's six-hour default.

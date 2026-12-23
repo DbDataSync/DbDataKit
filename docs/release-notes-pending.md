@@ -170,6 +170,26 @@ release moves the entries into its notes and empties this file.
 - **Removed: the Windows CI runs of the console's, the Runner's and the Workspace's suites.** The Gateway's Windows job runs only the tests of its
   32-bit ODBC worker. What to do: nothing.
 
+## The Gateway reads 64-bit ODBC drivers only
+
+- **Removed: the Gateway's 32-bit ODBC worker (`dbdatagateway-worker.exe`) and the data source setting `Bitness`.** The Gateway runs every
+  source in its own process, with the 64-bit drivers installed beside it. A Gateway configuration that names `Bitness` (`Gateway:DataSources:<name>:Bitness`)
+  or the `Worker` section is refused at start as an unknown key (`DBP-104`), and a connection file whose `extensions.gateway` names `bitness`
+  is refused with "not a serving policy field". What to do: remove those keys. Read a source that has only a 32-bit driver through the 32-bit
+  ODBC proxy (`dbdatakit-proxy-x32`, docs/odbc-proxy.md) from a Runner task.
+- **Removed: the Windows CI runs of the Gateway's, Build's, Sync's and the Store's suites, and the Windows leg of the PDF export job.** Windows
+  legs run only for the host service, its front, the VM keeper, the ODBC proxy and the shared libraries they use. What to do: nothing.
+- **Removed: `scripts/fetch-chromium.ps1`.** The pinned Chrome for Testing is fetched with `scripts/fetch-chromium.sh`; the PDF export runs in the
+  services' Linux containers. What to do: on Windows, use `scripts/fetch-chromium.sh` from Git Bash or WSL.
+- **Changed: the workflow Test loop runs on `ubuntu-latest` by default.** What to do: pass `-f os=windows-latest` to loop a test on Windows.
+
+## DbDataBuild is released for Linux only
+
+- **Removed: DbDataBuild's Windows release.** A Build release carries `dbdatabuild-v<version>-linux-x64.zip` only, so it has no `install.ps1` and
+  no Scoop manifest (the `install.ps1` and `dbdatabuild.json` of the fixed `dbdatabuild/dist` release keep their last version and are not updated). What to do: on Windows, uninstall the Scoop
+  package (`scoop uninstall dbdatabuild`) and install the Linux release in WSL with `install.sh`. The Build runtime package a Runner takes is not
+  changed.
+
 ## Removed commands, servers and options are answered as unknown
 
 - **A command, option or server that was removed is answered as any unknown one, without a sentence about where its feature went.** `dbdatabuild server`, `service`, `health`, `state`, `secret`, `lineage`, `semantic publish` and `semantic rollback`, `dbdatasync server`, `dbdatastore server`, `service`, `health`, `state` and `secret`, `dbdatakit runner`, `dbdataworkspace publisher`, and `dbdatarunner package pair`, `package publish` and `package promote` say they are not a command or not a verb, with exit code 2. `dbdatasync package publish` refuses `--server` and `--code` as unknown options, `dbdatabuild project publish` refuses its former sending options the same way, and `dbdatagateway apps publish --to` prints its usage. The console refuses an announcement from a Build, Sync or Store server as a product it does not manage, and its Servers page no longer shows a note beside one still listed. What to do: remove such a server from the Servers page, and take the removed commands out of scripts; packages and apps reach a Runner or a Gateway through the console's deploy.

@@ -5,13 +5,9 @@
   "homepage": "https://github.com/DbDataSync/DbDataKit/tree/main/DbDataBuild",
   "license": "MIT",
   "platforms": {
-    "win-x64": {
-      "exe": "dbdatabuild.exe"
-    },
     "linux-x64": {
       "exe": "dbdatabuild"
     }
   },
-  "requiresVcRuntime": true,
   "notes": "A command line on a Build project folder (dbdatabuild project compile, connection plan, connection deploy) and the program of the runtime package a Runner starts for a project's tasks (dbdatabuild-runtime, published by scripts/publish-runtime.sh). The Build server was deleted (plan 33 SC23): a project is authored in a build project of the Workspace and published from there to a Runner and a Gateway."
 }
