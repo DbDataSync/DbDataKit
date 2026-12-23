@@ -560,8 +560,8 @@ jobs:
             (cd "$dir" && sha256sum --check SHA256SUMS)
             # the four services: a Linux zip each (on Windows the host service runs them in the VM keeper's VM)
             wants=('-linux-x64.zip')
-            # the command-line tools and Runner runtimes whose servers plan 33 SC23 deleted: a zip each, no installer
-            case "$product" in dbdatastore|dbdatabuild|dbdatasync) wants=('-win-x64.zip' '-linux-x64.zip') ;; esac
+            # the command-line tools and Runner runtimes whose servers plan 33 SC23 deleted: a zip each, no installer (Build: Linux only)
+            case "$product" in dbdatastore|dbdatasync) wants=('-win-x64.zip' '-linux-x64.zip') ;; esac
             # the host service: a zip each for Linux and Windows, and the digest of every image this release built (a dry run always builds them)
             case "$product" in dbdatakit) wants=('-linux-x64.zip' '-win-x64.zip' 'images.json') ;; esac
             # the ODBC proxy: one Windows zip per program, of its own bitness, and no installer (Scoop registers the service)

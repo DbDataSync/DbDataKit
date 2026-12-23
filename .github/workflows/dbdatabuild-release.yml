@@ -7,16 +7,15 @@ name: DbDataBuild release
 #
 # It releases the newest commit on main, or `sha` (which must be on main). The gate is inside this workflow: the full conformance suite
 # on every engine, then the unit suite and a smoke test of each executable, all on that exact commit. It builds the single-file
-# executables for linux-x64 and win-x64, tags the commit dbdatabuild/v<version>, and publishes a GitHub Release in THIS repository
+# executable for linux-x64, tags the commit dbdatabuild/v<version>, and publishes a GitHub Release in THIS repository
 # (archives and SHA256SUMS). No branch is pushed or merged: a release is a tag and its assets.
 #
 # The version is CalVer, YYYY.M.D.HHmm from the UTC clock, like every product (the old repo's v0.4.x tags are not carried forward).
 #
 # No Windows installer and no service since plan 33 SC23 deleted the Build server: dbdatabuild is a command line and the runtime a Runner starts.
-# The standard distribution files (dist/README.md) come with every release: install.ps1 and install.sh are attached to it, and a stable
-# release also replaces the fixed `dbdatabuild/dist` release, so these URLs never change:
-#   scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/dbdatabuild.json
-#   irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.ps1 | iex
+# The standard distribution file (dist/README.md) comes with every release: install.sh is attached to it (no Windows platform, so no install.ps1
+# and no Scoop manifest), and a stable release also replaces the fixed `dbdatabuild/dist` release, so this URL never changes:
+#   curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.sh | bash
 # A prerelease leaves the fixed release alone.
 
 on:
@@ -123,7 +122,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest,  rid: linux-x64 }
-          - { os: windows-latest, rid: win-x64 }
     name: build (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -159,7 +157,7 @@ jobs:
       - name: Smoke test the published executable
         shell: bash
         run: |
-          exe=out/dbdatabuild; [ -f out/dbdatabuild.exe ] && exe=out/dbdatabuild.exe
+          exe=out/dbdatabuild
           "$exe" --help > /dev/null
           "$exe" help matrix --format json | grep -q '"ok": true'
           # The bundled DuckDB engine loads and is the pinned release: seeding a project writes a DuckDB file, whose header names the engine.
@@ -173,7 +171,7 @@ jobs:
           mkdir stage
           cp out/dbdatabuild* LICENSE THIRD-PARTY-NOTICES.md README.md stage/
           zip="$PWD/dbdatabuild-v$VERSION-${{ matrix.rid }}.zip"
-          if [ "${{ matrix.rid }}" = win-x64 ]; then (cd stage && 7z a "$zip" . > /dev/null); else (cd stage && zip -qr "$zip" .); fi
+          (cd stage && zip -qr "$zip" .)
           ls -l "$zip"
       - uses: actions/upload-artifact@v7
         with:

@@ -102,7 +102,7 @@ jobs:
         run: ./scripts/fetch-duckdb.ps1 all
 
   # The polyglot pin (DbDataBuild/scripts/polyglot.pin): both platforms' archives download (or come from the cache) and match their recorded hashes,
-  # and the library is installed from the cache folder (a file:// base; on Windows that is file:///D:/a/...).
+  # and the library is installed from the cache folder (a file:// base).
   native-pin-linux:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
@@ -116,22 +116,8 @@ jobs:
       - run: DbDataBuild/scripts/fetch-native.sh all
       - run: DbDataBuild/scripts/fetch-native.sh all   # the second run finds every library current
 
-  native-pin-windows:
-    needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/native-cache
-        with:
-          rids: all
-      - name: Install from the cache folder (Git Bash)
-        shell: bash
-        run: DbDataBuild/scripts/fetch-native.sh all
-
   # The Chromium pin (chromium.pin, plan 32 DBR15a): both platforms' archives and executables download from Chrome for Testing and match their recorded
-  # hashes, and the PowerShell script does the same on Windows, in Windows PowerShell 5.1 and in PowerShell 7.
+  # hashes. Linux only: the exporter that uses the browser runs in the services' Linux containers.
   chromium-pin-linux:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
@@ -147,20 +133,6 @@ jobs:
           want="Google Chrome for Testing $(grep '^VERSION=' chromium.pin | cut -d= -f2)"
           echo "got:  [$got]"; echo "want: [$want]"
           test "$got" = "$want"
-
-  chromium-pin-windows:
-    needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - name: Windows PowerShell 5.1
-        shell: powershell
-        run: ./scripts/fetch-chromium.ps1 all
-      - name: PowerShell 7 (a second run finds every browser current)
-        shell: pwsh
-        run: ./scripts/fetch-chromium.ps1 all
 
   # The font pin (fonts.pin, plan 32 DBR15b): every family's archive, font files and licence text download and match their recorded hashes. Linux
   # only: the exporter that uses the fonts runs in the services' Linux containers.
