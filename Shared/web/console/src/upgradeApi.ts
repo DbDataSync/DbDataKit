@@ -17,7 +17,7 @@ export interface ProductReleases {
   newestGeneration: number | null
 }
 
-/** One paired server against the feed: what it runs, the newest release of its product, and the mark for a release outside N and N-1 of this console. */
+/** One joined server against the feed: what it runs, the newest release of its product, and the mark for a release outside N and N-1 of this console. */
 export interface ServerAvailability {
   id: string
   name: string

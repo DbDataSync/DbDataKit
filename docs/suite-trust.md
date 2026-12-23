@@ -114,7 +114,7 @@ zones:
 rules:
   - caller: runner/eu        # the Runners of the group eu
     call: gateway/main       # may call the Gateways of the group main
-    areas: [flight]          # on their Flight listener only
+    areas: [data, lineage]   # to tell them of changed data and read their lineage
   - caller: runner/eu
     read_source: erp         # may read the source erp
     proxy: proxy/windows     # through the proxies of the group windows
@@ -129,12 +129,19 @@ What the policy allows:
 - `caller`, `call` and `proxy` name a kind and a group: `runner/eu`, `gateway` or `gateway/*` (any group).
 - A rule does one thing: calls a service (`call`, with `areas` or every area), reads a source through an ODBC proxy (`read_source`, with `proxy`
   or any proxy), or reads secrets (`read_secrets`, paths with a trailing `*` for every path that starts so).
+- An area is a part of a service's management API that a trusted suite peer other than the console may call. A Gateway has two: `data`, where a
+  Runner tells it that a task wrote a dataset (`POST /api/v1/cache/changed`), and `lineage`, where a Runner reads its lineage graph
+  (`GET /api/v1/lineage`). Every other path of a service's management API is the console's alone, whatever the policy says.
 - Each zone names the groups that belong to it, the secrets its vault holds and the zones it may copy secrets to. When the policy names zones, a
   rule that reads a secret or a source grants only what a zone of the caller's group holds. A rule outside the group's zones is refused when the
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.
 
 A file that cannot be read is refused, naming the file, the line and what is wrong. The console keeps publishing the last policy it could read.
+
+An administrator edits the policy on the console's Trust policy screen, linked from the Servers page. The screen saves the text only when it reads as a policy,
+commits it to the configuration repository and publishes it at once; a text that does not read is refused with the line and the reason, and
+nothing changes.
 
 The console publishes the policy to every trusted suite peer as `published-policy/1`, signed with the policy key. The published policy also carries:
 
@@ -235,13 +242,59 @@ checks what was forgotten since the backup and runs `dbdatakit-console trust con
 Every call from one trusted suite peer to another uses mutual TLS. Each side presents its suite certificate and checks the other's with the check above. One
 library, `DbDataKit.Trust`, makes that check for every listener and every client.
 
+A service's management listener presents its suite certificate once it has joined, and its own certificate before. It asks every caller for a
+certificate and decides by the one it is given:
+
+- **The console** calls with its certificate and a token for each call. The token names the person who acts and their roles; the service checks
+  it with the console's token key, which the policy carries, and grants at most the role ceiling its own certificate holds. A token is taken only
+  from a connection that presented the console's certificate, so a token copied from the console cannot be used from anywhere else.
+- **Another trusted suite peer** calls with its certificate and no token, and only in an area the policy gives its kind and group. A call the
+  policy does not allow is answered `403` with the reason, which the caller's link health shows:
+
+  ```
+  the policy does not let runner group eu call the area data of gateway group main
+  ```
+- **A caller with no certificate** is refused, unless it is a person's own command line on the Gateway (below).
+
+Each service names the console's address only once, when it joins; it never keeps a list of the clients that may call it.
+
+## A Runner group and a Gateway group
+
+The Gateways a Runner group tells of changed data are a setting of the group, `gateways` in `runner.yaml` in the console's configuration
+repository, so every instance of the group tells the same Gateways:
+
+```yaml
+gateways:
+  - gateway/main https://gateway.example.com:7822
+```
+
+Each entry names the Gateway group, which the Gateway's certificate must name, and its management address. The Runner calls it with its own suite
+certificate. The policy decides whether the call is allowed, by a rule such as `caller: runner/eu, call: gateway/main, areas: [data, lineage]`.
+
+The console's Link on the Runner's screen writes both: the entry in `runner.yaml` and the rule in `trust-policy.yaml`, in one commit. Removing the
+link removes both.
+
+## The ODBC proxy
+
+The ODBC proxy takes only callers that present a suite certificate. It reads a source for a caller only when the policy has a `read_source` rule for
+the caller's kind and group, naming the source and, when the rule names one, the proxy's group. A refusal names the source and the caller's group:
+
+```
+The policy does not let runner group eu read the source erp through this proxy (proxy group windows).
+```
+
+A connection that reads through the proxy names its address, its group and the source: `proxy=https://winsrv01:7881;group=windows;source=erp`.
+The caller takes only a proxy whose certificate names that group.
+
+## People
+
+A person is not a trusted suite peer and holds no suite certificate. A person works through the console, which calls each service as that person
+with its own certificate; a service's command line acts only on that service's own data directory, on its machine.
+
 ## Planned changes
 
 - **In progress**: The keys that make the suite's trust move into a DbDataKit service of their own, the signer, in its own container reached only from the
   console's container. The signer issues and signs by its own rules, keeps its own list of approvers, and asks a second administrator to approve a
   change that widens access. A sensitive action on the console needs a fresh passkey sign-in. Until then the console holds the issuing and policy keys.
-- **In progress**: The calls between trusted suite peers move to the standard above. Today the console still calls a server with its per-call token over the
-  server's pinned certificate, a Runner still pairs with a Gateway by code, and the ODBC proxy still takes a grant. When the move is done, those
-  schemes are removed, and the console's policy screen edits the policy.
 - **Planned**: Each trusted suite peer is sent only its zones' part of the policy: the rules, issued certificates and secret names of the zones it belongs to.
 - **Planned**: The staleness ceiling can be set per group, and a signed policy can be imported from a file on a trusted suite peer that cannot reach the console.

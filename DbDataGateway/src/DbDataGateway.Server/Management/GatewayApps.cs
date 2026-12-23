@@ -26,7 +26,7 @@ namespace DbDataGateway.Server.Management;
 /// <item><c>POST /api/v1/app-approvals</c> (<c>{"manifest", "files"}</c> or <c>{"app", "hash"}</c> or <c>{"app", "version"}</c>, and <c>"by"</c>, <c>"note"</c>, <c>"egress"</c>): approve exact bytes of a trusted app (the approver role, which a publisher pairing never has).</item>
 /// </list>
 /// Every answer to a read says what the caller may do (<c>caller</c>: <c>can_publish</c>, <c>can_approve</c>), so a screen can say why a button is off; the roles are enforced here on every call, never by the screen.
-/// The author recorded is the person the token names, or the paired client when none is: never the operating-system user of the machine the command ran on.
+/// The author recorded is the person the token names: never the operating-system user of the machine the command ran on.
 /// </summary>
 public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers> approvers, IAuditLog audit, TimeProvider? clock = null, Func<Uri?>? appsAddress = null, Action<string>? instanceSaved = null, Action<string>? instanceRemoved = null, Serving.AppAddressVerifier? addressVerifier = null) : IDisposable
 {

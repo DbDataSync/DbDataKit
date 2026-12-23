@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using Apache.Arrow;
@@ -14,7 +15,7 @@ namespace DbDataGateway.Tests.Config;
 /// <summary>What the gateway is doing now (plan 13, P06): the sessions, the running queries and their cancellation, the limits with the slots in use, and the login throttle.</summary>
 public sealed partial class ManagementTests
 {
-    private async Task<JsonNode> GetJson(PairedServer server, string path) =>
+    private async Task<JsonNode> GetJson(AdmittedGateway server, string path) =>
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, path, ServerRole.Admin)).Content.ReadAsStringAsync())!;
 
     [Fact]
@@ -223,12 +224,13 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task The_console_renews_the_certificate_by_staging_and_switching_and_a_client_that_lists_the_new_fingerprint_keeps_its_link()
+    public async Task The_console_renews_the_people_facing_certificate_by_staging_and_switching_and_its_own_calls_are_unchanged()
     {
         await StartAsync();
         var server = await PairAsync();
         var holder = app.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>();
         var oldThumbprint = holder.Current!.Thumbprint;
+        var oldFingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(holder.Current);
 
         // the gateway has no renew call of its own any more: the console renews it with the calls every server has
         Assert.Equal(HttpStatusCode.NotFound, (await CallAsync(server, HttpMethod.Post, "/api/v1/certificate/renew", ServerRole.Admin, "{\"confirm\": true}")).StatusCode);
@@ -240,7 +242,7 @@ public sealed partial class ManagementTests
         Assert.Equal(oldThumbprint, holder.Current!.Thumbprint);                                       // staged, not served
         var described = await GetJson(server, "/api/v1/certificate");
         Assert.Equal(fingerprint, (string)described["staged"]!["fingerprint"]!);
-        Assert.Equal(server.CertificateFingerprint, (string)described["fingerprint"]!);
+        Assert.Equal(oldFingerprint, (string)described["fingerprint"]!);
         Assert.True((bool)described["renewable"]!);
 
         // a switch to a certificate that is not the staged one is refused and changes nothing
@@ -251,16 +253,15 @@ public sealed partial class ManagementTests
         Assert.NotEqual(oldThumbprint, holder.Current!.Thumbprint);
         Assert.Equal(fingerprint, DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(holder.Current));
 
-        // a client that pinned only the old certificate is refused; one that lists the new fingerprint reaches the gateway with the same pairing
-        await Assert.ThrowsAnyAsync<HttpRequestException>(() => CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer));
-        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server with { CertificateFingerprint = fingerprint }, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
+        // the console's calls are unchanged: the management API presents the Gateway's suite certificate, not the certificate people's clients see
+        Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
     }
 }
 
 /// <summary>The gateway tells the notification feed what a monitoring view should show (plan 13, P10).</summary>
 public sealed partial class ManagementTests
 {
-    private async Task<IReadOnlyList<JsonNode>> NotificationsAsync(PairedServer server, ServerRole role = ServerRole.Viewer, long? since = null) =>
+    private async Task<IReadOnlyList<JsonNode>> NotificationsAsync(AdmittedGateway server, ServerRole role = ServerRole.Viewer, long? since = null) =>
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/notifications" + (since is null ? "" : $"?since_id={since}"), role)).Content.ReadAsStringAsync())!["notifications"]!.AsArray().Select(n => n!).ToList();
 
     [Fact]

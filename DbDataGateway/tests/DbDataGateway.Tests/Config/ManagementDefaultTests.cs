@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 
 namespace DbDataGateway.Tests.Config;
 
-/// <summary>The management API is on by default (plan 33 D15, SC40): https on the loopback address with the generated certificate, so a console can pair with a fresh install; <c>management.enabled: false</c> turns it off.</summary>
+/// <summary>The management API is on by default (plan 33 D15, SC40): https on the loopback address with the generated certificate, so a console can reach a fresh install when it joins; <c>management.enabled: false</c> turns it off.</summary>
 [Collection(ProcessStateCollection.Name)]
 public sealed class ManagementDefaultTests : IDisposable
 {
@@ -83,34 +83,5 @@ public sealed class ManagementDefaultTests : IDisposable
 
         using var off = TempConfig.Create(("server.yaml", "tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nmanagement: { enabled: false }\n"));
         Assert.True(ConfigTestSupport.LoadDirectory(off.Directory).Ok);
-    }
-
-    private async Task<(int Exit, string Out, string Error)> PairAsync(string serverYaml)
-    {
-        Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
-        File.WriteAllText(GatewayConfigFile.PathIn(dataDirectory), serverYaml);
-        TestGateway.WriteState(dataDirectory);   // the command reads the state a server there would use
-        var output = new StringWriter();
-        var error = new StringWriter();
-        var exit = await Cli.RunAsync(["server", "pair", "--repo", dataDirectory], new CliContext(output, error, TextReader.Null));
-        return (exit, output.ToString(), error.ToString());
-    }
-
-    [Fact]
-    public async Task Server_pair_with_management_off_says_no_console_can_reach_the_gateway_and_names_the_setting()
-    {
-        var r = await PairAsync("schemaVersion: 2\nmanagement: { enabled: false }\n");
-        Assert.Equal(0, r.Exit);
-        Assert.Contains("management.enabled", r.Error);
-        Assert.Contains("no console can reach", r.Error);
-    }
-
-    [Fact]
-    public async Task Server_pair_with_the_default_management_says_nothing_of_the_kind()
-    {
-        var r = await PairAsync("schemaVersion: 2\n");
-        Assert.Equal(0, r.Exit);
-        Assert.Contains("Pairing code:", r.Out);
-        Assert.DoesNotContain("management", r.Error);
     }
 }

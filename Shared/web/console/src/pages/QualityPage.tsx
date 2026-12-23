@@ -64,7 +64,7 @@ export function QualityPage() {
         {data && (
           <div className="card" style={{ marginBottom: 14 }} data-testid="quality-servers">
             <div className="card-body">
-              {data.servers.length === 0 && <span data-testid="quality-no-servers">No paired server evaluates checks.</span>}
+              {data.servers.length === 0 && <span data-testid="quality-no-servers">No joined server evaluates checks.</span>}
               {data.servers.map((s) => (
                 <div key={s.server_id} data-testid="quality-server" data-server={s.server}>
                   <strong>{s.server}</strong>{' '}

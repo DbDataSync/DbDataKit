@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -20,16 +21,15 @@ namespace DbDataGateway.Tests.Config;
 
 public sealed partial class ManagementTests
 {
-    private readonly ConsoleIdentity build1 = new("build-1", ConsoleSigningKey.Generate());
-    private readonly ConsoleIdentity build2 = new("build-2", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity build1 = GatewayConsole.Identity("build-1");
+    private readonly ConsoleIdentity build2 = GatewayConsole.Identity("build-2");
 
-    /// <summary>Pairs a server client (a Build server) whose ceiling is Publisher.</summary>
-    private async Task<PairedServer> PairPublisherAsync(ConsoleIdentity identity) =>
-        await PairingClient.PairAsync(ManagementUrl, Files.Codes().Create(ServerRoles.Close(ServerRole.Publisher)).Code, identity, ClientKind.Server, identity.Id);
+    /// <summary>The Gateway as a client that publishes (<paramref name="identity"/>, whose id its objects are stamped with) calls it.</summary>
+    private Task<AdmittedGateway> PairPublisherAsync(ConsoleIdentity identity) => GatewayConsole.AdmitAsync(app);
 
-    private async Task<HttpResponseMessage> CallAsAsync(ConsoleIdentity identity, PairedServer server, HttpMethod method, string path, ServerRole roles, string? body = null)
+    private async Task<HttpResponseMessage> CallAsAsync(ConsoleIdentity identity, AdmittedGateway server, HttpMethod method, string path, ServerRole roles, string? body = null)
     {
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint));
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server));
         using var request = new HttpRequestMessage(method, new Uri(ManagementUrl, path));
         request.Headers.Add(ManagementAuthentication.TokenHeader, identity.Issuer().Issue(new ConsoleTokenRequest(server.InstanceId, "ada", "Ada", roles)));
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -37,25 +37,6 @@ public sealed partial class ManagementTests
     }
 
     private static string Plain(string name) => Conn.Yaml(name, EngineNames.DuckDb, "Data Source=:memory:");
-
-    [Fact]
-    public async Task An_administrator_has_the_gateway_make_a_publisher_code_that_pairs_a_server_once_and_a_publisher_cannot_make_one()
-    {
-        await StartAsync();
-        var admin = await PairAsync();
-
-        var made = await CallAsync(admin, HttpMethod.Post, "/api/v1/pairing-codes", ServerRole.Admin, "{\"name\":\"build\",\"minutes\":5}");
-        Assert.Equal(HttpStatusCode.OK, made.StatusCode);
-        var code = (string)JsonNode.Parse(await made.Content.ReadAsStringAsync())!["code"]!;
-
-        var publisher = await PairingClient.PairAsync(ManagementUrl, code, build1, ClientKind.Server, build1.Id);
-        Assert.Equal(ServerRole.Publisher, publisher.Ceiling);
-        await Assert.ThrowsAsync<PairingFailedException>(() => PairingClient.PairAsync(ManagementUrl, code, build2, ClientKind.Server, build2.Id));   // single use
-
-        // a publisher may not make codes (only an administrator, who asked through a console)
-        var refused = await CallAsAsync(build1, publisher, HttpMethod.Post, "/api/v1/pairing-codes", ServerRole.Publisher);
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-    }
 
     [Fact]
     public async Task A_publishing_client_creates_data_sources_stamped_with_its_id_and_changes_and_removes_only_those()
@@ -179,7 +160,7 @@ public sealed partial class ManagementTests
     }
 
     [Fact]
-    public async Task A_server_client_cannot_adopt_whatever_its_ceiling_and_nothing_is_written()
+    public async Task A_publisher_cannot_adopt_and_nothing_is_written()
     {
         await StartAsync();
         var admin = await PairAsync();
@@ -189,13 +170,7 @@ public sealed partial class ManagementTests
 
         var refused = await CallAsAsync(build1, publisher, HttpMethod.Post, "/api/v1/data-sources/by-hand/adopt", ServerRole.Publisher, AdoptBody("build-1"));
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Contains("person's act", await refused.Content.ReadAsStringAsync());
-        Assert.Equal(before, File.ReadAllText(ConnectionFile("by-hand")));
-
-        // a server client with the admin role in its own ceiling is a server client still
-        var strong = await PairingClient.PairAsync(ManagementUrl, Files.Codes().Create(ServerRoles.Close(ServerRole.Admin)).Code, build2, ClientKind.Server, build2.Id);
-        var alsoRefused = await CallAsAsync(build2, strong, HttpMethod.Post, "/api/v1/data-sources/by-hand/adopt", ServerRole.Admin, AdoptBody("build-2"));
-        Assert.Equal(HttpStatusCode.Forbidden, alsoRefused.StatusCode);
+        Assert.Contains("admin role", await refused.Content.ReadAsStringAsync());
         Assert.Equal(before, File.ReadAllText(ConnectionFile("by-hand")));
 
         // a person with less than the admin role is refused too

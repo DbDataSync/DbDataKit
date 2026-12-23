@@ -11,7 +11,7 @@ export function HomePage() {
           <span className="page-note">The console for your DbData servers.</span>
         </div>
         <SetupBanner />
-        <div className="empty" data-testid="home-no-servers">No server is paired with this console yet.</div>
+        <div className="empty" data-testid="home-no-servers">No server has joined this console yet.</div>
       </div>
     </ConsoleShell>
   )

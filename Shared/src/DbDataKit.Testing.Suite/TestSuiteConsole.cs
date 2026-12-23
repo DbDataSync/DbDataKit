@@ -46,12 +46,13 @@ public sealed class TestSuiteConsole : IDisposable
 
     /// <summary>
     /// Admits the server whose trust folder is <paramref name="folder"/> as the peer <paramref name="kind"/>/<paramref name="group"/>/<paramref name="instance"/>,
-    /// with the role ceiling a join token of <paramref name="ceiling"/> gives, and publishes the policy to every folder admitted so far.
+    /// with the role ceiling a join token of <paramref name="ceiling"/> gives (every role when null, so a test's tokens may carry the publisher role too),
+    /// and publishes the policy to every folder admitted so far.
     /// </summary>
-    public async Task AdmitAsync(SuiteTrustFolder folder, string kind, string? group, string instance, ServerRole ceiling = ServerRole.Admin, CancellationToken ct = default)
+    public async Task AdmitAsync(SuiteTrustFolder folder, string kind, string? group, string instance, ServerRole? ceiling = null, CancellationToken ct = default)
     {
         await OwnAsync(ct).ConfigureAwait(false);
-        await Issuer.AdmitAsync(folder, SuiteName.Of(kind, group, instance), ["127.0.0.1", "localhost"], ServerRoles.Names(ServerRoles.Close(ceiling)), ct).ConfigureAwait(false);
+        await Issuer.AdmitAsync(folder, SuiteName.Of(kind, group, instance), ["127.0.0.1", "localhost"], ServerRoles.Names(ServerRoles.Close(ceiling ?? ServerRoles.All)), ct).ConfigureAwait(false);
         lock (_admitted) _admitted.Add(folder);
         Publish();
     }
@@ -60,7 +61,12 @@ public sealed class TestSuiteConsole : IDisposable
     public void Publish()
     {
         SuiteTrustFolder[] folders;
-        lock (_admitted) folders = [_own, .. _admitted];
+        lock (_admitted)
+        {
+            // a server a finished test removed is forgotten: its folder is gone with its root
+            _admitted.RemoveAll(f => { using var root = f.Root(); return root is null; });
+            folders = [_own, .. _admitted];
+        }
         Issuer.Publish(folders);
     }
 

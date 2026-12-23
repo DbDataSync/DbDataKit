@@ -68,7 +68,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     /// <summary>The operation the outbound gate names when it refuses a hosted connection.</summary>
     public const string OutboundOperation = "connection.hosted";
 
-    /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section when the runner has no certificate and credential for the proxy.</summary>
+    /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section when the runner holds no suite certificate.</summary>
     public const string OdbcProxyNoCertificate = "odbc-proxy-no-certificate";
 
     private readonly ConnectorRuntimeOptions _options = options ?? new ConnectorRuntimeOptions();

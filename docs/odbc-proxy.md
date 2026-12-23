@@ -17,14 +17,13 @@ machine's address, the same way a caller on another machine does.
 
 Every call carries:
 
-- the header `x-odbc-proxy-version` with the protocol's version, `1`;
-- the header `x-odbc-proxy-grant` with the caller's credential for the source it reads (see "The caller's credential" below);
-- the caller's own certificate, presented in the TLS handshake;
+- the header `x-odbc-proxy-version` with the protocol's version, `2`;
+- the caller's suite certificate, presented in the TLS handshake (see "Who may read a source" below);
 - optionally, the header `x-odbc-proxy-for` with the run or the person the caller reads for, such as `run:42` or `person:u-7`. It is printable
-  ASCII of at most 200 characters. The proxy writes it into its audit beside the group the credential names. The proxy cannot check it, since only
-  the group is vouched for.
+  ASCII of at most 200 characters. The proxy writes it into its audit beside the caller's name. The proxy cannot check it, since only the caller's
+  certificate is vouched for.
 
-The caller pins the proxy's certificate: it accepts the certificate whose SHA-256 fingerprint it was given, and no other, whatever authority signed it.
+The caller takes only a proxy whose suite certificate names the proxy's group, the one the caller's connection names.
 
 The calls are:
 
@@ -45,36 +44,33 @@ The calls are:
 The rows are compressed with zstd. A caller can ask for `lz4`, `gzip` or `none` in the header `x-compression`.
 
 A caller written in .NET reads a source with `OdbcProxyConnection`, which is a database connection of the database connection API. It needs the
-proxy's address and certificate fingerprint, the group's certificate with its private key, and the credential:
+proxy's address and group, and the caller's own suite client, which presents its suite certificate:
 
 ```csharp
-await using var sales = new OdbcProxyConnection(new OdbcProxyEndpoint(proxyAddress, proxyFingerprint), "sales", groupCertificate, grant, onBehalfOf: "run:42");
+await using var sales = await OdbcProxyConnection.OpenAsync(suiteClient, new OdbcProxyEndpoint(proxyAddress, "windows"), "sales", onBehalfOf: "run:42");
 await using var rows = await sales.QueryAsync(new DatabaseCommand("SELECT id, region FROM orders WHERE region = @region",
     new Dictionary<string, object?> { ["region"] = "east" }));
 ```
 
-## The caller's credential
+## Who may read a source
 
-A caller holds one credential for each source it reads. The console signs it for the caller's group (a Runner group, a Gateway group) and for one
-source of one proxy. The credential also names the fingerprint of the group's own certificate. The proxy accepts the credential only over a
-connection on which the caller presented that certificate.
+The proxy takes only a caller that presents a suite certificate: one the suite's authority issued, not revoked and not ended
+([suite-trust.md](suite-trust.md)). It reads a source for the caller only when the trust policy the proxy holds has a `read_source` rule for the
+caller's kind and group, naming the source and, when the rule names one, the proxy's group:
 
-The console never holds the private key of the group's certificate. So the console cannot read a source with a credential it signed. The console's
-own token, which it sends when it manages a server, is not a credential either: the proxy refuses it on every read.
+```yaml
+rules:
+  - caller: runner/eu
+    read_source: sales
+    proxy: proxy/windows
+```
 
-A credential is a signed token in three parts, `header.claims.signature`, each part base64url:
+With that rule, a Runner of the group `eu` reads `sales` through the proxies of the group `windows`. A Runner of another group, or a read of `hr`,
+is refused, and the refusal names the source and the caller's group. The console manages the proxy but reads no source through it: the policy
+lets no rule name the console.
 
-- the header is `{"alg":"EdDSA","typ":"dbdata-odbc-proxy-grant","kid":<the console key's fingerprint>}`;
-- the claims are `iss` (the console), `aud` (the proxy's instance id), `grp` (the group), `src` (the source), `cnf` (the fingerprint of the group's
-  certificate), `jti` (the credential's id), `iat` and `exp` (seconds), and `v` (the protocol's version);
-- the signature is Ed25519, made with the console's signing key.
-
-The proxy checks the signature against the key of a console it is paired with. A credential lives at most 366 days. The proxy forgives 30 seconds of
-clock difference between the console and itself.
-
-Example: the console signs a credential for the Runner group `runner-group-1` to read `sales` on the proxy `winsrv01`. A Runner of that group reads
-`sales` with its group's certificate and the credential. The same credential sent with another certificate is refused. A credential for `sales`
-sent to read `hr` is refused too.
+The proxy decides by the copy of the policy it holds. When that copy is older than the policy's staleness ceiling, the proxy refuses every read
+until it fetches a newer one.
 
 ## What the proxy refuses
 
@@ -84,8 +80,8 @@ A refusal has a gRPC status, words a person can read and a rule in the trailer `
 | Rule | When | Status |
 | --- | --- | --- |
 | `protocol-version` | The call names another version, or none. The words name both versions. | `FailedPrecondition` |
-| `no-credential` | The call carries no credential. | `Unauthenticated` |
-| `credential-refused` | The credential is not signed by a paired console, or is for another proxy, another source or another certificate, or has expired. The proxy's log says which. | `PermissionDenied` |
+| `no-certificate` | The call presents no suite certificate, or one the suite's authority did not issue or has revoked. | `Unauthenticated` |
+| `not-allowed` | The trust policy does not let the caller's kind and group read the source through this proxy, or the proxy holds no policy in date. The words name the source and the caller's group. | `PermissionDenied` |
 | `unknown-source` | The proxy serves no source of that name. | `NotFound` |
 | `not-a-select` | The statement is not one `SELECT`. | `PermissionDenied` |
 | `read-only` | The call would change data or send data, the source is not configured read-only, or an Analysis Services source signs in with an account that may process or change the database. | `PermissionDenied` |
@@ -112,8 +108,8 @@ what a read can reach, so give the proxy's sources a login that may only read.
 ## Reading through the proxy
 
 A database connection of engine `odbc` with an `odbc_proxy` section is read through a proxy, and not by an ODBC driver of the machine that runs the task. It
-keeps its engine, so its dialect and its connection API are those of any ODBC database. The section names where the proxy listens, the SHA-256 of the
-certificate the proxy presents, and the source on the proxy:
+keeps its engine, so its dialect and its connection API are those of any ODBC database. The section names where the proxy listens, the proxy's
+group, which its suite certificate must name, and the source on the proxy:
 
 ```yaml
 schema: connection/2
@@ -122,7 +118,7 @@ engine: odbc
 access: readonly
 odbc_proxy:
   address: https://winsrv01.example.com:7860
-  certificate: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  group: windows
   source: sales
 ```
 
@@ -130,7 +126,8 @@ odbc_proxy:
 - The proxy holds the source's address and login, so the connection's own `address`, `connection_string`, `connection_string_secret`, `auth`,
   `read_login` and `write_login` are refused when `odbc_proxy` is set. The answer names the connection and the key:
   ``The connection 'sales-access' is reached through an ODBC proxy, which holds the source's address and login: `address` is not used with `odbc_proxy`.``
-- The caller accepts the one certificate the pin names, whatever authority signed it.
+- The caller accepts only a proxy whose suite certificate names the section's group. A file that still pins a certificate (`certificate:`) is
+  refused, naming the file and saying to name the group instead.
 - A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner checks the proxy's
   address and port against its outbound list before anything connects, names the run to the proxy (`run:<id>`, which the proxy writes into its audit),
   and refuses a write before it leaves the Runner.
@@ -138,9 +135,8 @@ odbc_proxy:
   ``The connection 'sales-access' (file 'sales-access.yaml') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the database group only: it does not read from or write to a proxy source.``
   A Sync replication whose source or target is such a connection does not start for that reason.
 
-The certificate and the credential a Runner presents to the proxy come from the host that starts the Runner's connector runtime. A Runner host that gives it
-none refuses the connection with the code `odbc-proxy-no-credential`. Until the suite's policy decides who may read a source, a credential is made by
-hand with the library (`OdbcProxyGrantIssuer`) for a lab check: the credential is a lab step until then.
+A Runner presents its own suite certificate to the proxy. A Runner that has not joined a console holds none, and refuses the connection with the
+code `odbc-proxy-no-certificate`. The proxy reads the source only when the trust policy lets the Runner's group read it (see "Who may read a source").
 
 ## Analysis Services through the proxy
 
@@ -179,12 +175,13 @@ A query returns Arrow batches: whole numbers as `Int64`, other numbers as `Doubl
 A Gateway's model names the proxy in the connection of its Analysis Services source (`ssas:` of the model, or its secret reference) in place of an ADOMD.NET connection string:
 
 ```
-proxy=https://winsrv01.example.com:7881;certificate=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef;source=budget
+proxy=https://winsrv01.example.com:7881;group=windows;source=budget
 ```
 
-The Gateway then sends the DAX the engine emits to the proxy (`ProxySsasExecutor`) and reads the rows as the executor on ADOMD.NET gives them. A Gateway whose
-host gives no certificate and credential for the proxy cannot read the source: its query fails with `This host holds no certificate and credential for the ODBC
-proxy winsrv01.example.com:7881`. The credential is a lab step until the suite's policy decides each read: it is made by hand with the library.
+The Gateway then sends the DAX the engine emits to the proxy (`ProxySsasExecutor`), presenting its own suite certificate, and reads the rows as the
+executor on ADOMD.NET gives them. A connection that still names `certificate=` is refused, saying to name the proxy's group instead. A Gateway that has
+not joined a console cannot read the source: its query fails with `This host holds no suite certificate to call the ODBC proxy winsrv01.example.com:7881,
+which serves the Analysis Services source 'budget': it has not joined a console.` The trust policy decides the read as for any caller.
 
 ## When a source fails
 
@@ -211,8 +208,8 @@ Both builds carry their own .NET runtime, so the machine needs no .NET installed
 
 The service manager lists each service under its service name, with this description:
 
-- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
-- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of the console it joined."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of the console it joined."
 
 ### Installing it
 
@@ -240,7 +237,7 @@ The install does the following for each program:
 
 `scoop update -g dbdatakit-proxy-x64` stops the service, registers it from the new version's copy and starts it again. The data folder and the
 join with the console stay. `scoop uninstall -g dbdatakit-proxy-x64` removes the service, its firewall rule and the copies of the program. The data
-folder stays, with the settings, the certificate and the paired consoles.
+folder stays, with the settings, the certificates and the join.
 
 Scoop is the one way to install the proxy: a release has no `install.ps1` for it, since that script registers no service.
 
@@ -260,20 +257,21 @@ The proxy is managed by a console on another machine. A person who administers t
    ```
 
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
-   it back at its address, and each keeps the other's certificate.
+   it back at its address and issues its suite certificate, which names its group (`windows` unless the join token names another).
 3. The console lists the proxy with `dbdatakit-console instance list`, as `dbdatakit-proxy-x64 ... ready`.
 
-The console that joined the proxy is its paired client. Its key signs the credentials the proxy accepts on its Flight listener: a credential signed
-by any other console is refused.
+From then on the console reaches the proxy, and the services read through it, over mutual TLS with the suite certificates. Which services may read
+which source is the trust policy's `read_source` rules (see "Who may read a source").
 
 ### Its two listeners
 
-The proxy listens on two ports of its program's block, on every address of the machine, with one self-signed certificate:
+The proxy listens on two ports of its program's block, on every address of the machine. Both present its suite certificate once it has joined, and
+its own self-signed certificate before:
 
-- The management API, which only the console calls: the health check, the join's callback, key rotation, the proxy's status, its sources and its
+- The management API, which only the console calls: the health check, the join's callback, the proxy's status, its sources and its
   audit. At the first start it
   takes the block's first free port and writes it to `server.yaml` as `listen: https://0.0.0.0:7880`.
-- The Flight listener, which the services read through. It requires the caller's own certificate and a credential the console signed. At the first
+- The Flight listener, which the services read through. It requires the caller's suite certificate. At the first
   start it takes the next free port and writes it as `flight_listen: https://0.0.0.0:7881`.
 
 To move a listener, change its line in `server.yaml` and restart the service; `--listen` and `--flight-listen` on `server run` override the lines.
@@ -282,12 +280,12 @@ To move a listener, change its line in `server.yaml` and restart the service; `-
 
 The proxy keeps no database. Its data folder holds:
 
-- `server.yaml`: the instance id, the two addresses and the paired consoles.
-- `server-settings.json`: the consoles it joined, with their addresses and certificates.
+- `server.yaml`: the instance id and the two addresses.
+- `trust\`: the suite's root, its suite certificate and the trust policy it holds ([suite-trust.md](suite-trust.md#on-each-trusted-suite-peer)).
 - `sources\`: one file for each source the console published (see "Its sources").
 - `.config-copy.json`: the console's commit the sources are, and the changes made on the proxy that the console has not taken yet.
 - `audit.log`: each change to the sources and each read (see "Its audit").
-- `tls.pfx` and `tls.cer`: the certificate both listeners present. Only the service's account, SYSTEM and Administrators can read the PFX.
+- `tls.pfx` and `tls.cer`: the certificate both listeners present until the proxy has joined. Only the service's account, SYSTEM and Administrators can read the PFX.
 - `secrets\`: the proxy's own encrypted secret store. It holds the certificate's password as `dbdatakit:server:tls:pfx-password`, and its key is
   protected with Windows DPAPI for the machine, so a copy of the folder on another machine cannot open the certificate. The password belongs to the
   proxy: nothing lists or changes it ([install.md](install.md#the-servers-own-certificate)). The store also holds the logins of the sources.
@@ -384,24 +382,23 @@ The proxy writes its audit to `audit.log` in its data folder, one JSON line per 
 console. It holds:
 
 - each change to a source, and each refusal of one: the console, the person it named, what was done to which source and how it ended;
-- each call a caller makes with a good credential for a source: the console that signed the credential, the group it names (the service that reads),
-  the credential's id, the source, the call (`source.query`, `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`,
-  and how it ended (`ok`, `refused: <rule>` or `failed: <kind>`).
+- each read a caller makes: the caller's suite name (`dbdatakit:runner:eu:runner-1`), its kind and group, the source, the call (`source.query`,
+  `source.catalog` or `source.server-facts`), the run or person from `x-odbc-proxy-for`, and how it ended (`ok`, `refused: <rule>` or
+  `failed: <kind>`).
 
-The credential proves the group: the proxy checks the console's signature on it. The run or person is the caller's own statement in
-`x-odbc-proxy-for`, recorded as the caller sent it, and a call without the header is recorded without one. To know which run read a source, match
-the entry with the Runner's record of its runs by the time and the credential's id. A credential lives long and is not issued per run, so a run
-starts while the console is down.
+The caller's certificate proves who read: the suite's authority issued it for that instance of that group. The run or person is the caller's own
+statement in `x-odbc-proxy-for`, recorded as the caller sent it, and a call without the header is recorded without one. To know which run read a
+source, match the entry with the Runner's record of its runs by the time and the instance.
 
-A statement, a parameter, a row and a login are never written to the audit. A call refused for its credential is written to the proxy's log only,
+A statement, a parameter, a row and a login are never written to the audit. A call with no suite certificate is written to the proxy's log only,
 since the proxy does not know who made it.
 
-Example, a Runner of the group `runner-group-1` reads `sales` for run 42:
+Example, the Runner `runner-1` of the group `eu` reads `sales` for run 42:
 
 ```json
-{"at":"2026-12-16T10:00:00+00:00","consoleId":"console-a","consoleName":"console-a","userId":"runner-group-1","userName":null,"byConsole":false,"command":"source.query","target":"sales","outcome":"ok","tokenId":"3f1c...","detail":"for run:42"}
+{"at":"2026-12-16T10:00:00+00:00","consoleId":"dbdatakit:runner:eu:runner-1","consoleName":"runner/eu","userId":"eu","userName":null,"byConsole":false,"command":"source.query","target":"sales","outcome":"ok","tokenId":"peer:runner-1","detail":"for run:42"}
 ```
 
 ## Planned
 
-- **Planned.** The Runner presenting its suite certificate to the proxy, and the proxy deciding each read by the suite's policy, in place of the signed credential. The Gateway reading a proxy source.
+- **Planned.** The Gateway reading an ODBC source through a proxy as a data source (today it reads Analysis Services sources only).

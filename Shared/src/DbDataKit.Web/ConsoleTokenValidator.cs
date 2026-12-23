@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it among its paired consoles, check the signature against that
+/// What a server does with the token on every call: parse it, check the algorithm is EdDSA (and nothing else), find the console that issued it (the console key the trust policy carries), check the signature against that
 /// console's key, then the audience (this server's instance id), the times, the lifetime, the console's ceiling and, last, that the token id has not been used before. Each refusal has a
 /// <see cref="TokenFailure"/> for the server's log; the caller is only told it was refused. Nothing is cached before the signature has been verified, so garbage cannot fill the replay cache.
 /// </summary>

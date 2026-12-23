@@ -60,7 +60,6 @@ public sealed class StateSnapshotVerbTests : IDisposable
         var feed = new NotificationFeedStore(source, GatewayState.ServiceId);
         feed.Raise(NotificationKinds.CertificateExpiring, "the certificate ends soon");
         feed.Raise(NotificationKinds.CertificateExpired, "the certificate ended");
-        new PairingFiles(Path.Combine(Dir("source"), "server.yaml"), Group: source).Codes().Create(ServerRoles.Close(ServerRole.Admin), "console");
         var expected = feed.List().Select(n => n.Message).ToList();
 
         var export = await Run("state", "export", "--to", Dir("snapshot"), "--repo", Dir("source"), "--include-secrets-check");
@@ -74,7 +73,6 @@ public sealed class StateSnapshotVerbTests : IDisposable
 
         var target = OpenState(Dir("target"), targetDatabase);
         Assert.Equal(expected, new NotificationFeedStore(target, GatewayState.ServiceId).List().Select(n => n.Message).ToList());
-        Assert.Equal(1, new PairingFiles(Path.Combine(Dir("target"), "server.yaml"), Group: target).Codes().Pending());
 
         Assert.Equal(0, (await Run("state", "verify", "--snapshot", Dir("snapshot"))).Exit);
         var against = await Run("state", "verify", "--snapshot", Dir("snapshot"), "--db", "--repo", Dir("target"));

@@ -10,14 +10,14 @@ namespace DbDataGateway.Tests.Config;
 /// <summary>Plan 32 DBR16: the console's "PDF export is not installed: Install" card on the management API. It runs the installer of <c>dbdatakit-gateway export install</c> against a release folder holding a tiny fake component (the real Chromium is never downloaded).</summary>
 public sealed partial class ManagementTests
 {
-    private async Task<(HttpStatusCode Status, JsonNode Body)> ExportAsync(PairedServer admin, HttpMethod method, string suffix = "", object? body = null, ServerRole roles = ServerRole.Admin)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> ExportAsync(AdmittedGateway admin, HttpMethod method, string suffix = "", object? body = null, ServerRole roles = ServerRole.Admin)
     {
         var response = await CallAsync(admin, method, "/api/v1/views/export" + suffix, roles, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body));
         var text = await response.Content.ReadAsStringAsync();
         return (response.StatusCode, text.Length > 0 ? ParseBody(text) : new JsonObject());
     }
 
-    private async Task<JsonNode> WaitForInstallAsync(PairedServer admin)
+    private async Task<JsonNode> WaitForInstallAsync(AdmittedGateway admin)
     {
         for (var i = 0; i < 300; i++)
         {

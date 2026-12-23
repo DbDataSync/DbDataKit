@@ -20,5 +20,5 @@
   "scoopService": true,
   "firewall": true,
   "joinProduct": "proxy-x64",
-  "notes": "Install it with scoop install -g dbdatakit-proxy-x64 from an elevated prompt: the install registers and starts the service DbDataOdbcProxy64, which keeps its settings, certificate and paired consoles in %ProgramData%\\DbDataKit\\proxy-x64, and lets it be reached on the domain and private networks. Join it to a console: choose the ODBC proxy (64-bit) on the console's Add server page (or run dbdatakit-console setup invite proxy-x64 on the console's machine) and run the command it prints on this machine. Uninstalling removes the service and its firewall rule; the folder stays."
+  "notes": "Install it with scoop install -g dbdatakit-proxy-x64 from an elevated prompt: the install registers and starts the service DbDataOdbcProxy64, which keeps its settings, certificates and join in %ProgramData%\\DbDataKit\\proxy-x64, and lets it be reached on the domain and private networks. Join it to a console: choose the ODBC proxy (64-bit) on the console's Add server page (or run dbdatakit-console setup invite proxy-x64 on the console's machine) and run the command it prints on this machine. Uninstalling removes the service and its firewall rule; the folder stays."
 }

@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
@@ -10,9 +11,9 @@ namespace DbDataGateway.Tests.Config;
 /// </summary>
 public sealed partial class ManagementTests
 {
-    private readonly ConsoleIdentity workspaceKey = new("workspace-0a1b2c", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity workspaceKey = GatewayConsole.Identity("workspace-0a1b2c");
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> AsConsoleAsync(PairedServer server, HttpMethod method, string path, ServerRole role, string? body = null)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> AsConsoleAsync(AdmittedGateway server, HttpMethod method, string path, ServerRole role, string? body = null)
     {
         var response = await CallAsync(server, method, path, role, body);
         var text = await response.Content.ReadAsStringAsync();

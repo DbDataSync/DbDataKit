@@ -168,7 +168,7 @@ export async function loadRows(servers: InstanceSummary[], now: number = Date.no
   rows.push(...servers.map(serverRow).filter((r): r is MonitorRow => r !== null))
   await Promise.all(servers.filter((s) => s.reachable).map(async (server) => {
     try {
-      // a peer of the suite says how its links are; a paired server of a deleted product is asked nothing
+      // a peer of the suite says how its links are; a joined server of a deleted product is asked nothing
       if (isManagedProduct(server.product)) await linksOf(server, relay(server, '/api/v1/links'), rows)
       if (server.product === PRODUCT.gateway) {
         const cert = await request<GatewayCertificate>(relay(server, '/api/v1/certificate')).then((c) => certificateRow(server, c), () => null)

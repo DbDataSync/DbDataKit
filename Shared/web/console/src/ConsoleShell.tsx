@@ -162,12 +162,12 @@ export const consoleNav: NavGroup[] = [
   { items: [{ to: '/docs', title: 'Docs', icon: <DocsIcon />, testId: 'rail-docs' }] },
 ]
 
-/** The icon of a paired server's product in the navigation, beside its name. */
+/** The icon of a joined server's product in the navigation, beside its name. */
 const productIcon: Record<string, () => ReactNode> = { [PRODUCT.gateway]: GatewayIcon, [PRODUCT.runner]: RunnerIcon, [PRODUCT.workspace]: WorkspaceIcon }
 
 /**
- * The console's navigation with the paired servers in it: each server under Servers by its name and product (marked when it does not answer), and
- * Projects under Build and release for each paired Workspace (named for the Workspace when there are several). A server's entry opens its screens,
+ * The console's navigation with the joined servers in it: each server under Servers by its name and product (marked when it does not answer), and
+ * Projects under Build and release for each joined Workspace (named for the Workspace when there are several). A server's entry opens its screens,
  * whose own entries are then nested under it.
  */
 export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
@@ -190,7 +190,7 @@ export function navWithServers(servers: InstanceSummary[]): NavGroup[] {
         : group)
 }
 
-/** The console's navigation as this person may see it: with the paired servers when the console lists them (a person it refuses sees none). */
+/** The console's navigation as this person may see it: with the joined servers when the console lists them (a person it refuses sees none). */
 export function useConsoleNav(): NavGroup[] {
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list, staleTime: 30_000, retry: false })
   return navWithServers(servers.data ?? [])

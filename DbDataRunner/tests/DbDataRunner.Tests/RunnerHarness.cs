@@ -92,6 +92,9 @@ public sealed class RunnerHarness : IAsyncDisposable
     /// <summary>The running server's services (the telemetry test flushes its exporters through them).</summary>
     public IServiceProvider Services => _app!.Services;
 
+    /// <summary>The runner's trust folder: its suite certificate and the policy it holds.</summary>
+    public DbDataKit.Trust.SuiteTrustFolder TrustFolder => _app!.Services.GetRequiredService<SuiteTrustService>().Folder;
+
     public StateDatabase State { get; }
 
     public IReadOnlyList<string> Log => _log;

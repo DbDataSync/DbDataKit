@@ -93,11 +93,11 @@ public static class SuiteServices
     /// Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service
     /// </summary>
     public static SuiteService OdbcProxy64 { get; } = new("dbdatakit-proxy-x64", "dbdatakit-proxy-x64", "DbDataOdbcProxy64",
-        "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console.", "proxy-x64", 5);
+        "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of the console it joined.", "proxy-x64", 5);
 
     /// <summary>The ODBC proxy's 32-bit program: the same code as <see cref="OdbcProxy64"/>, built for x86, for the drivers that exist only as 32-bit libraries.</summary>
     public static SuiteService OdbcProxy32 { get; } = new("dbdatakit-proxy-x32", "dbdatakit-proxy-x32", "DbDataOdbcProxy32",
-        "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console.", "proxy-x32", 6);
+        "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of the console it joined.", "proxy-x32", 6);
 
     /// <summary>
     /// The ports of the suite, 7800 to 7899: outside Windows' default ports (80, 443, 135, 445, 3389, 5040, 5357, 5985, 5986, 7680, 47001, the dynamic

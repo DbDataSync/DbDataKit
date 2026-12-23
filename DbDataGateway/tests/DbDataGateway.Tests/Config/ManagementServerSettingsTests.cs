@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
@@ -14,7 +15,7 @@ public sealed partial class ManagementTests
 
     private static JsonNode ParseBody(string text) => JsonNode.Parse(text)!;
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> SettingsAsync(PairedServer admin, HttpMethod method, string suffix, object? body = null, ServerRole roles = ServerRole.Admin)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> SettingsAsync(AdmittedGateway admin, HttpMethod method, string suffix, object? body = null, ServerRole roles = ServerRole.Admin)
     {
         var response = await CallAsync(admin, method, "/api/v1/config/server.yaml" + suffix, roles, body is null ? null : System.Text.Json.JsonSerializer.Serialize(body));
         var text = await response.Content.ReadAsStringAsync();

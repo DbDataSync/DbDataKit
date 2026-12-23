@@ -8,7 +8,7 @@ import { addressOf, describeUse, filterInventory, loadInventory, productLabel, r
 const columns = '1.1fr 1.3fr 1.4fr 1.6fr 1.1fr 3fr'
 
 /**
- * Where each connection is used (plan 28c E23, ED17): one table over the paired runners, each connection with its address, the reference of its secret (never a value) and the processes that use it, with the login each needs. "Where is this
+ * Where each connection is used (plan 28c E23, ED17): one table over the joined runners, each connection with its address, the reference of its secret (never a value) and the processes that use it, with the login each needs. "Where is this
  * connection used?" is the first filter, "what does this task connect to?" the second.
  */
 export function ConnectionInventory() {

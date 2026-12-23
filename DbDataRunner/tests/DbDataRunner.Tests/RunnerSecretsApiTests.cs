@@ -81,10 +81,9 @@ public sealed class RunnerSecretsApiTests
         try
         {
             var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Admin));
-            var server = h.Url.ToString();
 
             var stored = await client.SendSecretAsync(Name, Value);
-            var names = await client.SecretNamesAsync(server, null);
+            var names = await client.SecretNamesAsync();
             var provider = new RunnerSecretStore(h.Directory).Provider;
             var found = await provider.TryResolveAsync(Ref);
             await client.RemoveSecretAsync(Name);

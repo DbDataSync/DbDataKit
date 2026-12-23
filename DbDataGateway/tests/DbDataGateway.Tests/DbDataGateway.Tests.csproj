@@ -22,6 +22,7 @@
     <DbDataKitReference Include="Testing.Kerberos" />
     <DbDataKitReference Include="Testing.Ports" />
     <DbDataKitReference Include="Testing.State" />
+    <DbDataKitReference Include="Testing.Suite" />   <!-- a console in the test's process: the Gateway's suite certificate, the console's calls and tokens -->
     <Using Include="DbDataKit.Testing" />
     <Using Include="DbDataGateway.Tests.Support" />
     <Using Include="DbDataKit.Testing.State" />

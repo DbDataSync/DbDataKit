@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -24,7 +25,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
 {
     private const string Sentinel = "SENTINEL-6f1c-do-not-leak";
     private readonly string dataDirectory = Path.Combine(Path.GetTempPath(), "dbgateway-mgmt-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly ConsoleIdentity console = new("console-1", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity console = GatewayConsole.Identity("console-1");
     private WebApplication app = null!;
     private int managementPort;
     private Uri flight = null!;
@@ -85,25 +86,12 @@ public sealed partial class ManagementTests : IAsyncLifetime
 
     private Uri ManagementUrl => new($"https://127.0.0.1:{managementPort}");
 
-    // the gateway's group keeps its pairing codes in its state
-    private PairingFiles Files
-    {
-        get
-        {
-            var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
-            return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), state);
-        }
-    }
+    /// <summary>Admits the Gateway as a join token of <paramref name="ceiling"/> does.</summary>
+    private Task<AdmittedGateway> PairAsync(ServerRole ceiling = GatewayConsole.Everything) => GatewayConsole.AdmitAsync(app, ceiling);
 
-    private async Task<PairedServer> PairAsync(ServerRole ceiling = ServerRole.Admin)
+    private async Task<HttpResponseMessage> CallAsync(AdmittedGateway server, HttpMethod method, string path, ServerRole roles, string? body = null)
     {
-        var code = Files.Codes().Create(ServerRoles.Close(ceiling)).Code;
-        return await PairingClient.PairAsync(ManagementUrl, code, console);
-    }
-
-    private async Task<HttpResponseMessage> CallAsync(PairedServer server, HttpMethod method, string path, ServerRole roles, string? body = null)
-    {
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint));
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server));
         using var request = new HttpRequestMessage(method, new Uri(ManagementUrl, path));
         request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(server.InstanceId, "ada", "Ada", roles)));
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -201,9 +189,9 @@ public sealed partial class ManagementTests : IAsyncLifetime
         var server = await PairAsync();
         using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
 
-        foreach (var path in new[] { "/api/v1/about", "/management/v1/pairing" })
+        foreach (var path in new[] { "/api/v1/about", "/api/v1/trust/root" })
             Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(http, new Uri(flight, path))).StatusCode);   // the Flight port
-        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(new Uri(ManagementUrl, "/management/v1/pairing"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync(new Uri(ManagementUrl, "/api/v1/trust/root"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync(new Uri(ManagementUrl, "/"))).StatusCode);
         foreach (var port in new[] { flight, ManagementUrl })
         {
@@ -214,15 +202,17 @@ public sealed partial class ManagementTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Without_a_token_a_call_is_refused_and_an_unpaired_console_stays_out()
+    public async Task Without_a_token_a_call_is_refused_and_a_key_the_policy_does_not_name_stays_out()
     {
         await StartAsync();
         var server = await PairAsync();
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint));
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server));
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync(new Uri(ManagementUrl, "/api/v1/about"))).StatusCode);
 
-        Files.Clients().Remove(console.Id);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(server, HttpMethod.Get, "/api/v1/about", ServerRole.Viewer)).StatusCode);
+        // a token signed with a key the policy does not name is refused
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(ManagementUrl, "/api/v1/about"));
+        request.Headers.Add(ManagementAuthentication.TokenHeader, new ConsoleIdentity("console-2", ConsoleSigningKey.Generate()).Issuer().Issue(new ConsoleTokenRequest(server.InstanceId, "ada", "Ada", ServerRole.Viewer)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(request)).StatusCode);
     }
 
     [Fact]
@@ -230,8 +220,8 @@ public sealed partial class ManagementTests : IAsyncLifetime
     {
         await StartAsync(management: false);
         using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(http, new Uri(flight, "/management/v1/pairing"))).StatusCode);
-        await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync(new Uri(ManagementUrl, "/management/v1/pairing")));
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(http, new Uri(flight, "/api/v1/trust/root"))).StatusCode);
+        await Assert.ThrowsAnyAsync<HttpRequestException>(() => http.GetAsync(new Uri(ManagementUrl, "/api/v1/trust/root")));
     }
 
     [Fact]
@@ -417,7 +407,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
 
     // ---- client identities (P05) ----
 
-    private async Task<JsonNode> IdentitiesAsync(PairedServer server) =>
+    private async Task<JsonNode> IdentitiesAsync(AdmittedGateway server) =>
         JsonNode.Parse(await (await CallAsync(server, HttpMethod.Get, "/api/v1/identities", ServerRole.Admin)).Content.ReadAsStringAsync())!;
 
     [Fact]

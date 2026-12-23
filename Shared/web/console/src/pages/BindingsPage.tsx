@@ -40,7 +40,7 @@ export function BindingsPanel({ kinds, showRunner = true, showFile = true }: { k
   const wantRunner = showRunner && (kinds === undefined || kinds.includes('runner'))
   // the runner's slots show where its copy of each connection stands against the console's file, so they are read once the console's connections (and their versions) are known
   const versions = (view.data?.connections ?? []).map((c) => `${c.name}:${c.version ?? ''}`).join('|')
-  // the slots of the packages of every paired Runner that answers (the console runs no package itself, plan 35 I2)
+  // the slots of the packages of every joined Runner that answers (the console runs no package itself, plan 35 I2)
   const servers = useQuery({ queryKey: instancesKey, queryFn: consoleApi.instances.list, enabled: wantRunner })
   const runners = (servers.data ?? []).filter((s) => s.product === PRODUCT.runner && s.reachable).map((s) => s.id)
   const runner = useQuery({ queryKey: ['bindings', 'runner', versions, runners.join('|')], queryFn: () => loadAllRunnerSlots(runners, view.data?.connections ?? []), enabled: wantRunner && view.isSuccess && servers.isSuccess, retry: false })

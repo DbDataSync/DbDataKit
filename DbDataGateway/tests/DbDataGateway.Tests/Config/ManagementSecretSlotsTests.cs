@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
@@ -16,7 +17,7 @@ namespace DbDataGateway.Tests.Config;
 /// </summary>
 public sealed partial class ManagementTests
 {
-    private async Task<string> StoreSecretAsync(ConsoleIdentity who, PairedServer server, string name, string value, ServerRole role = ServerRole.Publisher)
+    private async Task<string> StoreSecretAsync(ConsoleIdentity who, AdmittedGateway server, string name, string value, ServerRole role = ServerRole.Publisher)
     {
         var stored = await CallAsAsync(who, server, HttpMethod.Put, $"/api/v1/secrets/{name}", role, SecretBody(value));
         Assert.Equal(HttpStatusCode.OK, stored.StatusCode);

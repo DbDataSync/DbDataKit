@@ -339,8 +339,8 @@ Each of the four services has a name and a description in the suite's table of s
 The ODBC proxy's two programs are Windows services of their own, installed on a machine apart from the suite (`docs/odbc-proxy.md`). Each runs as
 `NT SERVICE\<its name>`, and `services.msc` lists it under that name:
 
-- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of a paired console."
-- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of a paired console."
+- `DbDataOdbcProxy64`: "DbDataKit ODBC proxy (64-bit): reads data sources through this machine's 64-bit ODBC drivers for the services of the console it joined."
+- `DbDataOdbcProxy32`: "DbDataKit ODBC proxy (32-bit): reads data sources through this machine's 32-bit ODBC drivers for the services of the console it joined."
 
 The names and descriptions are written once, in `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`), and the proxy's Scoop
 packages take the service names from there too. Example: `sc qdescription DbDataOdbcProxy64` prints the 64-bit proxy's description above.

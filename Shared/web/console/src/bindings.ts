@@ -185,7 +185,7 @@ export function runnerSlots(server: string, packageName: string, detail: RunnerD
 
 export interface RunnerTestAnswer { slot: string; bound_to: string | null; ok: boolean; step: string; message: string; connected: boolean }
 
-/** A paired runner's management calls, through the console's relay (the console embeds no runner since plan 35 I2). */
+/** A joined runner's management calls, through the console's relay (the console embeds no runner since plan 35 I2). */
 const runnerBase = (server: string) => `/relay/${encodeURIComponent(server)}/api/v1`
 export const runnerApi = {
   definitions: (server: string) => request<RunnerDefinitions>(`${runnerBase(server)}/definitions/integration`),
@@ -194,7 +194,7 @@ export const runnerApi = {
   copies: (server: string) => request<{ copies: RunnerCopy[] }>(`${runnerBase(server)}/connection-copies`),
 }
 
-/** Every package slot of the runner `server` (a paired one), as binding slots, with where the runner's copy of each connection stands against the console's. */
+/** Every package slot of the runner `server` (a joined one), as binding slots, with where the runner's copy of each connection stands against the console's. */
 export async function loadRunnerSlots(server: string, consoleConnections: BindingConnection[] = []): Promise<BindingSlot[]> {
   const list = await runnerApi.definitions(server)
   // a runner that does not have the copies call yet (an older one) has no copies; the slots still show
@@ -204,7 +204,7 @@ export async function loadRunnerSlots(server: string, consoleConnections: Bindin
   return out
 }
 
-/** The slots of every paired runner that answers; a runner that does not answer gives none (the screen says it could not be read). */
+/** The slots of every joined runner that answers; a runner that does not answer gives none (the screen says it could not be read). */
 export async function loadAllRunnerSlots(servers: string[], consoleConnections: BindingConnection[] = []): Promise<BindingSlot[]> {
   const all = await Promise.all(servers.map((s) => loadRunnerSlots(s, consoleConnections)))
   return all.flat()

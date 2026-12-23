@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Config.Git;
@@ -17,7 +18,7 @@ public sealed partial class ManagementTests
 
     private string ConnectionOf(string name) => Path.Combine(ConfigDirectory, "connections", name + ".yaml");
 
-    private async Task<(HttpStatusCode Status, JsonNode Body)> PutAsAsync(ConsoleIdentity identity, PairedServer server, string name, string text, string? expected, bool adopt = false)
+    private async Task<(HttpStatusCode Status, JsonNode Body)> PutAsAsync(ConsoleIdentity identity, AdmittedGateway server, string name, string text, string? expected, bool adopt = false)
     {
         var body = new JsonObject { ["text"] = text, ["expected_version"] = expected };
         if (adopt) body["adopt"] = true;

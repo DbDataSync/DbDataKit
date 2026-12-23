@@ -60,7 +60,7 @@ public static class SuiteServiceRegistration
     private static (string Binaries, string Data) Purposes(SuiteService service) => service.Program switch
     {
         "dbdatakit-proxy-x64" or "dbdatakit-proxy-x32" => ("Binaries; the service can read and run them but not change them.",
-            "Settings, paired consoles, the certificate and its protected password; Users have no access."),
+            "Settings, the join, the certificates and the protected password; Users have no access."),
         _ => throw new ArgumentException($"'{service.Program}' is not registered as a Windows service of its own: the suite's services run in containers under the host service.", nameof(service)),
     };
 }

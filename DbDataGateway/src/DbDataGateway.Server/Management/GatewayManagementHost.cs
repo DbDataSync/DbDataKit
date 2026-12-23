@@ -123,19 +123,6 @@ public static class GatewayManagementHost
         _ => null,
     };
 
-    /// <summary>
-    /// A person's own command line on the management API (<c>apps publish --to</c>, the Store's <c>gateway</c>): their personal access token, checked by
-    /// this Gateway as the identity home, with the roles the home gives them on this server. Null when the header signs no one in.
-    /// </summary>
-    public static Func<HttpContext, ValueTask<ValidatedToken?>> PersonOf(Serving.HomeCallers home) => async context =>
-    {
-        var callers = await home.GetAsync(context.RequestAborted);
-        if (callers.Authenticate(context.Request.Headers.Authorization.FirstOrDefault()) is not { } who) return null;
-        var now = DateTimeOffset.UtcNow;
-        return new ValidatedToken(new PairedClient("home", "identity home", [], who.Roles, ClientKind.Cli), who.UserId, who.Name, false, who.Roles,
-            new Dictionary<string, ServerRole>(), "person:" + who.UserId, now, now);
-    };
-
     private static bool OnManagementListener(HttpContext context) => context.Features.Get<IConnectionItemsFeature>()?.Items.ContainsKey(ListenerItem) == true;
 
     /// <summary>Keeps management paths off the Flight listener and everything else off the management one. Runs first, before the shared pipeline answers anything.</summary>
@@ -383,7 +370,7 @@ public static class GatewayManagementHost
 
         app.UseManagementApiVersion();
         app.UseManagementAuthentication(validator, refused => log.LogWarning("A management call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), development: options.Development,
-            suite: new SuiteAccess(trust, PeerAreas), person: PersonOf(app.Services.GetRequiredService<Serving.HomeCallers>()));
+            suite: new SuiteAccess(trust, PeerAreas));
         // after the token check, so an administrator's call is known: everything else is refused with 503 while the server is in maintenance
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         // the console's callback during the join step, on the management listener the join names
