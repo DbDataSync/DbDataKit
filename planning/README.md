@@ -27,7 +27,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 18 | [REPORTCATALOGS](REPORTCATALOGS.md) | Reports on outside report servers found in the suite: a Runner task reads each catalog, the Gateway shows it per person, each entry links out | queued | unassigned |
 | 19 | [APPHOSTING](APPHOSTING.md) | Host names, modules and apps on the Gateway's listeners: one front door, host bindings, certificates per name | queued | unassigned |
 | 20 | [BACKUPRESTORE](BACKUPRESTORE.md) | One backup set, one key backup, one restore drill in CI | queued | unassigned |
-| 21 | [KNOWLEDGE](KNOWLEDGE.md) | Knowledge served by the Gateway, agents front and back, actions on path 1 | queued | unassigned |
+| 21 | [KNOWLEDGE](KNOWLEDGE.md) | Knowledge served by the Gateway and authored in the Workspace | queued | unassigned |
 | 22 | [CHANNELS](CHANNELS.md) | Build test targets and Sync trial runs from the Workspace; previews removed on merge | queued | unassigned |
 | 23 | [SEMANTICS](SEMANTICS.md) | Semantic models checked, typed, described and configurable; SSAS bounded | queued | unassigned |
 | 24 | [MASTERDATA](MASTERDATA.md) | A change feed on the store module, native entity ids, instances, entities over Flight SQL | queued | unassigned |
