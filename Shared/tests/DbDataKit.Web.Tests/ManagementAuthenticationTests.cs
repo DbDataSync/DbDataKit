@@ -18,7 +18,7 @@ public sealed class ManagementAuthenticationTests : IAsyncLifetime
     {
         _server = await TestServer.StartAsync((app, holder) =>
         {
-            app.UseManagementAuthentication(new ConsoleTokenValidator(TestServer.InstanceId, new Consoles(new PairedClient("console-1", "Console", _key.PublicKey, ServerRole.Operator)), new MemoryReplayCache()), _refusals.Add);
+            app.UseManagementAuthentication(new ConsoleTokenValidator(TestServer.InstanceId, new Consoles(new TrustedTokenIssuer("console-1", "Console", _key.PublicKey, ServerRole.Operator)), new MemoryReplayCache()), _refusals.Add);
             app.MapGet("/api/v1/whoami", (HttpContext context) => Results.Ok(new { who = context.ManagementToken().SubjectId, roles = context.ManagementToken().Roles.ToString() }));
             app.MapGet("/open", () => Results.Ok("open"));
         });

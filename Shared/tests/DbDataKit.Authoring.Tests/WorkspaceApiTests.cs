@@ -79,9 +79,9 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     }
 
     /// <summary>The console as the policy names it: its key, and the ceiling of this server.</summary>
-    private sealed class Consoles(PairedClient console) : IPairedClients
+    private sealed class Consoles(TrustedTokenIssuer console) : ITrustedTokenIssuers
     {
-        public PairedClient? Find(string clientId) => clientId == console.Id ? console : null;
+        public TrustedTokenIssuer? Find(string clientId) => clientId == console.Id ? console : null;
     }
 
     public async ValueTask InitializeAsync()
@@ -94,7 +94,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         app = builder.Build();
-        var console = new PairedClient("console-1", "Console", key.PublicKey, ServerRoles.Close(ServerRole.Approver | ServerRole.Author));
+        var console = new TrustedTokenIssuer("console-1", "Console", key.PublicKey, ServerRoles.Close(ServerRole.Approver | ServerRole.Author));
         app.UseManagementAuthentication(new ConsoleTokenValidator(InstanceId, new Consoles(console), new MemoryReplayCache()));
         var workspaces = new Workspaces(ServerDir, TimeProvider.System);
         var projects = new WorkspaceProjects(ServerDir, store);

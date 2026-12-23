@@ -44,7 +44,7 @@ public sealed record JoinedConsole(string ConsoleId, string Name, byte[] PublicK
     public DbDataKit.Trust.SuiteIssued? Suite { get; init; }
 
     /// <summary>The console as a client of this server, which validates the console's tokens.</summary>
-    public PairedClient AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
+    public TrustedTokenIssuer AsPairedClient(int? generation = null) => new(ConsoleId, Name, PublicKey, Ceiling, ClientKind.Console, JoinedAt, generation);
 }
 
 /// <summary>Why a join did not happen. <see cref="Refused"/> is true when the console answered and said no (a new command is needed), false when it could not be reached or was not the console the command named.</summary>

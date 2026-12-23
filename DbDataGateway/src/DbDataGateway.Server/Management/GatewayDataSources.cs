@@ -24,7 +24,7 @@ namespace DbDataGateway.Server.Management;
 /// </para>
 /// </summary>
 public sealed partial class GatewayDataSources(
-    string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null, Func<string, PairedClient?>? findClient = null,
+    string configDirectory, GatewayManagement validation, Action reload, Func<DataSourceCatalog> catalog, IAuditLog audit, IConfigChangeLog? git, TimeProvider? clock = null, Func<string, TrustedTokenIssuer?>? findClient = null,
     DbDataGateway.Server.Serving.PublishedDataSources? published = null, DataSourceAdoptions? adoptions = null, Func<DbDataKit.Serving.IServingCatalog>? servingCatalog = null,
     DefinitionPublisher? registry = null, Func<string, bool>? secretHeld = null, Func<string?, string?>? ownerNow = null)
 {
@@ -455,7 +455,7 @@ public sealed partial class GatewayDataSources(
     /// in its <c>managed_by</c> line, served here at once and by every other instance when it next looks. A published file never carries a serving
     /// policy, so nothing else changes.
     /// </summary>
-    private async Task<ManagementResult> AdoptInGroupAsync(string name, PairedClient client, ManagementCaller caller, CancellationToken cancellationToken)
+    private async Task<ManagementResult> AdoptInGroupAsync(string name, TrustedTokenIssuer client, ManagementCaller caller, CancellationToken cancellationToken)
     {
         var text = published!.Text(name)!;
         var current = DbDataKit.Connections.ConnectionDefinitionLoader.LoadDatabaseConnection(text, name + ".yaml").Definition;

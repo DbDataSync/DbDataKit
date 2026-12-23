@@ -162,7 +162,7 @@ public sealed class AppInstanceTests : IDisposable
     {
         var key = ConsoleSigningKey.Generate();
         var issuer = new ConsoleTokenIssuer("home", key);
-        var clients = new Clients(new PairedClient("home", "identity home", key.PublicKey, ServerRole.Viewer));
+        var clients = new Clients(new TrustedTokenIssuer("home", "identity home", key.PublicKey, ServerRole.Viewer));
         var acme = new ConsoleTokenValidator(AppInstanceAudience.Of("acme"), clients, new MemoryReplayCache());
         var globex = new ConsoleTokenValidator(AppInstanceAudience.Of("globex"), clients, new MemoryReplayCache());
 
@@ -188,8 +188,8 @@ public sealed class AppInstanceTests : IDisposable
         Assert.Equal(2, store.PublishApp(new AppPackage(Manifest("1.0.2"), new Dictionary<string, byte[]> { ["views/home.yaml"] = System.Text.Encoding.UTF8.GetBytes(good) }), "ada").Version);
     }
 
-    private sealed class Clients(params PairedClient[] list) : IPairedClients
+    private sealed class Clients(params TrustedTokenIssuer[] list) : ITrustedTokenIssuers
     {
-        public PairedClient? Find(string id) => list.FirstOrDefault(c => c.Id == id);
+        public TrustedTokenIssuer? Find(string id) => list.FirstOrDefault(c => c.Id == id);
     }
 }

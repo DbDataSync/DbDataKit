@@ -139,7 +139,7 @@ public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerA
         if (own is null || SuiteCertificates.NameOf(own) is not { } self) return new(StatusCodes.Status403Forbidden, "this server holds no suite certificate", null);
         if (!policy.Policy.MayCall(peer, self, area.Area))
             return new(StatusCodes.Status403Forbidden, $"the policy does not let {peer.Kind} group {peer.Group ?? "(none)"} call the area {area.Area} of {self.Kind} group {self.Group ?? "(none)"}", null);
-        var client = new PairedClient(peer.ToString(), peer.ToString(), [], area.Role, ClientKind.Server);
+        var client = new TrustedTokenIssuer(peer.ToString(), peer.ToString(), [], area.Role, ClientKind.Server);
         return new(0, null, new ValidatedToken(client, peer.Instance, $"{peer.Kind} {peer.Instance}", false, area.Role, new Dictionary<string, ServerRole>(), "peer:" + peer.Instance, now, now));
     }
 }
@@ -150,18 +150,18 @@ public sealed class SuiteAccess(SuiteTrustFolder folder, Func<HttpContext, PeerA
 /// or no certificate takes no token.
 /// Design: docs/suite-trust.md#the-policy
 /// </summary>
-public sealed class PolicyConsoles(SuiteTrustFolder folder) : IPairedClients
+public sealed class PolicyConsoles(SuiteTrustFolder folder) : ITrustedTokenIssuers
 {
     /// <summary>The name the console has in a server's audit and logs.</summary>
     public const string Name = "console";
 
-    public PairedClient? Find(string clientId)
+    public TrustedTokenIssuer? Find(string clientId)
     {
         string? key;
         try { key = folder.Policy()?.ConsoleKey; }
         catch (PublishedPolicyException) { return null; }
         if (key is null || Base64Url.Decode(key) is not { Length: 32 } publicKey || folder.Certificate() is not { } own) return null;
         using (own)
-            return ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? new PairedClient(clientId, Name, publicKey, ceiling) : null;
+            return ServerRoles.TryParse(SuiteCertificates.CeilingOf(own), out var ceiling) ? new TrustedTokenIssuer(clientId, Name, publicKey, ceiling) : null;
     }
 }

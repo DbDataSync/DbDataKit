@@ -41,7 +41,7 @@ public sealed class GatewayStoreManagementTests : IDisposable
     private static ValidatedToken Person(string id, string name, ServerRole roles)
     {
         var now = DateTimeOffset.UtcNow;
-        return new ValidatedToken(new PairedClient("console-1", "console", [], ServerRole.Admin | ServerRole.Approver), id, name, true, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5));
+        return new ValidatedToken(new TrustedTokenIssuer("console-1", "console", [], ServerRole.Admin | ServerRole.Approver), id, name, true, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5));
     }
 
     private GroupStoreApi Api(bool requests = false, string model = Model)

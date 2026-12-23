@@ -12,23 +12,22 @@ credential, pairing or pinning scheme of its own.
 
 ## What exists today
 
-Every certificate is self-signed (`DbDataKit.Hosting.Certificates`, `SelfSigned.cs`), and each direction has its own scheme:
+The authority, the certificates, the signed policy and the calls between trusted suite peers are built (`docs/suite-trust.md`,
+`Shared/src/DbDataKit.Trust`, `SuiteListener`, `SuiteClient` and `SuiteAccess` in `Shared/src/DbDataKit.Web`):
 
-- **The console to a server**: an Ed25519 token per call (`ConsoleTokenIssuer`, `ConsoleTokenValidator`, `ManagementAuthentication` in
-  `Shared/src/DbDataKit.Web`), with each server's certificate pinned by its SHA-256 in the console's trust list (`InstanceRegistry`,
-  `TrustedCertificates`); renewal by trust-list rollover (`ManagementCertificateEndpoints`).
-- **A server to the console**: the join only (`JoinEndpoint`, `JoinClient`, `JoinProtocol`), pinned to the console's thumbprint from the join
-  command; older pairing codes (`PairingProof`, `PairingService`) and announcements (`ConsoleAnnouncer`).
-- **A host to the console**: requests signed with the host's machine key (`ServiceJoins`, checked by `ConsoleHosts`).
-- **A Runner to a Gateway**: a pairing by code (`gateway add --code`, `GatewayPairings`), then tokens the Runner signs with its own key.
-- **A Runner or a Gateway to the ODBC proxy**: a client certificate the proxy accepts unchecked (`OdbcProxyListener.cs`) and a grant the console
-  signs for one group's certificate, one source and one proxy (`OdbcProxyGrant`, `x-odbc-proxy-grant`); nothing issues grants yet, and only the
-  Gateway group has a group certificate (`GroupCertificate.cs`).
+- **The console to a server**: mutual TLS with the console's suite certificate, expecting the server's kind, group and instance, and a token per call for
+  the person's claims, checked against the console key the policy carries (`PolicyConsoles`).
+- **A server or a host to the console**: the join by token, then its suite certificate on the console's listener for peers (7802).
+- **A Runner to a Gateway**: its suite certificate, in the areas the policy's `call` rule names (`data`, `lineage`), to the Gateways its group's
+  `runner.yaml` lists under `gateways`.
+- **A Runner or a Gateway to the ODBC proxy**: its suite certificate; the proxy decides each source read by the policy's `read_source` rule.
+- **People-facing listeners** keep certificates of their own: the console's web address, and the Gateway group's public and Flight SQL listeners,
+  which share one certificate in the group (`GroupCertificate.cs`, TRUST-P4).
 - **The console to the identity home**: an OIDC client secret and the home's pinned certificate (`ConsoleHome.cs`).
 
 These local links are not calls between trusted suite peers and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
 container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), the Windows front and a service
-(`X-DbDataKit-Front`), and the Gateway and its 32-bit worker (a secret per launch). People and clients signing in (the identity home, access tokens)
+(`X-DbDataKit-Front`; TRUST-P5), and the Gateway and its 32-bit worker (a secret per launch). People and clients signing in (the identity home, access tokens)
 are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
@@ -126,7 +125,6 @@ are a person's identity, not a peer's, and are IDENTITY's.
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | TRUST-1 | **The signer and the rules against a taken-over console** (owner, 2026-12-22). Built and described in `docs/suite-trust.md`: the authority (root, issuing and policy keys), certificates at the service and host joins with renewal over the console's listener for trusted suite peers (mutual TLS and a signed nonce), `DbDataKit.Trust`, `trust-policy/1` published signed every hour with the revocation and issued lists, the stale ceiling (at most 30 days), link health with Monitoring, and `trust status`, `export-root`, `replace-keys` and `confirm-restore` on the console's command line. What is left: the signer, a DbDataKit service of its own in its own container reached only from the console's container through the host, takes the issuing, policy, management-token and publisher keys out of the console and issues and signs by its own rules (a certificate only for a join token it recorded, a policy only after checking the change); its own approver list and a second administrator's passkey approval for widening changes (an install setting, on by default with two or more administrators), with the passkey challenges made over the change's digest and verified by the signer, and each widening change written to the signer's host's journal; a fresh passkey sign-in for setting or rotating a secret, changing the policy, making a join token, forgetting a peer and exporting keys; a service's join reaching the signer through its machine's host, signed with the machine key, and renewals issued by the signer against the peer's signed request; secret writes through the signer (with OPENBAO-3); `trust export-root` and `trust replace-keys` moved from the console's machine to the signer's, and setup that does not finish until the root is exported; the signer's records never rolled back by an upgrade's way back; a short-lived management key (one hour) the signer signs for the console, the signer a link with a deadline; the identity home's signed sign-in of the person the console speaks for, which a server checks; each peer sent only its zones' part of the policy; the stale ceiling per group and a signed policy imported from a file; `dbdatakit status` showing a peer's links, and the console recording each peer's last fetch itself | none | L | the console's container holds no signing key; a certificate for a join token the signer did not record is refused; a widening policy change without a second approval is refused; a sensitive action with only an old session is refused; a peer of a zone is sent no rule, certificate or secret name of another zone; `dbdatakit status` on a peer shows its links, and a peer that stops reporting still shows its last fetch on Monitoring |
-| TRUST-2 | **Every call between trusted suite peers on the standard** (owner, 2026-12-22): the console's calls to servers and the hosts' calls to the console move to mutual TLS checked by the library (the per-server trust list, its rollover and the host's signed requests go); the Runner's calls to a Gateway use the standard and the policy (the code pairing goes: `gateway add --code`, `gateways.json`, `GatewayNoun`, `GatewayPairings`, `GatewayPairingApi`, and the console's `server link`); the ODBC proxy accepts only certificates of the suite and decides each source read by the policy (the grant goes: `OdbcProxyGrant`, its issuer, its validator, `x-odbc-proxy-grant`); the pairing codes, announcements and the bundle token go (`PairingClient`, `ConsoleAnnouncer`, `ConsoleBundle`), and the command lines that used codes lose them with no sign-in added (the Store's `gateway` noun, `model publish` and `model unpublish`, and `apps ... --to` go, since they reached a Gateway only through a pairing; `group-key take` drops `--code`); the trust-list machinery goes (`ConsoleKeyRotation`, `KeyRotation`, `ConsoleCertificateRenewal`, `CertificateStatusEndpoint`, `OwnCertificate`); the Gateway's `GroupCertificate` goes (the instance certificate names the group); `GatewayLineageClient` and the data-change calls (`DataChangeNotifier`, `RunnerDataChanges`) use the standard; the console's token key reaches servers in the policy (`ConsoleSigningKey`, `ControlRunApproval`); the Windows front passes peers' calls to the console through and checks the services' certificates; the console's policy screen edits who may call what; with them go `PairingCodes` and `pairing-codes.json`, the console's `server pair`, `server pending-list`, `server confirm` and `server reject`, `server join`'s code input, `instance add` and the group join route, each removed command answered as an unknown command, and the `docs/ui-editors.md` row "Serving-group pairings of a product server" goes; `DbDataKit/docs/scale-out.md` is rewritten for joins by token, and the docs that describe pairing are updated: `DbDataKit/README.md`, `DbDataRunner/README.md` (its pairing parts), `DbDataGateway/README.md` (lines 174 to 188), `DbDataStore/README.md`, `DbDataWorkspace/README.md`, `Shared/src/DbDataKit.Web/README.md`, `Shared/src/DbDataKit.Hosting.Local/README.md`, `Shared/src/DbDataKit.State/README.md`, `docs/agent-tools.md`, `docs/apps-testing.md` and `docs/publishing.md` | TRUST-1 | L | the CI suites of the console, the Gateway, the Runner and the proxy pass with no pinned trust list, no pairing code and no grant left in the code; a Runner of a group the policy does not list is refused a proxy source naming the source and its group |
 
 ## Proposed decisions
 
@@ -156,12 +154,39 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
 
+### TRUST-P4: the Gateway group keeps one shared certificate for its public and Flight SQL listeners (awaiting the owner)
+
+A person opens `https://sales.example.com/apps/` and a BI tool connects to `sales.example.com:7821`; the name points at any instance of the Gateway
+group `sales`. Each instance serves the same certificate for that name, kept in the group's state under the group's key (`GroupCertificate`), so
+the person's browser and the BI tool trust it once, whichever instance answers. The management listener, which only the console and other trusted
+suite peers call, serves each instance's own suite certificate. The task row said "`GroupCertificate` goes (the instance certificate names the
+group)"; only its management share went.
+
+- A (built, recommended): keep the shared certificate for the people-facing listeners. A suite certificate names one instance
+  (`dbdatakit:gateway:sales:<instance>`) and chains to the suite's root, which browsers and BI tools do not trust; a person would have to trust the
+  suite's root on every client, and each instance would present another certificate for the same name.
+- B: serve the suite certificate on the public and Flight SQL listeners too, and have people's clients trust the suite's root. One certificate
+  per instance, but every browser and BI client needs the root installed, and the root becomes something people's machines depend on.
+
+### TRUST-P5: the Windows front passes calls between trusted suite peers through, and does not check the services' certificates on people's routes (awaiting the owner)
+
+On Windows, a Runner on another machine reaches the console's listener for peers at `srv1.lab.test:7802`; the front passes that connection through
+unopened, as it passes the management listeners (7822, 7840, 7860), so the Runner and the console check each other's suite certificates end to end.
+A person's browser on `https://srv1.lab.test:7800` is answered by the front's own certificate through HTTP.sys; the front then calls the console in
+the VM over TLS and accepts the certificate the console presents without checking it. The design said "the front checks the certificate of each
+service it serves with the library".
+
+- A (built, recommended): pass every call between trusted suite peers through (built), and keep the front's forwarding of people's routes as it is.
+  Those routes run over the keeper's VM switch, which only the host and the VM reach, and the services present there certificates of their own (the
+  console's web certificate, the Gateway group's certificate, TRUST-P4), not suite certificates the library can check.
+- B: give the front a suite certificate of its own (as a host) and have each service present its suite certificate on the forwarded routes too,
+  so the front checks them with the library. Each service would serve two certificates on one listener, chosen by who asks.
+
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.
 - TRUSTZONES: TRUSTZONES-1's link between a Gateway group and a Runner group is a rule of the policy and the addresses, with no link credential of
   its own.
-- ODBCPROXY: ODBCPROXY-4 and ODBCPROXY-5 read through the proxy under the policy (TRUST-2).
 
 ## Shared areas touched
 

@@ -6,7 +6,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataOdbcProxy;
 
 /// <summary>
-/// The command line, in the grammar every DbData server shares: <c>server run|pair|clients|unpair|id</c>, <c>pair</c> (the console's join command),
+/// The command line, in the grammar every DbData server shares: <c>server run|id</c>, <c>pair</c> (the console's join command),
 /// <c>service</c> and <c>health check</c>. <c>--repo</c> names the data folder (<see cref="ProxyProgram.DefaultFolder"/> by default). The program is
 /// <c>dbdatakit-proxy-x64</c> or <c>dbdatakit-proxy-x32</c> by its build; both take the same commands.
 /// Design: docs/odbc-proxy.md#the-proxy-as-a-windows-service

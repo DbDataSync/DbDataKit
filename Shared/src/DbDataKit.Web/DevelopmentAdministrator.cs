@@ -20,7 +20,7 @@ public static class DevelopmentAdministrator
     public const ServerRole Roles = ServerRole.Viewer | ServerRole.Operator | ServerRole.Author | ServerRole.Approver | ServerRole.Admin;
 
     /// <summary>The paired client a request without a token comes from on a server in development mode: no console signed it, so it is named for the mode.</summary>
-    public static PairedClient Client { get; } = new("development", "development mode", [], Roles, ClientKind.Console);
+    public static TrustedTokenIssuer Client { get; } = new("development", "development mode", [], Roles, ClientKind.Console);
 
     /// <summary>How long the token <see cref="Token"/> makes is good for: one request.</summary>
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
