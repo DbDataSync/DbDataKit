@@ -27,6 +27,7 @@ public sealed class RunnerHostDisposeTests : IDisposable
 
         await host.DisposeAsync();
         var (ticks, passes) = (host.SchedulerTicks, host.StagingPasses);
+        // on purpose: a loop that still ran would tick every 20 ms during this wait; nothing can be awaited for a loop that does not run
         await Task.Delay(500);
 
         Assert.Equal(ticks, host.SchedulerTicks);
