@@ -51,43 +51,7 @@ server as current; what the deleted plans decided and is still true is in the pr
 | CODECLEANUP-11 | Everything else (`docs/`, `dist/`, `scripts/`, `testenv/`, `.github/`, root files): as CODECLEANUP-7; then the baseline is empty and is deleted, and the check refuses any reference | CODECLEANUP-7 to CODECLEANUP-10, CLI-6 | S | the baseline file is gone and the check passes with no exceptions |
 
 | CODECLEANUP-12 | Docs describe the product, not decisions: the dated owner entries left in `docs/` (8 in `serving-layer.md`, a few in six other pages; the decision tables of `architecture.md` are gone, their facts written where each part is described) rewritten as how the product works, with the skill `product-docs`; an entry that is no longer true is listed for the owner instead of rewritten; an entry that is a direction not yet built (or built in part) goes to "Planned architecture changes" of `docs/architecture.md`, marked Planned or In progress, with the subject that carries it (`planning/ROLES.md`, "Architecture directions"); the open subjects that change the architecture and have no entry there yet get one; the code comments that cite a decision of the old architecture tables (`D<n>`, `13c D<n>`; the tables are gone) point at `Design: docs/<path>.md#<anchor>` | CODECLEANUP-5 | M | a repository check fails on a decision table, "Decided (owner", "(owner, <date>)" or "Default taken" under `docs/` and on `13c D<n>` in code, and passes on the repository |
-| CODECLEANUP-14 | Names that the environment variable rename (prefixes `DBDATASYNC_`, `DBDATABUILD_` and the others to `DBDATAKIT_`) rewrote but that are not environment variables: the list is CODECLEANUP-P11, and the editors' theme name is fixed. Left: the owner answers each item of CODECLEANUP-P11, and the items the owner names are fixed | none | S | the owner has answered each item of CODECLEANUP-P11; the fixes' tests pass |
 | CODECLEANUP-18 | **Facts that are copied instead of defined once** (`docs/code-standards.md`, "One definition per fact"): sweep the repository for sets of known values written as bare literals in more than one place, as the database engine names were before `EngineNames` (`DbDataKit.Dialect.Abstractions`) and `scripts/check_engine_names.py`. Start with the likely ones: service and program names and their ids, ports (beyond what `check_default_ports.py` covers), roles, release channels, run and task states, host and container file locations, format ids, and the option values of the command lines that stay (CLI, "The commands"). For each set found, the report names where its definition is (or should be), how many copies exist in product code and in tests, and whether a check already covers it; each set worth fixing becomes a task in the subject that owns it (or here when no subject does), with a repository check that refuses new copies. This task fixes nothing itself | none | S | the report lists every set found with those counts, the new tasks are written into their subjects, and `check_plans.py` passes |
-
-## Proposed decisions
-
-### CODECLEANUP-P11: the names the environment variable rename rewrote that are not environment variables (awaiting the owner)
-
-The rename of every product prefix to `DBDATAKIT_` was a text replacement, and `scripts/check_env_names.py` refuses an old prefix anywhere, so a
-few names that are not variables took the new prefix. A search of the rename's commits and of the names that have the prefix today found these.
-Each item has options and a recommendation.
-
-1. **Sync's position log on an Oracle target** is the table `DBDATAKIT_SYNC_POSITION_LOG` (`TargetPositionLog.Qualified`,
-   `Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs`). It was `DBDATASYNC_UNIT`, then `DBDATAKIT_SYNC_UNIT` to pass the check,
-   then the position log. On SQL Server and PostgreSQL the table is `dbdatasync.position_log`. Oracle keeps a replication's state on the Runner only
-   (`DbDataSync/docs/replication-concepts.md`), so no pass creates this table today.
-   - A (recommended): keep `DBDATAKIT_SYNC_POSITION_LOG`. The name carries the suite's name, nothing creates it, and the check needs no exception.
-   - B: `DBDATASYNC_POSITION_LOG`, matching the schema `dbdatasync` of the other engines; `check_env_names.py` then needs an exception for it.
-   - C: delete the Oracle and MySQL parts of `TargetPositionLog`, since those engines never keep the position log; the name goes with them.
-2. **The editors' colour theme** in the web shell was the constant `DBDATASYNC_THEME` with the Monaco theme name `dbdatasync`; the rename made the
-   constant `DBDATAKIT_SYNC_THEME`. Every editor of the console and the Workspace uses it, not only Sync's.
-   - A (built, recommended): the constant is `EDITOR_THEME` and the theme name `dbdatakit` (`Shared/web/shell/src/components/code/monacoSetup.ts`).
-     Nobody sees the name; the colours are unchanged.
-   - B: put back `DBDATAKIT_SYNC_THEME` and `dbdatasync`.
-3. **An example in the update tools' README** fills `DBDATAKIT_SIGNING_KEY` from the GitHub secret `secrets.DBDATAKIT_SIGNING_KEY`
-   (`Shared/src/DbDataKit.Update.Tools/README.md`); it was `secrets.DBDATA_SIGNING_KEY`. The secret's name in GitHub is the reader's choice.
-   - A (recommended): keep it; the example names the secret after the variable it fills.
-   - B: name it for what it is, `secrets.RELEASE_SIGNING_KEY`.
-4. **The `docs/ci-lessons.md` entry on `test_check_env_names`** says "the table is now `DBDATAKIT_SYNC_UNIT`"; that table is gone, and the Oracle
-   table is `DBDATAKIT_SYNC_POSITION_LOG`. Its advice, to name such an identifier `DBDATAKIT_<what>`, holds while the check exists.
-   - A (recommended): change only the parenthesis to "(the Oracle table of Sync's position log is `DBDATAKIT_SYNC_POSITION_LOG`)". Entries in that
-     file are added to, never rewritten by others, so this one needs the owner's word.
-   - B: keep the entry as it is, as the record of what happened.
-5. **Whether `scripts/check_env_names.py` and its tests are still needed.** An old name stays only in the files the check exempts (release notes,
-   the table of old test variables, the rename scripts).
-   - A (recommended): keep it. It takes about a second, and it stops an old name from coming back from an old branch, a copied example or an
-     agent's memory.
-   - B: delete it with its tests and its entry in CLAUDE.md's "before you push" list.
 
 ## Needs from other subjects
 
