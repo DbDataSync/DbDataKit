@@ -7,12 +7,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { joinAtStart, joinedServer } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
+import { publishEntityModel } from './entity-model-publish'
+import { signInNewAdmin } from './people'
 
 // Plan 26, AP05, and plan 20 O08c: a sandboxed code app in a real browser. A person signs in at the identity home, opens the app on the apps host, and the app (a document with an opaque origin) reads and writes rows of a
 // master data model through the host: the shell hands it a token, the host checks it and answers from the model the Store published to the group, within the scope of the app's manifest. The app cannot read the host's
-// page or its cookies. The Gateway (modules `identity` and `apps`, with its management API for the Store to publish to) is started here; the Store's server is never started: its command line publishes the model.
-// Needs a PostgreSQL (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string) for the model's tables.
+// page or its cookies. The Gateway (modules `identity` and `apps`, with its management API) is started here and joins the test console; the Store's command line makes the model's tables and an administrator publishes
+// the model to the Gateway through the console. Needs a PostgreSQL (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string) for the model's tables. It invites a console administrator, so its name sorts after identity-home.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../../../..')
@@ -28,8 +32,8 @@ const appsPort = 8512
 const managementPort = 8513
 const homeUrl = `https://localhost:${homePort}`
 const appsUrl = `https://localhost:${appsPort}`
-const managementUrl = `https://localhost:${managementPort}`
 const connectionVariable = 'DBDATAKIT_E2E_APPS_MDM'
+const gatewayName = 'Apps host gateway'
 
 const running: ChildProcess[] = []
 
@@ -162,7 +166,7 @@ fetch('https://example.com/', { mode: 'no-cors' }).then(() => out('elsewhere', '
 
 test.describe.configure({ mode: 'serial' })
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser, baseURL }) => {
   test.skip(!warehouse, 'set DBDATAKIT_TEST_E2E_PG to run the apps host story')
   for (const directory of [gatewayDirectory, storeDirectory, appDirectory]) {
     fs.rmSync(directory, { recursive: true, force: true })
@@ -183,6 +187,7 @@ test.beforeAll(async () => {
   ].join('\n'))
   const env = { [connectionVariable]: warehouse! }
   run(storeDll, storeDirectory, ['model', 'put', '--file', modelFile])
+  run(storeDll, storeDirectory, ['storage', 'create', '--model', 'territories'], env)
 
   // the Gateway: the identity home and the apps host, with the apps host's client registered at the home before it starts
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
@@ -218,15 +223,17 @@ test.beforeAll(async () => {
   // two more instances and a menu of three: Ada is given a role on beta but not on hidden
   for (const name of ['beta', 'hidden']) run(gatewayDll, gatewayDirectory, ['apps', 'instance-save', '--name', name, '--app', 'territory-notes', '--bind', 'territories=default'])
   run(gatewayDll, gatewayDirectory, ['apps', 'nav-save', '--name', 'main', '--title', 'Main', '--item', 'acme=Acme,beta=Beta,hidden=Hidden'])
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin')   // it joins the console at its start
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
   await waitFor(`${homeUrl}/health/live`, gateway.output)
   await waitFor(`${appsUrl}/health/live`, gateway.output)
 
-  // the Store publishes the model to the group: its tables first, then the login, the data source and the model, which every instance of the group serves from then on
-  const code = /Pairing code: (\S+)/.exec(execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--repo', gatewayDirectory, '--max-role', 'publisher'], { encoding: 'utf8' }))![1]
-  run(storeDll, storeDirectory, ['gateway', 'add', 'edge', '--url', managementUrl, '--code', code])
-  run(storeDll, storeDirectory, ['model', 'publish', 'territories', '--proxy', 'edge'], env)
-  // the publish went through this instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
+  // an administrator publishes the model to the Gateway through the console: the login, the data source and the model, which every instance of the group serves from then on. The publish went through this
+  // instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  await signInNewAdmin(await context.newPage(), context, baseURL!, 'Apps Publisher', `apps-host-${Date.now()}@example.com`)
+  await publishEntityModel(context.request, await joinedServer(context.request, gatewayName), { name: 'territories', text: fs.readFileSync(modelFile, 'utf8'), connection: 'mdm', engine: 'postgres', login: warehouse! })
+  await context.close()
 })
 
 test.afterAll(async () => {

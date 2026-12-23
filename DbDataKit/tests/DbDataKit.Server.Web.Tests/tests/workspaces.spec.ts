@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url'
 import { scratchDirectory, workspaceServer } from '../playwright.config'
 import { PRODUCT } from '../../../../Shared/web/shell/src/products'
 
-// Plan 22a GP31: the console and a real Workspace server. The console pairs with a `dbdatakit-workspace` that hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
+// Plan 22a GP31: the console and a real Workspace server. A `dbdatakit-workspace` that joined the console at its start hosts the project `orders`, the Workspace screen lists its projects, an administrator makes a workspace in it (a git worktree on the
 // server), sees it listed as theirs with its history ("made"), makes a second project from the screen, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
 // console's relay, as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
-const name = 'Workspace e2e'
+const name = workspaceServer.name
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {
   const cdp = await context.newCDPSession(page)
@@ -26,16 +26,12 @@ async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: strin
   await expect(page.getByTestId('home-page')).toBeVisible()
 }
 
-test('the console pairs with a Workspace server, makes a workspace, reads its history, makes a project and abandons the workspace', async ({ page, context, baseURL }) => {
+test('the console lists a Workspace server that joined it, makes a workspace, reads its history, makes a project and abandons the workspace', async ({ page, context, baseURL }) => {
   test.setTimeout(120_000)
   await signInAsAdmin(page, context, baseURL!)
 
-  // ---- pair it like any server
+  // ---- it is listed like any server that joined
   await page.goto('/instances')
-  await page.getByTestId('pair-url-input').fill(workspaceServer.url)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'workspace-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill(name)
-  await page.getByTestId('pair-button').click()
   const row = page.getByTestId(`instance-row-${name}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   const list = await (await context.request.get('/api/instances')).json() as { name: string; product: string }[]

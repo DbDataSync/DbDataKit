@@ -1,7 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import fs from 'node:fs'
 import path from 'node:path'
-import { publishRunner, runnerServer, scratchDirectory } from '../playwright.config'
+import { publishRunner, runnerServer } from '../playwright.config'
 import { signInNewAdmin } from './people'
 import { publishThroughConsole } from './runner-publish'
 
@@ -9,8 +8,7 @@ import { publishThroughConsole } from './runner-publish'
 // fixture as `runner-schedule.spec.ts`), and the details of its task `ok` are opened. The sample task keeps no checkpoint of its own, so the three checkpoint calls of the runner are answered in the page (`page.route`): the list, the history and
 // the rewind, which the story checks was sent with the change it was pressed for. The runner's side of the calls is proved by `CheckpointRewindTests` (the rewind and its audit) and the screen's by the vitest of the checkpoints card.
 // WRITTEN, NOT RUN in the session that wrote it. It signs in a new administrator, so it sorts after identity-home.
-const runnerName = 'Publish runner'
-const code = (file: string) => fs.readFileSync(path.join(scratchDirectory, file), 'utf8').trim()
+const runnerName = publishRunner.name
 
 async function instanceId(request: APIRequestContext): Promise<string | null> {
   return ((await (await request.get('/api/instances')).json()) as { id: string; name: string }[]).find((i) => i.name === runnerName)?.id ?? null
@@ -23,14 +21,7 @@ test('an operator reads a checkpoint, its history, and goes back before a versio
   const request = context.request
   test.setTimeout(240_000)
   await signInNewAdmin(page, context, baseURL!, 'Checkpoint One', `runner-checkpoints-${Date.now()}@example.com`)
-  if (!(await instanceId(request))) {
-    await page.goto('/instances')
-    await page.getByTestId('pair-url-input').fill(publishRunner.url)
-    await page.getByTestId('pair-code-input').fill(code('publish-runner-console-code.txt'))
-    await page.getByTestId('pair-name-input').fill(runnerName)
-    await page.getByTestId('pair-button').click()
-    await expect(page.getByTestId(`instance-row-${runnerName}`).getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
-  }
+  await expect.poll(() => instanceId(request), { timeout: 60_000, message: `the console does not list ${runnerName}` }).not.toBeNull()
   const id = (await instanceId(request))!
   await publishThroughConsole(request, id, path.join(runnerServer.manifests, 'v1.yaml'), runnerServer.package, 'dev', 'serve')
 

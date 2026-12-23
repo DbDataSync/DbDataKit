@@ -4,13 +4,14 @@ import fs from 'node:fs'
 import https from 'node:https'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { scratchDirectory, workspacePublish } from '../playwright.config'
+import { joinAtStart } from '../e2e-join'
+import { scratchDirectory, storiesConsole, workspacePublish } from '../playwright.config'
 import { useStateDatabase } from '../e2e-state'
 
 // Plan 22a GP35 (the done-when of the row): a person makes an app from the template in a workspace, edits one of its spec files, builds it, previews the build, commits, merges and publishes it to a Gateway, and then opens the
 // instance's address on that Gateway and sees the change. The whole workflow is on the console's pages as the signed-in administrator: the Workspace server (`dbdatakit-workspace`, port 8631) hosts the project `sales`, which is the app
 // template; the build runs Bun from the vendored package store (made here with `app-store/build.mjs`: `npm ci` in Shared/web first) and the server's `apps:` section; the Gateway (identity home 8632, apps host 8633, management 8634) is
-// started by the story and paired with the console, which deploys the build to it as the signed-in person (docs/publishing.md, "Deploying a build from the control service"), and sends the same build as the preview of an instance.
+// started by the story and joined to the console at its start, which deploys the build to it as the signed-in person (docs/publishing.md, "Deploying a build from the control service"), and sends the same build as the preview of an instance.
 // The Workspace server has no publisher key and calls no Gateway. The instance is made with the Gateway's own command. It also shows what the screens
 // must show on the way: a refused import with its file and line, whether the build was isolated, the preview with no network, a refusal of the preview in the Gateway's words.
 // It invites an administrator, so it sorts after identity-home (`workspace-files` before it, `workspaces` after, the order of the file names). `DBDATAKIT_TEST_E2E_GATEWAY_DLL` names a Gateway build outside its own bin folder.
@@ -18,7 +19,7 @@ import { useStateDatabase } from '../e2e-state'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const gatewayDll = process.env.DBDATAKIT_TEST_E2E_GATEWAY_DLL ?? path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
-const serverName = 'Workspace publish e2e'
+const serverName = workspacePublish.name
 const gatewayName = 'Workspace publish gateway'
 const { gateway } = workspacePublish
 const homeUrl = `https://localhost:${gateway.homePort}`
@@ -119,6 +120,8 @@ test.beforeAll(async () => {
   useStateDatabase(settings, 'workspace_publish_gateway')   // the Gateway's state: a PostgreSQL database of its own (e2e-state.ts)
   const registered = gatewayCommand(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
   fs.writeFileSync(settings, fs.readFileSync(settings, 'utf8').replace('__CLIENT__', registered.client_id))
+  // it joins the console at its start: a build is published by the console, as the signed-in person, to a server it manages
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gateway.directory, gatewayName, 'admin')
   const server = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gateway.directory}`])
   await waitFor(`${homeUrl}/health/live`, server.output)
   await waitFor(`${appsUrl}/health/live`, server.output)
@@ -136,20 +139,11 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   await signInAsAdmin(page, context, baseURL!)
   const project = workspacePublish.project
 
-  // ---- the console pairs with the Gateway: a build is published by the console, as the signed-in person, to a server it manages
-  const consoleCode = /Pairing code: (\S+)/.exec(execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--repo', gateway.directory, '--max-role', 'admin'], { encoding: 'utf8' }))![1]
+  // ---- the Gateway and the Workspace server joined the console at their start
   await page.goto('/instances')
-  await page.getByTestId('pair-url-input').fill(managementUrl)
-  await page.getByTestId('pair-code-input').fill(consoleCode)
-  await page.getByTestId('pair-name-input').fill(gatewayName)
-  await page.getByTestId('pair-button').click()
   await expect(page.getByTestId(`instance-row-${gatewayName}`).getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
 
-  // ---- the console pairs with the Workspace server and opens it
-  await page.getByTestId('pair-url-input').fill(workspacePublish.url)
-  await page.getByTestId('pair-code-input').fill(fs.readFileSync(path.join(scratchDirectory, 'workspace-publish-pairing-code.txt'), 'utf8').trim())
-  await page.getByTestId('pair-name-input').fill(serverName)
-  await page.getByTestId('pair-button').click()
+  // ---- the console opens the Workspace server
   const row = page.getByTestId(`instance-row-${serverName}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()

@@ -14,7 +14,7 @@ test('the Audit page lists the administrator\'s own redemption and narrows by wh
   await expect(redeemed.first().getByTestId('audit-outcome-text')).toHaveText('Done')
 
   await page.getByTestId('audit-verb').selectOption('signin.')
-  // the console is shared with the specs that ran before (servers they paired are in the list), so a filter is proved by what it hides, not by an empty list
+  // the console is shared with the specs that ran before (servers that joined for them are in the list), so a filter is proved by what it hides, not by an empty list
   await expect(redeemed).toHaveCount(0)
   await page.getByTestId('audit-clear').click()
   await expect(redeemed.first()).toBeVisible()

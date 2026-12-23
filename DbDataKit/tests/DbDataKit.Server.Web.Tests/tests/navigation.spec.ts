@@ -20,7 +20,7 @@ const groups: [string, [string, string, string][]][] = [
 const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-trust-policy', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup', 'rail-restore'])
 
 /**
- * What the navigation shows, read from the page: each group's heading and the names of its entries. The servers paired by the stories before this one
+ * What the navigation shows, read from the page: each group's heading and the names of its entries. The servers that joined for the stories before this one
  * (each by its name under Servers, a Workspace's Projects) are left out: the console is shared by every story.
  */
 async function shown(page: Page) {
@@ -72,7 +72,7 @@ test('an administrator finds every page in its group by its name, each lit when 
   await page.reload()
   await expect(nav).toHaveAttribute('data-collapsed', 'false')
 
-  // a viewer: no administrators' entry, and no group left empty (the Servers group is drawn only for the servers paired, which the console lists)
+  // a viewer: no administrators' entry, and no group left empty (the Servers group is drawn only for the servers that joined, which the console lists)
   const viewerContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } })
   const viewer = await viewerContext.newPage()
   await signInNewPerson(viewer, viewerContext, baseURL!, 'Navigation Viewer', `navigation-viewer-${Date.now()}@example.com`, 'viewer', context.request)

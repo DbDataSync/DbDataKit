@@ -6,14 +6,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { joinAtStart, joinedServer } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
+import { publishEntityModel } from './entity-model-publish'
+import { signInNewAdmin } from './people'
 
 // Plan 22a GP34: an app made from the template (`apps new`), built from the vendored package store (`apps build`, GP32 and GP33) and served by the apps host, whose screens are three view-spec/1 files drawn by the
 // library's components: a grid that lists, a form that edits (a rule violation of the model is shown against its field) and a dashboard. Then the dashboard's spec is replaced by a page of code (a component
-// registered in src/pages, the spec file deleted), the app is built and published again, and the other two screens are as they were. A real Gateway (identity home and apps host), the Store's own command line
-// publishing the model `territories` to its group, a PostgreSQL (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string), Bun and Node (the store is made from the web workspace's packages: `npm ci` in Shared/web).
+// registered in src/pages, the spec file deleted), the app is built and published again, and the other two screens are as they were. A real Gateway (identity home and apps host) joined to the test console, the Store's own
+// command line making the tables of the model `territories`, which an administrator publishes to the Gateway through the console, a PostgreSQL (`DBDATAKIT_TEST_E2E_PG`, an Npgsql connection string), Bun and Node (the store is made from the web workspace's packages: `npm ci` in Shared/web).
 //
-// Ports (a port table: 8601 the identity home, 8602 the apps host, 8603 the management API). The story starts its own servers, so the config has no webServer for it; it needs no console and sorts anywhere.
+// Ports (a port table: 8601 the identity home, 8602 the apps host, 8603 the management API). The story starts its own Gateway, so the config has no webServer for it; it invites a console administrator, so its name sorts
+// after identity-home.
 // `DBDATAKIT_TEST_E2E_GATEWAY_DLL` and `DBDATAKIT_TEST_E2E_STORE_DLL` name builds that are not in the products' own bin folders; `DBDATAKIT_BUN` names Bun when it is not on the PATH.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -32,8 +37,8 @@ const appsPort = 8602
 const managementPort = 8603
 const homeUrl = `https://localhost:${homePort}`
 const appsUrl = `https://localhost:${appsPort}`
-const managementUrl = `https://localhost:${managementPort}`
 const connectionVariable = 'DBDATAKIT_E2E_AUTHORING_MDM'
+const gatewayName = 'Authoring gateway'
 
 const running: ChildProcess[] = []
 
@@ -101,7 +106,7 @@ function buildAndPublish(out: string) {
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(240_000)
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser, baseURL }) => {
   test.skip(!warehouse, 'set DBDATAKIT_TEST_E2E_PG to run the app authoring story')
   fs.rmSync(root, { recursive: true, force: true })
   for (const directory of [gatewayDirectory, storeDirectory]) fs.mkdirSync(directory, { recursive: true })
@@ -119,6 +124,7 @@ test.beforeAll(async () => {
   // the template's model, as the app template's manifest names it
   const modelFile = path.join(repoRoot, 'DbDataGateway/templates/apps/territories.yaml')
   run(storeDll, storeDirectory, ['model', 'put', '--file', modelFile])
+  run(storeDll, storeDirectory, ['storage', 'create', '--model', 'territories'], { [connectionVariable]: warehouse! })
 
   // the Gateway: the identity home and the apps host, the apps host's client registered at the home, and the app build's settings (the store, no further packages)
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
@@ -138,14 +144,16 @@ test.beforeAll(async () => {
   buildAndPublish(path.join(root, 'sales-built-1'))
   run(gatewayDll, gatewayDirectory, ['apps', 'instance-save', '--name', 'sales', '--app', 'sales', '--bind', 'territories=default'])
 
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin')   // it joins the console at its start
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])
   await waitFor(`${homeUrl}/health/live`, gateway.output)
   await waitFor(`${appsUrl}/health/live`, gateway.output)
 
-  // the Store publishes the model to the group through this instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
-  const code = /Pairing code: (\S+)/.exec(execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--repo', gatewayDirectory, '--max-role', 'publisher'], { encoding: 'utf8' }))![1]
-  run(storeDll, storeDirectory, ['gateway', 'add', 'edge', '--url', managementUrl, '--code', code])
-  run(storeDll, storeDirectory, ['model', 'publish', 'territories', '--proxy', 'edge'], { [connectionVariable]: warehouse! })
+  // an administrator publishes the model to the Gateway through the console, and the instance that answers a publish serves what it published before it answers: nothing to wait for
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  await signInNewAdmin(await context.newPage(), context, baseURL!, 'Authoring Publisher', `apps-authoring-${Date.now()}@example.com`)
+  await publishEntityModel(context.request, await joinedServer(context.request, gatewayName), { name: 'territories', text: fs.readFileSync(modelFile, 'utf8'), connection: 'mdm', engine: 'postgres', login: warehouse! })
+  await context.close()
 })
 
 test.afterAll(async () => {

@@ -98,7 +98,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
     const body = method === 'GET' || method === 'DELETE' ? undefined : request.postDataJSON() as Record<string, any>
     if (method !== 'GET') (sent[`${method} ${tail}`] ??= []).push(body ?? null)
     const refuse = (status: number, message: string) => json(route, { error: message }, status)
-    const needsPublisher = () => refuse(403, "This call needs the publisher role (or admin). Pair this client with a code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway.")
+    const needsPublisher = () => refuse(403, 'This call needs the publisher role (or admin) on this Gateway, within the ceiling it joined the console with.')
 
     if (method === 'GET' && tail === 'apps') {
       return json(route, { apps: [...apps].map(([name, a]) => {
@@ -154,7 +154,7 @@ export async function mockGateway(page: Page, caller: MockCaller = { can_publish
       return json(route, { name: read.name, version: next, files: Object.keys(files).length, published_by: caller.you })
     }
     if (method === 'POST' && tail === 'app-approvals') {
-      if (!caller.can_approve) return refuse(403, 'Approving an app needs the approver role, which this client\'s pairing does not allow.')
+      if (!caller.can_approve) return refuse(403, 'Approving an app needs the approver role on this Gateway, within the ceiling it joined the console with.')
       const approver = body!.by as string
       if (approver !== 'Grace Hopper') return refuse(400, `'${approver}' is not a user of the identity home who holds the Approver role on this server.`)
       let app: string, manifest: string, files: Record<string, string>, author: string
