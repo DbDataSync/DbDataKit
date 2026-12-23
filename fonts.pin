@@ -1,6 +1,6 @@
 # The bundled font set of the PDF export (plan 32, DBR15b): Noto Sans, Noto Serif and Noto Sans Mono as WOFF2, regular (400) and bold (700), with the italics
 # where upstream has them (Noto Sans Mono has no italic: the browser slants the regular when asked, and the plan does not promise more).
-# Read by scripts/fetch-fonts.sh and scripts/fetch-fonts.ps1 (KEY=value lines, nothing else is evaluated). Fonts are the same on every platform: no rid entries.
+# Read by scripts/fetch-fonts.sh (KEY=value lines, nothing else is evaluated). Fonts are the same on every platform: no rid entries.
 # Each archive is checked against the SHA-256 recorded here, and so is every file taken from it (FILE= lines); the licence text of each family is checked and
 # installed beside its files. Installed under .fonts/<family>/ (gitignored: the files are fetched at build or install time, never at run time, never committed).
 #

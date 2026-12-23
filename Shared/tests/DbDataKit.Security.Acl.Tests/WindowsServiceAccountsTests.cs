@@ -72,7 +72,10 @@ public class WindowsServiceAccountsTests
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
         Assert.SkipUnless(AclHelper.IsElevatedAdministrator(), "needs an elevated administrator (it writes service keys)");
         var id = Guid.NewGuid().ToString("N")[..12];
-        var directory = Path.Combine(Path.GetTempPath(), "dbdata-svc-" + id);
+        // The service key is machine-wide while the test runs, and a service counts for every folder its command line names a path under: under the
+        // temporary folder it would add LocalService to the key rings other test processes make there at the same time. A folder at the root of the
+        // drive, never made, is under no other test's folder.
+        var directory = Path.Combine(Path.GetPathRoot(Path.GetTempPath())!, "dbdata-svc-" + id);
         var services = @"SYSTEM\CurrentControlSet\Services\";
         var protectedName = "zz-dbdata-test-protected-" + id;
         var serviceName = "zz-dbdata-test-service-" + id;

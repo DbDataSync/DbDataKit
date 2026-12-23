@@ -18,7 +18,7 @@ namespace DbDataGateway.Server.Configuration;
 /// <item><c>connection_string_secret</c> is the whole connection string as a secret reference.</item>
 /// <item><c>timeouts.command_s</c> is the command timeout when the file says it; <c>access: readonly</c> and <c>allow_writes</c> together are refused.</item>
 /// <item><c>grants</c> (connection/2) says which home groups may use the data source (<c>groups</c>) or that everyone may (<c>everyone</c>); it travels with a published definition. A file made by hand may use <c>extensions.gateway.groups</c> instead, not both.</item>
-/// <item><c>extensions.gateway</c> holds the rest (<c>pass_through</c>, <c>bitness</c>, <c>classifier</c>, <c>allow_writes</c>, <c>metadata</c>, <c>allowed_directories</c>, the limits, <c>batch_size</c>, <c>compression</c>), with snake_case keys.</item>
+/// <item><c>extensions.gateway</c> holds the rest (<c>pass_through</c>, <c>classifier</c>, <c>allow_writes</c>, <c>metadata</c>, <c>allowed_directories</c>, the limits, <c>batch_size</c>, <c>compression</c>), with snake_case keys.</item>
 /// </list>
 /// A file in the data source format of earlier releases (no <c>schema:</c>) is refused with a message naming it.
 /// </summary>

@@ -5,6 +5,10 @@ An Arrow Flight SQL client shaped as ADO.NET: `FlightSqlConnection`, `FlightSqlC
 - `FlightSqlSettings`: address (host and port, or `grpc://`, `grpc+tcp://`, `grpc+tls://`, `http(s)://`), authentication (none, basic through the Flight handshake, or a bearer token), certificate validation, call headers for a gateway's data source and result compression, and prepared or inline parameters.
 - `FlightSqlFailureMapper` maps a gRPC status to the shared failure kinds (`IFailureMapper`).
 - Inline parameters need the caller to say how a value is written as a literal in the engine behind the server (`Func<object?, string>`); prepared parameters bind Arrow values and never become SQL text.
+- Prepared parameters go to the server in a `DoPut`, and the server's answer is read while the batch is written. A server that cannot bind
+  values (some proxies) refuses the `DoPut` with `Unimplemented`, often before it has read the batch; the command then sends the values as
+  literals, and every later command on that connection does so at once. Example: a proxy that refuses `DoPut` gets
+  `SELECT * FROM orders WHERE customer = 'o''brien'` for `customer = @name`.
 - The reader reads `DoGet` itself so LZ4 and Zstd batches decode. `FlightSqlDataReader.ReadBatchesAsync` hands the rows not read yet over as
   the server's own record batches, with `ArrowSchema` as their columns, for a caller that wants Arrow.
 - `FlightSqlMetadataReader` makes the catalog calls (`GetCatalogs`, `GetDbSchemas`, `GetTables`, `GetPrimaryKeys`, `GetImportedKeys`,

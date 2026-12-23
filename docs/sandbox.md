@@ -42,7 +42,9 @@ command again: it replaces the program in `/opt/dbdatakit-sandbox` and the relea
 file.
 
 When the launcher starts, it removes the run folders and containers an earlier launcher left behind, then starts a probe container on its
-container runtime. A probe that fails stops the start, and `journalctl -u dbdatakit-sandbox` shows why, for example:
+container runtime. The containers it removes are its own: each container it starts carries the label `dbdatakit.sandbox.launcher` with
+the launcher's runs folder (`/var/lib/dbdatakit-sandbox/runs`), so a second launcher on the same Docker, such as a developer's test run, leaves
+the runs of the first alone. A probe that fails stops the start, and `journalctl -u dbdatakit-sandbox` shows why, for example:
 
 ```
 The sandbox launcher's probe run on the container runtime 'runsc' with the image mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e… failed

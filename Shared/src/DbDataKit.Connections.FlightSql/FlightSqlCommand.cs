@@ -113,7 +113,7 @@ public sealed class FlightSqlCommand : DbCommand
             {
                 try
                 {
-                    prepared = await PreparedHandle.CreateAsync(_connection.Client, sql, options, token);
+                    prepared = await PreparedHandle.CreateAsync(_connection, sql, options, token);
                     info = await prepared.BindAndExecuteAsync(ArrowParameters.Build(ordered), options, token);
                 }
                 catch (Exception ex) when (IsUnimplemented(ex))

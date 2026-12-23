@@ -175,7 +175,7 @@ class ReportTests(unittest.TestCase):
 
     def test_a_red_run_fails_and_names_the_suites_and_their_failed_jobs(self):
         gh = FakeGitHub(jobs=[{"name": "console / servers", "conclusion": "failure"}, {"name": "console / dotnet", "conclusion": "success"},
-                              {"name": "sync / dotnet-windows", "conclusion": "cancelled"}])
+                              {"name": "sync / dotnet-integration", "conclusion": "cancelled"}])
         code, text = self.run_report({"console": {"result": "failure"}, "sync": {"result": "cancelled"}, "store": {"result": "success"},
                                       "dist": {"result": "skipped"}}, gh)
         self.assertEqual(1, code)
@@ -184,7 +184,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("::error::Distribution files: skipped", text)
         self.assertNotIn("DbDataStore CI", text)
         self.assertIn("- console / servers", text)
-        self.assertIn("- sync / dotnet-windows", text)
+        self.assertIn("- sync / dotnet-integration", text)
         self.assertNotIn("console / dotnet\n", text)
         self.assertIn("No test was retried", text)
 

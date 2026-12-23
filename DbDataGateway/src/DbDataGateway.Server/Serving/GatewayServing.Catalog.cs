@@ -16,7 +16,7 @@ namespace DbDataGateway.Server.Serving;
 public sealed partial class GatewayServing
 {
     /// <summary>
-    /// What a data source's catalog contains, from the shared catalog readers behind its <see cref="IMetadataProvider"/> (the ODBC catalog functions for ODBC sources, including the 32-bit worker, INFORMATION_SCHEMA or the engine's own views for the others),
+    /// What a data source's catalog contains, from the shared catalog readers behind its <see cref="IMetadataProvider"/> (the ODBC catalog functions for ODBC sources, INFORMATION_SCHEMA or the engine's own views for the others),
     /// and what the source says about itself. Filtering is the protocol's, in C#, never by pasting client text into SQL.
     /// </summary>
     private sealed class CatalogService(DataSourceCatalog sources, ILogger log) : IServingCatalog

@@ -223,14 +223,6 @@
               "description": "Connect with the caller's own credentials (the database decides who may read).",
               "type": "boolean"
             },
-            "bitness": {
-              "description": "`x64` (in-process, the default) or `x86` (through the 32-bit worker; ODBC only).",
-              "type": "string",
-              "enum": [
-                "x64",
-                "x86"
-              ]
-            },
             "classifier": {
               "description": "What to do with statement text that is not a single plain SELECT on a read-only data source: `warn`, `strict` (refuse) or `off`.",
               "type": "string",
