@@ -141,6 +141,21 @@ joined() {
 joined "after the install"
 echo "the command ran in the running host, and the console, asked through it, lists the Gateway and the Runner as joined"
 
+# the signer: a container of the host's own image as 10105, with no network and no volume, which the console reaches only through the host; the
+# console's joins above were issued by it. The root's export on the machine writes the file, and then the signer no longer holds the root.
+grep -q '^signer  *running' "$work/status.txt" || { echo "status does not list the signer as running"; exit 1; }
+signer=$(docker inspect -f '{{.Image}} {{.HostConfig.NetworkMode}} {{.Config.User}}' dbdatakit-signer)
+[[ $signer == "$(id_of "$host_image") none 10105:10105" ]] || { echo "the signer's container is not of the host image, with no network, as 10105: $signer"; exit 1; }
+[[ $(docker inspect -f '{{range .Mounts}}{{.Type}} {{end}}' dbdatakit-signer) != *volume* ]] || { echo "the signer's container has a volume"; exit 1; }
+dbdatakit trust status | tee "$work/trust.txt"
+grep -q "held by the signer's container, through the host" "$work/trust.txt" || { echo "the console does not reach the signer through the host"; exit 1; }
+dbdatakit signer status | tee "$work/signer.txt"
+grep -q 'the signer still holds it' "$work/signer.txt" || { echo "the signer does not hold the root before its export"; exit 1; }
+echo 'a passphrase of twelve characters or more' | "$work/dbdatakit" signer export-root "$folders/suite-root.sealed"
+[[ -s $folders/suite-root.sealed ]] || { echo "the root's export wrote no file"; exit 1; }
+! dbdatakit signer status | grep -q 'the signer still holds it' || { echo "the signer still holds the root after its export"; exit 1; }
+echo "the signer runs in a container of the host image with no network, the console reaches it through the host, and the root was exported on the machine"
+
 # a container of the host image with the options the host's record names, as the machine's command starts one when no host runs, holding a
 # service's lock (<folders>/<service>.lock) for some seconds in the background, as `key rotate` or a state command holds it
 hold_lock() {
