@@ -177,7 +177,10 @@ public sealed class IdentityInviteStore(StateDatabase database) : IInviteStore
     private static string Hash(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 }
 
-/// <summary>One-time values on the <c>identity</c> module: the same behaviour and methods as <see cref="OneTimeValues"/>. The clock is the database's.</summary>
+/// <summary>
+/// Values that are used once, on the <c>identity</c> module, so any instance sharing the state can use what another put there, and only one of them can. A purpose keeps one
+/// use's keys apart from another's. The clock is the database's.
+/// </summary>
 public sealed class IdentityOneTimeValues(StateDatabase database) : IOneTimeValues
 {
     private const string Module = IdentityModule.Name;

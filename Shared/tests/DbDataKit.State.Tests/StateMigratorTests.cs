@@ -30,7 +30,7 @@ public sealed class StateMigratorTests : IDisposable
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT module, version, applied_at FROM {database.Layout!.Registry}";
+        command.CommandText = $"SELECT module, version, applied_at FROM {database.Layout.Registry}";
         using var reader = command.ExecuteReader();
         var rows = new Dictionary<string, (long, DateTimeOffset)>();
         while (reader.Read()) rows[reader.GetString(0)] = (reader.Int64(1), reader.Time(2));
@@ -137,7 +137,7 @@ public sealed class StateMigratorTests : IDisposable
     public void A_database_made_by_the_old_structure_is_refused_and_named(string engine)
     {
         var location = _engines.Create(engine);
-        location.Open(new StateSchema(["CREATE TABLE Widgets (Id {{key}} PRIMARY KEY);"]));
+        location.MakeLegacy("CREATE TABLE Widgets (Id VARCHAR(100) NOT NULL PRIMARY KEY)");
 
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], StateScope.Install));
 
@@ -157,7 +157,7 @@ public sealed class StateMigratorTests : IDisposable
         var registry = Registry(opened[0]);
         Assert.Equal(2, registry["things"].Version);
         Assert.Equal(2, registry["parts"].Version);
-        Assert.Equal(2, Count(opened[0], "SELECT COUNT(*) FROM " + opened[0].Layout!.Registry));
+        Assert.Equal(2, Count(opened[0], "SELECT COUNT(*) FROM " + opened[0].Layout.Registry));
     }
 
     [Theory]
@@ -174,6 +174,6 @@ public sealed class StateMigratorTests : IDisposable
 
         Assert.Equal(1, Count(main, "SELECT COUNT(*) FROM {table:sessions.session}"));
         Assert.Equal(0, Count(eu, "SELECT COUNT(*) FROM {table:sessions.session}"));
-        Assert.Equal(2, Count(eu, "SELECT COUNT(*) FROM " + eu.Layout!.Registry));
+        Assert.Equal(2, Count(eu, "SELECT COUNT(*) FROM " + eu.Layout.Registry));
     }
 }

@@ -3,13 +3,10 @@
 Opens a product's state database (`DbDataKit.State`) on the engine its operator names (plan 13a, P11), and reads the `state:` section of `server.yaml` (plan 29a, Q06).
 
 ```csharp
-// built from modules (plan 29): each module is applied and versioned on its own
+// built from modules: each module is applied and versioned on its own
 var settings = StateSettingsReader.Read(yaml.State);        // strict: a misspelt key is named, with the one that was meant
 var state = StateOpener.Open(settings, Path.Combine(dataDirectory, "state.db"), [PayloadStore.Module, MyModule.Module], new StateScope(Group: "main"), secretResolver);
 var retention = new RetentionJob(state, settings.Retention); // history is removed by one shared job
-
-// the older form, one StateSchema per database, until every product has moved (plan 29a, Q25)
-var state = StateOpener.Open(new StateSettings(engine, connectionString), Path.Combine(dataDirectory, "state.db"), schema, secretResolver);
 ```
 
 * `sqlite` is a file in the program's own directory, for state that one program keeps for itself on one machine (`dbdatasync`'s run state, `RunSimulator`, `dbdatabuild connection refresh --check-results`). A service's state is never on SQLite: the console, the Gateway, the Runner and the Workspace server refuse it, and refuse to start with no engine named (`ServiceStateEngine`; `DbDataKit.State` README, "Choosing an engine").

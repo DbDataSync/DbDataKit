@@ -40,7 +40,7 @@ public sealed class RetentionJob
         ArgumentNullException.ThrowIfNull(database);
         _database = database;
         _settings = settings ?? RetentionSettings.Defaults;
-        var layout = database.Layout ?? throw new InvalidOperationException("Retention runs on a database built from modules.");
+        var layout = database.Layout;
 
         if (_settings.Days is { } days) CheckDays(days, "retention.days");
         foreach (var (module, value) in _settings.Modules)
@@ -75,7 +75,7 @@ public sealed class RetentionJob
 
     public RetentionResult Run()
     {
-        var layout = _database.Layout!;
+        var layout = _database.Layout;
         var now = _database.Time.GetUtcNow();
         var removed = new Dictionary<string, long>();
 
@@ -138,7 +138,7 @@ public sealed class RetentionJob
 
     private long RemoveOrphans(string module, PayloadOwner owner, DateTimeOffset createdBefore)
     {
-        var ownerTable = _database.Layout!.Table(module, owner.Table);
+        var ownerTable = _database.Layout.Table(module, owner.Table);
         var key = owner.KeyIsUuid ? _database.Dialect.UuidAsText(owner.KeyColumn) : owner.KeyColumn;
         var orphaned = $"owner_module = $module AND created_at < $before AND owner_row IS NOT NULL AND owner_row NOT IN (SELECT {key} FROM {ownerTable})";
 

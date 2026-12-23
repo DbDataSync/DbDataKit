@@ -35,7 +35,7 @@ public sealed class MemoryReplayCache(TimeProvider? clock = null, int maxEntries
 }
 
 /// <summary>
-/// The replay cache in the state (<see cref="DbDataKit.State.OneTimeValues"/>), for a server that runs as several instances sharing it (plan 20 O02b): a token one instance accepted is refused by every other.
+/// The replay cache in the state (<see cref="DbDataKit.State.IOneTimeValues"/>), for a server that runs as several instances sharing it (plan 20 O02b): a token one instance accepted is refused by every other.
 /// </summary>
 /// <param name="values">The state's one-time values.</param>
 /// <param name="purpose">Which tokens these are (management calls, key rotations), so one kind's ids never stand for another's.</param>

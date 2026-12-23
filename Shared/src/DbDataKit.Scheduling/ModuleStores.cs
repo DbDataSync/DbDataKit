@@ -3,7 +3,12 @@ using DbDataKit.State;
 
 namespace DbDataKit.Scheduling;
 
-/// <summary>Run locks on the <c>scheduling</c> module (plan 29a Q11): the same behaviour and methods as <see cref="RunLockStore"/>, which it replaces when each product moves.</summary>
+/// <summary>
+/// Run locks on the <c>scheduling</c> module: keeps two runs of the same kind of work on the same subject of one owner from overlapping. The queue's claim already skips a
+/// conflicting item, so this is the guard a run takes for itself once it starts: a second acquire finds the first and fails, however the two got there.
+/// </summary>
+/// <param name="database">The state database; its modules include <see cref="SchedulingModule.Module"/>.</param>
+/// <param name="service">The service whose locks these are.</param>
 public sealed class ModuleRunLockStore(StateDatabase database, string service)
 {
     private const string Module = SchedulingModule.Name;
@@ -52,7 +57,15 @@ public sealed class ModuleRunLockStore(StateDatabase database, string service)
         cmd.Bind(database, "service", service).Bind(database, "owner", owner).Bind(database, "kind", kind).Bind(database, "subject", subject);
 }
 
-/// <summary>A scheduler's per-job record on the module: the same behaviour and methods as <see cref="JobStateStore"/>.</summary>
+/// <summary>What a scheduler remembers about one job between ticks and restarts.</summary>
+/// <param name="HandledUpTo">Scheduled times up to here are dealt with (see <see cref="ScheduleDecision.HandledUpTo"/>).</param>
+/// <param name="LastStarted">When the last run began.</param>
+/// <param name="LastExit">How the last run ended (an exit code), or null while it has not ended or never ran.</param>
+public sealed record JobState(DateTimeOffset? HandledUpTo, DateTimeOffset? LastStarted, int? LastExit);
+
+/// <summary>A scheduler's per-job record on the <c>scheduling</c> module: written by the scheduler as it decides and as runs begin and end, read at the next tick and after a restart.</summary>
+/// <param name="database">The state database; its modules include <see cref="SchedulingModule.Module"/>.</param>
+/// <param name="service">The service whose jobs these are.</param>
 public sealed class ModuleJobStateStore(StateDatabase database, string service)
 {
     private const string Module = SchedulingModule.Name;
@@ -103,7 +116,9 @@ public sealed class ModuleJobStateStore(StateDatabase database, string service)
         cmd.Bind(database, "service", service).Bind(database, "owner", owner).Bind(database, "job", job);
 }
 
-/// <summary>Jobs someone paused, on the module: the same behaviour and methods as <see cref="JobPauseStore"/>.</summary>
+/// <summary>What a scheduler remembers about jobs someone paused, on the <c>scheduling</c> module: a paused job's scheduled times are passed over, not run, and resuming does not run them afterwards.</summary>
+/// <param name="database">The state database; its modules include <see cref="SchedulingModule.Module"/>.</param>
+/// <param name="service">The service whose jobs these are.</param>
 public sealed class ModuleJobPauseStore(StateDatabase database, string service)
 {
     private const string Module = SchedulingModule.Name;
