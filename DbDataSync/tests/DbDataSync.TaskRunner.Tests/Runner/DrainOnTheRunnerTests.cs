@@ -8,7 +8,7 @@ using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataSync.Drivers.MsSql;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Planning;
 using DbDataSync.State;
 using DbDataSync.TaskRunner.Runner;
@@ -16,6 +16,7 @@ using LibGit2Sharp;
 using Microsoft.Data.SqlClient;
 using Xunit;
 using DbDataSync.TestSupport;
+using DbDataKit.Sync.Packaging;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
@@ -184,8 +185,8 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
         drivers.Register(new MsSqlDriver());
         var executor = new RunExecutor(
             _config, drivers, _secrets, new LibraryRegistry(_repoRoot).LoadAll(), _repoRoot,
-            new LocalRunnerState(runs, queue, new RunLockStore(stateDatabase), watermarks, new VerificationResultStore(stateDatabase), new LogWriter(stateDatabase), batches,
-                new Lazy<IInitialLoadEnqueuer>(() => new RealInitialLoadEnqueuer(_config, queue, batches))),
+            new StoreRunnerState(runs, queue, new RunLockStore(stateDatabase), watermarks, new VerificationResultStore(stateDatabase), new LogWriter(stateDatabase), batches,
+                new RealInitialLoadEnqueuer(_config, queue, batches)),
             new LocalRunnerConfig(_config, Author), Scripting.ForTests(_config, _repoRoot), Path.Combine(stateDirectory, "state.db"));
 
         if (startPosition is not null)
@@ -379,8 +380,8 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
     [Fact]
     public async Task AMappingWithNoPosition_RunsItsInitialLoadOnTheRunner_HoldsItWhileTheBatchRuns_AndPromotesTheCapturedPosition()
     {
-        // plan 28c E11b: no position, so the first pass captures the source's position and queues the mapping's initial load as a batch of the replication's own queue; the same drain runs it, and the position is
-        // the captured one when the last segment is done (the supervisor path's rule, LocalRunnerState)
+        // no position, so the first pass captures the source's position and queues the mapping's initial load as a batch of the replication's own queue; the same drain runs it, and the position is
+        // the captured one when the last segment is done
         var before = await CurrentVersionAsync();
         await InsertRowsAsync(3);
         var source = await PackageSourceAsync();

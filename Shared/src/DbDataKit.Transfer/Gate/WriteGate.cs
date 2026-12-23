@@ -16,7 +16,7 @@ public sealed record WriteGateOptions(string Command, IStatementLog Log)
     /// <summary>The effect classes this command may perform. A statement whose kind is not fully contained is refused.</summary>
     public WriteKind Permitted { get; init; } = WriteKind.Any;
     public StatementLogDetail Detail { get; init; } = StatementLogDetail.HashAndTypes;
-    /// <summary>Applied to text, parameter values and outcomes before they are logged.</summary>
+    /// <summary>Applied to text, parameter values and outcomes before they are logged; null: the process's redactor (<see cref="DbDataKit.Secrets.Redactor.Process"/>).</summary>
     public IRedactor? Redactor { get; init; }
     /// <summary>Runs every check and writes every log entry but executes nothing.</summary>
     public bool DryRun { get; init; }
@@ -256,7 +256,7 @@ public sealed class WriteGate : IAsyncDisposable
         return Convert.ToHexString(HMACSHA256.HashData(_salt, Encoding.UTF8.GetBytes(text)))[..12].ToLowerInvariant();
     }
 
-    private string Redact(string text) => _o.Redactor is { } r ? r.Redact(text) : text;
+    private string Redact(string text) => (_o.Redactor ?? DbDataKit.Secrets.Redactor.Process).Redact(text);
 
     private void Record(int n, string phase, string step, string kind, string? text, IReadOnlyList<LoggedParameter>? parameters, string? outcome, string? hashSource)
     {

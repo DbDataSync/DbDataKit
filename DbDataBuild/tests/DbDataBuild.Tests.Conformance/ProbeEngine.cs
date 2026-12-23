@@ -10,7 +10,7 @@ public sealed record ProbeRow(int Id, string I, string J, string D, string N, st
 public sealed record ProbeRows(IReadOnlyList<object?[]> Rows, IReadOnlyList<string> TypeNames);
 
 /// <summary>An engine rejected a statement. The message is the exception type and the first line of the driver's message.</summary>
-public sealed class EngineQueryException(string message) : Exception(message);
+public sealed class EngineQueryException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
 /// What the probes need from an engine, and nothing more: a table of the probe rows and a way to run a query. The engines that also run the whole tool (SQL Server, PostgreSQL) are <see cref="Engine"/>s; the

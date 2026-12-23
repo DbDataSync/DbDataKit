@@ -1,5 +1,5 @@
 using System.Data.Common;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using Xunit;
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataKit.Sync.Drivers.Generic;

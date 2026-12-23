@@ -2,7 +2,8 @@ namespace DbDataKit.Secrets;
 
 /// <summary>
 /// Tries each provider that can handle the reference, in order; the first non-null value wins.
-/// Resolved values are registered with the optional redactor and every attempt is audited by name.
+/// Resolved values are registered with the process's redactor (<see cref="Redactor.Process"/>) and with the optional redactor given, and
+/// every attempt is audited by name.
 /// </summary>
 public sealed class SecretResolverChain(
     IEnumerable<ISecretProvider> providers,
@@ -18,7 +19,8 @@ public sealed class SecretResolverChain(
             if (!p.CanHandle(reference)) continue;
             var value = await p.TryResolveAsync(reference, ct).ConfigureAwait(false);
             if (value is null) continue;
-            redactor?.Register(value);
+            Redactor.Process.Register(value);
+            if (redactor is not null && !ReferenceEquals(redactor, Redactor.Process)) redactor.Register(value);
             audit?.Resolved(reference.ToAuditString(), p.Name, true);
             return value;
         }

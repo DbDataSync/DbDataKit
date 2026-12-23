@@ -74,8 +74,8 @@ public interface IServiceContainers
 /// </summary>
 public interface IContainerLogs
 {
-    /// <summary>The last <paramref name="lines"/> lines of the container's output, both streams in the order it wrote them.</summary>
-    Task<string> TailAsync(string id, int lines, CancellationToken cancel);
+    /// <summary>The last <paramref name="lines"/> lines of the container's output, both streams in the order it wrote them; null when the container is gone.</summary>
+    Task<string?> TailAsync(string id, int lines, CancellationToken cancel);
 
     /// <summary>
     /// The container's output line by line, each with the time the platform took it: the lines from <paramref name="since"/> on (all when null),

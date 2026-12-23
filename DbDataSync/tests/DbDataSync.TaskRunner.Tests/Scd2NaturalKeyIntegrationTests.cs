@@ -5,7 +5,7 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.MsSql;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Scripting;
 using DbDataSync.State;
 using LibGit2Sharp;
@@ -97,11 +97,10 @@ public sealed class Scd2NaturalKeyIntegrationTests : IAsyncLifetime
         var batchStore = new BulkLoadBatchStore(stateDatabase);
         _executor = new RunExecutor(
             _configRepository, driverRegistry, secretStore, new LibraryRegistry(_repoRoot).LoadAll(), _repoRoot,
-            new LocalRunnerState(_taskRunStore, _workQueueStore, new RunLockStore(stateDatabase),
+            new StoreRunnerState(_taskRunStore, _workQueueStore, new RunLockStore(stateDatabase),
                 new ChangeWatermarkStore(stateDatabase), new VerificationResultStore(stateDatabase),
                 _logWriter = new LogWriter(stateDatabase),
-                batchStore, new Lazy<IInitialLoadEnqueuer>(() =>
-                    new RealInitialLoadEnqueuer(_configRepository, _workQueueStore, batchStore))),
+                batchStore, new RealInitialLoadEnqueuer(_configRepository, _workQueueStore, batchStore)),
             new LocalRunnerConfig(_configRepository, Author),
             Scripting.ForTests(_configRepository, _repoRoot),
             Path.Combine(_repoRoot, "state.db"));

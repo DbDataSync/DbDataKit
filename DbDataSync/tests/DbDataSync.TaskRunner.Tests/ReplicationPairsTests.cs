@@ -13,7 +13,7 @@ using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.MsSql;
 using DbDataSync.Drivers.Postgres;
 using DbDataSync.TaskRunner.Tests.Runner;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.State;
 using DbDataSync.Verification;
 using LibGit2Sharp;
@@ -145,8 +145,8 @@ public sealed class ReplicationPairsTests : IAsyncLifetime
         _config = new ConfigRepository(Path.Combine(_repoRoot, "config"), new GitCommitService(_repoRoot), secrets);
         _executor = new RunExecutor(
             _config, drivers, secrets, new LibraryRegistry(_repoRoot).LoadAll(), _repoRoot,
-            new LocalRunnerState(_runs, _queue, new RunLockStore(state), _watermarks, new VerificationResultStore(state), _logs, batches,
-                new Lazy<IInitialLoadEnqueuer>(() => new RealInitialLoadEnqueuer(_config, _queue, batches))),
+            new StoreRunnerState(_runs, _queue, new RunLockStore(state), _watermarks, new VerificationResultStore(state), _logs, batches,
+                new RealInitialLoadEnqueuer(_config, _queue, batches)),
             new LocalRunnerConfig(_config, Author), Scripting.ForTests(_config, _repoRoot), Path.Combine(_repoRoot, "state.db"));
 
         _config.SaveConnection(_source.Input("src-conn"), Author);
