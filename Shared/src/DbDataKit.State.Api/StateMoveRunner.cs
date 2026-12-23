@@ -287,11 +287,10 @@ internal sealed class StateMoveRunner(StateManagementOptions options, Action<Sta
         {
             var resolved = to.Settings.IsSqlite || secrets is null ? null : ConnectionStringReferences.ResolveAsync(to.Settings.ConnectionString!, secrets, ConnectionStringReferences.QuoteDouble).AsTask().GetAwaiter().GetResult();
             if (resolved is not null)
-                foreach (var secret in ConnectionStringReferences.CredentialValues(resolved).Where(s => s.Length >= 3).Append(resolved).OrderByDescending(s => s.Length))
-                    text = text.Replace(secret, "***", StringComparison.Ordinal);
+                foreach (var secret in ConnectionStringReferences.CredentialValues(resolved).Append(resolved)) DbDataKit.Secrets.Redactor.Process.Register(secret);
         }
-        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException) { /* nothing resolved, nothing to hide */ }
-        return text;
+        catch (Exception ex) when (ex is SecretNotFoundException or InvalidOperationException) { /* nothing resolved, nothing more to hide */ }
+        return DbDataKit.Secrets.Redactor.Process.Redact(text);
     }
 
     /// <summary>The target of the body as an endpoint: SQL Server or PostgreSQL, a connection string whose credentials are secret references (a password written out is refused, it would be in the audit and the log).</summary>
