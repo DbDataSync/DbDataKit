@@ -313,6 +313,24 @@ public sealed class FlightSqlIntegrationTests
     }
 
     [Fact]
+    public async Task A_Server_That_Refuses_Parameters_Before_It_Has_Read_Them_Is_Still_Seen_As_Refusing_Them()
+    {
+        // A value larger than the server's HTTP/2 receive window: the server refuses the DoPut while the client is still writing the
+        // parameters, so the write fails and the refusal is only in the call's status.
+        await using var server = await TestServerHost.StartAsync(s => s.RefuseParameters = true);
+        var driver = new ArrowFlightSqlDriver();
+        await using var connection = await OpenAsync(driver, Config(server, properties: Plain));
+        var name = new string('x', 2 * 1024 * 1024);
+
+        using var cmd = connection.CreateTimedCommand();
+        cmd.CommandText = "SELECT * FROM orders WHERE customer = @name";
+        cmd.AddParameter("@name", name);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal($"SELECT * FROM orders WHERE customer = '{name}'", Assert.Single(server.State.Executed));
+    }
+
+    [Fact]
     public async Task A_Command_That_Changes_Data_Is_Refused()
     {
         await using var server = await TestServerHost.StartAsync();

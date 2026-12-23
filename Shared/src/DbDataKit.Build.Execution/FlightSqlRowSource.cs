@@ -106,7 +106,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
             if (parameters.Count == 0) info = await Client.ExecuteAsync(sql, Transaction.NoTransaction, options, ct);
             else
             {
-                prepared = await PreparedHandle.CreateAsync(Client, sql, options, ct);
+                prepared = await PreparedHandle.CreateAsync(connection, sql, options, ct);
                 info = await prepared.BindAndExecuteAsync(ArrowBinding.ParameterBatch(parameters), options, ct);
             }
             return await FlightSqlRowReader.StartAsync(this, info, options, prepared, ct);
@@ -145,7 +145,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
             Schema? schema = null;
             try
             {
-                prepared = await PreparedHandle.CreateAsync(Client, sql, options, ct);
+                prepared = await PreparedHandle.CreateAsync(connection, sql, options, ct);
                 schema = prepared.DatasetSchema;
             }
             catch (Exception ex) when (FlightSqlFailure.Rpc(ex) != null) { /* a server without prepared statements may still say the schema of a query */ }
