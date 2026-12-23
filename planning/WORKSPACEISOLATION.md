@@ -29,7 +29,7 @@ it. Only the parts that make the Workspace service call another service are remo
   starts `dbdatabuild` or `dbdatasync`.
 - **The shared publish API's client and signing**: `DefinitionsClient`, `PublishArtifacts` and `DefinitionSigning`.
 - **The calls to a Runner or Gateway**: run a staged or served task, a run's result, a binding test, lineage, and the catalog read.
-- **Target pinning** by certificate fingerprint.
+- **The target is checked** by its suite certificate (TRUST).
 
 ## Tasks
 

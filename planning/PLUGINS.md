@@ -12,7 +12,7 @@ are found and loaded, and leaves the plugins themselves unchanged. Breaking chan
 
 ## What exists today
 
-- Four service programs (`dbdatakit`, `dbdataworkspace`, `dbdatarunner`, `dbdatagateway`), each its own project with its own startup code. They share
+- Four service programs (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`; `dbdatakit` is the host service), each its own project with its own startup code. They share
   the startup sequence, hosting, certificates, state and secrets as libraries under `Shared/src` (`DbDataKit.Hosting.*`, `DbDataKit.State.*`,
   `DbDataKit.Secrets.*`). Three command-line tools (`dbdatabuild`, `dbdatasync`, `dbdatastore`) remain; CLI removes them.
 - Releases are already in lockstep: the suite release builds every product from one commit with one CalVer version (`docs/releases.md`).
@@ -102,7 +102,7 @@ is designed before the first plugin moves.
 ### The order of the first plugins
 
 **What.** The app kind moves first: it is the smallest, and its parts are authoring and serving. Sync, Build and the Store follow, one at a time, each
-with its authoring, runtime and screens. When the last one has moved, the four service programs and the three command-line tools are deleted.
+with its authoring, runtime and screens. When the last one has moved, the three command-line tools are gone (CLI-6); the four service programs stay, one per service (CLI).
 
 **Why.** The app kind tests the manifest, the per-role registration and the screens with the fewest parts; Sync then adds a runtime part.
 
@@ -128,7 +128,6 @@ stage and is designed after the first.
   connector is a plugin with one part, a load context is not a sandbox, and approve, allow and trust are one set of verbs for both subjects.
 - CLI: the list of commands ("The commands" in planning/CLI.md); one program per service, each in its own image; its removal of the three command-line tools and its task host in the runtime packages (CLI-4) are steps toward the runtime part of a plugin.
 - AGENTTOOLS: the operation (`Shared/src/DbDataKit.Operations`), the agent contract of the SDK.
-- CLOUDDEV: the development instance, four processes of the one program, if CLI makes one program.
 
 ## Shared areas touched
 

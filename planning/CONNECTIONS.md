@@ -18,6 +18,8 @@ Each kind is proven against a real system before it is called supported.
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 - A Sync run on a Runner takes the address and user from the connection file in the package and only the password from the binding, found by
   the connection's name.
+- Build's Flight SQL login (`Shared/src/DbDataKit.Build.Execution/FlightSqlLogin.cs`) still runs `token_command` and reads `token_env`, which the
+  shared provider refuses (`Shared/src/DbDataKit.Connections.FlightSql/FlightSqlProvider.cs`); they go when the Runner opens Build's connections.
 
 ## Direction
 
