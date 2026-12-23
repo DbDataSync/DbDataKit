@@ -49,6 +49,6 @@ public sealed class RedactingInterceptor(SecretsRuntime secrets) : Interceptor
         string redacted = secrets.Redact(ex.Status.Detail, password);
         return string.Equals(redacted, ex.Status.Detail, StringComparison.Ordinal)
             ? ex
-            : new RpcException(new Status(ex.Status.StatusCode, redacted), ex.Trailers);
+            : new RpcException(new Status(ex.Status.StatusCode, redacted, ex), ex.Trailers); // the original stays in the server as the debug exception
     }
 }

@@ -159,7 +159,7 @@ public sealed class ScriptCompilation
 
         object? result;
         try { result = Script.RunAsync().GetAwaiter().GetResult(); }
-        catch (Exception ex) { throw new ScriptExecutionException($"Script '{scriptName}' failed while it was being built: {ex.GetBaseException().Message}"); }
+        catch (Exception ex) { throw new ScriptExecutionException($"Script '{scriptName}' failed while it was being built: {ex.GetBaseException().Message}", ex); }
 
         return result switch
         {
