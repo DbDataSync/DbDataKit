@@ -49,7 +49,7 @@ public sealed class StateGrantsTests : IDisposable
         var alpha = Module("alpha");
         var beta = Module("beta");
         var admin = location.Open([alpha, beta], StateScope.Install);
-        Run(admin, "INSERT INTO " + admin.Layout!.Table("beta", "item") + " (id, label) VALUES ('b1', 'private to beta');");
+        Run(admin, "INSERT INTO " + admin.Layout.Table("beta", "item") + " (id, label) VALUES ('b1', 'private to beta');");
 
         const string password = "Gr@nt_Test_Pw1";
         var login = location.CreateLogin(password);   // dropped with the database
@@ -59,7 +59,7 @@ public sealed class StateGrantsTests : IDisposable
 
         // the modules it uses open (nothing to apply, so no DDL) and work
         var own = new StateDatabase(engine, limited, StateLayout.Create(engine, [alpha]));
-        Run(own, "INSERT INTO " + own.Layout!.Table("alpha", "item") + " (id, label) VALUES ('a1', 'mine');");
+        Run(own, "INSERT INTO " + own.Layout.Table("alpha", "item") + " (id, label) VALUES ('a1', 'mine');");
         using (var connection = own.OpenConnection())
         {
             using var read = connection.CreateCommand();
@@ -92,9 +92,9 @@ public sealed class StateGrantsTests : IDisposable
 
         // the login that upgrades can, and the runtime login then opens the new version
         var upgraded = new StateDatabase(engine, LimitedConnection(location, migrateLogin, password), StateLayout.Create(engine, [v2]));
-        Run(upgraded, "INSERT INTO " + upgraded.Layout!.Table("alpha", "extra") + " (id) VALUES ('e1');");
+        Run(upgraded, "INSERT INTO " + upgraded.Layout.Table("alpha", "extra") + " (id) VALUES ('e1');");
         foreach (var statement in StateGrants.Statements(StateLayout.Create(engine, [v2]), runtimeLogin, GrantLevel.Runtime)) location.Scalar(statement);
         var running = new StateDatabase(engine, LimitedConnection(location, runtimeLogin, password), StateLayout.Create(engine, [v2]));
-        Run(running, "INSERT INTO " + running.Layout!.Table("alpha", "extra") + " (id) VALUES ('e2');");
+        Run(running, "INSERT INTO " + running.Layout.Table("alpha", "extra") + " (id) VALUES ('e2');");
     }
 }

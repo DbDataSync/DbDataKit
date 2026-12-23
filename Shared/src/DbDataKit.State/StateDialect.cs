@@ -142,17 +142,6 @@ public abstract class StateDialect
     /// </summary>
     public virtual string DropIndex(string index, string table) => $"DROP INDEX {index}";
 
-    /// <summary>
-    /// The applied-migration count, and how it is recorded.
-    /// <para>
-    /// SQLite has <c>PRAGMA user_version</c>, a single integer that costs nothing to read on every
-    /// connection. The other two need a table, which is the same idea written down.
-    /// </para>
-    /// </summary>
-    public abstract int GetSchemaVersion(DbConnection connection);
-
-    public abstract void SetSchemaVersion(DbConnection connection, int version);
-
     /// <summary>Runs once on every freshly opened connection, before anything else.</summary>
     public virtual void OnConnectionOpened(DbConnection connection) { }
 
@@ -197,12 +186,12 @@ public abstract class StateDialect
     public virtual DbTransaction BeginMigrationTransaction(DbConnection connection) => connection.BeginTransaction();
 
     /// <summary>
-    /// What the database says if it was made by the old structure, one schema version for the whole database (plan 29 section 3.1's clean break): a description of the marker
-    /// found, or null for a database that was never used that way.
+    /// What the database says if it was made by the old structure, one schema version for the whole database (SQLite's <c>PRAGMA user_version</c>, a <c>SchemaVersion</c>
+    /// table on a server): a description of the marker found, or null for a database that was never used that way. Such a database is refused, never converted.
     /// </summary>
     public virtual string? FindLegacySchemaVersion(DbConnection connection) => throw NoModules();
 
-    /// <summary>What a dialect that does not override the members modules need says when a database is built from modules on it: such a dialect still works with a <see cref="StateSchema"/>.</summary>
+    /// <summary>What a dialect that does not override the members modules need says when a database is opened on it.</summary>
     protected NotSupportedException NoModules() =>
         new($"The state dialect '{Engine}' does not support databases built from modules (plan 29): it has to say how a table is found, how an old database is recognised and what its UUID, time, JSON, boolean and binary columns are. The built-in engines do.");
 }

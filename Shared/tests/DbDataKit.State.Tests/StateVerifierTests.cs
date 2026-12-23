@@ -86,7 +86,7 @@ public sealed class StateVerifierTests : IDisposable
         Insert(db, "runner_progress", "checkpoint_part", ("package", "p"), ("channel", "main"), ("task", "t"), ("name", "since"), ("item_key", ""), ("part", "value"), ("value_type", "decimal"),
             ("value_int", 5L), ("value_decimal", 1.5m), ("value_at", T0), ("value_bool", true), ("value_payload", PayloadId), ("value_json", new Json("""{"k": [3, 1, 2], "a": "b"}""")));
 
-        if (db.Layout!.Namespaces.All(n => n.Module.Name != PayloadStore.ModuleName)) return;
+        if (db.Layout.Namespaces.All(n => n.Module.Name != PayloadStore.ModuleName)) return;
         Insert(db, "payloads", "payload", ("id", PayloadId), ("size", 6L), ("sha256", "0123abcd"), ("media_type", "text/plain"), ("state", "complete"), ("chunk_size", 4L), ("created_at", T0), ("completed_at", T0));
         Insert(db, "payloads", "chunk", ("payload_id", PayloadId), ("sequence", 0L), ("data", new byte[] { 1, 2, 3, 4 }));
         Insert(db, "payloads", "chunk", ("payload_id", PayloadId), ("sequence", 1L), ("data", new byte[] { 5, 6 }));
@@ -112,7 +112,7 @@ public sealed class StateVerifierTests : IDisposable
         return command.ExecuteNonQuery();
     }
 
-    private static int TableCount(StateDatabase database) => database.Layout!.Namespaces.Sum(ns => ns.ExistingTables.Count);
+    private static int TableCount(StateDatabase database) => database.Layout.Namespaces.Sum(ns => ns.ExistingTables.Count);
 
     [Theory]
     [MemberData(nameof(Pairs))]

@@ -88,13 +88,13 @@ public sealed class KnowledgeStore(StateDatabase database)
     };
 
     /// <summary>The full-text table (SQLite): the chunk table's rendered name and <c>_fts</c>, so it lives where the chunks live (the layout does not know it: it is derived data, not part of the module).</summary>
-    private string FtsTable => database.Layout!.Table(Module, "chunk") + "_fts";
+    private string FtsTable => database.Layout.Table(Module, "chunk") + "_fts";
 
     /// <summary>The name a full-text table answers to inside a query (<c>MATCH</c>, <c>bm25</c>): without the schema.</summary>
     private string FtsName => FtsTable[(FtsTable.LastIndexOf('.') + 1)..];
 
     /// <summary>The GIN index's name, from the chunk table's own (PostgreSQL: no schema in an index name).</summary>
-    private string IndexName => database.Layout!.Table(Module, "chunk")[(database.Layout!.Table(Module, "chunk").LastIndexOf('.') + 1)..] + "_text_search";
+    private string IndexName => database.Layout.Table(Module, "chunk")[(database.Layout.Table(Module, "chunk").LastIndexOf('.') + 1)..] + "_text_search";
 
     private bool IsMsSql => database.Dialect.Engine == StateEngineIds.SqlServer;
 
