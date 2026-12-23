@@ -68,7 +68,7 @@ Under `96601f27^:Shared/web/sync/src/`, with the old Sync API call each used and
   and catch-up, and the connection list's reachable column and **Test all**.
 - **Outside a replication** (SYNC's open design "Outside a replication"): the Replications list's table (`pages/ReplicationsPage.tsx` apart from
   its form), the Scripts list and page (`ScriptsPage.tsx`, `ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`); scripts are edited in Files
-  (the Scripts tab) meanwhile. Not ported: the Connections list and page; slots use the one slot form, and the console's connection form fills them
+  (the Scripts tab) meanwhile. Not ported: the Connections list and page; slots will get CONNECTIONS' one slot form (not built; Files' generated forms meanwhile), and the console's connection form fills them
   (CONNECTIONS).
 - **Row previews**: `PreviewGrid.tsx` is not restored; **Preview rows** on a mapping (`MappingRowsPreview.tsx`) shows a mapping's or a query source's first rows, read by a Runner task and never kept.
 - **Version Control** (`HistoryPanel.tsx`, `components/DiffViewer.tsx` as used there): the Files area's History, Changes and a file's earlier texts.

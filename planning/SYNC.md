@@ -63,8 +63,8 @@ person, or the console's Runner screens with a link from the Designer) before it
 
 The old Sync screens outside a replication's page, left out of this pass by the owner. Meanwhile a replication is reached from the Designer's navigation
 (the draft's replications and **New replication**), and connection slots and scripts are edited in Files (the generated forms of `config/connections/` and
-`config/scripts/`, and Files' Scripts tab, which lists the scripts and tests one against generated input). Where these screens live (Designer pages of
-a sync project with their own navigation entries, ; the slots get the Workspace's one slot form (CONNECTIONS)) is designed before they become tasks.
+`config/scripts/`, and Files' Scripts tab, which lists the scripts and tests one against generated input). Where these screens live (Designer pages of a sync project with their own navigation entries) is designed before they become tasks; the slots get
+the Workspace's one slot form (CONNECTIONS).
 
 - **The Replications list** (`pages/ReplicationsPage.tsx`): a table of every replication with its reader, its schedule as a sentence and its mapping
   count, a row opening the replication, and the form that makes a new one. Needs: nothing beyond the draft model (the files of
@@ -72,8 +72,9 @@ a sync project with their own navigation entries, ; the slots get the Workspace'
 - **The Scripts list** (`ScriptsPage.tsx`): kind, language, where each script is bound, enabled, **New script**. Needs: the draft's `config/scripts/`
   (the `scripts` route exists) and where each script is bound (`Services/ScriptUsageScanner.cs`).
 - **A script's page** (`ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`): the manifest's fields, the code in the code editor, compile
-  diagnostics at their lines, the test against generated input, where it is bound. Needs: a Sync script's compile and test run today as the replication set's Runner task
-  `script-test`, which the Workspace's draft calls through its `scripts` route; SANDBOX-6 moves them into the Workspace's sandbox. Also where it is bound.
+  diagnostics at their lines, the test against generated input, where it is bound. Needs: a Sync script's compile and test, which run today as the replication set's Runner task `script-test`, started
+  through the console on a staged build (`docs/authoring-metadata.md`, "A script's test runs on a Runner"); SANDBOX-6 moves them into the
+  Workspace's sandbox. Also where it is bound.
 
 
 ### Preview SQL of a mapping
