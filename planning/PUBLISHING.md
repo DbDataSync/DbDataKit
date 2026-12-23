@@ -34,7 +34,8 @@ definition that reads a blocked dataset is refused.
 ## Needs from other subjects
 
 - KNOWLEDGE-4: Build publishes `build-metadata`, before PUBLISHING-6 can refuse an unknown rules table.
-- The console registers its own publisher key in each group it manages (`ConsoleTrust`, `docs/install.md`, "The console's publisher key"); the Publishers screens keep showing the keys.
+- The publisher keys each group accepts come from the signed policy (TRUST-1); the console no longer registers its key in each group's trust store
+  (`ConsoleTrust`), and the Publishers screens show the keys the policy names.
 
 ## Proposed decisions
 

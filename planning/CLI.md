@@ -48,7 +48,7 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 87, operation 144, remove 32, of 263.
+Totals: keep 79, operation 144, remove 40, of 263.
 
 ### dbdatakit-console (the console and the identity home): keep 15, operation 19, remove 16
 
@@ -87,12 +87,12 @@ Operation:
 - `project create`, `project list`, `workspace list` [person, tests]: AGENTTOOLS-8 (the Workspace's project screens).
 - `outbound show|set|clear` (3) [person, tests]: AGENTTOOLS-8, the outbound list on the Workspaces page.
 
-### dbdatakit-runner: keep 17, operation 23, remove 0
+### dbdatakit-runner: keep 13, operation 23, remove 4
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, person, tests; the console prints `pair`, the join command].
-- `state ...` (10), `cert show|ensure|check|renew` (4), `health check` [person, tests].
+- `state ...` (10), `health check` [person, tests].
 
 Operation:
 
@@ -108,12 +108,17 @@ Operation:
   build and test in AGENTTOOLS-8.
 - `lineage graph|impact|provenance|where|on|runs` (6) [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
-### dbdatakit-gateway: keep 31, operation 41, remove 2
+Remove:
+
+- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+  suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
+
+### dbdatakit-gateway: keep 27, operation 41, remove 6
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, Dockerfile, person, tests]: `pair` is the join command the console gives.
-- `cert show|ensure|check|renew` (4), `state ...` (10), `health check` [Dockerfile, person, tests].
+- `state ...` (10), `health check` [Dockerfile, person, tests].
 - `secret set|list|delete|check|rotate-key|export|import|protect` (8) [person, tests]: the server's own store, for the bootstrap and recovery
   secrets it needs before it reaches the console (its state login, its TLS certificate's password).
 - `identity client-add`, `identity invite` [person, tests]: the first console and the first person of the home it serves.
@@ -137,6 +142,8 @@ Remove:
 
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
+- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+  suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
 
 ### dbdatastore: keep 0, operation 2, remove 0
 
