@@ -93,7 +93,10 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
         System.Text.Json.JsonDocument document;
         // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
         using (TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking)))
-            (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Env), ct).ConfigureAwait(false);
+        {
+            var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Env, Run), ct).ConfigureAwait(false);
+            (exit, document) = (invoked.Exit, invoked.Document);
+        }
         using var _ = document;
         var recorded = BuildOperations.Recorded(Operation, exit, document);
         await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);

@@ -52,7 +52,8 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 
         var args = BuildViews.Arguments(View, inputs, project);
         Status($"{View} {(inputs.TryGetValue("connection", out var c) ? c : "")}".TrimEnd());
-        var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+        var invoked = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Environment.GetEnvironmentVariable, Run), ct).ConfigureAwait(false);
+        var (exit, document) = (invoked.Exit, invoked.Document);
         using var _ = document;
         var recorded = BuildViews.Recorded(View, exit, document);
         await Step(BuildViews.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);

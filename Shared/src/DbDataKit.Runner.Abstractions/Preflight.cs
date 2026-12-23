@@ -4,8 +4,11 @@ using DbDataKit.State;
 
 namespace DbDataKit.Runner;
 
-/// <summary>One thing a preflight found: how serious it is (<see cref="Preflight.Error"/>, <see cref="Preflight.Warning"/> or <see cref="Preflight.Info"/>), in words, and what it is about (a connection, a table), when it is about one.</summary>
-public sealed record PreflightFinding(string Severity, string Message, string? About = null);
+/// <summary>
+/// One thing a preflight found: how serious it is (<see cref="Preflight.Error"/>, <see cref="Preflight.Warning"/> or <see cref="Preflight.Info"/>), in words, and what it is about (a connection, a table), when it is about one.
+/// <paramref name="Failure"/> is the id of the failure's detail the run kept when the finding comes from one (a read the database refused), so an administrator of the Runner reads the database's own message beside it.
+/// </summary>
+public sealed record PreflightFinding(string Severity, string Message, string? About = null, string? Failure = null);
 
 /// <summary>
 /// The <c>preflight</c> task: a package's read-only manual task that says, before a version is served, what would stand in the way of it on the databases its slots bind (Design: docs/publishing.md#preflight-before-activation).
@@ -44,13 +47,20 @@ public static class Preflight
         var document = new JsonObject
         {
             ["part"] = part,
-            ["findings"] = new JsonArray([.. findings.Select(f => (JsonNode?)new JsonObject { ["severity"] = f.Severity, ["message"] = f.Message, ["about"] = f.About })]),
+            ["findings"] = new JsonArray([.. findings.Select(f => (JsonNode?)Finding(f))]),
         };
         if (detail is null) return document;
         var size = System.Text.Encoding.UTF8.GetByteCount(document.ToJsonString()) + System.Text.Encoding.UTF8.GetByteCount(detail.ToJsonString());
         if (size <= MaxDocumentBytes) document["detail"] = detail.DeepClone();
         else document["detail_left_out"] = $"The detail of {part} was {size} bytes, more than a step keeps; the findings above are complete.";
         return document;
+    }
+
+    private static JsonObject Finding(PreflightFinding f)
+    {
+        var finding = new JsonObject { ["severity"] = f.Severity, ["message"] = f.Message, ["about"] = f.About };
+        if (f.Failure is { } failure) finding["failure"] = failure;
+        return finding;
     }
 
     /// <summary>
@@ -64,7 +74,7 @@ public static class Preflight
             foreach (var item in (document?["findings"] as JsonArray ?? []).OfType<JsonObject>())
             {
                 var severity = (string?)item["severity"] is { } s && s is Error or Warning or Info ? s : Error;
-                found.Add(new PreflightFinding(severity, (string?)item["message"] ?? "(a finding with no message)", (string?)item["about"]));
+                found.Add(new PreflightFinding(severity, (string?)item["message"] ?? "(a finding with no message)", (string?)item["about"], (string?)item["failure"]));
             }
         return found;
     }

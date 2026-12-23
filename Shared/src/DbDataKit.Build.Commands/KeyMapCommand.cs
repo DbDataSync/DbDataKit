@@ -132,7 +132,7 @@ internal static class KeyMapCommand
                 uses.Add(new KeyMapUse(name, column, Number(count), null));
             }
             catch (GateRefusedException) { throw; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { uses.Add(new KeyMapUse(name, column, null, Failures.Describe(ex))); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { uses.Add(new KeyMapUse(name, column, null, Execution.Failures.Describe(ex))); }
         }
         return uses;
     }
@@ -226,7 +226,7 @@ internal static class KeyMapCommand
             }).GetAwaiter().GetResult();
         }
         catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CommandExit.Findings; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"The map could not be read: {Failures.Describe(ex)}."); return CommandExit.Findings; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"The map could not be read: {Execution.Failures.Describe(ex)}."); return CommandExit.Findings; }
     }
 
     // ---------------------------------------------------------------- repair
@@ -350,7 +350,7 @@ internal static class KeyMapCommand
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     // the transaction rolled back; the driver's own message is never echoed (it can quote data)
-                    error.WriteLine($"The repair was rolled back and nothing changed: {Failures.Describe(ex)}. A guard that fails (a division by zero) means the map is no longer as it was read: show it again.");
+                    error.WriteLine($"The repair was rolled back and nothing changed: {Execution.Failures.Describe(ex)}. A guard that fails (a division by zero) means the map is no longer as it was read: show it again.");
                     return CommandExit.Findings;
                 }
 
@@ -368,7 +368,7 @@ internal static class KeyMapCommand
             }).GetAwaiter().GetResult();
         }
         catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CommandExit.Findings; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"The map could not be read: {Failures.Describe(ex)}."); return CommandExit.Findings; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"The map could not be read: {Execution.Failures.Describe(ex)}."); return CommandExit.Findings; }
     }
 
     private static string Echo(long? value, string? text, string[] parts) =>
