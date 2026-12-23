@@ -48,7 +48,7 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 79, operation 144, remove 40, of 263.
+Totals: keep 78, operation 144, remove 41, of 263.
 
 ### dbdatakit-console (the console and the identity home): keep 15, operation 19, remove 16
 
@@ -71,12 +71,11 @@ Operation:
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
   are built (`KnowledgeOperations` in the console), and the verbs, which have code of their own beside them, are deleted with CLI-5.
 
-### dbdatakit-workspace: keep 24, operation 6, remove 0
+### dbdatakit-workspace: keep 23, operation 6, remove 1
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, person, tests]: `pair` is the join command the console gives.
-- `project add` [person, tests]: hosts a git repository already on the machine, in place.
 - `state ...` (the same 10 verbs) [person, tests].
 - `secret set|list|delete|check|rotate-key|export|key-backup|key-restore|import|protect` (10) [person, tests]: the server's own store, for the
   bootstrap and recovery secrets it needs before it reaches the console (its state login, its TLS certificate's password).
@@ -86,6 +85,11 @@ Operation:
 
 - `project create`, `project list`, `workspace list` [person, tests]: AGENTTOOLS-8 (the Workspace's project screens).
 - `outbound show|set|clear` (3) [person, tests]: AGENTTOOLS-8, the outbound list on the Workspaces page.
+
+Remove:
+
+- `project add` [tests]: nothing runs it; a project that follows a git remote is made on the Workspace's screens (AUTHORING-38) (answer from the owner,
+  2026-12-23: "remove project add").
 
 ### dbdatakit-runner: keep 13, operation 23, remove 4
 
