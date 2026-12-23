@@ -63,7 +63,9 @@ Example: the Gateway resolves `secret:dbdatakit:server:datasource:crm` for a dat
 password. The Gateway logs the failure: its log line shows `***` where the password was, in the message and in the inner exception's text.
 
 The redactor also hides every `Password=...` style fragment of a connection string and the password of an address (`scheme://user:password@host`),
-whether or not the value was registered. A value shorter than three characters is not registered: it would blank ordinary words.
+whether or not the value was registered. A value shorter than three characters is not registered: it would blank ordinary words. A registered value is hidden in every text of the
+process from then on, so a secret that is also an ordinary phrase (`the password`) blanks that phrase in every later message too; a test gives
+each secret a value no message holds.
 
 The files that held such catches when the check was added are listed in `scripts/caught_exceptions_baseline.txt`, each with its count, for example
 `Shared/src/DbDataKit.State/UserStore.cs: 3`. A listed file may hold up to that many. The list only shrinks:

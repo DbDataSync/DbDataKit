@@ -54,9 +54,16 @@ public sealed partial class Redactor : IRedactor
         if (string.IsNullOrEmpty(text)) return text;
         foreach (var needle in _ordered)
             text = text.Replace(needle, Replacement, StringComparison.Ordinal);
-        text = FragmentRegex().Replace(text, m => m.Groups["key"].Value + m.Groups["eq"].Value + Replacement);
+        // a reference (`Password=secret:state-db`, `Pwd=env:NAME`) names where the value is, not the value: it stays, so a person sees which secret it is
+        text = FragmentRegex().Replace(text, m => IsReference(m.Groups["value"].Value) ? m.Value : m.Groups["key"].Value + m.Groups["eq"].Value + Replacement);
         text = UserInfoRegex().Replace(text, m => m.Groups["pre"].Value + Replacement + "@");
         return text;
+    }
+
+    private static bool IsReference(string value)
+    {
+        var bare = value.Length >= 2 && value[0] is '"' or '\'' or '{' && value[^1] is '"' or '\'' or '}' ? value[1..^1] : value;
+        return bare.Length > 0 && !bare.Any(char.IsWhiteSpace) && SecretRef.TryParse(bare, out _);
     }
 
     private static IEnumerable<string> Variants(string v)
@@ -74,7 +81,7 @@ public sealed partial class Redactor : IRedactor
     }
 
     // key = value, where value is quoted, braced, or runs to ';' / end of line.
-    [GeneratedRegex("(?<key>(?<![A-Za-z0-9])(?:" + CredentialKeyDetector.KeyPattern + ")(?![A-Za-z0-9]))(?<eq>\\s*=\\s*)(?:\"[^\"]*\"|'[^']*'|\\{[^}]*\\}|[^;\\r\\n\"']*)",
+    [GeneratedRegex("(?<key>(?<![A-Za-z0-9])(?:" + CredentialKeyDetector.KeyPattern + ")(?![A-Za-z0-9]))(?<eq>\\s*=\\s*)(?<value>\"[^\"]*\"|'[^']*'|\\{[^}]*\\}|[^;\\r\\n\"']*)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FragmentRegex();
 
