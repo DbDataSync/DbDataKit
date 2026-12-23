@@ -914,7 +914,9 @@ Every job that runs tests ends with the step **Report the retried tests**, which
 
 The step runs `scripts/test_retry.py report`. When at least one test failed in the job, it does three things:
 
-- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days.
+- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days. A cancelled run uploads none:
+  when a newer push cancels a run, the job's cleanup stops the test engines while its tests are still running, and the tests that fail then
+  (`Failed to connect to 127.0.0.1:15432`, `57P03: the database system is shutting down`, a SQL Server pre-login handshake reset) are no flakes.
 - It adds a warning to the run for each test, `Retried test (passed on the retry)` or `Retried test (failed twice)`, so the checks page of a green
   pull request still shows its flakes. A run that was not retried gets one warning, `Tests not retried (more than 20 failed)`, with the
   number of tests that failed in it.
