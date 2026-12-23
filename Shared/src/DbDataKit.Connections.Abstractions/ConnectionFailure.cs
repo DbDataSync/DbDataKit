@@ -14,7 +14,7 @@ namespace DbDataKit.Connections;
 public enum ConnectionFailureKind { Login, Network, Timeout, Tls, Permission, Syntax, Unsupported, Other, RateLimited, Unavailable, NotFound }
 
 /// <summary>
-/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> plus the code; it is never raw driver output.
+/// A classified failure. <see cref="PublicMessage"/> is fixed text per <see cref="Kind"/> plus the code, and the id of the failure's detail when a service kept one; it is never raw driver output.
 /// <see cref="Raw"/> is set only when the classifier was created with raw diagnostics enabled, and then passed through the redactor.
 /// </summary>
 public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, EngineId? engine, string? raw = null)
@@ -25,6 +25,15 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     public EngineId? Engine { get; } = engine;
     /// <summary>Local diagnostics only (explicit flag, redacted). Never put this in a client response.</summary>
     public string? Raw { get; } = raw;
+
+    /// <summary>
+    /// The id of the detail the service kept of this failure (the driver's own message, the stack), which an administrator of the service reads by it; null when none was kept.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public string? FailureId { get; init; }
+
+    /// <summary>This failure with the id of the detail kept of it.</summary>
+    public ConnectionFailure WithFailureId(string id) => new(Kind, Code, Engine, Raw) { FailureId = id };
 
     /// <summary>
     /// Whether trying again can help (plan 27a IX01): a network failure, a timeout, a system that is busy or briefly unavailable. A rejected login or certificate, a missing permission, a statement or request that is not accepted, an unsupported operation, a missing
@@ -50,7 +59,7 @@ public sealed class ConnectionFailure(ConnectionFailureKind kind, string? code, 
     };
 
     public string PublicMessage =>
-        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]");
+        TextFor(Kind) + (Code is null && Engine is null ? "" : $" [{Engine?.Value ?? "db"}{(Code is null ? "" : " " + Code)}]") + (FailureId is null ? "" : $" (failure {FailureId})");
 
     public override string ToString() => PublicMessage;
 }

@@ -79,7 +79,8 @@ export interface SessionRow { id: string; user: string; method: string; data_sou
 export interface QueryRow { id: string; user: string; data_source: string; kind: string; started: string; running_seconds: number; sql: string | null }
 export interface LimitRow { data_source: string; max_concurrent_queries: number; max_concurrent_queries_per_user: number; acquire_timeout_seconds: number; limited: boolean; active: number; waiting: number; entered_total: number; refused_total: number }
 export interface Limits { data_sources: LimitRow[]; login_throttle: { max_failed_logins: number; lockout_minutes: number; held: { client: string; user: string; failures: number; locked_until: string | null }[] } }
-export interface FailureRow { at: string; data_source: string; kind: string; code: string | null; engine: string | null; message: string }
+/** One of the failures the Gateway kept lately, in the words its client was told; `id` reads it whole. */
+export interface FailureRow { id: string; at: string; where: string; kind: string | null; code: string | null; message: string }
 export interface NotificationRow { id: number; kind: string; created: string; message: string }
 
 // ---- Apps (plan 26, AP24): what the Gateway's /api/v1/apps, /app-instances, /app-navigation and /app-approvals answer ----

@@ -5,6 +5,7 @@ using System.Net;
 using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Hosting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using CertificateReadinessProbe = DbDataKit.Hosting.Certificates.CertificateReadinessProbe;
 using DbDataGateway.Data;
 using DbDataGateway.Server.Auth;
@@ -338,7 +339,8 @@ public static class GatewayHost
         });
         services.AddSingleton<QueryLimits>();
         services.AddSingleton<ActiveQueries>();
-        services.AddSingleton<RecentFailures>();
+        // the detail of each failure, by its id; the data layer keeps a driver's failures here beside the failed requests
+        services.TryAddSingleton<DbDataKit.Failures.IFailureDetails>(_ => new DbDataKit.Failures.FailureDetailStore());
         if (OperatingSystem.IsWindows())
         {
             services.AddSingleton<WorkerProcessHost>();

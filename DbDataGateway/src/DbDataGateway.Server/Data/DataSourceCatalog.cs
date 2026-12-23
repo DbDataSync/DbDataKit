@@ -33,12 +33,11 @@ public sealed class DataSourceCatalog(
     ILoggerFactory? loggerFactory = null,
     IRedactor? redactor = null,
     ActiveQueries? activeQueries = null,
-    RecentFailures? recentFailures = null,
+    DbDataKit.Failures.IFailureDetails? failureDetails = null,
     GatewayEvents? events = null)
 {
     private readonly ConcurrentDictionary<string, IDbProvider> _sandboxProviders = new(StringComparer.Ordinal);
-    private readonly IFailureSink? _sink = loggerFactory is null && recentFailures is null ? null
-        : new FailureSinks(loggerFactory is null ? null : new LoggingFailureSink(loggerFactory.CreateLogger("DbDataGateway.Data")), recentFailures);
+    private readonly IFailureSink? _sink = loggerFactory is null ? null : new LoggingFailureSink(loggerFactory.CreateLogger("DbDataGateway.Data"));
 
     /// <summary>
     /// The provider for a data source. A DuckDB source with <c>AllowedDirectories</c> gets its own provider whose sandbox lets queries read those
@@ -141,9 +140,9 @@ public sealed class DataSourceCatalog(
                 throw new RpcException(new Status(StatusCode.Unavailable, "The 32-bit worker is not available on this platform."));
             return worker.Create(connectionString, connection.ReadOnly, connection.MetadataMode);
         }
-        // Failures leave as kind + code; the redacted driver text goes only to the local log (Gateway:LogDriverErrors).
+        // Failures leave as kind, code and the id of their detail; the driver's text is in the detail, for an administrator of the Gateway
         return new DbQueryExecutor(connection, new FailureTranslator(
-            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, options.CurrentValue.LogDriverErrors, _sink));
+            connection.Provider.FailureMapper, connection.Provider.Engine, name, redactor, options.CurrentValue.LogDriverErrors, _sink, failureDetails));
     }
 
     private static string ChooseName(GatewayPrincipal principal, string? requested, Dictionary<string, DataSourceOptions> configured)

@@ -253,9 +253,9 @@ public static class GatewayManagementHost
         var identities = new GatewayIdentities(configDirectory, management, provider.ReloadNow, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit, copy);
         var activity = new GatewayActivity(app.Services.GetRequiredService<SessionStore>(), app.Services.GetRequiredService<ActiveQueries>(), app.Services.GetRequiredService<QueryLimits>(),
             app.Services.GetRequiredService<LoginThrottle>(), () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, audit,
-            app.Services.GetRequiredService<DbDataKit.Monitoring.INotificationFeed>(), app.Services.GetRequiredService<RecentFailures>(), instanceId, GatewayHost.Version,
+            app.Services.GetRequiredService<DbDataKit.Monitoring.INotificationFeed>(), app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>(), instanceId, GatewayHost.Version,
             hostNames: () => app.Services.GetRequiredService<GatewayHostNames>().Current());
-        var certificate = new GatewayCertificate(holder, trust, app.Services.GetRequiredService<RecentFailures>());
+        var certificate = new GatewayCertificate(holder, trust, app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
         var stateApi = DisposedWhenStopped(app, new StateManagement(new StateManagementOptions(
             "dbdatakit-gateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
@@ -420,8 +420,12 @@ public static class GatewayManagementHost
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var adminOperations = GatewayAdminOperations.FromToken(dataSources, () => http.HttpContext?.ManagementTokenOrNull());
         var publishOperations = GatewayPublishOperations.FromToken(management, () => http.HttpContext?.ManagementTokenOrNull());
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? []]),
-            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http), Results = [Serving.ChangeRequestDecisionStage.Instance] }));
+        // the detail of a failure by its id (the driver's message, the stack): the operation failure show, and its route for the screens
+        var failureOperations = new DbDataKit.Web.FailureOperations(app.Services.GetRequiredService<DbDataKit.Failures.IFailureDetails>());
+        var operationPipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http), Results = [Serving.ChangeRequestDecisionStage.Instance] });
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? [], .. failureOperations.All]),
+            operationPipeline);
+        failureOperations.MapFailureRoute(app, operationPipeline, ServerOperations.CallerOf);
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {
             var caller = new ManagementCaller(context.ManagementToken());

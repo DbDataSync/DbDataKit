@@ -50,6 +50,26 @@ public sealed class RunnerModuleTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
+    public void A_run_keeps_the_detail_of_its_failures_by_id_up_to_its_limit_and_its_record_names_the_one_it_ended_on(string engine)
+    {
+        var store = new RunStore(Open(engine), "runner");
+        var run = store.Start("orders-sync");
+
+        Assert.True(store.KeepFailure(run, "f-0", "{\"id\":\"f-0\"}"));
+        Assert.True(store.KeepFailure(run, "f-0", "{\"id\":\"f-0\"}"));                       // the same id twice is one detail
+        for (var i = 1; i < RunStore.MaxFailuresPerRun; i++) Assert.True(store.KeepFailure(run, $"f-{i}", "{}"));
+        Assert.False(store.KeepFailure(run, "one-too-many", "{}"));                             // a run that fails in a loop keeps its first failures
+        Assert.Null(store.Failure("one-too-many"));
+
+        Assert.Equal((run, "{\"id\":\"f-0\"}"), store.Failure("f-0"));
+        Assert.Null(store.Failure("unknown"));
+
+        store.Finish(run, RunOutcome.Failed, failure: new RunFailure("Permanent", "The statement was not accepted by the server.", "f-0"));
+        Assert.Equal("f-0", store.Get(run)!.Run.Failure!.Id);
+    }
+
+    [Theory]
+    [MemberData(nameof(TestEngines.All), MemberType = typeof(TestEngines))]
     public void An_instance_is_live_until_its_lease_runs_out_and_a_heartbeat_renews_it(string engine)
     {
         var instances = new RunnerInstances(Open(engine));
@@ -268,7 +288,9 @@ public sealed class RunnerModuleTests : IDisposable
     public void The_runs_of_before_the_migration_keep_their_rows_and_read_with_null_package_columns(string engine)
     {
         var location = _engines.Create(engine);
-        var before = new StateModule(RunsModule.Name, StateScopeKind.Install, [RunsModule.Module.Migrations[0]], retention: RunsModule.Module.Retention);
+        // the retention of before: the run and its log (the tables of the first migration)
+        var before = new StateModule(RunsModule.Name, StateScopeKind.Install, [RunsModule.Module.Migrations[0]],
+            retention: [new RetentionRule("run", "started_at", Children: [new RetentionChild("run_log", "run_id")]), new RetentionRule("run_log", "logged_at")]);
 
         var id = Guid.NewGuid();
         {
@@ -296,7 +318,7 @@ public sealed class RunnerModuleTests : IDisposable
 
         var next = store.Start("orders-sync", package: "orders", packageVersion: "1.0.0", channel: "prod", attempt: 1);
         Assert.Equal("orders", store.Get(next)!.Package);
-        Assert.Equal(4, RunsModule.Module.Version);
+        Assert.Equal(5, RunsModule.Module.Version);
     }
 
     /// <summary>Plan 28c, E14: a log line replayed from a journal carries its source key and is written once; a live line has none and is always written.</summary>
