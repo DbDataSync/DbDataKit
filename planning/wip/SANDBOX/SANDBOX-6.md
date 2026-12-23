@@ -2,21 +2,23 @@
 
 ## Built
 
-- The test connector runtime: `TestConnections` in a new library `Shared/src/DbDataKit.Connectors.Hosted`, which also holds the guards moved out of `DbDataKit.Runner.Connectors` so the Workspace can compile tests against it without the Runner engine. A test binds each slot to a fake: a folder or a
-  `FakeFileShare` for files, a DuckDB database for a database, `RecordedHttp` for HTTP. The slot opens through the shipped connectors and the
-  Runner's guards, and every call is recorded. Tests: `TestConnectionsTests`.
+- The test connector runtime `TestConnections` in `Shared/src/DbDataKit.Connectors.Hosted`, with the guards moved out of
+  `DbDataKit.Runner.Connectors`. The Runner's `Hosted` test job passes against it unchanged.
+- `dbdatakit-testhost` (`Shared/src/DbDataKit.Runner.TestHost`), shipped in `testhost/` beside the Workspace (`Shared/build/TestHost.targets`).
+- The Workspace operation `test run` (route `POST .../workspaces/{id}/tests`, MCP tool, agent tool) and **Run the tests** on the integration
+  panel; `sandbox.missing` refuse and allow, with the audit row `integration.test.unsandboxed`.
+- Docs: docs/integrations.md ("Testing with connection fakes", "Running the tests in the sandbox"), docs/sandbox.md, docs/agent-tools.md,
+  release note.
 
 ## Not built yet
 
-- The test host: a program run in the Workspace's sandbox that runs an integration's test scripts. The Workspace compiles them; the host runs
-  them and writes a result file.
-- The integration kind's **Run tests**, with sandbox.missing (refuse naming the setting; allow: a child process, labelled, with an audit row).
-- A Sync script's Test in the sandbox, and removing the set's task `script-test`. Waiting on the session: move DbDataSync.Scripting to Shared (A),
-  or run the set's runtime program (B).
-- Docs: docs/integrations.md ("Testing with connection fakes", Test row), docs/authoring-metadata.md, release notes.
+- A Sync script's Test in the sandbox, and removing the set's task `script-test`. Waiting on the session: (A) move DbDataSync.Scripting to Shared,
+  recommended; or (B) run the set's runtime program in the sandbox.
 
 ## Choices
 
-- The test connector runtime runs inside the test's own process, in the sandbox. Its fakes hold no secrets and reach no network, so nothing
-  crosses back to the Workspace. Example: Ben's test binds `warehouse` to a DuckDB file. His job's `ExecuteAsync` passes the same read-only
-  and dry-run checks as on a Runner, and the test reads `connections.Calls` to see what was written.
+- The test connector runtime runs inside the test's own process, in the sandbox: its fakes hold no secrets and reach no network, so nothing
+  crosses back to the Workspace.
+- The Workspace compiles the tests (trusted compile, no execution) and the test host runs them; the request and result files between them are not
+  a registered format, like the task host's protocol, because only the server and its own program read them.
+- A test run is its own operation, not part of a build, so a Workspace without a sandbox still builds.
