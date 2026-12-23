@@ -1,1 +1,1 @@
-{ "Gateway": { "DataSources": { "x": { "Provider": "odbc", "Bitness": "arm", "ConnectionString": "a" } } } }
+{ "Gateway": { "DataSources": { "x": { "Provider": "odbc", "Bitness": "x86", "ConnectionString": "a" } } } }

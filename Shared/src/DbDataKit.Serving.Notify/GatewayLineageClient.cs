@@ -5,15 +5,12 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Serving.Notify;
 
-/// <summary>The graphs of the linked Gateways that answered, and the ones that did not (a name and why), so a caller can refuse a step it cannot check instead of passing it.</summary>
-public sealed record GatewayLineageResult(IReadOnlyList<(string Server, LineageGraph Graph)> Graphs, IReadOnlyList<(string Server, string Why)> Unreachable);
-
 /// <summary>
 /// How a server reaches the lineage of the Gateways it is linked with: <c>GET /api/v1/lineage</c> on each link, as the server itself (its suite certificate, as for <see cref="DataChangeNotifier"/>; the
 /// Gateway lets a peer the policy gives its area <c>lineage</c> read its graph, without the names of the readers). Build's apply asks it before a column is dropped or retyped, with <see cref="ContractGuard"/>. With no link the answer is
 /// empty and nothing is unreachable: a server linked to no Gateway has no published consumers to protect. A Gateway that does not answer is named in <see cref="GatewayLineageResult.Unreachable"/> and never skipped silently.
 /// </summary>
-public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, TimeSpan? callTimeout = null)
+public sealed class GatewayLineageClient(IGatewayLinks links, Func<GatewayLink, CancellationToken, Task<HttpMessageHandler>> handler, TimeSpan? callTimeout = null) : IGatewayLineage
 {
     public async Task<GatewayLineageResult> FetchAsync(CancellationToken ct = default)
     {

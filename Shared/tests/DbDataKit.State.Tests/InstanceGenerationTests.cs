@@ -45,7 +45,7 @@ public sealed class InstanceGenerationTests : IDisposable
         Assert.Null(instances.Get(unknown)!.Generation);
 
         using var connection = database.OpenConnection();
-        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(connection, null, database.Layout!, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
+        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(connection, null, database.Layout, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
         Assert.Equal(3, live.Count);
         Assert.Equal(3, live.Single(i => i.Id == current.ToString()).Generation);
         Assert.Equal("2026.9.1.0900", live.Single(i => i.Id == behind.ToString()).SoftwareVersion);
@@ -97,7 +97,7 @@ public sealed class InstanceGenerationTests : IDisposable
 
         var current = location.Open([RunnerModule.Module], StateScope.Standalone, time: _clock);
         using var read = current.OpenConnection();
-        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(read, null, current.Layout!, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
+        var live = new StandardGroupInstanceSource().Live(new GroupInstanceContext(read, null, current.Layout, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
         Assert.All(live, i => Assert.Null(i.Generation));
         Assert.Equal(2, live.Count);
         Assert.Contains(live, i => i.Id == formats.ToString() && i.DefinitionFormats!["integration"].Current == 1);

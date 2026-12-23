@@ -8,12 +8,14 @@
 # runtime package and the project's package are installed, a fourth row is added to the source after the deploy's own copy, and the task
 # target-default runs; the four rows are then in the target.
 # The Build command line that makes and deploys the project runs in a container of its own on the Runner's network to the state container, from
-# the Runner's image, with the logins in that container's environment: that is the test's setup, not the Runner's.
+# the Runner's image, with the logins in that container's environment: that is the test's setup, not the Runner's. The command line is not part
+# of the runtime package (whose program is dbdatabuild-runtime): it is the folder cli/ beside the package's files (scripts/publish.sh linux-x64 <folder>/cli).
 #   DbDataHost/tests/check-build-package.sh <the Build runtime package's folder> <a folder to work in>
 # Run as root, from the root of the repository, once the host service runs the state container and the Runner (check-install.sh runs it).
 set -euo pipefail
 runtime=$(cd "$1" && pwd) work=$2
-[[ -x $runtime/files/bin/dbdatabuild && -f $runtime/package.yaml ]] || { echo "$runtime is not a Build runtime package (package.yaml and files/bin/dbdatabuild)" >&2; exit 2; }
+[[ -x $runtime/files/bin/dbdatabuild-runtime && -f $runtime/package.yaml ]] || { echo "$runtime is not a Build runtime package (package.yaml and files/bin/dbdatabuild-runtime)" >&2; exit 2; }
+[[ -x $runtime/cli/dbdatabuild ]] || { echo "$runtime/cli/dbdatabuild is missing: publish the command line beside the package (DbDataBuild/scripts/publish.sh linux-x64 $runtime/cli)" >&2; exit 2; }
 mkdir -p "$work"
 work=$(cd "$work" && pwd)
 state=dbdatakit-state runner=dbdatakit-runner network=dbdatakit-state-runner
@@ -71,7 +73,7 @@ YAML
 git -C "$project" init -q
 image=$(docker inspect -f '{{.Config.Image}}' "$runner")
 build() {
-  docker run --rm --network "$network" --user 0 --entrypoint /rt/files/bin/dbdatabuild -v "$runtime:/rt:ro" -v "$project:/cafe" -w /cafe \
+  docker run --rm --network "$network" --user 0 --entrypoint /rt/cli/dbdatabuild -v "$runtime:/rt:ro" -v "$project:/cafe" -w /cafe \
     -e HOME=/tmp -e DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/.net -e DBDATAKIT_BUILD_SOURCE_READ="$source_login" \
     -e DBDATAKIT_BUILD_TARGET_READ="$target_login" -e DBDATAKIT_BUILD_TARGET_WRITE="$target_login" "$image" "$@"
 }

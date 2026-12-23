@@ -59,6 +59,12 @@ public sealed class PackageResolverOptions
     public IReadOnlyList<string> Rids { get; init; } = Platform.RidChain();
 
     public IReadOnlySet<string> FrameworkOwnedPackages { get; init; } = Platform.FrameworkOwnedPackages;
+
+    /// <summary>
+    /// Makes the handler that requests to an http or https source go through, one per source: a server passes its outbound gate's handler, so a download follows the server's outbound list and is recorded. Null uses
+    /// NuGet's own handler. A folder source makes no request.
+    /// </summary>
+    public Func<HttpMessageHandler>? HttpHandler { get; init; }
 }
 
 /// <summary>A package could not be had: no version satisfies a request, no source serves it, it is not allowed, or it is not pinned when it must be.</summary>
@@ -73,6 +79,21 @@ public sealed class PackageResolver(PackageResolverOptions options) : IDisposabl
 {
     private readonly PackageStore _store = options.Store;
     private readonly SourceCacheContext _cache = new() { NoCache = true, DirectDownload = true };
+
+    /// <summary>The source as NuGet's client reads it; with <see cref="PackageResolverOptions.HttpHandler"/>, its requests go through that handler and no other.</summary>
+    private SourceRepository SourceRepositoryFor(string location)
+    {
+        if (options.HttpHandler is not { } handler || !Uri.TryCreate(location, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return Repository.Factory.GetCoreV3(location);
+        var providers = Repository.Provider.GetCoreV3().Prepend(new Lazy<INuGetResourceProvider>(() => new GivenHandlerProvider(handler)));
+        return Repository.CreateSource(providers, location);
+    }
+
+    /// <summary>Answers NuGet's question for the handler of a source with the caller's handler, ahead of NuGet's own provider.</summary>
+    private sealed class GivenHandlerProvider(Func<HttpMessageHandler> create) : ResourceProvider(typeof(HttpHandlerResource), nameof(GivenHandlerProvider), NuGetResourceProviderPositions.First)
+    {
+        public override Task<Tuple<bool, INuGetResource?>> TryCreate(SourceRepository source, CancellationToken token) =>
+            Task.FromResult(new Tuple<bool, INuGetResource?>(true, new HttpHandlerResourceV3(new HttpClientHandler(), create())));
+    }
 
     public void Dispose() => _cache.Dispose();
 
@@ -147,17 +168,20 @@ public sealed class PackageResolver(PackageResolverOptions options) : IDisposabl
         var sources = PackageSource.For(options.Sources, id);
         if (sources.Count == 0) throw new PackageResolutionException($"No package source is mapped for '{id}'.");
         var offered = new List<(FindPackageByIdResource Source, string Name, NuGetVersion Version)>();
+        var silent = new List<string>();
         foreach (var source in sources)
         {
             try
             {
-                var resource = await Repository.Factory.GetCoreV3(source.Location).GetResourceAsync<FindPackageByIdResource>(ct)
+                var resource = await SourceRepositoryFor(source.Location).GetResourceAsync<FindPackageByIdResource>(ct)
                     ?? throw new InvalidOperationException("the source offers no package download service");
                 foreach (var v in await resource.GetAllVersionsAsync(id, _cache, NullLogger.Instance, ct) ?? []) offered.Add((resource, source.Location, v));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                closure.Warnings.Add(new("scripting.source.unavailable", $"The source {source.Location} did not answer: {e.GetBaseException().Message}"));
+                var said = $"The source {source.Location} did not answer: {e.GetBaseException().Message}";
+                closure.Warnings.Add(new("scripting.source.unavailable", said));
+                silent.Add(said);
             }
         }
         var best = range.FindBestMatch(offered.Select(o => o.Version).Distinct());
@@ -165,7 +189,8 @@ public sealed class PackageResolver(PackageResolverOptions options) : IDisposabl
         {
             // A floating range with every source down falls back to what is on disk.
             if (range.FindBestMatch(_store.CachedVersions(id)) is { } fallback) return Open(id, fallback);
-            throw new PackageResolutionException($"No version of {id} satisfies {range.PrettyPrint()} in the cache or in {string.Join(", ", sources.Select(s => s.Location))}.");
+            // a source that did not answer (a server's outbound list refusing it, a network down) is the reason to give, not only the absence of a version
+            throw new PackageResolutionException($"No version of {id} satisfies {range.PrettyPrint()} in the cache or in {string.Join(", ", sources.Select(s => s.Location))}." + (silent.Count == 0 ? "" : " " + string.Join(" ", silent)));
         }
         var identity = new PackageIdentity(id, best);
         if (!options.IsAllowed(identity)) throw new PackageResolutionException($"{identity} is not on the allow-list.");

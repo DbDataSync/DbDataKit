@@ -315,7 +315,7 @@ public sealed class ChangeApplyReplicationTests : IAsyncLifetime
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             var candidate = Path.Combine(directory.FullName, "src", "DbDataSync.TaskRunner", "bin", configuration, framework);
-            if (File.Exists(Path.Combine(candidate, "DbDataSync.TaskRunner.runtimeconfig.json"))) return candidate;
+            if (File.Exists(Path.Combine(candidate, SyncRuntime.Program + ".runtimeconfig.json"))) return candidate;
         }
         throw new InvalidOperationException("The engine's build output was not found above " + AppContext.BaseDirectory + ": build the test project in the tree (no --artifacts-path)");
     }

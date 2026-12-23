@@ -13,13 +13,13 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
   fails the run without writing. Everything runs in one transaction (`ModelStorage`). The report is the step
   `deploy-report` of the run (`ModelDeployReport`: action `create`, `expand` or `none`, the statements, blocked, notes).
 - `StorageGrant` is the slot `storage` as a task gets it: the grant, the definition it stands for and an opener. The opener is the
-  runtime's (`dbdatastore --runner` sets `RemoteRunOptions.SlotFactory` to `StoreGrantConnections.SlotFactory`, with the SQL Server and
+  runtime's (`dbdatastore-runtime` sets `RemoteRunOptions.SlotFactory` to `StoreGrantConnections.SlotFactory`, with the SQL Server and
   PostgreSQL providers), so this library references no database driver and the Workspace, which builds the packages, reaches no data source.
 
 - A model's package also carries the model's seeds, `seeds/<model>/` of the project with `seeds/macros.sql` and `seeds/files/`, under
   `files/seeds/` (`ModelSeeds.FilesOf`). When it does, `deploy` loads them after it creates or expands the tables, through the loader the
   runtime sets (`ModelSeeds.Loader`), and the report's `seeds` says what each seed inserted, updated and deleted (or would, on a dry run).
-  This library runs no seed query: `dbdatastore` sets the loader, which runs them in DuckDB with `DbDataKit.SampleData`.
+  This library runs no seed query: `dbdatastore-runtime` sets the loader, which runs them in DuckDB with `DbDataKit.SampleData`.
   A seed is `seeds/<model>/<entity>.yaml` or `.sql`: the folder is the model's name, which does not change with where the model is deployed, so a
   deploy to another schema loads the same seeds there (a seed query that reads another seed's table as `ref.<entity>` then reads the model's
   name, not the schema's). The seeds load in their own transaction after the tables are created or expanded: a seed row that breaks a
@@ -29,7 +29,8 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
   unchanged row keeps its version. Seeds of an effective-dated entity (a key with several rows) and of a model whose instances share tables
   (`instances: column`) are refused, naming the file.
 
-`dbdatastore --runner` is the runtime's entry: it runs the task the runner names (`DBDATAKIT_TASK_NAME`).
+`dbdatastore-runtime` is the runtime's program: it runs the job class that declares the task the runner names (`DBDATAKIT_TASK_NAME`), through
+`DbDataKit.Runner.EngineHost`.
 
 The Workspace makes these packages from a `store` project's build (`runner/<model>/` of the artifact) and stages one on a Runner from the
 **Deploy** tab of a store workspace; that tab runs `deploy` dry first and reads `deploy-report` back (plan 33 SC24).

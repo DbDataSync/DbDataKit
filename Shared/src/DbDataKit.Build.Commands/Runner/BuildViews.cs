@@ -11,7 +11,7 @@ namespace DbDataKit.Build.Commands.Runner;
 /// <summary>
 /// The database-facing views of a Build project as read-only manual tasks of its refresh package: the project's tests (`project tests run`), the status of a connection (`connection status`), compare
 /// (`connection compare`), what a connection can do (`connection inspect`), its history (`connection monitor`), the data checks of the semantic models (`connection check`, the task `semantic_check`, since `check` is the
-/// task that evaluates the models' checks again) and the map of a key (`connection key-map show`). Each runs the command of the same name through <c>CliApp</c> in the task process, as <c>OperationJob</c> does for `apply_plan`, with the read logins the runner's slots fill, and records
+/// task that evaluates the models' checks again) and the map of a key (`connection key-map show`). Each runs the command of the same name in the task process with the command's own class (<see cref="Call"/>), as <c>OperationJob</c> does for `apply_plan`, with the read logins the runner's slots fill, and records
 /// the command's JSON document as the step <see cref="StepName"/> of the run, which the Workspace's Runs tab reads back. Nothing is written to a target. Task names have no hyphen, as the operations' have not, so no refresh plan
 /// (`connection-plan`) is taken for one.
 /// </summary>
@@ -163,58 +163,119 @@ public static class BuildViews
         foreach (var part in Get("parts").Split('\n', StringSplitOptions.RemoveEmptyEntries)) args.Add("--part=" + part.TrimEnd('\r'));
     }
 
-    /// <summary>The command line of the view (`project tests run`, `connection status`, `compare`, `inspect`, `monitor`, `check`, `key-map show`), always `--format json`.</summary>
-    public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project)
+    /// <summary>A key map's mapping as the commands take it: the integer, the stored text and the parts, one per line of <c>parts</c>.</summary>
+    internal static (long? Value, string? Text, string[] Parts) Mapping(IReadOnlyDictionary<string, string> inputs)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
+        long? value = long.TryParse(Get("value"), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+        return (value, BuildCall.Text(Get("text")), [.. Get("parts").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(p => p.TrimEnd('\r'))]);
+    }
+
+    /// <summary>The command line of the view (`project tests run`, `connection status`, `compare`, `inspect`, `monitor`, `check`, `key-map show`), always `--format json`.</summary>
+    public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project) => [.. Call(task, inputs, project).Arguments];
+
+    /// <summary>The command of a view: its command line and the call that runs it, written together from the inputs. A number left empty is the command's own default.</summary>
+    public static BuildCall Call(string task, IReadOnlyDictionary<string, string> inputs, string project)
+    {
+        string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
+        var connection = Get("connection");
         var args = new List<string>();
+        string command;
+        Func<CommandSpec, TextWriter, TextWriter, Func<string, string?>, int> body;
         switch (task)
         {
             case Tests:
-                args.AddRange(["project", "tests", "run"]);
-                args.AddRange(Split(Get("tests")));
-                foreach (var tag in Split(Get("tags"))) { args.Add("--tag"); args.Add(tag); }
-                if (Get("kind").Length > 0) { args.Add("--kind"); args.Add(Get("kind")); }
+            {
+                var tests = Split(Get("tests")).ToArray();
+                var tags = Split(Get("tags")).ToArray();
+                var kind = BuildCall.Text(Get("kind"));
+                command = "project tests run";
+                args.AddRange(["project", "tests", "run", .. tests]);
+                foreach (var tag in tags) { args.Add("--tag"); args.Add(tag); }
+                if (kind != null) { args.Add("--kind"); args.Add(kind); }
+                body = (spec, o, e, _) => TestCommand.Run(spec, project, tests, tags, kind, TestCommand.DefaultLimit, false, o, e);
                 break;
+            }
             case Status:
-                args.AddRange(["connection", "status", Get("connection")]);
-                if (Get("plan").Length > 0) args.Add(Get("plan"));
+            {
+                var plan = BuildCall.Text(Get("plan"));
+                command = "connection status";
+                args.AddRange(["connection", "status", connection]);
+                if (plan != null) args.Add(plan);
+                body = (spec, o, e, env) => PlanCommand.Check(spec, project, connection, plan != null ? [plan] : [], o, e, env);
                 break;
+            }
             case Inspect:
-                args.AddRange(["connection", "inspect", Get("connection")]);
+                command = "connection inspect";
+                args.AddRange(["connection", "inspect", connection]);
+                body = (spec, o, e, env) => InspectCommand.Run(spec, project, connection, o, e, env);
                 break;
             case Monitor:
-                args.AddRange(["connection", "monitor", Get("connection")]);
-                if (Get("plan").Length > 0) args.Add(Get("plan"));
+            {
+                var plan = BuildCall.Text(Get("plan"));
+                var last = BuildCall.Number(Get("last"));
+                var lane = BuildCall.Text(Get("lane"));
+                var eventId = BuildCall.Text(Get("event"));
+                var attention = BuildCall.Flag(Get("attention"));
+                command = "connection monitor";
+                args.AddRange(["connection", "monitor", connection]);
+                if (plan != null) args.Add(plan);
                 if (Get("last").Length > 0) { args.Add("--last"); args.Add(Get("last")); }
-                if (Get("lane").Length > 0) { args.Add("--lane"); args.Add(Get("lane")); }
-                if (Get("event").Length > 0) { args.Add("--event"); args.Add(Get("event")); }
-                if (bool.TryParse(Get("attention"), out var attention) && attention) args.Add("--attention");
+                if (lane != null) { args.Add("--lane"); args.Add(lane); }
+                if (eventId != null) { args.Add("--event"); args.Add(eventId); }
+                if (attention) args.Add("--attention");
+                body = (spec, o, e, env) => ReportCommand.Run(spec, project, connection, last ?? ReportCommand.DefaultLast, lane, eventId, attention, plan, o, e, env);
                 break;
+            }
             case SemanticCheck:
-                args.AddRange(["connection", "check", Get("connection")]);
-                if (bool.TryParse(Get("show_values"), out var checkValues) && checkValues) args.Add("--show-values");
+            {
+                var values = BuildCall.Flag(Get("show_values"));
+                var limit = BuildCall.Number(Get("limit"));
+                command = "connection check";
+                args.AddRange(["connection", "check", connection]);
+                if (values) args.Add("--show-values");
                 if (Get("limit").Length > 0) { args.Add("--limit"); args.Add(Get("limit")); }
+                body = (spec, o, e, env) => CheckCommand.Run(spec, project, connection, values, limit ?? CheckCommand.DefaultLimit, o, e, env);
                 break;
+            }
             case KeyMapShow:
-                args.AddRange(["connection", "key-map", "show", Get("connection"), Get("key")]);
+            {
+                var key = Get("key");
+                var (value, text, parts) = Mapping(inputs);
+                var contains = BuildCall.Text(Get("contains"));
+                var values = BuildCall.Flag(Get("show_values"));
+                var limit = BuildCall.Number(Get("limit"));
+                command = "connection key-map show";
+                args.AddRange(["connection", "key-map", "show", connection, key]);
                 AddMapping(args, inputs);
-                if (Get("contains").Length > 0) args.Add("--contains=" + Get("contains"));
-                if (bool.TryParse(Get("show_values"), out var mapValues) && mapValues) args.Add("--show-values");
+                if (contains != null) args.Add("--contains=" + contains);
+                if (values) args.Add("--show-values");
                 if (Get("limit").Length > 0) { args.Add("--limit"); args.Add(Get("limit")); }
+                body = (spec, o, e, env) => KeyMapCommand.Show(spec, project, connection, key, value, text, parts, contains, values, limit ?? KeyMapLimit, o, e, env);
                 break;
+            }
             default:
-                args.AddRange(["connection", "compare", Get("connection"), Get("table")]);
-                if (Get("against").Length > 0) { args.Add("--against"); args.Add(Get("against")); }
-                if (Get("against_schema").Length > 0) { args.Add("--against-schema"); args.Add(Get("against_schema")); }
-                if (Get("against_connection").Length > 0) { args.Add("--against-connection"); args.Add(Get("against_connection")); }
-                if (Split(Get("key")).ToList() is { Count: > 0 } key) { args.Add("--key"); args.AddRange(key); }
-                if (bool.TryParse(Get("show_values"), out var values) && values) args.Add("--show-values");
+            {
+                var table = Get("table");
+                var against = BuildCall.Text(Get("against"));
+                var againstSchema = BuildCall.Text(Get("against_schema"));
+                var againstConnection = BuildCall.Text(Get("against_connection"));
+                var key = Split(Get("key")).ToArray();
+                var values = BuildCall.Flag(Get("show_values"));
+                command = "connection compare";
+                args.AddRange(["connection", "compare", connection, table]);
+                if (against != null) { args.Add("--against"); args.Add(against); }
+                if (againstSchema != null) { args.Add("--against-schema"); args.Add(againstSchema); }
+                if (againstConnection != null) { args.Add("--against-connection"); args.Add(againstConnection); }
+                if (key.Length > 0) { args.Add("--key"); args.AddRange(key); }
+                if (values) args.Add("--show-values");
+                body = (spec, o, e, env) => DiffCommand.Run(spec, project, table, against, againstSchema, againstConnection, connection, key, [], [], values, DiffCommand.DefaultLimit, o, e, env);
                 break;
+            }
         }
 
         args.AddRange(["--project", project, "--format", "json"]);
-        return [.. args];
+        return new BuildCall(command, args, body);
     }
 
     /// <summary>The document as it is recorded: whole when it fits, else its head with <c>truncated</c> and its size, so a step never fails for the size of what a view said.</summary>

@@ -10,8 +10,8 @@ public sealed class NoForwardedTypesTests
     [Fact]
     public void No_assembly_of_DbDataSync_forwards_a_type()
     {
-        var assemblies = Directory.GetFiles(AppContext.BaseDirectory, "DbDataSync.*.dll");
-        Assert.Contains(assemblies, a => Path.GetFileName(a) == "DbDataSync.TaskRunner.dll");
+        var assemblies = Directory.GetFiles(AppContext.BaseDirectory, "DbDataSync.*.dll").Append(Path.Combine(AppContext.BaseDirectory, "dbdatasync-runtime.dll")).ToArray();
+        Assert.True(File.Exists(assemblies[^1]), "the engine (dbdatasync-runtime.dll) is in the test output");
 
         var forwards = new List<string>();
         foreach (var path in assemblies)

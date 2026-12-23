@@ -1,5 +1,4 @@
 # The C# files that held catches losing the caught exception when scripts/check_caught_exceptions.py was added, and how many each.
 # This list only shrinks: fix a file's catches (pass the caught exception as the inner exception) and lower or delete its line.
-DbDataGateway/src/DbDataGateway.Server/Data/WorkerProcessHost.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/LineageCommand.cs: 2
 DbDataStore/src/DbDataStore.Server/StoreConnections.cs: 5

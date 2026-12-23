@@ -20,7 +20,6 @@ export interface PolicyField {
 /** The fields this editor offers, in the order it draws them. Never `allow_writes` or `allowed_directories` (see `blockedFields`). */
 export const policyFields: PolicyField[] = [
   { key: 'pass_through', label: 'Connect with the caller’s own login', kind: 'bool', hint: 'The database decides who may read; the Gateway passes the caller’s credentials through.' },
-  { key: 'bitness', label: 'Driver bitness', kind: 'choice', choices: ['x64', 'x86'], hint: 'x86 goes through the 32-bit worker (ODBC only). Default: x64.' },
   { key: 'classifier', label: 'Statement check', kind: 'choice', choices: ['warn', 'strict', 'off'], hint: 'What the Gateway does with text that is not a single plain SELECT: warn and run it, refuse it, or skip the check.' },
   { key: 'metadata', label: 'Catalog metadata', kind: 'choice', choices: ['auto', 'odbc', 'informationschema'], hint: 'How the Gateway reads tables and columns. Default: auto.' },
   { key: 'default', label: 'The data source people get when they name none', kind: 'bool', hint: 'At most one data source of a Gateway can be the default.' },

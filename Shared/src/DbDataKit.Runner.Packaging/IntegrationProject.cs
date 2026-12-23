@@ -9,7 +9,7 @@ public enum IntegrationLanguage
     /// <summary><c>src/**/*.csx</c>: C# files with <c>#r "nuget: Id, 1.2.3"</c> lines, built by <see cref="CsxPackageBuilder"/> with no SDK.</summary>
     Csx,
 
-    /// <summary>A <c>.csproj</c> at the root or in <c>src/</c>: built with <c>dotnet publish</c>, which needs the .NET SDK (<see cref="DotnetSdk"/>).</summary>
+    /// <summary>A <c>.csproj</c> at the root or in <c>src/</c>: built by <see cref="CsxPackageBuilder.BuildCompiledAsync"/> from the project file's plain settings, with no SDK.</summary>
     CompiledProject,
 }
 
@@ -64,36 +64,4 @@ public static class IntegrationProject
     }
 
     public static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
-}
-
-/// <summary>Whether the .NET SDK is on this machine, which a compiled project needs and a csx project does not.</summary>
-public static class DotnetSdk
-{
-    public const string Missing = "This integration is a compiled .NET project, and building it needs the .NET SDK, which is not installed on the machine that builds (only the runtime is). Install the .NET SDK there and build again, "
-        + "or write the integration as C# files under src/ (csx), which this server builds without the SDK.";
-
-    /// <summary>
-    /// The <c>dotnet</c> program when it is on <c>PATH</c> (or in <c>DOTNET_ROOT</c>) <b>and</b> has an SDK beside it; null otherwise (a machine with only the runtime has the host program but no <c>sdk/</c> folder).
-    /// <paramref name="environment"/> reads those two variables (null: the process's environment).
-    /// </summary>
-    public static string? Find(Func<string, string?>? environment = null)
-    {
-        environment ??= Environment.GetEnvironmentVariable;
-        var name = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
-        var folders = new List<string>();
-        if (environment("DOTNET_ROOT") is { Length: > 0 } root) folders.Add(root);
-        folders.AddRange((environment("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
-        foreach (var folder in folders)
-            try
-            {
-                var candidate = Path.Combine(folder, name);
-                if (!File.Exists(candidate)) continue;
-                // `dotnet` is usually a link into the real install: the sdk/ folder is beside the real file
-                var real = new FileInfo(candidate).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? candidate;
-                var sdk = Path.Combine(Path.GetDirectoryName(real)!, "sdk");
-                if (Directory.Exists(sdk) && Directory.EnumerateDirectories(sdk).Any()) return candidate;
-            }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { /* a bad entry of PATH */ }
-        return null;
-    }
 }

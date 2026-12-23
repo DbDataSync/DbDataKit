@@ -2,6 +2,7 @@
   "solution": {
     "path": "../DbDataKit.slnx",
     "projects": [
+      "DbDataStore/src/DbDataStore.Runtime/DbDataStore.Runtime.csproj",
       "DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj",
       "DbDataStore/tests/DbDataStore.Tests/DbDataStore.Tests.csproj"
     ]

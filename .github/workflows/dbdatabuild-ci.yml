@@ -4,8 +4,8 @@ name: DbDataBuild CI
 # merge commit; a push to `dev` runs it again on the commit as it landed, and that run is what the release workflow looks for. Nothing here
 # moves a branch: `test` and `main` take commits of `dev` by the promotion run (docs/ci-lessons.md, "The branches dev, test and main").
 #
-#   pull request  called by the workflow Pull request with the legs scripts/affected.py chose: the unit suite on Linux (on Windows when a
-#                 Windows-specific project changed) when Build is affected; the core conformance groups (SQL Server 2025 and PostgreSQL) and
+#   pull request  called by the workflow Pull request with the legs scripts/affected.py chose: the unit suite on Linux when Build is
+#                 affected; the core conformance groups (SQL Server 2025 and PostgreSQL) and
 #                 the browser stories when Build's own files changed. The slow engines (SQL Server 2025, Oracle, Spark SQL, the BigQuery
 #                 emulator) run too when the PR has the `ci:full` label.
 #   push to dev   everything, on the commit as it actually landed (the merge commit, which the PR's own run did not test).
@@ -52,16 +52,8 @@ jobs:
   unit:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    # Windows runs the same suite natively: the Wine runs in docs/progress entry 34 are no substitute.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
-        exclude:
-          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
-    name: unit (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: unit
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 25 }}                 # the unit suite takes a few minutes; a hang should fail, not run for hours
     steps:
       - uses: actions/checkout@v7
@@ -89,26 +81,16 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: build-unit-${{ matrix.os }}
+          name: build-unit
 
   # The Build runtime package (plan 28c E05): the engine published for the platform by scripts/publish-runtime.sh (the size check included), then the tests that need no
   # database engine: the manifest the script prints, a definition run by the runtime from read-only views with the engine unpacked once into the runner's cache, and the start of
-  # three engines at once into one directory. On Windows as well (win-x64: long paths, the extraction directory under the cache).
+  # three engines at once into one directory. The package runs on a Runner, which runs in a Linux container, so the job is linux-x64 only.
   runtime-package:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        include:
-          - { os: ubuntu-latest,  rid: linux-x64 }
-          - { os: windows-latest, rid: win-x64 }
-        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
-        exclude:
-          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
-    name: runtime package (${{ matrix.rid }})
-    runs-on: ${{ matrix.os }}
+    name: runtime package (linux-x64)
+    runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     steps:
       - uses: actions/checkout@v7
@@ -118,12 +100,12 @@ jobs:
           duckdb: 'false'
       - uses: ./.github/actions/native-cache
         with:
-          rids: ${{ matrix.rid }}
+          rids: linux-x64
       - name: Prebuilt polyglot library
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/fetch-native.sh ${{ matrix.rid }}
+        run: scripts/fetch-native.sh linux-x64
       - uses: ./.github/actions/duckdb-cache
       - name: Pinned DuckDB engine
         shell: bash
@@ -135,17 +117,13 @@ jobs:
       - run: dotnet build tests/DbDataBuild.Tests.Conformance -c Release -p:RunAnalyzers=false
       - name: Publish the runtime package
         shell: bash
-        run: scripts/publish-runtime.sh ${{ matrix.rid }} "$RUNNER_TEMP/runtime" --no-dependencies
-      # The runners these tests start keep their state on PostgreSQL (DBDATAKIT_TEST_POSTGRES): testenv's on Linux, the runner image's own on Windows.
-      - name: PostgreSQL for the runners' state (Linux)
-        if: ${{ runner.os == 'Linux' }}
+        run: scripts/publish-runtime.sh linux-x64 "$RUNNER_TEMP/runtime" --no-dependencies
+      # The runners these tests start keep their state on testenv's PostgreSQL (DBDATAKIT_TEST_POSTGRES).
+      - name: PostgreSQL for the runners' state
         working-directory: .
         run: |
           testenv/testenv.sh up postgres
           testenv/testenv.sh env dbdatakit --dotenv | grep '^DBDATAKIT_TEST_POSTGRES=' >> "$GITHUB_ENV"
-      - name: PostgreSQL for the runners' state (Windows)
-        if: ${{ runner.os == 'Windows' }}
-        uses: ./.github/actions/windows-postgres
       - name: Runtime package tests
         shell: bash
         env:
@@ -156,7 +134,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: build-runtime-package-${{ matrix.rid }}
+          name: build-runtime-package-linux-x64
 
   # The conformance suite against real engines, in groups that run side by side (each starts only the engines it needs): `quick` is
   # everything not named below, `apply` is the whole plan and apply loop, `templates` builds the sample projects and compares every

@@ -22,7 +22,7 @@ internal static class SnapshotUseCheck
 
     public static async Task<IReadOnlyList<string>> FindInstancesAsync(StateDatabase database, SnapshotOptions options, CancellationToken ct)
     {
-        var layout = database.Layout!;
+        var layout = database.Layout;
         var found = new List<string>();
         var now = database.Time.GetUtcNow();
         foreach (var rule in Rules)

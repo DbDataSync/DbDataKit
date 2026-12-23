@@ -57,7 +57,9 @@ public sealed class OutboundHostTests
         Assert.Equal([new OutboundAddition(OutboundReasons.Telemetry, new OutboundDestination("127.0.0.1", endpoint.Port))], gate.Additions);
 
         using (SuiteTelemetry.Source.StartActivity("exported")) { }
-        app.Services.GetRequiredService<TracerProvider>().ForceFlush(10_000);
+        // ForceFlush returns once the batch processor has read the batch, which it checks once a second, so it can return while the exporter is
+        // still sending (seen on a slow runner as nothing received). Shutting the provider down waits for the exporter's thread to end, the send included.
+        Assert.True(app.Services.GetRequiredService<TracerProvider>().Shutdown(10_000), "the exporter finished within 10 s");
 
         Assert.True(received >= 1, "the export reached the listed collector");
         var refused = Assert.Single(audit.Entries.Where(e => e.Host == "127.0.0.2").DistinctBy(e => e.Operation));

@@ -31,7 +31,7 @@ A namespace is one copy of one module in one scope. Its `schema` and `prefix` ar
 * The registry's columns are `schema_name` and `prefix` (`schema` is a keyword on SQL Server); its own schema and prefix are the `registry` setting.
 * `definitions` and `app_storage` are kept per **group**; a definition's content is opaque text (its format is the kind's business, `DefinitionKinds`), and `definition_event` has no retention rule because it is both the poll feed and the record of who changed what a channel serves.
 * Retention deletes in one statement per rule, children first, in one transaction.
-* The old single-version path (`StateSchema`, `SchemaVersion`, per-product `Migrations` lists, the older stores such as `UserStore` and `NotificationStore`) still exists beside the modules until plan 29a's Q25 deletes it; new code uses modules.
+* A database that the older structure made (one schema version for the whole database, marked by `PRAGMA user_version` on SQLite or a `SchemaVersion` table on a server) is refused when it is opened, with a message that names the database; it is not converted and is left as it was.
 
 ## Conventions
 

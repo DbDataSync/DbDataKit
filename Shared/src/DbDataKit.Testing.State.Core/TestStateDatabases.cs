@@ -34,9 +34,6 @@ public sealed class TestStateDatabases : IDisposable
     /// <summary>The state over the database of <paramref name="name"/> with <paramref name="modules"/>, migrated.</summary>
     public StateDatabase Open(string name, IEnumerable<StateModule> modules, StateScope? scope = null) => this[name].Open(modules, scope);
 
-    /// <summary>The state over the database of <paramref name="name"/> with the older structure of one schema version.</summary>
-    public StateDatabase Open(string name, StateSchema schema) => this[name].Open(schema);
-
     public void Dispose()
     {
         foreach (var database in _databases.Values) database.Dispose();

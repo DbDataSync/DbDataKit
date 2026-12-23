@@ -27,6 +27,9 @@ public sealed class PackageBuildOptions
 
     /// <summary>Write <c>package.lock</c> into the project when the pins change (the default); false leaves the project untouched.</summary>
     public bool WriteLock { get; init; } = true;
+
+    /// <summary>Makes the handler the restore's requests go through, one per source: a server passes its outbound gate's; null uses NuGet's own.</summary>
+    public Func<HttpMessageHandler>? HttpHandler { get; init; }
 }
 
 /// <summary>What a build made: whether it worked, a sentence, every finding, the package, its tasks and the files of the package (relative to <c>files/</c>).</summary>
@@ -36,15 +39,17 @@ public sealed record PackageBuildResult(bool Succeeded, string Message, IReadOnl
 }
 
 /// <summary>
-/// Builds a csx integration into a runner package with <b>no .NET SDK and no MSBuild</b> (docs/integrations.md): only Roslyn (<c>Microsoft.CodeAnalysis.CSharp</c>) and the NuGet client libraries <c>DbDataKit.Scripting</c> already uses. The steps:
+/// Builds an integration into a runner package with <b>no .NET SDK and no MSBuild</b> (docs/integrations.md): only Roslyn (<c>Microsoft.CodeAnalysis.CSharp</c>) and the NuGet client libraries <c>DbDataKit.Scripting</c> already uses.
+/// A csx project (<see cref="BuildAsync"/>) and a compiled project (<see cref="BuildCompiledAsync"/>, its <c>.csproj</c> read as data by <see cref="CompiledProjectFile"/>) differ only in how the sources and the packages are found. The steps:
 /// <list type="number">
 /// <item>read <c>package.yaml</c> with the runner's own strict reader;</item>
-/// <item>read every <c>src/**/*.csx</c>, lift its <c>#r "nuget: Id, 1.2.3"</c> lines out (blanked, so line numbers survive) and restore those packages with the shared resolver: exact versions, hashes pinned in <c>package.lock</c>, offline from a cache or a folder feed;</item>
-/// <item>compile all the files together as one library (they are ordinary C#: types, no top-level statements) against the runtime's own assemblies, DbDataKit.Jobs and the packages' compile assets, deterministically, with an embedded PDB so a stack trace names a file and a line;</item>
-/// <item>load the result into a collectible context and check that the manifest's tasks and the <c>[RunnerTask]</c> job classes are the same set;</item>
-/// <item>write <c>package.yaml</c> and <c>files/</c> (the assembly in <c>bin/</c>, the packages' run-time assemblies beside it, the project's own <c>files/</c> folder), which is what <c>package publish</c> takes.</item>
+/// <item>read the sources (every <c>src/**/*.csx</c> with its <c>#r "nuget: Id, 1.2.3"</c> lines lifted out and blanked, so line numbers survive; or the <c>.cs</c> files and <c>PackageReference</c>s of the project file) and restore the packages
+/// with the shared resolver: exact versions, hashes pinned in <c>package.lock</c>, offline from a cache or a folder feed, its requests through the handler the caller gives;</item>
+/// <item>compile all the files together as one library against the runtime's own assemblies, DbDataKit.Jobs and the packages' compile assets, deterministically, with an embedded PDB so a stack trace names a file and a line;</item>
+/// <item>check, from the compilation's symbols, that the manifest's tasks and the <c>[RunnerTask]</c> job classes are the same set;</item>
+/// <item>write <c>package.yaml</c> and <c>files/</c> (the assembly in <c>bin/</c>, the packages' run-time assemblies beside it, the project's own <c>files/</c> folder), which is what a publish takes.</item>
 /// </list>
-/// The code is trusted code (plan 27 section 4.7): there is no namespace guard, the author is the one who is trusted.
+/// No step runs the author's code: nothing built is loaded, so a server builds a package without trusting what it builds. The code is trusted when it runs, on a Runner (plan 27 section 4.7): there is no namespace guard.
 /// </summary>
 public static class CsxPackageBuilder
 {
@@ -53,56 +58,112 @@ public static class CsxPackageBuilder
         "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Text", "System.Threading", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Api",
     ];
 
+    /// <summary>What decides the compilation besides the sources: the <c>global using</c>s, nullable annotations, unsafe code, the symbols defined and whether warnings fail the build.</summary>
+    internal sealed record CompileSettings(IReadOnlyList<string> GlobalUsings, bool Nullable = true, bool AllowUnsafe = false, IReadOnlyList<string>? Defines = null, bool WarningsAsErrors = false);
+
+    /// <summary>Builds a csx project: the files of <c>src/</c> with their <c>#r "nuget:"</c> lines.</summary>
     public static async Task<PackageBuildResult> BuildAsync(string root, string outputFolder, PackageBuildOptions options, CancellationToken cancellationToken = default)
     {
         root = Path.GetFullPath(root);
         var diagnostics = new List<BuildDiagnostic>();
+        if (ReadManifest(root, diagnostics) is not { } read) return PackageBuildResult.Failed($"{IntegrationProject.ManifestFile} has problems.", diagnostics);
+        if (read.Failure is { } failure) return failure;
 
+        var files = IntegrationProject.CsxFiles(root).ToList();
+        if (files.Count == 0) return PackageBuildResult.Failed("There is no code.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NOCODE", "The project has no C# file: put the job classes in src/*.csx.", IntegrationProject.SourceFolder + "/")]);
+
+        var requests = new Dictionary<string, PackageRequest>(StringComparer.OrdinalIgnoreCase);
+        var sources = new List<(string Relative, string Text)>();
+        foreach (var file in files)
+        {
+            var relative = IntegrationProject.Relative(root, file);
+            if (ReadSource(file, relative, diagnostics) is not { } text) continue;
+            try
+            {
+                var (packages, blanked) = ScriptDirectives.Extract(text, exactOnly: true);
+                foreach (var request in packages) AddRequest(requests, request, relative, diagnostics);
+                sources.Add((relative, blanked));
+            }
+            catch (ScriptDirectiveException ex) { diagnostics.Add(BuildDiagnostic.Error("DBD-INT-PACKAGE", ex.Message, relative, ex.Line > 0 ? ex.Line : null)); }
+        }
+        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("The files could not be read.", diagnostics);
+        return await CompileAndWriteAsync(root, outputFolder, read, sources, requests, new CompileSettings(GlobalUsings), options, diagnostics, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Builds a compiled project in this process, as a csx project is built: the <c>.cs</c> files under the project file's folder (less <c>bin/</c> and <c>obj/</c>) and its <c>PackageReference</c>s, with the
+    /// settings the project file states. A project file that needs MSBuild to mean anything (an import, a target, a condition, a reference to another project) is refused naming the element, because MSBuild would run
+    /// code of the project's own.
+    /// </summary>
+    public static async Task<PackageBuildResult> BuildCompiledAsync(string root, string projectFile, string outputFolder, PackageBuildOptions options, CancellationToken cancellationToken = default)
+    {
+        root = Path.GetFullPath(root);
+        projectFile = Path.GetFullPath(projectFile);
+        var diagnostics = new List<BuildDiagnostic>();
+        if (ReadManifest(root, diagnostics) is not { } read) return PackageBuildResult.Failed($"{IntegrationProject.ManifestFile} has problems.", diagnostics);
+        if (read.Failure is { } failure) return failure;
+
+        var projectRelative = IntegrationProject.Relative(root, projectFile);
+        diagnostics.AddRange(CompiledProjectFile.UnreadFiles(root, projectFile));
+        var project = CompiledProjectFile.Read(projectFile, projectRelative, diagnostics);
+        if (project is null || diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed($"{projectRelative} cannot be built here.", diagnostics);
+
+        var requests = new Dictionary<string, PackageRequest>(StringComparer.OrdinalIgnoreCase);
+        foreach (var request in project.Packages) AddRequest(requests, request, projectRelative, diagnostics);
+        var sources = new List<(string Relative, string Text)>();
+        foreach (var file in CompiledProjectFile.SourceFiles(projectFile))
+        {
+            var relative = IntegrationProject.Relative(root, file);
+            if (ReadSource(file, relative, diagnostics) is { } text) sources.Add((relative, text));
+        }
+        if (sources.Count == 0) diagnostics.Add(BuildDiagnostic.Error("DBD-INT-NOCODE", $"The project has no C# file: put the job classes in .cs files beside {projectRelative}.", projectRelative));
+        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("The files could not be read.", diagnostics);
+        var settings = new CompileSettings([.. project.ImplicitUsings ? CompiledProjectFile.SdkImplicitUsings : [], .. project.Usings], project.Nullable, project.AllowUnsafe, project.Defines, project.WarningsAsErrors);
+        return await CompileAndWriteAsync(root, outputFolder, read, sources, requests, settings, options, diagnostics, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The manifest as read, the path of the assembly it launches and the assembly's name; or <see cref="Failure"/>, the result to return.</summary>
+    private sealed record ReadProject(PackageManifest Manifest, string ManifestPath, string LaunchAssembly, string AssemblyName, PackageBuildResult? Failure = null);
+
+    private static ReadProject? ReadManifest(string root, List<BuildDiagnostic> diagnostics)
+    {
         var manifestPath = Path.Combine(root, IntegrationProject.ManifestFile);
         var load = PackageManifestReader.LoadFile(manifestPath);
         diagnostics.AddRange(load.Diagnostics.Where(d => d.Severity != DbDataKit.Config.Yaml.ConfigSeverity.Note).Select(d => BuildDiagnostic.From(d, IntegrationProject.ManifestFile)));
         if (!load.Ok)
         {
             if (!diagnostics.Any(d => d.IsError)) diagnostics.Add(BuildDiagnostic.Error("DBD-INT-MANIFEST", $"{IntegrationProject.ManifestFile} cannot be used.", IntegrationProject.ManifestFile));
-            return PackageBuildResult.Failed($"{IntegrationProject.ManifestFile} has problems.", diagnostics);
+            return null;
         }
-
         var manifest = load.Manifest!;
         var launch = manifest.Launch;
         if (launch.Kind != LaunchKind.Assembly || launch.Assembly is not { } launchAssembly || !launchAssembly.Replace('\\', '/').StartsWith("bin/", StringComparison.Ordinal) || !launchAssembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            return PackageBuildResult.Failed("A csx integration starts as an assembly in bin/.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LAUNCH", "The launch of a csx integration is `launch: { kind: assembly, assembly: bin/<name>.dll }`; the build writes that assembly.", IntegrationProject.ManifestFile)]);
+            return new(manifest, manifestPath, "", "", PackageBuildResult.Failed("An integration starts as an assembly in bin/.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LAUNCH", "The launch of an integration is `launch: { kind: assembly, assembly: bin/<name>.dll }`; the build writes that assembly.", IntegrationProject.ManifestFile)]));
         launchAssembly = launchAssembly.Replace('\\', '/');
-        var assemblyName = Path.GetFileNameWithoutExtension(launchAssembly);
+        return new(manifest, manifestPath, launchAssembly, Path.GetFileNameWithoutExtension(launchAssembly));
+    }
 
-        var files = IntegrationProject.CsxFiles(root).ToList();
-        if (files.Count == 0) return PackageBuildResult.Failed("There is no code.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NOCODE", "The project has no C# file: put the job classes in src/*.csx.", IntegrationProject.SourceFolder + "/")]);
+    private static string? ReadSource(string file, string relative, List<BuildDiagnostic> diagnostics)
+    {
+        string text;
+        try { text = File.ReadAllText(file, new UTF8Encoding(false, true)); }
+        catch (Exception ex) when (ex is IOException or DecoderFallbackException) { diagnostics.Add(BuildDiagnostic.Error("DBD-INT-READ", $"{relative} cannot be read as UTF-8 text: {ex.Message}", relative)); return null; }
+        if (RenamedJobsLine(text) is { } renamed)
+            diagnostics.Add(BuildDiagnostic.Error("DBD-INT-RENAMED", $"{relative} names {OldJobsName}, which is now {NewJobsName}: write {NewJobsName} (and {NewJobsName}.Http, .Formats, .Landing, .Changes, .Outbound, .Testing for its parts).", relative, renamed));
+        return text;
+    }
 
-        // 1. the packages the files ask for
-        var requests = new Dictionary<string, PackageRequest>(StringComparer.OrdinalIgnoreCase);
-        var sources = new List<(string Relative, string Text)>();
-        foreach (var file in files)
-        {
-            var relative = IntegrationProject.Relative(root, file);
-            string text;
-            try { text = File.ReadAllText(file, new UTF8Encoding(false, true)); }
-            catch (Exception ex) when (ex is IOException or DecoderFallbackException) { diagnostics.Add(BuildDiagnostic.Error("DBD-INT-READ", $"{relative} cannot be read as UTF-8 text: {ex.Message}", relative)); continue; }
-            if (RenamedJobsLine(text) is { } renamed)
-                diagnostics.Add(BuildDiagnostic.Error("DBD-INT-RENAMED", $"{relative} names {OldJobsName}, which is now {NewJobsName}: write {NewJobsName} (and {NewJobsName}.Http, .Formats, .Landing, .Changes, .Outbound, .Testing for its parts).", relative, renamed));
-            try
-            {
-                var (packages, blanked) = ScriptDirectives.Extract(text, exactOnly: true);
-                foreach (var request in packages)
-                {
-                    if (requests.TryGetValue(request.Id, out var known) && known.Range.ToString() != request.Range.ToString())
-                        diagnostics.Add(BuildDiagnostic.Error("DBD-INT-PACKAGE", $"{request.Id} is asked for with two versions ({known.Range.PrettyPrint()} and {request.Range.PrettyPrint()}); one project uses one version of a package.", relative, request.Line));
-                    else requests[request.Id] = request;
-                }
-                sources.Add((relative, blanked));
-            }
-            catch (ScriptDirectiveException ex) { diagnostics.Add(BuildDiagnostic.Error("DBD-INT-PACKAGE", ex.Message, relative, ex.Line > 0 ? ex.Line : null)); }
-        }
-        if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("The files could not be read.", diagnostics);
+    private static void AddRequest(Dictionary<string, PackageRequest> requests, PackageRequest request, string relative, List<BuildDiagnostic> diagnostics)
+    {
+        if (requests.TryGetValue(request.Id, out var known) && known.Range.ToString() != request.Range.ToString())
+            diagnostics.Add(BuildDiagnostic.Error("DBD-INT-PACKAGE", $"{request.Id} is asked for with two versions ({known.Range.PrettyPrint()} and {request.Range.PrettyPrint()}); one project uses one version of a package.", relative, request.Line > 0 ? request.Line : null));
+        else requests[request.Id] = request;
+    }
 
+    private static async Task<PackageBuildResult> CompileAndWriteAsync(string root, string outputFolder, ReadProject read, List<(string Relative, string Text)> sources, Dictionary<string, PackageRequest> requests,
+        CompileSettings settings, PackageBuildOptions options, List<BuildDiagnostic> diagnostics, CancellationToken cancellationToken)
+    {
+        var manifest = read.Manifest;
         var closure = new Closure();
         var lockPath = Path.Combine(root, IntegrationProject.LockFile);
         if (requests.Count > 0)
@@ -120,6 +181,7 @@ public static class CsxPackageBuilder
                     Lock = pins,
                     RequirePinned = options.RequirePinned,
                     Offline = options.Offline,
+                    HttpHandler = options.HttpHandler,
                 });
                 closure = await resolver.ResolveAsync(requests.Values, cancellationToken).ConfigureAwait(false);
             }
@@ -129,22 +191,24 @@ public static class CsxPackageBuilder
             }
             diagnostics.AddRange(closure.Warnings.Select(w => new BuildDiagnostic("warning", "DBD-INT-PACKAGE", w.Message)));
             if (closure.Native.Count > 0)
-                return PackageBuildResult.Failed("A package brings native libraries.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal))}), which a csx build does not carry yet: the task host finds a native library only through a deps.json. Use a package without natives, or build the integration as a compiled project.")]);
+                return PackageBuildResult.Failed("A package brings native libraries.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-NATIVE", $"The packages bring native libraries ({string.Join(", ", closure.Native.Keys.Order(StringComparer.Ordinal))}), which this build does not carry yet: the task host finds a native library only through a deps.json. Use a package without natives.")]);
             pins.Replace(closure.Packages);
             if (options.WriteLock) pins.Write(lockPath);
         }
 
-        // 2. compile
-        var parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular);
+        // compile
+        var parse = new CSharpParseOptions(LanguageVersion.Latest, DocumentationMode.None, SourceCodeKind.Regular, settings.Defines ?? []);
         var trees = sources.Select(s => CSharpSyntaxTree.ParseText(SourceText.From(s.Text, Encoding.UTF8), parse, path: s.Relative, cancellationToken: cancellationToken)).ToList();
-        trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(string.Join("\n", GlobalUsings.Select(u => $"global using {u};")) + "\n", Encoding.UTF8), parse, path: "<global-usings>.cs", cancellationToken: cancellationToken));
+        if (settings.GlobalUsings.Count > 0)
+            trees.Add(CSharpSyntaxTree.ParseText(SourceText.From(string.Join("\n", settings.GlobalUsings.Distinct(StringComparer.Ordinal).Select(u => $"global using {u};")) + "\n", Encoding.UTF8), parse, path: "<global-usings>.cs", cancellationToken: cancellationToken));
         var framework = FrameworkAssemblies();
         var reference = ReferencePack();
         if (framework.Count == 0)
             return PackageBuildResult.Failed("The runtime's assemblies were not found.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-RUNTIME", "The shared framework (Microsoft.NETCore.App) of the .NET runtime was not found next to this program or in DOTNET_ROOT, so there is nothing to compile against.")]);
         var references = (reference?.Values ?? framework.Values).Concat(JobsReferences()).Concat(LibraryReferences()).Concat(closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
-        var compilation = CSharpCompilation.Create(assemblyName, trees, references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable, deterministic: true, allowUnsafe: false));
+        var compilation = CSharpCompilation.Create(read.AssemblyName, trees, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: settings.Nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable,
+                deterministic: true, allowUnsafe: settings.AllowUnsafe, generalDiagnosticOption: settings.WarningsAsErrors ? ReportDiagnostic.Error : ReportDiagnostic.Default));
 
         using var image = new MemoryStream();
         EmitResult emit = compilation.Emit(image, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.Embedded), cancellationToken: cancellationToken);
@@ -153,9 +217,8 @@ public static class CsxPackageBuilder
         if (!emit.Success) return PackageBuildResult.Failed($"The code does not compile ({diagnostics.Count(d => d.IsError)} error(s)).", diagnostics);
         var bytes = image.ToArray();
 
-        // 3. the tasks the manifest lists and the job classes are one set
-        var declared = DeclaredTasks(bytes, closure, manifest.Name, launch, out var loadProblem);
-        if (loadProblem is not null) return PackageBuildResult.Failed("The built assembly could not be inspected.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-LOAD", loadProblem)]);
+        // the tasks the manifest lists and the job classes are one set, read from the compilation: nothing built is loaded or run
+        var declared = DeclaredTasks(compilation, diagnostics);
         var listed = manifest.Tasks.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var task in listed.Except(declared).Order(StringComparer.Ordinal))
             diagnostics.Add(BuildDiagnostic.Error("DBD-INT-TASK", $"{IntegrationProject.ManifestFile} lists the task '{task}' and no job class has [RunnerTask(\"{task}\")].", IntegrationProject.ManifestFile));
@@ -163,15 +226,15 @@ public static class CsxPackageBuilder
             diagnostics.Add(BuildDiagnostic.Error("DBD-INT-TASK", $"A job class has [RunnerTask(\"{task}\")] and {IntegrationProject.ManifestFile} does not list that task (its schedule, triggers and limits are the manifest's).", IntegrationProject.ManifestFile));
         if (diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed("The manifest and the code disagree.", diagnostics);
 
-        // 4. write the package
+        // write the package
         var filesFolder = Path.Combine(outputFolder, "files");
         Directory.CreateDirectory(outputFolder);
         if (Directory.Exists(filesFolder)) Directory.Delete(filesFolder, recursive: true);
         Directory.CreateDirectory(Path.Combine(filesFolder, "bin"));
         var written = new List<string>();
-        var assemblyPath = Path.Combine(filesFolder, launchAssembly.Replace('/', Path.DirectorySeparatorChar));
+        var assemblyPath = Path.Combine(filesFolder, read.LaunchAssembly.Replace('/', Path.DirectorySeparatorChar));
         File.WriteAllBytes(assemblyPath, bytes);
-        written.Add(launchAssembly);
+        written.Add(read.LaunchAssembly);
         // the integration libraries of DbDataKit.Jobs for integrations (HTTP, file formats, landing) are not in the task host: they travel beside the job, with what they stand on
         foreach (var path in LibraryReferences().OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase))
         {
@@ -198,28 +261,49 @@ public static class CsxPackageBuilder
                 File.Copy(file, target, overwrite: true);
                 written.Add(relative);
             }
-        File.Copy(manifestPath, Path.Combine(outputFolder, IntegrationProject.ManifestFile), overwrite: true);
+        File.Copy(read.ManifestPath, Path.Combine(outputFolder, IntegrationProject.ManifestFile), overwrite: true);
         var taskNames = manifest.Tasks.Select(t => t.Name).Order(StringComparer.Ordinal).ToList();
         if (reference is null) diagnostics.Add(new BuildDiagnostic("info", "DBD-INT-REFS", "No reference pack of the runtime was found (it ships with the SDK), so the code was compiled against the runtime's implementation assemblies: the package runs on this major version of .NET, not on others."));
         return new PackageBuildResult(true, $"The package {manifest.Name}: {taskNames.Count} task(s), {written.Count} file(s), built with Roslyn and no MSBuild.", diagnostics, manifest.Name, taskNames, written, assemblyPath, closure);
     }
 
-    /// <summary>The task names the job classes of the image declare; <paramref name="problem"/> says why it could not be read.</summary>
-    private static IReadOnlySet<string> DeclaredTasks(byte[] image, Closure closure, string package, PackageLaunch launch, out string? problem)
+    /// <summary>
+    /// The task names the job classes of the compilation declare: every class that is not abstract, derives from <c>RunnerJobBase</c> and carries <c>[RunnerTask("name")]</c>, read from the symbols, as the task host finds them
+    /// in the loaded assembly. A task name that is not a constant is a finding.
+    /// </summary>
+    private static IReadOnlySet<string> DeclaredTasks(CSharpCompilation compilation, List<BuildDiagnostic> diagnostics)
     {
-        problem = null;
-        var context = new ClosureLoadContext("integration-build:" + package, closure, Shared);
-        try
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var jobBase = compilation.GetTypeByMetadataName(typeof(RunnerJobBase).FullName!);
+        var attribute = compilation.GetTypeByMetadataName(typeof(RunnerTaskAttribute).FullName!);
+        if (jobBase is null || attribute is null) return found;
+        foreach (var type in Types(compilation.Assembly.GlobalNamespace))
         {
-            var assembly = context.LoadFromStream(new MemoryStream(image));
-            return ManifestGenerator.ForAssembly(assembly, package, launch).Tasks.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
+            if (type.TypeKind != TypeKind.Class || type.IsAbstract || !DerivesFrom(type, jobBase)) continue;
+            var task = type.GetAttributes().FirstOrDefault(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, attribute));
+            if (task is null) continue;
+            if (task.ConstructorArguments is [{ Value: string name }]) found.Add(name);
+            else diagnostics.Add(BuildDiagnostic.Error("DBD-INT-TASK", $"The task name of {type.ToDisplayString()} is not a constant string.", type.Locations.FirstOrDefault()?.SourceTree?.FilePath));
         }
-        catch (Exception ex) when (ex is ReflectionTypeLoadException or FileNotFoundException or FileLoadException or BadImageFormatException or InvalidOperationException or TypeLoadException or TargetInvocationException)
+        return found;
+
+        static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol space)
         {
-            problem = ex is ReflectionTypeLoadException { LoaderExceptions.Length: > 0 } r ? string.Join("; ", r.LoaderExceptions.Where(e => e is not null).Select(e => e!.Message).Distinct()) : ex.Message;
-            return new HashSet<string>();
+            foreach (var member in space.GetMembers())
+                if (member is INamespaceSymbol inner) { foreach (var t in Types(inner)) yield return t; }
+                else if (member is INamedTypeSymbol type) { foreach (var t in Nested(type)) yield return t; }
         }
-        finally { context.Unload(); }
+        static IEnumerable<INamedTypeSymbol> Nested(INamedTypeSymbol type)
+        {
+            yield return type;
+            foreach (var inner in type.GetTypeMembers()) foreach (var t in Nested(inner)) yield return t;
+        }
+        static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
+        {
+            for (var at = type.BaseType; at is not null; at = at.BaseType)
+                if (SymbolEqualityComparer.Default.Equals(at.OriginalDefinition, baseType)) return true;
+            return false;
+        }
     }
 
     internal static bool Shared(string name) => AssemblyLoadContext.Default.Assemblies.Any(a => string.Equals(a.GetName().Name, name, StringComparison.OrdinalIgnoreCase)) || LibraryNames().Contains(name);

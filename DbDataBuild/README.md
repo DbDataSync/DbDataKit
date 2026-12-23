@@ -14,23 +14,15 @@ It is explicit, offline-first and plan-then-apply:
 
 ## Install
 
-Releases carry a single self-contained executable for **Windows** (x64) and **Linux** (x64, glibc 2.34+) as `dbdatabuild-v<version>-<rid>.zip`, with a `SHA256SUMS` file: <https://github.com/DbDataSync/DbDataKit/releases> (this repository holds several products; DbDataBuild's are tagged `dbdatabuild/v<version>`). The install files are the repository's standard ones ([`dist/README.md`](../dist/README.md)); the URLs below never change.
-
-```powershell
-# Windows (PowerShell 5.1 or 7)
-irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.ps1 | iex
-
-# Windows, with Scoop (`scoop update` re-reads the manifest)
-scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/dbdatabuild.json
-```
+Releases carry a single self-contained executable for **Linux** (x64, glibc 2.34+) as `dbdatabuild-v<version>-linux-x64.zip`, with a `SHA256SUMS` file: <https://github.com/DbDataSync/DbDataKit/releases> (this repository holds several products; DbDataBuild's are tagged `dbdatabuild/v<version>`). The install files are the repository's standard ones ([`dist/README.md`](../dist/README.md)); the URL below never changes. On Windows, install the Linux release in WSL.
 
 ```bash
 # Linux
 curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.sh | bash
 ```
 
-There is no Windows installer and no service: dbdatabuild is a command line on a project folder and the runtime a Runner starts for a project's tasks
-(`--runner-task`). The Build server (`dbdatabuild server`, its screens in the console, its scheduler and its service) was deleted (plan 33 SC23); where each <!-- retired-name-ok -->
+There is no Windows installer and no service: dbdatabuild is a command line on a project folder. A Runner runs a project's tasks with another program,
+`dbdatabuild-runtime`, which the runtime package carries (`docs/operations.md`, section 9). The Build server (`dbdatabuild server`, its screens in the console, its scheduler and its service) was deleted (plan 33 SC23); where each <!-- retired-name-ok -->
 of its features went:
 
 | What the server did | Where it is now |

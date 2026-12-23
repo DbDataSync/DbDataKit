@@ -16,9 +16,8 @@ namespace DbDataGateway.Tests.Flight;
 
 /// <summary>
 /// Golden outputs of every Flight SQL metadata response (GetCatalogs, GetDbSchemas, GetTables with and without schemas, GetTableTypes, GetPrimaryKeys,
-/// GetSqlInfo) for a DuckDB source and for the Microsoft Text ODBC driver (through the 32-bit worker). They were recorded from the implementation that built
-/// the answers with its own INFORMATION_SCHEMA SQL and the ODBC catalog calls, before the metadata moved onto the shared catalog readers (C5c), and the
-/// readers must reproduce them. Set DBDATAKIT_TEST_UPDATE_GOLDEN=1 to rewrite the files after a deliberate change (and justify the diff in the commit message).
+/// GetSqlInfo) for a DuckDB source. They were recorded from the implementation that built the answers with its own INFORMATION_SCHEMA SQL, before the
+/// metadata moved onto the shared catalog readers, and the readers must reproduce them. Set DBDATAKIT_TEST_UPDATE_GOLDEN=1 to rewrite the files after a deliberate change (and justify the diff in the commit message).
 /// </summary>
 public sealed class MetadataGoldenTests : IAsyncLifetime
 {
@@ -61,15 +60,6 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
             ["Gateway:DataSources:gduck:ConnectionString"] = $"Data Source={db}",
             ["Gateway:DataSources:gduck:Classifier"] = "off",
         };
-        if (OperatingSystem.IsWindows() && Environment.Is64BitProcess)
-        {
-            File.WriteAllText(Path.Combine(_dir, "people.csv"), "name,age,joined\r\nAda,36,2020-01-02\r\nGrace,45,2019-05-06\r\n");
-            File.WriteAllText(Path.Combine(_dir, "orders.csv"), "id,total\r\n1,10.5\r\n");
-            settings["Gateway:Worker:Path"] = WorkerBuild.EnsurePublished();
-            settings["Gateway:DataSources:gtext:Provider"] = EngineNames.Odbc;
-            settings["Gateway:DataSources:gtext:Bitness"] = "x86";
-            settings["Gateway:DataSources:gtext:ConnectionString"] = $"Driver={{Microsoft Text Driver (*.txt; *.csv)}};Dbq={_dir};Extensions=asc,csv,tab,txt;";
-        }
         HomeSeed.Open(settings, [.. settings.Keys.Where(k => k.EndsWith(":Provider")).Select(k => k.Split(':')[2])]);
         _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
@@ -85,13 +75,6 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
 
     [Fact]
     public async Task Duckdb_metadata_responses_match_the_golden_file() => await CheckAsync("gduck", "metadata-duckdb.txt", DuckScenarios());
-
-    [Fact]
-    public async Task Odbc_text_driver_metadata_responses_match_the_golden_file()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows() && Environment.Is64BitProcess, "Requires 64-bit Windows with the 32-bit text ODBC driver.");
-        await CheckAsync("gtext", "metadata-odbc-text.txt", TextScenarios());
-    }
 
     // ---- scenarios -------------------------------------------------------------------------------------------------------
 
@@ -128,20 +111,6 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
         ("GetSqlInfo", (c, o) => c.GetSqlInfoAsync(o)),
     ];
 
-    private static List<(string Name, Call Run)> TextScenarios() =>
-    [
-        ("GetCatalogs", (c, o) => c.GetCatalogsAsync(o)),
-        ("GetDbSchemas", (c, o) => c.GetSchemasAsync(options: o)),
-        ("GetTableTypes", (c, o) => c.GetTableTypesAsync(o)),
-        ("GetTables", (c, o) => c.GetTablesAsync(options: o)),
-        ("GetTables table=p%", (c, o) => c.GetTablesAsync(tablePattern: "p%", options: o)),
-        ("GetTables types=VIEW", (c, o) => c.GetTablesAsync(tableTypes: ["VIEW"], options: o)),
-        ("GetTables include_schema", (c, o) => c.GetTablesAsync(includeSchema: true, options: o)),
-        ("GetPrimaryKeys people#csv", (c, o) => c.GetPrimaryKeysAsync("people#csv", options: o)),
-        ("GetPrimaryKeys missing", (c, o) => c.GetPrimaryKeysAsync("missing", options: o)),
-        ("GetSqlInfo", (c, o) => c.GetSqlInfoAsync(o)),
-    ];
-
     // ---- recording and comparing -------------------------------------------------------------------------------------------
 
     private async Task CheckAsync(string dataSource, string fileName, List<(string Name, Call Run)> scenarios)
@@ -174,7 +143,7 @@ public sealed class MetadataGoldenTests : IAsyncLifetime
 
         string actual = text.ToString().Replace(_dir, "<dir>", StringComparison.OrdinalIgnoreCase).Replace(_dir.Replace('\\', '/'), "<dir>", StringComparison.OrdinalIgnoreCase)
             .Replace("\r\n", "\n");
-        string path = Path.Combine(WorkerBuild.RepositoryRoot(), "tests", "DbDataGateway.Tests", "Golden", fileName);
+        string path = Path.Combine(ProductFolder.Root(), "tests", "DbDataGateway.Tests", "Golden", fileName);
         if (Environment.GetEnvironmentVariable("DBDATAKIT_TEST_UPDATE_GOLDEN") == "1" || !File.Exists(path))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

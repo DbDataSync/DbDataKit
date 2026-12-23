@@ -47,7 +47,7 @@ public sealed partial class SyncProjectKind : ISyncRepositoryTools
     {
         try
         {
-            var result = await RepositoryLibraries.InstallAsync(root, request.Packages, request.Version, request.Id, request.FactoryType, source: settings.NuGetSource, cancellationToken: cancellationToken);
+            var result = await RepositoryLibraries.InstallAsync(root, request.Packages, request.Version, request.Id, request.FactoryType, source: settings.NuGetSource, cancellationToken: cancellationToken, httpHandler: settings.NuGetHandler);
             return Answer(root, new
             {
                 library = result.Manifest.Id, factory_type = result.Manifest.FactoryType, packages = result.Manifest.Packages,
@@ -59,7 +59,7 @@ public sealed partial class SyncProjectKind : ISyncRepositoryTools
 
     public async Task<DraftToolResult> SyncLibrariesAsync(string root, string? id, CancellationToken cancellationToken)
     {
-        try { return Answer(root, new { restored = await RepositoryLibraries.SyncAsync(root, id, cancellationToken) }); }
+        try { return Answer(root, new { restored = await RepositoryLibraries.SyncAsync(root, id, cancellationToken, settings.NuGetHandler) }); }
         catch (RepositoryRequestException ex) { return Refused(root, ex.Message); }
     }
 
@@ -87,8 +87,8 @@ public sealed partial class SyncProjectKind : ISyncRepositoryTools
             var result = request.Package is not null || request.DriverType is not null
                 ? request.Package is null || request.DriverType is null
                     ? throw new RepositoryRequestException("A compiled driver names both its package and its driver type.")
-                    : await RepositoryDrivers.InstallCompiledAsync(root, request.Id, new PackageRef(request.Package, request.Version), request.DriverType, settings.NuGetSource, cancellationToken)
-                : await RepositoryDrivers.InstallDescriptorAsync(root, request.Id, request.Library, request.Version, request.Template, request.DisplayName, request.FactoryType, settings.NuGetSource, cancellationToken);
+                    : await RepositoryDrivers.InstallCompiledAsync(root, request.Id, new PackageRef(request.Package, request.Version), request.DriverType, settings.NuGetSource, cancellationToken, settings.NuGetHandler)
+                : await RepositoryDrivers.InstallDescriptorAsync(root, request.Id, request.Library, request.Version, request.Template, request.DisplayName, request.FactoryType, settings.NuGetSource, cancellationToken, settings.NuGetHandler);
             return Answer(root, new { driver = result.Id, kind = result.Kind, file = result.File, library = result.Library, library_reused = result.LibraryReused });
         }
         catch (RepositoryRequestException ex) { return Refused(root, ex.Message); }

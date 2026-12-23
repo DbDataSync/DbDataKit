@@ -339,7 +339,7 @@ public interface IInviteStore
     IReadOnlyList<InviteRecord> ListOutstanding();
 }
 
-/// <summary>What sign-in code needs of one-time values; <see cref="OneTimeValues"/> and <see cref="IdentityOneTimeValues"/> are both one.</summary>
+/// <summary>What sign-in code needs of one-time values; <see cref="IdentityOneTimeValues"/> is one.</summary>
 public interface IOneTimeValues
 {
     void Hold(string purpose, string key, string value, DateTimeOffset expires);

@@ -44,6 +44,12 @@ public sealed class SandboxLauncher
     /// <summary>The label that carries the caller's name of the run, for logs and the audit.</summary>
     public const string CallerRunLabel = "dbdatakit.sandbox.caller-run";
 
+    /// <summary>
+    /// The label that says which launcher started the container, with the launcher's runs folder as its value: several launchers can share one
+    /// container platform (a developer's machine, a test run), and a launcher's start removes only its own leftovers, never another's running ones.
+    /// </summary>
+    public const string LauncherLabel = "dbdatakit.sandbox.launcher";
+
     private readonly ILogger log;
     private readonly ConcurrentDictionary<string, Lazy<Task>> pulls = new(StringComparer.Ordinal);
 

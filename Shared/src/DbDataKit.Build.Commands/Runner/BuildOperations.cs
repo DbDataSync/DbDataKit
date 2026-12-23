@@ -9,7 +9,7 @@ namespace DbDataKit.Build.Commands.Runner;
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks: apply a plan, acknowledge a block, load sample data, load the seeds, create or upgrade the tracking tables (`connection init`), store the project's metadata in the
 /// connection (`connection publish`) and repair a key map (`connection key-map repair`) (no write login on a server: every person-driven write is a manual runner task). What each task runs is the command
-/// of the same name through <c>CliApp</c> in the task process (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
+/// of the same name in the task process, with the command's own class (<see cref="Call"/>) (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
 /// Build server signed in, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
 /// (`connection-plan`), so a plan can never be mistaken for one of these.
 /// </summary>
@@ -159,59 +159,101 @@ public static class BuildOperations
     /// The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`, `connection init`, `connection publish`, `connection key-map repair`. A dry run is the command's own
     /// (`--dry-run`, and `init`, sample data and a repair without `--apply`); `publish` has none, so its job says what it would store and runs nothing. The task `seeds` runs no command: its job calls the seed load as a library.
     /// </summary>
-    public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
+    public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun) => [.. Call(task, inputs, project, planFile, dryRun).Arguments];
+
+    /// <summary>The command of an operation (every one but <see cref="Seeds"/>): its command line and the call that runs it, written together from the inputs.</summary>
+    public static BuildCall Call(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
-        var args = task switch
-        {
-            SampleData => new List<string> { "connection", "sample-data", Get("connection") },
-            Init or Publish => ["connection", task, Get("connection")],
-            KeyMapRepair => ["connection", "key-map", "repair", Get("connection"), Get("key")],
-            _ => ["connection", "deploy", Get("connection")],
-        };
+        var connection = Get("connection");
+        var args = new List<string>();
+        string command;
+        Func<CommandSpec, TextWriter, TextWriter, Func<string, string?>, int> body;
         switch (task)
         {
             case ApplyPlan:
-                args.Add("--apply-plan");
-                args.Add(planFile ?? Get("plan"));
-                if (bool.TryParse(Get("allow_risky"), out var risky) && risky) args.Add("--allow-risky");
-                foreach (var o in Split(Get("allow_destructive"), ',')) { args.Add("--allow-destructive"); args.Add(o); }
-                foreach (var c in Split(Get("allow_consumers"), ',')) { args.Add("--allow-consumer"); args.Add(c); }
-                foreach (var pin in Split(Get("input_pins"), '\n')) args.Add("--input=" + pin);
+            {
+                var plan = planFile ?? Get("plan");
+                var risky = BuildCall.Flag(Get("allow_risky"));
+                var destructive = Split(Get("allow_destructive"), ',').ToArray();
+                var consumers = Split(Get("allow_consumers"), ',').ToArray();
+                var pins = Split(Get("input_pins"), '\n').ToArray();
+                command = "connection deploy";
+                args.AddRange(["connection", "deploy", connection, "--apply-plan", plan]);
+                if (risky) args.Add("--allow-risky");
+                foreach (var o in destructive) { args.Add("--allow-destructive"); args.Add(o); }
+                foreach (var c in consumers) { args.Add("--allow-consumer"); args.Add(c); }
+                foreach (var pin in pins) args.Add("--input=" + pin);
                 if (dryRun) args.Add("--dry-run");
+                body = (spec, o, e, env) => DeployCommand.Run(spec, project, connection, [], null, false, null, [], [], [], false, new FileInfo(plan), null, null, risky, destructive, false, dryRun, false, pins,
+                    o, e, TextReader.Null, false, env, consumers);
                 break;
+            }
             case Ack:
-                args.Add("--ack");
-                args.Add($"{Get("kind")}:{Get("name")}");
-                args.Add("--reason=" + Get("reason"));
+            {
+                var ack = $"{Get("kind")}:{Get("name")}";
+                var reason = Get("reason");
+                command = "connection deploy";
+                args.AddRange(["connection", "deploy", connection, "--ack", ack, "--reason=" + reason]);
+                body = (spec, o, e, env) => DeployCommand.Run(spec, project, connection, [], null, false, null, [], [], [], false, null, ack, reason, false, [], false, false, false, [], o, e, TextReader.Null, false, env);
                 break;
+            }
             case Init:
-                if (bool.TryParse(Get("upgrade"), out var upgrade) && upgrade) args.Add("--upgrade");
+            {
+                var upgrade = BuildCall.Flag(Get("upgrade"));
+                command = "connection init";
+                args.AddRange(["connection", "init", connection]);
+                if (upgrade) args.Add("--upgrade");
                 if (!dryRun) args.Add("--apply");
+                body = (spec, o, e, env) => InitCommand.Run(spec, project, connection, !dryRun, upgrade, o, e, env);
                 break;
+            }
             case Publish:
-                args.AddRange(Split(Get("models"), ','));
+            {
+                var models = Split(Get("models"), ',').ToArray();
+                command = "connection publish";
+                args.AddRange(["connection", "publish", connection, .. models]);
+                body = (spec, o, e, env) => PublishMetadataCommand.Run(spec, project, connection, models, o, e, env);
                 break;
+            }
             case KeyMapRepair:
-                args.Add("--operation");
-                args.Add(Get("operation"));
+            {
+                var key = Get("key");
+                var operation = Get("operation");
+                var reason = Get("reason");
+                var force = BuildCall.Flag(Get("force"));
+                var values = BuildCall.Flag(Get("show_values"));
+                var (value, text, parts) = BuildViews.Mapping(inputs);
+                command = "connection key-map repair";
+                args.AddRange(["connection", "key-map", "repair", connection, key, "--operation", operation]);
                 BuildViews.AddMapping(args, inputs);
-                args.Add("--reason=" + Get("reason"));
-                if (bool.TryParse(Get("force"), out var force) && force) args.Add("--force");
-                if (bool.TryParse(Get("show_values"), out var values) && values) args.Add("--show-values");
+                args.Add("--reason=" + reason);
+                if (force) args.Add("--force");
+                if (values) args.Add("--show-values");
                 if (!dryRun) args.Add("--apply");
+                body = (spec, o, e, env) => KeyMapCommand.Repair(spec, project, connection, key, operation, value, text, parts, reason, force, values, !dryRun, o, e, env);
                 break;
+            }
             default:
-                if (int.TryParse(Get("seed"), out var seed)) { args.Add("--seed"); args.Add(seed.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-                if (int.TryParse(Get("scale"), out var scale)) { args.Add("--scale"); args.Add(scale.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-                if (bool.TryParse(Get("replace"), out var replace) && replace) args.Add("--replace");
-                foreach (var table in Split(Get("confirm_replace"), ',')) { args.Add("--confirm-replace"); args.Add(table); }
+            {
+                var seed = BuildCall.Number(Get("seed"));
+                var scale = BuildCall.Number(Get("scale"));
+                var replace = BuildCall.Flag(Get("replace"));
+                var confirm = Split(Get("confirm_replace"), ',').ToArray();
+                command = "connection sample-data";
+                args.AddRange(["connection", "sample-data", connection]);
+                if (seed is { } s) { args.Add("--seed"); args.Add(s.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                if (scale is { } sc) { args.Add("--scale"); args.Add(sc.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+                if (replace) args.Add("--replace");
+                foreach (var table in confirm) { args.Add("--confirm-replace"); args.Add(table); }
                 if (!dryRun) args.Add("--apply");
+                body = (spec, o, e, env) => LoadSampleDataCommand.Run(spec, project, connection, seed ?? LoadSampleDataCommand.DefaultSeed, scale, replace, !dryRun, o, e, env, confirm);
                 break;
+            }
         }
 
         args.AddRange(["--project", project, "--format", "json"]);
-        return [.. args];
+        return new BuildCall(command, args, body);
     }
 
     /// <summary>

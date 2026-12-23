@@ -56,6 +56,9 @@ public sealed class FlightSqlConnection : DbConnection
     /// <summary>The Flight SQL client, for the calls a command does not make (the metadata calls, a statement's schema). It is the library's own: its unary calls take the headers and the deadline of <see cref="CallOptions"/>.</summary>
     public FlightSqlClient Client { get; private set; } = null!;
 
+    /// <summary>The Flight client under <see cref="Client"/>, for a call whose gRPC status the Flight SQL client does not keep (the DoPut of a statement's parameters).</summary>
+    public FlightClient Flight { get; private set; } = null!;
+
     /// <summary>
     /// Streams the record batches behind a ticket, decompressing LZ4/Zstd ones. Used instead of
     /// <c>Client.DoGetAsync</c>, which cannot read a compressed batch — see <see cref="FlightDataReader"/>.
@@ -154,6 +157,7 @@ public sealed class FlightSqlConnection : DbConnection
         });
 
         var flight = new FlightClient(_channel.Intercept(_deadlines));
+        Flight = flight;
         Client = new FlightSqlClient(flight);
 
         try

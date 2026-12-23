@@ -263,6 +263,21 @@ prepare() {
   done
 }
 
+# What an engine that did not start left behind, for the log of the run. A SQL Server that ends at start writes a core dump, and its
+# container log is then the dump collector's lines (`find: '/proc/...': Permission denied`, `Capturing program information`), so the
+# server's own error log is read from the stopped container, with what the machine had that can stop it: memory, kernel AIO
+# contexts (SQL Server, MySQL, MariaDB and Oracle each reserve some, from one limit per machine) and the processor.
+explain_failed_start() {
+  "${compose[@]}" "${PROFILES[@]}" ps -a >&2 || true
+  "${compose[@]}" "${PROFILES[@]}" logs --tail 40 2>&1 | grep -v "find: '/proc/" >&2 || true
+  local c
+  for c in $(docker ps -a --filter status=exited --filter "name=^dbkit-test-mssql" --format '{{.Names}}'); do
+    echo "testenv: the end of $c's SQL Server error log" >&2
+    { docker cp "$c:/var/opt/mssql/log/errorlog" - 2>/dev/null | tar -xO 2>/dev/null | tail -n 40 >&2; } || echo "testenv: $c has no error log" >&2
+  done
+  echo "testenv: the machine: $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2-); $(free -m 2>/dev/null | awk '/^Mem:/ {print $7 " MB of " $2 " MB available"}'); kernel AIO contexts $(cat /proc/sys/fs/aio-nr 2>/dev/null) of $(cat /proc/sys/fs/aio-max-nr 2>/dev/null)" >&2
+}
+
 # Readiness of the engines that have no compose healthcheck: wait_ready <engine> returns when it answers, or exits 1 after its timeout.
 wait_until() {   # wait_until <seconds> <description> <command...>
   local seconds=$1 what=$2; shift 2
@@ -346,10 +361,13 @@ case "$cmd" in
     # One retry: a container that exits at start before answering (SQL Server 2025 in CI, docs/ci-lessons.md) is removed and started again.
     if ! "${compose[@]}" "${PROFILES[@]}" up -d --build --wait --wait-timeout 240; then
       echo "testenv: an engine did not start; the failed containers' logs, then one more try" >&2
-      "${compose[@]}" "${PROFILES[@]}" ps -a >&2 || true
-      "${compose[@]}" "${PROFILES[@]}" logs --tail 40 >&2 || true
+      explain_failed_start
       "${compose[@]}" "${PROFILES[@]}" down --remove-orphans >&2 || true
-      "${compose[@]}" "${PROFILES[@]}" up -d --build --wait --wait-timeout 240
+      if ! "${compose[@]}" "${PROFILES[@]}" up -d --build --wait --wait-timeout 240; then
+        echo "testenv: an engine did not start the second time either" >&2
+        explain_failed_start
+        exit 1
+      fi
     fi
     # The slow engines have no healthcheck in their (minimal) images: wait for them from here.
     for e in "$@"; do wait_ready "$e"; done

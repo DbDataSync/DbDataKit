@@ -16,19 +16,15 @@ public sealed class ConsoleStateEngineTests : IDisposable
     {
         using var database = TestStateDatabase.CreateFor(directory);
         // what an earlier console wrote: one schema version for the whole database
-        var old = database.Open(new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, NotificationSchema.Feed, IdentitySchema.AccountKeys]));
-        using (var connection = old.OpenConnection())
-        using (var insert = connection.CreateCommand())
-        {
-            insert.CommandText = "INSERT INTO Users (Id, DisplayName, Role, Enabled, CreatedAtUtc) VALUES ('pat', 'Pat', 'Admin', 1, '2026-01-01T00:00:00Z');";
-            insert.ExecuteNonQuery();
-        }
+        database.MakeLegacy(
+            "CREATE TABLE Users (Id VARCHAR(100) NOT NULL PRIMARY KEY, DisplayName VARCHAR(200) NOT NULL, Role VARCHAR(50) NOT NULL, Enabled INT NOT NULL, CreatedAtUtc VARCHAR(40) NOT NULL)",
+            "INSERT INTO Users (Id, DisplayName, Role, Enabled, CreatedAtUtc) VALUES ('pat', 'Pat', 'Admin', 1, '2026-01-01T00:00:00Z')");
 
         var refused = Assert.Throws<InvalidOperationException>(() => ConsoleState.Open(directory, database.ResolvedSettings));
 
         Assert.Contains(database.Name, refused.Message);
         Assert.Contains("one schema version", refused.Message);
-        using var check = old.OpenConnection();      // refused, not converted and not damaged
+        using var check = database.OpenConnection();      // refused, not converted and not damaged
         using var count = check.CreateCommand();
         count.CommandText = "SELECT COUNT(*) FROM Users;";
         Assert.Equal(1L, Convert.ToInt64(count.ExecuteScalar()));

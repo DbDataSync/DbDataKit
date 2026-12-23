@@ -61,22 +61,6 @@ public sealed class SqliteStateDialect : StateDialect
 
     public override string Blob => "BLOB";
 
-    public override int GetSchemaVersion(DbConnection connection)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "PRAGMA user_version;";
-        return Convert.ToInt32(cmd.ExecuteScalar());
-    }
-
-    public override void SetSchemaVersion(DbConnection connection, int version)
-    {
-        // PRAGMA does not accept bound parameters for its value; `version` is internally controlled
-        // (a migration index), never external input.
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"PRAGMA user_version = {version};";
-        cmd.ExecuteNonQuery();
-    }
-
     /// <summary>
     /// The settings of every connection to a state file: a 5-second busy timeout, the write-ahead log (WAL) and <c>synchronous = NORMAL</c>.
     /// <para>
@@ -156,7 +140,9 @@ public sealed class SqliteStateDialect : StateDialect
 
     public override string? FindLegacySchemaVersion(DbConnection connection)
     {
-        var version = GetSchemaVersion(connection);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version;";
+        var version = Convert.ToInt32(cmd.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
         return version > 0 ? $"PRAGMA user_version is {version}" : null;
     }
 }

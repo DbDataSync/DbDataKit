@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/DbDataBuild/src/">
     <Project Path="DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj" />
+    <Project Path="DbDataBuild/src/DbDataBuild.Runtime/DbDataBuild.Runtime.csproj" />
     <Project Path="DbDataBuild/src/DbDataBuild.Tui/DbDataBuild.Tui.csproj" />
   </Folder>
   <Folder Name="/DbDataBuild/tests/">
@@ -102,6 +103,7 @@
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Runner/DbDataKit.Build.Runner.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Core/DbDataKit.Build.Core.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Define/DbDataKit.Build.Define.csproj" />
     <Project Path="Shared/src/DbDataKit.Build.Execution/DbDataKit.Build.Execution.csproj" />
@@ -144,6 +146,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.TaskHost/DbDataKit.Runner.TaskHost.csproj" />
+    <Project Path="Shared/src/DbDataKit.Runner.EngineHost/DbDataKit.Runner.EngineHost.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Changes/DbDataKit.Jobs.Changes.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Formats/DbDataKit.Jobs.Formats.csproj" />
@@ -317,6 +320,7 @@
     <Project Path="Shared/tests/DbDataKit.Jobs.Outbound.Tests/DbDataKit.Jobs.Outbound.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Testing.Tests/DbDataKit.Jobs.Testing.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Packaging.Tests/DbDataKit.Runner.Packaging.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Runner.EngineHost.Tests/DbDataKit.Runner.EngineHost.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Execution.Tests/DbDataKit.Runner.Execution.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sandbox.Tests/DbDataKit.Sandbox.Tests.csproj" />
@@ -367,7 +371,6 @@
   <Folder Name="/DbDataGateway/src/">
     <Project Path="DbDataGateway/src/DbDataGateway.Core/DbDataGateway.Core.csproj" />
     <Project Path="DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj" />
-    <Project Path="DbDataGateway/src/DbDataGateway.Worker/DbDataGateway.Worker.csproj" />
   </Folder>
   <Folder Name="/DbDataGateway/tests/">
     <Project Path="DbDataGateway/tests/DbDataGateway.Tests/DbDataGateway.Tests.csproj" />
@@ -406,6 +409,7 @@
     <Project Path="DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj" />
   </Folder>
   <Folder Name="/DbDataStore/src/">
+    <Project Path="DbDataStore/src/DbDataStore.Runtime/DbDataStore.Runtime.csproj" />
     <Project Path="DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj" />
   </Folder>
   <Folder Name="/DbDataStore/tests/">

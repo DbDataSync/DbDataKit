@@ -50,7 +50,7 @@ engines (password `DbKit_Test_Pw1`, PostgreSQL on 15433, Oracle user `dbkit`), s
 dotnet build
 ```
 
-`DbDataSync.Cli` builds `dbdatasync`; `DbDataSync.TaskRunner` builds the engine, whose output is the package `dbdatasync-runtime` a Runner
+`DbDataSync.Cli` builds `dbdatasync`; `DbDataSync.TaskRunner` builds the engine, the program `dbdatasync-runtime`, whose output is the package `dbdatasync-runtime` a Runner
 runs (`scripts/runtime-manifest.sh` prints its manifest). To run a replication end to end, write the package with `dbdatasync package publish --to runner --out
 <directory>` and send it to a Runner of your own (`dbdatakit-runner server run`, see the Runner's README) with the Runner client library
 (`RunnerPublishClient` in `DbDataKit.Runner.Client`), as the console's servers suite does (`DbDataKit/tests/DbDataKit.Server.Servers.Tests`,
@@ -83,7 +83,7 @@ dotnet test --filter "Category=Integration"    # needs the engines from step 1 a
   reader, `SqlBulkCopy` staging, MERGE writers) alongside the generic ones.
 - `src/DbDataSync.Drivers.Postgres` — PostgreSQL, on Npgsql. Registers only the generic pipeline;
   batch and watermark mode, no CDC.
-- `src/DbDataSync.TaskRunner` — the engine a Runner starts for the replications' tasks (`--runner`).
+- `src/DbDataSync.TaskRunner` — the engine, the program `dbdatasync-runtime` a Runner starts for the replications' tasks.
 - `tools/DbDataSync.Benchmarks` — `tools/benchmarks`, which measures how much the in-memory shape of a
   change batch costs, through a real `SqlBulkCopy` and through a typed sink. Also not shipped.
 - `architecture/` — the project's design and planning records, for contributors; it is not part of the

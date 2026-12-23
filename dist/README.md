@@ -11,7 +11,7 @@ own, but these always exist. There is no .NET tool package for any product (DbDa
 | **PowerShell** | `install.ps1`: Windows PowerShell 5.1 and PowerShell 7 |
 | **bash** | `install.sh`: Linux and macOS |
 
-The products are `dbdatabuild` (`DbDataBuild/dist.json`: a zip of the command line and the Runner runtime, for Windows and Linux), `dbdatasync` (`DbDataSync/dist.json`: likewise a zip of the command line and the engine a Runner runs), the Store, `dbdatastore`, and the four services of the suite: the console `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service of the suite is released under its program's name.
+The products are `dbdatabuild` (`DbDataBuild/dist.json`: a zip of the command line and the Runner runtime, for Linux), `dbdatasync` (`DbDataSync/dist.json`: likewise a zip of the command line and the engine a Runner runs), the Store, `dbdatastore`, and the four services of the suite: the console `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`. A service of the suite is released under its program's name.
 
 **The four services** run in containers under the host service, `dbdatakit` (docs/host-service.md), which is the one service registered with Windows or systemd. Each ships one zip, **linux-x64**, framework-dependent on the .NET 10 runtime (`requiresDotnet`), which the images of `dist/images` are built from and which `install.sh` installs for running the service as a process, as `scripts/dev-instance.sh` and the tests do. No install registers one of them as a service: `dist.py` refuses a `dist.json` of one of them that has a `service` block or a Windows platform. The Gateway's zip (`DbDataGateway/scripts/package.sh`) carries the DuckDB engine `libduckdb.so` and the views runtime; the Runner's (`DbDataRunner/scripts/package.sh`) carries the task host in a `taskhost` folder beside the program; the Workspace's notes say a Workspace with no `apps.packageStore` and bun does not build apps, and neither is bundled. Their release workflows (`dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdataworkspace-release.yml`) build on Ubuntu, and `suite-release.yml` calls them and builds the console's zip itself. **Windows-only on the Gateway:** Analysis Services (`ssas`) sources, Windows password sign-in (`Auth: { windows: true }`) and `Bitness: x86` ODBC sources. The Gateway's Linux container refuses a configuration that asks for any of them at start, naming the setting; the ODBC proxy serves Windows-only and 32-bit ODBC drivers to it from a Windows machine (docs/odbc-proxy.md).
 
@@ -34,8 +34,8 @@ https://github.com/DbDataSync/DbDataKit/releases/download/<product>/dist/<produc
 ```
 
 ```powershell
-irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.ps1 | iex
-scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/dbdatabuild.json
+irm https://github.com/DbDataSync/DbDataKit/releases/download/dbdatasync/dist/install.ps1 | iex
+scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatasync/dist/dbdatasync.json
 ```
 
 ```bash

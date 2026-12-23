@@ -45,7 +45,7 @@ public static class StateSnapshotWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         options ??= SnapshotOptions.Default;
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchSize, 1);
-        var layout = source.Layout ?? throw new SnapshotRefusedException(SnapshotRefusal.Unsupported, "A snapshot is made of a database built from modules; this one was built from a StateSchema (the structure being replaced).");
+        var layout = source.Layout;
 
         var started = source.Time.GetTimestamp();
         var namespaces = Select(layout, modules);

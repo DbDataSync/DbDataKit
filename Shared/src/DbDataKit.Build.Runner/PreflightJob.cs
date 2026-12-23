@@ -1,0 +1,43 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using DbDataKit.Jobs.Api;
+using DbDataKit.Runner;
+using DbDataKit.Jobs;
+using DbDataKit.State;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
+
+namespace DbDataKit.Build.Runner;
+
+/// <summary>What the preflight is started with: the connections whose status is read, comma separated (the default the manifest gives is every connection the plans use).</summary>
+public sealed record PreflightInput(string Connections = "");
+
+/// <summary>Reads the status of each connection the plans use and records its findings (<see cref="BuildPreflight"/>); a finding is the document's to say, not a failure of the run.</summary>
+[RunnerTask(Preflight.TaskName)]
+public sealed class PreflightJob : RunnerJob<PreflightInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var project = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
+        if (string.IsNullOrWhiteSpace(project) || !Directory.Exists(project))
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; the preflight runs from the project the package holds.");
+        var (connections, refusal) = BuildPreflight.Connections(Input.Connections);
+        if (refusal is not null) throw new TaskFailureException(TaskFailureKind.Permanent, $"{Preflight.TaskName}: {refusal}");
+        if (Run.DryRun)
+        {
+            Run.WouldDo($"read the status of {string.Join(", ", connections)} (connection status); nothing is written");
+            return;
+        }
+
+        foreach (var connection in connections)
+        {
+            Status($"{Preflight.TaskName} {connection}");
+            var call = BuildViews.Call(BuildViews.Status, new Dictionary<string, string> { ["connection"] = connection }, project);
+            var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+            using var _ = document;
+            var recorded = Preflight.Document($"status {connection}", BuildPreflight.Findings(connection, exit, document), JsonNode.Parse(document.RootElement.GetRawText()));
+            await Step(BuildPreflight.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
+        }
+    }
+}

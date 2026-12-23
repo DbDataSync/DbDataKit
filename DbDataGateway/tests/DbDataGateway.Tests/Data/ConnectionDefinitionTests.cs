@@ -25,7 +25,7 @@ public class ConnectionDefinitionTests
     {
         var options = new DataSourceOptions
         {
-            Provider = EngineNames.Odbc, ConnectionString = "Driver={X}", Bitness = "x86", PassThrough = true, AllowWrites = true, BatchSize = 1000,
+            Provider = EngineNames.Odbc, ConnectionString = "Driver={X}", PassThrough = true, AllowWrites = true, BatchSize = 1000,
             Metadata = "informationschema", Classifier = ClassifierMode.Strict,
         };
         var definition = DataSourceDefinitions.Build("legacy", options, options.ConnectionString);
@@ -33,7 +33,6 @@ public class ConnectionDefinitionTests
         Assert.Equal("legacy", definition.Name);
         Assert.Equal(EngineNames.Odbc, definition.Engine);
         Assert.Equal(AccessMode.Readwrite, definition.Access);
-        Assert.Equal("x86", DataSourceDefinitions.ExtensionValue(definition, "bitness"));
         Assert.Equal("true", DataSourceDefinitions.ExtensionValue(definition, "pass_through"));
         Assert.Equal("true", DataSourceDefinitions.ExtensionValue(definition, "allow_writes"));
         Assert.Equal("1000", DataSourceDefinitions.ExtensionValue(definition, "batch_size"));

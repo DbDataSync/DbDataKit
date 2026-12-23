@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Sync runtime package for a platform (plan 28c E06): the engine (the TaskRunner and its project closure) as files a runner stores by hash, and the manifest that says how to start it.
+# The Sync runtime package for a platform (plan 28c E06): the engine (the program dbdatasync-runtime, built from the TaskRunner project, and its project closure) as files a runner stores by hash, and the manifest that says how to start it.
 #   scripts/publish-runtime.sh [rid] [outdir]     rid is win-x64 or linux-x64 (default linux-x64), outdir defaults to ./publish/runtime-<rid>
 # Writes <outdir>/package.yaml, <outdir>/files/bin/... and <outdir>/sizes.txt, then checks the sizes (Build's scripts/runtime-sizes.sh, the one size report of the runtime packages: a file above 400 MiB fails).
 # Install for a try:   dbdatakit-runner package install <outdir>/package.yaml <outdir>/files --channel <channel>

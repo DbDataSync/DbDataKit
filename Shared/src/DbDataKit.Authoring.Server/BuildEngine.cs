@@ -43,11 +43,12 @@ public interface IBuildEngine
     BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken);
 
     /// <summary>The definitions of the models (<paramref name="paths"/> under <c>models/</c>; none for every model) brought in line with their queries, reading no connection and asking nothing: an open question needs
-    /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>. With <paramref name="check"/> nothing is written and a difference is a finding.</summary>
-    BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken);
+    /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>. With <paramref name="cache"/> (the draft's <c>catalog-cache.yaml</c>) the mapped models in scope are compared with the tables it
+    /// describes too, the way <see cref="Import"/> reads it; no connection is opened either way. With <paramref name="check"/> nothing is written and a difference is a finding.</summary>
+    BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken);
 
-    /// <summary>What <see cref="UpdateModels"/> does, for the models <paramref name="selectors"/> select (names, patterns, <c>tag:</c>, ...; none for all), offline.</summary>
-    BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken);
+    /// <summary>What <see cref="UpdateModels"/> does, for the models <paramref name="selectors"/> select (names, patterns, <c>tag:</c>, ...; none for all), with no connection opened and so no dialect asked.</summary>
+    BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, string? cache, CancellationToken cancellationToken);
 
     /// <summary>The project's tests, of <paramref name="kind"/> (<c>metadata</c>, <c>model</c>, <c>semantic</c>; null for all) and with any of <paramref name="tags"/>.</summary>
     BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken);

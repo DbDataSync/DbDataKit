@@ -343,17 +343,6 @@ public sealed class GatewayConfigValidator(bool frontSignsInWindows = false) : I
             if (string.IsNullOrWhiteSpace(source.ConnectionString))
                 cx.Error($"{at}.ConnectionString", "`ConnectionString` is required.", "Give a connection string or a secret reference (secret:, env:, file:, dpapi:).");
 
-            string bitness = (source.Bitness ?? "").ToLowerInvariant();
-            if (bitness is not ("x64" or "x86"))
-                cx.Error($"{at}.Bitness", $"`Bitness` is `{source.Bitness}`.", "Use x64 or x86.");
-            else if (bitness == "x86")
-            {
-                if (provider != EngineNames.Odbc)
-                    cx.Error($"{at}.Bitness", "Bitness x86 works only with the odbc provider (the 32-bit worker hosts ODBC drivers).", "Use Provider odbc, or Bitness x64.");
-                else if (!OperatingSystem.IsWindows())
-                    cx.Error($"{at}.Bitness", "Bitness x86 needs the 32-bit worker (DbDataGateway.Worker), which exists only on Windows.", "Run this server on Windows, or use Bitness x64 with a 64-bit driver.");
-            }
-
             if (provider == EngineNames.FlightSql && source.AllowWrites)
                 cx.Error($"{at}.AllowWrites", "A Flight SQL data source is read only: the client has no write path.", "Remove `AllowWrites`.");
 

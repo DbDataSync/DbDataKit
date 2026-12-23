@@ -37,7 +37,7 @@ public sealed class SyncOnRunnerLoadsTests(SyncOnRunnerExtrasFixture fixture) : 
 
         // the kill: the drain's task process (a process of the runner's own tree), once twelve segments' rows are in the target
         await H.WaitAsync(async () => (await H.TargetAsync("bulk")).Rows >= 12L * perSegment, "twelve segments of the reload in the target", 240);
-        var taskProcesses = H.RunnerProcess.Descendants().Where(p => p.Command.Contains("DbDataSync.TaskRunner.dll", StringComparison.Ordinal)).ToList();
+        var taskProcesses = H.RunnerProcess.Descendants().Where(p => p.Command.Contains("dbdatasync-runtime.dll", StringComparison.Ordinal)).ToList();
         Assert.True(taskProcesses.Count > 0, "no task process of the engine under the runner: " + string.Join(" | ", H.RunnerProcess.Descendants().Select(p => p.Command)));
         var killedAt = (await H.TargetAsync("bulk")).Rows;
         // The runner runs the fixture's other replications beside the drain, each in a task process of its own, and a periodic one ends by itself: one

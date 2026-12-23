@@ -170,6 +170,26 @@ release moves the entries into its notes and empties this file.
 - **Removed: the Windows CI runs of the console's, the Runner's and the Workspace's suites.** The Gateway's Windows job runs only the tests of its
   32-bit ODBC worker. What to do: nothing.
 
+## The Gateway reads 64-bit ODBC drivers only
+
+- **Removed: the Gateway's 32-bit ODBC worker (`dbdatagateway-worker.exe`) and the data source setting `Bitness`.** The Gateway runs every
+  source in its own process, with the 64-bit drivers installed beside it. A Gateway configuration that names `Bitness` (`Gateway:DataSources:<name>:Bitness`)
+  or the `Worker` section is refused at start as an unknown key (`DBP-104`), and a connection file whose `extensions.gateway` names `bitness`
+  is refused with "not a serving policy field". What to do: remove those keys. Read a source that has only a 32-bit driver through the 32-bit
+  ODBC proxy (`dbdatakit-proxy-x32`, docs/odbc-proxy.md) from a Runner task.
+- **Removed: the Windows CI runs of the Gateway's, Build's, Sync's and the Store's suites, and the Windows leg of the PDF export job.** Windows
+  legs run only for the host service, its front, the VM keeper, the ODBC proxy and the shared libraries they use. What to do: nothing.
+- **Removed: `scripts/fetch-chromium.ps1`.** The pinned Chrome for Testing is fetched with `scripts/fetch-chromium.sh`; the PDF export runs in the
+  services' Linux containers. What to do: on Windows, use `scripts/fetch-chromium.sh` from Git Bash or WSL.
+- **Changed: the workflow Test loop runs on `ubuntu-latest` by default.** What to do: pass `-f os=windows-latest` to loop a test on Windows.
+
+## DbDataBuild is released for Linux only
+
+- **Removed: DbDataBuild's Windows release.** A Build release carries `dbdatabuild-v<version>-linux-x64.zip` only, so it has no `install.ps1` and
+  no Scoop manifest (the `install.ps1` and `dbdatabuild.json` of the fixed `dbdatabuild/dist` release keep their last version and are not updated). What to do: on Windows, uninstall the Scoop
+  package (`scoop uninstall dbdatabuild`) and install the Linux release in WSL with `install.sh`. The Build runtime package a Runner takes is not
+  changed.
+
 ## Removed commands, servers and options are answered as unknown
 
 - **A command, option or server that was removed is answered as any unknown one, without a sentence about where its feature went.** `dbdatabuild server`, `service`, `health`, `state`, `secret`, `lineage`, `semantic publish` and `semantic rollback`, `dbdatasync server`, `dbdatastore server`, `service`, `health`, `state` and `secret`, `dbdatakit runner`, `dbdataworkspace publisher`, and `dbdatarunner package pair`, `package publish` and `package promote` say they are not a command or not a verb, with exit code 2. `dbdatasync package publish` refuses `--server` and `--code` as unknown options, `dbdatabuild project publish` refuses its former sending options the same way, and `dbdatagateway apps publish --to` prints its usage. The console refuses an announcement from a Build, Sync or Store server as a product it does not manage, and its Servers page no longer shows a note beside one still listed. What to do: remove such a server from the Servers page, and take the removed commands out of scripts; packages and apps reach a Runner or a Gateway through the console's deploy.
@@ -1652,10 +1672,26 @@ Each item below used to get a message of its own naming what replaced it. It now
 - **Breaking: no app build uses a `bun` found on the `PATH`.** The Workspace and `dbdatakit-gateway apps build` find Bun in `apps.bun` or `--bun`, in `DBDATAKIT_BUN`, in `bun/` beside the program, or in `.bun/<platform>/` of a checkout, where `scripts/fetch-bun.sh` puts it. What to do: in a checkout, run `scripts/fetch-bun.sh` once; elsewhere, name the Bun with `--bun` or `DBDATAKIT_BUN`.
 - **Changed: a build's record no longer has `bun.found_by`, `bun.pinned` or `bun.allowed_by`, and `GET /api/v1/app-build` no longer answers `bun.pinned` or `bun.allowed_by_setting`.** The first note of a build no longer ends with how the Bun was found. The Builds tab drops its line about an allowed Bun. What to do: nothing, unless a script reads those fields.
 
+## The runtime packages carry programs of their own
+
+- **Breaking: each runtime package carries a program of its own, started with no arguments: `dbdatabuild-runtime`, `dbdatasync-runtime` and `dbdatastore-runtime`.** The Runner names the task in the program's environment, as it does for its task host. `dbdatabuild --runner-task` and `dbdatastore --runner` are gone, and the Build runtime package no longer carries the `dbdatabuild` command line. A runtime package published before this release starts its program with `--runner-task` or `--runner`, and the Runner refuses to install it, saying to publish it again. What to do: publish the three runtime packages again from this release (`scripts/publish-runtime.sh` of each product) and install them on each Runner; a script that ran `files/bin/dbdatabuild` from the Build runtime package publishes the command line separately (`DbDataBuild/scripts/publish.sh`).
+
+## The Workspace builds integrations in its own process
+
+- **Changed: the Workspace checks and builds an integration project in its own process, with no `dbdatakit-runner`, no `dotnet` and no .NET SDK, and runs none of the integration's code.** A compiled project is built from its `.csproj` and `.cs` files without MSBuild; a project file that needs MSBuild (a `Target`, an `Import`, a `Condition`, a project reference, a `Directory.Build.props`, and the others in `docs/integrations.md`, "A compiled project") is refused with `DBD-INT-PROJECT`, naming the element and its line. What to do: move such settings into the project file, or build the package where the .NET SDK is and publish it from the Runner's Packages screen.
+- **Changed: a Workspace build of an integration no longer runs its tests.** The build's result and the integration panel say that the tests run only in the Workspace's sandbox, which is not built yet; the panel's **Run the tests** button is now **Build the package**. What to do: nothing.
+- **Changed: every NuGet restore of the Workspace goes through its outbound list, as the operation `nuget.restore`.** This covers an integration's packages and a Sync draft's libraries and drivers (install, sync and the build's restore), which before connected to nuget.org outside the list. On a Workspace with an outbound list, a package source that is not listed is refused before anything connects and audited. What to do: add `https://api.nuget.org` to the Workspace's outbound list if it has one and its projects restore packages.
+- **Removed: the Workspace's settings `RunnerExecutable` and `DotnetExecutable`.** What to do: nothing; they were set only by tests.
+- **Changed: `dbdatakit-runner package build` and `package test` answer a compiled project by saying the Workspace builds it, whether or not the .NET SDK is installed.** A package with native libraries is refused at build (`DBD-INT-NATIVE`) in a csx and a compiled project alike. What to do: build a project that needs native libraries or MSBuild with `dotnet publish` where the .NET SDK is, and publish its package folder from the Runner's Packages screen.
+
 ## A connection names its ODBC proxy by the name the console lists it under
 
 - **Breaking: the `odbc_proxy:` section of a connection names the joined proxy and the source (`proxy: winsrv01`, `source: sales`); `address`, `group` and `certificate` are refused.** A Runner finds the proxy's address, group and instance in the trust policy the console publishes, which now lists every joined proxy, and takes only that proxy's suite certificate. A file that still has `address`, `group` or `certificate` in the section is refused, naming the file and the key. A name that no joined proxy has, or that two have, is refused with the code `odbc-proxy-unknown`, naming the joined proxies. What to do: in each `odbc_proxy:` section, replace `address:` and `group:` with `proxy:` and the name on the console's Servers page (`docs/odbc-proxy.md`, "Reading through the proxy"). A Gateway's model connection still names the proxy's address and group.
 - **Changed: the 32-bit ODBC proxy joins the console under the machine's name with `-x32` (`winsrv01-x32`), and the proxy's join tells the console its Flight listener.** The console keeps the listener's address in `instances.yaml` (`flight:`) and publishes it with the policy (`proxies` in `published-policy/1`). What to do: join each ODBC proxy again with a new command from the console's Add a server page, so the console learns its Flight listener; a proxy joined before is not in the list, and a connection that names it is refused. After moving a proxy's Flight listener, join it again.
+
+## The state library has only the module form
+
+- **Breaking, for code that builds on the shared libraries: `StateSchema`, `IdentitySchema`, `NotificationSchema`, `OneTimeSchema`, `OneTimeValues`, the older `NotificationStore`, and the Scheduling `WorkQueueStore`, `WorkQueueSchema`, `RunLockStore`, `JobStateStore` and `JobPauseStore` are gone, with the `StateOpener.Open` overload that took a `StateSchema` and the refusals `SnapshotRefusal.Unsupported` and `SnapshotImportRefusal.Unsupported`.** Every service already opened its state from modules, so nothing changes for a service or its database: a database the older structure made is still refused when it is opened, naming the database. What to do: in code of your own, open the state with modules (`StateOpener.Open(settings, path, modules)`) and use the module stores: `IdentityOneTimeValues`, `NotificationFeedStore`, `ModuleWorkQueueStore`, `ModuleRunLockStore`, `ModuleJobStateStore` and `ModuleJobPauseStore`.
 
 ## The signer runs in a container of its own on the console's machine
 

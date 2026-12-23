@@ -55,7 +55,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
 
             // no runner is paired and the console's state holds no module of a runner's (plan 35 I2)
             Assert.Empty(app.Services.GetRequiredService<ConsoleInstances>().Registry.All());
-            var layout = app.Services.GetRequiredService<StateDatabase>().Layout!;
+            var layout = app.Services.GetRequiredService<StateDatabase>().Layout;
             foreach (var module in new[] { RunnerModule.Name, DefinitionsModule.Name, DbDataKit.Scheduling.SchedulingModule.Name })
                 Assert.False(layout.Has(module), $"the console's state has the runner's module {module}");
         }

@@ -157,7 +157,7 @@ public sealed class CliGrammarTests
 
     // ---- the JSON form (plan 13, C05) ----
 
-    private static string SchemaPath() => Path.Combine(Support.WorkerBuild.RepositoryRoot(), "schemas", "output.schema.json");
+    private static string SchemaPath() => Path.Combine(Support.ProductFolder.Root(), "schemas", "output.schema.json");
 
     [Fact]
     public void The_checked_in_output_schema_is_current()
