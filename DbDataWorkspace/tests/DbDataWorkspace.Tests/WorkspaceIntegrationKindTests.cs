@@ -1,25 +1,19 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DbDataKit.Authoring.Server;
 using DbDataKit.Runner;
 using DbDataKit.Web.Trust;
 
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft is checked, tested and built by <c>dbdatakit-runner package build|test</c> as a child process (stand-ins here,
-/// <see cref="FakeIntegrationTools"/>; the real program is the test of <c>DBDATAKIT_TEST_DBDATARUNNER</c>); a compiled project needs the SDK and a server without one says so; the package is staged on a channel of a (fake) Runner.
+/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft, csx or compiled, is checked and built in the server's process with the shared package build, which
+/// starts no program and runs none of the integration's code (its tests included); the packages are restored through the server's outbound gate; the package is what the console deploys to a Runner.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceIntegrationKindTests
 {
     private const string Project = "orders-pull";
-
-    private static string Tool()
-    {
-        var path = FakeIntegrationTools.Runner();
-        if (path is null) Assert.Skip("the stand-in dbdatakit-runner is a shell script");
-        return path;
-    }
 
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
@@ -53,7 +47,7 @@ public sealed class WorkspaceIntegrationKindTests
     [Fact]
     public async Task A_new_integration_project_is_a_manifest_a_job_class_and_a_test_and_its_manifest_is_one_the_runner_reads()
     {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
@@ -71,14 +65,15 @@ public sealed class WorkspaceIntegrationKindTests
         var check = await CheckAsync(server, id);
         Assert.Equal("integration", (string)check["kind"]!);
         Assert.True((bool)check["ok"]!, check.ToJsonString());
+        Assert.DoesNotContain("package.lock", (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/{Project}/workspaces/{id}/files")).Body!.ToJsonString());   // a check writes nothing into the draft
     }
 
     [Fact]
     public async Task A_source_that_does_not_compile_is_a_finding_with_its_file_and_line_and_the_build_fails()
     {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
-        await Put(server, id, "src/hello.csx", "namespace Integration;\n// BROKEN\nclass X {\n");
+        await Put(server, id, "src/hello.csx", "namespace Integration;\n// broken\nclass X {\n");
 
         var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().First(d => (string)d!["severity"]! == "error")!;
         Assert.Equal("src/hello.csx", (string)finding["file"]!);
@@ -88,74 +83,72 @@ public sealed class WorkspaceIntegrationKindTests
         Assert.Contains("src/hello.csx", build.ToJsonString());
     }
 
+    /// <summary>
+    /// A job class whose constructors write a file and a test script that writes one: the check and the build compile them and run neither, so no file is written on the server, and the build says where the tests run.
+    /// </summary>
     [Fact]
-    public async Task A_build_runs_the_tests_first_and_a_failing_test_fails_it_naming_the_test_file()
+    public async Task The_check_and_the_build_run_none_of_the_integrations_code_and_its_tests_are_not_run_here()
     {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
-        var passing = await BuildAsync(server, id, expectSuccess: true);
-        var info = passing["result"]!["info"]!;
+        var marker = Path.Combine(Path.GetTempPath(), "ddw-int-ran-" + Guid.NewGuid().ToString("N"));
+        var path = marker.Replace("\\", "\\\\");
+        await Put(server, id, "src/hello.csx", $$"""
+            namespace Integration;
+
+            public static class HelloCounters { public static readonly Counter Greetings = new("greetings"); }
+
+            [RunnerTask("hello")]
+            public sealed class Hello : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                static Hello() => File.WriteAllText("{{path}}.static", "ran");
+                public Hello() => File.WriteAllText("{{path}}.instance", "ran");
+                protected override Task RunAsync(CancellationToken ct) => Task.CompletedTask;
+            }
+            """);
+        await Put(server, id, "tests/hello.csx", $"System.IO.File.WriteAllText(\"{path}.test\", \"ran\");\n");
+
+        Assert.True((bool)(await CheckAsync(server, id))["ok"]!);
+        var build = await BuildAsync(server, id, expectSuccess: true);
+        var info = build["result"]!["info"]!;
         Assert.Equal("orders-pull", (string)info["package"]!);
         Assert.Equal("hello", (string)info["tasks"]!);
-        Assert.Contains("1 test(s) passed", (string)info["tests"]!);
         Assert.Equal("csx", (string)info["language"]!);
-
-        await Put(server, id, "tests/hello.csx", "// FAILING\nEqual(1, 2);\n");
-        var failing = await BuildAsync(server, id, expectSuccess: false);
-        Assert.Contains("tests/hello.csx", failing.ToJsonString());
-        Assert.Contains("The values differ", failing.ToJsonString());
+        Assert.Equal(IntegrationProjectKind.TestsNotRun, (string)info["tests"]!);
+        Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(marker)!, Path.GetFileName(marker) + "*"));
     }
 
     [Fact]
-    public async Task The_child_is_told_where_to_find_packages_and_does_not_get_the_servers_environment()
+    public async Task A_compiled_project_is_built_in_the_servers_process_from_its_cs_files_with_no_sdk()
     {
-        var program = Tool();
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: program, integrationSources: ["/feeds/offline"]);
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
-        Assert.True((bool)(await CheckAsync(server, id))["ok"]!);
-        var arguments = File.ReadAllText(Path.Combine(Path.GetDirectoryName(program)!, "arguments.txt"));
-        Assert.Contains("package build", arguments);
-        Assert.Contains("--no-lock-write", arguments);                    // a check writes nothing into the draft
-        Assert.Contains("--source /feeds/offline", arguments);
-        Assert.Contains("--cache ", arguments);
-        Assert.Contains("--format json", arguments);
-    }
+        // the template's src/hello.csx stays: a project with a project file compiles its .cs files only
+        await Put(server, id, "src/Orders.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net10.0</TargetFramework>
+                <Nullable>enable</Nullable>
+                <ImplicitUsings>enable</ImplicitUsings>
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="DbDataKit.Jobs" Version="1.0.0" />
+                <Using Include="DbDataKit.Jobs" />
+              </ItemGroup>
+            </Project>
+            """);
+        await Put(server, id, "src/Hello.cs", """
+            namespace Orders;
 
-    [Fact]
-    public async Task A_server_with_no_runner_program_says_what_to_install()
-    {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: "/no/such/dbdatakit-runner");
-        var id = await DraftAsync(server);
-        var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().Single(d => (string)d!["severity"]! == "error")!;
-        Assert.Contains("dbdatakit-runner is not beside it or on its PATH", (string)finding["message"]!);
-    }
-
-    [Fact]
-    public async Task A_compiled_project_on_a_server_with_no_sdk_is_told_so_in_the_check_and_the_build_and_not_with_a_failing_build_program()
-    {
-        var dotnet = FakeIntegrationTools.Dotnet(withSdk: false);
-        if (dotnet is null) Assert.Skip("the stand-in dotnet is a shell script");
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool(), dotnetExecutable: dotnet);
-        var id = await DraftAsync(server);
-        await Put(server, id, "src/Orders.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-
-        var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().Single(d => (string)d!["severity"]! == "error")!;
-        Assert.Equal("DBD-WS-INTEGRATION-SDK", (string)finding["code"]!);
-        Assert.Contains("needs the .NET SDK", (string)finding["message"]!);
-        Assert.Contains("C# files under src/ (csx)", (string)finding["message"]!);
-        Assert.Contains("needs the .NET SDK", (await BuildAsync(server, id, expectSuccess: false)).ToJsonString());
-    }
-
-    [Fact]
-    public async Task A_compiled_project_on_a_server_with_the_sdk_is_published_with_dotnet_and_its_package_is_the_manifest_and_the_output()
-    {
-        var dotnet = FakeIntegrationTools.Dotnet(withSdk: true);
-        if (dotnet is null) Assert.Skip("the stand-in dotnet is a shell script");
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool(), dotnetExecutable: dotnet);
-        var id = await DraftAsync(server);
-        await Put(server, id, "src/Orders.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-        await Put(server, id, "package.yaml", (await Read(server, id, "package.yaml")).Replace("bin/orders-pull.dll", "bin/Orders.dll"));
-        Assert.True((bool)(await CheckAsync(server, id))["ok"]!);
+            [RunnerTask("hello")]
+            public sealed class Hello : RunnerJob<NoInput, NoProgress, NoSlots>
+            {
+                protected override Task RunAsync(CancellationToken ct) => Task.CompletedTask;
+            }
+            """);
+        await Put(server, id, "package.yaml", (await Read(server, id, "package.yaml")).Replace("bin/orders-pull.dll", "bin/Orders.dll").Replace("Integration.Hello", "Orders.Hello"));
+        var check = await CheckAsync(server, id);
+        Assert.True((bool)check["ok"]!, check.ToJsonString());
 
         var build = await BuildAsync(server, id, expectSuccess: true);
         var info = build["result"]!["info"]!;
@@ -164,9 +157,36 @@ public sealed class WorkspaceIntegrationKindTests
     }
 
     [Fact]
+    public async Task A_project_file_that_needs_msbuild_is_refused_naming_the_element_and_its_line()
+    {
+        await using var server = await WorkspaceHarness.StartAsync();
+        var id = await DraftAsync(server);
+        await Put(server, id, "src/Orders.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>\n  <Target Name=\"Stamp\" BeforeTargets=\"Build\" />\n</Project>\n");
+        var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().First(d => (string)d!["severity"]! == "error")!;
+        Assert.Equal("DBD-INT-PROJECT", (string)finding["code"]!);
+        Assert.Equal("src/Orders.csproj", (string)finding["file"]!);
+        Assert.Equal(3, (int)finding["line"]!);
+        Assert.Contains("<Target> needs MSBuild", (string)finding["message"]!);
+    }
+
+    /// <summary>A package of the draft comes from nuget.org, which the server's outbound list does not hold: the restore is refused by the gate before anything connects, the check says so, and the refusal is audited.</summary>
+    [Fact]
+    public async Task A_package_from_a_source_not_on_the_outbound_list_is_refused_at_the_restore_and_audited()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
+        var id = await DraftAsync(server);
+        await Put(server, id, "src/hello.csx", "#r \"nuget: Humanizer.Core, 2.14.1\"\n" + await Read(server, id, "src/hello.csx"));
+
+        var finding = (await CheckAsync(server, id))["diagnostics"]!.AsArray().First(d => (string)d!["severity"]! == "error")!;
+        Assert.Equal("DBD-INT-RESTORE", (string)finding["code"]!);
+        Assert.Contains("nuget.restore", (string)finding["message"]!);
+        Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
+    }
+
+    [Fact]
     public async Task A_built_integration_is_one_package_for_a_runner_that_the_console_reads_from_its_contents()
     {
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: Tool());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         var build = await BuildAsync(server, id, expectSuccess: true);
 
@@ -174,24 +194,5 @@ public sealed class WorkspaceIntegrationKindTests
         var item = Assert.Single(contents["items"]!.AsArray())!;
         Assert.Equal(("runner", "package"), ((string)item["product"]!, (string)item["what"]!));
         Assert.Contains(item["files"]!.AsArray(), f => ((string)f!["path"]!).EndsWith("bin/orders-pull.dll", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task The_real_program_checks_tests_and_builds_the_template_with_no_edits()
-    {
-        var real = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_DBDATARUNNER");
-        Assert.False(string.IsNullOrEmpty(real) && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_RUNNER_TOOL"), "true", StringComparison.OrdinalIgnoreCase), "dbdatakit-runner is required and DBDATAKIT_TEST_DBDATARUNNER is not set");
-        if (string.IsNullOrEmpty(real) || !File.Exists(real)) Assert.Skip("DBDATAKIT_TEST_DBDATARUNNER is not set (a build of DbDataRunner/src/DbDataRunner.Server)");
-        await using var server = await WorkspaceHarness.StartAsync(runnerExecutable: real);
-        var id = await DraftAsync(server);
-        var check = await CheckAsync(server, id);
-        Assert.True((bool)check["ok"]!, check.ToJsonString());
-        var build = await BuildAsync(server, id, expectSuccess: true);
-        Assert.Contains("1 test(s) passed", (string)build["result"]!["info"]!["tests"]!);
-        Assert.Equal("hello", (string)build["result"]!["info"]!["tasks"]!);
-
-        await Put(server, id, "tests/hello.csx", (await Read(server, id, "tests/hello.csx")).Replace("Equal(1L", "Equal(2L"));
-        var failing = await BuildAsync(server, id, expectSuccess: false);
-        Assert.Contains("tests/hello.csx", failing.ToJsonString());
     }
 }

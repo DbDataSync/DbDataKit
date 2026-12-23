@@ -13,8 +13,9 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | The package manifest `package/1` and publishing it to a Runner (the Workspace's publish with a Runner target, or "Publish a package from files" on the Runner's Packages screen) | **built** (`DbDataKit.Runner.Abstractions`, `DbDataKit.Runner.Client`) |
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |
-| The `integration` project kind in the Workspace server: template, check, build in a child process (tests run first), publish to a Runner | **built** (IX20, `IntegrationProjectKind`; 9 tests in `WorkspaceIntegrationKindTests`, one against the real `dbdatakit-runner`); compiled .NET projects build only where the SDK is installed (tested with a stand-in `dotnet`, not a real project build) |
-| The integration editor in the Workspace's web screens (manifest as form and text, code files, run tests, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, run the tests as a build, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
+| The `integration` project kind in the Workspace server: template, check and build in the server's process (csx and compiled projects, no .NET SDK, no child program), NuGet restores through the server's outbound gate, publish to a Runner | **built** (`IntegrationProjectKind`, `WorkspaceIntegrationKindTests`) |
+| Running an integration's tests from the Workspace | **not built**: the tests run the integration's code, which runs only in the Workspace's sandbox ([planning/SANDBOX.md](../planning/SANDBOX.md)) |
+| The integration editor in the Workspace's web screens (manifest as form and text, code files, build, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, build the package, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
 | Project templates "pull pages from a REST API into a staging table" and "pick up CSV files from a share" | **built** (IX21; the Workspace's New project offers them; section 9) |
 | `DbDataKit.Jobs` services for outside systems: file formats (CSV, TSV, JSON, JSON Lines, XML, fixed width, Excel, Parquet, gzip, zip, OpenPGP) and the HTTP client with paging, rate limits and retries | **built** (IX08 to IX10; `DbDataKit.Jobs.Formats`, `DbDataKit.Jobs.Http`) |
 | SFTP, SCP and FTPS as connections (`DbDataKit.Connections.Files`: list, read, write without a partial file, host-key and certificate pinning) | **built** (IX04) |
@@ -172,18 +173,50 @@ A test script is a *script* (so `using var` at top level is not allowed: dispose
 
 ### Through the Workspace (built, IX20)
 
-The `integration` kind of the Workspace server (plan 33's project-kind seam, `IProjectKind`; `DbDataKit.Authoring.Server`) follows the pattern of the Build and Sync kinds:
+The `integration` kind of the Workspace server (`IProjectKind`; `DbDataKit.Authoring.Server`) checks and builds a draft in the server's own process with the same build code as `dbdatakit-runner package build` (`DbDataKit.Runner.Packaging`). The server starts no program for it, needs no .NET SDK, and runs none of the integration's code: the compile reads the job classes and their `[RunnerTask]` names from the compiled symbols, and nothing that was built is loaded.
 
-| Step | What happens | Where |
-| --- | --- | --- |
-| New project | template: a manifest, one job class, one test | the kind's `Template` |
-| Check | the offline build into a scratch folder, nothing kept; the findings are the check's | child process `dbdatakit-runner package build` (csx), or a file check plus the SDK test (compiled) |
-| Build | the kind's artifact: `package.yaml` and `files/` in `builds/<project>/<id>/artifact/` | the same verb with `--out`; a compiled project: `dotnet publish` in a child process |
-| Test | the scripts of `tests/` | child process `dbdatakit-runner package test` |
-| Version | the Workspace's own: a commit in the project's git workspace is the version; the Runner numbers what it receives | |
-| Publish | `POST .../builds/{build}/publish` with a Runner target and channel: the package is staged on the channel, files the Runner has are not sent; `bind` fills the channel's slots | the existing publish path (SC20d is the model), `RunnerPublishClient` |
+| Step | What happens |
+| --- | --- |
+| New project | The template writes a manifest, one job class and one test. |
+| Check | The draft is built into a scratch folder and nothing is kept. The compile's errors and the manifest's problems are the check's findings, each with its file and line. |
+| Build | The draft is built into `builds/<project>/<id>/artifact/` (`package.yaml` and `files/`), and `package.lock` is written into the draft. The build's result names the package, its tasks and its language (`csx` or `compiled`). |
+| Test | The tests are not run in the Workspace: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet. The build's result says so. |
+| Version | A commit in the project's git workspace is the version; the Runner numbers what it receives. |
+| Publish | `POST .../builds/{build}/publish` with a Runner target and channel stages the package on the channel; files the Runner has are not sent, and `bind` fills the channel's slots. |
 
-The child process runs with a cleared environment, the draft as its folder and a time limit, as the other kinds do. **Not built:** the administrator's approval of the exact trusted version (today: the Runner stages, an administrator activates), and prompting per step for an agent that writes the integration (plan 27 section 3.3, AG lane).
+**Packages come through the outbound gate.** Every NuGet restore of the Workspace server, for an integration and for a Sync project's libraries and drivers, goes through the server's outbound gate with the operation `nuget.restore`. On a server with an outbound list, a package source that is not on the list is refused before anything connects, the refusal is audited, and the check or the install says which address was refused. A folder used as a feed is read from disk and is not checked by the gate. The packages come from nuget.org, and the server keeps them in `integration-cache` in its folder.
+
+**Not built:** the administrator's approval of the exact trusted version (today the Runner stages and an administrator activates), and prompting per step for an agent that writes the integration.
+
+### A compiled project
+
+A draft with one `.csproj` file is a compiled project. The Workspace builds it with the same compiler as a csx project, from the project file's settings and every `.cs` file under the project file's folder (`bin/` and `obj/` left out). The build needs no .NET SDK, because it does not run MSBuild.
+
+The project file is read for these settings:
+
+- `Sdk="Microsoft.NET.Sdk"` and `<TargetFramework>net10.0</TargetFramework>` (the runtime's major version).
+- `<PackageReference Include="Id" Version="1.2.3" />` with an exact version. A reference to a `DbDataKit.*` package is left out, because the Runner's task host carries those libraries.
+- `<Using Include="Namespace" />`, `<ImplicitUsings>`, `<Nullable>`, `<AllowUnsafeBlocks>`, `<DefineConstants>` and `<TreatWarningsAsErrors>`.
+
+Anything that needs MSBuild to mean something is refused with the finding `DBD-INT-PROJECT`, naming the element and its line: `<Target>`, `<Import>`, `<UsingTask>`, `<Choose>`, a `Condition`, a project or assembly reference, an analyzer, a framework reference, `<Compile>` items, and another SDK. A `Directory.Build.props`, `Directory.Build.targets` or `Directory.Packages.props` in the project file's folder or above it is refused too, because only MSBuild reads it. A `nuget.config` is not read, and the check says so: the packages come from nuget.org. A project that needs one of those is built where the .NET SDK is installed, with `dbdatakit-runner package build` or `dotnet publish`, and its package is published to the Runner from the Runner's Packages screen.
+
+For example, this project builds in the Workspace:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Humanizer.Core" Version="2.14.1" />
+    <Using Include="DbDataKit.Jobs" />
+  </ItemGroup>
+</Project>
+```
+
+Adding `<Target Name="Stamp" BeforeTargets="Build" />` to it makes the check answer `DBD-INT-PROJECT` at that line: "`<Target>` needs MSBuild".
 
 ### What the Runner does with it (built)
 
@@ -208,11 +241,11 @@ It validates the manifest, stages the version, and when every instance is ready 
 | **Analyzers** | The `DbDataKit.Jobs` library's analyzer (`DBKR001`, `DBKR002`: step names) is **not run** by the csx build (it would need an analyzer loader); the simulator and the Runner's staging catch the same mistakes at run time. Nullable annotations are on and warnings are reported, not errors. |
 | **Debugging** | An embedded portable PDB is written, so stack traces and logs name the file and line of `src/*.csx`. Attaching a debugger to a csx project in an editor is not supported (no project file); run the tests. |
 | **Language** | Types and namespaces only; no top-level statements; `#load` is not supported (all files of `src/` are one compilation). Not Roslyn's interactive script with its `Submission#0`. |
-| **Trust** | No syntax guard: integration code is trusted code (plan 27 section 4.7). The build and the test run it (the test in the tool's process); the Workspace runs the tool as a child process with a cleared environment, which is the boundary. |
+| **Trust** | No syntax guard: integration code is trusted code (plan 27 section 4.7). `package test` on the command line runs it in the tool's process. The Workspace compiles it and does not run it. |
 | **Footprint** | `dbdatakit-runner` now carries Roslyn (about 10 MB more in a package). |
 | **Self-contained hosts** | A single-file, self-contained `dbdatakit-runner` has no runtime folder on disk; the builder then looks for an install in `DOTNET_ROOT`, on `PATH` and in the usual places, and says so if there is none (`DBD-INT-RUNTIME`). The task host is framework-dependent anyway, so a machine that runs tasks has the runtime. |
 
-**Compiled .NET projects still need the SDK**, and say so. The Workspace's kind reports `DBD-WS-INTEGRATION-SDK` (the words of `DotnetSdk.Missing`) from the check and the build on a server with no SDK, instead of a failing build program; so does `package build` on the command line. A compiled project is the choice for native libraries, analyzers, a project file an IDE opens, and code that wants the full MSBuild.
+**Compiled .NET projects** build in the Workspace without the SDK when their project file uses only the settings in [A compiled project](#a-compiled-project). On the command line, `package build` of a compiled project still runs `dotnet publish` and needs the SDK; it reports `DBD-WS-INTEGRATION-SDK` (the words of `DotnetSdk.Missing`) where there is none. A compiled project built with the SDK is the choice for native libraries, analyzers and project files that need MSBuild.
 
 ## 8. Dry run and trial runs
 

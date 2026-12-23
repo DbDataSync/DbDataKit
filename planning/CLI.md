@@ -108,8 +108,8 @@ Operation:
   Runner's `bindings.yaml`, set with the binding operation (AGENTTOOLS-9).
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
-- `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
-  build and test in AGENTTOOLS-8.
+- `package build`, `package test` [person, tests]: the Workspace no longer starts them (it builds integrations in its own process); for a person,
+  the integration project's build and test in AGENTTOOLS-8.
 - `lineage graph|impact|provenance|where|on|runs` (6) [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
 Remove:
@@ -228,7 +228,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLI-8 | Building and testing an integration project, which today the Workspace hands to the child programs `dbdatakit-runner` (`package build`, `package test`) and `dotnet` (`publish`), neither found in its container, so integration projects cannot be built there until this lands: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatakit-runner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list; the same handler is given to `DbDataKit.Scripting`'s package resolver for Sync's restore of a sync draft's libraries and to the Libraries tab's installs and restores (`sync/libraries/install`, `sync/libraries/sync`, `sync/drivers/install`), which today download from nuget.org outside the gate and unrecorded | none | M | the Workspace's integration tests pass with no `dbdatakit-runner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel; a Workspace test with an outbound list without nuget.org sees a sync draft's build refused at the restore |
+| CLI-8 | An integration's tests in the Workspace, as CLI-P35 decides: with A, nothing is left and the row goes when the owner answers; with B, **Run the tests** stages the project's tests as a test task on a Runner in a non-production channel through the console and shows the run's result in the Workspace, until SANDBOX-6 runs them in the Workspace's sandbox. The build is done: the Workspace compiles csx and compiled integrations in its own process with `DbDataKit.Runner.Packaging`, runs none of the author's code, starts no `dbdatakit-runner` and no `dotnet`, and every NuGet restore of the Workspace (integrations, a sync draft's libraries and drivers) goes through its outbound gate as `nuget.restore` | none | S | with B: a test script that writes a file leaves no file on the Workspace, and its run is in the Runner's record for the `dev` channel |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli`. With the deploy in a Runner task, the deploy guard (which calls a Gateway through `Serving.Notify`) moves behind an interface the host gives, so `DbDataKit.Build.Commands` references no Gateway client and leaves the list `Clients` of `ModuleReferenceRulesTests` and `scripts/check_module_references.py`. The task also settles again how the Workspace knows a replication set's tasks (today `replication-set-tasks.yaml` embedded in `DbDataKit.Sync.Packaging`, kept equal to the engine's job classes by `ReplicationSetTemplatesTests`) | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
 | CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, CLI-13, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
@@ -237,7 +237,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
-| CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
+| CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | none | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
 
 ## Needs from other subjects
 
@@ -247,6 +247,45 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - CTRHOST-38: the admin commands on the local channel; CLI keeps what it moves.
 
 ## Proposed decisions
+
+### CLI-P35: an integration's tests in the Workspace until SANDBOX-6 (awaiting the owner)
+
+**Scenario.** Ana writes an integration in the Workspace with a test in `tests/pull.csx` and presses **Build the package**. The Workspace compiles
+the code in its own process and runs none of it. The question is what happens to her test until SANDBOX-6 runs tests in the Workspace's sandbox.
+
+- **A (built on `backup/cli-8`).** The Workspace does not run the tests. The build succeeds, and its result and the integration panel say: "The
+  tests are not run here: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet."
+  SANDBOX-6 adds the test run. Nothing is built that SANDBOX-6 then deletes.
+- **B (the row's interim).** **Run the tests** builds a second package holding the project's tests as a generated test task, stages it on a Runner
+  in a non-production channel through the console, runs it there and shows the result in the Workspace. The test task needs
+  `DbDataKit.Jobs.Testing`, which carries the Runner's engine (`RunSimulator` runs a job the way the Runner does), so the package carries the
+  engine and the compiled test scripts beside the job; the Workspace screens drive the stage and the run as the Sync script test does
+  (`scriptTestOnRunner.ts`). SANDBOX-6 deletes all of it.
+
+**Recommendation: A.** B is a medium-sized build of code with a known end date, and it ships the Runner's engine inside a package. With A an author
+runs no tests until SANDBOX-6; the build still checks the manifest against the job classes, which catches the most common mistake.
+
+### CLI-P36: which compiled projects the Workspace builds (awaiting the owner)
+
+**Scenario.** Ana's integration has `src/Orders.csproj` and `src/Pull.cs`. The Workspace has no .NET SDK and runs no MSBuild, because MSBuild runs
+code of the project's own (targets, imports, analyzers). It builds the project with the csx build's compiler from the project file's settings and
+every `.cs` file beside it (`docs/integrations.md`, "A compiled project").
+
+- **A (built on `backup/cli-8`).** The project file is read for `Sdk="Microsoft.NET.Sdk"`, `TargetFramework` (`net10.0`), exact-version
+  `PackageReference`s, `Using`, `ImplicitUsings`, `Nullable`, `AllowUnsafeBlocks`, `DefineConstants` and `TreatWarningsAsErrors`. Anything else
+  that needs MSBuild is refused with `DBD-INT-PROJECT` naming the element and its line: `Target`, `Import`, `UsingTask`, `Choose`, a `Condition`,
+  `ProjectReference`, `Reference`, `Analyzer`, `FrameworkReference`, `Compile` items, another SDK. Such a project is built where the SDK is,
+  and its package is published from the Runner's Packages screen.
+- **B.** The Workspace runs `dotnet publish` in the sandbox once SANDBOX gives it one with the SDK, and refuses compiled projects until then.
+- **C.** A only, and no compiled projects at all: integrations are csx.
+
+What the starter templates use: all three (the plain one, `rest-api-to-staging`, `csv-files-from-share`) are csx projects with no `.csproj`; their
+code uses `System.*`, `DbDataKit.Jobs`, `DbDataKit.Jobs.Formats`, `DbDataKit.Jobs.Landing`, `DbDataKit.Transfer` and `DbDataKit.Dialect`, and no
+`#r "nuget:"` line. A refusal of A never hits a template project. A hand-made project with `<Project Sdk="Microsoft.NET.Sdk">`, a
+`TargetFramework`, `Nullable`, `ImplicitUsings` and `PackageReference`s (what `dotnet new classlib` writes, plus packages) builds; one that adds
+`Directory.Build.props` imports, conditions or analyzers is refused.
+
+**Recommendation: A.** It builds what a person writes for an integration, with no SDK and no author code run, and names exactly what it refuses.
 
 ## Open designs
 

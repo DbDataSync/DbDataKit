@@ -131,4 +131,25 @@ public sealed class WorkspaceSyncKindTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    /// <summary>Making the package restores the libraries of the set's built-in drivers; on a server whose outbound list does not hold nuget.org, the build is refused at that restore and says why.</summary>
+    [Fact]
+    public async Task A_build_on_a_server_whose_outbound_list_lacks_the_package_source_is_refused_at_the_restore()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(outbound: ["ssh://github.com"]);
+        var id = await DraftAsync(server);
+        var made = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders-set/workspaces/{id}/builds");
+        Assert.Equal(HttpStatusCode.Accepted, made.Response.StatusCode);
+        var build = (string)made.Body!["id"]!;
+        JsonNode detail = null!;
+        for (var i = 0; i < 600; i++)
+        {
+            detail = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/builds/{build}")).Body!;
+            if ((string)detail["build"]!["status"]! is "succeeded" or "failed") break;
+            await Task.Delay(100);
+        }
+        Assert.Equal("failed", (string)detail["build"]!["status"]!);
+        Assert.Contains(DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation, detail.ToJsonString());
+        Assert.Contains(server.Audit(), e => e.Command == DbDataWorkspace.Server.WorkspaceOutbound.AuditCommand && e.Outcome == "refused: " + DbDataKit.Outbound.OutboundReasons.NuGetRestoreOperation);
+    }
 }

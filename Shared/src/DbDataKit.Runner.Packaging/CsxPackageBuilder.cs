@@ -104,6 +104,7 @@ public static class CsxPackageBuilder
         if (read.Failure is { } failure) return failure;
 
         var projectRelative = IntegrationProject.Relative(root, projectFile);
+        diagnostics.AddRange(CompiledProjectFile.UnreadFiles(root, projectFile));
         var project = CompiledProjectFile.Read(projectFile, projectRelative, diagnostics);
         if (project is null || diagnostics.Any(d => d.IsError)) return PackageBuildResult.Failed($"{projectRelative} cannot be built here.", diagnostics);
 

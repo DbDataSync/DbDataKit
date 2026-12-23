@@ -845,8 +845,8 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerPackageSource.cs: 2
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/RunnerRig.cs: 6
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/SyncRuntimePackageTests.cs: 1
 DbDataSync/tools/DbDataSync.Benchmarks.Staging/Program.cs: 1
-DbDataWorkspace/CLAUDE.md: 11
-DbDataWorkspace/README.md: 8
+DbDataWorkspace/CLAUDE.md: 10
+DbDataWorkspace/README.md: 7
 DbDataWorkspace/scripts/package.sh: 1
 DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj: 9
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceCli.cs: 2
@@ -854,7 +854,6 @@ DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceServer.cs: 4
 DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
-DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeIntegrationTools.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/IntegrationTemplatesTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceBuildCompileTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceBuildImportTests.cs: 1
@@ -2504,7 +2503,7 @@ docs/examples/excel-hello/config.js: 1
 docs/examples/excel-hello/manifest.xml: 1
 docs/excel-addin-spike.md: 21
 docs/formats.json: 77
-docs/integrations.md: 63
+docs/integrations.md: 59
 docs/knowledge.md: 43
 docs/lineage.md: 2
 docs/locale-data.md: 2

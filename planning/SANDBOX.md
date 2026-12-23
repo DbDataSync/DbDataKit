@@ -293,8 +293,8 @@ open designs below.
   engines do.
 - **Added connectors:** a connector package's manifest, trusting a specific version, the label and the audit (the open design "Building and
   testing connectors"); then isolated connectors.
-- **Finer control:** a sandbox host list (needed only if CLI-8 keeps running `dotnet` for a compiled integration, whose restore would reach only the
-  package sources); per-table and per-schema database limits and row and time limits; OpenAPI's named operations and schema checks, generated HTTP
+- **Finer control:** a sandbox host list (needed only if a sandboxed run restores packages; the Workspace restores an integration's packages in its own
+  process, through its outbound list); per-table and per-schema database limits and row and time limits; OpenAPI's named operations and schema checks, generated HTTP
   responses, GraphQL, OData, gRPC and SOAP profiles.
 - **Saying what a request really does, whatever its verb.** An administrator can set rules on each HTTP connection, by verb and path, that say
   whether a request reads or writes. Examples: `POST /search` reads, and `GET /orders/*/cancel` writes. The rules live with the connection, so a
@@ -582,7 +582,7 @@ only way out.
 
 ## Needs from other subjects
 
-- CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
+- CLI-8: whether the Workspace starts a Runner test run for an integration that SANDBOX-6 replaces (CLI-P35); the Workspace already builds integrations in its own process.
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

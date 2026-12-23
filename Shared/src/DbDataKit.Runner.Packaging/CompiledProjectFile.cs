@@ -33,6 +33,30 @@ public sealed record CompiledProjectFile(IReadOnlyList<PackageRequest> Packages,
             .Order(StringComparer.Ordinal);
     }
 
+    /// <summary>The files MSBuild would read beside a project file without its naming them, from the project file's folder up to the project's root.</summary>
+    private static readonly string[] ImplicitMsBuildFiles = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"];
+
+    /// <summary>
+    /// The files of the project that this build does not read and that would change what it builds: an MSBuild file found implicitly (<see cref="ImplicitMsBuildFiles"/>) is an error, because it carries
+    /// settings, imports or targets only MSBuild reads; a <c>nuget.config</c> is a warning, because the package sources are the server's own.
+    /// </summary>
+    public static IEnumerable<BuildDiagnostic> UnreadFiles(string root, string projectFile)
+    {
+        root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+        for (var folder = Path.GetDirectoryName(Path.GetFullPath(projectFile)); folder is not null && folder.Length >= root.Length; folder = Path.GetDirectoryName(folder))
+        {
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                var name = Path.GetFileName(file);
+                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (ImplicitMsBuildFiles.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    yield return BuildDiagnostic.Error("DBD-INT-PROJECT", $"{relative} is read only by MSBuild, which does not run here: move its settings into the project file.", relative);
+                else if (name.Equals("nuget.config", StringComparison.OrdinalIgnoreCase))
+                    yield return new BuildDiagnostic("warning", "DBD-INT-PROJECT", $"{relative} is not read: the packages come from the sources the server is set up with.", relative);
+            }
+        }
+    }
+
     /// <summary>Reads the project file; a problem is a finding on <paramref name="relative"/> with its line, and the answer is null when the file cannot be read at all.</summary>
     public static CompiledProjectFile? Read(string path, string relative, List<BuildDiagnostic> diagnostics)
     {
@@ -50,6 +74,7 @@ public sealed record CompiledProjectFile(IReadOnlyList<PackageRequest> Packages,
             return null;
         }
 
+        var errorsBefore = diagnostics.Count(d => d.IsError);
         var packages = new List<PackageRequest>();
         var usings = new List<string>();
         bool implicitUsings = false, nullable = false, allowUnsafe = false, warningsAsErrors = false;
@@ -83,7 +108,7 @@ public sealed record CompiledProjectFile(IReadOnlyList<PackageRequest> Packages,
                     break;
             }
         }
-        return new(packages, usings, implicitUsings, nullable, allowUnsafe, defines, warningsAsErrors);
+        return diagnostics.Count(d => d.IsError) > errorsBefore ? null : new(packages, usings, implicitUsings, nullable, allowUnsafe, defines, warningsAsErrors);
     }
 
     /// <summary>
@@ -101,7 +126,7 @@ public sealed record CompiledProjectFile(IReadOnlyList<PackageRequest> Packages,
         }
         if (version.StartsWith('[') && version.EndsWith(']') && !version.Contains(',', StringComparison.Ordinal)) version = version[1..^1];
         try { return PackageRequest.Exact(id, version) with { Line = line }; }
-        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or LibraryValidationException)
         {
             diagnostics.Add(BuildDiagnostic.Error("DBD-INT-PACKAGE", $"<PackageReference Include=\"{id}\" Version=\"{version}\"> is not one exact version ({ex.Message}); a package of a build here is pinned, as 1.2.3.", relative, line > 0 ? line : null));
             return null;

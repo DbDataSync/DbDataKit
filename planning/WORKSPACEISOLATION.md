@@ -13,10 +13,8 @@ whom" and "Planned architecture changes").
 
 - The Workspace service never calls a Runner or a Gateway and does not hold a publisher key. The console deploys a build, runs its tasks, tests its
   bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these are gone (unknown routes, 404; the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
-- For an integration project it starts the Runner's program `dbdatakit-runner` (`package build`, `package test`) and the .NET SDK's `dotnet`
-  (`publish` of a compiled integration) as child programs; their NuGet restores leave from the child process, outside the Workspace's outbound list.
-  In the Workspace's container neither is found (the Runner's program is in the image but not beside the Workspace's or on its `PATH`, and the image
-  has no .NET SDK), so an integration project cannot be built or tested there until CLI-8. An app build's Bun runs as a sandboxed run, or as a child
+- An integration project is built in the Workspace's own process (`DbDataKit.Runner.Packaging`), which runs none of its code and starts no program;
+  its NuGet restores go through the outbound list. Its tests are not run in the Workspace until SANDBOX-6 (CLI-P35). An app build's Bun runs as a sandboxed run, or as a child
   process when `sandbox.missing` is `allow`. Build and Sync run in the Workspace's own process (`InProcessBuildEngine`, Sync's libraries).
 - A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` is gone (404). For now: SANDBOX-6 moves the
   test into the Workspace's sandbox.
@@ -53,10 +51,9 @@ into the docs.
 - PUBLISHING-3: the approver's signature for trusted code, added to what the control service signs.
 - PUBLISHING-1: an app version as a manifest and files by hash on the shared publish API, so the control service signs it over its build record and the
   Gateway keeps the record, as it does for the other kinds.
-- CLI-8: the Workspace stops starting `dbdatakit-runner`.
 - The Workspace's outbound list is kept in its state and edited on the Workspace's Workspaces page (`OutboundList`) and with
-  `dbdatakit-workspace outbound set` (`GroupOutboundList`, built). When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client takes the gate's handler
-  (`OutboundGate.CreateHttpHandler("nuget.restore")`), so the restore follows the list.
+  `dbdatakit-workspace outbound set` (`GroupOutboundList`, built). Every NuGet restore of the Workspace takes the gate's handler
+  (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the list.
 
 ## Shared areas touched
 
