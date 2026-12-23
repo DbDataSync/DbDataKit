@@ -18,8 +18,21 @@ Branch `backup/trust-1` (later steps `backup/trust-1-2`, `-3`, ...). Each step m
 
 ## Built so far
 
-(nothing yet)
+Step 1 on `backup/trust-1`: `DbDataKit.Signer` (SuiteSigner, SignerClient, SignerRecords, SignerProtocol) and its tests; the console's
+`ConsoleSuiteTrust` asks the signer for everything it issued or signed itself before; join tokens are recorded with the signer when made and
+cancelled with it; revocation is async through the signer. Docs: suite-trust.md "The signer", formats `signer-records` and `signer-protocol`,
+ui-editors rows, a release note. TRUST-1's row says what is built.
 
 ## Choices made
 
+- The records are a JSON file (TRUST-P6, awaiting the owner). Example: a token made on Add a server is written to
+  `signer/signer-records.json`; the Runner's join spends it in the same file.
+- The console's own certificate comes from the call `console` while the signer holds no current console certificate, then by renewal (docs:
+  "The signer"). Example: the console starts for the first time and gets its certificate; a second `console` call is refused naming the current one.
+- The console's earlier records are taken over once (docs: "The signer").
+- The host product name and the longest token life are defined once in `DbDataKit.Join` (`HostJoinPaths.Product`, `JoinTokenText.MaxLifetime`).
+
 ## Open questions
+
+- Step 2: a console whose volume is lost while the signer keeps a current console certificate needs a command on the signer's machine that
+  revokes it, so the console can get a new one.

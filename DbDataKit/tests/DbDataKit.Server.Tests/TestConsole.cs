@@ -161,12 +161,12 @@ public static class TestJoins
     {
         var product = kind == DbDataKit.Trust.SuiteKinds.Proxy ? DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy64.DataFolder : kind;
         var closed = DbDataKit.Web.Trust.ServerRoles.Close(ceiling);
-        var minted = await joins.MintAsync(new DbDataKit.Web.Trust.JoinScope(product, closed, group), "test", "Test", ct: ct);
+        var minted = await joins.MintAsync(new DbDataKit.Web.Trust.JoinScope(product, closed, group), "test", "Test", audited: false, ct: ct);
         var request = Convert.ToBase64String(DbDataKit.Trust.SuiteCredential.Request(key));
         var join = new DbDataKit.Web.Trust.JoinRequest("j-" + Guid.NewGuid().ToString("N")[..12], minted.Record.Verifier, null, product, group, id, id, $"https://{host}:7822",
-            new string('a', 64), DbDataKit.Web.Trust.Base64Url.Encode(new byte[32]), CertificateRequest: request);
+            new string('a', 64), System.Buffers.Text.Base64Url.EncodeToString(new byte[32]), CertificateRequest: request);
         var proof = DbDataKit.Web.Trust.JoinTokens.KeyFor(minted.Token)!.Sign(DbDataKit.Web.Trust.JoinProof.Request(trust.RootFingerprint, join));
-        join = join with { Proof = DbDataKit.Web.Trust.Base64Url.Encode(proof) };
+        join = join with { Proof = System.Buffers.Text.Base64Url.EncodeToString(proof) };
         return await trust.IssueAsync(new DbDataKit.Trust.SuiteJoinClaim(DbDataKit.Trust.SuiteName.Of(kind, group ?? DbDataKit.Trust.SuiteKinds.DefaultGroup(kind), id), [host],
             DbDataKit.Web.Trust.ServerRoles.Names(closed), Convert.FromBase64String(request), DbDataKit.Trust.SuiteJoinClaim.ServerJoin,
             System.Text.Json.JsonSerializer.Serialize(join, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))), ct);

@@ -240,7 +240,7 @@ public sealed class ProxySourcesThroughConsoleTests : IAsyncLifetime
         Assert.NotEqual(lost, proxyId);
         var (early, refusedEarly) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");
         Assert.True(early == HttpStatusCode.Conflict && ((string?)refusedEarly!["error"])!.Contains("is still registered", StringComparison.Ordinal), $"{early} {refusedEarly}");
-        Assert.True(instances.Remove(lost));
+        Assert.True(await instances.RemoveAsync(lost, TestContext.Current.CancellationToken));
 
         var (replaced, after) = await As(adminId, HttpMethod.Post, $"/api/config/servers/{proxyId}/replace?from={lost}");
         Assert.True(replaced == HttpStatusCode.OK && !(bool)after!["behind"]!, $"{replaced} {after}");

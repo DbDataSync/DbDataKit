@@ -10,7 +10,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Signer;
 
 /// <summary>A call the signer's rules refused; the message says why, and is what the console is told.</summary>
-public sealed class SignerRefusedException(string message) : Exception(message);
+public sealed class SignerRefusedException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>What the signer's records say now.</summary>
 /// <param name="Root">The SHA-256 of the suite's root.</param>
@@ -146,12 +146,12 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         if (token?.Verifier is not { } verifier || Base64Url.Decode(verifier) is not { Length: ConsoleSigningKey.PublicKeyLength })
             throw new SignerRefusedException("the token's verifier is missing or not a 32-byte key");
-        if (token.Product is not { } product || (product != HostProduct && SuiteKinds.ForProduct(product) is null))
+        if (token.Product is not { } product || (product != HostJoinPaths.Product && SuiteKinds.ForProduct(product) is null))
             throw new SignerRefusedException($"the token is for '{token.Product}', which is not a server or a machine that joins the suite");
         if (token.Group is { } group && SuiteName.Parse($"{SuiteName.Scheme}:runner:{group}:x") is null)
             throw new SignerRefusedException($"the token's group '{group}' is not a group name (letters, digits and . _ -)");
-        if (token.ExpiresAt is not { } expires || expires <= now || expires > now + MaxTokenLife + SuiteClock.Tolerance)
-            throw new SignerRefusedException($"a join token lives at most {MaxTokenLife.TotalHours:0} hours from now");
+        if (token.ExpiresAt is not { } expires || expires <= now || expires > now + JoinTokenText.MaxLifetime + SuiteClock.Tolerance)
+            throw new SignerRefusedException($"a join token lives at most {JoinTokenText.MaxLifetime.TotalHours:0} hours from now");
         await Records.ChangeAsync(book =>
         {
             if (book.Tokens.Any(t => t.Verifier == verifier)) throw new SignerRefusedException("the signer recorded a token with this verifier before");
@@ -161,11 +161,6 @@ public sealed class SuiteSigner : IDisposable
         return SignerAnswer.Ok();
     }
 
-    /// <summary>The product of a machine's token, which a host service spends.</summary>
-    public const string HostProduct = "host";
-
-    /// <summary>The longest a join token lives.</summary>
-    public static readonly TimeSpan MaxTokenLife = TimeSpan.FromHours(24);
 
     private async Task<SignerAnswer> CancelTokenAsync(string? verifier, CancellationToken ct)
     {
@@ -198,7 +193,7 @@ public sealed class SuiteSigner : IDisposable
             throw new SignerRefusedException("the join names no instance or no address");
         SuiteName name;
         try { name = SuiteName.Of(kind, group, join.InstanceId); }
-        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message); }
+        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
         if (expected is not null && expected != name) throw new SignerRefusedException($"the console asked for a certificate for {expected}, and the token and the join give {name}");
         return Issued(await IssueAsync(join.CertificateRequest, name, [address.IdnHost], token.Ceiling, null, ct, spend: verifier));
     }
@@ -211,7 +206,7 @@ public sealed class SuiteSigner : IDisposable
         var token = await WaitingTokenAsync(verifier, ct);
         if (join.Proof is null || Base64Url.Decode(join.Proof) is not { } proof || !ConsoleSigningKey.Verify(Base64Url.Decode(verifier), HostJoinProof.Join(Authority.Fingerprint, join), proof))
             throw new SignerRefusedException("the join's proof does not verify with the token's key over this suite's root");
-        if (token.Product != HostProduct) throw new SignerRefusedException($"the token is for a {token.Product}, not a machine");
+        if (token.Product != HostJoinPaths.Product) throw new SignerRefusedException($"the token is for a {token.Product}, not a machine");
         if (Expected(request.Name) is not { Kind: SuiteKinds.Host } name) throw new SignerRefusedException("the console names no host for the machine");
         if (join.Machine is null) throw new SignerRefusedException("the join names no machine");
         var certificate = await IssueAsync(join.CertificateRequest, name, [join.Machine], [], join.PublicKey, ct, spend: verifier);
@@ -238,7 +233,7 @@ public sealed class SuiteSigner : IDisposable
         if (request.Instance is not { } instance) throw new SignerRefusedException("the request names no console");
         SuiteName name;
         try { name = SuiteName.Of(SuiteKinds.Console, null, instance); }
-        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message); }
+        catch (ArgumentException ex) { throw new SignerRefusedException(ex.Message, ex); }
         var current = await Records.ReadAsync(book => book.Certificates.FirstOrDefault(c => c.RevokedAt is null && c.NotAfter > now
             && SuiteName.Parse(c.Name) is { Kind: SuiteKinds.Console }), ct);
         if (current is not null)
@@ -261,7 +256,7 @@ public sealed class SuiteSigner : IDisposable
     private static X509Certificate2 Load(string base64)
     {
         try { return X509CertificateLoader.LoadCertificate(Convert.FromBase64String(base64)); }
-        catch (Exception ex) when (ex is FormatException or CryptographicException) { throw new SignerRefusedException("the certificate is not base64 DER of a certificate: " + ex.Message); }
+        catch (Exception ex) when (ex is FormatException or CryptographicException) { throw new SignerRefusedException("the certificate is not base64 DER of a certificate: " + ex.Message, ex); }
     }
 
     // a certificate this signer issued, not revoked and not ended
@@ -282,7 +277,7 @@ public sealed class SuiteSigner : IDisposable
         var now = _clock.GetUtcNow();
         X509Certificate2 certificate;
         try { certificate = Authority.Issue(Convert.FromBase64String(request!), name, addresses, ceiling, now); }
-        catch (Exception ex) when (ex is SuiteIssueException or ArgumentException) { throw new SignerRefusedException(ex.Message); }
+        catch (Exception ex) when (ex is SuiteIssueException or ArgumentException) { throw new SignerRefusedException(ex.Message, ex); }
         try
         {
             await Records.ChangeAsync(book =>
@@ -348,7 +343,7 @@ public sealed class SuiteSigner : IDisposable
             var text = request.PolicyText ?? row?.Text;
             TrustPolicy policy;
             try { policy = text is null ? TrustPolicy.Empty : TrustPolicy.Read(text, TrustPolicy.FileName); }
-            catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message); }
+            catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
             var revoked = Revoked(book, now);
             var issued = IssuedList(book, now);
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(

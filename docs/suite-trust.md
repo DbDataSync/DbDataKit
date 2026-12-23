@@ -4,29 +4,30 @@ A **trusted suite peer** (a peer, for short) is anything that holds a suite cert
 control service, a Gateway, a Runner, the Workspace, the host service on each machine, the ODBC proxy) and each OpenBao node. People and their
 command lines are not peers: they sign in with their own token. The terms are defined in [architecture.md](architecture.md#terms).
 
-The suite has its own certificate authority. It issues each trusted suite peer a certificate when the peer joins, and renews it before it ends. One policy,
-written in the console's configuration repository and signed by the authority, says what each peer may do on another. Each peer keeps a copy of
+The suite has its own certificate authority, whose keys the signer holds. The signer issues each trusted suite peer a certificate when the peer joins,
+and renews it before it ends. One policy, written in the console's configuration repository and signed by the signer, says what each peer may do on
+another. Each peer keeps a copy of
 the policy and decides by it, so the rules hold while the console is down.
 
 ## The suite's authority
 
-The console opens the suite's authority when it first starts. It makes three keys, all ECDSA P-256:
+The signer opens the suite's authority when it first starts. It makes three keys, all ECDSA P-256:
 
 - **The root**, valid ten years. It signs only the two keys below. Its certificate is the one trust anchor every trusted suite peer keeps, and its SHA-256
   fingerprint is what a join command pins.
 - **The issuing key**, which signs trusted suite peers' certificates.
 - **The policy key**, which signs the published policy.
 
-The console keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's volume:
+The signer keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's volume:
 
 ```
 $ echo 'a passphrase of twelve characters or more' | dbdatakit-console trust export-root /secure/suite-root.sealed
-The suite's root is sealed in /secure/suite-root.sealed and no longer on this console. Keep the file and its passphrase apart, off this machine.
+The suite's root is sealed in /secure/suite-root.sealed and no longer held by the signer. Keep the file and its passphrase apart, off this machine.
 ```
 
-Keep the sealed file and its passphrase apart, off the console's machine. The console then holds only the issuing and policy keys.
+Keep the sealed file and its passphrase apart, off the console's machine. The signer then holds only the issuing and policy keys.
 
-When the console's issuing or policy key may have been stolen, make new ones from the sealed root:
+When the issuing or policy key may have been stolen, make new ones from the sealed root:
 
 ```
 $ echo '<passphrase>' | dbdatakit-console trust replace-keys /secure/suite-root.sealed
@@ -36,8 +37,37 @@ The issuing key and the policy key are new. Start the console again: it publishe
 Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key. A lost
 root means every peer joins again.
 
-`dbdatakit-console trust status` shows the root's fingerprint, whether the console still holds the root, the policy's number, and the certificates
-issued and revoked.
+`dbdatakit-console trust status` shows the root's fingerprint, whether the signer still holds the root, the policy's number, the certificates
+issued and revoked, and where the signer runs:
+
+```
+$ dbdatakit-console trust status
+The suite's root is sha256:3f0c...; it is kept only in its sealed export.
+The policy is number 1798105200; 6 certificates are current, 1 of them revoked.
+The keys are held by the signer in the console's process.
+```
+
+## The signer
+
+The signer holds the suite's keys and decides by its own rules what it issues and signs. The console asks it; the signer refuses what its rules do
+not allow, and the console passes the refusal on:
+
+- **A server's certificate**: only for a join token the console recorded with the signer when it made the token, still waiting, and only when the
+  join is signed with that token over the suite's root. The certificate names the token's kind, group and ceiling, and the signer marks the token
+  spent, so a token joins once.
+- **A machine's host certificate**: the same, for a machine's token, signed by the host service's join.
+- **A renewal**: only of a certificate the signer issued and did not revoke, with the proof signed with the peer's current key (see "Renewal"), and
+  never while it waits for a person to confirm a restore. The new certificate names what the old one named.
+- **The console's own certificate**: once, while the signer holds no current certificate for a console. After that the console renews it like any
+  peer.
+- **The policy**: only from a policy file that reads. The signer numbers it, and lists the certificates it issued and revoked from its own records.
+
+A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
+
+The signer keeps what it did in `signer/signer-records.json` in the console's volume: the tokens recorded with it, the certificates it issued and
+revoked, and the last policy it signed. Today the signer runs in the console's process and keeps its keys in the console's secret store. A console
+that issued certificates before it had a signer hands its records to the signer once, at its first start with one: the certificates it issued and
+the policy's number. The signer takes such records only while it has none of its own.
 
 ## A trusted suite peer's certificate
 
@@ -63,7 +93,8 @@ used there.
 Its start is backdated by five minutes, the one clock tolerance every check uses, so a trusted suite peer whose clock is a little behind accepts a certificate
 issued a moment ago.
 
-What a certificate says comes from the join token the console made: its kind, group, ceiling and names. A trusted suite peer cannot ask for another kind or group.
+What a certificate says comes from the join token the console made and recorded with the signer: its kind, group, ceiling and names. A trusted suite
+peer cannot ask for another kind or group.
 
 ## Joining
 
@@ -79,8 +110,8 @@ A machine's host service joins the same way, with `sudo dbdatakit join --console
 The command names the port two above the console's web address. When the console was started with `--peers-listen` on another port, give that
 address to `setup invite` as `--peers-url https://console.example.com:9443`; it must have the same host as the console's address.
 
-The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console issues the certificate and
-answers it with the join. A renewed console certificate never breaks a join, because the command pins the root.
+The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console hands the join to
+the signer, which issues the certificate, and answers the join with it. A renewed console certificate never breaks a join, because the command pins the root.
 
 TLS never sends the root itself, so the joining trusted suite peer first reads the root from `GET /api/v1/trust/root` on the console's listener for peers.
 It keeps the root only when its fingerprint is the one in the command. Every call after that, the join included, takes only a console certificate
@@ -137,24 +168,26 @@ What the policy allows:
   policy is read, naming its line.
 - `stale_days` is the staleness ceiling below, from 1 to 30 days, 7 when it is not set.
 
-A file that cannot be read is refused, naming the file, the line and what is wrong. The console keeps publishing the last policy it could read.
+A file that cannot be read is refused, naming the file, the line and what is wrong. The signer refuses it as well, and the console keeps publishing
+the last policy the signer signed.
 
 An administrator edits the policy on the console's Trust policy screen, linked from the Servers page. The screen saves the text only when it reads as a policy,
 commits it to the configuration repository and publishes it at once; a text that does not read is refused with the line and the reason, and
 nothing changes.
 
-The console publishes the policy to every trusted suite peer as `published-policy/1`, signed with the policy key. The published policy also carries:
+The console publishes the policy to every trusted suite peer as `published-policy/1`, signed by the signer with the policy key. The published policy
+also carries:
 
 - a number, which grows whenever what the policy says changes;
 - its issue time and the time of the next update, one hour later;
 - the revocation list;
-- the serial, kind and group of every certificate the console issued;
+- the serial, kind and group of every certificate the signer issued;
 - the issuing keys in use;
 - the console's token key.
 
 A trusted suite peer refuses a policy that the suite's policy key did not sign, naming where it came from, and a policy with a lower number than the one it holds.
 
-The console signs the policy again every hour even when nothing changed: the same number, a new issue time. It pushes the policy to every server it
+The console has the signer sign the policy again every hour even when nothing changed: the same number, a new issue time. It pushes the policy to every server it
 manages at once when the policy changes, and every hour. A trusted suite peer also fetches it when it has held its copy for an hour.
 
 Every policy change that lets a trusted suite peer read a secret or a source it could not read before raises an alert on Monitoring, and so does every peer
@@ -162,12 +195,12 @@ that joins.
 
 ## Revocation
 
-Forgetting an instance or a machine on the console revokes every certificate issued for it. The console publishes the revocation list with the next
-policy, at once. Each trusted suite peer refuses a revoked certificate. A peer that cannot reach the console accepts a revoked certificate until it hears of
-the revocation, and at most until the certificate ends. The console refuses to renew a revoked certificate.
+Forgetting an instance or a machine on the console has the signer revoke every certificate it issued for it. The console publishes the revocation
+list with the next policy, at once. Each trusted suite peer refuses a revoked certificate. A peer that cannot reach the console accepts a revoked certificate until it hears of
+the revocation, and at most until the certificate ends. The signer refuses to renew a revoked certificate.
 
-A trusted suite peer also refuses a certificate that is not on the console's list of issued certificates. A certificate made with a copy of the issuing key,
-outside the console, shows on every peer as a refusal.
+A trusted suite peer also refuses a certificate that is not on the signer's list of issued certificates. A certificate made with a copy of the issuing
+key, outside the signer, shows on every peer as a refusal.
 
 ## On each trusted suite peer
 
@@ -205,9 +238,9 @@ A trusted suite peer renews its certificate on the console's listener for peers,
 a proof: the new key's certificate request, a random value and the time, signed with the peer's current key. The console takes each random value
 once, and only within the clock tolerance, so a recorded renewal cannot be replayed.
 
-The console refuses a renewal:
+The signer refuses a renewal:
 
-- from a certificate it revoked, or one it did not issue;
+- from a certificate it revoked, one it did not issue, or one that ended;
 - without the proof, or with a proof signed by another key;
 - while it is waiting for a person to confirm a restore (below).
 
@@ -235,9 +268,9 @@ A person with the viewer role sees the kind of failure without its message.
 
 ## A restored console
 
-The policy's number is never below the current time in seconds. A console restored from a backup therefore publishes above anything it published
-before. When a trusted suite peer holds a higher number than the console's own, the console knows it was restored. It then refuses every renewal until a person
-checks what was forgotten since the backup and runs `dbdatakit-console trust confirm-restore`.
+The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
+signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
+renewal until a person checks what was forgotten since the backup and runs `dbdatakit-console trust confirm-restore`.
 
 ## Every call between trusted suite peers
 
@@ -311,8 +344,8 @@ port forwarding on Linux. Calls between trusted suite peers pass through the fro
 
 ## Planned changes
 
-- **In progress**: The keys that make the suite's trust move into a DbDataKit service of their own, the signer, in its own container reached only from the
-  console's container. The signer issues and signs by its own rules, keeps its own list of approvers, and asks a second administrator to approve a
-  change that widens access. A sensitive action on the console needs a fresh passkey sign-in. Until then the console holds the issuing and policy keys.
+- **In progress**: The signer moves into a DbDataKit service of its own, in its own container reached only from the console's container through the
+  host. It keeps its own list of approvers and asks a second administrator to approve a change that widens access. A sensitive action on the
+  console needs a fresh passkey sign-in. Until then the signer runs in the console's process and keeps its keys in the console's secret store.
 - **Planned**: Each trusted suite peer is sent only its zones' part of the policy: the rules, issued certificates and secret names of the zones it belongs to.
 - **Planned**: The staleness ceiling can be set per group, and a signed policy can be imported from a file on a trusted suite peer that cannot reach the console.

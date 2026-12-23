@@ -63,7 +63,7 @@ public sealed record HostOutcome<T>(int Status, T? Answer, string? Reason, strin
 public sealed partial class ConsoleHosts(StateDatabase state, ConsoleJoins joins, InstanceRegistry? registry = null, TimeProvider? clock = null, ConsoleSuiteTrust? trust = null)
 {
     /// <summary>The product a machine's token is recorded under among the console's join tokens.</summary>
-    public const string Product = "host";
+    public const string Product = HostJoinPaths.Product;
 
     /// <summary>The services a machine's host service runs and joins to the console.</summary>
     public static readonly IReadOnlyList<SuiteService> Services = [SuiteServices.Gateway, SuiteServices.Runner, SuiteServices.Workspace];
