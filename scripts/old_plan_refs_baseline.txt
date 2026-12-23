@@ -737,7 +737,6 @@ DbDataSync/src/DbDataSync.Scripting/SegmentExpander.cs: 1
 DbDataSync/src/DbDataSync.State/ChangeWatermarkStore.cs: 1
 DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj: 2
 DbDataSync/src/DbDataSync.State/DrainRequests.cs: 3
-DbDataSync/src/DbDataSync.State/IInitialLoadEnqueuer.cs: 1
 DbDataSync/src/DbDataSync.State/Models.cs: 1
 DbDataSync/src/DbDataSync.State/RunLockStore.cs: 1
 DbDataSync/src/DbDataSync.State/RunMetricsStore.cs: 1
@@ -745,7 +744,6 @@ DbDataSync/src/DbDataSync.State/RunnerPassRecord.cs: 3
 DbDataSync/src/DbDataSync.State/StateDatabase.Factory.cs: 1
 DbDataSync/src/DbDataSync.State/StateDatabase.cs: 4
 DbDataSync/src/DbDataSync.State/StateOwnerUnavailableException.cs: 1
-DbDataSync/src/DbDataSync.State/SyncLineageRuns.cs: 2
 DbDataSync/src/DbDataSync.State/SyncRunHistory.cs: 3
 DbDataSync/src/DbDataSync.State/SyncStateModule.cs: 6
 DbDataSync/src/DbDataSync.State/TaskRunStore.cs: 4
@@ -755,7 +753,7 @@ DbDataSync/src/DbDataSync.TaskRunner/DbDataSync.TaskRunner.csproj: 6
 DbDataSync/src/DbDataSync.TaskRunner/EngineComposition.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/PositionLogTracking.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/RunExecutor.cs: 11
-DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainBulkLoads.cs: 6
+DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainBulkLoads.cs: 5
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainJob.cs: 21
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainLoop.cs: 4
 DbDataSync/src/DbDataSync.TaskRunner/Runner/DrainQueue.cs: 1
@@ -803,7 +801,7 @@ DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresFailureTextTests.cs: 
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresNativeTypeTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresTableListingTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/SyncPositionLogTrackingTests.cs: 1
-DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 2
+DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TriggerAuditReaderTests.cs: 3
 DbDataSync/tests/DbDataSync.Scripting.Tests/ScriptTestServiceTests.cs: 2
 DbDataSync/tests/DbDataSync.State.Tests/CrossEngineStateTests.cs: 1
@@ -813,7 +811,7 @@ DbDataSync/tests/DbDataSync.State.Tests/PassRecordTextTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/RunMetricsStoreTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/StateDatabaseTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/StateDialectRegistryTests.cs: 1
-DbDataSync/tests/DbDataSync.State.Tests/SyncLineageTests.cs: 4
+DbDataSync/tests/DbDataSync.State.Tests/SyncLineageTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/SyncRunHistoryTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/TaskRunStoreTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/WatermarkCheckpointTests.cs: 1
@@ -822,13 +820,12 @@ DbDataSync/tests/DbDataSync.TaskRunner.Tests/ChangeApplyTargets.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/DbDataSync.TaskRunner.Tests.csproj: 3
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/PositionLogEnginesTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/PositionLogTrackingTests.cs: 1
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/RealInitialLoadEnqueuer.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/ReplicationPairsTests.cs: 4
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorIntegrationTests.cs: 4
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainBulkLoadsTests.cs: 3
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainLoopTests.cs: 1
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainOnTheRunnerTests.cs: 20
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainOnTheRunnerTests.cs: 19
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainPlanningGapsTests.cs: 1
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainRequestsTests.cs: 2
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/ProtocolRunnerStateTests.cs: 2
@@ -1167,7 +1164,6 @@ Shared/src/DbDataKit.Lineage/LineageDescriptions.cs: 1
 Shared/src/DbDataKit.Lineage/LineageFreshness.cs: 1
 Shared/src/DbDataKit.Lineage/LineageIdentity.cs: 2
 Shared/src/DbDataKit.Lineage/LineageJson.cs: 2
-Shared/src/DbDataKit.Lineage/LineageKeeper.cs: 1
 Shared/src/DbDataKit.Lineage/LineageQuality.cs: 2
 Shared/src/DbDataKit.Lineage/LineageStore.cs: 3
 Shared/src/DbDataKit.Lineage/PackageLineage.cs: 2
@@ -1590,7 +1586,7 @@ Shared/src/DbDataKit.Sync.Core/Sql/SharedConnection.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeReader.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeWriter.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/PositionLogScope.cs: 1
-Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs: 7
+Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs: 4
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetTableMissingException.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Generic/ChangeApplyWriter.cs: 2
 Shared/src/DbDataKit.Sync.Drivers.Generic/DeleteInsertWriter.cs: 2
@@ -1867,7 +1863,6 @@ Shared/tests/DbDataKit.Lineage.Cli.Tests/DeploymentVerbsTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/ContractGuardTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/ExternalSystemLineageTests.cs: 2
 Shared/tests/DbDataKit.Lineage.Tests/LineageDescriptionTests.cs: 1
-Shared/tests/DbDataKit.Lineage.Tests/LineageKeeperTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/LineageQualityTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/LineageRunJsonTests.cs: 1
 Shared/tests/DbDataKit.Lineage.Tests/LineageStoreTests.cs: 1
