@@ -180,7 +180,7 @@ The `integration` kind of the Workspace server (`IProjectKind`; `DbDataKit.Autho
 | New project | The template writes a manifest, one job class and one test. |
 | Check | The draft is built into a scratch folder and nothing is kept. The compile's errors and the manifest's problems are the check's findings, each with its file and line. |
 | Build | The draft is built into `builds/<project>/<id>/artifact/` (`package.yaml` and `files/`), and `package.lock` is written into the draft. The build's result names the package, its tasks and its language (`csx` or `compiled`). |
-| Test | The tests are not run in the Workspace: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet. The build's result says so. |
+| Test | The tests are not run in the Workspace: they run the integration's code, which runs only in the Workspace's sandbox, and the sandbox is not built yet. The build's result and the integration panel say so; the build still checks the manifest's tasks against the job classes. |
 | Version | A commit in the project's git workspace is the version; the Runner numbers what it receives. |
 | Publish | `POST .../builds/{build}/publish` with a Runner target and channel stages the package on the channel; files the Runner has are not sent, and `bind` fills the channel's slots. |
 

@@ -582,7 +582,7 @@ only way out.
 
 ## Needs from other subjects
 
-- CLI-8: whether the Workspace starts a Runner test run for an integration that SANDBOX-6 replaces (CLI-P35); the Workspace already builds integrations in its own process.
+- CLI-8: the Workspace builds integrations in its own process and runs none of their tests (`docs/integrations.md`, "Authoring, build, test and publish"); SANDBOX-6 adds the test run in the Workspace's sandbox.
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

@@ -7,4 +7,5 @@ Built:
 - The build does not run tests; result and panel say why (CLI-P35, A built).
 - Docs: docs/integrations.md, DbDataWorkspace/README.md and CLAUDE.md, release note.
 
-Open: CLI-P35 and CLI-P36 await the owner; the PR waits for their answers. When answered: write the answers into docs/integrations.md, remove the proposals, remove or rewrite the CLI-8 row and SANDBOX's references, delete this file.
+CLI-P35 answered by the owner: A (recorded; docs/integrations.md describes it).
+Open: CLI-P36 awaits the owner; the PR waits for its answer. When answered: write it into docs/integrations.md, remove the proposal, remove the CLI-8 row and clear SANDBOX's references to CLI-8, delete this file.

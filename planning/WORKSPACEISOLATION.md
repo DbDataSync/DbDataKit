@@ -14,7 +14,7 @@ whom" and "Planned architecture changes").
 - The Workspace service never calls a Runner or a Gateway and does not hold a publisher key. The console deploys a build, runs its tasks, tests its
   bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these are gone (unknown routes, 404; the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
 - An integration project is built in the Workspace's own process (`DbDataKit.Runner.Packaging`), which runs none of its code and starts no program;
-  its NuGet restores go through the outbound list. Its tests are not run in the Workspace until SANDBOX-6 (CLI-P35). An app build's Bun runs as a sandboxed run, or as a child
+  its NuGet restores go through the outbound list. Its tests are not run in the Workspace until SANDBOX-6 (`docs/integrations.md`). An app build's Bun runs as a sandboxed run, or as a child
   process when `sandbox.missing` is `allow`. Build and Sync run in the Workspace's own process (`InProcessBuildEngine`, Sync's libraries).
 - A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` is gone (404). For now: SANDBOX-6 moves the
   test into the Workspace's sandbox.
