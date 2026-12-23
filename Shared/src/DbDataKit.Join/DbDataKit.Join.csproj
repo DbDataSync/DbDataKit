@@ -12,6 +12,8 @@
     <InternalsVisibleTo Include="DbDataKit.Web" />
     <InternalsVisibleTo Include="DbDataKit.Web.Tests" />
     <InternalsVisibleTo Include="DbDataKit.Host" />
+    <InternalsVisibleTo Include="DbDataKit.Signer" />
+    <InternalsVisibleTo Include="DbDataKit.Signer.Tests" />
     <InternalsVisibleTo Include="dbdatakit-console" />
     <InternalsVisibleTo Include="DbDataKit.Server.Tests" />
   </ItemGroup>

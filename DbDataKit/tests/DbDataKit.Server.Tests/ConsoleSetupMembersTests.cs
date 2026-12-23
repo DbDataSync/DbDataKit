@@ -57,11 +57,12 @@ public sealed class ConsoleSetupMembersTests : IDisposable
     }
 
     [Fact]
-    public void A_member_gets_one_request_until_its_token_ends_unused()
+    public async Task A_member_gets_one_request_until_its_token_ends_unused()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-12-10T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         var state = TestConsole.StateOf(_directory);
-        var joins = new ConsoleJoins(state, clock: clock);
+        using var issuer = new DbDataKit.Trust.LocalSuiteIssuer();
+        var joins = new ConsoleJoins(state, clock: clock, suite: issuer);
         var certificate = ConsoleHost.Certificate(_directory);
         var fingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
         var gateway = new ConsoleSetupMembers.Member("gateway", Path.Combine(Join, "gateway"));
@@ -69,7 +70,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         var console = new Uri("https://console:7800");
 
         // the first start: a request for each member, with an admin token for its server, audited as the console's own
-        var written = ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock);
+        var written = await ConsoleSetupMembers.WriteRequestsAsync([gateway, runner], joins, console, fingerprint, clock);
         Assert.Equal([ServerJoin.RequestPath(gateway.Folder), ServerJoin.RequestPath(runner.Folder)], written);
         var request = JoinRequestFile.Read(written[0])!;
         Assert.Equal(("https://console:7800", fingerprint, (Uri?)null), (request.Console.GetLeftPart(UriPartial.Authority), request.SuiteRoot, request.Address));
@@ -85,21 +86,21 @@ public sealed class ConsoleSetupMembersTests : IDisposable
 
         // a start while the tokens wait writes nothing, even when a member took its request already
         File.Delete(written[0]);
-        Assert.Empty(ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock));
+        Assert.Empty(await ConsoleSetupMembers.WriteRequestsAsync([gateway, runner], joins, console, fingerprint, clock));
         Assert.False(File.Exists(written[0]));
 
         // the Gateway joined (its token is spent) and the Runner's token was cancelled on the Add a server screen: neither gets another
         joins.Tokens.Update(tokens.Single(t => t.Product == "gateway").Id, t => t with { SpentAt = clock.GetUtcNow() });
-        joins.Cancel(tokens.Single(t => t.Product == "runner").Id);
+        await joins.CancelAsync(tokens.Single(t => t.Product == "runner").Id);
         clock.Advance(TimeSpan.FromHours(1));
-        Assert.Empty(ConsoleSetupMembers.WriteRequests([gateway, runner], joins, console, fingerprint, clock));
+        Assert.Empty(await ConsoleSetupMembers.WriteRequestsAsync([gateway, runner], joins, console, fingerprint, clock));
 
         // a member whose token ended unused gets a new request at the next start, replacing the one that ended
         var workspace = new ConsoleSetupMembers.Member("workspace", Path.Combine(Join, "workspace"));
-        var first = Assert.Single(ConsoleSetupMembers.WriteRequests([workspace], joins, console, fingerprint, clock));
+        var first = Assert.Single(await ConsoleSetupMembers.WriteRequestsAsync([workspace], joins, console, fingerprint, clock));
         var ended = JoinRequestFile.Read(first)!.Token;
         clock.Advance(JoinTokens.DefaultLifetime + TimeSpan.FromMinutes(1));
-        Assert.Single(ConsoleSetupMembers.WriteRequests([gateway, runner, workspace], joins, console, fingerprint, clock));
+        Assert.Single(await ConsoleSetupMembers.WriteRequestsAsync([gateway, runner, workspace], joins, console, fingerprint, clock));
         Assert.NotEqual(ended, JoinRequestFile.Read(first)!.Token);
     }
 
