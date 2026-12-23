@@ -124,6 +124,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     public void Dispose()
     {
         _gate.Dispose();
+        _publishing.Dispose();
         _authority?.Dispose();
     }
 
@@ -372,6 +373,16 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     public async Task<string> PublishAsync(long? held, CancellationToken ct)
     {
         var consoleKey = Base64Url.Encode((await _keys.GetOrCreateAsync(ct)).Key.PublicKey);
+        // one publish at a time: two that both find no row would both insert it
+        await _publishing.WaitAsync(ct);
+        try { return Publish(held, consoleKey); }
+        finally { _publishing.Release(); }
+    }
+
+    private readonly SemaphoreSlim _publishing = new(1, 1);
+
+    private string Publish(long? held, string consoleKey)
+    {
         var row = ReadRow();
         var (policy, text, _) = ReadPolicyFile(row?.RulesText);
         var revoked = RevokedList();
