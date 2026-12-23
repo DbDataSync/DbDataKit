@@ -4,9 +4,24 @@ using DbDataKit.State;
 namespace DbDataKit.Scheduling;
 
 /// <summary>
-/// The durable work queue of one service on the <c>scheduling</c> module (plan 29a Q11): the same behaviour and the same public methods as <see cref="WorkQueueStore"/>, which it replaces
-/// when each product moves (Q17, Q22). See that class for what may run together and how leases work; both are unchanged. The clock is the database's (<see cref="StateDatabase.Time"/>),
-/// and an item's run id is a UUID.
+/// The durable work queue of one service on the <c>scheduling</c> module, shared by the processes that hand out work and the workers that do it: nothing else needs to reach into
+/// another process, because the table is the mechanism. The clock is the database's (<see cref="StateDatabase.Time"/>), and an item's run id is a UUID.
+/// <para>
+/// **What may run together.** One item per (owner, kind, subject, part) is in flight at a time: enqueueing the same thing again finds the first (see
+/// <see cref="EnqueueOrThrow"/> for the callers that must not). A claim is refused while running work conflicts with it:
+/// <list type="bullet">
+/// <item>the same kind of work on the same subject, when either item has no part (a whole-subject item and a part of it exclude each other; two different parts do not);</item>
+/// <item>work with the same non-empty resource, anywhere in the service (two subjects that write one target take turns), up to the resource's limit;</item>
+/// <item>a full lane: at most <c>maxRunningInLane</c> items of one lane are claimed or running for one owner.</item>
+/// </list>
+/// </para>
+/// <para>
+/// **Leases.** A claim lasts <see cref="LeaseDuration"/> from the moment it is made or last renewed with a heartbeat. A worker that stops renewing loses the item when expired
+/// claims are released, so work held by a worker that died does not block its subject forever.
+/// </para>
+/// <para>
+/// The run record (run history, timings) is the caller's: this table says what is waiting and what is running, and nothing about how it went.
+/// </para>
 /// </summary>
 /// <param name="database">The state database; its modules include <see cref="SchedulingModule.Module"/>.</param>
 /// <param name="service">The service whose queue this is. Every statement is scoped to it.</param>
@@ -16,10 +31,13 @@ public sealed class ModuleWorkQueueStore(StateDatabase database, string service)
     private const string InFlight = "status IN ('Pending','Claimed','Running')";
     private const string Held = "status IN ('Claimed','Running')";
 
-    public const string NoPart = WorkQueueStore.NoPart;
+    /// <summary>The part of an item that has none; not null, because the column is in a unique index.</summary>
+    public const string NoPart = "";
 
-    public static readonly TimeSpan DefaultLease = WorkQueueStore.DefaultLease;
+    /// <summary>How long a claim lasts without a heartbeat when the claimer does not say.</summary>
+    public static readonly TimeSpan DefaultLease = TimeSpan.FromMinutes(5);
 
+    /// <summary>The lease a claim takes unless it is given another.</summary>
     public TimeSpan LeaseDuration { get; init; } = DefaultLease;
 
     private DateTimeOffset Now() => database.Time.GetUtcNow();

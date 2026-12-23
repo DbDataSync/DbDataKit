@@ -223,7 +223,7 @@ internal sealed class InProcessRun : IRunBackend
 
     // ---- data quality results (plan 35 I3): the quality module of this run's state when it has one (a run simulator's does), each result under this run's id
 
-    private QualityStore Quality() => _database.Layout?.Has(QualityModule.Name) == true ? new QualityStore(_database)
+    private QualityStore Quality() => _database.Layout.Has(QualityModule.Name) ? new QualityStore(_database)
         : throw new NotSupportedException("The results of data quality checks are kept by the runner (its quality module, written under the run's id), and this run's state has no quality module. Run the job through a runner.");
 
     public Task<decimal?> QualityBaselineAsync(string dataset, string checkId, CancellationToken ct) => Task.FromResult(Quality().Baseline(dataset, checkId));

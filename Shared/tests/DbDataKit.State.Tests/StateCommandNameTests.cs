@@ -37,9 +37,10 @@ public sealed class StateCommandNameTests
         listener.Start();
         try
         {
-            var database = new StateDatabase(path, new StateSchema(["CREATE TABLE t (a TEXT);"]));
+            var things = new StateModule("things", StateScopeKind.Install, ["CREATE TABLE {table:t} (a {{text}} NULL);"]);
+            var database = new StateDatabase(path, StateLayout.Create(StateEngineIds.Sqlite, [things], StateScope.Install));
             using var connection = database.OpenConnection();
-            using var command = database.Command("things", connection, "SELECT a FROM t WHERE a = 'ROW-VALUE-SENTINEL'");
+            using var command = database.Command("things", connection, "SELECT a FROM {table:t} WHERE a = 'ROW-VALUE-SENTINEL'");
             lock (seen) Assert.Contains(("things.select", StateEngineIds.Sqlite), seen);
             lock (seen) Assert.DoesNotContain(seen, s => s.Statement.Contains("SENTINEL") || s.Statement.Contains(' '));
         }

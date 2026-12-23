@@ -161,7 +161,7 @@ public sealed class MixedVersionGroupTests : IDisposable
         IReadOnlyList<GroupInstance> Live()
         {
             using var connection = database.OpenConnection();
-            return source.Live(new GroupInstanceContext(connection, null, database.Layout!, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
+            return source.Live(new GroupInstanceContext(connection, null, database.Layout, _clock.GetUtcNow(), _ => RunnerModule.Module.Version));
         }
 
         var live = Assert.Single(Live());
@@ -204,7 +204,7 @@ public sealed class MixedVersionGroupTests : IDisposable
         Assert.Equal(2, current.RegisteredModules().Single(m => m.Module == "runner").Version);
         // the old instance's row is still there and is read without versions now that the columns exist
         using var read = current.OpenConnection();
-        var live = Assert.Single(new StandardGroupInstanceSource().Live(new GroupInstanceContext(read, null, current.Layout!, _clock.GetUtcNow(), _ => 2)));
+        var live = Assert.Single(new StandardGroupInstanceSource().Live(new GroupInstanceContext(read, null, current.Layout, _clock.GetUtcNow(), _ => 2)));
         Assert.Equal("host-old", live.Host);
         Assert.Equal("1.0.0", live.SoftwareVersion);
         Assert.Null(live.ModuleVersions);

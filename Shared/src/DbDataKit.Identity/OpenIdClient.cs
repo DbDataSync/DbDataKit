@@ -48,7 +48,7 @@ public sealed class MemoryOpenIdAttempts(TimeProvider? clock = null) : IOpenIdAt
 }
 
 /// <summary>
-/// Attempts in the state (<see cref="OneTimeValues"/>), so any instance that shares it completes a sign-in another started (plan 20 O02b). The verifier is kept as it is: it is worth nothing without the code, which only the
+/// Attempts in the state (<see cref="IOneTimeValues"/>), so any instance that shares it completes a sign-in another started (plan 20 O02b). The verifier is kept as it is: it is worth nothing without the code, which only the
 /// browser carries, and only until the attempt expires.
 /// </summary>
 /// <param name="values">The state's one-time values.</param>

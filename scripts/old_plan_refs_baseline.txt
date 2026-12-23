@@ -807,7 +807,7 @@ DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TriggerAuditReaderTests.cs: 3
 DbDataSync/tests/DbDataSync.Scripting.Tests/ScriptTestServiceTests.cs: 2
 DbDataSync/tests/DbDataSync.State.Tests/CrossEngineStateTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/DbDataSync.State.Tests.csproj: 1
-DbDataSync/tests/DbDataSync.State.Tests/OldStateTests.cs: 3
+DbDataSync/tests/DbDataSync.State.Tests/OldStateTests.cs: 2
 DbDataSync/tests/DbDataSync.State.Tests/PassRecordTextTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/RunMetricsStoreTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/StateDatabaseTests.cs: 1
@@ -1351,15 +1351,9 @@ Shared/src/DbDataKit.Runner/Triggers/TriggerEngine.cs: 4
 Shared/src/DbDataKit.Runner/Triggers/TriggerHost.cs: 1
 Shared/src/DbDataKit.Runner/Triggers/TriggerOptions.cs: 2
 Shared/src/DbDataKit.Runner/Triggers/WebhookReceiver.cs: 3
-Shared/src/DbDataKit.Scheduling/JobPauseStore.cs: 1
-Shared/src/DbDataKit.Scheduling/JobStateStore.cs: 1
-Shared/src/DbDataKit.Scheduling/ModuleStores.cs: 1
-Shared/src/DbDataKit.Scheduling/ModuleWorkQueueStore.cs: 5
+Shared/src/DbDataKit.Scheduling/ModuleWorkQueueStore.cs: 4
 Shared/src/DbDataKit.Scheduling/README.md: 2
-Shared/src/DbDataKit.Scheduling/RunLockStore.cs: 1
-Shared/src/DbDataKit.Scheduling/SchedulingModule.cs: 3
-Shared/src/DbDataKit.Scheduling/WorkQueueSchema.cs: 1
-Shared/src/DbDataKit.Scheduling/WorkQueueStore.cs: 1
+Shared/src/DbDataKit.Scheduling/SchedulingModule.cs: 1
 Shared/src/DbDataKit.Schema/Planning/StructurePlanner.cs: 2
 Shared/src/DbDataKit.Schema/README.md: 1
 Shared/src/DbDataKit.Schema/Reading/CatalogShapes.cs: 1
@@ -1460,13 +1454,12 @@ Shared/src/DbDataKit.State.Cli/StateVerifyVerb.cs: 1
 Shared/src/DbDataKit.State.Engines/EngineSupport.cs: 2
 Shared/src/DbDataKit.State.Engines/Housekeeping/StateHousekeeping.cs: 2
 Shared/src/DbDataKit.State.Engines/Housekeeping/StateHousekeepingSettings.cs: 1
-Shared/src/DbDataKit.State.Engines/README.md: 9
+Shared/src/DbDataKit.State.Engines/README.md: 7
 Shared/src/DbDataKit.State.Engines/Snapshots/SnapshotBulkLoaders.cs: 1
 Shared/src/DbDataKit.State.Engines/Snapshots/StateBackupJob.cs: 2
 Shared/src/DbDataKit.State.Engines/Snapshots/StateEndpoints.cs: 1
 Shared/src/DbDataKit.State.Engines/Snapshots/StateMoveService.cs: 3
 Shared/src/DbDataKit.State.Engines/Snapshots/StateSnapshotService.cs: 1
-Shared/src/DbDataKit.State.Engines/StateOpener.cs: 1
 Shared/src/DbDataKit.State.Engines/StateSettings.cs: 4
 Shared/src/DbDataKit.State.Engines/StateSettingsReader.cs: 2
 Shared/src/DbDataKit.State.Engines/StateSettingsResolver.cs: 2
@@ -1496,7 +1489,6 @@ Shared/src/DbDataKit.State/Delivery/SubscriptionStore.cs: 1
 Shared/src/DbDataKit.State/EngineFeatures.cs: 3
 Shared/src/DbDataKit.State/Identity/IdentityModule.cs: 6
 Shared/src/DbDataKit.State/Identity/IdentityStores.cs: 1
-Shared/src/DbDataKit.State/IdentitySchema.cs: 3
 Shared/src/DbDataKit.State/InviteStore.cs: 1
 Shared/src/DbDataKit.State/Knowledge/KnowledgeModule.cs: 9
 Shared/src/DbDataKit.State/Knowledge/KnowledgeStore.cs: 6
@@ -1513,9 +1505,7 @@ Shared/src/DbDataKit.State/Modules/StateLayout.cs: 1
 Shared/src/DbDataKit.State/Modules/StateModule.cs: 7
 Shared/src/DbDataKit.State/Modules/StateNamespaceSettings.cs: 1
 Shared/src/DbDataKit.State/Modules/StateRights.cs: 1
-Shared/src/DbDataKit.State/NotificationSchema.cs: 1
 Shared/src/DbDataKit.State/Notifications/NotificationFeedStore.cs: 1
-Shared/src/DbDataKit.State/OneTimeValues.cs: 2
 Shared/src/DbDataKit.State/Payloads/PayloadStore.cs: 2
 Shared/src/DbDataKit.State/Progress/ProgressMigration.cs: 2
 Shared/src/DbDataKit.State/Progress/ProgressModule.cs: 6
@@ -1526,7 +1516,7 @@ Shared/src/DbDataKit.State/Quality/QualityDocuments.cs: 1
 Shared/src/DbDataKit.State/Quality/QualityHealth.cs: 1
 Shared/src/DbDataKit.State/Quality/QualityModule.cs: 9
 Shared/src/DbDataKit.State/Quality/QualityStore.cs: 7
-Shared/src/DbDataKit.State/README.md: 2
+Shared/src/DbDataKit.State/README.md: 1
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
 Shared/src/DbDataKit.State/Runner/ConnectionCopies.cs: 1
 Shared/src/DbDataKit.State/Runner/RoutingCheck.cs: 4
@@ -1540,8 +1530,8 @@ Shared/src/DbDataKit.State/Snapshots/SnapshotManifest.cs: 3
 Shared/src/DbDataKit.State/Snapshots/SnapshotUseCheck.cs: 1
 Shared/src/DbDataKit.State/Snapshots/StateSnapshotImporter.cs: 2
 Shared/src/DbDataKit.State/Snapshots/StateSnapshotWriter.cs: 1
-Shared/src/DbDataKit.State/StateDatabase.cs: 6
-Shared/src/DbDataKit.State/StateDialect.cs: 5
+Shared/src/DbDataKit.State/StateDatabase.cs: 4
+Shared/src/DbDataKit.State/StateDialect.cs: 4
 Shared/src/DbDataKit.State/StateMigrator.cs: 4
 Shared/src/DbDataKit.State/StateReaderExtensions.cs: 1
 Shared/src/DbDataKit.State/StateTemplates.cs: 1
@@ -1932,7 +1922,6 @@ Shared/tests/DbDataKit.Runner.Tests/SchedulerTests.cs: 2
 Shared/tests/DbDataKit.Runner.Tests/StagingTests.cs: 1
 Shared/tests/DbDataKit.Runner.Tests/TriggerTests.cs: 1
 Shared/tests/DbDataKit.Scheduling.Tests/ModuleWorkQueueTests.cs: 1
-Shared/tests/DbDataKit.Scheduling.Tests/WorkQueueTests.cs: 1
 Shared/tests/DbDataKit.Schema.Tests/CatalogShapesTests.cs: 1
 Shared/tests/DbDataKit.Schema.Tests/FixtureHost.cs: 1
 Shared/tests/DbDataKit.Schema.Tests/SecondConsumerTests.cs: 1
@@ -2019,7 +2008,6 @@ Shared/tests/DbDataKit.State.Tests/MixedVersionGroupTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ModuleOneTimeValuesTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ModuleSessionSettingsTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/NotificationFeedStoreTests.cs: 1
-Shared/tests/DbDataKit.State.Tests/OneTimeValuesTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/PayloadStoreTests.cs: 1
 Shared/tests/DbDataKit.State.Tests/ProgressMigrationTests.cs: 2
 Shared/tests/DbDataKit.State.Tests/ProgressStoreTests.cs: 1
