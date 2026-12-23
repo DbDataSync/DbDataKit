@@ -145,6 +145,60 @@ jobs:
       - name: Lint every web package
         run: npm run lint --workspaces --if-present -- --deny-warnings
 
+  # The web packages' own tests in plain Node (vitest, and the type checks of the packages that have one), apart from the browser stories so that
+  # the job `playwright` spends its time limit on the browser.
+  web-tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Shared/web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: Shared/web/package-lock.json
+      - name: Install
+        run: npm ci
+      # The console's own tests (vitest): the module docs build, which fails for a page link that does not resolve. Nothing else ran them, so a broken link in a module's docs went unseen.
+      - name: Test the console web app
+        run: npm test -w @dbdatakit/console
+      # The shared visuals (plan 19, Y01-Y02): the view schema's validator and the renderer's component tests, on the semantic library's view fixtures. Plain Node, no browser.
+      - name: Test the shared visuals
+        run: npm test -w @dbdatakit/visuals
+      # The Workspace screen's model: names, the create and abandon rules, the history line (plan 22a, GP31). Plain Node.
+      - name: Test the Workspace screens
+        run: npm test -w @dbdatakit/workspace
+      # The sync Designer (a sync project's authoring screens): the draft model's path edits, the metadata hooks over the catalog cache, the pages in the Workspace's frame, and the rule that it watches nothing and calls no Runner route.
+      - name: Test the sync Designer
+        run: |
+          npm run typecheck -w @dbdatakit/sync-ui
+          npm test -w @dbdatakit/sync-ui
+      # The shared grid of rows: cell parsing and checks by type, paste from a spreadsheet, the table file's reader and writer, and the editable grid in happy-dom.
+      - name: Test the data grid
+        run: |
+          npm run typecheck -w @dbdatakit/data-grid
+          npm test -w @dbdatakit/data-grid
+      # The Store's reusable controls (plan 19, Z06): field parsing, the client against a fake server, the views as markup. Plain Node.
+      - name: Test the Store controls
+        run: |
+          npm run typecheck -w @dbdatakit/store-ui
+          npm test -w @dbdatakit/store-ui
+      # The typed client for semantic queries that apps use (plan 22a GP32), against a fake host. Plain Node.
+      - name: Test the semantic client
+        run: |
+          npm run typecheck -w @dbdatakit/semantic-client
+          npm test -w @dbdatakit/semantic-client
+      # The runtime that draws an app of views only (plan 26, AP25): its logic and parts in plain Node.
+      - name: Test the views runtime
+        run: |
+          npm run typecheck -w @dbdatakit/view-app
+          npm test -w @dbdatakit/view-app
+
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
   playwright:
@@ -178,54 +232,17 @@ jobs:
         run: |
           npm ci
           npm run build -w @dbdatakit/console
-      # The console's own tests (vitest): the module docs build, which fails for a page link that does not resolve. Nothing else ran them, so a broken link in a module's docs went unseen.
-      - name: Test the console web app
+      # The one-script build of the runtime that draws an app of views only, which the Gateway ships (`apps-views`).
+      - name: Build the views runtime
         working-directory: Shared/web
-        run: npm test -w @dbdatakit/console
-      # The shared visuals (plan 19, Y01-Y02): the view schema's validator and the renderer's component tests, on the semantic library's view fixtures. Plain Node, no browser.
-      - name: Test the shared visuals
-        working-directory: Shared/web
-        run: npm test -w @dbdatakit/visuals
-      # The Workspace screen's model: names, the create and abandon rules, the history line (plan 22a, GP31). Plain Node.
-      - name: Test the Workspace screens
-        working-directory: Shared/web
-        run: npm test -w @dbdatakit/workspace
-      # The sync Designer (a sync project's authoring screens): the draft model's path edits, the metadata hooks over the catalog cache, the pages in the Workspace's frame, and the rule that it watches nothing and calls no Runner route.
-      - name: Test the sync Designer
-        working-directory: Shared/web
-        run: |
-          npm run typecheck -w @dbdatakit/sync-ui
-          npm test -w @dbdatakit/sync-ui
-      # The shared grid of rows: cell parsing and checks by type, paste from a spreadsheet, the table file's reader and writer, and the editable grid in happy-dom.
-      - name: Test the data grid
-        working-directory: Shared/web
-        run: |
-          npm run typecheck -w @dbdatakit/data-grid
-          npm test -w @dbdatakit/data-grid
-      # The Store's reusable controls (plan 19, Z06): field parsing, the client against a fake server, the views as markup. Plain Node.
-      - name: Test the Store controls
-        working-directory: Shared/web
-        run: |
-          npm run typecheck -w @dbdatakit/store-ui
-          npm test -w @dbdatakit/store-ui
-      # The typed client for semantic queries that apps use (plan 22a GP32), against a fake host. Plain Node.
-      - name: Test the semantic client
-        working-directory: Shared/web
-        run: |
-          npm run typecheck -w @dbdatakit/semantic-client
-          npm test -w @dbdatakit/semantic-client
-      # The runtime that draws an app of views only (plan 26, AP25): its logic and parts in plain Node, and the one-script build the Gateway ships (`apps-views`).
-      - name: Test and build the views runtime
-        working-directory: Shared/web
-        run: |
-          npm run typecheck -w @dbdatakit/view-app
-          npm test -w @dbdatakit/view-app
-          npm run build -w @dbdatakit/view-app
+        run: npm run build -w @dbdatakit/view-app
       # The SDK's fixture app (a page and widgets registered with @dbdatakit/views-sdk), the app of the apps host's custom page story (`apps-pages.spec.ts`, plan 32 DBR33).
       - name: Build the fixture app
         working-directory: Shared/web
         run: npm run build:fixture-app -w @dbdatakit/visuals
-      - run: dotnet build DbDataKit.slnf -c Debug
+      # the console's program alone: the stories run no .NET test project, and the job `test` builds those
+      - name: Build the console
+        run: dotnet build src/DbDataKit.Server -c Debug
       # The Workspace server runs Build's engine in its own process for a build project: the polyglot library goes beside it when it is built below.
       - uses: ./.github/actions/native-cache
       - name: Fetch the polyglot library Build's engine loads
