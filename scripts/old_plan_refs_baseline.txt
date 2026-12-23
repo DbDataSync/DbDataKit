@@ -2463,7 +2463,7 @@ Shared/web/workspace/src/pages/FileHistory.tsx: 1
 Shared/web/workspace/src/pages/IntegrationPanel.tsx: 1
 Shared/web/workspace/src/pages/MappingColumns.tsx: 1
 Shared/web/workspace/src/pages/ProjectRunsPanel.test.tsx: 8
-Shared/web/workspace/src/pages/ProjectRunsPanel.tsx: 6
+Shared/web/workspace/src/pages/ProjectRunsPanel.tsx: 5
 Shared/web/workspace/src/pages/PublishForm.test.tsx: 1
 Shared/web/workspace/src/pages/StoreDeployPanel.test.tsx: 2
 Shared/web/workspace/src/pages/StoreDeployPanel.tsx: 1
