@@ -131,6 +131,12 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
         return await api.CreateAsync(StateBody(spec), cancel, spec.Name);
     }
 
+    public async Task<string> CreateAsync(VaultNodeContainerSpec spec, CancellationToken cancel)
+    {
+        await api.EnsureVolumeAsync(spec.Volume, new Dictionary<string, string> { [ServiceContainerSpec.HostLabel] = spec.Host }, cancel);
+        return await api.CreateAsync(VaultBody(spec), cancel, spec.Name);
+    }
+
     /// <summary>
     /// The oldest Docker Engine API that carries the gateway network: Docker 28 added the interface name of a container on a network
     /// (<c>com.docker.network.endpoint.ifname</c>) and the gateway mode of a bridge network (<c>com.docker.network.bridge.gateway_mode_ipv4</c>).
@@ -290,6 +296,47 @@ public sealed class DockerServiceContainers(DockerApi api) : IServiceContainers,
                 ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
             },
             ["NetworkingConfig"] = new JsonObject { ["EndpointsConfig"] = endpoints },
+        };
+    }
+
+    /// <summary>
+    /// The body of <c>POST /containers/create</c> for a vault node: the image's account running <see cref="VaultNodeContainerSpec.Command"/>, its Raft
+    /// files in its volume, an in-memory folder for what the host gives it, its two ports published, and the options every service container has.
+    /// </summary>
+    internal static JsonObject VaultBody(VaultNodeContainerSpec spec)
+    {
+        var exposed = new JsonObject();
+        var bindings = new JsonObject();
+        foreach (var port in spec.Publish)
+        {
+            var key = port.ToString(CultureInfo.InvariantCulture) + "/tcp";
+            exposed[key] = new JsonObject();
+            bindings[key] = new JsonArray(new JsonObject { ["HostIp"] = "", ["HostPort"] = port.ToString(CultureInfo.InvariantCulture) });
+        }
+        return new JsonObject
+        {
+            ["Image"] = spec.Image,
+            ["User"] = VaultNodeContainerSpec.User,
+            ["Cmd"] = new JsonArray([.. VaultNodeContainerSpec.Command.Select(c => (JsonNode)c)]),
+            ["Labels"] = new JsonObject(spec.Labels.Select(l => KeyValuePair.Create(l.Key, (JsonNode?)l.Value))),
+            ["Env"] = new JsonArray(),
+            ["ExposedPorts"] = exposed,
+            ["HostConfig"] = new JsonObject
+            {
+                ["Binds"] = new JsonArray($"{spec.Volume}:{VaultNodeContainerSpec.DataPath}:rw"),
+                ["ReadonlyRootfs"] = true,
+                ["Tmpfs"] = new JsonObject
+                {
+                    ["/tmp"] = $"rw,nosuid,nodev,size={TmpMb}m,mode=1777",
+                    [VaultNodeContainerSpec.RunPath] = "rw,nosuid,nodev,noexec,size=1m,mode=1777",
+                },
+                ["Privileged"] = false,
+                ["CapDrop"] = new JsonArray("ALL"),
+                ["SecurityOpt"] = new JsonArray("no-new-privileges"),
+                ["IpcMode"] = "private",
+                ["PortBindings"] = bindings,
+                ["RestartPolicy"] = new JsonObject { ["Name"] = "no" },
+            },
         };
     }
 

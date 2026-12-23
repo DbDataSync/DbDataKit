@@ -35,30 +35,32 @@ public sealed class SecretsRuntime
     private readonly ISecretResolver _resolver;
     private readonly ConcurrentDictionary<string, byte> _warned = new(StringComparer.Ordinal);
 
-    public SecretsRuntime(Redactor redactor, IOptionsMonitor<GatewayOptions> options, ILoggerFactory loggerFactory, GroupSecretStore? group = null)
+    public SecretsRuntime(Redactor redactor, IOptionsMonitor<GatewayOptions> options, ILoggerFactory loggerFactory, GroupSecretStore? group = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         _redactor = redactor;
         _options = options;
         _log = loggerFactory.CreateLogger("DbDataGateway.Secrets");
-        var providers = CreateProviders(options.CurrentValue);
+        var providers = CreateProviders(options.CurrentValue, vault: vault);
         // a group's clients' secrets (plan 20 O04b) are the group's: asked first for their names, and only for them
         if (group is not null) providers.Insert(0, group);
         _resolver = new SecretResolverChain(providers,
             new DelegateSecretAudit(line => _log.LogDebug("{Audit}", line)), redactor);
     }
 
-    /// <summary>The providers in the order they answer: the store, inline DPAPI (Windows), the environment, the credentials directory. The server and the <c>secret</c> command use the same list.</summary>
-    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null)
+    /// <summary>The providers in the order they answer: the store, inline DPAPI (Windows), the environment, the credentials directory, the vaults. The server and the <c>secret</c> command use the same list.</summary>
+    public static List<ISecretProvider> CreateProviders(GatewayOptions options, EncryptedFileSecretStore? store = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
     {
         // secret:<name> is the encrypted store's first; the environment and the credentials directory answer what it does not have
-        var providers = new List<ISecretProvider> { store ?? OpenStore(options) };
+        var own = store ?? OpenStore(options);
+        var providers = new List<ISecretProvider> { own };
         if (OperatingSystem.IsWindows()) providers.Add(new DpapiInlineProvider(DpapiEntropy));      // dpapi:<blob> inline, from `secret protect`
         providers.Add(new EnvSecretProvider());
 
         // systemd LoadCredential= and container secret mounts: secret:<name> resolves to a file in that directory.
         var credentials = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
         providers.Add(new FileSecretProvider(new FileSecretOptions { SecretsDirectory = string.IsNullOrWhiteSpace(credentials) ? null : credentials }));
-        return providers;
+        // vault:<connection>/<path>: the vault connections in vaults/ of the data directory, signed in to as the Gateway itself (no provider holds a vault's sign-in)
+        return DbDataKit.Secrets.Vault.VaultChains.With(providers, Hosting.GatewayHost.ResolveDataDirectory(options), DbDataKit.Secrets.Vault.VaultChains.LastReadIn(own, vault));
     }
 
     /// <summary>

@@ -111,7 +111,7 @@ public static class RecoveryReports
         // the state login's password, named by reference in the state section: its secret's name, never its value
         foreach (var reference in ConnectionStringReferences.Find(sources.State?.ConnectionString))
             keys.Add(new RecoveryKey(RecoveryKeys.StateLoginPassword, "the password of its state login", reference.Reference.ToString(),
-                reference.Reference.Kind switch { SecretRefKind.Secret => "a secret in the service's own store", SecretRefKind.Env => "an environment variable", SecretRefKind.File => "a file", _ => "DPAPI" }));
+                reference.Reference.Kind switch { SecretRefKind.Secret => "a secret in the service's own store", SecretRefKind.Env => "an environment variable", SecretRefKind.File => "a file", SecretRefKind.Vault => "a secret in a vault connection", _ => "DPAPI" }));
 
         if (sources.MoreKeys is not null) keys.AddRange(await sources.MoreKeys(ct));
         return keys;

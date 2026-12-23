@@ -67,6 +67,9 @@ public static class ConnectionDefinitionLoader
     public static ConnectionLoadResult LoadHttpConnection(string yaml, string file = "connection.yml", bool addressRequired = false) => Load(yaml, file, ConnectionKindGroup.Http, addressRequired);
 
     /// <summary>A file of any kind: only for the program that keeps every connection (the console's Connections page) and for tests of the format.</summary>
+    /// <summary>A vault connection (kinds <c>openbao</c>, <c>hashicorp-vault</c>, <c>azure-key-vault</c>): what a <c>vault:</c> reference names.</summary>
+    public static ConnectionLoadResult LoadVaultConnection(string yaml, string file = "connection.yml") => Load(yaml, file, ConnectionKindGroup.Vault, addressRequired: false);
+
     public static ConnectionLoadResult LoadConnectionOfAnyKind(string yaml, string file = "connection.yml", bool addressRequired = false) => Load(yaml, file, ConnectionKindGroup.Any, addressRequired);
 
     public static ConnectionLoadResult LoadFileOfAnyKind(string path) => LoadConnectionOfAnyKind(File.ReadAllText(path), path);
@@ -166,7 +169,7 @@ public static class ConnectionDefinitionLoader
         }
         if (d.Engine.Length == 0) Err(SharedCodes.MissingKey, "engine", "Required key `engine` is missing: a database connection says which engine it is.", "Add `engine: postgres` (or sqlserver, mysql, oracle, duckdb, odbc, flightsql).");
         foreach (var (key, present) in new[] { ("endpoint", d.Endpoint is not null), ("sign_in", d.SignIn is not null), ("test_path", d.TestPath is not null), ("model_provider", d.ModelProvider is not null),
-            ("endpoint_secrets", d.EndpointSecrets.Count > 0), ("webhook", d.Webhook is not null), ("smtp", d.Smtp is not null), ("file_server", d.FileServer is not null), ("object_store", d.ObjectStore is not null), ("report_catalog", d.ReportCatalog is not null), ("hosts", d.Hosts is not null) })
+            ("endpoint_secrets", d.EndpointSecrets.Count > 0), ("webhook", d.Webhook is not null), ("smtp", d.Smtp is not null), ("file_server", d.FileServer is not null), ("object_store", d.ObjectStore is not null), ("report_catalog", d.ReportCatalog is not null), ("hosts", d.Hosts is not null), ("vault", d.Vault is not null) })
             if (present) Err(BadOutside, key, $"`{key}` belongs to an outside kind (`http`, `model-provider`, `smtp`), not to a database.", "Remove it, or say `kind: http` (and drop the database keys).");
 
         var logins = new (string Path, LoginSpec? Spec)[] { ("auth", d.Auth), ("read_login", d.ReadLogin), ("write_login", d.WriteLogin) };
@@ -307,7 +310,7 @@ public static class ConnectionDefinitionLoader
         void CheckRef(string? text, string path)
         {
             if (text is not null && !SecretRef.TryParse(text, out _, out var error))
-                diags.Add(Diag(BadSecretRef, file, src, path, $"`{path}` is not a secret reference: {error}", "Use secret:, env:, file:, keyring: or dpapi: (a key is never written in the file).", ConfigSeverity.Error));
+                diags.Add(Diag(BadSecretRef, file, src, path, $"`{path}` is not a secret reference: {error}", "Use secret:, env:, file:, dpapi: or vault: (a key is never written in the file).", ConfigSeverity.Error));
         }
 
         foreach (var (key, present) in new[]
@@ -337,6 +340,7 @@ public static class ConnectionDefinitionLoader
             if (d.FileServer is not null) Err("file_server", "`file_server` belongs to the kinds `sftp`, `scp`, `ftps` and `smb`.", "Remove it, or say `kind: sftp`.");
             if (d.ReportCatalog is not null && d.KindName != ConnectionKinds.ReportCatalog) Err("report_catalog", "`report_catalog` belongs to the kind `report-catalog`.", "Remove it, or say `kind: report-catalog`.");
             if (d.ObjectStore is not null && !ConnectionKinds.IsObjectStore(d.KindName)) Err("object_store", "`object_store` belongs to the kinds `s3` and `azure-blob`.", "Remove it, or say `kind: s3`.");
+            if (d.Vault is not null && !ConnectionKinds.IsVault(d.KindName)) Err("vault", "`vault` belongs to the kinds `openbao`, `hashicorp-vault` and `azure-key-vault`.", "Remove it, or say `kind: openbao`.");
             string? endpoint = d.Endpoint ?? (d.ModelProvider is { Provider: var p } ? ModelProviderSpec.DefaultEndpoint(p) : null);
             if (d.KindName == ConnectionKinds.ModelProvider && d.ModelProvider?.Provider == ModelProviderSpec.External)
             {
@@ -347,7 +351,7 @@ public static class ConnectionDefinitionLoader
             else if (endpoint is null)
             {
                 if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "`endpoint_secrets` binds the placeholders of `endpoint`, and there is none.", "Write the address as a template: `endpoint: https://hooks.example.com/services/{token}`.");
-                Err("endpoint", d.KindName == ConnectionKinds.Http ? "A `http` connection needs an `endpoint`." : d.KindName == ConnectionKinds.ReportCatalog ? "A `report-catalog` connection needs an `endpoint`: the address of the report server's web portal (`https://reports.example.com/Reports`)." : ConnectionKinds.IsObjectStore(d.KindName) ? $"A `{d.KindName}` connection needs an `endpoint`: the address of the service (`https://s3.eu-west-1.amazonaws.com`, `https://account.blob.core.windows.net`)." : "A model provider of this kind has no default address: write `endpoint`.", "Write the address, such as `endpoint: https://api.example.com/v1`; a secret part of it is a `{placeholder}` bound in `endpoint_secrets`.");
+                Err("endpoint", d.KindName == ConnectionKinds.Http ? "A `http` connection needs an `endpoint`." : d.KindName == ConnectionKinds.ReportCatalog ? "A `report-catalog` connection needs an `endpoint`: the address of the report server's web portal (`https://reports.example.com/Reports`)." : ConnectionKinds.IsObjectStore(d.KindName) ? $"A `{d.KindName}` connection needs an `endpoint`: the address of the service (`https://s3.eu-west-1.amazonaws.com`, `https://account.blob.core.windows.net`)." : ConnectionKinds.IsVault(d.KindName) ? $"A `{d.KindName}` connection needs an `endpoint`: the address of the vault (`https://vault.example.com:8200`, `https://myvault.vault.azure.net`)." : "A model provider of this kind has no default address: write `endpoint`.", "Write the address, such as `endpoint: https://api.example.com/v1`; a secret part of it is a `{placeholder}` bound in `endpoint_secrets`.");
             }
             else if (EndpointTemplate.IsHidden(endpoint))
             {
@@ -383,6 +387,12 @@ public static class ConnectionDefinitionLoader
             if (d.TestPath is not null) Err("test_path", "`test_path` belongs to the kind `http`; Test of a report catalog reads the catalog's folders.", "Remove it.");
             if (d.ModelProvider is not null) Err("model_provider", "`model_provider` belongs to the kind `model-provider`.", "Remove it.");
             CheckReportCatalog();
+        }
+        if (ConnectionKinds.IsVault(d.KindName))
+        {
+            if (d.TestPath is not null) Err("test_path", "`test_path` belongs to the kind `http`; Test of a vault signs in to it.", "Remove it.");
+            if (d.ModelProvider is not null) Err("model_provider", "`model_provider` belongs to the kind `model-provider`.", "Remove it.");
+            CheckVault();
         }
         if (ConnectionKinds.IsObjectStore(d.KindName))
         {
@@ -475,7 +485,7 @@ public static class ConnectionDefinitionLoader
                     NoOthers(("key_secret", s.KeySecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     break;
                 case "integrated":
-                    if (d.KindName is not (ConnectionKinds.ReportCatalog or ConnectionKinds.Http)) Err("sign_in.method", "`integrated` signs in to the kinds `http` and `report-catalog`.", "Use another method for this kind.");
+                    if (d.KindName is not (ConnectionKinds.ReportCatalog or ConnectionKinds.Http or ConnectionKinds.AzureKeyVault)) Err("sign_in.method", "`integrated` signs in to the kinds `http`, `report-catalog` and `azure-key-vault`.", "Use another method for this kind.");
                     NoOthers(("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     break;
                 case "kerberos":
@@ -492,6 +502,10 @@ public static class ConnectionDefinitionLoader
                     Needs("key_secret", s.KeySecret is not null);
                     NoOthers(("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null), ("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null));
                     if (s.Name is { } hn && (hn.Length == 0 || hn.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == ':'))) Err("sign_in.name", "`name` is a header name: no spaces, no colon.");
+                    break;
+                case "client_certificate" when ConnectionKinds.IsVault(d.KindName):
+                    // a service signs in to a vault with its own suite certificate: the file names no certificate and no secret
+                    NoOthers(("certificate_file", s.CertificateFile is not null), ("certificate_secret", s.CertificateSecret is not null), ("certificate_password_secret", s.CertificatePasswordSecret is not null), ("key_secret", s.KeySecret is not null), ("user", s.User is not null), ("password_secret", s.PasswordSecret is not null), ("token_url", s.TokenUrl is not null), ("client_secret_secret", s.ClientSecretSecret is not null));
                     break;
                 case "client_certificate":
                     if ((s.CertificateFile is null) == (s.CertificateSecret is null)) Err("sign_in", "`sign_in.method: client_certificate` needs one of `certificate_file` and `certificate_secret`.", "Give the PKCS#12 file, or a secret that holds it as Base64.");
@@ -555,6 +569,38 @@ public static class ConnectionDefinitionLoader
             if (HttpHostList.IsOpenSpec(h))
                 Warn("hosts.extra", "This connection reaches any host (`*`). It opens only where an administrator allows open connections: on a Runner, `connections.allow_any_host: true` in its `server.yaml`.",
                     "List the hosts the API sends the job to instead, such as `extra: [files.vendor-cdn.net]`.", ReachesAnyHost);
+        }
+
+        void CheckVault()
+        {
+            var openBao = ConnectionKinds.SpeaksOpenBao(d.KindName);
+            if (d.Vault is { } v)
+            {
+                if (!openBao)
+                    foreach (var (key, present) in new[] { ("mount", v.Mount is not null), ("namespace", v.Namespace is not null), ("auth_mount", v.AuthMount is not null), ("role", v.Role is not null) })
+                        if (present) Err("vault." + key, $"`{key}` belongs to the kinds `openbao` and `hashicorp-vault`; an Azure Key Vault keeps its secrets by name.", $"Remove `{key}`.");
+                if (v.Role is not null && d.SignIn?.Method != "client_certificate") Err("vault.role", "`role` is the role of the certificate sign-in (`sign_in.method: client_certificate`).", "Remove `role`.");
+                if (v.Cache != "off" && !CacheSection.TryParseTtl(v.Cache, out _, out var problem)) Err("vault.cache", $"`cache` is `off` or a time such as `5m`: {problem}");
+            }
+            if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "The address of a vault has no secret part.", "Remove `endpoint_secrets`; the vault's sign-in is `sign_in`.");
+            if (d.Endpoint is { } address)
+            {
+                if (EndpointTemplate.IsHidden(address)) Err("endpoint", "The address of a vault is written as itself, not as a secret.", "Write the vault's address, such as `https://vault.example.com:8200`.");
+                else if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http") || uri.UserInfo.Length > 0 || uri.Query.Length > 1 || uri.Fragment.Length > 1)
+                    Err("endpoint", "The address of a vault is an https address with no user name, password, query or fragment.", "Write it as `https://vault.example.com:8200`.");
+                else if (uri.Scheme == "http" && !IsLoopbackHost(uri.Host))
+                    Err("endpoint", "The address of a vault is https: a token or a secret read over plain http travels in clear text. Plain http is taken only on this machine's loopback address.", "Write `https://`.");
+            }
+            var method = d.SignIn?.Method ?? "none";
+            // a service signs in with what it is, never with a secret kept for the vault: its suite certificate, or in Azure its managed identity
+            if (openBao && method != "client_certificate")
+                Err("sign_in.method", $"A `{d.KindName}` connection signs in with `client_certificate`: the service's own suite certificate, which the vault's certificate sign-in trusts. A token, an AppRole secret or a password kept for the vault is not taken.", "Write `sign_in: {{ method: client_certificate }}`.");
+            if (!openBao && method != "integrated")
+                Err("sign_in.method", $"An `azure-key-vault` connection signs in with `integrated`: the managed identity of the Azure machine the service runs on. A client secret kept for the vault is not taken, not `{method}`.", "Write `sign_in: {{ method: integrated }}`.");
+            if (d.KindName == ConnectionKinds.OpenBao && d.Vault?.Zone is null)
+                Err("vault.zone", "An `openbao` connection names its zone: a node's certificate must name the same zone, or the service does not connect.", "Write `vault: { zone: main }`.");
+            if (d.KindName != ConnectionKinds.OpenBao && d.Vault?.Zone is not null)
+                Err("vault.zone", "`zone` belongs to the kind `openbao`: the vaults the suite runs.", "Remove `zone`.");
         }
 
         void CheckReportCatalog()
@@ -739,11 +785,14 @@ public enum ConnectionKindGroup
     /// <summary>An external report server (plan 32 RC01): <c>report-catalog</c>.</summary>
     ReportCatalog = 64,
 
+    /// <summary>A vault the suite reads secrets from: <c>openbao</c>, <c>hashicorp-vault</c>, <c>azure-key-vault</c>.</summary>
+    Vault = 256,
+
     /// <summary>A database connection reached through an ODBC proxy (<c>odbc_proxy:</c>), which a program accepts besides the database group when it opens connections through the connection API (the Runner's hosted connections). Sync, Build, the Store and the Gateway's data sources do not.</summary>
     OdbcProxy = 128,
 
     /// <summary>Every outside system.</summary>
-    Outside = Delivery | Model | Embedding | Http | FileStore | ReportCatalog,
+    Outside = Delivery | Model | Embedding | Http | FileStore | ReportCatalog | Vault,
 
     /// <summary>Every kind: the program that keeps all connections.</summary>
     Any = Database | Outside | OdbcProxy,
@@ -757,6 +806,7 @@ public static class ConnectionKindGroups
         ConnectionKinds.Smtp => ConnectionKindGroup.Delivery,
         ConnectionKinds.Sftp or ConnectionKinds.Scp or ConnectionKinds.Ftps or ConnectionKinds.Smb or ConnectionKinds.S3 or ConnectionKinds.AzureBlob => ConnectionKindGroup.FileStore,
         ConnectionKinds.ReportCatalog => ConnectionKindGroup.ReportCatalog,
+        ConnectionKinds.OpenBao or ConnectionKinds.HashiCorpVault or ConnectionKinds.AzureKeyVault => ConnectionKindGroup.Vault,
         ConnectionKinds.Http => d.Webhook is not null ? ConnectionKindGroup.Delivery : ConnectionKindGroup.Http,
         ConnectionKinds.ModelProvider => d.ModelProvider?.Purpose == "embeddings" ? ConnectionKindGroup.Embedding : ConnectionKindGroup.Model,
         _ => ConnectionKindGroup.Database,
@@ -776,6 +826,7 @@ public static class ConnectionKindGroups
         if (group.HasFlag(ConnectionKindGroup.Http)) names.Add("HTTP API (`kind: http`)");
         if (group.HasFlag(ConnectionKindGroup.FileStore)) names.Add("file store (`kind: sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob`)");
         if (group.HasFlag(ConnectionKindGroup.ReportCatalog)) names.Add("report catalog (`kind: report-catalog`)");
+        if (group.HasFlag(ConnectionKindGroup.Vault)) names.Add("vault (`kind: openbao`, `hashicorp-vault`, `azure-key-vault`)");
         if (group.HasFlag(ConnectionKindGroup.OdbcProxy)) names.Add("database reached through an ODBC proxy (`odbc_proxy:`)");
         return names.Count == 0 ? "none" : string.Join(" or ", names);
     }

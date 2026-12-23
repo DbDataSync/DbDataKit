@@ -41,9 +41,10 @@ import sys
 
 SCHEMA = "release-images/3"
 # the services' images, the runtime image, the egress sidecar's image, the state database's image and the host service's own image, which the host
-# runs from, are in every release; the export variant only when the commit has the export layer
+# runs from, are in every release; the export variant only when the commit has the export layer; `vault`, the OpenBao image of the zones' nodes
+# (dist/images/openbao.pin), in every release from the one that first carries it, and absent from a file written before
 REQUIRED = ("console", "gateway", "runner", "workspace", "runtime", "egress", "state", "host")
-OPTIONAL = ("gateway-export",)
+OPTIONAL = ("gateway-export", "vault")
 PINNED = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
 VERSION = re.compile(r"\d{4}\.\d+\.\d+\.\d+(?:-beta|-snapshot\.g[0-9a-f]+)?")
 COMMIT = re.compile(r"[0-9a-f]{40}")

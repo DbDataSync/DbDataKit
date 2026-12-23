@@ -12,6 +12,7 @@
     <DbDataKitReference Include="Connections.SqlServer" />
     <DbDataKitReference Include="Connections.Postgres" />
     <DbDataKitReference Include="Secrets" />
+    <DbDataKitReference Include="Secrets.Vault" />   <!-- vault: references (OpenBao, HashiCorp Vault, Azure Key Vault) -->
     <DbDataKitReference Include="Secrets.Store" />   <!-- the folder's own key, as a client of the Gateways it publishes to (plan 20 O10) -->
     <DbDataKitReference Include="DataModel" />   <!-- model/1: the models of the folder -->
     <DbDataKitReference Include="Store" />

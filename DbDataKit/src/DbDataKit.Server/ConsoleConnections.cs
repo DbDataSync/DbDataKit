@@ -96,7 +96,20 @@ public sealed partial class ConsoleConnections
         _http = (http ?? new HttpConnectionOptions()) with { RefreshTokens = new RefreshTokenWriter(this), ConsentLost = (name, message) => SetHealth(name, false, message), TokenRefreshed = name => SetHealth(name, true, "Signed in with the stored consent.") };
         _directory = settings.Volume;
         _store = store;
-        _secrets = new SecretResolverChain([store, new EnvSecretProvider(), new FileSecretProvider()]);   // `file:` references work for what a connection names (a webhook's address, a key kept by the system)
+        // `file:` references work for what a connection names (a webhook's address, a key kept by the system). The console reads no `vault:` reference: the
+        // services that use a connection read its vault secrets, and the console never holds such a value.
+        _secrets = new SecretResolverChain([store, new EnvSecretProvider(), new FileSecretProvider(), new NoVaultReads()]);
+    }
+
+    /// <summary>The console's answer to a <c>vault:</c> reference: it reads none, and says so in words that name the reference and where its value is read.</summary>
+    private sealed class NoVaultReads : ISecretProvider
+    {
+        public string Name => "no-vault";
+
+        public bool CanHandle(SecretRef reference) => reference.Kind == SecretRefKind.Vault;
+
+        public ValueTask<SecretValue?> TryResolveAsync(SecretRef reference, CancellationToken ct = default) =>
+            throw new SecretNotFoundException(reference.ToAuditString(), "The console reads no value from a vault: the services that use this connection read it. A connection the console itself uses (mail, a webhook, a model provider) keeps its secret in the console's store.");
     }
 
     public string Folder => Path.Combine(_directory, "connections");
@@ -154,7 +167,7 @@ public sealed partial class ConsoleConnections
         if (result.Definition is { } d)
         {
             if (!d.IsOutside)
-                diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ConnectionDefinitionLoader.BadKind, $"connections/{name}.yml", 1, 1, "The console keeps connections of outside systems here (kind `http`, `model-provider`, `smtp`, `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` or `report-catalog`); a database connection is kept by the server that uses it.", "Add `kind: http`, or keep the database connection on its Sync or Gateway server."));
+                diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ConnectionDefinitionLoader.BadKind, $"connections/{name}.yml", 1, 1, "The console keeps connections of outside systems here (kind `http`, `model-provider`, `smtp`, `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob`, `report-catalog`, `openbao`, `hashicorp-vault` or `azure-key-vault`); a database connection is kept by the server that uses it.", "Add `kind: http`, or keep the database connection on its Sync or Gateway server."));
             else if (d.Name != name)
                 diagnostics.Add(DefaultDiagnosticCatalog.Instance.Create(ConnectionDefinitionLoader.BadOutside, $"connections/{name}.yml", 1, 1, $"The file is named {name}.yml but the connection is `{d.Name}`.", "A connection's file is named after it."));
         }
@@ -268,6 +281,10 @@ public sealed partial class ConsoleConnections
             var files = await FileStoreTester.TestAsync(d, _secrets, cancellation).ConfigureAwait(false);
             return new HttpTestResult(files.Ok, files.Reached, files.SignIn, files.Message, files.Kind, files.Temporary, null, files.Milliseconds);
         }
+
+        // the console does not sign in to a vault: the services that read from it do, with their own certificates, and report the link's health
+        if (ConnectionKinds.IsVault(d.KindName))
+            return new HttpTestResult(false, null, "not checked", $"The console does not sign in to the vault '{name}': the services that read from it do, and Monitoring shows whether each of them reaches it.", null, false, null, 0);
 
         var result = await HttpConnectionTester.TestAsync(d, _secrets, _http, cancellation).ConfigureAwait(false);
         if (d.SignIn?.Method == "oauth2_authorization_code") SetHealth(name, result.Ok, result.Message);
@@ -461,7 +478,10 @@ public sealed partial class ConsoleConnections
         ConnectionKinds.Http when flavor == "signed" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://receiver.example.com/hooks/{{id}}\nendpoint_secrets:\n  id: {ReferenceFor(name, "id")}\nwebhook:\n  format: signed\n  # allow_private: [receiver.internal.example, 10.1.0.0/16]\nsign_in:\n  method: signed_webhook\n  key_secret: {ReferenceFor(name, "key")}\n",
         ConnectionKinds.Http when flavor == "oauth" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://api.example.com/v1\nsign_in:\n  method: oauth2_authorization_code\n  authorize_url: https://login.example.com/oauth2/authorize\n  token_url: https://login.example.com/oauth2/token\n  # revoke_url: https://login.example.com/oauth2/revoke\n  client_id: my-client-id\n  client_secret_secret: {ReferenceFor(name, "client_secret")}\n  scope: offline_access\n  refresh_token_secret: {ReferenceFor(name, "refresh_token")}\n",
         ConnectionKinds.Http => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://api.example.com/v1\nsign_in:\n  method: api_key\n  name: X-Api-Key\n  key_secret: {ReferenceFor(name, "key")}\n# the hosts the API sends the job to besides its own (a download or paging link); the sign-in goes to the endpoint's host alone unless a host is listed in sign_in\n# hosts:\n#   extra: [files.example-cdn.net, \"*.blob.core.windows.net\"]\n#   deny: [backup.blob.core.windows.net]\n#   sign_in: []\n",
+        ConnectionKinds.OpenBao => $"schema: connection/2\nkind: openbao\nname: {name}\nendpoint: https://vault.example.com:8200\nvault:\n  zone: main      # the zone whose nodes answer here: a node's certificate must name it\n  mount: secret   # the key-value engine (version 2) the paths are in\n  cache: 5m       # how long a value read is kept in memory; off reads the vault every time\nsign_in:\n  method: client_certificate   # the service's own suite certificate\n# a secret is then named vault:{name}/<path>#<field>, such as vault:{name}/db/orders#password\n",
+        ConnectionKinds.HashiCorpVault => $"schema: connection/2\nkind: hashicorp-vault\nname: {name}\nendpoint: https://vault.example.com:8200\nvault:\n  mount: secret   # the key-value engine (version 2) the paths are in\n  # namespace: team-a\n  cache: 5m\nsign_in:\n  method: client_certificate   # the service's own suite certificate, which the vault's cert method trusts\n# a secret is then named vault:{name}/<path>#<field>, such as vault:{name}/db/orders#password\n",
+        ConnectionKinds.AzureKeyVault => $"schema: connection/2\nkind: azure-key-vault\nname: {name}\nendpoint: https://myvault.vault.azure.net\nvault:\n  cache: 5m\nsign_in:\n  method: integrated   # the managed identity of the Azure machine each service runs on\n# a secret is then named vault:{name}/<secret name>, such as vault:{name}/orders-password\n",
         ConnectionKinds.ModelProvider => $"schema: connection/2\nkind: model-provider\nname: {name}\nsign_in:\n  method: api_key\n  key_secret: {ReferenceFor(name, "key")}\nmodel_provider:\n  provider: anthropic\n  models:\n    - {{ id: claude-sonnet-4-5, window: 200000, max_output: 8192, price: {{ input: 3, output: 15 }} }}\n",
-        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The console keeps connections of kind http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob and report-catalog."),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The console keeps connections of kind http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault and azure-key-vault."),
     };
 }

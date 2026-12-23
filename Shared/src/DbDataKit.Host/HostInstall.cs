@@ -75,6 +75,7 @@ public static partial class HostInstall
             Image("state", "the PostgreSQL image of the state container the host starts"), Image("egress", "the image of the egress sidecar"))
         {
             Host = Image("host", "the host service's own image"),
+            Vault = images.TryGetProperty("vault", out _) ? Image("vault", "the OpenBao image of the zones' vault nodes") : null,
         };
 
         string Image(string name, string what)
@@ -234,4 +235,7 @@ public sealed record ReleaseImages(string Version, string Commit, IReadOnlyDicti
     /// none, which leave the host on the image it runs.
     /// </summary>
     public string? Host { get; init; }
+
+    /// <summary>The OpenBao image the host runs a zone's vault node from (<see cref="HostVaultNode"/>); null for a release that carries none.</summary>
+    public string? Vault { get; init; }
 }

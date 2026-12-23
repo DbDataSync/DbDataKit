@@ -2,10 +2,10 @@ import { request } from '@dbdatakit/shell'
 import type { Diagnostic } from './agents'
 
 /** The kinds of connection the console keeps itself (plan 27a IX01): an API, a model provider, and (the delivery channels, plan 22a GP18) a mail server. A database connection is kept by the Runner or Gateway that uses it. A webhook is an `http` connection with a `webhook:` section. */
-export const OUTSIDE_KINDS = ['http', 'model-provider', 'smtp', 'sftp', 'scp', 'ftps', 'smb', 's3', 'azure-blob', 'report-catalog'] as const
+export const OUTSIDE_KINDS = ['http', 'model-provider', 'smtp', 'sftp', 'scp', 'ftps', 'smb', 's3', 'azure-blob', 'report-catalog', 'openbao', 'hashicorp-vault', 'azure-key-vault'] as const
 export type OutsideKind = (typeof OUTSIDE_KINDS)[number]
 
-export const KIND_LABEL: Record<string, string> = { database: 'database', http: 'API (http)', 'model-provider': 'model provider', smtp: 'mail server (smtp)', sftp: 'file server (SFTP)', scp: 'file server (SCP)', ftps: 'file server (FTPS)', smb: 'Windows share (SMB)', s3: 'object storage (S3)', 'azure-blob': 'object storage (Azure Blob)', 'report-catalog': 'report server (SSRS, Power BI)' }
+export const KIND_LABEL: Record<string, string> = { database: 'database', http: 'API (http)', 'model-provider': 'model provider', smtp: 'mail server (smtp)', sftp: 'file server (SFTP)', scp: 'file server (SCP)', ftps: 'file server (FTPS)', smb: 'Windows share (SMB)', s3: 'object storage (S3)', 'azure-blob': 'object storage (Azure Blob)', 'report-catalog': 'report server (SSRS, Power BI)', openbao: 'vault (OpenBao)', 'hashicorp-vault': 'vault (HashiCorp Vault)', 'azure-key-vault': 'vault (Azure Key Vault)' }
 
 /** What each kind is, in a sentence the new-connection form shows. */
 export const KIND_MEANING: Record<OutsideKind, string> = {
@@ -18,6 +18,9 @@ export const KIND_MEANING: Record<OutsideKind, string> = {
   s3: 'Amazon S3 or any server that speaks its API (MinIO, Ceph): a bucket, an optional folder, and the access key id and secret access key (the secret kept as a secret). A missing object is a permanent failure.',
   'azure-blob': 'Azure Blob Storage: a container, an optional folder, and the account key or a SAS token kept as a secret. A missing blob is a permanent failure.',
   'report-catalog': 'An external report server, SQL Server Reporting Services or Power BI Report Server: the address of its web portal and how the catalog is read: a Windows sign-in (NTLM or Negotiate) with a user and a password held as a secret, or as the account the service runs as (integrated, no password in the file), or basic, an API key, OAuth 2 or a certificate. The report catalog lists its reports beside our own.',
+  openbao: 'An OpenBao vault the suite reads secrets from: a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, to a node whose certificate names the zone; the console reads no value from it.',
+  'hashicorp-vault': 'A HashiCorp Vault your organisation runs (the same API as OpenBao): a secret of any connection can then be written vault:<this name>/<path>#<field>. Each service signs in with its own suite certificate, through the vault\'s cert method; the console reads no value from it.',
+  'azure-key-vault': 'An Azure Key Vault: a secret of any connection can then be written vault:<this name>/<secret name>. Services sign in with the managed identity of the Azure machine they run on; the console reads no value from it.',
   smtp: 'A mail server that delivery channels send mail through: its host, how the connection is protected (STARTTLS or TLS), the sender address and the login as a secret reference.',
 }
 
@@ -35,6 +38,9 @@ export const NEW_CHOICES: NewChoice[] = [
   { id: 's3', label: KIND_LABEL.s3, kind: 's3', meaning: KIND_MEANING.s3 },
   { id: 'azure-blob', label: KIND_LABEL['azure-blob'], kind: 'azure-blob', meaning: KIND_MEANING['azure-blob'] },
   { id: 'report-catalog', label: KIND_LABEL['report-catalog'], kind: 'report-catalog', meaning: KIND_MEANING['report-catalog'] },
+  { id: 'openbao', label: KIND_LABEL.openbao, kind: 'openbao', meaning: KIND_MEANING.openbao },
+  { id: 'hashicorp-vault', label: KIND_LABEL['hashicorp-vault'], kind: 'hashicorp-vault', meaning: KIND_MEANING['hashicorp-vault'] },
+  { id: 'azure-key-vault', label: KIND_LABEL['azure-key-vault'], kind: 'azure-key-vault', meaning: KIND_MEANING['azure-key-vault'] },
   { id: 'slack', label: 'webhook: Slack', kind: 'http', flavor: 'slack', meaning: 'A Slack incoming webhook (Block Kit). Its address carries a token: paste it once and only the template stays in the file.' },
   { id: 'teams', label: 'webhook: Teams', kind: 'http', flavor: 'teams', meaning: 'A Teams Workflows webhook (Adaptive Card). The flow and the signature in its address are secret parts: paste the address once.' },
   { id: 'oauth', label: 'API: OAuth 2 consent', kind: 'http', flavor: 'oauth', meaning: 'An API that a person signs in to once (OAuth 2 authorization code): press Authorize, give consent at the provider, and the refresh token is kept as a secret; the connection then refreshes its own access tokens.' },
@@ -108,7 +114,7 @@ export function consentReturn(search: string): ConsentReturn | null {
   return state === 'ok' || state === 'failed' ? { ok: state === 'ok', connection: q.get('connection') ?? '', message: q.get('message') ?? '' } : null
 }
 
-/** The kinds the Test button can try: an API, a mail server, a file server. */
+/** The kinds the Test button can try: an API, a mail server, a file server. A vault is not tried by the console: the services that read from it sign in, and Monitoring shows their links. */
 export const canTest = (kind: string | null): boolean => kind === 'http' || kind === 'smtp' || kind === 'sftp' || kind === 'scp' || kind === 'ftps' || kind === 'smb' || kind === 's3' || kind === 'azure-blob' || kind === 'report-catalog'
 
 /** Whether a connection signs in with a person's consent (so the screen shows Authorize and Disconnect). */

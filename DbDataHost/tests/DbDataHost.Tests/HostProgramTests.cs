@@ -772,7 +772,7 @@ public sealed class HostProgramTests : IDisposable
 
         (code, _, error) = await Run("logs", "--lines", "5");
         Assert.Equal(2, code);
-        Assert.StartsWith("dbdatakit: logs takes the service whose output to print: console, gateway, runner, workspace or state.", error);
+        Assert.StartsWith("dbdatakit: logs takes the service whose output to print: console, gateway, runner, workspace, state or vault.", error);
         (code, _, error) = await Run("logs", "console", "--lines", "0");
         Assert.Equal(2, code);
         Assert.StartsWith("dbdatakit: --lines is a whole number from 1 to", error);
