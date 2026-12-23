@@ -12,7 +12,7 @@ console, and the value is kept in the DbDataKit security zone's vault (OPENBAO).
 - **One source.** A setting a person chooses is in the configuration repository, with its history, and reaches the DbDataKit service that uses it from there. A
   service never has settings of its own that exist nowhere else.
 - **What a state database may hold.** A setting is kept in a state database only when it is derived from the configuration, derived from the
-  environment (the machine, the network, the platform), ephemeral, or an encrypted secret. Secrets never enter the configuration's version control.
+  environment (the machine, the network, the platform), or ephemeral. Secrets are `vault:` references and never enter the configuration's version control.
 - **Secrets are managed centrally and kept in the vault.** The console keeps each secret's name, where it is bound, and its dates; the value is kept
   in OpenBao or the customer's vault, which the console may write but not read (OPENBAO).
 - **System configuration and state.** The central repository holds which outside systems exist and how they are reached: connections, outbound
