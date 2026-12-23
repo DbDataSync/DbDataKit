@@ -22,7 +22,7 @@ The authority, the certificates, the signed policy and the calls between trusted
   `runner.yaml` lists under `gateways`.
 - **A Runner or a Gateway to the ODBC proxy**: its suite certificate; the proxy decides each source read by the policy's `read_source` rule.
 - **People-facing listeners** keep certificates of their own: the console's web address, and the Gateway group's public and Flight SQL listeners,
-  which share one certificate in the group (`GroupCertificate.cs`, TRUST-P4).
+  which share one certificate in the group (`GroupCertificate.cs`; `docs/suite-trust.md`, "The certificate a person's client sees").
 - **The console to the identity home**: an OIDC client secret and the home's pinned certificate (`ConsoleHome.cs`).
 
 These local links are not calls between trusted suite peers and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
@@ -153,20 +153,6 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
 
-### TRUST-P4: the Gateway group keeps one shared certificate for its public and Flight SQL listeners (awaiting the owner)
-
-A person opens `https://sales.example.com/apps/` and a BI tool connects to `sales.example.com:7821`; the name points at any instance of the Gateway
-group `sales`. Each instance serves the same certificate for that name, kept in the group's state under the group's key (`GroupCertificate`), so
-the person's browser and the BI tool trust it once, whichever instance answers. The management listener, which only the console and other trusted
-suite peers call, serves each instance's own suite certificate. The task row said "`GroupCertificate` goes (the instance certificate names the
-group)"; only its management share went.
-
-- A (built, recommended): keep the shared certificate for the people-facing listeners. A suite certificate names one instance
-  (`dbdatakit:gateway:sales:<instance>`) and chains to the suite's root, which browsers and BI tools do not trust; a person would have to trust the
-  suite's root on every client, and each instance would present another certificate for the same name.
-- B: serve the suite certificate on the public and Flight SQL listeners too, and have people's clients trust the suite's root. One certificate
-  per instance, but every browser and BI client needs the root installed, and the root becomes something people's machines depend on.
-
 ### TRUST-P5: the Windows front passes calls between trusted suite peers through, and does not check the services' certificates on people's routes (awaiting the owner)
 
 On Windows, a Runner on another machine reaches the console's listener for peers at `srv1.lab.test:7802`; the front passes that connection through
@@ -177,7 +163,7 @@ service it serves with the library".
 
 - A (built, recommended): pass every call between trusted suite peers through (built), and keep the front's forwarding of people's routes as it is.
   Those routes run over the keeper's VM switch, which only the host and the VM reach, and the services present there certificates of their own (the
-  console's web certificate, the Gateway group's certificate, TRUST-P4), not suite certificates the library can check.
+  console's web certificate, the Gateway group's certificate), not suite certificates the library can check.
 - B: give the front a suite certificate of its own (as a host) and have each service present its suite certificate on the forwarded routes too,
   so the front checks them with the library. Each service would serve two certificates on one listener, chosen by who asks.
 

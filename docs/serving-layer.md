@@ -130,7 +130,7 @@ Each entry may name its certificate: `certificate` is a secret reference that ho
 - The name is on the list without a certificate, and `tls.mode` is `selfSigned`: a self-signed certificate the Gateway makes for every name on the list. It is kept in `dbdatagateway-public-selfsigned.pfx` in the data directory, or in the group's state when the group shares one, and made again when the list gains a name it does not cover or when it nears expiry.
 - Any other name: the Gateway's own certificate (`tls:`).
 
-The management listener always serves the Gateway's own certificate, whatever name is asked for. The console reaches it by its suite certificate, so it keeps trusting it when the list changes.
+The management listener serves the instance's suite certificate, whatever name is asked for. Only trusted suite peers call it, and they check that certificate against the suite's root, so the list never changes what they trust.
 
 Two names of the list can be marked. A wildcard is never marked:
 - The **sign-in host** is the identity home's address: its issuer is `https://<sign-in host>/identity`. Passkeys are tied to this name, so people register their passkeys again after it changes.
