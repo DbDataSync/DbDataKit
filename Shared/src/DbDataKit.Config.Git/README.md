@@ -57,3 +57,10 @@ put it in place; `Follow`, which each instance runs every 10 seconds, puts a new
 never held a part takes the group's; one whose files changed on its machine since its last part keeps them and reports a conflict, unless the
 part was shared with `force` (a person kept the console's version). `Apply` takes an `adjust` function for a value that differs on each machine
 of a group, such as a Gateway instance's listen address; the manifest keeps the hash of the text written, so the adjusted file is not a change.
+
+## Pushing to a remote
+
+`GitWorkspaceOperations.Push` pushes a branch to the remote `origin`, which `GitRemotePusher` does after each commit of a configuration
+repository. A remote can be an address (`https://...`, `ssh://...`, `git@host:path`) or a folder on this machine. When the remote is a folder that
+does not exist, the push fails with `the remote folder '<path>' does not exist` and nothing connects. Example: a remote `D:\backup\config.git` on
+a drive that is not attached fails at once, and the pusher tries again later.
