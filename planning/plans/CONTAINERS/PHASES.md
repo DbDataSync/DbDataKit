@@ -88,7 +88,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 | CI-27 (a flake on any platform; CI-21, CI-22, CI-24 and CI-44 were dropped on 2026-12-10) | 1 point (1 S) | CTRIMAGE-4, CTRIMAGE-5 |
 | CI-45's Windows and SQLite groups (about half of an L) | about 4 points | CTRIMAGE-4, CTRIMAGE-5 |
 | The open design on Windows legs | an open design | CTRIMAGE-4, CTRIMAGE-5 |
-| RUNNER-2 (cgroup limits, S) | rewritten against containers per run; RUNNER-3 (an account per task) was removed: sandboxed tasks run as the sandbox account | CTRSANDBOX-1 |
+| RUNNER-2 (cgroup limits) and RUNNER-3 (an account per task) | both removed: a run's limits and user are its container's; the Runner's per-process limits stay as they are | CTRSANDBOX-1 |
 | PAGEFORMAT-12 (the export component as zips, an image and a Windows leg, M) | shrinks to Chromium and fonts in the base image | CTRIMAGE-2 |
 | **Total** | **about 9 points of CI work, and most of an L in RUNNER** | |
 
