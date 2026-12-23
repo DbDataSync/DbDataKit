@@ -84,7 +84,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
         try
         {
             try { await connection.OpenAsync(ct); }
-            catch (InvalidOperationException ex) when (ex.Message.StartsWith("The CA file", StringComparison.Ordinal)) { throw new FlightSqlLoginException("The ca_file of the Flight SQL login could not be read as a PEM file of certificates."); }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("The CA file", StringComparison.Ordinal)) { throw new FlightSqlLoginException("The ca_file of the Flight SQL login could not be read as a PEM file of certificates.", ex); }
             return new FlightSqlRowSource(login, connection);
         }
         catch { connection.Dispose(); throw; }
@@ -313,7 +313,7 @@ internal sealed class FlightSqlRowReader : IRowReader
     public ValueTask<object?> ValueAsync(int column, CancellationToken ct)
     {
         try { return ValueTask.FromResult(ArrowValueReader.Value(current!.Column(column), row)); }
-        catch (ArrowTypeNotCarriedException ex) { throw new TransferException($"column `{schema.FieldsList[column].Name}`: {ex.Message}."); }
+        catch (ArrowTypeNotCarriedException ex) { throw new TransferException($"column `{schema.FieldsList[column].Name}`: {ex.Message}.", ex); }
     }
 
     public void Cancel() { try { cancellation.Cancel(); } catch (Exception) { /* it ended */ } }

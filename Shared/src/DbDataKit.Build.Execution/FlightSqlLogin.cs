@@ -9,7 +9,7 @@ namespace DbDataKit.Build.Execution;
 /// A Flight SQL login value that cannot be used, or a token that cannot be had. The message is ours and says what is wrong with the grammar or the source of the token; it never holds a part of the value (the value
 /// carries a token or a password) and never what a command printed.
 /// </summary>
-public sealed class FlightSqlLoginException(string message) : Exception(message);
+public sealed class FlightSqlLoginException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
 /// The value of a Flight SQL connection's login, `DBDATAKIT_BUILD_&lt;NAME&gt;_READ`: a URI and options separated by `;`, written like an ODBC connection string (a value in braces may hold `;` and `=`, and `}}` is a `}`).
@@ -43,7 +43,7 @@ public sealed record FlightSqlLogin(string Scheme, string Host, int Port, string
             var v = FlightSqlLoginValue.Parse(value);
             return new(v.Scheme, v.Host, v.Port, v.Token, v.TokenEnv, v.TokenCommand, v.User, v.Password, v.TlsSkipVerify, v.CaFile, v.Headers);
         }
-        catch (FlightSqlLoginValueException ex) { throw new FlightSqlLoginException(ex.Message); }
+        catch (FlightSqlLoginValueException ex) { throw new FlightSqlLoginException(ex.Message, ex); }
     }
 
     /// <summary>The user of a value, or null when it names none or cannot be read (the command header only).</summary>
@@ -94,7 +94,7 @@ public sealed record FlightSqlLogin(string Scheme, string Host, int Port, string
         foreach (var a in parts.Skip(1)) start.ArgumentList.Add(a);
         Process? process;
         try { process = Process.Start(start); }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { throw new FlightSqlLoginException("The token_command of the Flight SQL login could not be started (is the program on the path?)."); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { throw new FlightSqlLoginException("The token_command of the Flight SQL login could not be started (is the program on the path?).", ex); }
         if (process == null) throw new FlightSqlLoginException("The token_command of the Flight SQL login could not be started.");
         using (process)
         {
@@ -113,10 +113,10 @@ public sealed record FlightSqlLogin(string Scheme, string Host, int Port, string
                 if (text.Any(char.IsWhiteSpace)) throw new FlightSqlLoginException("The token_command of the Flight SQL login printed more than the token (it must print the token alone: a single word).");
                 return text;
             }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
             {
                 try { process.Kill(true); } catch (Exception) { /* it ended */ }
-                throw new FlightSqlLoginException("The token_command of the Flight SQL login did not finish in 60 seconds.");
+                throw new FlightSqlLoginException("The token_command of the Flight SQL login did not finish in 60 seconds.", ex);
             }
         }
     }

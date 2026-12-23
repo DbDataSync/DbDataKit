@@ -346,9 +346,10 @@ public sealed class SuiteSigner : IDisposable
             catch (TrustPolicyException ex) { throw new SignerRefusedException(ex.Message, ex); }
             var revoked = Revoked(book, now);
             var issued = IssuedList(book, now);
+            var proxies = Proxies(book, request.Proxies, now);
             var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
                 new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial),
-                    consoleKey = request.ConsoleKey, issuing = CertificateFingerprint.Of(Authority.Issuing) }, SignerProtocol.Json)))).ToLowerInvariant();
+                    consoleKey = request.ConsoleKey, issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, SignerProtocol.Json)))).ToLowerInvariant();
             var sequence = row?.Sequence ?? 0;
             var restoredAt = row?.RestoredAt;
             if (row is null || row.Digest != digest) sequence = Math.Max(sequence + 1, now.ToUnixTimeSeconds());
@@ -359,9 +360,19 @@ public sealed class SuiteSigner : IDisposable
             }
             var widened = row?.Text != text ? Widened(row?.Text, policy) : [];
             book.Policy = new SignerPolicyRow(sequence, digest, text, restoredAt);
-            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, request.ConsoleKey, issued), widened);
+            return (sequence, restoredAt, PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, request.ConsoleKey, issued, proxies), widened);
         }, ct);
         return SignerAnswer.Ok() with { Policy = policy, Sequence = sequence, RestoredAt = restored, Widened = widened.Count > 0 ? [.. widened] : null };
+    }
+
+    // the proxies the console named that hold a current certificate of the signer's for the same instance and group: a caller takes a proxy's address
+    // from the policy, so the signer lists no address for a peer it did not issue
+    private static List<JoinedProxy> Proxies(SignerBook book, JoinedProxy[]? named, DateTimeOffset now)
+    {
+        if (named is null) return [];
+        var current = book.Certificates.Where(c => c.RevokedAt is null && c.NotAfter > now - SuiteClock.Tolerance).Select(c => SuiteName.Parse(c.Name))
+            .OfType<SuiteName>().Where(n => n.Kind == SuiteKinds.Proxy).Select(n => (n.Instance, n.Group)).ToHashSet();
+        return [.. named.Where(p => current.Contains((p.Instance, p.Group))).DistinctBy(p => p.Instance).OrderBy(p => p.Instance, StringComparer.Ordinal)];
     }
 
     private static List<RevokedCertificate> Revoked(SignerBook book, DateTimeOffset now) =>

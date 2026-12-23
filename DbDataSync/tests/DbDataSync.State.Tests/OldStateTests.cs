@@ -10,7 +10,7 @@ namespace DbDataSync.State.Tests;
 public sealed class OldStateTests : IClassFixture<LibraryInstallFixture>, IDisposable
 {
     private readonly string _tempDir = Directory.CreateTempSubdirectory("dbdatasync-old-state-").FullName;
-    private readonly DbDataSync.Libraries.LibraryRegistry _libraries;
+    private readonly DbDataKit.Sync.Libraries.LibraryRegistry _libraries;
     private readonly List<StateEngineFixture> _fixtures = [];
 
     public OldStateTests(LibraryInstallFixture libraries) => _libraries = libraries.Registry;

@@ -68,7 +68,31 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
     public async Task<IReadOnlyList<InstanceStatus>> StatusOfAllAsync(CancellationToken ct = default) =>
         await Task.WhenAll(registry.All().Select(i => StatusAsync(i, ct)));
 
+    /// <summary>
+    /// How long after its join a server's refused handshake is asked again: the console lists a server when it issues its certificate, and the server
+    /// serves that certificate only once the join's answer has reached it, a moment later.
+    /// </summary>
+    public static readonly TimeSpan JoinSettle = TimeSpan.FromMinutes(1);
+
+    /// <summary>The longest one ask waits for a server that just joined to serve its suite certificate.</summary>
+    public static readonly TimeSpan JoinSettleWait = TimeSpan.FromSeconds(10);
+
     public async Task<InstanceStatus> StatusAsync(RegisteredInstance instance, CancellationToken ct = default)
+    {
+        var (status, refused) = await AskAsync(instance, ct);
+        // a server that just joined still serves the certificate it had before the join until the answer reaches it: asked again for a few seconds, so a
+        // call right after a join is not refused
+        if (!refused || instance.JoinedAt is not { } joined || DateTimeOffset.UtcNow - joined > JoinSettle) return status;
+        var until = DateTimeOffset.UtcNow + JoinSettleWait;
+        while (refused && DateTimeOffset.UtcNow < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(200), ct);
+            (status, refused) = await AskAsync(instance, ct);
+        }
+        return status;
+    }
+
+    private async Task<(InstanceStatus Status, bool Refused)> AskAsync(RegisteredInstance instance, CancellationToken ct)
     {
         int? apiVersion = null;
         int? generation = null;
@@ -79,24 +103,25 @@ public sealed class ConsoleInstances(InstanceRegistry registry, SuiteClient clie
             var info = version.IsSuccessStatusCode ? await version.Content.ReadFromJsonAsync<VersionAnswer>(Json, ct) : null;
             // the registry keeps the generation the server last reported: an upgraded server reports another, and it is recorded when it changes
             if (generation is { } reported && instance.Generation != reported) registry.SetGeneration(instance.InstanceId, reported);
-            return new InstanceStatus(instance, true, info?.Ready, info?.Product, info?.Version, apiVersion,
-                version.IsSuccessStatusCode ? null : $"answered {(int)version.StatusCode} to a version request", generation, info?.Loosened ?? []);
+            return (new InstanceStatus(instance, true, info?.Ready, info?.Product, info?.Version, apiVersion,
+                version.IsSuccessStatusCode ? null : $"answered {(int)version.StatusCode} to a version request", generation, info?.Loosened ?? []), false);
         }
         catch (IncompatibleServerException ex)
         {
-            return new InstanceStatus(instance, false, null, null, null, ex.ServerVersion, ex.Message, ex.ServerGeneration);
+            return (new InstanceStatus(instance, false, null, null, null, ex.ServerVersion, ex.Message, ex.ServerGeneration), false);
         }
         catch (InvalidOperationException ex)
         {
             // the console holds no suite certificate yet (its authority has not opened)
-            return new InstanceStatus(instance, false, null, null, null, null, ex.Message);
+            return (new InstanceStatus(instance, false, null, null, null, null, ex.Message), false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             // a certificate that is not the server's: say so in words rather than with the socket's, which name neither
             var refused = ex is HttpRequestException { InnerException: System.Security.Authentication.AuthenticationException };
-            return new InstanceStatus(instance, false, null, null, null, null,
-                refused ? $"its certificate is not a suite certificate of {instance.Peer} that this console issued; join it again with a token if it was reinstalled" : "did not answer");
+            return (new InstanceStatus(instance, false, null, null, null, null,
+                refused ? $"its certificate is not a suite certificate of {instance.Peer} that this console issued; join it again with a token if it was reinstalled" : "did not answer"),
+                refused);
         }
     }
 

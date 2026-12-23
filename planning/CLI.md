@@ -48,7 +48,7 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 79, operation 144, remove 40, of 263.
+Totals: keep 78, operation 144, remove 41, of 263.
 
 ### dbdatakit-console (the console and the identity home): keep 15, operation 19, remove 16
 
@@ -71,12 +71,11 @@ Operation:
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
   are built (`KnowledgeOperations` in the console), and the verbs, which have code of their own beside them, are deleted with CLI-5.
 
-### dbdatakit-workspace: keep 24, operation 6, remove 0
+### dbdatakit-workspace: keep 23, operation 6, remove 1
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, person, tests]: `pair` is the join command the console gives.
-- `project add` [person, tests]: hosts a git repository already on the machine, in place.
 - `state ...` (the same 10 verbs) [person, tests].
 - `secret set|list|delete|check|rotate-key|export|key-backup|key-restore|import|protect` (10) [person, tests]: the server's own store, for the
   bootstrap and recovery secrets it needs before it reaches the console (its state login, its TLS certificate's password).
@@ -86,6 +85,11 @@ Operation:
 
 - `project create`, `project list`, `workspace list` [person, tests]: AGENTTOOLS-8 (the Workspace's project screens).
 - `outbound show|set|clear` (3) [person, tests]: AGENTTOOLS-8, the outbound list on the Workspaces page.
+
+Remove:
+
+- `project add` [tests]: nothing runs it; a project that follows a git remote is made on the Workspace's screens (AUTHORING-38) (answer from the owner,
+  2026-12-23: "remove project add").
 
 ### dbdatakit-runner: keep 13, operation 23, remove 4
 
@@ -110,7 +114,7 @@ Operation:
 
 Remove:
 
-- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+- `cert show|ensure|check|renew` (4) [person, docs, tests]: the docs tell a person to run `cert renew` on a server that has not joined a console (`DbDataGateway/README.md`, `DbDataRunner/README.md`, `docs/install.md`, `docs/configuration.md`, `docs/ui-coverage.md`), and CLI-6 rewrites those lines; nothing else runs them; the service makes and renews its own certificate at start, the signer renews its
   suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
 
 ### dbdatakit-gateway: keep 27, operation 41, remove 6
@@ -142,7 +146,7 @@ Remove:
 
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
-- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+- `cert show|ensure|check|renew` (4) [person, docs, tests]: the docs tell a person to run `cert renew` on a server that has not joined a console (`DbDataGateway/README.md`, `DbDataRunner/README.md`, `docs/install.md`, `docs/configuration.md`, `docs/ui-coverage.md`), and CLI-6 rewrites those lines; nothing else runs them; the service makes and renews its own certificate at start, the signer renews its
   suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
 
 ### dbdatastore: keep 0, operation 2, remove 0
@@ -192,8 +196,8 @@ Operation, a Runner task of the build package, started from the Workspace's Depl
 - `connection deploy` [Runner (`apply_plan`, `ack`, and `preflight`), person, tests].
 - `connection seed` [Runner (`seed`), person, tests].
 - `connection status`, `connection compare` [Runner (the view tasks `status`, `compare`), person, tests].
-- `connection inspect|monitor|check|key-map show` [person, tests]: view tasks that CLI-13 adds.
-- `connection init|publish|key-map repair` [person, tests]: tasks of the operations package that CLI-13 adds.
+- `connection inspect|monitor|check|key-map show` [person, tests]: the view tasks `inspect`, `monitor`, `semantic_check` and `key_map_show` of the refresh package.
+- `connection init|publish|key-map repair` [person, tests]: the tasks `init`, `publish` and `key_map_repair` of the operations package.
 
 Remove:
 
@@ -227,12 +231,10 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-8 | Building and testing an integration project, which today the Workspace hands to the child programs `dbdatakit-runner` (`package build`, `package test`) and `dotnet` (`publish`), neither found in its container, so integration projects cannot be built there until this lands: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatakit-runner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list; the same handler is given to `DbDataKit.Scripting`'s package resolver for Sync's restore of a sync draft's libraries and to the Libraries tab's installs and restores (`sync/libraries/install`, `sync/libraries/sync`, `sync/drivers/install`), which today download from nuget.org outside the gate and unrecorded | none | M | the Workspace's integration tests pass with no `dbdatakit-runner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel; a Workspace test with an outbound list without nuget.org sees a sync draft's build refused at the restore |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli`. With the deploy in a Runner task, the deploy guard (which calls a Gateway through `Serving.Notify`) moves behind an interface the host gives, so `DbDataKit.Build.Commands` references no Gateway client and leaves the list `Clients` of `ModuleReferenceRulesTests` and `scripts/check_module_references.py`. The task also settles again how the Workspace knows a replication set's tasks (today `replication-set-tasks.yaml` embedded in `DbDataKit.Sync.Packaging`, kept equal to the engine's job classes by `ReplicationSetTemplatesTests`) | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, CLI-13, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests, and the shared `CertCommand` and `CertVerbs` (`Shared/src/DbDataKit.Hosting.Cli`) once no program uses them. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
-| CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
-| CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 | CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux, in CI |
 
 ## Needs from other subjects

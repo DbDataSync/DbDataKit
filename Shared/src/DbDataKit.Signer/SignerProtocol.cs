@@ -109,6 +109,12 @@ public sealed record SignerRequest(string? Schema, string? Call)
     /// <summary><see cref="SignerProtocol.Publish"/>, <see cref="SignerProtocol.Renew"/>: the number of the policy a peer holds, when a peer asked.</summary>
     public long? Held { get; init; }
 
+    /// <summary>
+    /// <see cref="SignerProtocol.Publish"/>: the ODBC proxies the console manages, with their Flight listeners; the signer lists only those it holds a
+    /// current certificate for, of the same group.
+    /// </summary>
+    public JoinedProxy[]? Proxies { get; init; }
+
     /// <summary><see cref="SignerProtocol.Adopt"/>: what the console kept before the signer.</summary>
     public SignerAdoption? Adoption { get; init; }
 }

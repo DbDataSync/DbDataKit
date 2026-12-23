@@ -86,6 +86,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     private readonly Func<IReadOnlyList<string>> _addresses;
     private readonly TimeProvider _clock;
     private readonly DbDataKit.Monitoring.INotificationFeed? _alerts;
+    private readonly InstanceRegistry? _registry;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _publishing = new(1, 1);
     private readonly IDisposable? _owned;
@@ -107,12 +108,16 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="clock">The clock.</param>
     /// <param name="alerts">Monitoring's feed, which hears of every peer that joins and every policy change that widens a secret or source read.</param>
     /// <param name="owned">What this object disposes with itself: a signer in this process that it opened.</param>
+    /// <param name="registry">The servers the console manages: the ODBC proxies among them are published with the policy, and a proxy that joins publishes it again.</param>
     public ConsoleSuiteTrust(StateDatabase state, SignerClient signer, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume,
         Func<string?> consoleThumbprint, Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null,
-        IDisposable? owned = null)
+        IDisposable? owned = null, InstanceRegistry? registry = null)
     {
         _owned = owned;
         _alerts = alerts;
+        _registry = registry;
+        if (registry is not null)
+            registry.Recorded += instance => { if (instance.Kind == SuiteKinds.Proxy) Changed?.Invoke(); };
         _state = state;
         _signer = signer;
         _keys = keys;
@@ -402,7 +407,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         try
         {
             var (_, text, _) = ReadPolicyFile();
-            var signed = await Refused(() => _signer.PublishAsync(text, consoleKey, held, ct));
+            var signed = await Refused(() => _signer.PublishAsync(text, consoleKey, held, ct, Proxies()));
             _published = PublishedPolicy.Verify(signed.Text, Authority.Root, _signer.Channel.Where, _clock.GetUtcNow());
             _certificates = await Refused(() => _signer.CertificatesAsync(null, ct));
             if (signed.Widened.Count > 0)
@@ -414,6 +419,17 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     }
 
     private DateTimeOffset? _restoredAt;
+
+    /// <summary>The ODBC proxies the console manages whose join told their Flight listener: the list a connection names its proxy from.</summary>
+    public IReadOnlyList<JoinedProxy> Proxies()
+    {
+        if (_registry is null) return [];
+        IReadOnlyList<RegisteredInstance> all;
+        try { all = _registry.All(); }
+        // an instances.yaml the console cannot read is named by its server list and its start; the policy is still published, without proxies
+        catch (InvalidDataException) { return []; }
+        return [.. all.Select(i => i.AsProxy()).OfType<JoinedProxy>().OrderBy(p => p.Instance, StringComparer.Ordinal)];
+    }
 
     /// <summary>Asks for the policy to be published to every peer now: a change the console made to the policy file itself (a link of two groups).</summary>
     public void Republish() => Changed?.Invoke();

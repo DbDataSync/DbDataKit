@@ -311,7 +311,6 @@ open designs below.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
 - **WebAssembly** for runtime functions and integrations in languages other than C# (the open design "Hosted connections, later").
 - **The network:** the outbound designs from TRUSTZONES below.
-- **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
 - **The designs already open below:** one SQL dialect everywhere, a shared data shape (in "Hosted connections, later").
 
 ### Versioning the job contract

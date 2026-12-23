@@ -167,6 +167,32 @@ public sealed class SuiteSignerTests : IDisposable
     }
 
     [Fact]
+    public async Task The_policy_lists_only_the_proxies_the_signer_holds_a_current_certificate_for()
+    {
+        var product = DbDataKit.Hosting.Startup.SuiteServices.OdbcProxy64.DataFolder;
+        var (join, _) = await JoinAsync(await RecordAsync(product, "windows"), product: product, group: "windows", instance: "proxy-1");
+        await _client.JoinAsync(join, SuiteName.Of(SuiteKinds.Proxy, "windows", "proxy-1"), Ct);
+        JoinedProxy[] named =
+        [
+            new("winsrv01", "proxy-1", "windows", new Uri("https://winsrv01:7881")),
+            // named by the console, never issued by the signer
+            new("rogue", "proxy-2", "windows", new Uri("https://rogue.example.com:7881")),
+            // the issued instance under another group
+            new("winsrv01-other", "proxy-1", "other", new Uri("https://winsrv01:7882")),
+        ];
+        var signed = await _client.PublishAsync(null, null, null, Ct, named);
+        var authority = await _client.AuthorityAsync(Ct);
+        var policy = PublishedPolicy.Verify(signed.Text, authority.Root, "the test", _clock.GetUtcNow());
+        Assert.Equal([named[0]], policy.Proxies);
+
+        // the proxy is forgotten: its certificate is revoked and the next policy lists it no more
+        await _client.RevokeAsync("proxy-1", Ct);
+        var after = await _client.PublishAsync(null, null, null, Ct, named);
+        Assert.True(after.Sequence > signed.Sequence);
+        Assert.Empty(PublishedPolicy.Verify(after.Text, authority.Root, "the test", _clock.GetUtcNow()).Proxies);
+    }
+
+    [Fact]
     public async Task The_console_gets_one_certificate_and_renews_it_and_the_console_s_records_are_taken_over_once()
     {
         var key = SuiteCredential.NewKey();

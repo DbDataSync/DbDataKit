@@ -292,9 +292,14 @@ public sealed partial class ProxySources(string directory, ProxySecretStore secr
         return reader.ReadToEnd();
     }
 
+    /// <summary>Resolves from the proxy's own store; each value it gives is registered with the process's redactor.</summary>
     private sealed class StoreResolver(ProxySecretStore secrets) : ISecretResolver
     {
-        public async ValueTask<SecretValue> ResolveAsync(SecretRef reference, CancellationToken ct = default) =>
-            await secrets.Open().TryResolveAsync(reference, ct).ConfigureAwait(false) ?? throw new SecretNotFoundException(reference.ToString());
+        public async ValueTask<SecretValue> ResolveAsync(SecretRef reference, CancellationToken ct = default)
+        {
+            var value = await secrets.Open().TryResolveAsync(reference, ct).ConfigureAwait(false) ?? throw new SecretNotFoundException(reference.ToString());
+            Redactor.Process.Register(value);
+            return value;
+        }
     }
 }

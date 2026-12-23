@@ -7,7 +7,7 @@ namespace DbDataKit.Build.Execution;
 public sealed record TransferColumn(string Name, string LogicalType);
 
 /// <summary>A value could not be copied. The message names the column, never the value.</summary>
-public sealed class TransferException(string message) : Exception(message);
+public sealed class TransferException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
 /// The values of a copy are converted by the column's **declared logical type**, not by whatever the origin's driver happened to return, so every route between engines gives the destination the same
@@ -59,7 +59,7 @@ public static class TransferValues
             for (var i = 0; i < row.Length; i++)
             {
                 try { converted[i] = _plans[i].Convert(row[i]); }
-                catch (ValueConversionException ex) { throw new TransferException($"column `{_columns[i].Name}`: a value does not fit {_columns[i].LogicalType} ({ex.Failure})."); }
+                catch (ValueConversionException ex) { throw new TransferException($"column `{_columns[i].Name}`: a value does not fit {_columns[i].LogicalType} ({ex.Failure}).", ex); }
             }
             return converted;
         }
