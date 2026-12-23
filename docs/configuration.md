@@ -199,8 +199,8 @@ settings), and the setting `startup.skip_folder_permissions_check: true`, let th
 access list is not the strict one. Use it to run a service from a checkout, for the development instance (`scripts/dev-instance.sh`) and in tests,
 whose folders are temporary folders an install did not make. A service the host service runs in a container never needs it: the host makes and
 checks each service's host folder itself, with no switch to skip it ([host-service.md](host-service.md#the-host-folders)). The switch is accepted
-everywhere, under a service manager too, and it is always visible: a warning at every start, a line in the ODBC proxy's `service check`, and the server named on the
-console's Bindings page.
+everywhere, under a service manager too, and it is always visible: a warning at every start, a line in the ODBC proxy's `service check`, and the server named under "Posture choices" on the
+console's Bindings page, which reads the `loosened` list of the server's `/version` answer.
 
 The setting goes in the server's own settings file: `settings.yaml` in the console's folder, `config/server.yaml` in the Gateway's, `server.yaml` in
 the Runner's and the Workspace's.
