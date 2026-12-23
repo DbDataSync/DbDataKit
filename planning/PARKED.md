@@ -305,3 +305,9 @@ history of the subject's file at commit e534cbe66.
   wslc's own command line and no DbDataKit code. The old threaded stop, the linear stop and the linear stop with draining all completed 50 of 50
   cycles on a plain download workload. The structural problems the review found are real; they are not the cause of that hang, and no task should
   promise the guidelines fix it.
+
+## The keeper running the host in a WSL distribution
+
+The VM keeper running the unchanged Linux host in a plain WSL distribution instead of a Hyper-V VM, on a developer's machine or a CI runner, for
+development and testing only (for a Windows machine without Hyper-V). Not wslc: plain WSL is stable. Nothing uses it; CI tests the keeper with its VM
+jobs (`docs/vm-keeper.md`). Parked by the owner, 2026-12-23.

@@ -205,7 +205,7 @@ public static class WorkspaceServer
         app.MapRecoveryReport(() => RecoverySources(settings, instanceId, management, state, sandbox));
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
-        var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataSync.TaskRunner.Runner.ReplicationSetPackage.RuntimeRange(Version)),
+        var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version)),
             new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache")), new DotnetTool(settings.DotnetExecutable),
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
         var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);

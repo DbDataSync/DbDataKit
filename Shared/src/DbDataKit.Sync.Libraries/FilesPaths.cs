@@ -1,4 +1,4 @@
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>
 /// The on-disk layout for <c>&lt;repo&gt;/files/</c> — a standard place for user-provided files (a JDBC

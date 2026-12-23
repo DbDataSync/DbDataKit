@@ -84,7 +84,7 @@ public static class ProvisioningCommand
         try { task = repository.LoadReplicationTask(name); }
         catch (FileNotFoundException) { Console.Error.WriteLine($"The replication '{name}' does not exist in {repoRoot}."); return Task.FromResult(1); }
 
-        var report = Plan(repository, task, load.Cache!);
+        var report = CachedProvisioningPlan.Plan(repository, task, load.Cache!);
         if (data is not null) { data["replication"] = report.Replication; data["cache_generated_at"] = report.CacheGeneratedAt; data["cache_server"] = report.CacheServer; data["mappings"] = report.Mappings; }
         if (CliOptions.Has(rest, "--json")) Console.WriteLine(JsonSerializer.Serialize(report, Json));
         else WriteText(report);
@@ -97,8 +97,6 @@ public static class ProvisioningCommand
         return 2;
     }
 
-    /// <summary>The plan of every mapping of the replication, offline (<see cref="CachedProvisioningPlan"/>).</summary>
-    public static PlanReport Plan(ConfigRepository repository, ReplicationTaskConfig task, CatalogCacheFile cache) => CachedProvisioningPlan.Plan(repository, task, cache);
 
     private static void WriteText(PlanReport report)
     {

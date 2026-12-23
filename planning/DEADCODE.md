@@ -15,6 +15,8 @@ change.
 - The Bubblewrap network tests (`Shared/tests/DbDataKit.Sandbox.Tests/BubblewrapNetworkTests.cs`), the steps "Install Bubblewrap" and "Require
   Bubblewrap" of `_shared.yml` with their comment (`DBDATAKIT_TEST_REQUIRE_BWRAP`; "Allow user namespaces" stays for the network-namespace tests),
   and the section "Process sandboxes (Bubblewrap)" of `docs/ci-lessons.md`: they test a Bubblewrap path that no product code uses.
+- The command-line adapter of operations (`OperationVerbs`, `Shared/src/DbDataKit.Operations/OperationVerbs.cs`): no product code serves an operation
+  as a command-line verb once CLI-5 removes the verbs marked operation; kept, with its tests, for when command lines are planned again.
 - The Gateway's `export install --rid win-x64` (`ExportCommand.cs`): the export component is installed only on Linux.
 
 ## Tasks

@@ -3,7 +3,7 @@ using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataSync.Drivers.Descriptor;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using Npgsql;
 
 namespace DbDataSync.Drivers.Jdbc.Tests;
