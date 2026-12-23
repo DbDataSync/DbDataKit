@@ -207,8 +207,9 @@ public static class WorkspaceServer
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Volume, TimeProvider.System);
         // every NuGet restore of this process goes through the outbound gate: a source that is not on the server's outbound list is refused and recorded
         HttpMessageHandler NuGetHandler() => outbound.CreateHttpHandler(OutboundReasons.NuGetRestoreOperation);
+        var integration = new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler);
         var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncPackageSettings(settings.SyncPlatform, DbDataKit.Sync.Packaging.ReplicationSetPackage.RuntimeRange(Version), NuGetHandler: NuGetHandler),
-            new IntegrationBuildSettings(settings.IntegrationSources ?? [], settings.IntegrationCache ?? Path.Combine(settings.Volume, "integration-cache"), NuGetHandler),
+            integration,
             settings.BuildTimeLimit ?? InProcessBuildEngine.ReadTimeLimit(settings.ServerYaml), settings.SyncKind);
         var builds = new WorkspaceBuilds(settings.Volume, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
@@ -216,7 +217,15 @@ public static class WorkspaceServer
         // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
         // this server and in each project, and recorded in the management audit
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log));
+        // an integration's tests run in the server's sandbox; a run without it (sandbox.missing: allow) is written to the management audit
+        var tests = new IntegrationTests(integration, new IntegrationTestSettings(sandbox.Client(), sandbox.Missing, WorkspaceBuilds.WorkspaceService)
+        {
+            TestHost = settings.TestHost,
+            Unsandboxed = run => audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", run.Person, run.Person, false,
+                IntegrationTests.UnsandboxedAuditCommand, $"{run.Project}/{run.Workspace}", "unsandboxed (allowed): " + run.Why, "")),
+        });
+        var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log),
+            tests: tests);
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
         app.MapServerOperations(new OperationCatalog(operations.All), pipeline);

@@ -47,6 +47,9 @@ public sealed class IntegrationTests(IntegrationBuildSettings build, Integration
     /// <summary>The folder under the launcher's <c>shared</c> folder that holds the test host, one folder per hash of its files.</summary>
     public const string TestHostShares = "testhost";
 
+    /// <summary>The audit's command for a test run without the sandbox (<c>sandbox.missing: allow</c>).</summary>
+    public const string UnsandboxedAuditCommand = "integration.test.unsandboxed";
+
     /// <summary>How long one test may run (<see cref="IntegrationTester.TestTimeout"/>); a run may take this for each test and a minute more.</summary>
     public static TimeSpan RunTimeout(int tests) => IntegrationTester.TestTimeout * Math.Max(1, tests) + TimeSpan.FromMinutes(1);
 

@@ -441,6 +441,7 @@ with the name the console lists the Workspace under.
 | `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
 | `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
 | `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
+| `test_run_on_workspace` | runs an integration draft's tests in the Workspace's sandbox, each test's outcome and how the tests ran | author in the project |
 | `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
 | `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |
 | `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |

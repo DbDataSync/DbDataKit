@@ -95,6 +95,17 @@ public sealed record WorkspaceDiagnostic(string Severity, string? Code, string M
 /// <param name="Diagnostics">What the validators found.</param>
 public sealed record WorkspaceCheck(string Kind, bool Ok, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
 
+/// <summary>One test of a test run: its script, whether it passed, why not, and how long it took.</summary>
+public sealed record WorkspaceTestLine(string File, bool Passed, string? Message, long Milliseconds);
+
+/// <summary>A draft's tests run in the Workspace's sandbox.</summary>
+/// <param name="Ok">True when the package built and every test passed.</param>
+/// <param name="Message">What the run found, in a sentence: how many passed, or why nothing ran.</param>
+/// <param name="Isolation">How the tests ran: sandboxed, unsandboxed-allowed (no sandbox answered and sandbox.missing is allow), refused (no sandbox answered and sandbox.missing is refuse), or not-run (the package did not build, or there are no tests).</param>
+/// <param name="Tests">Each test's outcome.</param>
+/// <param name="Diagnostics">The build's findings and each failed test, with its file.</param>
+public sealed record WorkspaceTestRun(bool Ok, string Message, string Isolation, IReadOnlyList<WorkspaceTestLine> Tests, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
 /// <summary>One file of a draft.</summary>
 public sealed record WorkspaceFileLine(string Path, long Size);
 
@@ -162,8 +173,9 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 /// <param name="changed">Told what happened to a draft, as the screens' calls tell it (<see cref="WorkspaceManagement.Recorder"/>).</param>
 /// <param name="ending">Told before a draft's folder goes, so a process that has it open lets go.</param>
 /// <param name="mailDomain">The domain of the address a commit carries for the person.</param>
+/// <param name="tests">Runs an integration draft's tests in the server's sandbox; null: this server runs none.</param>
 public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects projects, Workspaces workspaces, WorkspaceBuilds builds, Func<OperationCaller, string>? nameOf = null,
-    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local")
+    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdatakit-workspace.local", IntegrationTests? tests = null)
 {
     /// <summary>The input property every operation in a project names it in.</summary>
     public const string ProjectInput = "project";
@@ -319,6 +331,26 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         Text = check => check.Ok ? $"The {check.Kind} draft checks with {check.Diagnostics.Count} finding(s), none an error." : string.Join('\n', check.Diagnostics.Select(d => $"{d.File}:{d.Line}: {d.Severity} {d.Code} {d.Message}")),
     };
 
+    public Operation<WorkspaceInput, WorkspaceTestRun> TestRun => new("test", "run",
+        "Runs an integration draft's tests in the Workspace's sandbox: no network, no secrets, the slots bound to connection fakes; each test's outcome and how the tests ran", EffectClass.OfflineOnly,
+        async (caller, input, cancellation) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            if (kindName != "integration")
+                throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only an integration's tests run here.") { Reason = OperationFailures.Conflict };
+            if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
+            var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, NameOf(caller), cancellation).ConfigureAwait(false);
+            return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,
+                [.. report.Tests.Select(t => new WorkspaceTestLine(t.File, t.Passed, t.Message, (long)t.Elapsed.TotalMilliseconds))],
+                [.. report.Diagnostics.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
+        })
+    {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
+        TargetInput = ["workspace"],
+        Text = run => run.Message + string.Concat(run.Tests.Select(t => $"\n{(t.Passed ? "passed" : "FAILED")} {t.File}{(t.Message is null ? "" : ": " + t.Message)}")) + $"\n({run.Isolation})",
+    };
+
     public Operation<WorkspaceInput, WorkspaceFileList> FileList => new("file", "list", "Lists the files of a draft with their sizes", EffectClass.OfflineOnly,
         (_, input, _) =>
         {
@@ -413,7 +445,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     public IReadOnlyList<Operation> All =>
     [
         ProjectList, ProjectCreate,
-        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck, TestRun,
         FileList, FileRead, FileWrite, FileDelete,
         BuildStart, BuildShow,
     ];
