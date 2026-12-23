@@ -76,6 +76,9 @@ public static class WorkspaceScreenRoutes
 
         app.MapGet(Draft + "/check", (string project, string id, HttpContext context) =>
             Run(context, operations.WorkspaceCheck, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
+
+        app.MapPost(Draft + "/tests", (string project, string id, HttpContext context) =>
+            Run(context, operations.TestRun, new JsonObject { ["project"] = project, ["workspace"] = id }, Ok));
     }
 
     private static IResult Ok(JsonObject output) => Results.Json(output);

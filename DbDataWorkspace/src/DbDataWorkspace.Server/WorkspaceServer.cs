@@ -221,8 +221,8 @@ public static class WorkspaceServer
         var tests = new IntegrationTests(integration, new IntegrationTestSettings(sandbox.Client(), sandbox.Missing, WorkspaceBuilds.WorkspaceService)
         {
             TestHost = settings.TestHost,
-            Unsandboxed = run => audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", run.Person, run.Person, false,
-                IntegrationTests.UnsandboxedAuditCommand, $"{run.Project}/{run.Workspace}", "unsandboxed (allowed): " + run.Why, "")),
+            Unsandboxed = run => audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), DbDataKit.State.Api.StateAuditLog.ServerItself, "the Workspace server", run.Person, null, false,
+                IntegrationTests.UnsandboxedAuditCommand, $"{run.Project}/{run.Workspace}", "ran without the sandbox (sandbox.missing: allow)", "", run.Why)),
         });
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log),
             tests: tests);

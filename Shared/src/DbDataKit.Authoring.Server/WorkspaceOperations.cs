@@ -340,7 +340,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             if (kindName != "integration")
                 throw new OperationFailedException($"The project '{hosted.Id}' is a {kindName} project; only an integration's tests run here.") { Reason = OperationFailures.Conflict };
             if (tests is null) throw new OperationFailedException("This server runs no integration tests.") { Reason = OperationFailures.Conflict };
-            var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, NameOf(caller), cancellation).ConfigureAwait(false);
+            var report = await tests.RunAsync(workspaces.RootOf(workspace), hosted.Id, workspace.Id, caller.Person, cancellation).ConfigureAwait(false);
             return new WorkspaceTestRun(report.Ok, report.Message, report.Isolation,
                 [.. report.Tests.Select(t => new WorkspaceTestLine(t.File, t.Passed, t.Message, (long)t.Elapsed.TotalMilliseconds))],
                 [.. report.Diagnostics.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
