@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../api/http'
-import { failureText } from './failureText'
+import { failureIdOf, failureText } from './failureText'
 import { FailureDetailView, type FailureDetailRecord, type FailureDetailViewProps } from './FailureDetail'
 
 const detail: FailureDetailRecord = {
@@ -34,5 +34,14 @@ describe('the detail of a failure', () => {
 
   it('says when the service no longer keeps it', () => {
     expect(html({ error: new ApiError(404, 'not found') })).toContain('failure-detail-gone')
+  })
+})
+
+describe('the id an error names', () => {
+  it('reads the failure a service answered beside its words, or the id in the words', () => {
+    expect(failureIdOf(new ApiError(500, 'The service could not complete the request. (failure 3f9c2a7d41e0b865)', { error: '...', failure: '3f9c2a7d41e0b865' }))).toBe('3f9c2a7d41e0b865')
+    expect(failureIdOf(new Error('The statement was not accepted by the server. [db 42703] (failure 0123456789abcdef0123456789abcdef)'))).toBe('0123456789abcdef0123456789abcdef')
+    expect(failureIdOf(new ApiError(403, 'Only an administrator may do this.'))).toBeNull()
+    expect(failureIdOf(null)).toBeNull()
   })
 })

@@ -186,6 +186,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ReleaseOperations>();
         builder.Services.AddSingleton<ConnectionOperations>();
         builder.Services.AddSingleton<DeliveryOperations>();
+        // the detail of one of the console's own failures by its id (the requests the hosting library kept), for an administrator of the console
+        builder.Services.AddSingleton(sp => new DbDataKit.Web.FailureOperations(sp.GetRequiredService<DbDataKit.Failures.IFailureDetails>()));
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Volume, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
@@ -294,6 +296,8 @@ public static class ConsoleHost
         app.UseMaintenance(maintenance, context => RoleClaims.IsAdmin(context.User), ["/api/auth"]);
         app.UseAuthorization();
         app.MapControllers();
+        app.Services.GetRequiredService<DbDataKit.Web.FailureOperations>().MapFailureRoute(app, app.Services.GetRequiredService<DbDataKit.Operations.OperationPipeline>(),
+            context => OperationActions.CallerOf(context.RequestServices.GetRequiredService<CurrentUser>())).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         MapState(app, settings, maintenance);
         // the console's MCP endpoint: an MCP client's token signs the agent in as its person; the endpoint answers anyone else itself (401 with the bearer challenge, or 403)
         app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
