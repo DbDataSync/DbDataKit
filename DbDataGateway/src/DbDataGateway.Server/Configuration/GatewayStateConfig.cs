@@ -20,7 +20,7 @@ public static class GatewayStateConfig
         var raw = Dictionary(section);
         StateSettings settings;
         try { settings = StateSettingsReader.Read(raw.Count == 0 ? null : raw, "state"); }
-        catch (InvalidOperationException ex) { throw new GatewayConfigException(Located(configuration, section, raw, ex.Message), []); }
+        catch (InvalidOperationException ex) { throw new GatewayConfigException(Located(configuration, section, raw, ex.Message), [], ex); }
 
         StateSource Source(string key, params string[] more) => Where(configuration, key, more);
         return new ResolvedState(settings, new StateSources(

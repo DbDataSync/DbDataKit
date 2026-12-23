@@ -50,6 +50,9 @@ public sealed record ConnectorRuntimeOptions
 
     /// <summary>The runner's suite client, which presents its suite certificate to the proxy a connection with an <c>odbc_proxy</c> section names; null: the runner has not joined, and such a connection is refused with the code <see cref="RunnerConnectorRuntime.OdbcProxyNoCertificate"/>.</summary>
     public DbDataKit.Trust.SuiteClient? OdbcProxyClient { get; init; }
+
+    /// <summary>The ODBC proxies joined to the console, from the policy the runner holds (<see cref="DbDataKit.Trust.PublishedPolicy.Proxies"/>); null while it holds none. A connection names its proxy from this list.</summary>
+    public Func<IReadOnlyList<DbDataKit.Trust.JoinedProxy>?>? OdbcProxies { get; init; }
 }
 
 /// <summary>
@@ -70,6 +73,9 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
 
     /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section when the runner holds no suite certificate.</summary>
     public const string OdbcProxyNoCertificate = "odbc-proxy-no-certificate";
+
+    /// <summary>The code of the refusal of a connection with an <c>odbc_proxy</c> section whose proxy is not one joined proxy of the console's list the runner holds.</summary>
+    public const string OdbcProxyUnknown = "odbc-proxy-unknown";
 
     private readonly ConnectorRuntimeOptions _options = options ?? new ConnectorRuntimeOptions();
 
@@ -148,29 +154,29 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
     }
 
     /// <summary>
-    /// A database connection with an <c>odbc_proxy</c> section, read through <see cref="OdbcProxyConnection"/> and not by an ODBC driver of this machine: the proxy's address is checked against the outbound list before anything connects, the runner presents its suite certificate and
-    /// accepts only a proxy of the section's group, and the proxy only reads. The run is named to the proxy (<c>run:&lt;id&gt;</c>) for its audit. The task holds only a handle, as for any database.
+    /// A database connection with an <c>odbc_proxy</c> section, read through <see cref="OdbcProxyConnection"/> and not by an ODBC driver of this machine. The proxy the section names is found in the console's list of joined proxies
+    /// that the runner's policy carries, which gives its address and the peer its certificate names; its address is checked against the outbound list before anything connects, the runner presents its suite certificate and accepts
+    /// only that proxy's, and the proxy only reads. The run is named to the proxy (<c>run:&lt;id&gt;</c>) for its audit. The task holds only a handle, as for any database.
     /// Design: docs/odbc-proxy.md#reading-through-the-proxy
     /// </summary>
     private async Task<IDatabaseConnection> OpenOdbcProxyAsync(ConnectionDefinition definition, HostedOpenRequest request, HostedCalls calls, CancellationToken ct)
     {
-        var proxy = definition.OdbcProxy!;
-        if (_options.Outbound is { } gate)
-        {
-            if (HostedDestinations.OdbcProxy(definition) is { } destination) gate.Check(OutboundOperation, destination);
-            else if (gate.List.Restricted)
-                throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "outbound-unknown"), $"The connection '{definition.Name}' was not opened: its proxy address cannot be checked against the outbound list.");
-        }
-
+        var section = definition.OdbcProxy!;
         var caller = _options.OdbcProxyClient
             ?? throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Login, OdbcProxyNoCertificate),
-                $"The connection '{definition.Name}' reads the source '{proxy.Source}' of an ODBC proxy, and this runner holds no suite certificate to present to it: it has not joined a console.");
+                $"The connection '{definition.Name}' reads the source '{section.Source}' of the ODBC proxy '{section.Proxy}', and this runner holds no suite certificate to present to it: it has not joined a console.");
+        var (proxy, problem) = DbDataKit.Trust.JoinedProxy.Find(_options.OdbcProxies?.Invoke(), section.Proxy);
+        if (proxy is null)
+            throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, OdbcProxyUnknown),
+                $"The connection '{definition.Name}' reads the source '{section.Source}' through the ODBC proxy '{section.Proxy}', and {problem}.");
+        if (_options.Outbound is { } gate && OutboundDestination.FromUri(proxy.Address) is { } destination) gate.Check(OutboundOperation, destination);
+
         OdbcProxyConnection connection;
-        try { connection = await OdbcProxyConnection.OpenAsync(caller, new OdbcProxyEndpoint(new Uri(proxy.Address), proxy.Group), proxy.Source, onBehalfOf: "run:" + request.RunId.ToString("D"), ct: ct).ConfigureAwait(false); }
+        try { connection = await OdbcProxyConnection.OpenAsync(caller, OdbcProxyEndpoint.Of(proxy), section.Source, onBehalfOf: "run:" + request.RunId.ToString("D"), ct: ct).ConfigureAwait(false); }
         catch (InvalidOperationException ex)
         {
             throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Login, OdbcProxyNoCertificate),
-                $"The connection '{definition.Name}' reads the source '{proxy.Source}' of an ODBC proxy, and this runner cannot present its suite certificate: {ex.Message}", ex);
+                $"The connection '{definition.Name}' reads the source '{section.Source}' of the ODBC proxy '{section.Proxy}', and this runner cannot present its suite certificate: {ex.Message}", ex);
         }
         return new HostedDatabaseConnection(connection, calls, ShippedConnectors.Databases.TryGet(definition.Engine, out var odbc) ? odbc.Dialect(definition) : DialectCatalog.Builtin.Get(EngineId.Ansi), _options.SqlParser);
     }

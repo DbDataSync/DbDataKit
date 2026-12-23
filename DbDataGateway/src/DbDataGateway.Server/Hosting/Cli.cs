@@ -151,7 +151,7 @@ public static class Cli
                 var settingsFile = GatewayConfigFile.PathIn(dataDirectory);
                 DbDataKit.Hosting.Startup.SkipFolderPermissions skip;
                 try { skip = DbDataKit.Hosting.Startup.SkipFolderPermissions.Read(skipFlag, settingsFile); }
-                catch (InvalidOperationException ex) { throw new GatewayConfigException(ex.Message, []); }
+                catch (InvalidOperationException ex) { throw new GatewayConfigException(ex.Message, [], ex); }
                 // a variable overrides the file, as for every setting of the Gateway, so the check reads it as the server's settings will
                 if (!skip.IsOn && GatewayConfigFile.SkipFolderPermissionsVariable() is { } variable) skip = new(false, $"the variable {variable}");
                 step.CheckFolderPermissions(dataDirectory, skip, settingsFile);

@@ -48,7 +48,7 @@ public interface IDriver
     /// Null for a driver that has no such notion — ODBC through a DSN, for instance.</summary>
     int? DefaultPort => null;
 
-    /// <summary>The <c>DbDataSync.Libraries</c> <c>KnownLibraries</c> id this driver's typed API
+    /// <summary>The <c>DbDataKit.Sync.Libraries</c> <c>KnownLibraries</c> id this driver's typed API
     /// surface depends on, or null — every descriptor-driven/generic driver (whose provider is resolved
     /// by name through <see cref="System.Data.Common.DbProviderFactories"/> rather than through a
     /// compiled driver's own typed member references) has nothing to check here. Phase 109j: what

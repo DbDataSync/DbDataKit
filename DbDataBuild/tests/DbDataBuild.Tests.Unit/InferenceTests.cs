@@ -1,7 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Define;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

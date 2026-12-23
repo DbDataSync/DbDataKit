@@ -83,7 +83,7 @@ public sealed class DataSourceCatalog(
         }
         catch (SecretConfigurationException ex)
         {
-            throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an unusable secret reference ({ex.ConfigKey}); see the server log."));
+            throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an unusable secret reference ({ex.ConfigKey}); see the server log.", ex));
         }
 
         if (source.PassThrough)
@@ -98,9 +98,9 @@ public sealed class DataSourceCatalog(
                 connectionString = provider.Composer.ApplyPassThroughCredentials(
                     connectionString, principal.Credentials.User, SecretValue.From(principal.Credentials.Password));
             }
-            catch (ConnectionPolicyException)
+            catch (ConnectionPolicyException ex)
             {
-                throw new RpcException(new Status(StatusCode.Unauthenticated, "The database credentials were not accepted."));
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "The database credentials were not accepted.", ex));
             }
         }
 
@@ -112,7 +112,7 @@ public sealed class DataSourceCatalog(
         }
         catch (ConnectionPolicyException ex)
         {
-            throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an invalid connection configuration ({ex.Rule}); see the server log."));
+            throw new RpcException(new Status(StatusCode.Internal, $"Data source '{name}' has an invalid connection configuration ({ex.Rule}); see the server log.", ex));
         }
 
         var executor = CreateExecutor(name, connection);

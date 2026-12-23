@@ -1,9 +1,10 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DuckDB.NET.Data;
 using Npgsql;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

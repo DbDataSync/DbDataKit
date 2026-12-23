@@ -1,9 +1,10 @@
-using DbDataBuild.Apply;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Apply;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 using DbDataKit.Jobs.Api;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -147,7 +148,7 @@ public class RefreshParallelTests
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
             try { await Task.WhenAll(names.Select(n => Event($"{kind} {n}").Task.WaitAsync(limit.Token))); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException($"Nothing ended the hold '{hold}'."); }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { throw new TimeoutException($"Nothing ended the hold '{hold}'.", ex); }
         }
         public void Lock(string resource) { lock (gate) Locks.Add(resource); }
     }
@@ -354,7 +355,7 @@ public class RefreshParallelTests
     [Fact]
     public void A_loads_file_with_no_graph_makes_a_parallel_run_sequential_and_says_so()
     {
-        var (parallel, warning) = DbDataBuild.Cli.RefreshCommand.ParallelFor(8, hasGraph: false);
+        var (parallel, warning) = DbDataKit.Build.Commands.RefreshCommand.ParallelFor(8, hasGraph: false);
         Assert.Equal(1, parallel);
         Assert.StartsWith("parallel: 1 (the loads file has no dependency graph", warning);
         Assert.Contains("8 was asked for", warning);
@@ -363,8 +364,8 @@ public class RefreshParallelTests
     [Fact]
     public void A_loads_file_with_a_graph_keeps_the_asked_for_number_and_a_sequential_run_needs_no_graph()
     {
-        Assert.Equal((4, (string?)null), DbDataBuild.Cli.RefreshCommand.ParallelFor(4, hasGraph: true));
-        Assert.Equal((1, (string?)null), DbDataBuild.Cli.RefreshCommand.ParallelFor(1, hasGraph: false));
+        Assert.Equal((4, (string?)null), DbDataKit.Build.Commands.RefreshCommand.ParallelFor(4, hasGraph: true));
+        Assert.Equal((1, (string?)null), DbDataKit.Build.Commands.RefreshCommand.ParallelFor(1, hasGraph: false));
     }
 
     // ---------------------------------------------------------------- the settings

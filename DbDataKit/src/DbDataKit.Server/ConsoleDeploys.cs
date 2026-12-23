@@ -47,7 +47,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
     public IReadOnlyList<DeployRecord> List(string workspaceServer, string? project = null, string? workspace = null, string? build = null) =>
         Store.List(instances.Registry.Find(workspaceServer)?.InstanceId ?? workspaceServer, project, workspace, build);
 
-    private sealed class Refusal(int status, string message, JsonObject? adopt = null) : Exception(message)
+    private sealed class Refusal(int status, string message, JsonObject? adopt = null, Exception? inner = null) : Exception(message, inner)
     {
         public int Status { get; } = status;
         public JsonObject? Adopt { get; } = adopt;
@@ -114,7 +114,7 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
                     ? await AppDeploy.SendAsync(link, deployTarget, AppDeploy.Read(root, note, steps.Add), steps.Add, ct, preview)
                     : await ArtifactDeploy.DeployAsync(kind, route, link, publisher, deployTarget, root, options, person.Name ?? person.Id, steps.Add, ct, record);
             }
-            catch (DeployException ex) { throw new Refusal(ex.Status, ex.Message, ex.Adopt); }
+            catch (DeployException ex) { throw new Refusal(ex.Status, ex.Message, ex.Adopt, ex); }
             // a preview is kept as a deploy to the Gateway's preview channel: the record says so, with the instance and the preview's address
             if (preview is not null) { answer["channel"] ??= AppDeploy.PreviewChannel; answer["mode"] = "preview"; }
 

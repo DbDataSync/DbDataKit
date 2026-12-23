@@ -26,8 +26,6 @@ public sealed class HttpConnectionClient : IDisposable
 {
     private readonly ITokenSource? _tokens;
 
-    private readonly string[] _secrets;
-
     private readonly bool _ownsCertificate;
 
     internal HttpConnectionClient(HttpClient client, ITokenSource? tokens, X509Certificate2? certificate, IReadOnlyList<string>? secrets = null, HttpHostList? hosts = null, bool ownsCertificate = true)
@@ -37,14 +35,15 @@ public sealed class HttpConnectionClient : IDisposable
         _tokens = tokens;
         Certificate = certificate;
         _ownsCertificate = ownsCertificate;
-        _secrets = [.. (secrets ?? []).Where(s => s.Length > 0)];
+        // the composed address and its secret parts are secrets of the process: every redaction of it hides them, the host's log included
+        foreach (var secret in secrets ?? []) Redactor.Process.Register(secret);
     }
 
     /// <summary>
-    /// The text with the composed address and each secret part of it (plain and escaped) replaced by <c>***</c>. An <see cref="HttpClient"/> failure can carry the request address; a caller that shows or logs the words of one passes them through here first
+    /// The text with the composed address and each secret part of it (plain and escaped) replaced by <c>***</c>, by the process's redactor. An <see cref="HttpClient"/> failure can carry the request address; a caller that shows or logs the words of one passes them through here first
     /// (the Test result and the failure classes never carry them at all).
     /// </summary>
-    public string Redact(string? text) => SecretRedaction.Redact(text, _secrets);
+    public string Redact(string? text) => string.IsNullOrEmpty(text) ? "" : Redactor.Process.Redact(text);
 
     public HttpClient Client { get; }
 

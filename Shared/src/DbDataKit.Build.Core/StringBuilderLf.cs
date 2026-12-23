@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>
 /// Text the tool produces ends its lines with `\n` on every platform. Anything that is hashed (a plan), compared (a rendered file, a diff) or pasted (an answers template) must not

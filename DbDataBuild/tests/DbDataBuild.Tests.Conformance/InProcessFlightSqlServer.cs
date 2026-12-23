@@ -10,7 +10,7 @@ using Apache.Arrow.Flight.Server;
 using Apache.Arrow.Flight.Sql;
 using Apache.Arrow.Types;
 using Arrow.Flight.Protocol.Sql;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DuckDB.NET.Data;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -259,7 +260,7 @@ internal sealed class DuckFlightSqlServer(InProcessFlightSqlServer.ServerState s
         }
         catch (DuckDBException ex)
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "DuckDB: " + ex.Message));
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "DuckDB: " + ex.Message, ex));
         }
         finally { Interlocked.Decrement(ref state.Concurrent); }
     }

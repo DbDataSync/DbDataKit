@@ -1,15 +1,15 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 public sealed record DuckColumn(string Name, string Type, bool Nullable);
 
 public sealed record DuckTable(string SchemaName, string Name, IReadOnlyList<DuckColumn> Columns);
 
 /// <summary>A statement of a macro file that DuckDB refused.</summary>
-public sealed class PreludeException(string message) : Exception(message);
+public sealed class PreludeException(string message, Exception? inner = null) : Exception(message, inner);
 
 public sealed record DescribedColumn(string Name, string DuckDbType);
 
@@ -157,8 +157,8 @@ public static partial class QueryDescriber
         {
             var head = statement.Trim().Split('\n', 2)[0].Trim();
             if (ClockDefault(ex.Message) is { } clock)
-                throw new PreludeException($"{ClockDefaultCode}: a macro of the project ({(head.Length > 70 ? head[..70] + "..." : head)}) has a clock or session function as the default of parameter `{clock.Parameter}` ({clock.Default}); a default is a constant, bound when the macro is created");
-            throw new PreludeException($"a macro or type of the project could not be created ({(head.Length > 70 ? head[..70] + "..." : head)}): {FirstLine(ex.Message)}");
+                throw new PreludeException($"{ClockDefaultCode}: a macro of the project ({(head.Length > 70 ? head[..70] + "..." : head)}) has a clock or session function as the default of parameter `{clock.Parameter}` ({clock.Default}); a default is a constant, bound when the macro is created", ex);
+            throw new PreludeException($"a macro or type of the project could not be created ({(head.Length > 70 ? head[..70] + "..." : head)}): {FirstLine(ex.Message)}", ex);
         }
     }
 

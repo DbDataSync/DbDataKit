@@ -4,15 +4,17 @@ using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.State;
 using DbDataKit.Tracking.Build;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.Dialect;
 using DbDataKit.SampleData;
 using DbDataKit.Transfer;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -28,7 +30,19 @@ public sealed record SampleDataInput(string Connection, int Seed = 1, string Sca
 /// <summary>What the seeds task is started with: the connection whose seed tables are made to hold the project's seeds.</summary>
 public sealed record SeedsInput(string Connection);
 
-/// <summary>The shared run of the three operations: the command in this process, the logins from the environment the runner's slots fill, the tracking journal of a state-first project, the follower copy afterwards.</summary>
+/// <summary>What the init task is started with: the connection whose tracking tables are created, and whether tables of an older layout are brought to this one first.</summary>
+public sealed record InitInput(string Connection, bool Upgrade = false);
+
+/// <summary>What the publish task is started with: the connection the metadata is stored in, and the model selectors (comma separated; blank: every model).</summary>
+public sealed record PublishInput(string Connection, string Models = "");
+
+/// <summary>What the key map repair task is started with: the connection and key, the repair (add, set-text, remove, reseed), the mapping it is about, why, and whether a used mapping may be removed.</summary>
+public sealed record KeyMapRepairInput(string Connection, string Key, string Operation, string Reason, string Value = "", string Text = "", string Parts = "", bool Force = false, bool ShowValues = false);
+
+/// <summary>
+/// The shared run of the operations that run a command: the command in this process, the logins from the environment the runner's slots fill, the tracking journal of a state-first project, the command's document recorded as the
+/// step <see cref="BuildOperations.StepName"/>, the follower copy afterwards.
+/// </summary>
 public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 {
     internal abstract string Operation { get; }
@@ -60,10 +74,16 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             await File.WriteAllTextAsync(planFile, text, new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
         }
 
-        // an acknowledgement has no dry form of its own: a dry run of the task says what it would record and records nothing
+        // an acknowledgement and a publish have no dry form of their own: a dry run of the task says what it would record and records nothing
         if (Run.DryRun && Operation == BuildOperations.Ack)
         {
             Run.WouldDo($"record the acknowledgement {inputs["kind"]}:{inputs["name"]} on {inputs["connection"]} for {actor}: {inputs["reason"]}");
+            return;
+        }
+        if (Run.DryRun && Operation == BuildOperations.Publish)
+        {
+            var models = inputs.GetValueOrDefault("models") is { Length: > 0 } selected ? selected : "every model";
+            Run.WouldDo($"store the metadata of the project and of {models} in {inputs["connection"]} for {actor}");
             return;
         }
 
@@ -75,6 +95,8 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
         using (TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking)))
             (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Env), ct).ConfigureAwait(false);
         using var _ = document;
+        var recorded = BuildOperations.Recorded(Operation, exit, document);
+        await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
         try
         {
             if (exit == CommandExit.Busy) throw new TaskFailureException(TaskFailureKind.Temporary, $"Another operation holds the lock of `{inputs["connection"]}` ({RefreshJob.Describe(document)}).");
@@ -87,7 +109,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
         }
         finally
         {
-            if (!Run.DryRun) await CopyTrackingAsync(project, Env, inputs["connection"], ct).ConfigureAwait(false);
+            if (!Run.DryRun && Operation != BuildOperations.Init) await CopyTrackingAsync(project, Env, inputs["connection"], ct).ConfigureAwait(false);
         }
     }
 
@@ -126,6 +148,27 @@ public sealed class AckJob : OperationJob<AckInput>
 public sealed class SampleDataJob : OperationJob<SampleDataInput>
 {
     internal override string Operation => BuildOperations.SampleData;
+}
+
+/// <summary>Creates the tracking tables of a connection and their schema name (`connection init --apply`, with `--upgrade` when asked); a dry run prints the script and connects to nothing.</summary>
+[RunnerTask(BuildOperations.Init)]
+public sealed class InitJob : OperationJob<InitInput>
+{
+    internal override string Operation => BuildOperations.Init;
+}
+
+/// <summary>Stores the project's and the selected models' metadata as JSON in the connection's tracking tables (`connection publish`); a dry run says what it would store and stores nothing.</summary>
+[RunnerTask(BuildOperations.Publish)]
+public sealed class PublishJob : OperationJob<PublishInput>
+{
+    internal override string Operation => BuildOperations.Publish;
+}
+
+/// <summary>An audited repair of a key map (`connection key-map repair --apply`), recorded in the repair log with the person the run is for and the reason; a dry run prints the change and the statements and writes nothing.</summary>
+[RunnerTask(BuildOperations.KeyMapRepair)]
+public sealed class KeyMapRepairJob : OperationJob<KeyMapRepairInput>
+{
+    internal override string Operation => BuildOperations.KeyMapRepair;
 }
 
 /// <summary>

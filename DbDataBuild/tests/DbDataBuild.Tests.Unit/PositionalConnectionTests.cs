@@ -3,6 +3,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Cli.Mcp;
 using DbDataBuild.Tui.Model;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

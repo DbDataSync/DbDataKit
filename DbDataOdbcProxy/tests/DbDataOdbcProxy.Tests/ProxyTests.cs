@@ -127,6 +127,17 @@ public sealed class ProxyTests : IAsyncLifetime
     }
 
     [Fact]
+    public void The_join_names_the_proxy_by_its_machine_and_tells_the_console_its_Flight_listener()
+    {
+        // the two programs of one machine are listed under names of their own, which a connection names the proxy by
+        Assert.Equal("winsrv01", ProxyServer.JoinName(SuiteServices.OdbcProxy64, "winsrv01"));
+        Assert.Equal("winsrv01-x32", ProxyServer.JoinName(SuiteServices.OdbcProxy32, "winsrv01"));
+        var settings = new ProxySettings(SuiteServices.OdbcProxy32, _folder.FullName, [new Uri("https://0.0.0.0:7885")], new Uri("https://0.0.0.0:7886"));
+        var listeners = ProxyServer.JoinListeners(settings);
+        Assert.Equal(["https://0.0.0.0:7886"], listeners[DbDataKit.Trust.JoinedProxy.FlightListenSetting]);
+    }
+
+    [Fact]
     public void The_Flight_listener_takes_a_free_port_of_the_block_and_keeps_it_once_pinned()
     {
         var service = SuiteServices.OdbcProxy32;

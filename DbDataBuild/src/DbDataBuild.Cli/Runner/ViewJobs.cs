@@ -5,6 +5,8 @@ using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.State;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -17,7 +19,19 @@ public sealed record StatusViewInput(string Connection, string Plan = "");
 /// <summary>What the compare task is started with: the connection and table, and what it is compared with (another table, schema or connection), the key and whether values are read.</summary>
 public sealed record CompareViewInput(string Connection, string Table, string Against = "", string AgainstSchema = "", string AgainstConnection = "", string Key = "", bool ShowValues = false);
 
-/// <summary>The shared run of the three views: the command in this process with the read logins the slots fill, its document recorded as the run's step; a refusal or a finding is the document's to say, not a failure.</summary>
+/// <summary>What the inspect task is started with: the connection.</summary>
+public sealed record InspectViewInput(string Connection);
+
+/// <summary>What the monitor task is started with: the connection, a refresh plan to see its runs, how many rows of each history, a lane, one event in detail and whether only what needs attention is shown.</summary>
+public sealed record MonitorViewInput(string Connection, string Plan = "", int Last = 10, string Lane = "", string Event = "", bool Attention = false);
+
+/// <summary>What the semantic check task is started with: the connection, whether the breaking keys are read and how many.</summary>
+public sealed record SemanticCheckViewInput(string Connection, bool ShowValues = false, int Limit = 10);
+
+/// <summary>What the key map task is started with: the connection and key, the mapping to look at (its integer, text or parts, or text it contains), whether the business keys are read and how many.</summary>
+public sealed record KeyMapShowViewInput(string Connection, string Key, string Value = "", string Text = "", string Parts = "", string Contains = "", bool ShowValues = false, int Limit = BuildViews.KeyMapLimit);
+
+/// <summary>The shared run of the views: the command in this process with the read logins the slots fill, its document recorded as the run's step; a refusal or a finding is the document's to say, not a failure.</summary>
 public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
 {
     internal abstract string View { get; }
@@ -71,4 +85,32 @@ public sealed class StatusViewJob : ViewJob<StatusViewInput>
 public sealed class CompareViewJob : ViewJob<CompareViewInput>
 {
     internal override string View => BuildViews.Compare;
+}
+
+/// <summary>Says whether the tool can use a connection, and if not why (`connection inspect`), with the logins the slots fill, and records the document.</summary>
+[RunnerTask(BuildViews.Inspect)]
+public sealed class InspectViewJob : ViewJob<InspectViewInput>
+{
+    internal override string View => BuildViews.Inspect;
+}
+
+/// <summary>Reads a connection's events, DDL and load history and what needs attention (`connection monitor`) and records the document.</summary>
+[RunnerTask(BuildViews.Monitor)]
+public sealed class MonitorViewJob : ViewJob<MonitorViewInput>
+{
+    internal override string View => BuildViews.Monitor;
+}
+
+/// <summary>Runs the data checks of the semantic models against a connection (`connection check`) and records the document.</summary>
+[RunnerTask(BuildViews.SemanticCheck)]
+public sealed class SemanticCheckViewJob : ViewJob<SemanticCheckViewInput>
+{
+    internal override string View => BuildViews.SemanticCheck;
+}
+
+/// <summary>Reads the map of a key kept in the target (`connection key-map show`) and records the document.</summary>
+[RunnerTask(BuildViews.KeyMapShow)]
+public sealed class KeyMapShowViewJob : ViewJob<KeyMapShowViewInput>
+{
+    internal override string View => BuildViews.KeyMapShow;
 }

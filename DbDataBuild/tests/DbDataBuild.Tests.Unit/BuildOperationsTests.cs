@@ -1,7 +1,9 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Runner;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -36,10 +38,12 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_operations_package_has_four_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
+    public void The_operations_package_has_seven_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
     {
         var built = Built();
-        Assert.Equal(["apply_plan", "ack", "sample_data", "seeds"], built.Manifest.Tasks.Select(t => t.Name));
+        Assert.Equal(["apply_plan", "ack", "sample_data", "seeds", "init", "publish", "key_map_repair"], built.Manifest.Tasks.Select(t => t.Name));
+        // each that runs a command records what it printed; the seed load runs none
+        Assert.All(built.Manifest.Tasks, t => Assert.Equal(t.Name == "seeds" ? [] : ["operation-result"], t.StepList.Select(s => s.Name)));
         Assert.All(built.Manifest.Tasks, t =>
         {
             Assert.False(t.Schedule.HasSchedule);                                    // nothing starts it but a person
@@ -91,6 +95,27 @@ public sealed class BuildOperationsTests : IDisposable
         Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh")), "/p", null, dryRun: true));
         Assert.Equal(["connection", "sample-data", "wh", "--replace", "--confirm-replace", "raw.customers", "--confirm-replace", "raw.orders", "--apply", "--project", "/p", "--format", "json"],
             BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh"), ("replace", "true"), ("confirm_replace", "raw.customers, raw.orders")), "/p", null, dryRun: false));
+
+        Assert.Equal(["connection", "init", "wh", "--upgrade", "--apply", "--project", "/p", "--format", "json"],
+            BuildOperations.Arguments(BuildOperations.Init, Inputs(("connection", "wh"), ("upgrade", "true")), "/p", null, dryRun: false));
+        Assert.Equal(["connection", "init", "wh", "--project", "/p", "--format", "json"], BuildOperations.Arguments(BuildOperations.Init, Inputs(("connection", "wh")), "/p", null, dryRun: true));
+        Assert.Equal(["connection", "publish", "wh", "tag:finance", "+marts.fct", "--project", "/p", "--format", "json"],
+            BuildOperations.Arguments(BuildOperations.Publish, Inputs(("connection", "wh"), ("models", "tag:finance, +marts.fct")), "/p", null, dryRun: false));
+
+        // a business key's parts come one per line, so a part keeps its commas
+        Assert.Equal(["connection", "key-map", "repair", "wh", "customer_key", "--operation", "add", "--value", "42", "--part=EU", "--part=Smith, Ann", "--reason=lost in the load of 3 May", "--apply", "--project", "/p", "--format", "json"],
+            BuildOperations.Arguments(BuildOperations.KeyMapRepair, Inputs(("connection", "wh"), ("key", "customer_key"), ("operation", "add"), ("value", "42"), ("parts", "EU\nSmith, Ann"), ("reason", "lost in the load of 3 May")), "/p", null, dryRun: false));
+        Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.KeyMapRepair, Inputs(("connection", "wh"), ("key", "k"), ("operation", "reseed"), ("reason", "r")), "/p", null, dryRun: true));
+    }
+
+    [Fact]
+    public void An_operations_document_is_recorded_under_its_name()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""{"data":{"applied":true}}""");
+        var recorded = BuildOperations.Recorded(BuildOperations.Init, 0, document);
+        Assert.Equal("init", (string)recorded["operation"]!);
+        Assert.Null(recorded["view"]);
+        Assert.True((bool)recorded["document"]!["data"]!["applied"]!);
     }
 
     [Theory]
@@ -104,6 +129,13 @@ public sealed class BuildOperationsTests : IDisposable
     [InlineData("sample_data", "connection=wh;seed=many")]
     [InlineData("sample_data", "connection=wh;confirm_replace=--project")]
     [InlineData("deploy", "connection=wh")]
+    [InlineData("init", "connection=--apply")]
+    [InlineData("publish", "connection=wh;models=--project=/")]
+    [InlineData("key_map_repair", "connection=wh;key=k;operation=drop;reason=r")]
+    [InlineData("key_map_repair", "connection=wh;key=--apply;operation=add;reason=r")]
+    [InlineData("key_map_repair", "connection=wh;key=k;operation=add;value=one;reason=r")]
+    [InlineData("key_map_repair", "connection=wh;key=k;operation=add;text=--apply;reason=r")]
+    [InlineData("key_map_repair", "connection=wh;key=k;operation=reseed;reason= ")]
     public void An_input_that_is_an_option_or_a_path_or_not_the_kind_of_thing_asked_for_is_refused_before_anything_runs(string task, string pairs)
     {
         var inputs = pairs.Split(';').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => p[1]);

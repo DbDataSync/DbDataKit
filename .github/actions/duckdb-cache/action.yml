@@ -2,7 +2,7 @@ name: Cache the pinned DuckDB archives
 description: >
   Puts the DuckDB archives of duckdb.pin into .duckdb-archives/ (restored from the Actions cache, keyed on the hash of duckdb.pin, or downloaded once on a
   miss with retries and saved) and sets DUCKDB_RELEASE_BASE=file://<that folder> for the rest of the job, so scripts/fetch-duckdb.sh and .ps1 and
-  DbDataSync.Libraries.DuckDbEngine read the cache, hash-checked as ever. A Docker build sees the folder too: it is inside the build context.
+  DbDataKit.Sync.Libraries.DuckDbEngine read the cache, hash-checked as ever. A Docker build sees the folder too: it is inside the build context.
   Needs the repository checked out. GitHub's release downloads fail now and then (docs/ci-lessons.md, "GitHub release downloads fail").
 
 inputs:

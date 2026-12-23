@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `track_definition` (DESIGN.md 6.5.4): the routines a native model's text depends on are hashed when a plan is applied and the hash is kept in the tracking tables (a `native_definition` document per native

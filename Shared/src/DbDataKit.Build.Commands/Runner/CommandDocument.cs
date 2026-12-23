@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>Reading a command's JSON document: its lines of text and its diagnostics in a sentence.</summary>
 public static class CommandDocument

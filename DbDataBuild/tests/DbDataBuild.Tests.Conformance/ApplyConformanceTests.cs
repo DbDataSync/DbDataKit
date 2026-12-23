@@ -1,10 +1,11 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Planning;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -27,7 +28,7 @@ public partial class ApplyConformanceTests
 
         public Func<string, string?> Env => v =>
             v == "DBDATAKIT_BUILD_TRACKING_PRIMARY" ? PrimaryOverride.Value :
-            v == LoginSettings.VariableName(name, DbDataBuild.Execution.Login.Read) || v == LoginSettings.VariableName(name, DbDataBuild.Execution.Login.Write) ? engine.ConnectionString : null;
+            v == LoginSettings.VariableName(name, DbDataKit.Build.Execution.Login.Read) || v == LoginSettings.VariableName(name, DbDataKit.Build.Execution.Login.Write) ? engine.ConnectionString : null;
 
         public (int Exit, string Out, string Err) Cli(params string[] args)
         {
@@ -259,9 +260,9 @@ public partial class ApplyConformanceTests
 
             // risk allowance: this plan is safe (a nullable column), so it applies without flags
             Ok(run.Cli("connection", "deploy", "--apply-plan", plan3File), "apply the column change");
-            await using (var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Read, _ => engine.ConnectionString).Settings!))
+            await using (var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Read, _ => engine.ConnectionString).Settings!))
             {
-                var shape = (await DbDataBuild.Execution.CatalogReader.ReadObjectsAsync(read, name, "marts"))["marts.fct_orders"];
+                var shape = (await DbDataKit.Build.Execution.CatalogReader.ReadObjectsAsync(read, name, "marts"))["marts.fct_orders"];
                 Assert.Contains(shape.Columns, c => c.Name == "discount_code");
             }
 
@@ -379,7 +380,7 @@ public partial class ApplyConformanceTests
             var planFile = run.PlanFile(plan.Out);
 
             // hold the same application lock from another connection
-            var login = LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Write, _ => engine.ConnectionString).Settings!;
+            var login = LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Write, _ => engine.ConnectionString).Settings!;
             await using var holder = await MutationGate.OpenAsync(login, "hold", StatementKind.Tracking, new MemoryStatementLog(), Guid.NewGuid());
             Assert.True(await holder.TryAcquireApplicationLockAsync("dbdatabuild:dbdatabuild"));
 
@@ -1068,7 +1069,7 @@ public partial class ApplyConformanceTests
             Assert.Equal(["create index ix_amount", "create index uq_order", "load marts.fct_orders (default)"], p.Steps.Select(s => s.Description));
             Ok(run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(plan.Out)), "apply the indexes");
 
-            await using var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Read, _ => engine.ConnectionString).Settings!);
+            await using var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Read, _ => engine.ConnectionString).Settings!);
             async Task<IReadOnlyList<DbDataKit.Schema.PhysicalItem>> Physical() => (await CatalogReader.ReadObjectsAsync(read, name, "marts"))["marts.fct_orders"].Physical;
             var physical = await Physical();
             Assert.Contains(physical, i => i is { Kind: "index", Name: "ix_amount", Definition: "unique=0;keys=amount;include=" });

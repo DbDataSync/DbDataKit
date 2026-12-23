@@ -1,10 +1,11 @@
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.Sql.Polyglot;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -52,7 +53,7 @@ public class DdlConformanceTests
         await engine.ExecAsync(ddl.CreateSchema("marts")); // idempotent
         await engine.ExecAsync(ddl.CreateTable("marts", "fct", native));
 
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var live = (await CatalogReader.ReadObjectsAsync(read, name, "marts"))["marts.fct"];
         Assert.Equal(native.Select(n => n.Name), live.Columns.Select(c => c.Name));
         foreach (var (expected, actual) in DdlGenerator.ExpectedShape(native).Zip(live.Columns))
@@ -67,7 +68,7 @@ public class DdlConformanceTests
         await engine.StartAsync();
         var target = TargetRegistry.Get(name);
         var ddl = target.CreateDdl(Config(name));
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
 
         async Task<ObjectShape> Live(string obj) => (await CatalogReader.ReadObjectsAsync(read, name, "marts"))[$"marts.{obj}"];
         NativeColumn N(ColumnDefinition c) => ddl.Map("marts.fct", c);
@@ -103,11 +104,11 @@ public class DdlConformanceTests
         Assert.DoesNotContain((await Live("fct")).Columns, c => c.Name == "remark");
 
         // a view: created from a transpiled body, then replaced with different columns
-        var (_, body) = PolyglotSql.TranspileOne("SELECT id, label FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
+        var (_, body) = PolyglotSql.TranspileOne("SELECT id, label FROM marts.fct", DbDataKit.Build.Sql.Dialects.Canonical, target.Dialect);
         await engine.ExecAsync(ddl.CreateOrReplaceView("marts", "v_fct", [N(id), N(label)], body!));
         Assert.Equal(["id", "label"], (await Live("v_fct")).Columns.Select(c => c.Name));
         Assert.Equal(ObjectKind.View, (await Live("v_fct")).Kind);
-        var (_, body2) = PolyglotSql.TranspileOne("SELECT id FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
+        var (_, body2) = PolyglotSql.TranspileOne("SELECT id FROM marts.fct", DbDataKit.Build.Sql.Dialects.Canonical, target.Dialect);
         await engine.ExecAsync(ddl.CreateOrReplaceView("marts", "v_fct", [N(id)], body2!));
         Assert.Equal(["id"], (await Live("v_fct")).Columns.Select(c => c.Name));
 

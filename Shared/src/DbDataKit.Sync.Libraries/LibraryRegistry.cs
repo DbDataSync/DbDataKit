@@ -1,7 +1,7 @@
 using System.Data.Common;
 using DbDataKit.Scripting;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>
 /// Loads every <c>&lt;repo&gt;/libraries/*/library.csx</c> and registers its

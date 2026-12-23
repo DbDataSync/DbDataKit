@@ -2,9 +2,9 @@ using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.Sql;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.Sql;
 using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
 using Microsoft.Data.SqlClient;
@@ -36,7 +36,7 @@ if (mode == "covered")
     {
         var id = ((YamlScalar)m.Get("id")!).Value;
         if (!matched.Contains(id)) continue;
-        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(((YamlScalar)m.Get("sql")!).Value), Dialects.Canonical).Data!);
+        var ast = DbDataKit.Build.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(((YamlScalar)m.Get("sql")!).Value), Dialects.Canonical).Data!);
         foreach (var t in ast.Descendants().Where(n => n.Type != "function").Select(n => n.Type).Distinct())
             (evidence.TryGetValue("node:" + t, out var l) ? l : evidence["node:" + t] = []).Add(id);
         foreach (var dt in ast.Descendants().Where(n => n.Type is "cast" or "try_cast")
@@ -90,7 +90,7 @@ if (mode == "analyze")
 if (mode == "matrix-check")
 {
     var md = new List<Diagnostic>();
-    DbDataBuild.Sql.Matrix.MatrixLoader.LoadFromDirectory(Path.Combine(args[1], "matrix"), md);
+    DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadFromDirectory(Path.Combine(args[1], "matrix"), md);
     foreach (var d in md.Take(6)) Console.Write(DiagnosticFormatter.Format(d));
     Console.WriteLine($"{md.Count} diagnostics");
     return 0;
@@ -103,7 +103,7 @@ if (mode == "ast-types")
     foreach (var m in y.Items.Cast<YamlMapping>())
     {
         var id = ((YamlScalar)m.Get("id")!).Value; var sql0 = ((YamlScalar)m.Get("sql")!).Value;
-        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(sql0), Dialects.Canonical).Data!);
+        var ast = DbDataKit.Build.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(sql0), Dialects.Canonical).Data!);
         Console.WriteLine($"{id,-20} {string.Join(",", ast.Descendants().Select(n => n.Type).Distinct().Where(t => t is not ("column" or "identifier" or "table" or "select" or "from" or "alias")))}");
     }
     return 0;

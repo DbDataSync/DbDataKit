@@ -1,4 +1,4 @@
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// Which tables each model reads (DESIGN.md 9.9). Pure data: names only, so selectors and the `graph` command work on it without parsing anything. An edge runs from the table that is read to the model that

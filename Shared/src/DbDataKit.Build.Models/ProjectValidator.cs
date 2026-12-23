@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>A valid model definition with the project-relative paths of its two files.</summary>
 public sealed record BuiltModel(ModelDefinition Definition, string DefinitionFile, string QueryFile)

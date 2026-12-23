@@ -2,9 +2,10 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli;
 

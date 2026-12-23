@@ -1,13 +1,13 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql;
-using DbDataBuild.Targets.Loaders;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Targets.Loaders;
 using DbDataKit.Sql.Polyglot;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 using PolyglotDialectNames = DbDataKit.Dialect.PolyglotDialectNames;
 
-namespace DbDataBuild.Targets;
+namespace DbDataKit.Build.Targets;
 
 /// <summary>T-SQL targets share ScriptDOM validation; the parser version differs.</summary>
 public abstract class TSqlTarget(string name, string dialect, Func<int?, TSqlParser> parser) : ITarget

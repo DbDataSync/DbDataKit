@@ -1,8 +1,8 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>A value in a head's `WITH (...)` list: text (a word, a string or a number) or a list of them.</summary>
 public sealed record HeadValue(string? Text, IReadOnlyList<string>? Items, int Line, int Column);

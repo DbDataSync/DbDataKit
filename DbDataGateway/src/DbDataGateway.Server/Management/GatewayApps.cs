@@ -537,7 +537,7 @@ public sealed class GatewayApps(DefinitionStore definitions, Func<IAppApprovers>
         foreach (var (path, content) in files ?? [])
         {
             try { decoded[path] = Convert.FromBase64String(content); }
-            catch (FormatException) { throw new AppPackageException($"The file '{path}' is not base64."); }
+            catch (FormatException ex) { throw new AppPackageException($"The file '{path}' is not base64.", ex); }
         }
         return new AppPackage(manifest, decoded);
     }

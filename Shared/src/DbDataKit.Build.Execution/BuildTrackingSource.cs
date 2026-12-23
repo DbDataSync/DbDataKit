@@ -1,10 +1,10 @@
 using System.Data;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State.Tracking;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// Build's tracking tables on the target as the primary side of a copy (plan 28c E16): each <see cref="BuildStream"/> is read after a position <c>(ticks of its time column, row key)</c>, for one identity (the data connection's records in one tracking

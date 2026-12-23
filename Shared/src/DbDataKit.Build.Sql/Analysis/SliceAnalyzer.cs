@@ -1,8 +1,8 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Sql.Polyglot;
 
-namespace DbDataBuild.Sql.Analysis;
+namespace DbDataKit.Build.Sql.Analysis;
 
 /// <summary>Why the filter of a load's slice cannot be applied below part of a query: what stands in the way, and where.</summary>
 /// <param name="Kind">aggregate_output, window_output, window_partition, limit or distinct_on.</param>

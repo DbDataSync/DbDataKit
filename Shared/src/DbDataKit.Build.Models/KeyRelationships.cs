@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>A relationship a model's query states by calling another model's key (plan 25 section 1a, 5): its output column holds the key of a row of <see cref="Owner"/>.</summary>
 /// <param name="Role">The output column's name when it is not the key's own name (`order_date_key` and `return_date_key` are two roles of `date_key`); null when the column is named like the key.</param>

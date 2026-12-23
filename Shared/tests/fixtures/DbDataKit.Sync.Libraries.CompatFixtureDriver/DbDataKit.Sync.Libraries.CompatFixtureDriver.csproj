@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The fake "driver" half of the fixture pair: compiled against the complete library version (a real
+    ProjectReference, so its own DLL ends up with real MemberRef/TypeRef metadata table entries into
+    "DbDataKit.Sync.Libraries.CompatFixtureLibrary" — exactly what LibrarySurfaceExtractor reads). Built in the
+    solution, and published by the test, as its two library siblings are.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Library</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete\DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete.csproj" />
+  </ItemGroup>
+
+</Project>

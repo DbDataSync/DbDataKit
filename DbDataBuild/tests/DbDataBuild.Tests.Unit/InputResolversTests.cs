@@ -1,9 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Execution;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -373,8 +374,8 @@ public class InputResolversTests
     [Fact]
     public void Show_refresh_resolve_evaluates_the_expression_resolvers_offline_in_the_projects_zone_and_leaves_the_ones_that_read_a_database()
     {
-        var previous = DbDataBuild.Cli.RefreshCommand.Now;
-        DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
+        var previous = DbDataKit.Build.Commands.RefreshCommand.Now;
+        DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
         try
         {
             var dir = Project("    inputs:\n      days: {type: INTEGER, default: 7}\n      end: {resolver: {target: \"SELECT max(event_day) + 1 FROM marts.fct_events\"}}\n      start: {resolver: {expression: 'current_date - days'}}\n", "refresh: { daily: { load: backfill, inputs: { days: 30 } } }\n");
@@ -406,7 +407,7 @@ public class InputResolversTests
             Assert.Equal(2, noPlan.Exit);
             Assert.Contains("name the plan", noPlan.Err);
         }
-        finally { DbDataBuild.Cli.RefreshCommand.Now = previous; }
+        finally { DbDataKit.Build.Commands.RefreshCommand.Now = previous; }
     }
 
     // ---------------- planning (a deploy computes the inputs when it plans, and the plan keeps them) ----------------

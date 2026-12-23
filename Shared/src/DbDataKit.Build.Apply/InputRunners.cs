@@ -1,8 +1,8 @@
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 
-namespace DbDataBuild.Apply;
+namespace DbDataKit.Build.Apply;
 
 /// <summary>
 /// Runs the SELECT of a `target` or `source` resolver on a read session (the only way a statement reaches a target: the read login, a single SELECT, a timeout, two rows at most so that "exactly one" can be told).

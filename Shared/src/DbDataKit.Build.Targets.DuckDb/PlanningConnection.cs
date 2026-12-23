@@ -1,6 +1,6 @@
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>When the planning connections replace the clock functions (<see cref="ClockOverrides"/>).</summary>
 public enum ClockOverrideMode

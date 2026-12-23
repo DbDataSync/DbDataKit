@@ -1,12 +1,12 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using DbDataKit.Monitoring;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The views of refresh plans (docs/research/refresh-plans.md, section 7): `project show refresh` (offline, from the compiled files), the plan view of `connection monitor` (the runs of a plan, complete and partial apart,
@@ -324,7 +324,7 @@ internal static class RefreshViews
                 return lines;
             }).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { why = $"unknown: the runs could not be read ({ex.GetType().Name}{DbDataBuild.Execution.Failures.Number(ex)})"; return null; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { why = $"unknown: the runs could not be read ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)})"; return null; }
     }
 
     public static void PrintPlanLines(TextWriter output, List<(string Plan, AuditLog.PlanRun? Last, AuditLog.PlanRun? LastComplete, PlanHealth Health)>? lines, string? why)

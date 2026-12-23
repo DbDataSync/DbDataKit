@@ -6,7 +6,7 @@ using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataSync.Drivers.Descriptor;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.Jdbc.Ado;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.Drivers.Jdbc;
 

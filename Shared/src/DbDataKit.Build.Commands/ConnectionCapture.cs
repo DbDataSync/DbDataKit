@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The one place that says whether the commands that update a project's metadata read the connections when nobody said (`project update` and `project model update`). Follow-up V-F1 may change it (to a flag, or a

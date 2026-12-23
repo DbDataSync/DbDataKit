@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>
 /// A DuckDB interval is three numbers that are never mixed: months, days and microseconds (`INTERVAL '1 month 2 days 03:04:05'` is 1, 2 and 11045000000). Adding one to a date or timestamp adds the months

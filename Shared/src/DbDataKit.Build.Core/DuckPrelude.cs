@@ -1,4 +1,4 @@
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>The statements one binding needs, in the order DuckDB needs them: schema names, then types (a table may have a column of one), then macros with what they call first.</summary>
 public sealed record DuckPrelude(IReadOnlyList<string> Schemas, IReadOnlyList<string> Types, IReadOnlyList<string> Macros)

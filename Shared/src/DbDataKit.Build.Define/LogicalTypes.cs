@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core.Questions;
+using DbDataKit.Build.Core.Questions;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>A proposed logical type, or none (with the reason a person has to decide).</summary>
 public sealed record TypeProposal(string? LogicalType, ProposalCertainty? Certainty, string Reason)

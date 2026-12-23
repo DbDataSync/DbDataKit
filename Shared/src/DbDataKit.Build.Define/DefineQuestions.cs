@@ -1,7 +1,7 @@
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>
 /// The questions `define` asks (DESIGN.md 6.5), built in one place. Every inferred value is a proposal with evidence; accepting it is an

@@ -3,7 +3,7 @@ using DbDataKit.Scripting;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.Drivers.Descriptor;
 

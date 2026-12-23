@@ -1,7 +1,7 @@
 # DbDataKit.Config.Yaml
 
 Strict YAML subset reader, node tree with positions, layered merge, and surgical editor. Only dependency: YamlDotNet
-(parser events only; no object deserializer is ever used). Lifted from DbDataBuild's `DbDataBuild.Models/Yaml` and `Define`
+(parser events only; no object deserializer is ever used). Lifted from DbDataBuild's `DbDataKit.Build.Models/Yaml` and `Define`
 and decoupled from Build's diagnostic catalog.
 
 ## Contract

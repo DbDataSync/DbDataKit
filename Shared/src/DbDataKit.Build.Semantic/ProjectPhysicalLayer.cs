@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.Semantic.Authoring;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>
 /// The physical layer of a project's semantic models: its models are the tables, its connections the sources. Nothing is written by hand: a model's columns and logical types are its definition's, its key is

@@ -1,12 +1,13 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Lowering;
-using DbDataBuild.Sql;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Targets.Rules;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;

@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Semantic;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>`dbdatabuild project tests list`: the project's tests with their kind, severity and tags, so a tag or a name for `project tests run` can be chosen. Reads the files under tests/ and runs nothing.</summary>
 internal static class TestListCommand

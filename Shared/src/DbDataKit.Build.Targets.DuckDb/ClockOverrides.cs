@@ -6,7 +6,7 @@ using System.Text.Json;
 using DuckDB.NET.Data;
 using DuckDB.NET.Native;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>One built-in function the override replaces (ClockOverrides.json).</summary>
 /// <param name="Value">How the replacement computes the answer: <c>local_date</c>, <c>utc_timestamp</c>, <c>local_time_tz</c>, <c>local_time</c>, <c>local_timestamp</c> (the clock), <c>captured_text</c>, <c>captured_ubigint</c> (what <paramref name="Capture"/> answered when the function was registered).</param>
@@ -36,7 +36,7 @@ public static unsafe class ClockOverrides
 
     private static (IReadOnlyList<ClockOverride>, IReadOnlyList<ClockNotCovered>) Load()
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("DbDataBuild.Targets.DuckDb.ClockOverrides.json")!;
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("DbDataKit.Build.Targets.DuckDb.ClockOverrides.json")!;
         using var doc = JsonDocument.Parse(stream);
         var overrides = doc.RootElement.GetProperty("overrides").EnumerateArray().Select(o => new ClockOverride(
             o.GetProperty("name").GetString()!, o.GetProperty("returns").GetString()!, o.GetProperty("value").GetString()!,

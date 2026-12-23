@@ -1,9 +1,11 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Monitoring;
 using DbDataKit.Jobs.Testing;
 using Xunit;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 
 namespace DbDataBuild.Tests.Conformance;
 

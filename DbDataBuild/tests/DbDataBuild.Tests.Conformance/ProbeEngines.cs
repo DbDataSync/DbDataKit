@@ -5,6 +5,7 @@ using Apache.Arrow.Adbc;
 using Apache.Arrow.Adbc.Drivers.Apache.Spark;
 using System.Net.Http.Json;
 using Oracle.ManagedDataAccess.Client;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -67,7 +68,7 @@ public sealed class OracleProbeEngine : IProbeEngine
                 rows.Add(Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? null : Read(r, i)).ToArray());
             return new(rows, types);
         }
-        catch (DbException ex) { throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim()); }
+        catch (DbException ex) { throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim(), ex); }
     }
 
     // a NUMBER wider than a .NET decimal (or any value the driver cannot convert) is read in Oracle's own form, as text
@@ -143,7 +144,7 @@ public sealed class BigQueryProbeEngine : IProbeEngine
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
-            throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim());
+            throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim(), ex);
         }
     }
 
@@ -242,7 +243,7 @@ public sealed class SparkProbeEngine : IProbeEngine
         }
         catch (Exception ex) when (ex is AdbcException or InvalidOperationException or NotSupportedException)
         {
-            throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim());
+            throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim(), ex);
         }
     }
 

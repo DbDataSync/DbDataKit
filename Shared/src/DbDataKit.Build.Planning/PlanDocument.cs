@@ -2,12 +2,12 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>
 /// The plan as a file (DESIGN.md 10.2, 10.3): one machine-readable YAML that `apply` consumes, and a readable Markdown rendering of the same object.

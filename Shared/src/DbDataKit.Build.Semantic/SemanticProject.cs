@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using DbDataKit.Semantic.Authoring;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>One semantic file of a project: what was read, and what it compiled to (null when it has problems).</summary>
 /// <param name="File">Project-relative path with `/`.</param>

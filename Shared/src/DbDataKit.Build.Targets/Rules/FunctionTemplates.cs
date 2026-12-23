@@ -1,6 +1,6 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// A function an engine lacks, written out from functions it has (docs/research/function-matrix.md). The table is the rule: <see cref="TargetRules"/> replaces a call of <see cref="Function"/> on one of the

@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.DuckDb;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>What a run knows about itself that a resolver may use: one instant for the whole run (frozen when it starts), the zone the clock means, and the names `plan` and `connection`.</summary>
 public sealed record InputRunContext(DateTimeOffset RunStarted, string Timezone, string? PlanName, string Connection)

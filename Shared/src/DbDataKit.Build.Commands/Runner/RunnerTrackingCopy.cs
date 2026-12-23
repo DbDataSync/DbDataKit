@@ -1,10 +1,10 @@
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 using DbDataKit.State.Tracking;
 using DbDataKit.Tracking.Build;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// The follower of a runner task (plan 28c E16): reads the tracking tables of a project's connections with the read login the run holds (<c>DBDATAKIT_BUILD_&lt;CONNECTION&gt;_READ</c>, set by the runner for the slots the run

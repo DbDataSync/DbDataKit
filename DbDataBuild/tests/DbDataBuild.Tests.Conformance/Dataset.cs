@@ -1,4 +1,5 @@
 using System.Text;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

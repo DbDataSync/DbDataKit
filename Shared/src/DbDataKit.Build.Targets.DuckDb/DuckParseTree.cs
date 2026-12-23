@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>
 /// The tables a query reads, according to DuckDB's own parser (`json_serialize_sql`), which knows every syntax DuckDB does (PIVOT and UNPIVOT, table functions, nested subqueries) where the

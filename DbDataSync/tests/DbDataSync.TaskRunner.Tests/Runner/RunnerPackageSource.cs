@@ -1,5 +1,5 @@
 using DbDataKit.Runner;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.State;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;

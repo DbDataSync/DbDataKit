@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Targets.DuckDb;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 public sealed record NullabilityProposal(bool? Nullable, string Reason)
 {

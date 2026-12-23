@@ -1,5 +1,6 @@
 using DbDataKit.Sql.Polyglot;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -62,7 +63,7 @@ public class FloatTypeConformance
         await engine.StartAsync();
         await using var _ = engine;
         const string ddl = "CREATE TABLE float_width_cols (a FLOAT, b REAL, c FLOAT4, d FLOAT(24), e DOUBLE, f FLOAT8, g FLOAT(53), h FLOAT(25))";
-        var rendered = DbDataBuild.Targets.Rules.TargetRules.Finish(PolyglotSql.TranspileOne(DbDataBuild.Targets.Rules.TargetRules.Apply(ddl, name).Sql, DbDataBuild.Sql.Dialects.Canonical, DbDataBuild.Sql.Dialects.ForTarget(name)).Sql!, name);
+        var rendered = DbDataKit.Build.Targets.Rules.TargetRules.Finish(PolyglotSql.TranspileOne(DbDataKit.Build.Targets.Rules.TargetRules.Apply(ddl, name).Sql, DbDataKit.Build.Sql.Dialects.Canonical, DbDataKit.Build.Sql.Dialects.ForTarget(name)).Sql!, name);
         await engine.QueryAsync("DROP TABLE IF EXISTS float_width_cols");
         await engine.QueryAsync(rendered);
         try

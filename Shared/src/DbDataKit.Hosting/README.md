@@ -9,4 +9,8 @@ app.UseDbDataPipeline();   // forwarded headers (only if configured), timeouts, 
 app.MapDbDataEndpoints();  // /health, /health/live, /health/ready, /version
 ```
 
-Decisions: Windows service / systemd integration is enabled only when detected (and never with `--console`); `ApplicationStopping` blocks (bounded by `DrainTimeout`) while in-flight requests finish and `HostOptions.ShutdownTimeout` is raised to cover it; `/health` and `/version` are exempt from drain and the concurrency cap so the updater can poll through a drain; register `IReadinessProbe` services for component checks. Logging/redactor wiring (Plan 02) is left to the product for now.
+Decisions: Windows service / systemd integration is enabled only when detected (and never with `--console`); `ApplicationStopping` blocks (bounded by `DrainTimeout`) while in-flight requests finish and `HostOptions.ShutdownTimeout` is raised to cover it; `/health` and `/version` are exempt from drain and the concurrency cap so the updater can poll through a drain; register `IReadinessProbe` services for component checks.
+
+Every logger of the host passes its message and its exception's whole text through the process's redactor (`Redactor.Process`, `RedactedLogging`), and the redactor is registered as `IRedactor`: a secret the process resolved never reaches a log line (`docs/error-handling.md`).
+
+A request that ends in an exception is kept with an id (`FailureDetailMiddleware`, the first step of `UseDbDataPipeline`, and `IFailureDetails`, registered by `UseDbDataHost`): the caller gets a 500 with `{"error": "<classified words> (failure <id>)", "failure": "<id>"}`, and the log line names the same id (`DbDataKit.Failures`, `docs/error-handling.md`).

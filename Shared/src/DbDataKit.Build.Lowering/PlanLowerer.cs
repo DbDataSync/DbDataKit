@@ -1,10 +1,10 @@
 using System.Numerics;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Lowering;
+namespace DbDataKit.Build.Lowering;
 
 public sealed record LoweredColumn(string Name, string DuckDbType);
 
@@ -18,7 +18,7 @@ public sealed record LoweredQuery(string Sql, IReadOnlyList<LoweredColumn> Colum
 }
 
 /// <summary>The query cannot be lowered. The message says what in the plan has no lowering yet; nothing is guessed (DESIGN.md: no silent fallbacks).</summary>
-public sealed class LoweringException(string reason, string kind = "unsupported") : Exception(reason)
+public sealed class LoweringException(string reason, string kind = "unsupported", Exception? inner = null) : Exception(reason, inner)
 {
     /// <summary>`parser`, `binder` or `catalog` (or another DuckDB error type) when DuckDB itself rejected the query (its message is in the text), otherwise `unsupported`.</summary>
     public string Kind { get; } = kind;
@@ -176,7 +176,7 @@ public sealed class PlanLowerer
         catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException or FormatException or IndexOutOfRangeException or InvalidCastException)
         {
             // a plan shape the lowerer did not expect is a query it cannot lower: refused with the reason's type (never the text of the data), not a crash
-            throw new LoweringException($"a plan shape the lowerer does not handle ({ex.GetType().Name}); this is a tool limitation, please report it");
+            throw new LoweringException($"a plan shape the lowerer does not handle ({ex.GetType().Name}); this is a tool limitation, please report it", inner: ex);
         }
         if (outputNames != null && rel.SetOp == null)
         {

@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>An upstream table as `define` sees it: its declared columns, optional grain, and whether it is a model or a source.</summary>
 public sealed record UpstreamTable(string Name, IReadOnlyList<ColumnDefinition> Columns, IReadOnlyList<string> Grain, bool IsModel);

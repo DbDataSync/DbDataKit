@@ -47,7 +47,7 @@ public sealed class StateDialectRegistryTests
         // restored libraries/ directory) is enough — this deliberately does not use
         // LibraryInstallFixture, to keep this a fast, network-free unit test rather than an
         // Integration-tagged one.
-        var libraries = new DbDataSync.Libraries.LibraryRegistry(
+        var libraries = new DbDataKit.Sync.Libraries.LibraryRegistry(
             Directory.CreateTempSubdirectory("dbdatasync-dialect-registry-tests-").FullName).LoadAll();
         StateDialectRegistry.Default.RegisterLibraryBackedEngines(libraries);
     }

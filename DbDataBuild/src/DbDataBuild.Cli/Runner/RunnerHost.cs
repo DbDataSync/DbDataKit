@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using DbDataKit.Jobs;
+using DbDataKit.Build.Commands.Runner;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -25,10 +27,17 @@ public static class RunnerHost
                 case BuildOperations.Ack: await RemoteJobHost.RunAsync<AckJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildOperations.SampleData: await RemoteJobHost.RunAsync<SampleDataJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildOperations.Seeds: await RemoteJobHost.RunAsync<SeedsJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildOperations.Init: await RemoteJobHost.RunAsync<InitJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildOperations.Publish: await RemoteJobHost.RunAsync<PublishJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildOperations.KeyMapRepair: await RemoteJobHost.RunAsync<KeyMapRepairJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case CatchUpJob.TaskName: await RemoteJobHost.RunAsync<CatchUpJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildViews.Tests: await RemoteJobHost.RunAsync<TestsViewJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildViews.Status: await RemoteJobHost.RunAsync<StatusViewJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildViews.Compare: await RemoteJobHost.RunAsync<CompareViewJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildViews.Inspect: await RemoteJobHost.RunAsync<InspectViewJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildViews.Monitor: await RemoteJobHost.RunAsync<MonitorViewJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildViews.SemanticCheck: await RemoteJobHost.RunAsync<SemanticCheckViewJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildViews.KeyMapShow: await RemoteJobHost.RunAsync<KeyMapShowViewJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case DbDataKit.Runner.Preflight.TaskName: await RemoteJobHost.RunAsync<PreflightJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case DbDataKit.Quality.QualityCheckTask.Name: await RemoteJobHost.RunAsync<CheckJob>(cancel.Token, options).ConfigureAwait(false); break;
                 default: await RemoteJobHost.RunAsync<RefreshJob>(cancel.Token, options).ConfigureAwait(false); break;

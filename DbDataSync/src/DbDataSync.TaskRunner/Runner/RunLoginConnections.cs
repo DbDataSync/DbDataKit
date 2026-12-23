@@ -3,7 +3,7 @@ using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataKit.Sync.Provisioning;
 using DbDataSync.Scripting;
 using DbDataKit.Sync.Scripting.Abstractions;

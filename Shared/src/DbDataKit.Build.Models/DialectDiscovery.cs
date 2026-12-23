@@ -3,7 +3,7 @@ using System.Text;
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// What a Flight SQL server said about itself in its answer to `GetSqlInfo` (docs/research/read-origins.md section 10), by the standard ids: `FLIGHT_SQL_SERVER_NAME` (0), `FLIGHT_SQL_SERVER_VERSION` (1),
