@@ -1,9 +1,9 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 public abstract record ColumnEdit(string Column);
 public sealed record SetColumnType(string Column, string Type) : ColumnEdit(Column);

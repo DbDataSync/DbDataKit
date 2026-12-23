@@ -1,12 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -272,12 +273,12 @@ public class ProjectUpdateDialectTests : IDisposable
         var ctx = ProjectContext.Load(dir);
         var copy = ctx.Project.Models.Single(m => m.Name == "dst.events");
         var origin = ctx.OriginsOf(copy, EngineNames.SqlServer).Single();
-        var (_, spec) = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin);
+        var (_, spec) = DbDataKit.Build.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataKit.Build.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin);
         Assert.Equal(EngineNames.Postgres, spec.Dialect);
         Assert.Equal(DialectDiscovery.Hash(ctx.Config.DialectOf("proxy_erp")), spec.DialectHash);
-        var step = new DbDataBuild.Planning.PlanStep("", DbDataBuild.Planning.StepType.Transfer, copy.Name, "copy", "SELECT 1", DbDataKit.Schema.Planning.RiskClass.Safe, ["copy.transfer"], null, [], Transfer: spec);
+        var step = new DbDataKit.Build.Planning.PlanStep("", DbDataKit.Build.Planning.StepType.Transfer, copy.Name, "copy", "SELECT 1", DbDataKit.Schema.Planning.RiskClass.Safe, ["copy.transfer"], null, [], Transfer: spec);
         // a connection that is not a Flight SQL one carries neither
-        var plain = DbDataBuild.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataBuild.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin with { Connection = "files", Engine = EngineNames.DuckDb }).Spec;
+        var plain = DbDataKit.Build.Planning.Planner.CopyTransfer(ctx.Config, copy, DbDataKit.Build.Targets.TargetRegistry.Get(EngineNames.SqlServer).CreateDdl(ctx.Config.ForConnection(EngineNames.SqlServer)), origin with { Connection = "files", Engine = EngineNames.DuckDb }).Spec;
         Assert.Null(plain.Dialect);
         Assert.NotNull(step.Transfer);
     }

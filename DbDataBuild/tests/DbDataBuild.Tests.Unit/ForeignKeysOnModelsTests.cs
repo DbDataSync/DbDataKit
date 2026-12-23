@@ -1,7 +1,8 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Models;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Semantic;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

@@ -1,9 +1,10 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.DuckDb;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>An index a model declares (DESIGN.md 6, indexes). The operator decides what is enforced or indexed; nothing is inferred from `unique_key`.</summary>
 /// <param name="Include">Non-key (covering) columns.</param>

@@ -1,13 +1,13 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
+using DbDataKit.Build.Targets.Rendering;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>What `project compile` writes for the refreshes of one connection: every load plan, and one file per refresh plan.</summary>
 internal sealed record CompiledRefresh(LoadsFile Loads, IReadOnlyList<RefreshPlanFile> Plans)

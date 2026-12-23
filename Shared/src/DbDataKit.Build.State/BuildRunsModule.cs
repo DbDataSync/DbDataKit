@@ -1,7 +1,7 @@
 using System.Data.Common;
 using DbDataKit.State;
 
-namespace DbDataBuild.State;
+namespace DbDataKit.Build.State;
 
 /// <summary>
 /// The <c>build_runs</c> module (UI09): one row for each run of a scheduled refresh plan that this Build server's scheduler finished, so the console can list the runs of its plans across servers. Until this module the scheduler kept only

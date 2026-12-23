@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// Keys defined in pure SQL (plan 25 K12). The owning model's query calls the generic <c>surrogate_key(c.source_system, c.customer_id) AS customer_key</c>; the definition is inferred from the call (the name from the output

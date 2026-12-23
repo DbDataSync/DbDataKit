@@ -1,4 +1,4 @@
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>An applied plan, as the audit trail kept it: its id, who applied it and when, and the plan itself.</summary>
 public sealed record AppliedPlan(string PlanId, string AppliedBy, DateTime AppliedUtc, Plan Plan);

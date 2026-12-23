@@ -1,4 +1,4 @@
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>Keeps the local statement logs from piling up: `retention.statement_logs_days`. The logs are the pre-send safety net, so only old ones go, and only when a deploy or a refresh starts.</summary>
 public static class StatementLogRetention

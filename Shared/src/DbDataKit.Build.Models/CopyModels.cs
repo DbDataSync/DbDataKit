@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// What a copy (<see cref="ModelKinds.Copy"/>) is made of. The rows of the origin are written to a **staging table** on the destination, and the copy itself is an ordinary load from that table (the

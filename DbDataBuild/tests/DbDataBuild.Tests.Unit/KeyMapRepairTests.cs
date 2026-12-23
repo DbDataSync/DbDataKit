@@ -4,6 +4,7 @@ using DbDataBuild.Cli.Mcp;
 using DbDataBuild.Tui.Model;
 using DbDataKit.Dialect;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

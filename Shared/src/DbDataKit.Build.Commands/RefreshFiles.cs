@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Planning;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The files a compiled refresh names (`loads.yml` names each load script, resolver and hook script by path and hash), checked against those hashes. A refresh runs nothing when one disagrees (DDB-448), and `project publish` refuses to

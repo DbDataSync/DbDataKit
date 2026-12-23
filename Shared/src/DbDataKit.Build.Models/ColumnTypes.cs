@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Small, target-neutral facts about logical column types that the model loader needs (watermark literals, parameter type matching).</summary>
 public static partial class ColumnTypes

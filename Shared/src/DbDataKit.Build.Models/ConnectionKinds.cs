@@ -1,6 +1,6 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Whether the tool may write on a connection. `readonly` is a keyword of `engine`; the default is both.</summary>
 public enum ConnectionAccess { ReadWrite, ReadOnly }

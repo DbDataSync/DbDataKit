@@ -1,11 +1,11 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Sql.Ast;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Sql.Ast;
+using DbDataKit.Build.Targets.DuckDb;
 using DbDataKit.Sql.Polyglot;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Sql.Analysis;
+namespace DbDataKit.Build.Sql.Analysis;
 
 public sealed record SchemaColumnSpec(string Name, string Type, bool Nullable);
 

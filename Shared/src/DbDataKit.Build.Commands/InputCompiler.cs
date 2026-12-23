@@ -1,11 +1,11 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Targets.Rendering;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Compiles the resolvers of a load's `inputs:` (docs/research/refresh-plans.md, section 8): an `expression` is checked by DuckDB (one expression or one SELECT with no FROM, naming only inputs, parameters and run variables,

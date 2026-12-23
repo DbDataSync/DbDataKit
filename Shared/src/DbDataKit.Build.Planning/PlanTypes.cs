@@ -1,7 +1,7 @@
-using DbDataBuild.Core.Questions;
-using DbDataBuild.State;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>`track` is a tracking-table write (recording an adopted or acknowledged shape); the other types are those of DESIGN.md 10.2.</summary>
 public enum StepType { Ddl, Load, Backfill, Hook, Track, Transfer }

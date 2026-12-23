@@ -1,4 +1,5 @@
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -47,7 +48,7 @@ public class RewriteOptOutProbes
         {
             var expected = probe.OnDuckDb(c.Sql);
             var on = probe.Render(c.Sql);
-            var off = probe.Render(c.Sql, new DbDataBuild.Core.RewritePolicy([c.Rewrite]));
+            var off = probe.Render(c.Sql, new DbDataKit.Build.Core.RewritePolicy([c.Rewrite]));
             if (on.Sql == null || off.Sql == null) { problems.Add($"{c.Rewrite}: not rendered ({on.Refused ?? off.Refused})"); continue; }
             if (on.Sql == off.Sql) { problems.Add($"{c.Rewrite}: turning it off changed nothing in {c.Sql}"); continue; }
             var withIt = await probe.OnEngineAsync(on.Sql);

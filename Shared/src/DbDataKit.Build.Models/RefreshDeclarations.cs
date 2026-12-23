@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Jobs.Api;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>What a refresh plan does when one of its loads fails (docs/research/refresh-plans.md, section 6). Stored in the compiled plan file and acting in a run (step 2).</summary>
 public static class OnFailureModes

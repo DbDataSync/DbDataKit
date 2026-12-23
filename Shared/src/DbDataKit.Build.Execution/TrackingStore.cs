@@ -1,9 +1,9 @@
 using System.Data;
-using DbDataBuild.Core;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 public enum TrackingState { Missing, Ready, UnknownLayout }
 

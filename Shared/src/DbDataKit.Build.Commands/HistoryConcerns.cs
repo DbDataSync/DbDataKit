@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Where an unacknowledged history inconsistency (DDB-443: a backfill was requested for a new column and none is recorded) reaches the models a plan is about to load (DDB-240). Column lineage is followed from each

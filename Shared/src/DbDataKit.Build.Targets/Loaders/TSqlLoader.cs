@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Loaders;
+namespace DbDataKit.Build.Targets.Loaders;
 
 /// <summary>T-SQL statement assembly, shared by SQL Server and Fabric (Fabric entries are unverified; see matrix/strategies.yml).</summary>
 public class TSqlLoader : LoaderBase

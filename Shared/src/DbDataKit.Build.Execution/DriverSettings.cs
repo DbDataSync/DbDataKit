@@ -1,4 +1,4 @@
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>Process-wide driver settings that must be in place before a driver first reads them.</summary>
 public static class DriverSettings

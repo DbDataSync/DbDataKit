@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.SampleData;
 
-namespace DbDataBuild.Sample;
+namespace DbDataKit.Build.Sample;
 
 /// <summary>
 /// Build's declared models as the shared library's table shapes (the declared columns, and the grain as the key), and the two refusals Build words

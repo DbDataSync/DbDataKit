@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>The sorts of thing a model can depend on: another model (of any of the seven kinds), a macro of the project, or a table that is none of the project's.</summary>
 public static class DependencyCategories

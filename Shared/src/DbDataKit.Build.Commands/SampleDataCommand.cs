@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
 using DbDataKit.SampleData;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project sample-data` (effect: repo files only; DESIGN.md 15.6). Runs the project's sample queries (`samples/`: DuckDB queries that generate the rows of the mapped models, deterministically from a seed and

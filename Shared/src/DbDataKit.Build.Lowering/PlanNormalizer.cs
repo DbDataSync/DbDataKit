@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace DbDataBuild.Lowering;
+namespace DbDataKit.Build.Lowering;
 
 /// <summary>
 /// DuckDB's serialized plan is not a stable API, and DuckDB 2.0 restructured it: names moved into `qname.path`, comparisons and casts became ordinary functions with

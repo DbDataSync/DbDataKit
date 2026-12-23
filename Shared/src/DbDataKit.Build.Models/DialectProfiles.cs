@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>How a statement names its parameters: `@name` (SQL Server, PostgreSQL through Npgsql), `?` bound by position, or `$1`, `$2`.</summary>
 public enum ParameterStyle { NamedAt, Positional, Numbered }

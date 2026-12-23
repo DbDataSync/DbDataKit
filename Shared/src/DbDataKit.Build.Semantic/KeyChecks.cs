@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>
 /// The collision guard of a hashed surrogate key (plan 25 section 1, K06): every key a model owns is tested for being on one row. The key is 64 bits of a hash, so two business keys can in theory share one, and a

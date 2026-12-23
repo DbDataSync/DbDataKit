@@ -1,5 +1,6 @@
 using DbDataBuild.Tests.Conformance;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

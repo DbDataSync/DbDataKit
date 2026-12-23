@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Web;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

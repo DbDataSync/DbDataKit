@@ -1,4 +1,5 @@
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

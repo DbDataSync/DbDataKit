@@ -1,5 +1,6 @@
 using System.Text;
 using DbDataKit.Jobs.Api;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance.FunctionMatrix;
 

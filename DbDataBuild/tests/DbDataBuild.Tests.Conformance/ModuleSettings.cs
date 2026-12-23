@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -7,5 +8,5 @@ namespace DbDataBuild.Tests.Conformance;
 internal static class ModuleSettings
 {
     [ModuleInitializer]
-    internal static void Apply() => DbDataBuild.Execution.DriverSettings.Apply();
+    internal static void Apply() => DbDataKit.Build.Execution.DriverSettings.Apply();
 }

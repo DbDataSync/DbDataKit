@@ -1,4 +1,5 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -22,7 +23,7 @@ public class LiveCollationTests
     {
         var d = Assert.Single(CollationChecker.CheckLive(ProjectConfig.Default, EngineNames.SqlServer, Model(Col("s")), [("s", "Latin1_General_100_CS_AS")]));
         Assert.Equal("DDB-310", d.Code);
-        Assert.Equal(DbDataBuild.Core.Severity.Error, d.Severity);
+        Assert.Equal(DbDataKit.Build.Core.Severity.Error, d.Severity);
         Assert.Equal("sqlserver:marts.fct.s", d.Location.File);
         Assert.Contains("case is sensitive but the profile requires insensitive", d.Found);
     }

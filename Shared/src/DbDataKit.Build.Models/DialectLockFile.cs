@@ -1,9 +1,9 @@
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// One connection's committed dialect (`dialects.lock.yml`): what the server reported, the dialect it was mapped onto, the profile fields the committed text depends on, and the hash of those fields. The fields are

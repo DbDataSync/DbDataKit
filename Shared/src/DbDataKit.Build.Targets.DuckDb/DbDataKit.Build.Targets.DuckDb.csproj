@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>DbDataBuild.Targets.DuckDb</RootNamespace>
+    <RootNamespace>DbDataKit.Build.Targets.DuckDb</RootNamespace>
     <Version>0.4.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
@@ -9,6 +9,7 @@ using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -101,7 +102,7 @@ internal sealed class BuildOnRunner : IAsyncDisposable
     private async Task InitializeAsync(string projectDirectory, string name, string? connectionString, TimeSpan? every)
     {
         // the logins reach the task through the environment the runner is started with (test grade: the runner resolves connection slots in plan 28c E02)
-        var variables = new[] { LoginSettings.VariableName(name, DbDataBuild.Execution.Login.Read), LoginSettings.VariableName(name, DbDataBuild.Execution.Login.Write) };
+        var variables = new[] { LoginSettings.VariableName(name, DbDataKit.Build.Execution.Login.Read), LoginSettings.VariableName(name, DbDataKit.Build.Execution.Login.Write) };
         if (connectionString is not null)
             foreach (var variable in variables)
             {

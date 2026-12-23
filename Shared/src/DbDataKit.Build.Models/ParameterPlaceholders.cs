@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// Writes the parameters of an origin's read the way the origin's dialect takes them. A read is composed with `@name` placeholders; an origin whose dialect takes `?` or `$1` gets each one rewritten, and the plan records the

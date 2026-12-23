@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
 using DbDataKit.Connections;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// The connections a project declares, as files: <c>connections/&lt;name&gt;.yaml</c>, each a <c>connection/1</c> document (plan 13, E03; <c>connection/2</c> when it has <c>grants</c>, plan 22a GP03), the format the console, Sync and Proxy read. The shared loader checks the

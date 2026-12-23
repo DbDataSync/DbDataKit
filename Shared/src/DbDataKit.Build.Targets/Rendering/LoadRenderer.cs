@@ -1,14 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Sql.Matrix;
 using DbDataKit.Sql.Polyglot;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Rendering;
+namespace DbDataKit.Build.Targets.Rendering;
 
 /// <summary>A file the renderer produces. <see cref="Path"/> is relative to the rendered/ directory and uses '/'.</summary>
 public sealed record RenderedFile(string Path, string Content);

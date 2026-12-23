@@ -1,12 +1,12 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.Ddl;
 using DbDataKit.Dialect;
 using DbDataKit.SampleData;
 using DbDataKit.Transfer;
 
-namespace DbDataBuild.Sample;
+namespace DbDataKit.Build.Sample;
 
 /// <summary>What a seed load changed, or would change, per table, and the seed tables it created (or would create) because the connection lacked them.</summary>
 public sealed record SeedLoadResult(IReadOnlyList<SeedChanges> Changes, IReadOnlyList<string> Created);

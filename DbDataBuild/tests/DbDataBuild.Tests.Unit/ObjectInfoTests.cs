@@ -1,10 +1,11 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -244,7 +245,7 @@ public class ObjectInfoTests
         var cfg = ProjectConfigLoader.Load("tags: [project]\ndefaults:\n  tags: [model]\n", "dbdatabuild.yml", diags)!;
         Assert.Empty(diags);
         Assert.Equal(["project"], cfg.Info.Tags);
-        Assert.Equal(["model"], ((Models.Yaml.YamlSequence)cfg.Defaults!.Get("tags")!).Items.Select(i => ((Models.Yaml.YamlScalar)i).Value));
+        Assert.Equal(["model"], ((DbDataKit.Build.Models.Yaml.YamlSequence)cfg.Defaults!.Get("tags")!).Items.Select(i => ((DbDataKit.Build.Models.Yaml.YamlScalar)i).Value));
     }
 
     [Fact]
@@ -354,9 +355,9 @@ public class ObjectInfoTests
         TestFiles.WriteAllText(Path.Combine(dir, "models/marts/fct_orders.sql"), "SELECT 1 AS order_id\n");
         var ctx = ProjectContext.Load(dir);
         var documents = MetadataPublisher.Collect(ctx, null, null);
-        using var db = DbDataBuild.Targets.DuckDb.MetadataDatabase.Open(documents.Select(d => new DbDataBuild.Targets.DuckDb.MetadataDocument(d.SubjectKind, d.Subject, d.Json, d.Hash)), "x");
+        using var db = DbDataKit.Build.Targets.DuckDb.MetadataDatabase.Open(documents.Select(d => new DbDataKit.Build.Targets.DuckDb.MetadataDocument(d.SubjectKind, d.Subject, d.Json, d.Hash)), "x");
         var run = db.Run("SELECT subject_kind, subject, element, item, item_key, coalesce(value_type, '-'), coalesce(value, '-') FROM metadata_info ORDER BY ALL", 100);
-        Assert.Equal(DbDataBuild.Targets.DuckDb.RuleOutcome.Ran, run.Outcome);
+        Assert.Equal(DbDataKit.Build.Targets.DuckDb.RuleOutcome.Ran, run.Outcome);
         var rows = run.Rows.Select(r => string.Join("|", r.Values.Select(v => v?.ToString()))).ToList();
         Assert.Contains("model|marts.fct_orders||property|tier|number|2", rows);
         Assert.Contains("model|marts.fct_orders||property|live|boolean|true", rows);

@@ -2,21 +2,21 @@ using ServerFacts = DbDataKit.Metadata.ServerFacts;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>The read side: catalog and tracking-table queries on the read login. No method here can execute a data-changing statement. Every statement goes through an <see cref="IRowSource"/> (the ADO.NET one for the engines and DuckDB).</summary>
 public sealed class ReadSession : IAsyncDisposable
 {
     private readonly IRowSource source;
-    private ReadSession(IRowSource source, string engine, DbDataBuild.Models.DialectProfile? dialect = null) { this.source = source; Engine = engine; Dialect = dialect ?? DbDataBuild.Models.DialectProfiles.OfEngine(engine) ?? DbDataBuild.Models.DialectProfiles.Ansi; }
+    private ReadSession(IRowSource source, string engine, DbDataKit.Build.Models.DialectProfile? dialect = null) { this.source = source; Engine = engine; Dialect = dialect ?? DbDataKit.Build.Models.DialectProfiles.OfEngine(engine) ?? DbDataKit.Build.Models.DialectProfiles.Ansi; }
 
     /// <summary>The SQL dialect of the connection this session reads: what the catalog queries of a source that is not one of the three engines are written for (`catalog: none` means there is no catalog to read).</summary>
-    public DbDataBuild.Models.DialectProfile Dialect { get; }
+    public DbDataKit.Build.Models.DialectProfile Dialect { get; }
 
     /// <summary>What the source says about itself without a query of ours (an ODBC driver's name and the server's version); null when it says nothing.</summary>
     public string? ServerDescription => source.ServerDescription;
@@ -50,10 +50,10 @@ public sealed class ReadSession : IAsyncDisposable
     /// <summary>For tests only: told the text of every query this process reads (a test proves that a command asked the connection nothing about its structure).</summary>
     internal static Action<string>? Observer { get; set; }
 
-    internal static ReadSession ForTesting(DbConnection connection, string engine = EngineNames.SqlServer) => new(new AdoRowSource(connection, DbDataBuild.Models.ParameterStyle.NamedAt), engine);
+    internal static ReadSession ForTesting(DbConnection connection, string engine = EngineNames.SqlServer) => new(new AdoRowSource(connection, DbDataKit.Build.Models.ParameterStyle.NamedAt), engine);
 
     /// <summary>For tests only: a session over a source of the test's own.</summary>
-    internal static ReadSession ForTesting(IRowSource source, string engine, DbDataBuild.Models.DialectProfile? dialect = null) => new(source, engine, dialect);
+    internal static ReadSession ForTesting(IRowSource source, string engine, DbDataKit.Build.Models.DialectProfile? dialect = null) => new(source, engine, dialect);
 
     /// <summary>Seconds a query of <see cref="QueryAsync"/> may run before the driver gives up (the driver's own default, 30, when null; 0 is no limit). A comparison of two large tables is one query that scans each.</summary>
     public int? CommandTimeoutSeconds { get; set; }

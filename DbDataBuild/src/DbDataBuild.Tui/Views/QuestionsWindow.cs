@@ -1,4 +1,4 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Collections.ObjectModel;
 using System.Text;
 using DbDataBuild.Tui.Model;
