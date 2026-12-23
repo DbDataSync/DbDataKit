@@ -88,10 +88,10 @@ public sealed class GroupMaskKey(StateDatabase state, GroupSessionKey key, TimeP
             });
             return fresh;
         }
-        catch (System.Data.Common.DbException)
+        catch (System.Data.Common.DbException ex)
         {
             // another instance made it first: its key is the group's
-            return Read() ?? throw new InvalidOperationException("The group's mask key could not be made or read.");
+            return Read() ?? throw new InvalidOperationException("The group's mask key could not be made or read.", ex);
         }
     }
 }

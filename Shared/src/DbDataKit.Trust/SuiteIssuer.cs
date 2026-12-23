@@ -101,10 +101,13 @@ public sealed class LocalSuiteIssuer : ISuiteIssuer, IDisposable
     /// <summary>The certificates this issuer revoked, which the policies it publishes list.</summary>
     public List<RevokedCertificate> Revoked { get; } = [];
 
-    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="ConsoleKey"/>, the revocations and every certificate issued so far, under the next number.</summary>
+    /// <summary>The ODBC proxies the policies it publishes list, as a console lists the proxies that joined it.</summary>
+    public IReadOnlyList<JoinedProxy> Proxies { get; set; } = [];
+
+    /// <summary>A newly signed policy: <see cref="Rules"/>, <see cref="ConsoleKey"/>, the revocations, every certificate issued so far and <see cref="Proxies"/>, under the next number.</summary>
     public string Policy()
     {
-        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], ConsoleKey, [.. _issued]);
+        lock (_issued) return PublishedPolicy.Sign(Authority, ++_sequence, _clock.GetUtcNow(), Rules, [.. Revoked], ConsoleKey, [.. _issued], Proxies);
     }
 
     /// <summary>

@@ -178,7 +178,7 @@ public sealed class RowStream : IAsyncDisposable
             for (var i = 0; i < width; i++)
             {
                 try { row[i] = await reader.ValueAsync(i, ct); }
-                catch (OverflowException) { throw new TransferException($"column `{names[i]}`: a value does not fit what the driver can read (a decimal of more than 28 digits)."); }
+                catch (OverflowException ex) { throw new TransferException($"column `{names[i]}`: a value does not fit what the driver can read (a decimal of more than 28 digits).", ex); }
             }
             yield return row;
         }

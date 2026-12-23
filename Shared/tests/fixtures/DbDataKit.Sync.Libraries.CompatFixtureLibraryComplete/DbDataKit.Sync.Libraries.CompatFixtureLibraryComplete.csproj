@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Deliberately NOT referenced by any project in this repo (the solution builds it, nothing uses that build) —
+    DbDataKit.Sync.Libraries.Tests publishes this on the fly and points LibrarySurfaceChecker.Check at the
+    result, exactly as it would a real installed library's restored lib/ directory. Same shape as
+    DbDataKit.Sync.Libraries.FactoryFixtureOne/etc.
+
+    <AssemblyName> is fixed rather than derived from this project's own name so that this ("the
+    complete version") and its sibling DbDataKit.Sync.Libraries.CompatFixtureLibraryIncomplete ("the
+    version missing a member the driver uses") publish to the same simple assembly name — the whole
+    point being that they are two versions of what LibrarySurfaceExtractor/Checker treat as one library.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Library</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <AssemblyName>DbDataKit.Sync.Libraries.CompatFixtureLibrary</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+  </ItemGroup>
+
+</Project>

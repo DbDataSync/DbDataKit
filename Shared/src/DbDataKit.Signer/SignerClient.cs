@@ -103,10 +103,13 @@ public sealed class SignerClient(ISignerChannel channel)
     /// <summary>Revokes every current certificate of <paramref name="instance"/>; how many.</summary>
     public async Task<int> RevokeAsync(string instance, CancellationToken ct) => (await CallAsync(Call(SignerProtocol.Revoke) with { Instance = instance }, ct)).Revoked ?? 0;
 
-    /// <summary>The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records.</summary>
-    public async Task<SignedPolicy> PublishAsync(string? text, string? consoleKey, long? held, CancellationToken ct)
+    /// <summary>
+    /// The policy of <paramref name="text"/> (null: the text the signer signed last) numbered and signed with the lists of the signer's records, and the
+    /// <paramref name="proxies"/> the signer holds a current certificate for.
+    /// </summary>
+    public async Task<SignedPolicy> PublishAsync(string? text, string? consoleKey, long? held, CancellationToken ct, IReadOnlyList<JoinedProxy>? proxies = null)
     {
-        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, ConsoleKey = consoleKey, Held = held }, ct);
+        var answer = await CallAsync(Call(SignerProtocol.Publish) with { PolicyText = text, ConsoleKey = consoleKey, Held = held, Proxies = proxies is null ? null : [.. proxies] }, ct);
         return new SignedPolicy(answer.Policy ?? throw new SignerUnreachableException($"{channel.Where} answered a publish with no policy"), answer.Sequence ?? 0,
             answer.RestoredAt, answer.Widened ?? []);
     }

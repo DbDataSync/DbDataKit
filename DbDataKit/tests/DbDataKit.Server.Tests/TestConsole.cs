@@ -127,14 +127,15 @@ public static class TestPeople
 public static class TestJoins
 {
     /// <param name="product">The console's word for the server's program, when it is not its kind's name (an ODBC proxy's <c>proxy-x32</c>).</param>
+    /// <param name="listeners">The listeners the server's join tells the console of (an ODBC proxy's Flight listener); null for none.</param>
     public static async Task<DbDataKit.Web.Trust.RegisteredInstance> JoinAsync(WebApplication console, DbDataKit.Trust.SuiteTrustFolder folder, Uri url, string id, string kind, string? group,
-        DbDataKit.Web.Trust.ServerRole ceiling, string? name = null, string? product = null)
+        DbDataKit.Web.Trust.ServerRole ceiling, string? name = null, string? product = null, IReadOnlyDictionary<string, string[]>? listeners = null)
     {
         var closed = DbDataKit.Web.Trust.ServerRoles.Close(ceiling);
         await IssueAsync(console, folder, url.IdnHost, id, kind, group, closed);
         // a Gateway, a Runner and a Workspace join as their kind's name
         var registered = console.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>().Add(
-            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow));
+            new DbDataKit.Web.Trust.JoinedServer(id, name ?? id, product ?? kind, url, "", [], closed, group, "test", "test", DateTimeOffset.UtcNow) { Listeners = listeners });
         await PublishToAsync(console, folder);
         return registered;
     }

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>One file of a definition as it goes into a replication set's package: where it goes inside it (<c>repo/...</c>) and where it is now.</summary>
 public sealed record DefinitionFile(string Path, string Source);

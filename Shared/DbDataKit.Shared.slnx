@@ -111,6 +111,7 @@
     <Project Path="src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="src/DbDataKit.Odbc.Metadata/DbDataKit.Odbc.Metadata.csproj" />
     <Project Path="src/DbDataKit.OdbcProxy/DbDataKit.OdbcProxy.csproj" />
+    <Project Path="src/DbDataKit.Failures/DbDataKit.Failures.csproj" />
     <Project Path="src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
     <Project Path="src/DbDataKit.Outbound.List/DbDataKit.Outbound.List.csproj" />
     <Project Path="src/DbDataKit.SampleData/DbDataKit.SampleData.csproj" />
@@ -273,6 +274,7 @@
     <Project Path="tests/DbDataKit.Monitoring.Tests/DbDataKit.Monitoring.Tests.csproj" />
     <Project Path="tests/DbDataKit.Odbc.Metadata.Tests/DbDataKit.Odbc.Metadata.Tests.csproj" />
     <Project Path="tests/DbDataKit.OdbcProxy.Tests/DbDataKit.OdbcProxy.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Failures.Tests/DbDataKit.Failures.Tests.csproj" />
     <Project Path="tests/DbDataKit.Outbound.Tests/DbDataKit.Outbound.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Tests/DbDataKit.State.Tests.csproj" />
     <Project Path="tests/DbDataKit.State.Engines.Tests/DbDataKit.State.Engines.Tests.csproj" />
@@ -333,6 +335,13 @@
     <Project Path="tests/DbDataKit.Sync.Drivers.Abstractions.Tests/DbDataKit.Sync.Drivers.Abstractions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sync.Drivers.Generic.Tests/DbDataKit.Sync.Drivers.Generic.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sync.Drivers.Descriptor.Tests/DbDataKit.Sync.Drivers.Descriptor.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Sync.Libraries.Tests/DbDataKit.Sync.Libraries.Tests.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureDriver/DbDataKit.Sync.Libraries.CompatFixtureDriver.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete/DbDataKit.Sync.Libraries.CompatFixtureLibraryComplete.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.CompatFixtureLibraryIncomplete/DbDataKit.Sync.Libraries.CompatFixtureLibraryIncomplete.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureAmbiguous/DbDataKit.Sync.Libraries.FactoryFixtureAmbiguous.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit/DbDataKit.Sync.Libraries.FactoryFixtureModuleInit.csproj" />
+    <Project Path="tests/fixtures/DbDataKit.Sync.Libraries.FactoryFixtureOne/DbDataKit.Sync.Libraries.FactoryFixtureOne.csproj" />
     <Project Path="tests/DbDataKit.Sync.Scripting.Abstractions.Tests/DbDataKit.Sync.Scripting.Abstractions.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Server.Tests/DbDataKit.Authoring.Server.Tests.csproj" />
     <Project Path="tests/DbDataKit.Kerberos.Tests/DbDataKit.Kerberos.Tests.csproj" />
