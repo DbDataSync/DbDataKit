@@ -489,16 +489,12 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     }
 
     [Fact]
-    public async Task A_module_the_database_does_not_have_is_refused_by_name_and_an_older_structure_is_not_exported()
+    public async Task A_module_the_database_does_not_have_is_refused_by_name()
     {
         var database = Open(StateEngineIds.Sqlite, SnapshotTestModules.Types);
         var refusal = await Assert.ThrowsAsync<SnapshotRefusedException>(() => Export(database, NewDirectory(), modules: [RunsModule.Module]));
         Assert.Equal(SnapshotRefusal.UnknownModule, refusal.Reason);
         Assert.Contains("runs", refusal.Message);
-
-        var old = _engines.Create(StateEngineIds.Sqlite).Open(StateTestSchema.Standard);
-        var unsupported = await Assert.ThrowsAsync<SnapshotRefusedException>(() => StateSnapshotWriter.WriteAsync(old, [], StateScope.Standalone, NewDirectory(), SnapshotOptions.Default, null, CancellationToken.None));
-        Assert.Equal(SnapshotRefusal.Unsupported, unsupported.Reason);
     }
 
     [Fact]

@@ -172,12 +172,31 @@ public sealed class TestStateDatabase : IDisposable
         return new StateDatabase(EngineId, RealConnection, layout, appliedBy, time);
     }
 
-    /// <summary>The state over this database with the older structure of one schema version for the whole database.</summary>
-    public StateDatabase Open(StateSchema schema)
+    /// <summary>
+    /// Makes this database one that the older structure made, which kept one schema version for the whole database: runs <paramref name="statements"/> (its tables, in the
+    /// engine's own SQL) and leaves the old structure's marker, <c>PRAGMA user_version</c> on SQLite or the table <c>SchemaVersion</c> on a server. Opening it with modules is then
+    /// refused, naming the database. For the tests of that refusal.
+    /// </summary>
+    public void MakeLegacy(params string[] statements)
     {
-        if (!IsServer) return new StateDatabase(File!, schema);
-        TestStateProviders.Register();
-        return new StateDatabase(EngineId, RealConnection, schema);
+        using var connection = OpenConnection();
+        foreach (var statement in statements) Run(connection, statement);
+        if (IsServer)
+        {
+            Run(connection, "CREATE TABLE SchemaVersion (Version INT NOT NULL)");
+            Run(connection, $"INSERT INTO SchemaVersion (Version) VALUES ({Math.Max(1, statements.Length)})");
+        }
+        else
+        {
+            Run(connection, $"PRAGMA user_version = {Math.Max(1, statements.Length)}");
+        }
+    }
+
+    private static void Run(DbConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
     }
 
     /// <summary>An open connection to the database outside the state layer, for a test that reads or damages what it wrote.</summary>

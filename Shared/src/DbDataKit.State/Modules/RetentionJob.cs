@@ -40,7 +40,7 @@ public sealed class RetentionJob
         ArgumentNullException.ThrowIfNull(database);
         _database = database;
         _settings = settings ?? RetentionSettings.Defaults;
-        var layout = database.Layout ?? throw new InvalidOperationException("Retention runs on a database built from modules.");
+        var layout = database.Layout;
 
         if (_settings.Days is { } days) CheckDays(days, "retention.days");
         foreach (var (module, value) in _settings.Modules)

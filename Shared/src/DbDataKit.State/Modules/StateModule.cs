@@ -33,7 +33,7 @@ public sealed record StateScope(string? Group = null, string? Service = null)
 /// A set of tables owned by one library, with its own version and its own append-only list of migrations (plan 29 section 3.1). A database holds several modules; each
 /// is applied and versioned on its own, so a library adds a migration to its module without any product changing, and no product interleaves scripts.
 /// <para>
-/// A migration is a template, written like the existing <see cref="StateSchema"/>'s (<c>{{text}}</c>, <c>{{key}}</c>, ...) with one change: it never writes a table or index name.
+/// A migration is a template (<c>{{text}}</c>, <c>{{key}}</c>, ... for the column types, see <see cref="StateTemplates"/>) that never writes a table or index name.
 /// It writes <c>{table:users}</c> (its own module's table) or <c>{table:identity.users}</c> (a declared dependency's), and <c>{index:users_by_name}</c>, and the namespace's schema and
 /// prefix decide the real names. Never edit or reorder a migration that has shipped; append.
 /// </para>

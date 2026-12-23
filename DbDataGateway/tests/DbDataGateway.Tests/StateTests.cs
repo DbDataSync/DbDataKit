@@ -56,7 +56,7 @@ public sealed class StateTests(GatewayFixture gateway) : IClassFixture<GatewayFi
         // the gateway's own database: on SQLite the file in its folder, which the gateway opens there
         using var database = TestStateDatabase.CreateFor(_dir);
         // what an earlier gateway wrote: one schema version for the whole database
-        database.Open(new StateSchema([DbDataKit.State.NotificationSchema.Feed])).OpenConnection().Dispose();
+        database.MakeLegacy("CREATE TABLE Notifications (Id INT NOT NULL PRIMARY KEY, Message VARCHAR(200) NOT NULL)");
 
         var refused = Assert.Throws<InvalidOperationException>(() => GatewayState.Open(_dir, database.ResolvedSettings));
 

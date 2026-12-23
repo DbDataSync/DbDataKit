@@ -29,8 +29,6 @@ public sealed class FixtureStateDialect : StateDialect
     public override string Text => Inner.Text;
     public override string KeyText => Inner.KeyText;
     public override string Integer => Inner.Integer;
-    public override int GetSchemaVersion(DbConnection connection) => Inner.GetSchemaVersion(connection);
-    public override void SetSchemaVersion(DbConnection connection, int version) => Inner.SetSchemaVersion(connection, version);
     public override void OnConnectionOpened(DbConnection connection) => Inner.OnConnectionOpened(connection);
     public override bool ShouldRetry(Exception exception) => Inner.ShouldRetry(exception);
 }

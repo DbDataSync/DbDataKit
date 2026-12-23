@@ -48,7 +48,7 @@ public static class StateSnapshotImporter
         ArgumentNullException.ThrowIfNull(scope);
         options ??= ImportOptions.Default;
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BatchRows, 1);
-        var layout = target.Layout ?? throw new SnapshotImportException(SnapshotImportRefusal.Unsupported, "A snapshot is imported into a database built from modules; this one was built from a StateSchema (the structure being replaced).");
+        var layout = target.Layout;
 
         var started = target.Time.GetTimestamp();
         var root = Path.GetFullPath(snapshotDirectory);
@@ -143,7 +143,7 @@ public static class StateSnapshotImporter
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(moduleNames);
-        var layout = target.Layout ?? throw new SnapshotImportException(SnapshotImportRefusal.Unsupported, "Only a database built from modules can be reset.");
+        var layout = target.Layout;
         var namespaces = layout.Namespaces.Where(n => moduleNames.Contains(n.Module.Name)).ToList();
         await using var connection = target.OpenConnection();
         using var migrationLock = target.Dialect.AcquireMigrationLock(connection);

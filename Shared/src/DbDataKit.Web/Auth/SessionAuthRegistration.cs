@@ -28,7 +28,7 @@ public static class SessionAuthRegistration
         services.AddSingleton<CurrentUser>();
         services.AddSingleton(passkeys);
         services.AddSingleton<PasskeyService>();
-        // The people are the identity module's: a database without the module layout has none, and is refused by name rather than read as if it had no accounts
+        // The people are the identity module's: a database without the module has none, and is refused by name rather than read as if it had no accounts
         services.AddSingleton<IUserAccounts>(sp => new IdentityUserStore(WithLayout(state(sp))));
         services.AddSingleton<ISessionStore>(sp => new IdentitySessionStore(WithLayout(state(sp)), sp.GetService<SessionSettings>()));
         services.AddSingleton<IInviteStore>(sp => new IdentityInviteStore(WithLayout(state(sp))));
@@ -56,6 +56,6 @@ public static class SessionAuthRegistration
     }
 
     private static StateDatabase WithLayout(StateDatabase database) =>
-        database.Layout is not null ? database
-            : throw new InvalidOperationException("Signing people in needs a state database built from modules, with the identity module; this one has none.");
+        database.Layout.Has(IdentityModule.Name) ? database
+            : throw new InvalidOperationException($"Signing people in needs the state module '{IdentityModule.Name}'; this state database does not have it.");
 }

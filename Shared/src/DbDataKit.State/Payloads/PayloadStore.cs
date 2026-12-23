@@ -82,7 +82,7 @@ public sealed class PayloadStore
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkSize, 1);
-        if (database.Layout?.Has(ModuleName) != true)
+        if (!database.Layout.Has(ModuleName))
             throw new InvalidOperationException($"This state database does not include the module '{ModuleName}'; add PayloadStore.Module to the modules the service opens.");
         _database = database;
         ChunkSize = chunkSize;

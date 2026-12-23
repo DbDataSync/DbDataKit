@@ -201,7 +201,7 @@ public sealed class StateSnapshotService(ISecretResolver? secrets = null, TimePr
             else filesOk++;
         }
 
-        if (database.Layout?.Has(PayloadStore.ModuleName) != true)
+        if (!database.Layout.Has(PayloadStore.ModuleName))
         {
             if (manifest.Payloads.Count > 0) differences.Add("the snapshot has payloads and the database has no 'payloads' module");
             return;

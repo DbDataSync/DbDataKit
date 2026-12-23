@@ -183,34 +183,6 @@ public sealed class MsSqlStateDialect : StateDialect
     /// requires saying which table it belongs to.</summary>
     public override string DropIndex(string index, string table) => $"DROP INDEX {index} ON {table}";
 
-    public override int GetSchemaVersion(DbConnection connection)
-    {
-        using var ensure = connection.CreateCommand();
-        ensure.CommandText = """
-            IF OBJECT_ID('SchemaVersion', 'U') IS NULL
-                CREATE TABLE SchemaVersion (Version INT NOT NULL);
-            """;
-        ensure.ExecuteNonQuery();
-
-        using var read = connection.CreateCommand();
-        read.CommandText = "SELECT TOP 1 Version FROM SchemaVersion;";
-        return read.ExecuteScalar() is { } value and not DBNull ? Convert.ToInt32(value) : 0;
-    }
-
-    public override void SetSchemaVersion(DbConnection connection, int version)
-    {
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            UPDATE SchemaVersion SET Version = @version;
-            IF @@ROWCOUNT = 0 INSERT INTO SchemaVersion (Version) VALUES (@version);
-            """;
-        var parameter = cmd.CreateParameter();
-        parameter.ParameterName = "@version";
-        parameter.Value = version;
-        cmd.Parameters.Add(parameter);
-        cmd.ExecuteNonQuery();
-    }
-
     public override string? CreateSchema(string schema) => $"IF SCHEMA_ID('{schema}') IS NULL EXEC('CREATE SCHEMA {schema}');";
 
     public override bool TableExists(DbConnection connection, string qualifiedName)

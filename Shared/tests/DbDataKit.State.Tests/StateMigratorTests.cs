@@ -137,7 +137,7 @@ public sealed class StateMigratorTests : IDisposable
     public void A_database_made_by_the_old_structure_is_refused_and_named(string engine)
     {
         var location = _engines.Create(engine);
-        location.Open(new StateSchema(["CREATE TABLE Widgets (Id {{key}} PRIMARY KEY);"]));
+        location.MakeLegacy("CREATE TABLE Widgets (Id VARCHAR(100) NOT NULL PRIMARY KEY)");
 
         var ex = Assert.Throws<InvalidOperationException>(() => location.Open([Things()], StateScope.Install));
 
