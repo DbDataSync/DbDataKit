@@ -38,7 +38,7 @@ No secret, token, password, statement text, parameter, row value or path with a 
 
 A request that the console relays to a server it manages is one trace. The relay adds the W3C `traceparent` (and `tracestate`) of the console's own request span to the call it makes, and each server continues a trace whose header it receives. A caller's own `traceparent` on the request to the console is the root of both spans. The test is `TraceAcrossServersTests` (a real console and a real Workspace server in one process, both with in-memory exporters): the two spans have one trace id and the server's is a child of the console's.
 
-Not built yet: the trace id in the serving contract, and a hop through a module (a query from an app through the semantic module to a database as one trace).
+Not built yet: the serving contract's `TraceId` as the W3C trace id, and a request through the public listener into a module (a query from an app through the semantic module to a database) as one trace, its spans naming the caller's user id and never a name, a secret or a parameter value.
 
 ## Metrics go out over OTLP; no `/metrics` endpoint
 

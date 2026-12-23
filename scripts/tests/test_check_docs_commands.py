@@ -42,10 +42,9 @@ class CheckDocsCommands(unittest.TestCase):
         root = tree({"docs/plans/13-x.md": "dbdatasync serve\n", "DbDataSync/architecture/implementation/p.md": "dbdatasync setup\n", "docs/release-notes-pending.md": "dbdatasync serve\n"})
         self.assertEqual([], check.check(root))
 
-    def test_planning_and_the_install_design_are_not_checked_but_another_install_md_is(self):
-        root = tree({"planning/INSTALLER.md": "dbdatasync serve\n", "docs/install.md": "dbdatasync serve\n"})
-        self.assertEqual([], check.check(root))
-        self.assertEqual(1, len(check.check(tree({"DbDataSync/docs/install.md": "dbdatasync serve\n"}))))
+    def test_planning_is_not_checked_but_docs_install_md_is(self):
+        self.assertEqual([], check.check(tree({"planning/INSTALLER.md": "dbdatasync serve\n"})))
+        self.assertEqual(1, len(check.check(tree({"docs/install.md": "dbdatasync serve\n"}))))
 
     def test_the_four_pre_monorepo_reviews_are_not_read(self):
         # docs/needs-review.md: a review predates the monorepo, waits for review and cleanup, and is skipped by the scripts
