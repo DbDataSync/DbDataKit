@@ -290,7 +290,8 @@ The policy does not let runner group eu read the source erp through this proxy (
 A Runner's connection that reads through the proxy names the joined proxy and the source (`proxy: winsrv01`, `source: erp`). The Runner finds the
 proxy's address, group and instance in the published policy, and takes only a certificate that names that proxy: its kind, its group and its
 instance ([odbc-proxy.md](odbc-proxy.md#how-the-runner-finds-the-proxy)). A proxy that joins publishes the policy again, so the services learn of it at
-once.
+once. The list is part of the signed policy, so only the policy key can change where a Runner connects. Every service sees
+every proxy's name and address; that lets it read nothing, since what a service may read is set by the `read_source` rules alone.
 
 A Gateway's model still names the proxy's address and group: `proxy=https://winsrv01:7881;group=windows;source=erp`, and the Gateway takes only a
 proxy whose certificate names that group.

@@ -30,20 +30,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 
 ## Proposed decisions
 
-### ODBCPROXY-P8: a Runner learns where a joined proxy listens from the signed policy (awaiting the owner)
-
-A Runner task opens a connection whose file says `odbc_proxy: { proxy: winsrv01-x32, source: sales }`. The Runner needs the proxy's address and
-the peer its certificate must name.
-
-- A (built, recommended): the console lists every joined proxy (name, instance id, group, Flight address) in the policy it signs and publishes to
-  every service (`proxies` in `published-policy/1`), and publishes again when a proxy joins. The Runner finds the name in the policy it holds, so
-  a read works while the console is down, and the list cannot be changed without the policy key. Every service sees every proxy's name and
-  address, which says nothing about who may read what: that stays the `read_source` rules.
-- B: the Runner asks the console for the proxy's address at each open, on the console's listener for peers. Always current, but a read fails
-  while the console is down, which the rest of the suite avoids, and it is a new call between services.
-- C: the console writes a `proxies.yaml` into each Runner group's part of its configuration repository. It works offline too, but every group's
-  part changes when any proxy joins, and the Gateway (ODBCPROXY-5) would need the same file in its part.
-
 ### ODBCPROXY-P9: the 32-bit proxy joins under the machine's name with `-x32`, and the console learns the Flight port only at the join (awaiting the owner)
 
 A machine `winsrv01` runs both programs. Before this change both joined under the name `winsrv01`, so a connection could not say which one it means.
