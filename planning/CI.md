@@ -136,19 +136,6 @@ version").
 
 ## Proposed decisions
 
-### CI-P60: the Gateway's data source setting `bitness` is removed with its 32-bit worker (awaiting the owner)
-
-A Gateway source with only a 32-bit driver was set up with `Bitness: x86` (or `extensions.gateway.bitness: x86` in its connection file), and the
-Gateway ran it in its 32-bit worker. The worker is deleted, so `x86` has nothing left to run it. Example: an administrator starts a Gateway whose
-`settings.yaml` still has `Bitness: x86` on a source.
-
-- A (built, recommended): the setting is removed. The Gateway refuses the file at start with `DBP-104 Gateway:DataSources:<name>:Bitness: Unknown
-  key`, a connection file naming `bitness` under `extensions.gateway` is refused with "not a serving policy field", and the Workspace's policy
-  editor has no Bitness field. The release notes say to remove the key and to read the source through the 32-bit ODBC proxy from a Runner task.
-  The `connection` format is open, so it changes in place.
-- B: keep `bitness` and accept only `x64`; `x86` is refused with a message that names the 32-bit ODBC proxy. The error is more specific, at the
-  cost of a setting with one useful value.
-
 ## Open designs
 
 ### Replacing the Microsoft retry package

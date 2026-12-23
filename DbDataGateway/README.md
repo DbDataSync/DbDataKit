@@ -529,7 +529,8 @@ Always run with TLS (`SelfSigned`, `File` or `Store`) outside local testing: cre
 ### 32-bit ODBC
 
 A 64-bit process cannot load 32-bit drivers, and the Gateway is a 64-bit process. A data source that still names `Bitness` is refused at
-start as an unknown key (`DBP-104`, naming the file and the key). A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
+start as an unknown key (`DBP-104`, naming the file and the key), and a connection file whose `extensions.gateway` names `bitness` is
+refused with "not a serving policy field". A source behind a 32-bit driver is read through the 32-bit ODBC proxy,
 `dbdatakit-proxy-x32`, on the Windows machine that has the driver ([docs/odbc-proxy.md](../docs/odbc-proxy.md)).
 
 ## Security
