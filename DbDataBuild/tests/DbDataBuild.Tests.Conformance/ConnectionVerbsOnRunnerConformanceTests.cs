@@ -83,7 +83,7 @@ public partial class ApplyConformanceTests
                 : "SELECT COUNT(*) FROM sys.tables WHERE name = 'customer_key_map_repair'")).Single() == "1" ? await CountAsync(run, log) : 0;
             var repaired = await SucceedsAsync<KeyMapRepairJob>(repair, OperationResult);
             Assert.True((bool)repaired["document"]!["data"]!["applied"]!, repaired.ToJsonString());
-            Assert.Equal(logged + 1, await CountAsync(run, log, run.Q("repaired_by") + $" = '{Person}' AND " + run.Q("reason") + " = 'the identity fell behind a manual insert'"));
+            Assert.Equal(logged + 1, await CountAsync(run, log, run.Q("repaired_by") + $" = '{Person}' AND " + run.Q("reason") + " = 'lost in the load of 3 May'"));
 
             // publish: a dry run stores nothing; the run stores the metadata and records the command's document
             using (var dry = new RunSimulator<PublishJob>(new PublishInput(name), package: "sales-ops", channel: "dev", dryRun: true))
