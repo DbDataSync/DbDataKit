@@ -10,7 +10,7 @@ using DbDataSync.Drivers.Postgres;
 using DbDataSync.TaskRunner.Runner;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Execution;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.TaskRunner.Tests.Runner;
 using DbDataSync.State;
 using DbDataSync.TestSupport;

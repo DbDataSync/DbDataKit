@@ -13,7 +13,7 @@ using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.MsSql;
 using DbDataSync.Drivers.Postgres;
 using DbDataSync.TaskRunner.Tests.Runner;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.State;
 using DbDataSync.Verification;
 using LibGit2Sharp;

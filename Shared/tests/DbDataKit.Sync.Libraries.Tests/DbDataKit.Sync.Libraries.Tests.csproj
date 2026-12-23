@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+    <!-- the throwaway package feed of the scripting tests, for the library pins -->
+    <Compile Include="..\DbDataKit.Scripting.Tests\Feed.cs" Link="Feed.cs" />
+  </ItemGroup>
+</Project>

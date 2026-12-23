@@ -318,7 +318,7 @@ internal static class Programs
     {
         get
         {
-            var version = (typeof(DbDataSync.TaskRunner.Runner.ReplicationSetPackage).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            var version = (typeof(DbDataKit.Sync.Packaging.ReplicationSetPackage).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                 .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "").Split('-', '+')[0].Split('.');
             return version.Length >= 2 && version.Take(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit)) ? $"{version[0]}.{version[1]}.0" : "1.0.0";
         }

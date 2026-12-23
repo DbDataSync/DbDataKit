@@ -1,0 +1,107 @@
+using System.Text.Json.Nodes;
+using DbDataBuild.Cli.Runner;
+using DbDataKit.Monitoring;
+using DbDataKit.Jobs.Testing;
+using Xunit;
+using DbDataKit.Build.Commands.Runner;
+
+namespace DbDataBuild.Tests.Conformance;
+
+/// <summary>
+/// (A part of the apply group.) Build's connection verbs as the tasks of its packages, on real engines in the `dev` channel, through the DbDataKit.Jobs library's run simulator in this process (the real task entry and the real
+/// command; the runner's slots are the process environment): `inspect`, `monitor`, `semantic_check` and `key_map_show` of the refresh package record the command's document as the step <c>view-result</c>; `init`, `publish`
+/// and `key_map_repair` of the operations package record theirs as <c>operation-result</c>, write what the command writes for the person the run is for, and write nothing in a dry run.
+/// </summary>
+public partial class ApplyConformanceTests
+{
+    private static JsonObject OperationResult<TJob>(RunSimulator<TJob> simulator) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
+    {
+        var step = Assert.Single(simulator.StoredSteps(), s => s.Name == BuildOperations.StepName);
+        return (JsonObject)JsonNode.Parse(step.ResultJson!)!;
+    }
+
+    private static async Task<JsonObject> SucceedsAsync<TJob>(object input, Func<RunSimulator<TJob>, JsonObject> result, bool dryRun = false) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
+    {
+        using var simulator = new RunSimulator<TJob>(input, package: "sales", channel: "dev", dryRun: dryRun);
+        var attempt = await simulator.RunAsync();
+        Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+        return result(simulator);
+    }
+
+    [SkippableTheory, MemberData(nameof(Engines))]
+    public async Task The_connection_verbs_run_as_tasks_in_the_dev_channel_and_the_run_holds_what_each_printed(string name)
+    {
+        var run = await SetUp(name);
+        await using var engine = run.Engine;
+        try
+        {
+            // a dimension whose key is kept in a map, so the key map's tasks have a map to read and repair
+            var text = engine.ColumnType("VARCHAR(10)");
+            await engine.ExecAsync($"CREATE TABLE staging.customers ({run.Q("source_system")} {text} NOT NULL, {run.Q("customer_id")} BIGINT NOT NULL)");
+            await engine.ExecAsync("INSERT INTO staging.customers VALUES ('SAP', 1), ('SAP', 2)");
+            run.Write("models/staging/customers.yml", "name: staging.customers\nkind: mapped\ncolumns:\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n");
+            run.Write("models/marts/dim_customer.yml", "name: marts.dim_customer\nkind: full\ncolumns:\n  - {name: customer_key, type: BIGINT}\n  - {name: source_system, type: \"VARCHAR(10)\", nullable: false}\n  - {name: customer_id, type: BIGINT, nullable: false}\n"
+                + "keys:\n  customer_key: {from: [source_system, customer_id], method: key_map}\n");
+            run.Write("models/marts/dim_customer.sql", "SELECT customer_key(c.source_system, c.customer_id) AS customer_key, c.source_system, c.customer_id FROM staging.customers c\n");
+            var tracking = run.Q("dbdatabuild") + ".";
+
+            using var env = new TaskEnvironment(run.Dir, name, engine.ConnectionString, Person);
+
+            // init: a dry run prints the script and creates nothing; the run creates the tracking tables
+            var script = await SucceedsAsync<InitJob>(new InitInput(name), OperationResult, dryRun: true);
+            Assert.Equal("init", (string)script["operation"]!);
+            Assert.NotNull(script["document"]);
+            Assert.Empty(await engine.RowsAsync(name == DbDataKit.Dialect.EngineNames.Postgres
+                ? "SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'dbdatabuild'" : "SELECT name FROM sys.schemas WHERE name = 'dbdatabuild'"));
+            Assert.Equal(0, (int)(await SucceedsAsync<InitJob>(new InitInput(name), OperationResult))["exit_code"]!);
+
+            Ok(run.Cli("project", "compile"), "compile");
+            var plan = run.Cli("connection", "deploy", "--write-plan");
+            Ok(plan, "plan");
+            Ok(run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(plan.Out)), "apply");
+            Ok(run.Cli("connection", "refresh", name), "refresh");
+            var events = tracking + run.Q("migration_log");
+            var before = await CountAsync(run, events);
+
+            // the views read and record; none of them writes
+            Assert.Equal("inspect", (string)(await SucceedsAsync<InspectViewJob>(new InspectViewInput(name), ViewResult))["view"]!);
+            var monitor = await SucceedsAsync<MonitorViewJob>(new MonitorViewInput(name, Last: 5), ViewResult);
+            Assert.Equal("monitor", (string)monitor["view"]!);
+            Assert.NotNull(monitor["document"]!["data"]);
+            Assert.Equal("semantic_check", (string)(await SucceedsAsync<SemanticCheckViewJob>(new SemanticCheckViewInput(name), ViewResult))["view"]!);
+            var map = await SucceedsAsync<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "customer_key", ShowValues: true), ViewResult);
+            Assert.Equal("key_map_show", (string)map["view"]!);
+            Assert.Contains("SAP", map["document"]!.ToJsonString(), StringComparison.Ordinal);
+            Assert.Equal(before, await CountAsync(run, events));
+
+            // a key map repair, adding a mapping a load lost (its business key given part by part): the dry run writes no log row; the run writes one naming the person and the reason
+            var log = $"{run.Q("marts")}.{run.Q("customer_key_map_repair")}";
+            var repair = new KeyMapRepairInput(name, "customer_key", "add", "lost in the load of 3 May", Value: "99", Parts: "SAP\n7");
+            Assert.NotNull((await SucceedsAsync<KeyMapRepairJob>(repair, OperationResult, dryRun: true))["document"]);
+            var logged = (await engine.RowsAsync(name == DbDataKit.Dialect.EngineNames.Postgres
+                ? "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'marts' AND table_name = 'customer_key_map_repair'"
+                : "SELECT COUNT(*) FROM sys.tables WHERE name = 'customer_key_map_repair'")).Single() == "1" ? await CountAsync(run, log) : 0;
+            var repaired = await SucceedsAsync<KeyMapRepairJob>(repair, OperationResult);
+            Assert.True((bool)repaired["document"]!["data"]!["applied"]!, repaired.ToJsonString());
+            Assert.Equal(logged + 1, await CountAsync(run, log, run.Q("repaired_by") + $" = '{Person}' AND " + run.Q("reason") + " = 'lost in the load of 3 May'"));
+
+            // publish: a dry run stores nothing; the run stores the metadata and records the command's document
+            using (var dry = new RunSimulator<PublishJob>(new PublishInput(name), package: "sales-ops", channel: "dev", dryRun: true))
+            {
+                Assert.Equal(RunOutcome.Succeeded, (await dry.RunAsync()).Outcome);
+                Assert.DoesNotContain(dry.StoredSteps(), s => s.Name == BuildOperations.StepName);
+            }
+            var published = await SucceedsAsync<PublishJob>(new PublishInput(name, "marts.dim_customer"), OperationResult);
+            Assert.Equal(0, (int)published["exit_code"]!);
+            Assert.Contains("marts.dim_customer", published["document"]!.ToJsonString(), StringComparison.Ordinal);
+
+            // an option in the place of a key never reaches the command
+            using (var refused = new RunSimulator<KeyMapShowViewJob>(new KeyMapShowViewInput(name, "--apply"), package: "sales", channel: "dev"))
+            {
+                Assert.Equal(RunOutcome.Failed, (await refused.RunAsync()).Outcome);
+                Assert.Contains("key", refused.Failure!.Message);
+            }
+        }
+        finally { if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+    }
+}

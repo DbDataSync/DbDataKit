@@ -248,10 +248,12 @@ public static class ConnectionDefinitionLoader
             foreach (var (key, present) in new[] { ("address", d.Address is not null), ("connection_string", d.ConnectionString is not null), ("connection_string_secret", d.ConnectionStringSecret is not null),
                 ("auth", d.Auth is not null), ("read_login", d.ReadLogin is not null), ("write_login", d.WriteLogin is not null) })
                 if (present) Err(BadAddress, key, $"The connection '{d.Name}' is reached through an ODBC proxy, which holds the source's address and login: `{key}` is not used with `odbc_proxy`.", $"Remove `{key}`; the source and its login are on the proxy (its screen in the console).");
-            if (!Uri.TryCreate(p.Address, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.AbsolutePath != "/")
-                Err(BadAddress, "odbc_proxy.address", $"`odbc_proxy.address` of '{d.Name}' is `{p.Address}`: the proxy is an `https://host:port` address with no path, user name or query.", "Write `address: https://winsrv01:7860`.");
-            if (p.Certificate is not null)
-                Err(BadAddress, "odbc_proxy.certificate", $"`odbc_proxy.certificate` of '{d.Name}' pins the proxy's certificate, and the proxy is now known by its suite certificate, which it renews itself.", "Remove `certificate`; name the proxy's group with `group:`, which its certificate must name.");
+            // the proxy is named by the console's list of joined proxies, which gives its address and the peer its certificate names; a section written for
+            // the address, the group or the pin is refused by key, so the file is changed rather than read some other way
+            foreach (var (key, present) in new[] { ("address", p.Address is not null), ("group", p.Group is not null), ("certificate", p.Certificate is not null) })
+                if (present)
+                    Err(BadAddress, "odbc_proxy." + key, $"`odbc_proxy.{key}` of the connection '{d.Name}' (file '{file}') is no longer read: the connection names the joined proxy with `proxy:`, and the Runner takes its address from the console's list of joined servers and takes only that proxy's suite certificate.",
+                        $"Remove `{key}` and write `proxy: <name>`, the name the console's Servers page lists the proxy under (such as `proxy: winsrv01`).");
         }
 
         void CheckGrants(GrantsSpec grants)

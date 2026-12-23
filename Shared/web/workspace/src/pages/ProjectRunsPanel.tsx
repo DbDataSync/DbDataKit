@@ -61,8 +61,8 @@ function ConnectionTestRow({ connection, onTest, busy, answer, error }: { connec
   )
 }
 
-/** The database-facing views of a Build project, read-only manual tasks of its package (plan 33 SC20p): each runs the command of its name on the Runner and records its JSON document as the step `view-result`. */
-export const BUILD_VIEWS = ['tests', 'status', 'compare'] as const
+/** The database-facing views of a Build project, read-only manual tasks of its package: each runs the command of its name on the Runner (`semantic_check` runs `connection check`) and records its JSON document as the step `view-result`. */
+export const BUILD_VIEWS = ['tests', 'status', 'compare', 'inspect', 'monitor', 'semantic_check', 'key_map_show'] as const
 export type BuildView = typeof BUILD_VIEWS[number]
 export const isBuildView = (task: string): task is BuildView => (BUILD_VIEWS as readonly string[]).includes(task)
 
@@ -73,6 +73,16 @@ export const VIEW_INPUTS: Record<BuildView, { name: string; label: string; requi
   compare: [
     { name: 'connection', label: 'connection', required: true }, { name: 'table', label: 'schema.table', required: true }, { name: 'against', label: 'against schema.table' },
     { name: 'against_schema', label: 'against schema' }, { name: 'against_connection', label: 'against connection' }, { name: 'key', label: 'key columns' }, { name: 'show_values', label: 'read values', check: true },
+  ],
+  inspect: [{ name: 'connection', label: 'connection', required: true }],
+  monitor: [
+    { name: 'connection', label: 'connection', required: true }, { name: 'plan', label: 'refresh plan (optional)' }, { name: 'last', label: 'rows of each history' },
+    { name: 'lane', label: 'lane (deploy, refresh)' }, { name: 'event', label: 'event id' }, { name: 'attention', label: 'only what needs attention', check: true },
+  ],
+  semantic_check: [{ name: 'connection', label: 'connection', required: true }, { name: 'show_values', label: 'read values', check: true }, { name: 'limit', label: 'how many of each' }],
+  key_map_show: [
+    { name: 'connection', label: 'connection', required: true }, { name: 'key', label: 'key', required: true }, { name: 'value', label: 'integer' }, { name: 'contains', label: 'business key contains' },
+    { name: 'show_values', label: 'read values', check: true }, { name: 'limit', label: 'how many mappings' },
   ],
 }
 

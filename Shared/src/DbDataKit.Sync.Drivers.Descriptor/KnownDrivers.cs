@@ -6,9 +6,9 @@ namespace DbDataKit.Sync.Drivers.Descriptor;
 /// <param name="DisplayName">The descriptor's own <c>displayName</c> default when an install doesn't
 /// override it.</param>
 /// <param name="Description">One line, for a picker (phase 118's <c>GET /api/known-drivers</c>).</param>
-/// <param name="BoundLibraryId">The <c>DbDataSync.Libraries.KnownLibraries</c> id this entry's
+/// <param name="BoundLibraryId">The <c>DbDataKit.Sync.Libraries.KnownLibraries</c> id this entry's
 /// descriptor resolves its factory through — this project doesn't reference
-/// <c>DbDataSync.Libraries</c>'s types to render one (only a plain id string), keeping the two
+/// <c>DbDataKit.Sync.Libraries</c>'s types to render one (only a plain id string), keeping the two
 /// catalogs decoupled at the type level; <c>KnownDriversCatalogTests</c> is what checks the id
 /// actually resolves.</param>
 /// <param name="ResourceName">The embedded <c>Resources/&lt;ResourceName&gt;</c> file holding this

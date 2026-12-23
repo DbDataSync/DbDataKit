@@ -20,7 +20,7 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
 {
     private readonly string _tempDir = Directory.CreateTempSubdirectory("dbdatasync-xengine-").FullName;
     private readonly List<StateEngineFixture> _fixtures = [];
-    private readonly DbDataSync.Libraries.LibraryRegistry _libraries;
+    private readonly DbDataKit.Sync.Libraries.LibraryRegistry _libraries;
 
     public CrossEngineStateTests(LibraryInstallFixture libraries) => _libraries = libraries.Registry;
 

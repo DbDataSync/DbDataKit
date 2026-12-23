@@ -146,7 +146,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleSuiteTrust(sp.GetRequiredService<StateDatabase>(), sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>(),
             sp.GetRequiredService<ConsoleKeyStore>(), settings.Volume, () => DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(management.Current!),
             () => [.. new[] { settings.Public.Host, settings.PeersAddress.Host, "console", "localhost" }.Where(IsName).Distinct(StringComparer.OrdinalIgnoreCase)],
-            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>()));
+            sp.GetService<TimeProvider>(), sp.GetService<DbDataKit.Monitoring.INotificationFeed>(), sp.GetRequiredService<InstanceRegistry>()));
         builder.Services.AddSingleton(_ => new DbDataKit.Monitoring.LinkBook());
         builder.Services.AddSingleton<ConsoleTrustUpkeep>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ConsoleTrustUpkeep>());

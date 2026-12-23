@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using DbDataKit.Scripting;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <param name="Id">The name a consumer asks <see cref="LibraryRegistry.GetFactory"/> for, and the
 /// directory name under <c>&lt;repo&gt;/libraries/</c>. Conventionally the primary NuGet package id

@@ -1,6 +1,6 @@
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataSync.Drivers.Descriptor;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.Drivers.Loader.Tests;
 

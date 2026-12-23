@@ -5,7 +5,7 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 using DbDataSync.Drivers.MsSql;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Scripting;
 using DbDataSync.State;
 using LibGit2Sharp;

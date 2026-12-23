@@ -22,8 +22,10 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataKit.Runner.Connectors.Tests;
 
 /// <summary>
-/// A task's database connection with an <c>odbc_proxy</c> section through the connector runtime, against a proxy on a loopback port that serves a DuckDB file in place of an ODBC data source: the rows arrive as a database connection's, the proxy's address is checked against the
-/// outbound list first, only a proxy of the group the definition names is read, a write is refused, a runner that has not joined refuses the connection naming the code, and a Runner of a group the policy does not list for the source is refused, naming the source and its group.
+/// A task's database connection with an <c>odbc_proxy</c> section through the connector runtime, against a proxy on a loopback port that serves a DuckDB file in place of an ODBC data source: the connection names the proxy by the
+/// name the console's list of joined proxies gives it, and the runner takes the address and the peer from that list. The rows arrive as a database connection's, the proxy's address is checked against the outbound list first, only
+/// the listed proxy's certificate is taken, a write is refused, a name the list does not hold (or holds twice) is refused naming it, a runner that has not joined refuses the connection naming the code, and a Runner of a group the
+/// policy does not list for the source is refused, naming the source and its group.
 /// The proxy and the Runners hold suite certificates of a test issuer, which also signs the policy.
 /// </summary>
 public sealed class RunnerOdbcProxyTests : IAsyncLifetime
@@ -99,18 +101,22 @@ public sealed class RunnerOdbcProxyTests : IAsyncLifetime
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a DuckDB handle still pooled; the temp folder is the system's */ }
     }
 
-    private ConnectionDefinition Definition(string group = ProxyGroup, string source = "sales", Uri? address = null) => new()
+    private static ConnectionDefinition Definition(string proxy = "winsrv01", string source = "sales") => new()
     {
         Name = "sales-access", Engine = EngineNames.Odbc, Access = AccessMode.Readonly,
-        OdbcProxy = new OdbcProxySpec { Address = (address ?? _address).GetLeftPart(UriPartial.Authority), Group = group, Source = source },
+        OdbcProxy = new OdbcProxySpec { Proxy = proxy, Source = source },
     };
 
-    private RunnerConnectorRuntime Runtime(ConnectionDefinition definition, OutboundGate? gate = null, bool joined = true, SuiteClient? caller = null) =>
+    /// <summary>The console's list of joined proxies as the runner's policy carries it: the proxy on the loopback port, named winsrv01.</summary>
+    private IReadOnlyList<JoinedProxy> Joined(string group = ProxyGroup, string instance = "proxy-1") => [new JoinedProxy("winsrv01", instance, group, _address)];
+
+    private RunnerConnectorRuntime Runtime(ConnectionDefinition definition, OutboundGate? gate = null, bool joined = true, SuiteClient? caller = null, IReadOnlyList<JoinedProxy>? proxies = null, bool policy = true) =>
         new(new InMemoryConnectionCatalog([definition]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(), new ConnectorRuntimeOptions
         {
             Outbound = gate,
             Audit = new Audit(_calls),
             OdbcProxyClient = joined ? caller ?? _runner : null,
+            OdbcProxies = () => policy ? proxies ?? Joined() : null,
         });
 
     private static HostedOpenRequest Open(string connection) => new(Guid.NewGuid(), Task1, "sales", connection, DatabaseApi.Id, "default", false);
@@ -162,10 +168,13 @@ public sealed class RunnerOdbcProxyTests : IAsyncLifetime
         public void Refused(OutboundRefusal refusal) => Refusals.Add(refusal);
     }
 
-    [Fact]
-    public async Task A_proxy_of_another_group_than_the_definition_names_is_not_read()
+    [Theory]
+    [InlineData("elsewhere", "proxy-1")]
+    [InlineData(ProxyGroup, "proxy-2")]
+    public async Task A_proxy_whose_certificate_is_not_the_listed_peer_is_not_read(string group, string instance)
     {
-        var runtime = Runtime(Definition(group: "elsewhere"));
+        // the list says the proxy at the address is another group's, or another instance: the certificate the address presents is not taken
+        var runtime = Runtime(Definition(), proxies: Joined(group, instance));
         var hosted = await runtime.OpenAsync(Open("sales-access"), CancellationToken.None);
         await using var db = (IDatabaseConnection)hosted.Connection;
         var failure = await Refused(async () =>
@@ -174,6 +183,32 @@ public sealed class RunnerOdbcProxyTests : IAsyncLifetime
             await foreach (var _ in result.ReadBatchesAsync()) { }
         });
         Assert.Equal(new ConnectionApiFailure(ConnectionApiFailureKind.Tls, "odbc-proxy-certificate"), failure.Failure);
+    }
+
+    [Fact]
+    public async Task A_proxy_named_by_its_instance_id_is_read_too()
+    {
+        var hosted = await Runtime(Definition(proxy: "proxy-1")).OpenAsync(Open("sales-access"), CancellationToken.None);
+        await using var db = (IDatabaseConnection)hosted.Connection;
+        await using var result = await db.QueryAsync(new DatabaseCommand("select id from orders"));
+        await foreach (var _ in result.ReadBatchesAsync()) { }
+    }
+
+    [Fact]
+    public async Task A_proxy_the_list_does_not_hold_or_holds_twice_or_no_policy_is_refused_naming_it()
+    {
+        var unknown = await Refused(() => Runtime(Definition(proxy: "winsrv02")).OpenAsync(Open("sales-access"), CancellationToken.None));
+        Assert.Equal(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, RunnerConnectorRuntime.OdbcProxyUnknown), unknown.Failure);
+        Assert.Contains("'winsrv02'", unknown.Message, StringComparison.Ordinal);
+        Assert.Contains("winsrv01", unknown.Message, StringComparison.Ordinal);
+
+        var twice = await Refused(() => Runtime(Definition(), proxies: [.. Joined(), new JoinedProxy("WINSRV01", "proxy-9", ProxyGroup, _address)]).OpenAsync(Open("sales-access"), CancellationToken.None));
+        Assert.Equal(RunnerConnectorRuntime.OdbcProxyUnknown, twice.Failure.Code);
+        Assert.Contains("proxy-9", twice.Message, StringComparison.Ordinal);
+
+        var none = await Refused(() => Runtime(Definition(), policy: false).OpenAsync(Open("sales-access"), CancellationToken.None));
+        Assert.Equal(RunnerConnectorRuntime.OdbcProxyUnknown, none.Failure.Code);
+        Assert.Contains("no policy", none.Message, StringComparison.Ordinal);
     }
 
     [Fact]

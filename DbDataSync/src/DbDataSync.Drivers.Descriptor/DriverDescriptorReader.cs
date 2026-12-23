@@ -2,7 +2,7 @@ using System.Reflection;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Descriptor;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.Drivers.Descriptor;
 
@@ -26,7 +26,7 @@ public static class DriverDescriptorReader
     /// <para>
     /// Phase 169V: the second parameter is <paramref name="repoRoot"/> — added to the convention because
     /// <c>JdbcGenericDriver.FromDescriptor</c> needs it to resolve <c>jdbc.driverJarPaths</c> against
-    /// <c>&lt;repo&gt;/files/</c> (<c>DbDataSync.Libraries.FilesPaths</c>). No back-compat cost: it is
+    /// <c>&lt;repo&gt;/files/</c> (<c>DbDataKit.Sync.Libraries.FilesPaths</c>). No back-compat cost: it is
     /// still the only <c>base</c> kind that exists, so this changes one call site
     /// (<c>JdbcGenericDriver.FromDescriptor</c>'s own signature), not a convention already in use by two
     /// different implementations that would now disagree.

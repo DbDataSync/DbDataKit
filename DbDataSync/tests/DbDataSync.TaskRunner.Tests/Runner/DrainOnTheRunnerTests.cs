@@ -8,7 +8,7 @@ using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataSync.Drivers.MsSql;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Planning;
 using DbDataSync.State;
 using DbDataSync.TaskRunner.Runner;
@@ -16,6 +16,7 @@ using LibGit2Sharp;
 using Microsoft.Data.SqlClient;
 using Xunit;
 using DbDataSync.TestSupport;
+using DbDataKit.Sync.Packaging;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
