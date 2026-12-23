@@ -200,12 +200,17 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 ? new ServiceStatus(VaultNodeContainerSpec.Service, null, null, null, "no container")
                 : new ServiceStatus(VaultNodeContainerSpec.Service, found.Id, found.State, found.Health, null)) with { Image = settings.Vault?.Image });
         }
-        if (Signer is not null)
+        // the signer: the one this host runs, or, for a command that only looks, a container of the signer this host made
+        if (HostSigner.RunsFor(settings))
         {
-            var found = await platform.FindAsync(Signer.ContainerName, cancel);
-            statuses.Add((found is null || found.Host != settings.Prefix
-                ? new ServiceStatus(HostSigner.Service, null, null, null, Signer.Problem ?? "no container")
-                : new ServiceStatus(HostSigner.Service, found.Id, found.State, found.Health, Signer.Problem)) with { Image = Signer.Image });
+            var found = await platform.FindAsync(HostSigner.ContainerNameOf(settings), cancel);
+            if (found is not null && found.Host != settings.Prefix) found = null;
+            if (Signer is not null)
+                statuses.Add((found is null
+                    ? new ServiceStatus(HostSigner.Service, null, null, null, Signer.Problem ?? "no container")
+                    : new ServiceStatus(HostSigner.Service, found.Id, found.State, found.Health, Signer.Problem)) with { Image = Signer.Image });
+            else if (found is not null)
+                statuses.Add(new ServiceStatus(HostSigner.Service, found.Id, found.State, found.Health, null));
         }
         if (egress is not null)
         {
@@ -226,7 +231,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         if (platform is not IContainerLogs logs) return null;
         var name = service == HostStateServer.Service && stateServer is not null ? stateServer.ContainerName
             : service == VaultNodeContainerSpec.Service && VaultNode is { } node ? node.ContainerName
-            : service == HostSigner.Service && Signer is not null ? Signer.ContainerName
+            : service == HostSigner.Service && HostSigner.RunsFor(settings) ? HostSigner.ContainerNameOf(settings)
             : settings.Services.FirstOrDefault(s => s.Name == service) is { } hosted ? ContainerName(hosted) : null;
         if (name is null) return null;
         // a container the host removes between the look and the read (it makes a service's container again, or a handover takes it back) is looked for

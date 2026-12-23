@@ -24,16 +24,33 @@ What this step builds (the design, as it stands):
   certificate and signed no policy; once it has, it refuses, so a console can never replace the signer's keys.
 - **The way back** of an upgrade copies the services' host folders, and the signer's is not one of them, so it is never rolled back.
 
-Later steps: the root ceremonies and `confirm-restore` and `revoke-console` as `dbdatakit signer ...` on the signer's machine and setup waiting for
-the root export (step 3); the daily sealed copy of the records (TRUST-P9, step 4); approvals, passkeys, the publisher keys in the policy (step 5 on).
+Later steps: `revoke-console` and setup waiting for the root export, and removing the console's own `trust export-root|replace-keys|confirm-restore`
+(step 3); the daily sealed copy of the records (TRUST-P9, step 4); approvals, passkeys, the publisher keys in the policy (step 5 on).
 
-## Built so far
+## Built so far (pushed on backup/trust-1-2)
 
-Nothing in code yet.
+- The host: `HostSigner` (the container, its folder, its restarts, its rewrap in `key rotate`), the relay's second socket for it, the host API's
+  call `signer` (held connection, piped both ways) and the `key`-only rule for the signer's container, `ServiceContainerSpec.Volume` optional,
+  `dbdatakit status` and `logs signer`.
+- The host program: `dbdatakit signer serve|machine|rewrap-keys` in the container, and `export-root|forget-root|replace-keys|confirm-restore|status`
+  on the machine (exec into the container; passphrase typed or piped). On Windows, export-root and replace-keys keep the file on Windows.
+- The signer library: `SignerService` (two sockets: the protocol and the machine's commands), `SealRootAsync`/`ForgetRootAsync`.
+- The console: `ConsoleSignerChannel` (host's signer or in-process, hand-over, the `handed-over` mark), `MachineAsync`.
+- Docs: host-service.md "The signer", suite-trust.md, configuration.md, security.md, the console README, formats.json notes, release notes.
+- Tests: Host.Tests (call matrix, held connection, ServiceHost signer, rotation), Signer.Tests (machine commands), Server.Tests
+  (ConsoleSignerChannelTests), DbDataHost.Tests (the commands' usage and refusals).
+
+Not tested end to end: the signer container on a real Docker host (the host image's build and a `check-host-image.sh` run).
 
 ## Choices made
 
 - The signer's protocol takes lines of up to 4 MiB: the hand-over carries the whole records file.
+- The root's export is two steps on the machine: the signer seals the root and keeps it; the command writes the file, reads it back, and sends
+  its digest with `forget-root`. Example: the disk is full; `export-root` fails, and `dbdatakit signer status` still says the signer holds the root.
+- After a hand-over the console never makes keys of its own (the mark `signer/handed-over`). Example: an administrator stops the host service and
+  runs the console by hand; its trust calls fail naming the mark, rather than a new root splitting the suite.
+- The signer's machine commands go on a second socket in its container (`/tmp/dbdatakit-signer/machine.sock`), outside the relay's folder, so only
+  a process in the container (the host's `exec`) reaches them.
 
 ## Open questions
 

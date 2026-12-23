@@ -31,20 +31,28 @@ certificate and the root to the machine's Intermediate Certification Authorities
 in a store. Adding the root there does not make Windows trust it. A machine that holds the certificates of a replaced key or of another suite never
 takes one of them for the issuer it is looking for, because their names differ.
 
-The signer keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's volume:
+The signer keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's machine. Where
+the signer runs decides the command:
+
+- The signer runs in its own container: as root on the console's machine, `dbdatakit signer export-root <file>`
+  ([host-service.md](host-service.md#the-signers-commands)).
+- The signer runs in the console's process: `dbdatakit-console trust export-root <file>`.
 
 ```
-$ echo 'a passphrase of twelve characters or more' | dbdatakit-console trust export-root /secure/suite-root.sealed
-The suite's root is sealed in /secure/suite-root.sealed and no longer held by the signer. Keep the file and its passphrase apart, off this machine.
+$ sudo dbdatakit signer export-root /media/usb/suite-root.sealed
+Passphrase:
+Confirm passphrase:
+The suite's root is in /media/usb/suite-root.sealed, sealed under the passphrase, and the signer no longer holds it. Keep the file and the passphrase apart, off this machine; `dbdatakit signer replace-keys` reads it.
 ```
 
 Keep the sealed file and its passphrase apart, off the console's machine. The signer then holds only the issuing and policy keys.
 
-When the issuing or policy key may have been stolen, make new ones from the sealed root:
+When the issuing or policy key may have been stolen, make new ones from the sealed root, with `dbdatakit signer replace-keys <file>` on the
+signer's machine, or `dbdatakit-console trust replace-keys <file>` when the signer runs in the console's process:
 
 ```
-$ echo '<passphrase>' | dbdatakit-console trust replace-keys /secure/suite-root.sealed
-The issuing key and the policy key are new. Start the console again: it publishes the policy, and each peer renews its certificate at its next check.
+$ echo '<passphrase>' | sudo dbdatakit signer replace-keys /media/usb/suite-root.sealed
+The signer made a new issuing key and policy key under the root sha256:3f0c.... The servers and machines renew their certificates at their next check.
 ```
 
 Trusted suite peers keep their certificates: each renews at its next check, because the policy the console publishes next lists only the new issuing key. A lost
@@ -77,18 +85,33 @@ not allow, and the console passes the refusal on:
 
 A join token lives at most a day, and the signer refuses to record one for a product that does not join the suite.
 
-The signer keeps what it did in `signer/signer-records.json` in the console's volume: the tokens recorded with it, the certificates it issued and
-revoked, and the last policy it signed. Today the signer runs in the console's process and keeps its keys in the console's secret store. A console
-that issued certificates before it had a signer hands its records to the signer once, at its first start with one: the certificates it issued and
-the policy's number. The signer takes such records only while it has none of its own.
+The signer keeps what it did in its records: the tokens recorded with it, the certificates it issued and revoked, and the last policy it signed.
+Where the signer runs:
+
+- **The host service runs the console from its image**: the host runs the signer in a container of its own, `dbdatakit-signer`, with no network
+  ([host-service.md](host-service.md#the-signer)). The console's container reaches it through its host, and no other container can. The signer
+  keeps its keys in a secret store of its own and its records in `records/signer-records.json`, both in the host folder `/etc/dbdatakit/signer`.
+- **The console was started some other way**: the signer runs in the console's process. It keeps its keys in the console's secret store and
+  its records in `signer/signer-records.json` in the console's volume.
+
+The first time a console reaches a signer in its container while its own store still holds the suite's keys, it hands the keys and its records
+over. It then deletes its own copies and writes the root's fingerprint to `signer/handed-over` in its volume. The signer takes the keys only
+while it has issued no certificate and signed no policy, so a console can never replace the keys of a signer in use. After the hand-over the
+console never makes keys of its own. If its host runs no signer later, the console's calls to the signer fail with a message that names the
+mark, until the host service runs from its image again.
+
+A console that issued certificates before it had a signer hands its records to the signer once, at its first start with one: the certificates it
+issued and the policy's number. The signer takes such records only while it has none of its own.
 
 The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
-way back leaves them as they are. The state backup does not hold the file. Only a copy of the console's volume, taken while the console is stopped,
-holds it ([backup-and-recovery.md](backup-and-recovery.md)).
+way back leaves them as they are. The state backup does not hold the file. With the signer in the console's process, only a copy of the console's
+volume, taken while the console is stopped, holds it ([backup-and-recovery.md](backup-and-recovery.md)). With the signer in its own container,
+only a copy of the host folder `/etc/dbdatakit/signer`, taken while the signer's container is stopped, holds it.
 
 What brings the signer back after its records are lost:
 
-- **The keys**: the sealed root. `trust replace-keys` makes a new issuing key and a new policy key from it.
+- **The keys**: the sealed root. `dbdatakit signer replace-keys` (or `trust replace-keys` with the signer in the console's process) makes a new
+  issuing key and a new policy key from it.
 - **The records**: a copy of the volume. Restoring an older copy works: the signer finds it was restored when a peer holds a higher policy number
   (see "A restored console").
 - **No copy of the records**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the signer
@@ -307,7 +330,8 @@ A person with the viewer role sees the kind of failure without its message.
 
 The policy's number is never below the current time in seconds. A signer whose records were restored from a backup therefore signs above anything it
 signed before. When a trusted suite peer holds a higher number than the signer's own, the signer knows its records were restored. It then refuses every
-renewal until a person checks what was forgotten since the backup and runs `dbdatakit-console trust confirm-restore`.
+renewal until a person checks what was forgotten since the backup and runs `dbdatakit signer confirm-restore` on the signer's machine
+(`dbdatakit-console trust confirm-restore` with the signer in the console's process).
 
 ## Every call between trusted suite peers
 
@@ -387,8 +411,8 @@ port forwarding on Linux. Calls between trusted suite peers pass through the fro
 
 ## Planned changes
 
-- **In progress**: The signer moves into a DbDataKit service of its own, in its own container reached only from the console's container through the
-  host. It keeps its own list of approvers and asks a second administrator to approve a change that widens access. A sensitive action on the
-  console needs a fresh passkey sign-in. Until then the signer runs in the console's process and keeps its keys in the console's secret store.
+- **In progress**: The signer keeps its own list of approvers and asks a second administrator to approve a change that widens access. A
+  sensitive action on the console needs a fresh passkey sign-in. The console's setup does not finish until the root is exported, and the console's
+  `trust export-root`, `trust replace-keys` and `trust confirm-restore` go, leaving the host's `dbdatakit signer` commands.
 - **Planned**: Each trusted suite peer is sent only its zones' part of the policy: the rules, issued certificates and secret names of the zones it belongs to.
 - **Planned**: The staleness ceiling can be set per group, and a signed policy can be imported from a file on a trusted suite peer that cannot reach the console.

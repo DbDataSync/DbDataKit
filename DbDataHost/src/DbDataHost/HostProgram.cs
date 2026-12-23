@@ -109,7 +109,7 @@ public static partial class HostProgram
         {
             if (args.Length < 2 || args[1].StartsWith('-'))
             {
-                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}, {HostStateServer.Service} or {VaultNodeContainerSpec.Service}. {Usage}");
+                await error.WriteLineAsync($"dbdatakit: logs takes the service whose output to print: {string.Join(", ", DbDataKit.Hosting.Startup.SuiteServices.All.Select(HostedService.NameOf))}, {HostStateServer.Service}, {VaultNodeContainerSpec.Service} or {HostSigner.Service}. {Usage}");
                 return 2;
             }
             logsOf = args[1];

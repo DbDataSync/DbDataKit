@@ -46,7 +46,10 @@ public sealed class HostSigner(HostSettings settings, IServiceContainers platfor
     public static string FolderOf(HostSettings settings) => Path.Combine(settings.Folders, Service);
 
     /// <summary>The signer's container: <c>dbdatakit-signer</c>.</summary>
-    public string ContainerName => $"{settings.Prefix}-{Service}";
+    public string ContainerName => ContainerNameOf(settings);
+
+    /// <summary>The signer's container under <paramref name="settings"/>, for a command that looks at it without running it.</summary>
+    public static string ContainerNameOf(HostSettings settings) => $"{settings.Prefix}-{Service}";
 
     /// <summary>The image the signer runs: the host's own.</summary>
     public string Image => image;

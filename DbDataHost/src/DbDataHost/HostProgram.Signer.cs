@@ -117,6 +117,11 @@ public static partial class HostProgram
         }
 
         using var docker = new DockerApi(settings.Platform);
+        if (!await docker.PingAsync(stop))
+        {
+            await error.WriteLineAsync($"No container platform answers on {settings.Platform}: start Docker (or rootful Podman's socket), or name its socket as `platform` in {path}.");
+            return 1;
+        }
         var platform = new DockerServiceContainers(docker);
         var name = $"{settings.Prefix}-{HostSigner.Service}";
         if (await platform.FindAsync(name, stop) is not { State: ServiceContainerState.Running } found)
