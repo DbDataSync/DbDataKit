@@ -206,6 +206,14 @@ Sync's engine, Build's engine and the Store's runtime are not plain assemblies, 
   A task whose name no job class declares runs one job for Build and Sync: every refresh plan of a Build project (`connection-plan`) runs the
   refresh, and every replication of a set runs the drain. The Store's program refuses such a task with exit code 65. A program started with
   arguments refuses to run with exit code 64, as it does when the environment does not name a runner.
+
+  A runtime package whose manifest starts its program with `--runner-task` or `--runner` was published for an older Runner, whose engines read the
+  task from those arguments. The Runner refuses to install it (an error on `launch.args`) and says to publish it again from the current release.
+
+  The Workspace writes a replication set's tasks into its package without loading Sync's engine: their names and inputs are the file
+  `replication-set-tasks.yaml` of `DbDataKit.Sync.Packaging`, and the test `ReplicationSetTemplatesTests` fails when it differs from the job classes
+  of `dbdatasync-runtime`. Build's tasks are constants of `DbDataKit.Build.Commands` (`BuildOperations`, `BuildViews`), which the Workspace already
+  loads, and the test `BuildRuntimeTests` checks that each has its job.
 - **The programs start as the `Executable` launch kind, not inside the Runner's task host:** Sync binds client libraries into the default load context
   on purpose (a separate load context would split `SqlConnection` types), and Build's program is one self-contained file with natives that unpack
   beside it.
