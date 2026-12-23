@@ -107,7 +107,6 @@ are a person's identity, not a peer's, and are IDENTITY's.
 - **Zones in the policy.** Each group belongs to named DbDataKit security zones; a rule that grants a secret or a source outside the group's zones is refused when the
   policy is saved, and each zone names the zones it may copy secrets to (none by default).
 - **A restored console** sets the policy's number to at least the current time, so it is above anything published before.
-- **People's command lines** sign in pinned to the root's fingerprint, as the join is, never trusting a certificate on first use.
 - **What a taken-over console can do** is written in `docs/security.md`: it can show and change screens and ask the signer for what the signer's
   rules allow; it holds no signing key and sees no secret's value. The published certificate list, the alerts and the vaults' audit logs, kept off
   the console, show any attempt.
