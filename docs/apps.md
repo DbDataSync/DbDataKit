@@ -157,50 +157,38 @@ The script downloads the archive from the address in `bun.pin`, checks the archi
 
 **How a build finds it.** The Workspace server (and `dbdatakit-gateway apps build`) takes the first of these:
 
-- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`). The build's record says `found by --bun` for both.
+- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`).
 - The variable `DBDATAKIT_BUN`.
-- `bun/bun` in the program's own folder: the Bun the Workspace's package carries.
-- `.bun/<platform>/bun` in a folder above the server's working folder or its program folder, where `scripts/fetch-bun.sh` puts it. It is checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
-- `bun` on the `PATH`.
+- `bun/bun` in the program's own folder: the Bun the Workspace's image carries.
+- `.bun/<platform>/bun` in a folder above the server's working folder or its program folder, where `scripts/fetch-bun.sh` puts it. A Workspace run from a checkout, such as the development instance (`scripts/dev-instance.sh`), finds its Bun here. It is checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
+
+Neither of them uses a `bun` found on the `PATH`. When none of these places holds a Bun, the build is refused, and the message names `bun.pin`, its version and `scripts/fetch-bun.sh`.
 
 **The Workspace checks every Bun against the pin.** The Workspace carries the pin it was released with inside its program. Before every build, and when the workspace page asks whether the server can build, the Workspace computes the SHA-256 of the program it found, wherever it found it, and compares it with the program hash the pin records for its platform:
 
 - The hash is the pinned one: the build runs.
-- The hash is in `apps.allowedBunSha256` in `server.yaml`: the build runs, and its record says the program is not the pinned Bun and which setting allowed it.
 - Any other hash: nothing is built. The workspace page and the build's answer say which program was found, how it was found and its SHA-256, for example:
 
 ```
-The Bun at /usr/local/bin/bun (found by PATH) has SHA-256 5c0e..., and it is not the Bun 1.3.14 that the built-in bun.pin records for this platform (SHA-256 9fd36f87...), so it is not run. Use the pinned Bun (the server's release package carries it in its bun/ folder), or allow this program by adding its SHA-256 to apps.allowedBunSha256 in server.yaml.
+The Bun at /opt/bun-1.3.15/bun (found by --bun) has SHA-256 4b1d..., and it is not the Bun 1.3.14 that the built-in bun.pin records for this platform (SHA-256 9fd36f87...), so it is not run. Use the pinned Bun: the server's image carries it in the bun/ folder beside the program, and in a checkout scripts/fetch-bun.sh puts it in .bun/linux-x64/.
 ```
 
-No other hash is allowed until an administrator writes it in `server.yaml`. To build with another Bun, for example a newer release to try before the suite pins it, compute its hash and add it:
+A Workspace builds only with the Bun its release pins. A newer Bun reaches the Workspace with the release that pins it. A `server.yaml` that still has the old setting `apps.allowedBunSha256` stops the server's settings from loading, and the message names the file, the line and the setting. Delete the line.
 
-```
-$ sha256sum /opt/bun-1.3.15/bun
-4b1d... /opt/bun-1.3.15/bun
-```
+The Gateway's `apps build` checks only the `.bun` folder against its pin and runs another Bun as it is.
 
-```yaml
-apps:
-  bun: /opt/bun-1.3.15/bun
-  allowedBunSha256:
-    - 4b1d...                     # the 64 characters sha256sum printed
-```
-
-Each value is 64 hexadecimal characters; anything else stops the server's settings from loading, and the message names the file and the line. The Gateway's `apps build` checks only the `.bun` folder against its pin and runs another Bun as it is.
-
-Example: Ana installs the Workspace on a Linux server. Its first app build uses `/opt/dbdatakit-workspace/bun/bun`, Bun 1.3.14, with nothing set in `server.yaml`. Ben's Bun 1.2 on the machine's `PATH` is never used: when Ana removes the `bun/` folder by mistake, the next build is refused naming `/usr/local/bin/bun` and its hash, until she reinstalls the Workspace or allows that hash.
+Example: Ana runs the Workspace on a Linux server. Its first app build uses `/opt/dbdatakit/workspace/bun/bun`, Bun 1.3.14, with nothing set in `server.yaml`. Ben's Bun 1.2 in `/usr/local/bin` is never used, because the Workspace does not look on the `PATH`.
 
 **How it reaches the sandbox.** With the sandbox launcher, the Workspace copies the program it found into the launcher's `shared` folder once, under the program's SHA-256: `apps/bun/<sha256>/bun`. The launcher owns that folder, and no caller can change it. Before each build the Workspace computes the SHA-256 of the shared copy again and refuses to build when it differs. The container reads the program at `/input/apps/bun/<sha256>/bun`, read only.
 
-**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry. Its Bun is the program `bun.pin` names, or another one an administrator allowed by its hash, whether the build runs in the sandbox or without it.
+**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry. Its Bun is the program `bun.pin` names, whether the build runs in the sandbox or without it.
 
 **Checking which Bun a build used.** Each build's record names the program:
 
-- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program the built-in bun.pin records) at /opt/dbdatakit-workspace/bun/bun, found by the program's own folder (bun/).` For an allowed program: `Bun at /opt/bun-1.3.15/bun (SHA-256 4b1d...), allowed by apps.allowedBunSha256: it is not the pinned Bun 1.3.14, found by --bun.`
-- The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...". A build with an allowed program has a second line: "Not the pinned Bun: this program ran because its SHA-256 is allowed by apps.allowedBunSha256 in the server's settings."
-- `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `found_by`, `version`, `sha256`, `pin`, `pinned` (true for the pinned program) and `allowed_by` (`apps.allowedBunSha256` for an allowed program, else null).
-- `GET /api/v1/app-build` names the Bun the server would use: `bun.path`, `bun.source`, `bun.sha256`, `bun.pinned` and `bun.allowed_by_setting`.
+- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program the built-in bun.pin records) at /opt/dbdatakit/workspace/bun/bun.`
+- The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...".
+- `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `version`, `sha256` and `pin`.
+- `GET /api/v1/app-build` names the Bun the server would use: `bun.path`, `bun.source` (which of the places above held it), `bun.sha256` and `bun.version`.
 - In the sandbox, the note "Bun ran from the launcher's shared folder apps/bun/<sha256>, read only; its SHA-256 was checked against <sha256> before the build."
 
 To check a program by hand, compare `sha256sum <program>` with `BIN_SHA256_linux_x64` in `bun.pin` (the Workspace's copy is `bun/bun.pin`). A program that no `bun.pin` records is named by its SHA-256, and the note says its version is not known.

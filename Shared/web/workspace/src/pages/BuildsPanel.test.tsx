@@ -70,8 +70,8 @@ function fakeConsole(kind: 'sync' | 'app' = 'sync') {
     if (url.pathname === ws) return reply({ builds: [build] })
     if (url.pathname === `${ws}/b1`) return reply({ build, result: kind === 'app'
       ? { status: 'succeeded', message: 'Built.', diagnostics: [], uncommitted_changes: false, commit: null, seconds: 1, app: 'orders', version: '1.0.0', files: 3, bundled: [],
-          // a Bun other than the pinned one, which ran because an administrator allowed its SHA-256
-          bun: { path: '/usr/local/bin/bun', found_by: 'PATH', version: null, sha256: 'ab'.repeat(32), pin: null, pinned: false, allowed_by: 'apps.allowedBunSha256' } }
+          // the pinned Bun the Workspace's image carries
+          bun: { path: '/opt/dbdatakit/workspace/bun/bun', version: '1.3.14', sha256: 'ab'.repeat(32), pin: 'the built-in bun.pin' } }
       : { status: 'succeeded', message: 'Made.', diagnostics: [], uncommitted_changes: false, commit: null, seconds: 1, kind: 'sync', info: { package: 'orders' } } })
     return reply({ error: 'There is no such call.' }, 404)
   })
@@ -193,12 +193,11 @@ describe('publishing a build from the Builds tab', () => {
     expect(record?.textContent).toContain('Sent orders to edge as the preview of acme (version 1 of the preview channel).')
   })
 
-  it('labels an app build whose Bun is not the pinned one with its SHA-256 and the setting that allowed it', async () => {
+  it('names the Bun an app build used by its version and SHA-256', async () => {
     console_ = fakeConsole('app')
     vi.stubGlobal('fetch', console_.fetcher)
     await mount('/?build=b1', 'ws-2')
-    expect(q('[data-testid="wsp-build-bun"]')?.textContent).toContain(`SHA-256 ${'ab'.repeat(32)}`)
-    expect(q('[data-testid="wsp-build-bun-allowed"]')?.textContent).toContain('allowed by apps.allowedBunSha256')
+    expect(q('[data-testid="wsp-build-bun"]')?.textContent).toBe(`Bun 1.3.14, SHA-256 ${'ab'.repeat(32)}`)
   })
 
   it('opens the build the address names, and puts the build chosen in the address', async () => {

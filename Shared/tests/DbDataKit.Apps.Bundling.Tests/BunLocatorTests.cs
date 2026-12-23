@@ -26,9 +26,7 @@ public sealed class BunLocatorTests : IDisposable
     public void When_bun_is_missing_the_message_names_the_pin_its_version_and_the_script_that_fetches_it()
     {
         Fake("bun.pin", "VERSION=9.9.9\n");
-        var empty = Path.Combine(root, "empty");
-        Directory.CreateDirectory(empty);
-        var found = BunLocator.Locate(environment: _ => null, startFolders: [Path.Combine(root, "work")], path: empty, rid: "linux-x64");
+        var found = BunLocator.Locate(environment: _ => null, startFolders: [Path.Combine(root, "work")], rid: "linux-x64", programFolder: Path.Combine(root, "program"));
 
         Assert.False(found.Found);
         Assert.Contains("bun.pin", found.Problem);
@@ -47,7 +45,7 @@ public sealed class BunLocatorTests : IDisposable
 
         var known = BunLocator.Identify(pinned, [elsewhere]);
         Assert.Equal(("1.3.14", Sha("the program"), Path.Combine(root, "bun.pin")), (known.Version, known.Sha256, known.Pin));
-        Assert.Equal($"Bun 1.3.14 (SHA-256 {Sha("the program")}, the program {Path.Combine(root, "bun.pin")} records) at {pinned}, found by .bun.", known.Describe(".bun"));
+        Assert.Equal($"Bun 1.3.14 (SHA-256 {Sha("the program")}, the program {Path.Combine(root, "bun.pin")} records) at {pinned}.", known.Describe());
 
         var other = Fake("elsewhere/bin/bun", "another program");
         var unknown = BunLocator.Identify(other, [elsewhere]);
@@ -60,12 +58,12 @@ public sealed class BunLocatorTests : IDisposable
     public void A_bun_named_by_the_caller_or_the_environment_comes_first_and_a_missing_one_is_said_so()
     {
         var named = Fake("mine/bun", "x");
-        Assert.Equal(named, BunLocator.Locate(named, _ => null, [root], "", "linux-x64").Path);
-        Assert.Contains("--bun", BunLocator.Locate(Path.Combine(root, "nope"), _ => null, [root], "", "linux-x64").Problem);
-        var viaEnvironment = BunLocator.Locate(null, name => name == BunLocator.EnvironmentVariable ? named : null, [root], "", "linux-x64");
+        Assert.Equal(named, BunLocator.Locate(named, _ => null, [root], "linux-x64").Path);
+        Assert.Contains("--bun", BunLocator.Locate(Path.Combine(root, "nope"), _ => null, [root], "linux-x64").Problem);
+        var viaEnvironment = BunLocator.Locate(null, name => name == BunLocator.EnvironmentVariable ? named : null, [root], "linux-x64");
         Assert.Equal(named, viaEnvironment.Path);
         Assert.Equal(BunLocator.EnvironmentVariable, viaEnvironment.Source);
-        Assert.Contains(BunLocator.EnvironmentVariable, BunLocator.Locate(null, _ => Path.Combine(root, "nope"), [root], "", "linux-x64").Problem);
+        Assert.Contains(BunLocator.EnvironmentVariable, BunLocator.Locate(null, _ => Path.Combine(root, "nope"), [root], "linux-x64").Problem);
     }
 
     [Fact]
@@ -76,94 +74,88 @@ public sealed class BunLocatorTests : IDisposable
         var work = Path.Combine(root, "deep", "work");
         Directory.CreateDirectory(work);
 
-        var found = BunLocator.Locate(null, _ => null, [work], "", "linux-x64");
+        var found = BunLocator.Locate(null, _ => null, [work], "linux-x64");
         Assert.True(found.Found);
         Assert.Contains("bun.pin", found.Source);
 
         Fake(".bun/linux-x64/bun", "the program, changed");
-        var refused = BunLocator.Locate(null, _ => null, [work], "", "linux-x64");
+        var refused = BunLocator.Locate(null, _ => null, [work], "linux-x64");
         Assert.False(refused.Found);
         Assert.Contains("does not match", refused.Problem);
         Assert.Contains("scripts/fetch-bun.sh", refused.Problem);
     }
 
     [Fact]
-    public void A_bun_on_the_path_is_the_last_resort()
+    public void A_bun_on_the_path_is_never_used()
     {
         var onPath = Fake("tools/" + (OperatingSystem.IsWindows() ? "bun.exe" : "bun"), "x");
-        var found = BunLocator.Locate(null, _ => null, [Path.Combine(root, "work")], Path.GetDirectoryName(onPath), OperatingSystem.IsWindows() ? "win-x64" : "linux-x64", Path.Combine(root, "program"));
-        Assert.Equal(onPath, found.Path);
-        Assert.Equal("PATH", found.Source);
+        var tools = Path.GetDirectoryName(onPath)!;
+        var found = BunLocator.Locate(null, name => name == "PATH" ? tools : null, [Path.Combine(root, "work")], OperatingSystem.IsWindows() ? "win-x64" : "linux-x64", Path.Combine(root, "program"));
+        Assert.False(found.Found);
+        Assert.Contains("scripts/fetch-bun.sh", found.Problem);
     }
 
     [Fact]
-    public void The_bun_a_release_package_carries_beside_the_program_comes_before_a_checkout_and_the_path_but_after_a_named_one()
+    public void The_bun_a_release_package_carries_beside_the_program_comes_before_a_checkout_but_after_a_named_one()
     {
         var own = Fake("program/bun/bun", "the program");
         Fake(".bun/linux-x64/bun", "the program");
-        var onPath = Fake("tools/bun", "x");
-        var found = BunLocator.Locate(null, _ => null, [root], Path.GetDirectoryName(onPath), "linux-x64", Path.Combine(root, "program"));
+        var found = BunLocator.Locate(null, _ => null, [root], "linux-x64", Path.Combine(root, "program"));
         Assert.Equal((own, BunLocator.ProgramFolderSource), (found.Path, found.Source));
 
         var named = Fake("mine/bun", "y");
-        Assert.Equal(named, BunLocator.Locate(named, _ => null, [root], Path.GetDirectoryName(onPath), "linux-x64", Path.Combine(root, "program")).Path);
+        Assert.Equal(named, BunLocator.Locate(named, _ => null, [root], "linux-x64", Path.Combine(root, "program")).Path);
     }
 
     private static BunPin Pin(string program) => BunPin.Parse($"# a comment\nVERSION=1.3.14\nBIN_SHA256_linux_x64={Sha(program)}\n", "test.pin");
 
     [Fact]
-    public void A_bun_on_the_path_with_another_hash_is_refused_naming_its_path_how_it_was_found_and_its_hash()
+    public void A_bun_with_another_hash_is_refused_naming_its_path_how_it_was_found_its_hash_and_where_the_pinned_one_is()
     {
-        var onPath = Fake("tools/bun", "bun 1.2");
-        var found = BunLocator.Locate(null, _ => null, [Path.Combine(root, "work")], Path.GetDirectoryName(onPath), "linux-x64", Path.Combine(root, "program"));
+        var other = Fake("tools/bun", "bun 1.2");
+        var found = BunLocator.Locate(null, n => n == BunLocator.EnvironmentVariable ? other : null, [Path.Combine(root, "work")], "linux-x64", Path.Combine(root, "program"));
 
-        var check = BunLocator.Check(found, [], Pin("the pinned program"), "linux-x64");
+        var check = BunLocator.Check(found, Pin("the pinned program"), "linux-x64");
 
         Assert.False(check.Usable);
-        Assert.Contains(onPath, check.Problem);
-        Assert.Contains("found by PATH", check.Problem);
+        Assert.Contains(other, check.Problem);
+        Assert.Contains($"found by {BunLocator.EnvironmentVariable}", check.Problem);
         Assert.Contains(Sha("bun 1.2"), check.Problem);
         Assert.Contains($"not the Bun 1.3.14 that test.pin records for this platform (SHA-256 {Sha("the pinned program")})", check.Problem);
-        Assert.Contains("apps.allowedBunSha256", check.Problem);
+        Assert.Contains("Use the pinned Bun: the server's image carries it in the bun/ folder beside the program, and in a checkout scripts/fetch-bun.sh puts it in .bun/linux-x64/.", check.Problem);
     }
 
     [Fact]
-    public void Every_source_is_checked_the_pinned_program_passes_and_an_allowed_hash_passes_labelled_as_allowed()
+    public void Every_source_is_checked_and_only_the_pinned_program_passes()
     {
         var pin = Pin("the pinned program");
         var named = Fake("mine/bun", "the pinned program");
-        var pinned = BunLocator.Check(BunLocator.Locate(named, _ => null, [root], "", "linux-x64"), [], pin, "linux-x64");
+        var pinned = BunLocator.Check(BunLocator.Locate(named, _ => null, [root], "linux-x64"), pin, "linux-x64");
         Assert.True(pinned.Usable);
-        Assert.Equal((true, false, "1.3.14"), (pinned.Pinned, pinned.AllowedBySetting, pinned.Identity!.Version));
+        Assert.Equal("1.3.14", pinned.Identity!.Version);
         Assert.StartsWith("Bun 1.3.14 (SHA-256 " + Sha("the pinned program"), pinned.Describe());
 
-        // the variable and the program's own folder are checked as the path is
+        // the caller's path, the variable and the program's own folder are each checked
         var other = Fake("other/bun", "another build of bun");
-        Assert.False(BunLocator.Check(BunLocator.Locate(null, n => n == BunLocator.EnvironmentVariable ? other : null, [root], "", "linux-x64"), [], pin, "linux-x64").Usable);
+        Assert.False(BunLocator.Check(BunLocator.Locate(other, _ => null, [root], "linux-x64"), pin, "linux-x64").Usable);
+        Assert.False(BunLocator.Check(BunLocator.Locate(null, n => n == BunLocator.EnvironmentVariable ? other : null, [root], "linux-x64"), pin, "linux-x64").Usable);
         Fake("program/bun/bun", "another build of bun");
-        var own = BunLocator.Check(BunLocator.Locate(null, _ => null, [root], "", "linux-x64", Path.Combine(root, "program")), [], pin, "linux-x64");
+        var own = BunLocator.Check(BunLocator.Locate(null, _ => null, [root], "linux-x64", Path.Combine(root, "program")), pin, "linux-x64");
         Assert.Contains(BunLocator.ProgramFolderSource, own.Problem);
-
-        // an administrator allows that program by its hash (in any letter case): it runs, and its record says it is not the pinned Bun and which setting allowed it
-        var allowed = BunLocator.Check(BunLocator.Locate(other, _ => null, [root], "", "linux-x64"), [Sha("another build of bun").ToUpperInvariant()], pin, "linux-x64");
-        Assert.True(allowed.Usable);
-        Assert.Equal((false, true), (allowed.Pinned, allowed.AllowedBySetting));
-        Assert.Contains($"Bun at {other} (SHA-256 {Sha("another build of bun")}), allowed by apps.allowedBunSha256: it is not the pinned Bun", allowed.Describe());
-        Assert.EndsWith("found by --bun.", allowed.Describe());
     }
 
     [Fact]
     public void A_pin_with_no_program_for_this_platform_refuses_every_bun_and_says_so()
     {
         var named = Fake("mine/bun", "x");
-        var check = BunLocator.Check(BunLocator.Locate(named, _ => null, [root], "", "linux-x64"), [], Pin("x"), "osx-x64");
+        var check = BunLocator.Check(BunLocator.Locate(named, _ => null, [root], "linux-x64"), Pin("x"), "osx-x64");
         Assert.Contains("test.pin records no Bun for this platform (osx-x64)", check.Problem);
     }
 
     [Fact]
     public void Nothing_found_keeps_the_locators_own_problem()
     {
-        var missing = BunLocator.Locate(Path.Combine(root, "nope"), _ => null, [root], "", "linux-x64");
+        var missing = BunLocator.Locate(Path.Combine(root, "nope"), _ => null, [root], "linux-x64");
         Assert.Equal(missing.Problem, BunLocator.Check(missing).Problem);
     }
 
