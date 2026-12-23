@@ -17,8 +17,7 @@ What an administrator sets up and checks so that each service's files stay its o
 
 The host service makes only the service's host folder, owned by the service's image account with mode 0700, and mounts it at `/data` ("The
 services in containers on Linux" below). Everything inside (subfolders, keys, certificate, state, the configuration repository, logs) is created at
-first start by the service's own account. An admin command that needs a service's data goes through the service's local API (a Unix socket in its
-volume); opening the files directly is a recovery mode, allowed only while the service is stopped.
+first start by the service's own account.
 
 An administrator's command that needs a service's secret store opens the store's files itself, whether the service runs or not, so it runs as the
 account that owns them: inside the service's container with `docker exec`. Example: `sudo docker exec dbdatakit-gateway dbdatakit-gateway secret set
@@ -738,11 +737,3 @@ The ODBC proxy's `service check` checks its registration, settings and folder pe
 `scripts/check_docs_commands.py` fails when a tracked file (a command, a type, a test, a doc or a plan) uses the earlier name of `service check`
 again; CI runs it in `repo-checks.yml`.
 
-## Clean break
-
-Pairing by a code, a server announcing itself to the console, the single-machine bundle and the old default ports are gone, and an install made
-before then is set up again: its server is joined to the console again, and clients set to an old default port (console 8480, identity home 8482,
-Workspace 8471, Runner 8495, Gateway 8815 to 8822) are moved to the new ones; the release notes list the old ports. Nothing answers for what is
-removed: `server pair`, `server clients`, `server unpair`, `instance add`, `instance pending`, `instance confirm` and `bundle init` are unknown
-commands, `--announce-listen` an unknown option, `bundle.json` and `DBDATAKIT_ANNOUNCE_URL` are not read, and an old pairing in `server.yaml`,
-`pairing-codes.json` or `instances.yaml` is not used.

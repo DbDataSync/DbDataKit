@@ -50,7 +50,7 @@ the Workspace have the `pair` command and run the join step at their start.
 **The token.** `JoinTokens.Mint(scope, madeBy)` makes 128 random bits, written as 26 lower-case letters and digits, for one product, a role
 ceiling and a group (`JoinScope`). It works for 15 minutes unless the caller gives a lifetime of up to 24 hours. `Normalize` accepts the token in
 upper case and with dashes or spaces. The console keeps a `JoinTokenRecord` with the token's id, scope, who made it, when it ends, its refused
-tries and whether it was spent or cancelled. In place of the token, the record holds its verifier: the public half of an Ed25519 key that
+tries (five cancel it, `JoinTokens.MaxTries`) and whether it was spent or cancelled. In place of the token, the record holds its verifier: the public half of an Ed25519 key that
 `JoinTokens.KeyFor` derives from the token with HKDF-SHA256. The verifier checks a join's signature and cannot make one, so a copy of the console's
 state is not enough to join a server. `IJoinTokenStore` is where the records live (`MemoryJoinTokenStore` keeps them in memory; a store's `Update`
 must be atomic for one record, so two joins cannot both spend a token). `StateJoinTokenStore` keeps them in the `join_token` table of the
