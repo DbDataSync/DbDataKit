@@ -300,6 +300,8 @@ The join tells the console the Flight listener's port. The console keeps it besi
 (`https://winsrv01:7881` for a listener on every address), which is where the services that read through the proxy connect.
 
 To move a listener, change its line in `server.yaml` and restart the service; `--listen` and `--flight-listen` on `server run` override the lines.
+The console learns the Flight listener's port only at the join, so after you move the Flight listener, join the proxy again: the console then
+publishes the new address. A proxy that joined before the console recorded Flight listeners is not in the list until it joins again.
 After moving the Flight listener, join the proxy again with a new command from the console, so the console publishes the new port; until then the
 services connect to the old one and fail.
 

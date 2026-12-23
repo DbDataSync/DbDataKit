@@ -28,22 +28,6 @@ plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRE
 | ODBCPROXY-5 | **A Gateway names a joined proxy, and reads through it by the suite's policy.** A Gateway reads a model's Analysis Services source through the proxy today: the model's connection names the proxy (`proxy=https://host:port;group=name;source=name`), the executor sends the DAX to the proxy (`ProxySsasExecutor`), and the proxy runs queries only with ADOMD.NET, refusing an XMLA or TMSL command and an account that may process or change the database. The Gateway presents its suite certificate (`SemanticModelsLoader.Load`, `proxyClient`), and the proxy decides each source read by the policy's `read_source` rule (`docs/odbc-proxy.md`). What is left: the model's connection names a joined proxy and its source (`proxy=winsrv01;source=name`) in place of the address and group, finding the proxy in the policy's list of joined proxies (`JoinedProxy.Find`, `OdbcProxyEndpoint.Of`) as a Runner's connection does, and the old form is refused naming the model and the key; and the read on a real proxy | - | S | a Gateway of a group the policy lists reads a model's Analysis Services source through a real proxy, and a Gateway of a group it does not list is refused; a model's connection with the proxy's address, group or certificate is refused naming the model and the key |
 | ODBCPROXY-7 | **The proxy's check in the test-domain lab's Analysis Services.** The lab's `ssas1` runs Analysis Services in Tabular mode under a domain account, with a domain user and group for each role and the semantic suite passing against it from `srv1` (`testenv/windows-domain/README.md`, "Analysis Services"). What is left: ODBCPROXY-5's proxy on `srv1` signs in to `ssas1` as `LAB\ssas-proxy` (a member of `ssas-readers`, already made) and runs a query of the lab's model, getting the rows `lab.sh ssas-check` shows for `ssas-reader`; a proxy signed in as `ssas-processor` or `ssas-dbadmin` is refused as SEMANTICS-9 says; the steps go into the lab's README | ODBCPROXY-5 | S | the proxy on `srv1` reads the model's `Budget` rows from `ssas1` as `LAB\ssas-proxy` and refuses `LAB\ssas-processor` and `LAB\ssas-dbadmin` (checked by hand in the lab, since no runner is in a domain) |
 
-## Proposed decisions
-
-### ODBCPROXY-P9: the 32-bit proxy joins under the machine's name with `-x32`, and the console learns the Flight port only at the join (awaiting the owner)
-
-A machine `winsrv01` runs both programs. Before this change both joined under the name `winsrv01`, so a connection could not say which one it means.
-
-- A (built, recommended): `dbdatakit-proxy-x64` joins as `winsrv01` and `dbdatakit-proxy-x32` as `winsrv01-x32`; a connection may also name a
-  proxy by its instance id, and a name two joined proxies share (a lost proxy and its replacement, before the lost one is forgotten) is refused
-  naming both instance ids. The proxy's join tells the console its Flight listener, and the console keeps it in `instances.yaml` (`flight:`).
-  An administrator who moves the Flight listener joins the proxy again, and a proxy joined before this change is not listed until it joins again
-  (the release notes say so).
-- B: keep one name per machine and add the bitness to the connection (`proxy: winsrv01`, `bits: 32`): one more key to write, for the case of two
-  programs on one machine only.
-- C: as A, and the console also refreshes the Flight port from the proxy's status when it asks how its servers are, so a moved listener needs no
-  new join. More code in the console's status pass for a rare change; it can be added later without changing the format.
-
 ## Open designs
 
 - Build and Sync open a source with their own code today, not with the shared connection code a Runner task's hosted connection and the
