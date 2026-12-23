@@ -87,6 +87,17 @@ tracking reader asks the server for its version functions), and whether a statem
 out.
 
 
+### A YAML driver names the dialect that reads its filters
+
+The offline check reads a YAML driver's source filter with the ANSI lexer and the driver's identifier quoting, so a filter in a grammar ANSI does not
+have (a `#` comment, a `$$` string) can be misread. When a driver's filters are misread, `driver.yaml` gains a `lexer:` key naming the shared dialect that
+reads them (`sqlserver`, `mysql`, ...), ANSI when absent. Not built.
+
+### Drivers and libraries of a sync project
+
+A sync project's package carries the drivers its connections need (the Workspace's build adds them). A draft's own drivers (`drivers/<id>/driver.yaml`)
+are installed on the Libraries tab and edited as files. Open: whether a `driver.yaml` needs a form of its own in the Designer, beyond the file editor.
+
 ## Shared areas touched
 
 - `Shared/web/sync-ui`, `Shared/web/workspace`, the console's Runner screens, `DbDataSync.TaskRunner` (the preflight), the Playwright stories.

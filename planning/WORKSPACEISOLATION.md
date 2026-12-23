@@ -13,7 +13,11 @@ whom" and "Planned architecture changes").
 
 - The Workspace service never calls a Runner or a Gateway and does not hold a publisher key. The console deploys a build, runs its tasks, tests its
   bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these are gone (unknown routes, 404; the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
-- It starts `dbdatabuild`, `dbdatasync` and `dbdatarunner` as child programs (CLI).
+- For an integration project it starts the Runner's program `dbdatakit-runner` (`package build`, `package test`) and the .NET SDK's `dotnet`
+  (`publish` of a compiled integration) as child programs; their NuGet restores leave from the child process, outside the Workspace's outbound list.
+  In the Workspace's container neither is found (the Runner's program is in the image but not beside the Workspace's or on its `PATH`, and the image
+  has no .NET SDK), so an integration project cannot be built or tested there until CLI-8. An app build's Bun runs as a sandboxed run, or as a child
+  process when `sandbox.missing` is `allow`. Build and Sync run in the Workspace's own process (`InProcessBuildEngine`, Sync's libraries).
 - A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` is gone (404). For now: SANDBOX-6 moves the
   test into the Workspace's sandbox.
 
@@ -37,184 +41,21 @@ it. Only the parts that make the Workspace service call another service are remo
 | --- | --- | --- | --- | --- |
 | WORKSPACEISOLATION-10 | Docs: the Planned entries in `docs/architecture.md` become descriptions of what is built (the Workspace service calls no other service, holds only the credentials of git remotes and package sources, and never a login to a data system); `docs/apps.md`, `docs/authoring-parity.md`, `docs/authoring-metadata.md` and the Workspace README follow. Where a project's code runs is left to SANDBOX | none | S | the owner approves the text |
 
-## Where each part goes (the list)
+## Where each part went
 
-Every route, class and member of the Workspace's publish, run, check and catalog paths, read from the code of `DbDataKit.Authoring`,
-`DbDataKit.Authoring.Server` and `DbDataWorkspace`. Each one is marked:
-
-- **Stays**: it builds or checks a draft, on the Workspace service.
-- **Moves**: it is in the shared library `DbDataKit.Deploy` (`Shared/src`), which the control service uses.
-- **Removed**: it called another service or held a publisher key, and is gone from the Workspace server. A removed route answers 404, as an unknown one (the console's calls: `docs/publishing.md`, "Deploying a build from the control service").
-
-### Routes of the management API
-
-`WorkspaceManagement.Map` (`Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs`). `{ws}` is `/api/v1/projects/{project}/workspaces/{id}`
-and `{b}` a build. The role is the one the server and the console's relay table ask for.
-
-| Route | Role | What it does today | Goes |
-| --- | --- | --- | --- |
-| `GET /api/v1/project-kinds` | viewer | the kinds, their templates and where each publishes (`publishes`: the product and what arrives there) | **Stays**. The control service can read `publishes` from it to offer the targets of a project |
-| `GET {ws}/check` | viewer | the kind's validators, then the catalog cache's reader, on the draft (`DraftCheck`) | **Stays** |
-| `POST {ws}/compile` | viewer | `dbdatabuild project compile` on a copy of the draft | **Stays** |
-| `POST {ws}/lowered` | viewer | `dbdatabuild project compile <model> --content`, read only | **Stays** |
-| `POST {ws}/lineage` | viewer | `dbdatabuild project show graph --columns`, read only | **Stays** |
-| `POST {ws}/import-preview` | viewer | `dbdatabuild project import --from-cache --write` on a copy | **Stays** |
-| `POST {ws}/sample` | viewer | `dbdatabuild project sample`: the draft's models run in DuckDB on generated rows | **Stays**; the draft's SQL runs in DuckDB with external access and extension loading off, and Build's tests (`SampleTests`, `ModelTestsTests`) keep it so |
-| `GET {ws}/scripts` | viewer | `dbdatasync script list` on a copy | **Stays** |
-| `POST {ws}/provisioning-plan` | viewer | `dbdatasync provisioning plan <replication> --from-cache` on a copy | **Stays** |
-| `POST {ws}/script-test` | author | `dbdatasync script test`: compiles the draft's C# script and runs it on generated rows, in a child process | **Removed** from the Workspace service, because it runs the author's code there; it is the Sync set's manual task `script-test` on a Runner, and the route is gone (404; `docs/authoring-metadata.md`, "A script's test runs on a Runner"). For now: SANDBOX-6 moves it into the Workspace's sandbox. |
-| `GET /api/v1/app-build` | viewer | whether this server can build an app, and what it lacks | **Stays** |
-| `POST {ws}/builds` | author | a build: the check, then what the kind makes into `artifact/` (an app: Bun into `app/`) | **Stays** |
-| `GET {ws}/builds` | viewer | the builds of a draft | **Stays** |
-| `GET {ws}/builds/{b}` | viewer | a build's record and result, and `publishes`: the lines of the build's `publishes.jsonl` | **Stays**; nothing new is written to `publishes` once the Workspace stops publishing; the control service keeps the deploy record |
-| `GET {ws}/builds/{b}/preview[/{path}]` | viewer | the built app, read only, in a sandbox | **Stays** |
-| `POST {ws}/builds/{b}/publish` | approver | sends a build to a target with the target's publisher key: an app; a Runner package (bind, then stage or serve); Store models, or Build semantic models and views, to a Gateway | **Removed**: its work is the console's `POST /api/deploys` (`ConsoleDeploys`), which the Builds tab calls; the code it calls **Moves** (below) |
-| `POST {ws}/builds/{b}/preview-data` | author | sends an app build to a Gateway's `preview` channel and points an instance's preview at it | **Removed**; it is the console's `POST /api/deploys` with `previewInstance`, a deploy to the `preview` channel |
-| `GET /api/v1/publish-targets` | approver | the paired targets, whether the project's kind may go to each (`accepts`) and whether the pairing may publish | **Removed**: the control service lists the Runners and Gateways it manages; the `accepts` test moves with `RouteFor` |
-| `GET /api/v1/publisher-keys` | admin | each target's key reference and pairing | **Removed** |
-| `PUT /api/v1/publisher-keys/{name}` | admin | records a reference to a key in the server's secret store | **Removed** |
-| `POST /api/v1/publisher-keys/{name}/pair` | admin | makes a key and pairs it with a Gateway or a Runner | **Removed** |
-| `DELETE /api/v1/publisher-keys/{name}` | admin | removes a key's reference | **Removed** |
-| `POST {ws}/builds/{b}/run` | approver | runs a manual task of the version the build staged, or (`served`) a task of the version the channel serves, on the Runner, for the person | **Removed**; the screens call the console's `/api/deploys/{id}/...` |
-| `GET {ws}/builds/{b}/runs/{run}` | viewer | a run and the steps it recorded, read back from the Runner | **Removed**; the screens call the console's `/api/deploys/{id}/...` |
-| `POST {ws}/builds/{b}/binding-test` | approver | the Runner's test of the login bound to a slot | **Removed**; the screens call the console's `/api/deploys/{id}/...` |
-| `POST {ws}/builds/{b}/contract` | approver | a Store model's approved contract: reads the plan's run from the Runner, checks the approved hash, asks each paired Gateway for its lineage and refuses a dropped column that a consumer reads (`ContractGuard`), then runs `contract` on the Runner | **Removed**; its checks are the console's `POST /api/deploys/{id}/contract`, which asks the Gateways the console manages |
-| `POST {ws}/catalog/refresh` | author (the draft's owner) | asks a paired Gateway for a data source's tables and columns (`ReadSchemaAsync`) and writes `catalog-cache.yaml` | **Removed**. The screens no longer call it: the Catalog tab's Gateway refresh asks the console (`POST api/workspace-catalog/{workspace}/{project}/gateway-read`, `ConsoleCatalogRead.GatewayAsync`) |
-
-The other routes are outside these paths and stay: `GET /api/v1/info`, `GET|POST /api/v1/projects`, the workspace calls of `WorkspaceApi`
-(workspaces, files, move, changes, history, file history, commit, push, merge) and `GET {ws}/events`.
-
-### Classes and members of `DbDataKit.Authoring.Server` and `DbDataKit.Authoring`
-
-| Part | What it does today | Goes |
-| --- | --- | --- |
-| `StandardProjectKinds`; `ProjectKinds`, `IProjectKind`, `ProjectDiagnostic`, `ProjectArtifact`, `ProjectPublishRoute`, `ProjectTemplate` (`DbDataKit.Authoring`) | the registry of kinds and what a kind answers | **Stays**; the moved `RouteFor` reads `ProjectPublishRoute` from `DbDataKit.Authoring` |
-| `AppProjectKind` | an app: its template, and its check with `AppManifestLoader` | **Stays** |
-| `BuildProjectKind` | a Build project: template (`project create starter`), check (`project show metadata`), package and models (`project publish --to runner\|gateway --out`), `CopyViews` | **Stays** |
-| `BuildDraftCompiler` (`IDraftCompiler` on `BuildProjectKind`) | compile, lower, sample, lineage and import of a draft | **Stays** (`sample` runs the draft's SQL in DuckDB with external access off) |
-| `StoreProjectKind` | Store models: template, check with `DataModelLoader` in process, the models and one deploy package per model (`ModelDeployPackage`) | **Stays** |
-| `SyncProjectKind` | a Sync set: template, `SecretFindings`, check and package with Sync's packaging library in process (`ReplicationSetPackage`) | **Stays** |
-| `SyncDraftTools`: `ScriptsAsync`, `ProvisioningPlanAsync` | the script list and the provisioning plan from the catalog cache, read in process from the draft in place | **Stays** |
-| `SyncDraftTools`: `ScriptTestAsync` | `script test`: runs the draft's C# | **Removed** from the Workspace service: the Sync set's task `script-test` on a Runner. For now: SANDBOX-6 moves it into the Workspace's sandbox. |
-| `IntegrationProjectKind`: `CheckAsync`, the `package build` of `BuildCsxAsync`, `BuildCompiledAsync` | an integration's check and build | **Stays** until CLI-8 replaces it; `dotnet publish` runs the project's MSBuild targets, and leaves with CLI-8 |
-| `IntegrationProjectKind`: the `package test` of `BuildCsxAsync` | runs the author's tests before the package is made | **Removed** from the Workspace service by CLI-8, which makes Test a run on a Runner. For now: SANDBOX-6 runs an integration's tests in the Workspace's sandbox instead. |
-| `IntegrationTemplates` | the starting points of an integration | **Stays** |
-| `ChildProgram`, `RunnerTool`, `DotnetTool` | start a program with a cleared environment and a time limit | **Stays** until CLI replaces each program (below) |
-| `PackageArtifacts` | the package's name, and what the program printed about it | **Stays** |
-| `CatalogCacheCheck`, `DraftCheck` | the cache's reader, and the check of a draft | **Stays** |
-| `WorkspaceBuilds`: `Request`, the app build, `RequestArtifact`, `RunKindAsync`, `Find`, `Readiness`, the folders | the builds of a draft | **Stays** |
-| `WorkspaceBuilds`: `Publishes`, `RecordPublish` (`publishes.jsonl`) | what was published from a build; the run routes read it | **Removed** with the publish route; the control service keeps the deploy record |
-| `WorkspacePreview`, `WorkspaceAppSettings`, `WorkspaceProjects` | the preview, the `apps:` settings, the projects | **Stays** |
-| `WorkspaceOrigin` | the token `[workspace:<instance>/<project>/<workspace>]` at the end of a published version's note | **Moves**: the control service writes the note |
-| `PublishTarget`, `Targets`, `Find`, `Save` (`publish-targets.json`) | the targets this server paired with: address, instance, pinned certificate fingerprint, roles, product | **Removed**: the servers the control service manages replace them |
-| `ReferenceFor`, `PairAsync`, `DetectProductAsync` | make a publisher key, keep it in the secret store and pair it with a target | **Removed** |
-| `KeyAsync`, `ResolveTarget`, `RunnerClientAsync` | read a key from the secret store; find a target and the role its pairing allows | **Removed** |
-| `GatewayLink`, `GatewayHttp` | a call to a Gateway as the key's client, over the pinned certificate | **Removed**: the control service calls as the person, as `ConsolePromotions` already does for the binding compare |
-| `PublishProducts`, `RouteFor` | the products a target can be; whether a kind may go to a target's product | **Moves** |
-| `WorkspacePublishException` | a refusal: its status and, when an adoption is asked, the data source the screen asks about | **Moves** |
-| `ArtifactPublishOptions` | channel, serve, expected version, bind, data source, adopt, model, note | **Moves** |
-| `PublishAsync`, `PreviewChannel` | an app to a Gateway: the Gateway's check, then the version, or the preview channel | **Moves**, without its key and target lookup |
-| `PublishArtifactAsync` | picks the way to send by what the kind makes | **Moves**, without its key and target lookup |
-| `ModelPackageFolder` | which model's deploy package of a Store build is sent | **Removed** with the publishing code: `BuildContents` (`DbDataKit.Deploy`) names the packages a Store build serves, one item per model (`model-package/<model>`) |
-| `PublishPackageAsync` | a Runner package: reads `package.yaml`, binds slots, publishes or stages through `RunnerPublishClient` | **Moves** |
-| `PublishModelsAsync`, `PublishSemanticModelsAsync` | Store models, and Build semantic models with their views, to a Gateway | **Moves** |
-| `WorkspaceGatewayPublish` (the whole class) | entity models, data source documents, semantic models and views over the shared publish API; binds slots where the Gateway lets the client; refusals in the Gateway's words | **Moves**; it signs, and sets `managedBy`, with the publisher key's identity; an administrator hands what the Workspace's keys published to the console first (the console's `POST /api/deploys/handover`, `docs/publishing.md`) |
-| `RunStagedTaskAsync`, `RunServedTaskAsync`, `RunOfAsync`, `TestBindingAsync`, `Refused` | a run of a staged or served version; a run and its steps; a binding test; a Runner's refusal as a status | **Moves**, without its key and target lookup; the console's runs use it (`ConsoleDeployRuns`) |
-| `GatewayLineageAsync` | the lineage graph of each paired Gateway, and the Gateways that did not answer | **Moves** |
-| `ReadSchemaAsync` (`WorkspaceCatalogRefresh.cs`) | a data source's tables and columns from a Gateway (`POST /api/v1/data-sources/{name}/schema`) | **Moves**: `GatewayCalls.ReadSchemaAsync` (`DbDataKit.Deploy`), which the console's `gateway-read` calls over `ConsolePromotions.LinkFor` as the person; the Workspace's adapter is gone; the merge into the cache is `CatalogCache.Refreshed`, already in `DbDataKit.Catalog.Cache` |
-| `StagedOf` (in `WorkspaceManagement`) | finds the target, package, channel and version a build was staged with, in `publishes.jsonl` | **Removed**: the control service's deploy record replaces it |
-| the contract route's checks (in `WorkspaceManagement`) | the plan's run and hash, `ContractGuard` over the Gateways' lineage, the allowances | **Moves**; the console's contract uses it (`ConsoleDeployRuns`) |
-
-`WorkspaceApi`, `WorkspaceFiles` and `Workspaces` (`DbDataKit.Authoring`) are outside these paths and stay.
-
-### `DbDataWorkspace` and the state module
-
-| Part | What it does today | Goes |
-| --- | --- | --- |
-| `WorkspaceServer.Build` | wires the engine | **Stays**; the `WorkspacePublishing` it made with the secret store is gone |
-| `WorkspaceAdminCommand.Publisher` (`dbdataworkspace publisher pair\|list`) and its line in `WorkspaceCli` | pairs a key with a target from the command line, and lists the keys | **Removed** |
-| `WorkspaceAdminCommand.Project`, `WorkspaceAdminCommand.Workspace`, `WorkspaceCli`, `WorkspaceService`, `WorkspaceState` | the server's command line, its service and its state | **Stays** |
-| `WorkspaceSecrets` | the server's secret store: the state connection's login | **Stays**: the server's secret store, for the state login |
-| `WorkspaceSettings`: `BuildExecutable`, `SyncPlatform`, `RunnerExecutable`, `DotnetExecutable`, `IntegrationSources`, `IntegrationCache` | where the child programs and the integrations' packages are, and the platform a Sync package's libraries are restored for | **Stays** until CLI replaces the programs |
-
-### Callers outside these projects
-
-- The console's relay table, `ServerProducts.WorkspaceRoutes` (`DbDataKit/src/DbDataKit.Server/ServerProducts.cs`): each removed route's row leaves with
-  the route.
-- The Workspace screens (`Shared/web/workspace`): `KeysPage` (the Publisher keys screen) is gone; the publish of `BuildsPanel`,
-  `PublishForm`, `PreviewDataForm` and `StoreDeployPanel` calls the control service's deploy; the runs of
-  `ProjectRunsPanel`, `StoreDeployPanel` (deploy, contract) and `SyncProvisioningPanel` (provision) go through the console's `/api/deploys/{id}/...`
-  (`docs/publishing.md`, "Runs of a deployed build"); the Gateway refresh of
-  `CatalogPanel` asks the console (`gateway-read`); the Test of `SyncScriptsPanel` builds, stages through the console's deploy and runs `script-test` on a Runner.
-- `StoreRowsPanel` takes its Gateways from the console (`GET /api/instances`) and asks each one's store through the relay which models it serves; it
-  no longer calls `publish-targets`.
-
-### The child programs
-
-None of them calls another of our services: with `--out`, `project publish` and `package publish` write the package and do not send it. Their NuGet
-restores (`package build`) reach package sources, which the goal allows.
-
-| Program | Started by | Commands the Workspace runs | Runs the author's code | What CLI would change |
-| --- | --- | --- | --- | --- |
-| Build's engine (no longer a program) | `InProcessBuildEngine` behind `IBuildEngine` (`BuildProjectKind`, `BuildDraftCompiler`) | the same commands, called in the Workspace's own process through `ProjectCommands` (`DbDataKit.Build.Commands`), each with the time limit `build_time_limit_seconds` | `project sample` runs the models' SQL in DuckDB on generated rows, with DuckDB's external access off; the others read and write files | nothing: the Workspace no longer starts `dbdatabuild` |
-| `dbdatasync` | none: `SyncProjectKind` and `SyncDraftTools` call Sync's libraries in process for the check, the package (which restores the driver libraries), the script list and the provisioning plan | none | none | SYNC-2 builds the package for the target Runner's platform, in place of the `SyncPlatform` setting |
-| `dbdatarunner` | `RunnerTool` (`IntegrationProjectKind`) | `package build --out <scratch> --no-lock-write` (the check); `package build --out` (the build); `package test` | `package test` | CLI-8 builds in process with the shared package build library, and makes Test a run on a Runner in a non-production channel. For now: SANDBOX-6 runs the tests in the Workspace's sandbox instead |
-| `dotnet` (the .NET SDK) | `DotnetTool` (`IntegrationProjectKind`) | `--list-sdks`; `publish <project>` of a compiled integration | `publish` runs the project's MSBuild targets; it leaves with CLI-8 | CLI-8 says the build runs none of the author's code; it does not say how a compiled project is built that way. SANDBOX's open design "Later" runs `dotnet` under a sandbox host list that reaches only the package sources, if CLI-8 keeps it |
-| `bun` | `BunAppBundler` (`DbDataKit.Apps.Bundling`, through `WorkspaceBuilds`) | `bun build` from the vendored store in a container of the sandbox launcher (`docs/apps.md`); with no launcher and `sandbox.missing: allow`, in a network namespace with a cleared environment | a Bun macro of the draft would run at bundle time, so a build refuses a draft that has one before Bun starts (`BunMacros`); the Bun of `bun.pin` (1.3.14) accepts `bun build --no-macros` and still runs the macro | not in CLI; it runs in the sandbox launcher's container wherever a launcher answers (Linux today) |
-
-### Counts
-
-- Routes on these paths: 27. **Stays** 14, **Removed** 13 (two of them, `publish` and `contract`, leave code that **Moves**; `script-test` left
-  the Workspace service for a Runner task, for now: SANDBOX-6 moves it into the Workspace's sandbox).
-- Classes and members: 36 rows. **Stays** 15, **Moves** 13, **Removed** 8 (counting `ScriptTestAsync` and `package test`, which leave the
-  Workspace service for a Runner, for now: SANDBOX-6 runs them in the Workspace's sandbox).
-- `DbDataWorkspace` and the state module: 6 rows. **Stays** 4, **Removed** 2.
-- Child programs: 5 (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, and the external `dotnet` and `bun`). All stay until CLI replaces ours;
-  `script test` left the Workspace service for a Runner, and `package test` leaves it; SANDBOX-6 brings both back into the Workspace's sandbox.
-
-### What the control service's deploy uses
-
-- What moved is in `DbDataKit.Deploy` (`Shared/src`, tests in `Shared/tests/DbDataKit.Deploy.Tests`). It composes the libraries that were already
-  shared: `DefinitionsClient` and `DefinitionSigning` (`DbDataKit.State.Api`), `RunnerPublishClient` (`DbDataKit.Runner.Client`, which takes a given
-  link with `ForLink`), `PackageManifestReader` (`DbDataKit.Runner.Abstractions`), `ContractGuard` and `LineageJson` (`DbDataKit.Lineage`). It does
-  not reference `DbDataKit.Authoring.Server`, the app bundler or a child program (a test says so), so the control service's host can reference it.
-  Where each moved part is:
-  - `AppDeploy`: an app to a Gateway (`Read`, then `SendAsync`; `PreviewChannel`).
-  - `ArtifactDeploy`: what a kind made, by its route: a Runner package (`model-package` takes the one model's folder the caller chose), Store models,
-    a Build project's semantic models and views.
-  - `GatewayDefinitionsPublish`: the former `WorkspaceGatewayPublish`. It writes the id of the key it signs with as `managedBy`: the console's id when the
-    control service deploys. The console takes over what the Workspace's keys made with `POST /api/deploys/handover` (the Gateway's
-    `PUT /api/v1/settings/handovers/{client}`).
-  - `RunnerCalls`: runs of a staged or served version, a run and its steps, a binding test.
-  - `GatewayCalls`: a data source's catalog (`ReadSchemaAsync`) and the lineage of a list of Gateways (`LineageAsync`).
-  - `ContractPlans`: the contract route's checks (the plan's run and hash, the consumers through `ContractGuard`, the inputs of the run).
-  - `DeployRoutes.RouteFor` (it takes the kind's name and its routes, which the control service can read from `GET /api/v1/project-kinds`),
-    `DeployTarget`, `DeployOptions`, `DeployException`, `DeployProducts` and `DeployOrigin`.
-- Every moved call takes the link it calls through (`IDefinitionsLink`, paths relative to `/api/v1/`) and the key it signs with (`ConsoleIdentity`).
-  The control service passes a link as the person (`ConsolePromotions.LinkFor`, as `ConsoleBindingCompare` does) and its own key. The Workspace's
-  adapter (`WorkspacePublishing`, `WorkspaceGatewayPublish`) is gone.
-- A build has more than one thing to send. A Build build has a Runner package and Gateway models with their views; a Store build has Gateway models and
-  one Runner package per model (`model-package/<model>`). The Workspace serves each of them (`.../builds/{b}/contents`), with the build record.
-- A Runner or a Gateway checks a signed version against its trust store (`DefinitionSignatures`), where an administrator adds the publisher keys a group
-  trusts. The control service's key has to be there for its signed deploys to verify; the console registers its own publisher key in each group (`ConsoleTrust`).
-- The record of what a build was deployed to is kept by the control service, by Workspace server, project, workspace and build; the Builds, Runs,
-  Provisioning and Deploy tabs read it there. The Workspace no longer writes `publishes.jsonl`, and a build's detail has no `publishes`.
-- A preview with data is the console's deploy with `previewInstance`, which the Builds tab's form calls; the screens run `contract` through
-  the console's `POST /api/deploys/{id}/contract`.
-- What the Workspace's keys published on a Gateway is owned by the key's client until an administrator hands it to the console
-  (`POST /api/deploys/handover`); -3's test of a publish over a model published before does that first.
-- Not for the deploy: the child programs' NuGet restores leave from a child process, which the Workspace's outbound list (`outbound:` of its
-  `workspace.yaml` in the console's central configuration repository; `WorkspaceOutbound`, an `OutboundGate` in the Workspace's
-  process) does not see.
+The list of every route, class, member and child program of the Workspace's publish, run, check and catalog paths, and where each went (kept,
+moved to `DbDataKit.Deploy` or removed), with what the control service's deploy uses, is in this file at commit 18a07bfa1
+(`git show 18a07bfa1:planning/WORKSPACEISOLATION.md`, "Where each part goes (the list)"); WORKSPACEISOLATION-10 writes what is still true of it
+into the docs.
 
 ## Needs from other subjects
 
 - PUBLISHING-3: the approver's signature for trusted code, added to what the control service signs.
 - PUBLISHING-1: an app version as a manifest and files by hash on the shared publish API, so the control service signs it over its build record and the
   Gateway keeps the record, as it does for the other kinds.
-- CLI-8: the Workspace stops starting `dbdatarunner`.
-- The Workspace's outbound list is kept in its state and edited on the console's Workspace page and with `dbdataworkspace outbound set`
-  (`GroupOutboundList`, built). When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client takes the gate's handler
+- CLI-8: the Workspace stops starting `dbdatakit-runner`.
+- The Workspace's outbound list is kept in its state and edited on the Workspace's Workspaces page (`OutboundList`) and with
+  `dbdatakit-workspace outbound set` (`GroupOutboundList`, built). When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client takes the gate's handler
   (`OutboundGate.CreateHttpHandler("nuget.restore")`), so the restore follows the list.
 
 ## Shared areas touched

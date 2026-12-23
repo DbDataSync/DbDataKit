@@ -43,8 +43,6 @@ Before any of it was built, a spike proved the parts the design rests on, in a t
 - The host service (`dbdatakit`, `docs/host-service.md`) starts the images on Linux, so the install tests use it.
 - SANDBOX-32: what the LGPL asks of a redistributed Bun (it includes JavaScriptCore), checked for the base image too, which carries Bun in
   `/opt/dbdatakit/workspace/bun` with its `LICENSE.md` in `/usr/share/licenses/dbdatakit/bun`.
-- PAGEFORMAT-12: whether the export component's Chromium and fonts go in the base image, in place of its release zips, `-export` image and Windows
-  leg.
 
 ## Shared areas touched
 
