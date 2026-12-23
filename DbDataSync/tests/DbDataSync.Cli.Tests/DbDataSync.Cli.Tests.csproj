@@ -31,6 +31,8 @@
     <ProjectReference Include="..\..\src\DbDataSync.Cli\DbDataSync.Cli.csproj" />
     <!-- a real dbdatakit-runner server, in process, that a replication set is published to (plan 28c, E08: PackagePublishOnRealRunnerTests) -->
     <ProjectReference Include="..\..\..\DbDataRunner\src\DbDataRunner.Server\DbDataRunner.Server.csproj" />
+    <!-- the test console that admits that runner and calls it as the console does -->
+    <DbDataKitReference Include="Testing.Suite" />
     <Using Include="DbDataKit.State" />
     <Using Include="DbDataKit.Web.Auth" />
     <Using Include="DbDataKit.Monitoring" />   <!-- plan 13, U04 -->
