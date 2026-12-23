@@ -804,7 +804,7 @@ DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresFailureTextTests.cs: 
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresNativeTypeTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresTableListingTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/SyncPositionLogTrackingTests.cs: 1
-DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 2
+DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TriggerAuditReaderTests.cs: 3
 DbDataSync/tests/DbDataSync.Libraries.Tests/DuckDbEngineTests.cs: 1
 DbDataSync/tests/DbDataSync.Libraries.Tests/LibraryLoadTests.cs: 3
@@ -1594,7 +1594,7 @@ Shared/src/DbDataKit.Sync.Core/Sql/SharedConnection.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeReader.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/IChangeWriter.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/PositionLogScope.cs: 1
-Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs: 7
+Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetPositionLog.cs: 4
 Shared/src/DbDataKit.Sync.Drivers.Abstractions/TargetTableMissingException.cs: 1
 Shared/src/DbDataKit.Sync.Drivers.Generic/ChangeApplyWriter.cs: 2
 Shared/src/DbDataKit.Sync.Drivers.Generic/DeleteInsertWriter.cs: 2

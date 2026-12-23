@@ -185,26 +185,6 @@ public abstract class TargetPositionLogTestsBase : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_target_that_holds_the_old_unit_table_is_refused_with_a_message_naming_it()
-    {
-        // plan 28c E17 (S8): "unit" became the position log as a clean break; a target with the old table is refused, never read
-        var state = new TargetPositionLog(Engine);
-        await state.EnsureAsync(_connection, CancellationToken.None);   // the schema exists, and the new table, so a concurrent pass is not refused by this test's old table
-        await state.RefuseOldTableAsync(_connection, null, CancellationToken.None);   // no old table: nothing to refuse
-        await ExecuteAsync($"CREATE TABLE {state.OldQualified} (unit_seq {IntType} NOT NULL PRIMARY KEY)");
-        try
-        {
-            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => state.RefuseOldTableAsync(_connection, null, CancellationToken.None));
-            Assert.Contains("dbdatasync.unit", refused.Message);
-            Assert.Contains("dbdatasync.position_log", refused.Message);
-        }
-        finally
-        {
-            await ExecuteAsync($"DROP TABLE {state.OldQualified}");
-        }
-    }
-
-    [Fact]
     public async Task A_writer_with_no_scope_writes_no_state_row()
     {
         var state = new TargetPositionLog(Engine);

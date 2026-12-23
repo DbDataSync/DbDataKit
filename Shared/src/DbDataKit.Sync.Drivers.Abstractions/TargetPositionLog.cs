@@ -146,38 +146,10 @@ public sealed class TargetPositionLog(PositionLogEngine engine)
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) == 1;
     }
 
-    /// <summary>The name the table had before plan 28c E17 renamed "unit" to "position log" (S8, owner 2026-11-14): a target that still holds it is refused, never read or migrated.</summary>
-    public string OldQualified => Oracle ? "DBDATAKIT_SYNC_UNIT" : $"{Schema}.unit";
-
-    private string OldExistsSql => Engine switch
-    {
-        PositionLogEngine.SqlServer => "SELECT CASE WHEN OBJECT_ID(N'dbdatasync.unit', N'U') IS NULL THEN 0 ELSE 1 END",
-        PositionLogEngine.Postgres => "SELECT CASE WHEN to_regclass('dbdatasync.unit') IS NULL THEN 0 ELSE 1 END",
-        PositionLogEngine.MySql => "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'dbdatasync' AND table_name = 'unit'",
-        _ => "SELECT COUNT(*) FROM user_tables WHERE table_name = 'DBDATAKIT_SYNC_UNIT'",
-    };
-
-    /// <summary>
-    /// Refuses a target that holds the state table under its old name (<see cref="OldQualified"/>): a clean break (plan 28c E17, S8), so the old rows are neither read nor
-    /// copied, and the message names the table so that an administrator drops it (or renames it, when its history is wanted) before the next pass.
-    /// </summary>
-    public async Task RefuseOldTableAsync(DbConnection connection, DbTransaction? transaction, CancellationToken cancellationToken)
-    {
-        using var command = Command(connection);
-        command.Transaction = transaction;
-        command.CommandText = OldExistsSql;
-        if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) != 1) return;
-        throw new InvalidOperationException(
-            $"The target holds Sync's state table under its old name, {OldQualified}; it is now {Qualified} (the position log, plan 28c E17) and the old table is not read or moved. " +
-            $"Drop {OldQualified} (or rename it to {Qualified} with its columns unit_seq and unit_id renamed entry_seq and entry_id, to keep its history), then run the replication again.");
-    }
-
-    /// <summary>Creates the schema, the table and its index when they are missing. Two passes creating at once are safe: the loser looks again and goes on when the table is there.
-    /// A target that holds the table under its old name is refused (<see cref="RefuseOldTableAsync"/>).</summary>
+    /// <summary>Creates the schema, the table and its index when they are missing. Two passes creating at once are safe: the loser looks again and goes on when the table is there.</summary>
     public async Task EnsureAsync(DbConnection connection, CancellationToken cancellationToken)
     {
         if (await ExistsAsync(connection, cancellationToken).ConfigureAwait(false)) return;
-        await RefuseOldTableAsync(connection, null, cancellationToken).ConfigureAwait(false);
         try
         {
             foreach (var statement in CreateStatements)
