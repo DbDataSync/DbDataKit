@@ -152,8 +152,10 @@ test('first run: invitation, passkey, sign-in, users, servers', async ({ page, c
   await page.getByTestId('copy-submit').click()
   await expect(page.getByTestId('copy-failed')).toContainText('did not accept the copy')
 
-  // One view across the servers: the Gateway answers and nothing is failing (the rows themselves are tested on what the servers return)
+  // One view across the servers: every server answers, and the links between the console and the servers that joined it are OK, nothing failing
+  // (the rows themselves are tested on what the servers return)
   await page.goto('/monitoring')   // the rail inside a server's screens is that product's own
-  await expect(page.getByTestId('monitoring-none')).toBeVisible()
+  await expect(page.getByTestId('monitoring-row').filter({ hasText: 'This console' }).filter({ hasText: 'Gateway one' })).toHaveAttribute('data-state', 'ok')
+  await expect(page.locator('[data-testid="monitoring-row"]:not([data-state="ok"])')).toHaveCount(0)
   await expect(page.getByTestId('monitoring-problem')).toHaveCount(0)
 })

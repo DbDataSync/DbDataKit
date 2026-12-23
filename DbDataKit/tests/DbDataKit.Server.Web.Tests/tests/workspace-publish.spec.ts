@@ -257,7 +257,8 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   const published = done.getByTestId('wsp-published')
   await expect(published).toBeVisible({ timeout: 60_000 })
   await expect(published).toHaveAttribute('data-version', '1')
-  await expect(published).toContainText(`to ${managementUrl}`)
+  // the address the Gateway joined the console with: its management listener's
+  await expect(published).toContainText(`to https://127.0.0.1:${gateway.managementPort}`)
   await expect(done.locator('[data-testid="wsp-publish-step"]').first()).toContainText(`Read build ${await done.getAttribute('data-build')}`)
   // the console's record of the deploy, with where it went and the version
   await expect(done.locator('[data-testid="wsp-deploy-record"][data-outcome="ok"]')).toContainText(`to ${gatewayName}`)
