@@ -66,10 +66,10 @@ Under `96601f27^:Shared/web/sync/src/`, with the old Sync API call each used and
   `RunnerHistoryNotice.tsx`, `RunnerStatusRow.tsx`, `RunningCounts.tsx`, `ReplicationRunnerPanel.tsx`, `pages/RunnerPage.tsx`, `RunnerLinkCard.tsx`,
   `runnerPublish.ts`, `VerificationPanel.tsx`'s results and `VerificationResultPage.tsx`, `api/useRunHub.ts` (SignalR), the tracking card's live state
   and catch-up, and the connection list's reachable column and **Test all**.
-- **Outside a replication** (SYNC's open design "Outside a replication"; the connection pages are SANDBOX's): the Replications list's table (`pages/ReplicationsPage.tsx` apart from
-  its form), the Connections list and page (`ConnectionsPage.tsx`, `ConnectionEditPage.tsx`, `connection-edit/RunLoginCard.tsx`,
-  `connection-edit/ConnectionTestCard.tsx`), the Scripts list and page (`ScriptsPage.tsx`, `ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`).
-  Connections and scripts are edited in Files (the generated forms, the Scripts tab) meanwhile.
+- **Outside a replication** (SYNC's open design "Outside a replication"): the Replications list's table (`pages/ReplicationsPage.tsx` apart from
+  its form), the Scripts list and page (`ScriptsPage.tsx`, `ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`); scripts are edited in Files
+  (the Scripts tab) meanwhile. Not ported: the Connections list and page; slots use the one slot form, and the console's connection form fills them
+  (CONNECTIONS).
 - **Row previews**: `PreviewGrid.tsx` is not restored; **Preview rows** on a mapping (`MappingRowsPreview.tsx`) shows a mapping's or a query source's first rows, read by a Runner task and never kept.
 - **Version Control** (`HistoryPanel.tsx`, `components/DiffViewer.tsx` as used there): the Files area's History, Changes and a file's earlier texts.
 - **Preview SQL** (`MappingPreview.tsx`): the statements of a pass need the drivers with a connection and the read position; SYNC's open design.
@@ -93,8 +93,7 @@ Left on the old server: everything in `Runner/`, `Hubs/`, `RunsController`, `Rep
 `ReplicationTrackingController`, the read-state and position routes of `TableMappingsController`, `PreviewController`, `QualityController`,
 `LineageController`, the admin, driver, library and files controllers. Not ported in this pass because only the screens outside a replication used them
 (SYNC's open design "Outside a replication"): a script's compile (`ScriptsController` compile) and where each script is bound
-(`Services/ScriptUsageScanner.cs`), a driver's capabilities by type (`/api/drivers/{type}/capabilities`), a driver's connection parameters
-(`connection-parameters`, `Services/ParameterCheck.cs`) and a connection's credential source (`credential-source`). The ported services run in the
+(`Services/ScriptUsageScanner.cs`), and a driver's capabilities by type (`/api/drivers/{type}/capabilities`). The ported services run in the
 Workspace's process on Sync's libraries in `Shared/src/DbDataKit.Sync.*` (`DbDataWorkspace/README.md`).
 
 ## First slice
@@ -158,7 +157,7 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SYNCAUTHORING-6 | Documentation and coverage: `docs/ui-coverage.md` names every Designer page and its stories; the `docs/ui-editors.md` rows of `sync-task-config`, `sync-mapping-config`, the checks and the verification checks name the Designer screens and Files (the rows of the connections and `sync-script-config` keep Files and say the Designer does not cover them yet); `docs/authoring-parity.md`'s Sync rows; the Sync part of `DbDataWorkspace/README.md` says what the Designer covers (inside a replication), that connections and scripts are edited in Files, and that monitoring is the Runner's screens; the shots under `DbDataSync/screenshots/golden-path/` that show a replication's authoring are retaken from the stories | none | S | `scripts/check_ui_coverage.py` and `scripts/check_ui_editors.py` pass with the new rows; the stories run in CI |
+| SYNCAUTHORING-6 | Documentation and coverage: `docs/ui-coverage.md` names every Designer page and its stories; the `docs/ui-editors.md` rows of `sync-task-config`, `sync-mapping-config`, the checks and the verification checks name the Designer screens and Files (the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` keeps Files until the slot form (CONNECTIONS); `sync-script-config` keeps Files); `docs/authoring-parity.md`'s Sync rows; the Sync part of `DbDataWorkspace/README.md` says what the Designer covers (inside a replication), that connections and scripts are edited in Files, and that monitoring is the Runner's screens; the shots under `DbDataSync/screenshots/golden-path/` that show a replication's authoring are retaken from the stories | none | S | `scripts/check_ui_coverage.py` and `scripts/check_ui_editors.py` pass with the new rows; the stories run in CI |
 
 ## Needs from other subjects
 
@@ -170,11 +169,7 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 - CLI: Sync's check and package are in `Shared/src` (`DbDataKit.Sync.Packaging`, beside Sync's configuration model, slot list, driver registry
   and column reader in `Shared/src/DbDataKit.Sync.*`), and the Workspace calls them in process. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
   CLI-4 changes the form of the runtime package that holds the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`).
-- AUTHORING-17, after the slice: `facts` (`docs/authoring-metadata.md`). **Set up for development** is built: it stores the login, copies the draft's
-  connection to the Runner and binds the slot (`docs/authoring-metadata.md`, "Before anything is published: Set up for development"). The Designer
-  places the shared **Set up for development**, **Test** and **Describe columns** already (`ChannelReads.tsx` of `@dbdatakit/sync-ui`); the connection
-  test is the console's
-  `POST /api/workspace-catalog/{workspace}/{project}/binding-test` (`docs/authoring-metadata.md`, "Testing a connection").
+- AUTHORING-17: `facts` (`docs/authoring-metadata.md`).
 - TESTING-1: its stories of the Sync forms stay the stories of the Files area; this subject's stories cover the Designer (no story is written twice).
 - SYNC-3: reconcile deletes and resync stay paused; they come back with the monitoring pass, not in the Designer's authoring screens.
 
