@@ -82,7 +82,7 @@ public sealed class IntegrationProjectKind(IntegrationBuildSettings settings) : 
             "Equal(1L, sim.Counted(Integration.HelloCounters.Greetings));", "sim.Dispose();", "");
         var readme = $"# {title ?? id}\n\nAn integration for the Runner. `package.yaml` lists the tasks (schedule, triggers, inputs, connection slots, limits), `src/` holds the job classes, `tests/` the tests.\n"
             + "Secrets are never in a file: a connection slot is bound to a connection on the Runner, and a connection names its secret by reference (`dbdatakit:<service>:<kind>:<name>`).\n"
-            + "Check, build (which runs the tests first) and publish from the Workspace; `docs/integrations.md` of the suite has the whole picture.\n";
+            + "Check, build, run the tests (in the Workspace's sandbox) and publish from the Workspace; `docs/integrations.md` of the suite has the whole picture.\n";
         return [File("package.yaml", manifest), File("src/hello.csx", job), File("tests/hello.csx", test), File("README.md", readme)];
     }
 

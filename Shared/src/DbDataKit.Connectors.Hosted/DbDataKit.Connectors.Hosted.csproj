@@ -10,7 +10,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
-    <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound.List\DbDataKit.Outbound.List.csproj" />   <!-- OutboundRefusedException: a connection the outbound list refused deep in a client -->
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs.Testing\DbDataKit.Jobs.Testing.csproj" />   <!-- TestConnections: a FakeFileShare and recorded HTTP as a slot's connection -->
