@@ -1,5 +1,5 @@
 using DbDataKit.Sync.Core.Secrets;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 
 namespace DbDataSync.State.Tests;
 

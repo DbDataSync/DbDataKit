@@ -1,6 +1,6 @@
 using DbDataKit.Sync.Drivers.Abstractions;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>The static compatibility check's result for one driver against its required, installed
 /// library — phase 109j item 2/3. Never a hard failure signal by itself; every caller (<c>library

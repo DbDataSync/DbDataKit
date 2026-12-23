@@ -1,7 +1,7 @@
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Config.Git;
-using DbDataSync.Libraries;
+using DbDataKit.Sync.Libraries;
 using Microsoft.Data.SqlClient;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
