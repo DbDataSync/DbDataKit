@@ -260,7 +260,7 @@ internal sealed class DuckFlightSqlServer(InProcessFlightSqlServer.ServerState s
         }
         catch (DuckDBException ex)
         {
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "DuckDB: " + ex.Message));
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "DuckDB: " + ex.Message, ex));
         }
         finally { Interlocked.Decrement(ref state.Concurrent); }
     }

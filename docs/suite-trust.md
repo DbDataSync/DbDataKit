@@ -17,6 +17,19 @@ The console opens the suite's authority when it first starts. It makes three key
 - **The issuing key**, which signs trusted suite peers' certificates.
 - **The policy key**, which signs the published policy.
 
+Each certificate names its key, so no two keys anywhere share a name. The tag is the first 16 hex digits of the key's identifier:
+
+```
+CN=DbDataKit suite root 5c1e9a07d3b2f468 console-7f3a
+CN=DbDataKit suite issuing key 0a4d7c2e91b8f356
+CN=DbDataKit suite policy key e83f0b6c2d17a945
+```
+
+Windows looks for a certificate's issuer by name. When a trusted suite peer on Windows presents its certificate, .NET adds the issuing key's
+certificate and the root to the machine's Intermediate Certification Authorities store, because Windows' TLS sends only the certificates it finds
+in a store. Adding the root there does not make Windows trust it. A machine that holds the certificates of a replaced key or of another suite never
+takes one of them for the issuer it is looking for, because their names differ.
+
 The console keeps the keys in its secret store. Export the root as soon as the console is set up, so it is kept off the console's volume:
 
 ```
@@ -83,6 +96,13 @@ The joining trusted suite peer makes its own key, which never leaves it, and sen
 answers it with the join. A renewed console certificate never breaks a join, because the command pins the root. The console lists the server as soon as it issues the
 certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
 up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
+
+Before it spends the token, the console calls the server back at the address the join names and checks that the server presents the certificate the
+join names. A server that has not joined yet names the certificate it serves until then. A server that holds a suite certificate serves that one, so a
+join it makes again names the suite certificate. This happens when the host service makes a service's container again at an upgrade and writes a new
+join request for it: the Runner or the Gateway joins again under its instance id and gets a new suite certificate. Were the join to name the other certificate, the
+console would refuse every try with `it presented the certificate sha256:11a3..., not sha256:4195... as the join said` and cancel the token after
+its last try.
 
 TLS never sends the root itself, so the joining trusted suite peer first reads the root from `GET /api/v1/trust/root` on the console's listener for peers.
 It keeps the root only when its fingerprint is the one in the command. Every call after that, the join included, takes only a console certificate

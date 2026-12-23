@@ -44,7 +44,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         if (mapping.Sources.Count != 1) throw new PreviewException($"The mapping '{mapping.Name}' has {mapping.Sources.Count} sources; a preview reads a mapping of one source.");
         SourceTableRef source;
         try { source = EndpointResolution.ResolveSource(task, mapping.Sources[0]); }
-        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}"); }
+        catch (InvalidOperationException ex) { throw new PreviewException($"The mapping '{mapping.Name}': {ex.Message}", inner: ex); }
 
         var (connection, driver) = await connections.OpenAsync(source.ConnectionName, CredentialRole.Run, ct).ConfigureAwait(false);
         await using (connection)
@@ -95,7 +95,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
             catch (DbException ex)
             {
                 throw new PreviewException($"The read of {label} for the mapping '{mapping.Name}' fails on '{source.ConnectionName}': {DriverFailures.DescribeForThePerson(ex, driver.DriverType)}",
-                    $"The read of {label} for the mapping '{mapping.Name}' fails on '{source.ConnectionName}'. The database's reason went to the person who asked and is not kept.");
+                    $"The read of {label} for the mapping '{mapping.Name}' fails on '{source.ConnectionName}'. The database's reason went to the person who asked and is not kept.", ex);
             }
 
             return new MappingPreviewAnswer(task.Name, mapping.Name, source.ConnectionName, label, columns, rows, more, limit);
@@ -119,11 +119,11 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
         {
             throw new PreviewException(string.IsNullOrWhiteSpace(mappingText)
                 ? $"The published version has no mapping '{mapping}' of the replication '{replication}'. Publish the draft that has it first."
-                : $"The published version has no replication '{replication}'. Publish the draft that has it first.");
+                : $"The published version has no replication '{replication}'. Publish the draft that has it first.", inner: ex);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or FormatException or YamlDotNet.Core.YamlException or ConfigValidationException or MappingLoadingException)
         {
-            throw new PreviewException($"The mapping '{mapping}' of '{replication}' does not read: {ex.Message}");
+            throw new PreviewException($"The mapping '{mapping}' of '{replication}' does not read: {ex.Message}", inner: ex);
         }
     }
 
@@ -157,7 +157,7 @@ public sealed class MappingPreview(ConfigRepository config, IConnectionFactory c
 /// A preview or a trial that cannot be made as asked, in words a person can act on. <paramref name="kept"/> is what the run's record may keep of it: a database's own reason can quote a value of the table
 /// (a conversion that failed on a value), so that reason goes only to the person, in the run's answer, and the record says where it went.
 /// </summary>
-public sealed class PreviewException(string message, string? kept = null) : Exception(message)
+public sealed class PreviewException(string message, string? kept = null, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>What the run's record keeps: the message, or words without the database's reason.</summary>
     public string Kept { get; } = kept ?? message;

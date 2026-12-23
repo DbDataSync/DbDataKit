@@ -181,7 +181,7 @@ public sealed class OracleFlashbackReader(OracleDialect dialect)
                 "unavailable — Oracle exposes no queryable oldest-surviving SCN the way a trigger-audit " +
                 "shadow table's own MIN(seq) does; retention is governed by UNDO_RETENTION and undo " +
                 "tablespace size, not by a value this reader can read directly",
-                "Flashback Version Query");
+                "Flashback Version Query", ex);
         }
 
         await using (reader)

@@ -82,7 +82,7 @@ public sealed class StagingServerTests
         try { return await h.WaitAsync(async () => (await h.GetAsync("/api/v1/definitions/integration/sample")).Body is { } body && condition(body) ? body : null, what, seconds); }
         catch (TimeoutException ex)
         {
-            throw new TimeoutException(ex.Message + "\nIt said: " + (await h.GetAsync("/api/v1/definitions/integration/sample")).Body?.ToJsonString());
+            throw new TimeoutException(ex.Message + "\nIt said: " + (await h.GetAsync("/api/v1/definitions/integration/sample")).Body?.ToJsonString(), ex);
         }
     }
 

@@ -29,7 +29,7 @@ public sealed class GroupTests
         try { return await h.WaitAsync(async () => (await h.GetAsync("/api/v1/status")).Body is { } body && condition(body) ? body : null, what, seconds); }
         catch (TimeoutException ex)
         {
-            throw new TimeoutException(ex.Message + "\nThe status said: " + (await h.GetAsync("/api/v1/status")).Body?.ToJsonString());
+            throw new TimeoutException(ex.Message + "\nThe status said: " + (await h.GetAsync("/api/v1/status")).Body?.ToJsonString(), ex);
         }
     }
 

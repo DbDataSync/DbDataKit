@@ -375,8 +375,17 @@ try {
         $firstRelease = ([regex]::Match((Split-Path $Release -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
         $secondRelease = ([regex]::Match((Split-Path $Second -Leaf), '^dbdatakit-v(.+)-linux-x64\.zip$')).Groups[1].Value
         $runnerBefore = (HostCommand 60 config show runner --json | ConvertFrom-Json).services[0].image
-        # the host's own container and its image, as `dbdatakit status` in the VM says them
-        function HostLine { ((HostCommand 120 vm run --folder $vm '--' status) -split "`n" | Where-Object { $_ -match '^host\s' }) -join '' }
+        # the host's own container and its image, as `dbdatakit status` in the VM says them. The host writes its record once every service runs and
+        # passes its health check, which can be after the console lists them all (a service's first health check comes after its start), so the
+        # line is asked for until it is there
+        function HostLine {
+            for ($i = 0; $i -lt 60; $i++) {
+                $line = ((HostCommand 120 vm run --folder $vm '--' status) -split "`n" | Where-Object { $_ -match '^host\s' }) -join ''
+                if ($line) { return $line }
+                Start-Sleep -Seconds 2
+            }
+            return ''
+        }
         $hostBefore = HostLine
         if (-not $hostBefore) { throw "dbdatakit status in the VM names no host container" }
         StopService

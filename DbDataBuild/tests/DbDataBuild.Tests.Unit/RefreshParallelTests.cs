@@ -148,7 +148,7 @@ public class RefreshParallelTests
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
             try { await Task.WhenAll(names.Select(n => Event($"{kind} {n}").Task.WaitAsync(limit.Token))); }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TimeoutException($"Nothing ended the hold '{hold}'."); }
+            catch (OperationCanceledException ex) when (!ct.IsCancellationRequested) { throw new TimeoutException($"Nothing ended the hold '{hold}'.", ex); }
         }
         public void Lock(string resource) { lock (gate) Locks.Add(resource); }
     }

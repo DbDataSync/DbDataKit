@@ -49,11 +49,11 @@ public sealed class LimitedExecutor(IQueryExecutor inner, ConcurrencyGate gate, 
     private async ValueTask<GateTicket> EnterAsync(CancellationToken cancellationToken)
     {
         try { return await gate.EnterAsync(user, cancellationToken).ConfigureAwait(false); }
-        catch (PoolAcquireTimeoutException)
+        catch (PoolAcquireTimeoutException ex)
         {
             refused?.Invoke(source, user);
             throw new RpcException(new Status(StatusCode.ResourceExhausted,
-                $"Data source '{source}' is busy: too many queries are running. Try again shortly."));
+                $"Data source '{source}' is busy: too many queries are running. Try again shortly.", ex));
         }
     }
 

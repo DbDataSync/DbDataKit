@@ -209,8 +209,15 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         var name = service == HostStateServer.Service && stateServer is not null ? stateServer.ContainerName
             : service == VaultNodeContainerSpec.Service && VaultNode is { } node ? node.ContainerName
             : settings.Services.FirstOrDefault(s => s.Name == service) is { } hosted ? ContainerName(hosted) : null;
-        if (name is null || await platform.FindAsync(name, cancel) is not { } found || found.Host != settings.Prefix) return null;
-        return await logs.TailAsync(found.Id, lines, cancel);
+        if (name is null) return null;
+        // a container the host removes between the look and the read (it makes a service's container again, or a handover takes it back) is looked for
+        // once more, so the output read is that of the container now under the name
+        for (var look = 0; look < 2; look++)
+        {
+            if (await platform.FindAsync(name, cancel) is not { } found || found.Host != settings.Prefix) return null;
+            if (await logs.TailAsync(found.Id, lines, cancel) is { } text) return text;
+        }
+        return null;
     }
 
     /// <summary>Watches the containers until <paramref name="cancel"/> ends, looking at them every <see cref="HostSettings.WatchSeconds"/>.</summary>
