@@ -8,7 +8,7 @@ using DbDataKit.State;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What the tests task is started with: the tests to run (names or files, comma separated; blank: every test), their tags and their kind.</summary>
 public sealed record TestsViewInput(string Tests = "", string Tags = "", string Kind = "");

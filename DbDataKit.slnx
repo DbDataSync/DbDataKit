@@ -143,6 +143,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.TaskHost/DbDataKit.Runner.TaskHost.csproj" />
+    <Project Path="Shared/src/DbDataKit.Runner.EngineHost/DbDataKit.Runner.EngineHost.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Changes/DbDataKit.Jobs.Changes.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs.Formats/DbDataKit.Jobs.Formats.csproj" />

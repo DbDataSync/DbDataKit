@@ -8,7 +8,7 @@ using DbDataKit.State;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What the preflight is started with: the connections whose status is read, comma separated (the default the manifest gives is every connection the plans use).</summary>
 public sealed record PreflightInput(string Connections = "");

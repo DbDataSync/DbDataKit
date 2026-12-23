@@ -6,7 +6,7 @@ using DbDataKit.Tracking.Build;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What a refresh task is started with: the connection and the plan (the manifest's inputs `connection` and `plan`, with the plan's default `default`).</summary>
 public sealed record RefreshInput(string Connection, string Plan = "default");
