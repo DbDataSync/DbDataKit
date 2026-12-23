@@ -140,11 +140,15 @@ public sealed class OutsideHttp : IDisposable
         throw new InvalidOperationException($"The slot '{grant.Slot}' is typed {type.Name}; the runner hands out a {nameof(ConnectionGrant)}, and a client of an http connection is an {nameof(OutsideHttp)}.");
     }
 
-    /// <summary>The secrets the runner handed a task, by the reference as written; nothing else resolves.</summary>
+    /// <summary>The secrets the runner handed a task, by the reference as written; nothing else resolves. Each value it gives is registered with the process's redactor.</summary>
     private sealed class GrantSecrets(IReadOnlyDictionary<string, string> values) : ISecretResolver
     {
-        public ValueTask<SecretValue> ResolveAsync(SecretRef reference, CancellationToken ct = default) =>
-            values.TryGetValue(reference.ToString(), out var value) ? ValueTask.FromResult(SecretValue.From(value)) : throw new SecretNotFoundException(reference.ToString());
+        public ValueTask<SecretValue> ResolveAsync(SecretRef reference, CancellationToken ct = default)
+        {
+            if (!values.TryGetValue(reference.ToString(), out var value)) throw new SecretNotFoundException(reference.ToString());
+            Redactor.Process.Register(value);
+            return ValueTask.FromResult(SecretValue.From(value));
+        }
     }
 
     /// <summary>The same for a connection file: loaded with the typed loader of HTTP connections (<see cref="ConnectionDefinitionLoader.LoadHttpConnection"/>), which refuses a file of another kind naming it. A file with errors is an <see cref="ArgumentException"/> that lists them.</summary>
