@@ -14,32 +14,22 @@ public sealed record ServerIdInput([property: Description("The server's instance
 /// <summary>The servers this console manages.</summary>
 public sealed record ServerList(IReadOnlyList<InstanceSummary> Servers);
 
-/// <summary>The servers that announced themselves and wait for an administrator to confirm them.</summary>
-public sealed record PendingServerList(IReadOnlyList<PendingSummary> Servers);
-
-public sealed record ServerPairInput(
-    [property: Description("The server's https address, such as https://runner.example:7840.")] string Url,
-    [property: Description("A pairing code made on that server.")] string Code,
-    [property: Description("What the console calls the server; the server's own name when left out.")] string? Name = null);
-
 public sealed record ServerLinkInput(
     [property: Description("The server that tells the other (a Runner): its id or name.")] string From,
-    [property: Description("The server it pairs with (a Gateway): its id or name.")] string To,
-    [property: Description("What the first server calls the second; the second's name, made into an id, when left out.")] string? Name = null);
+    [property: Description("The server it tells (a Gateway): its id or name.")] string To);
 
-public sealed record ServerLinked(string From, string To, string Name);
+/// <summary>What a link did: the Gateway's address added to the Runner group's <c>gateways</c>, and the policy rule that lets the Runner group call it (null when one already did).</summary>
+public sealed record ServerLinked(string From, string To, string Address, string? Rule);
 
 public sealed record ServerJoinInput(
     [property: Description("The server whose group the instance joins: its id or name.")] string Id,
-    [property: Description("The address of another instance of the group; left out to hand the key to the registered instance again.")] string? Url = null,
-    [property: Description("A pairing code made on that instance.")] string? Code = null);
+    [property: Description("The address of another instance of the group, which must present a suite certificate of the group; left out to hand the key to the registered instance again.")] string? Url = null);
 
 public sealed record ServerJoined(string Server, string? Instance, bool Already);
 
 public sealed record GroupKeyTakeInput(
     [property: Description("The server whose group's key the console takes (a Runner or a Gateway): its id or name.")] string Id,
-    [property: Description("The address of the instance of the group that sends its key; the registered instance when left out.")] string? Url = null,
-    [property: Description("A pairing code made on that instance, when an address is given.")] string? Code = null);
+    [property: Description("The address of the instance of the group that sends its key, which must present a suite certificate of the group; the registered instance when left out.")] string? Url = null);
 
 public sealed record GroupKeyTaken(string Server, string Instance, bool Changed);
 
@@ -50,7 +40,7 @@ public sealed record JoinTokenList(IReadOnlyList<WaitingJoinToken> Tokens);
 
 public sealed record JoinTokenCreateInput(
     [property: Description("What the token is for: host (the services of a machine's host service, named in services), or one server: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one).")] string Product,
-    [property: Description("The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
+    [property: Description("The role ceiling the console has on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
     [property: Description("The group the server joins; none when left out.")] string? Group = null,
     [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
     [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null,
@@ -59,14 +49,14 @@ public sealed record JoinTokenCreateInput(
 public sealed record JoinTokenIdInput([property: Description("The token's id, as join-token list gives it.")] string Id);
 
 /// <summary>
-/// The servers this console manages, as operations: list them, confirm or reject a server that announced itself, pair one by its code, link a Runner
-/// with a Gateway, join an instance to its group, forget one, and the join tokens a server joins with. The Servers screens (<see cref="InstancesController"/>,
-/// <see cref="JoinTokensController"/>) and an agent call these through the pipeline as the signed-in person. Each needs <c>admin</c> on the console, since
-/// pairing gives the console's signing key to another machine; the pipeline checks it, and nothing here does. <c>join-token create</c> stores a role
+/// The servers this console manages, as operations: list them, link a Runner group with a Gateway group, hand an instance its group's key, forget one,
+/// and the join tokens a server joins with. The Servers screens (<see cref="InstancesController"/>, <see cref="JoinTokensController"/>) and an agent call
+/// these through the pipeline as the signed-in person. Each needs <c>admin</c> on the console, since a join token admits a server to the suite and a
+/// link changes the trust policy; the pipeline checks it, and nothing here does. <c>join-token create</c> stores a role
 /// ceiling as data and <c>join-token list</c> shows the stored ones; both are marked so.
 /// Design: docs/agent-tools.md#the-consoles-servers
 /// </summary>
-public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRelay relay, PendingInstances pending, ConsoleJoins joins, ConsoleSettings settings, DbDataKit.State.IUserAccounts users, IServiceProvider services)
+public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleJoins joins, ConsoleSettings settings, DbDataKit.State.IUserAccounts users, IServiceProvider services)
 {
     private static IReadOnlyList<OperationNeed> Admin => [Need.OnServer(OperationRoles.Admin)];
 
@@ -75,35 +65,14 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private static Traits GivesSecret => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward;
 
     public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem", EffectClass.OfflineOnly,
-        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleCertificateRenewal)) as ConsoleCertificateRenewal))]))
+        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(s => Summarise(s, services.GetService(typeof(ConsoleSuiteTrust)) as ConsoleSuiteTrust))]))
     { Needs = Admin };
 
-    public Operation<ServerListInput, PendingServerList> PendingList => new("server", "pending-list", "Lists the servers that announced themselves and wait to be confirmed (never their codes)", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new PendingServerList([.. pending.All().Select(p => new PendingSummary(p.InstanceId, p.Name, p.Product, p.Url.AbsoluteUri, p.LastSeen))])))
-    { Needs = Admin };
-
-    public Operation<ServerIdInput, InstanceSummary> Confirm => new("server", "confirm", "Pairs with a server that announced itself and waits, giving it the console's signing key", EffectClass.RepoFilesOnly,
-        async (_, input, ct) => await PairedAsync(() => instances.ConfirmAsync(pending, input.Id, ct), ct))
-    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
-
-    public Operation<ServerIdInput, ServerDone> Reject => new("server", "reject", "Forgets a server that waits without pairing; it is listed again while it keeps announcing", EffectClass.RepoFilesOnly,
-        (_, input, _) => pending.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is waiting."))
-    { Needs = Admin, TargetInput = ["id"], Traits = Removes };
-
-    public Operation<ServerPairInput, InstanceSummary> Pair => new("server", "pair", "Pairs with a server by its address and a pairing code made on it, giving it the console's signing key", EffectClass.RepoFilesOnly,
-        async (_, input, ct) =>
-        {
-            if (!Uri.TryCreate(input.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
-                throw new OperationFailedException("The address is an https address, such as https://runner.example:7840.");
-            return await PairedAsync(() => instances.PairAsync(url, input.Code ?? "", input.Name, ct), ct);
-        })
-    { Needs = Admin, TargetInput = ["url"], AsksEveryTime = true, Traits = GivesSecret };
-
-    public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Pairs a Runner with a Gateway this console manages, so the Runner tells the Gateway's cache when it wrote data", EffectClass.RepoFilesOnly,
-        async (_, input, ct) => await LinkAsync(input, ct))
+    public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Links a Runner group with a Gateway group this console manages: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage", EffectClass.RepoFilesOnly,
+        (_, input, _) => Task.FromResult(WriteLink(input)))
     { Needs = Admin, TargetInput = ["from"] };
 
-    public Operation<ServerJoinInput, ServerJoined> Join => new("server", "join", "Hands an instance the key of its server's group (a Runner's), pairing it first when its address and a code are given", EffectClass.RepoFilesOnly,
+    public Operation<ServerJoinInput, ServerJoined> Join => new("server", "join", "Hands an instance the key of its server's group (a Runner's): the registered instance, or the one at an address, which must present a suite certificate of the group", EffectClass.RepoFilesOnly,
         async (_, input, ct) => await JoinAsync(input, ct))
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
 
@@ -138,39 +107,24 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true };
 
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
+    public IReadOnlyList<Operation> All => [List, Link, Join, GroupKeyTake, Forget, TokenList, TokenCreate, TokenCancel];
 
     private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
 
-    private async Task<InstanceSummary> PairedAsync(Func<Task<RegisteredInstance>> pair, CancellationToken ct)
+    private ServerLinked WriteLink(ServerLinkInput input)
     {
-        RegisteredInstance paired;
-        try { paired = await pair(); }
-        catch (PairingFailedException ex) { throw new OperationFailedException(ex.Message, ex); }
-        catch (IncompatibleServerException ex) { throw new OperationFailedException(ex.Message, ex); }
-        // a server whose group takes its key from the console (a Runner) is joined to its group at once; the pairing stands when that fails
-        var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinPairedAsync(paired, ct);
-        return Summarise(await instances.StatusAsync(paired, ct)) with { GroupJoin = join is { Ok: false } ? join.Error : null };
-    }
-
-    private async Task<ServerLinked> LinkAsync(ServerLinkInput input, CancellationToken ct)
-    {
-        if (instances.Registry.Find(input.From ?? "") is not { } publisher || instances.Registry.Find(input.To ?? "") is not { } target)
+        if (instances.Registry.Find(input.From ?? "") is not { } runner || instances.Registry.Find(input.To ?? "") is not { } gateway)
             throw NotFound("Both servers must be registered here.");
-        if (publisher.InstanceId == target.InstanceId) throw new OperationFailedException("A server cannot be paired with itself.");
-        var (from, to) = (await instances.StatusAsync(publisher, ct), await instances.StatusAsync(target, ct));
-        if (from.Product is null || !LinkRoutes.TryGetValue(from.Product, out var route) || to.Product != ServerProducts.Gateway)
-            throw new OperationFailedException($"Linking pairs a runner with a gateway; {publisher.Name} is {from.Product ?? "not reachable"} and {target.Name} is {to.Product ?? "not reachable"}.");
-
-        var name = string.IsNullOrWhiteSpace(input.Name) ? Slug(target.Name) : input.Name.Trim();
-        var (codeStatus, code) = await relay.CallAsync(target, HttpMethod.Post, PairingCodeIssuer.Path, new { name = $"{publisher.Name} ({LinkLabels[from.Product]})", minutes = 5 }, ct);
-        if (codeStatus != 200 || code?["code"]?.GetValue<string>() is not { } text)
-            throw new OperationFailedException($"{target.Name} would not make a pairing code: {code?["error"]?.GetValue<string>() ?? "no answer"}");
-
-        var (status, answer) = await relay.CallAsync(publisher, HttpMethod.Post, route, new { name, url = target.Url.AbsoluteUri.TrimEnd('/'), code = text }, ct);
-        return status == 200
-            ? new ServerLinked(publisher.Name, target.Name, name)
-            : throw new OperationFailedException($"{publisher.Name} could not pair with {target.Name}: {answer?["error"]?.GetValue<string>() ?? "no answer"}");
+        if (runner.Kind != DbDataKit.Trust.SuiteKinds.Runner || gateway.Kind != DbDataKit.Trust.SuiteKinds.Gateway)
+            throw new OperationFailedException($"Linking lets a Runner group tell a Gateway group of changed data; {runner.Name} is a {runner.Kind} and {gateway.Name} is a {gateway.Kind}.");
+        var config = services.GetRequiredService<ConsoleConfigRepository>();
+        var trust = services.GetRequiredService<ConsoleSuiteTrust>();
+        var (runnerFile, policyFile, rule, address) = ConsoleLinks.Write(config.Directory, runner, gateway);
+        config.Commit([runnerFile, policyFile], $"Link {runner.Name} with {gateway.Name}");
+        // the Runner group gets its settings on the next pass, and every server the new policy now
+        services.GetService<ConsoleConfigDistributionService>()?.Request();
+        trust.Republish();
+        return new ServerLinked(runner.Name, gateway.Name, address, rule);
     }
 
     private async Task<ServerJoined> JoinAsync(ServerJoinInput input, CancellationToken ct)
@@ -181,7 +135,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         Uri? url = null;
         if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
             throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
-        var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinAsync(group, url, input.Code, ct);
+        var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinAsync(group, url, ct);
         return join.Ok ? new ServerJoined(group.Name, join.Instance, join.Already) : throw new OperationFailedException(join.Error ?? "The instance could not join the group.");
     }
 
@@ -191,7 +145,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         Uri? url = null;
         if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
             throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
-        var take = await services.GetRequiredService<ConsoleGroupKeys>().TakeAsync(group, url, input.Code, ct);
+        var take = await services.GetRequiredService<ConsoleGroupKeys>().TakeAsync(group, url, ct);
         return take.Ok ? new GroupKeyTaken(group.Name, take.Instance, take.Changed) : throw new OperationFailedException(take.Error ?? "The group's key could not be taken.");
     }
 
@@ -242,38 +196,25 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         throw new OperationFailedException(token.SpentAt is not null ? "That token was already used: the server it was made for has joined." : "That token no longer works: it ended.") { Reason = OperationFailures.Conflict };
     }
 
-    /// <summary>The call that makes a server pair with a gateway, by product: the pairing a runner keeps to tell a gateway's cache that data changed.</summary>
-    private static readonly Dictionary<string, string> LinkRoutes = new(StringComparer.Ordinal) { [ServerProducts.Runner] = "/api/v1/gateways" };
-
-    private static readonly Dictionary<string, string> LinkLabels = new(StringComparer.Ordinal) { [ServerProducts.Runner] = "Runner" };
-
-    private static string Slug(string name)
-    {
-        var slug = new string([.. name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-')]).Trim('-');
-        return slug.Length == 0 ? "gateway" : slug;
-    }
-
     internal static InstanceSummary Summarise(InstanceStatus s) => Summarise(s, null);
 
-    internal static InstanceSummary Summarise(InstanceStatus s, ConsoleCertificateRenewal? renewal) => new(
-        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport,
-        Certificate: CertificateOf(s.Instance, renewal));
+    internal static InstanceSummary Summarise(InstanceStatus s, ConsoleSuiteTrust? trust) => new(
+        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.JoinedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport,
+        Certificate: trust is null ? null : CertificateOf(s.Instance, trust));
 
-    /// <summary>The server's management certificate as the console knows it, with the warning the Servers page shows when a renewal is due and has not happened.</summary>
-    public static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleCertificateRenewal? renewal, DateTimeOffset? now = null)
+    /// <summary>
+    /// The server's suite certificates as the console issued them, newest first, with the warning the Servers page shows when the newest one is in the
+    /// last third of its life: the server renews it itself two thirds of the way through, so one that has not is not reaching the console.
+    /// </summary>
+    public static CertificateSummary CertificateOf(RegisteredInstance instance, ConsoleSuiteTrust trust, DateTimeOffset? now = null)
     {
-        var current = DbDataKit.Web.Trust.TrustedCertificates.Current(instance.Trusted);
-        var state = renewal?.States.GetValueOrDefault(instance.InstanceId);
-        var notAfter = state?.NotAfter ?? current?.Expires;
-        var at = now ?? renewal?.Now ?? DateTimeOffset.UtcNow;
-        var window = renewal?.RenewBeforeDays ?? DbDataKit.Hosting.Certificates.CertificateOptions.DefaultRenewBeforeDays;
+        var issued = trust.CertificatesOf(instance.InstanceId);
+        var at = now ?? DateTimeOffset.UtcNow;
+        var newest = issued.FirstOrDefault(c => !c.Revoked);
         string? warning = null;
-        if (notAfter is { } end && (end - at).TotalDays < window)
-            warning = $"Its certificate ends {end:yyyy-MM-dd} and has not been renewed yet" + (state?.Problem is { } why ? $": {why}."
-                : state?.Checked is null ? ": the console has not reached it since it started." : ". The console renews it on a weekday during the day.");
-        else if (state?.NamesCovered == false)
-            warning = $"Its certificate no longer covers the server's names and has not been renewed yet" + (state.Problem is { } why ? $": {why}." : ".");
-        return new CertificateSummary(notAfter, instance.Renewed, state?.Checked,
-            [.. instance.Trusted.Select(c => new TrustedCertificateSummary(c.Fingerprint, c.Added, c.Expires, c.Seen, c.Fingerprint == current?.Fingerprint))], warning, state?.Problem);
+        if (newest.Name is not null && (newest.NotAfter - at).TotalDays < CertificateDescription.SuiteRenewBeforeDays)
+            warning = $"Its suite certificate ends {newest.NotAfter:yyyy-MM-dd} and it has not renewed it: a server renews its certificate itself two thirds of the way through its life, so this one has not reached the console's listener for peers. Its links on Monitoring say why.";
+        return new CertificateSummary(newest.Name is null ? null : newest.NotAfter, newest.Name is null ? null : newest.IssuedAt,
+            [.. issued.Select(c => new IssuedCertificateSummary(c.Name.ToString(), c.IssuedAt, c.NotAfter, c.Revoked))], warning);
     }
 }

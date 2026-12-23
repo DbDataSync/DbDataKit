@@ -104,7 +104,7 @@ flowchart LR
     end
 
     CON -->|"sign-in (OpenID Connect client)"| ID
-    CON -->|"management API with paired tokens:<br/>configure, run, approve"| SERVERS
+    CON -->|"management API, suite certificate and tokens:<br/>configure, run, approve"| SERVERS
     CON -->|"management API"| EDGE
     SERVERS -.->|"monitoring, audit, lineage<br/>(pulled by the console)"| CON
     EDGE -.->|"monitoring, run lineage"| CON

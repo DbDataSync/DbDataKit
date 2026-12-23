@@ -11,7 +11,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// A machine's join to a console on another machine: an administrator makes one single-use token for the machine's services, the host spends it over
-/// TLS pinned to the suite's root, and then asks, signed with its own key, for a join token for each service the token named. A token that
+/// TLS pinned to the suite's root, and then asks, with the suite certificate the join gave it, for a join token for each service the token named. A token that
 /// is reused, names other services or has ended is refused, and the refusal names why. The console's own state, on the run's test engine.
 /// </summary>
 public sealed class ConsoleHostsTests : IAsyncLifetime
@@ -87,28 +87,31 @@ public sealed class ConsoleHostsTests : IAsyncLifetime
             Assert.Equal(DbDataKit.Trust.SuiteKinds.Host, DbDataKit.Trust.SuiteCertificates.NameOf(issued)!.Kind);
         Assert.Equal(["gateway", "runner"], joined.Grants.Select(g => g.Service).Order());
         Assert.Equal("runner-1.example.com", Assert.Single(Hosts.List()).Machine);
+        var host = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(directory, "host-trust"), new PairableServer.MemoryKeys());
+        await host.KeepIssuedAsync(suiteKey, joined.Suite!, "from the join", console, ct);
 
         // the token works once: the same command again is refused, naming why
         var again = await RefusedAsync(() => HostJoinClient.JoinAsync(console, fingerprint, token, "runner-1.example.com", key, [new("runner", "eu")], ct, certificateRequest: NewRequest()));
         Assert.Contains("already used", again.Message);
 
         // a service the token named gets a token for its scope, made by the person who made the machine's
-        var runner = await HostJoinClient.TokenAsync(console, fingerprint, key, "runner", "eu", null, ct);
+        var runner = await HostJoinClient.TokenAsync(console, host, "runner", "eu", null, ct);
         Assert.False(runner.Listed);
         var record = app.Services.GetRequiredService<ConsoleJoins>().Tokens.All().Single(t => t.Verifier == JoinTokenText.VerifierFor(runner.Token));
         Assert.Equal(("runner", "eu", "runner-1.example.com (host service)"), (record.Product, record.Group, record.MadeByName));
         Assert.True(record.ExpiresAt <= DateTimeOffset.UtcNow + ConsoleHosts.ServiceTokenLifetime);
 
         // one it did not name, or a Runner of another group, gets none, and the refusal names the services the token named
-        var workspace = await RefusedAsync(() => HostJoinClient.TokenAsync(console, fingerprint, key, "workspace", null, null, ct));
+        var workspace = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "workspace", null, null, ct));
         Assert.Contains("the workspace is not among the services the token names (runner (group eu), gateway)", workspace.Message);
-        var main = await RefusedAsync(() => HostJoinClient.TokenAsync(console, fingerprint, key, "runner", null, null, ct));
+        var main = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "runner", null, null, ct));
         Assert.Contains("the runner is in the group main, and the token names the group eu", main.Message);
 
-        // a key the console does not know is refused, and so is the machine once it is forgotten
-        await RefusedAsync(() => HostJoinClient.TokenAsync(console, fingerprint, ConsoleSigningKey.Generate(), "runner", "eu", null, ct));
+        // a machine with no suite certificate sends nothing, and the machine that joined is refused once it is forgotten
+        var none = new DbDataKit.Trust.SuiteTrustFolder(Path.Combine(directory, "no-trust"), new PairableServer.MemoryKeys());
+        Assert.Contains("holds no suite certificate", (await Assert.ThrowsAsync<HostJoinException>(() => HostJoinClient.TokenAsync(console, none, "runner", "eu", null, ct))).Message);
         Assert.NotNull(Hosts.Forget("runner-1.example.com", "ada", "person"));
-        var forgotten = await RefusedAsync(() => HostJoinClient.TokenAsync(console, fingerprint, key, "runner", "eu", null, ct));
+        var forgotten = await RefusedAsync(() => HostJoinClient.TokenAsync(console, host, "runner", "eu", null, ct));
         Assert.Contains("does not know this machine", forgotten.Message);
 
         var audit = app.Services.GetRequiredService<AuditLog>();

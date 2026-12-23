@@ -4,10 +4,6 @@ user_credential_remove  reads-definitions,writes-definitions,deletes
 invite_create  reads-definitions,writes-definitions,outward
 invite_list  reads-definitions
 server_list  reads-definitions
-server_pending_list  reads-definitions
-server_confirm  reads-definitions,writes-definitions,outward
-server_reject  reads-definitions,writes-definitions,deletes
-server_pair  reads-definitions,writes-definitions,outward
 server_link  reads-definitions,writes-definitions
 server_join  reads-definitions,writes-definitions,outward
 group_key_take  reads-definitions,writes-definitions

@@ -11,7 +11,7 @@ using DbDataGateway.Server.Serving;
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// Entity models through the management API (plan 20 O10): a DbDataStore server, paired as a publishing client, publishes the master data models it manages, with their rules and approval, to the group; an
+/// Entity models through the management API (plan 20 O10): the console, as a publishing client, publishes the master data models it manages, with their rules and approval, to the group; an
 /// administrator may too. <c>PUT /api/v1/entity-models/{name}</c> (<c>{"model": "&lt;model/1 yaml&gt;", "data_source": "&lt;name&gt;", "expected_version": n}</c>) is refused unless the model loads, carries the
 /// name of the call, and its data source is one of this server's (for a publishing client, one it made); <c>GET</c> lists and reads, <c>DELETE</c> stops serving it. Every instance of the group serves what is published
 /// (<see cref="PublishedEntityModels"/>). The structure stays the store's server's to change: it publishes the model its tables have.

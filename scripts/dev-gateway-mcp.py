@@ -10,8 +10,8 @@ console.
 The tools it lists are the committed list `scripts/dev-gateway-mcp-tools.json`, under the module's own names (`semantic_model_list`,
 `approval_status`), so a session sees them from its start, before the instance runs. A call goes to `/mcp` on the Gateway's public listener, the
 address the Gateway pinned in `.dev/gateway/config/server.yaml`, which must be a loopback address, over TLS that trusts only the instance's own
-certificates (as the forwarder does), with the end user's token `.dev/gateway-end-user-token`. When the instance does not answer, the call returns the
-tool error "the development instance is not running; run `scripts/dev-instance.sh start`". The proxy never starts the instance.
+certificates (the console's, and the Gateway's self-signed one that its public listener serves), with the end user's token
+`.dev/gateway-end-user-token`. When the instance does not answer, the call returns the tool error "the development instance is not running; run `scripts/dev-instance.sh start`". The proxy never starts the instance.
 
 The end user is the Gateway's service account `development-end-user`, with the roles viewer and author on the Gateway and no other: it reads and
 drafts as an end user does, and cannot answer an approval. Its token is not the development administrator's (`.dev/token`).
@@ -44,12 +44,23 @@ _spec.loader.exec_module(dev_mcp)
 TOOLS_FILE = ROOT / "scripts" / "dev-gateway-mcp-tools.json"
 GOLDEN = dev_mcp.GOLDENS["gateway"]
 MCP_PATH = "/mcp"  # the module's path on the Gateway's public listener
+GATEWAY_CERTIFICATE = "dbdatagateway-selfsigned.cer"  # the certificate the Gateway serves there, under .dev/gateway
 
 # The end user: a service account of the Gateway's identity home, its roles there, and the file its token is kept in under .dev/.
 ACCOUNT = "development-end-user"
 ROLES = "viewer,author"
 TOKEN_FILE = "gateway-end-user-token"
 TOKEN_NAME = "development Gateway MCP proxy"
+
+
+def fingerprints(root: Path) -> set[str]:
+    """The SHA-256 of each certificate the proxy trusts: the console's, and the one the Gateway serves on its public listener, its self-signed
+    `.dev/gateway/dbdatagateway-selfsigned.cer` (DER, written beside its `.pfx`)."""
+    known = dev_mcp.fingerprints(root)
+    cer = dev_mcp.dev(root) / "gateway" / GATEWAY_CERTIFICATE
+    if cer.exists():
+        known.add(hashlib.sha256(cer.read_bytes()).hexdigest())
+    return known
 
 
 def endpoint(root: Path) -> tuple[str, str | None]:
@@ -70,6 +81,9 @@ class Proxy(dev_mcp.Forwarder):
 
     def __init__(self, root: Path = ROOT, tools_file: Path = TOOLS_FILE):
         super().__init__(root, tools_file)
+
+    def known(self) -> set[str]:
+        return fingerprints(self.root)
 
     def target(self, entry: dict) -> tuple[str, str | None, str, str]:
         if entry.get("route") != "gateway-mcp":
@@ -111,7 +125,7 @@ def end_user_token(program: list[str], root: Path = ROOT) -> int:
     none, the roles viewer and author on this Gateway (given again each time, so a role taken away comes back), and a token of the account (365 days).
     The Gateway's command line works on its state directly, so the Gateway need not be in development mode for it."""
     url, current = endpoint(root)
-    known = dev_mcp.fingerprints(root)
+    known = fingerprints(root)
     if current:
         status, _ = dev_mcp.post(url, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, current, known)
         if status == 200:
@@ -140,7 +154,7 @@ def end_user_token(program: list[str], root: Path = ROOT) -> int:
 def write_tools(root: Path = ROOT, out: Path = TOOLS_FILE) -> int:
     """The list of tools, made from the running module as the end user sees it."""
     url, bearer = endpoint(root)
-    status, answer = dev_mcp.post(url, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, bearer, dev_mcp.fingerprints(root))
+    status, answer = dev_mcp.post(url, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, bearer, fingerprints(root))
     if status != 200 or not isinstance(answer, dict) or "result" not in answer:
         raise dev_mcp.Refused(f"the Gateway's mcp module answered tools/list with {status}: {answer}")
     entries = [{"route": "gateway-mcp", "remote": tool["name"], "tool": tool} for tool in answer["result"]["tools"]]

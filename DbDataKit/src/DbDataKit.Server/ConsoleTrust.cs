@@ -105,8 +105,8 @@ public sealed class ConsoleTrust(ConsoleInstances instances, ConsoleRelay relay,
 
 /// <summary>
 /// Runs <see cref="ConsoleTrust"/> over the servers the console manages, and <see cref="ConsoleHome"/>, which sets the console's identity home up at the first Gateway: every registered server
-/// once after the console starts, a server that joined or paired at once (<see cref="Request"/>), and a server that could not be reached again later, waiting longer each time up to
-/// <see cref="LongestWait"/>. A server whose pass finished is not asked again until it joins or pairs again, or the console restarts.
+/// once after the console starts, a server that joined at once (<see cref="Request"/>), and a server that could not be reached again later, waiting longer each time up to
+/// <see cref="LongestWait"/>. A server whose pass finished is not asked again until it joins again, or the console restarts.
 /// </summary>
 public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust trust, ILogger<ConsoleTrustService> log, ConsoleHome? home = null, TimeProvider? clock = null) : BackgroundService
 {
@@ -122,7 +122,7 @@ public sealed class ConsoleTrustService(InstanceRegistry registry, ConsoleTrust 
     private readonly ConcurrentDictionary<string, bool> _done = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _wake = new(0);
 
-    /// <summary>Asks for a pass over this server now: it joined or paired, so its trust store may not have the key, even if an earlier pass found it there.</summary>
+    /// <summary>Asks for a pass over this server now: it joined, so its trust store may not have the key, even if an earlier pass found it there.</summary>
     public void Request(string instanceId)
     {
         _done.TryRemove(instanceId, out _);

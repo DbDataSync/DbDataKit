@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Sockets;
@@ -270,20 +271,19 @@ public sealed class GroupStateTests : IAsyncLifetime
             authority = tenant.Urls.Single() + "/t/v2.0";
             string[] entra = [$"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret"];
 
-            // the first instance makes the group's keys and is paired with a console; the second is given copies of the keys and the pairing, as an operator would
+            // the first instance makes the group's keys and joins a console; the second is given copies of the keys, as an operator would, and joins too
             var (dirA, dirB) = (Path.Combine(_root, "a"), Path.Combine(_root, "b"));
             var (a, managementA, identityA) = await ServingInstance(dirA, state, entra);
-            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
-            // the group's pairing codes are in its state (plan 20 O04)
-            var pairing = new PairingFiles(GatewayConfigFile.PathIn(dirA), Path.Combine(dirA, "pairing-codes.json"), a.Services.GetRequiredService<StateDatabase>());
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"), pairing.Codes().Create(ServerRole.Viewer | ServerRole.Operator | ServerRole.Admin).Code, console);
+            var console = GatewayConsole.Identity("console-1");
+            var paired = await GatewayConsole.AdmitAsync(a);
             var storeA = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirA });
             var storeB = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirB });
             foreach (var secret in new[] { GroupSessionKey.Secret })
                 using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                     await storeB.SetAsync(SecretName.Parse(secret), key!);
-            // the same instance id and paired console are the group's, in its state (plan 20 O04): nothing to copy
-            var (_, managementB, identityB) = await ServingInstance(dirB, state, entra);
+            // the same instance id is the group's, in its state: nothing to copy
+            var (b, managementB, identityB) = await ServingInstance(dirB, state, entra);
+            await GatewayConsole.AdmitAsync(b);
             using var atA = Browser(identityA);
             using var atB = Browser(identityB);
 
@@ -339,11 +339,11 @@ public sealed class GroupStateTests : IAsyncLifetime
             foreach (var browser in new[] { atA, atB })
                 Assert.Null(Cookie(await Send(browser, HttpMethod.Post, "/api/auth/passkey/complete", passkeyCookie, new StringContent(assertion, Encoding.UTF8, "application/json")), GatewayIdentityModule.Auth.SessionCookie));
 
-            // a management token the console sent to A is refused by B (the identity admin API is one of its calls)
+            // a management token the console sent to A is refused by B, which shares A's record of the tokens it took (the identity admin API is one of its calls)
             var managementToken = console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Admin));
             async Task<HttpStatusCode> Call(int port)
             {
-                using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(HttpMethod.Get, $"https://127.0.0.1:{port}/api/v1/identity/people");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, managementToken);
                 return (await http.SendAsync(request)).StatusCode;
@@ -396,12 +396,11 @@ public sealed class GroupStateTests : IAsyncLifetime
                     using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                         await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = other }).SetAsync(SecretName.Parse(secret), key!);
             var (b, _, _) = await ServingInstance(dirs[1], poll);
-            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
-                new PairingFiles(GatewayConfigFile.PathIn(dirs[0]), Path.Combine(dirs[0], "pairing-codes.json"), a.Services.GetRequiredService<StateDatabase>()).Codes().Create(ServerRole.Viewer | ServerRole.Operator | ServerRole.Admin).Code, console);
+            var console = GatewayConsole.Identity("console-1");
+            var paired = await GatewayConsole.AdmitAsync(a);
             async Task<HttpResponseMessage> Call(HttpMethod method, string path, string? body = null)
             {
-                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{path}");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Admin)));
                 if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -462,9 +461,9 @@ public sealed class GroupStateTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_console_pairs_once_through_any_instance_of_a_group_and_every_instance_is_that_server_with_one_certificate()
+    public async Task Every_instance_of_a_group_is_one_server_and_the_console_reaches_each()
     {
-        // plan 20 O04: the group's instance id, paired clients, pairing codes and self-signed certificate are in its state
+        // the group's instance id is in its state
         var (state, drop, engine) = ScratchState();
         try
         {
@@ -483,34 +482,24 @@ public sealed class GroupStateTests : IAsyncLifetime
                     await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[1] }).SetAsync(SecretName.Parse(secret), key!);
             var (b, managementB, _) = await ServingInstance(dirs[1], []);
 
-            // one certificate for the group, though each instance would have made its own
-            var thumbprint = a.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint;
-            Assert.Equal(thumbprint, b.Services.GetRequiredService<DbDataGateway.Server.Tls.GatewayOwnCertificate>().Current!.Thumbprint);
+            // each instance joins with the group's instance id; the command line of either machine says the same id
+            var paired = await GatewayConsole.AdmitAsync(a);
+            Assert.Equal(paired, await GatewayConsole.AdmitAsync(b));
+            var said = new StringWriter();
+            Assert.Equal(0, await DbDataGateway.Server.Hosting.Cli.RunAsync(["server", "id", "--repo", dirs[1]], new DbDataKit.Cli.CliContext(said, new StringWriter(), TextReader.Null)));
+            Assert.Contains(paired.InstanceId, said.ToString());
 
-            // the operator makes a code on the command line of the first instance's machine; the console redeems it through the second
-            var output = new StringWriter();
-            Assert.Equal(0, await DbDataGateway.Server.Hosting.Cli.RunAsync(["server", "pair", "--max-role", "viewer,operator,admin", "--repo", dirs[0]], new DbDataKit.Cli.CliContext(output, new StringWriter(), TextReader.Null)));
-            var code = System.Text.RegularExpressions.Regex.Match(output.ToString(), @"Pairing code: (\S+)").Groups[1].Value;
-            Assert.False(File.Exists(Path.Combine(dirs[0], "pairing-codes.json")));   // the code waits in the state, not in one instance's folder
-            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementB}"), code, console);
-
-            // every instance is that one server: the same id, the pinned certificate, and the console's token accepted
+            // every instance is that one server: the same id, and the console's token accepted
+            var console = GatewayConsole.Identity("console-1");
             foreach (var port in new[] { managementA, managementB })
             {
-                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(HttpMethod.Get, $"https://127.0.0.1:{port}/api/v1/about");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Viewer)));
                 var about = await http.SendAsync(request);
                 Assert.True(about.IsSuccessStatusCode, $"{port}: {about.StatusCode}");
                 Assert.Equal(paired.InstanceId, (string)JsonNode.Parse(await about.Content.ReadAsStringAsync())!["instance_id"]!);
             }
-            var clients = new StringWriter();
-            Assert.Equal(0, await DbDataGateway.Server.Hosting.Cli.RunAsync(["server", "clients", "--repo", dirs[1]], new DbDataKit.Cli.CliContext(clients, new StringWriter(), TextReader.Null)));
-            Assert.Contains("console-1", clients.ToString());
-
-            // the code is spent at every instance
-            await Assert.ThrowsAsync<PairingFailedException>(() => PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"), code, new ConsoleIdentity("console-2", ConsoleSigningKey.Generate())));
         }
         finally
         {
@@ -553,13 +542,12 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (b, _, _) = await ServingInstance(dirs[1], poll);
 
             // the Build server pairs with the group as a publishing client, through the first instance, and deploys as it does: the login, the data source, the model
-            var build = new ConsoleIdentity("build-1", ConsoleSigningKey.Generate());
+            var build = GatewayConsole.Identity("build-1");
             var groupState = a.Services.GetRequiredService<StateDatabase>();
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
-                new PairingFiles(GatewayConfigFile.PathIn(dirs[0]), Group: groupState).Codes().Create(ServerRoles.Close(ServerRole.Publisher)).Code, build, ClientKind.Server, build.Id);
+            var paired = await GatewayConsole.AdmitAsync(a);
             async Task<HttpResponseMessage> Call(HttpMethod method, string path, object? body = null)
             {
-                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{path}");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, build.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Publisher)));
                 if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
@@ -655,12 +643,11 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (b, _, _) = await ServingInstance(dirs[1], poll);
 
             // the store's server, paired with the group as a publishing client, publishes as it does (StorePublisher): the write login, the data source, the model
-            var store = new ConsoleIdentity("store-1", ConsoleSigningKey.Generate());
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
-                new PairingFiles(GatewayConfigFile.PathIn(dirs[0]), Group: a.Services.GetRequiredService<StateDatabase>()).Codes().Create(ServerRoles.Close(ServerRole.Publisher)).Code, store, ClientKind.Server, store.Id);
+            var store = GatewayConsole.Identity("store-1");
+            var paired = await GatewayConsole.AdmitAsync(a);
             async Task<JsonNode> Call(HttpMethod method, string path, object? body = null, HttpStatusCode expect = HttpStatusCode.OK)
             {
-                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{path}");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, store.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Publisher)));
                 if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
@@ -735,16 +722,15 @@ public sealed class GroupStateTests : IAsyncLifetime
 
     /// <summary>
     /// What a store's server publishes to the group (O10), as StorePublisher sends it: the login as a secret, the data source <c>mdm</c>, and the entity model on it, through the management API of the instance at
-    /// <paramref name="management"/> as a paired publishing client. Returns the group's server id, which the identity home's roles name.
+    /// <paramref name="management"/> as a publishing client of the console. Returns the group's server id, which the identity home's roles name.
     /// </summary>
-    private static async Task<string> PublishEntityModelAsync(string engine, string database, int management, string dataDirectory, StateDatabase groupState, string modelText)
+    private static async Task<string> PublishEntityModelAsync(string engine, string database, WebApplication instance, int management, string modelText)
     {
-        var publisher = new ConsoleIdentity("store-1", ConsoleSigningKey.Generate());
-        var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{management}"),
-            new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Group: groupState).Codes().Create(ServerRoles.Close(ServerRole.Publisher)).Code, publisher, ClientKind.Server, publisher.Id);
+        var publisher = GatewayConsole.Identity("store-1");
+        var paired = await GatewayConsole.AdmitAsync(instance);
         async Task<JsonNode> Manage(HttpMethod method, string path, object body)
         {
-            using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+            using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
             using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{management}{path}") { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
             request.Headers.Add(ManagementAuthentication.TokenHeader, publisher.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Publisher)));
             var response = await http.SendAsync(request);
@@ -793,7 +779,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (b, _, _, storeB) = await ServingInstance(dirs[1], withStore, "Gateway:Store:Listen");
             var groupState = a.Services.GetRequiredService<StateDatabase>();
 
-            var serverId = await PublishEntityModelAsync(engine, database, managementA, dirs[0], groupState, Model);
+            var serverId = await PublishEntityModelAsync(engine, database, a, managementA, Model);
             for (var i = 0; i < 100 && (b.Services.GetRequiredService<PublishedEntityModels>().Find("territories") is null
                 || !b.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("mdm")); i++) await Task.Delay(100);
 
@@ -907,7 +893,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var (app, management, _, appsPort) = await ServingInstance(dir, [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=apps", "--Gateway:Modules:2=identity",
                 "--Gateway:Apps:Home:ClientId=apps-host"], "Gateway:Apps:Listen", homeAtLocalhost: true);
             var groupState = app.Services.GetRequiredService<StateDatabase>();
-            await PublishEntityModelAsync(engine, database, management, dir, groupState, Model);
+            await PublishEntityModelAsync(engine, database, app, management, Model);
             for (var i = 0; i < 100 && (app.Services.GetRequiredService<PublishedEntityModels>().Find("territories") is null
                 || !app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue.DataSources.ContainsKey("mdm")); i++) await Task.Delay(100);
 
@@ -1022,12 +1008,11 @@ public sealed class GroupStateTests : IAsyncLifetime
             using (var key = await storeA.TryResolveAsync(SecretRef.Parse("secret:" + GroupSessionKey.Secret)))
                 await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirB }).SetAsync(SecretName.Parse(GroupSessionKey.Secret), key!);
             await ServingInstance(dirB, state);
-            var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
-            var paired = await PairingClient.PairAsync(new Uri($"https://127.0.0.1:{managementA}"),
-                new PairingFiles(GatewayConfigFile.PathIn(dirA), Path.Combine(dirA, "pairing-codes.json"), a.Services.GetRequiredService<StateDatabase>()).Codes().Create(ServerRole.Admin).Code, console);
+            var console = GatewayConsole.Identity("console-1");
+            var paired = await GatewayConsole.AdmitAsync(a);
             async Task<JsonNode> Call(HttpMethod method, object? body = null)
             {
-                using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+                using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
                 using var request = new HttpRequestMessage(method, $"https://127.0.0.1:{managementA}{DbDataKit.Config.Git.ConfigCopyApi.Route}");
                 request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, "ada", "Ada", ServerRole.Admin)));
                 if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");

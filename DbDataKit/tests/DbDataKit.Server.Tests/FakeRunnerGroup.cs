@@ -38,7 +38,7 @@ internal sealed class FakeRunnerGroup
 
     public static string Sha(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    public void Map(WebApplication server, PairingCodes codes, PairedClientsFile clients)
+    public void Map(WebApplication server)
     {
         IResult Needs(HttpContext c, ServerRole role, Func<IResult> then)
         {

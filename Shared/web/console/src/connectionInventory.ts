@@ -57,7 +57,7 @@ export function inventoryRows(server: InstanceSummary, answer: Answer): Inventor
 /** By server, then by name. */
 export const sortInventory = (rows: InventoryRow[]) => [...rows].sort((a, b) => a.serverName.localeCompare(b.serverName) || a.name.localeCompare(b.name))
 
-/** The connections of every paired server that reports them, each asked through the relay. A server that does not answer (an older one has no such call) is named in `problems`; the others still show. */
+/** The connections of every joined server that reports them, each asked through the relay. A server that does not answer (an older one has no such call) is named in `problems`; the others still show. */
 export async function loadInventory(servers: InstanceSummary[]): Promise<{ rows: InventoryRow[]; problems: { server: string; message: string }[] }> {
   const rows: InventoryRow[] = []
   const problems: { server: string; message: string }[] = []

@@ -75,7 +75,7 @@ export function blockLine(check: Pick<QualityCheck, 'blocking' | 'blocked_since'
 
 /** Why a block cannot be released from here, or null when it can: the server must offer it, and only an administrator releases. */
 export function releaseBlockedReason(server: QualityServer | undefined, isAdmin: boolean): string | null {
-  if (!server) return 'The server that evaluates this check is not paired any more.'
+  if (!server) return "The server that evaluates this check is no longer one of this console's servers."
   if (server.error) return `${server.server} did not answer: ${server.error}`
   if (!server.can_release) return `${server.server} has no release of a block: it ends when the check passes.`
   if (!isAdmin) return 'Releasing a block lets what depends on the dataset run on data that fails the check, so it needs the admin role.'
@@ -84,7 +84,7 @@ export function releaseBlockedReason(server: QualityServer | undefined, isAdmin:
 
 /** Why a check cannot be evaluated from here, or null when it can. */
 export function runBlockedReason(server: QualityServer | undefined, isAdmin: boolean): string | null {
-  if (!server) return 'The server that evaluates this check is not paired any more.'
+  if (!server) return "The server that evaluates this check is no longer one of this console's servers."
   if (server.error) return `${server.server} did not answer: ${server.error}`
   if (!server.can_run) return server.run_note ?? `${server.server} cannot evaluate on request.`
   if (!isAdmin) return 'Evaluating opens connections to the data, so it needs the admin role here (the server checks its own role too).'

@@ -291,8 +291,6 @@ public static partial class HostProgram
             await error.WriteLineAsync($"The host's master key in {settings.KeyFolder} cannot be used: {e.Message}");
             return 1;
         }
-        // the key a console on another machine knows this machine by, opened once when a service first needs a join token
-        var machineKey = new Lazy<DbDataKit.Web.Trust.ConsoleSigningKey>(master.MachineKey);
         var api = new HostApi(master.ServiceKey, loggers.CreateLogger<HostApi>())
         {
             State = settings.State,
@@ -363,7 +361,7 @@ public static partial class HostProgram
                 var host = new ServiceHost(settings, containers, loggers.CreateLogger<ServiceHost>())
                 {
                     Endpoints = endpoints,
-                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, () => machineKey.Value) : null,
+                    RemoteJoins = settings.Console is { } remote ? RemoteServiceJoins.For(remote, settings.SuiteTrust()) : null,
                     Trust = settings.Console is null ? null : new DbDataKit.Trust.SuiteTrustKeeper(settings.SuiteTrust(), () => settings.Console.Address, links: hostLinks),
                 };
                 api.Statuses = async ct => attested.Mark(await host.StatusAsync(ct));

@@ -68,12 +68,11 @@ public sealed class TaskWorkAndCheckpointApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-work-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Operator));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Operator);
 
-            var items = await client.CheckpointAsync(server, code, "sample", "dev", "ok", "watermark");
-            await client.EnqueueWorkAsync(server, null, "sample", "dev", "ok", "Request", "orders", "r2", "{}");
+            var items = await client.CheckpointAsync("sample", "dev", "ok", "watermark");
+            await client.EnqueueWorkAsync("sample", "dev", "ok", "Request", "orders", "r2", "{}");
 
             var one = Assert.Single(items);
             Assert.Equal(("k1", "17"), (one.Key, one.Parts["position"]));

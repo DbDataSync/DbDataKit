@@ -91,23 +91,22 @@ public sealed class OwnershipApiTests
         var directory = Directory.CreateTempSubdirectory("dbdr-own-client-").FullName;
         try
         {
-            var client = new RunnerPublishClient(new RunnerClientStore(directory), _ => null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Operator));
             var server = h.Url.ToString();
-            var code = h.NewCode(ServerRole.Operator);
 
-            var first = await client.ScheduleOfAsync(server, code, "sample", "dev", "ok");
+            var first = await client.ScheduleOfAsync("sample", "dev", "ok");
             Assert.Equal(("runner", "1"), (first.Owner, first.Version));
 
             // a day back on the clock the server runs on, to the minute: the runner keeps a task's decisions for a while only (TaskDecisions.Retention), so a fixed date drops out of it
             var today = DateTimeOffset.UtcNow;
             var handed = new DateTimeOffset(today.Year, today.Month, today.Day, today.Hour, today.Minute, 0, TimeSpan.Zero).AddDays(-1);
-            await client.SetOwnerAsync(server, null, "sample", "dev", "ok", "observe", "to compare", new ClientSeed(handed, "bob", handed.AddHours(-1)));
-            await client.ReportDecisionAsync(server, null, "sample", "dev", "ok", handed.AddMinutes(15), 0, false);
-            var decisions = await client.DecisionsAsync(server, null, "sample", "dev", "ok", handed);
+            await client.SetOwnerAsync("sample", "dev", "ok", "observe", "to compare", new ClientSeed(handed, "bob", handed.AddHours(-1)));
+            await client.ReportDecisionAsync("sample", "dev", "ok", handed.AddMinutes(15), 0, false);
+            var decisions = await client.DecisionsAsync("sample", "dev", "ok", handed);
             Assert.Equal([("old", handed.AddMinutes(15), false)], decisions.Select(d => (d.Source, d.At, d.Paused)));
 
-            await client.SetOwnerAsync(server, null, "sample", "dev", "ok", "runner", "cutover", new ClientSeed(handed, null, null));
-            var now = await client.ScheduleOfAsync(server, null, "sample", "dev", "ok");
+            await client.SetOwnerAsync("sample", "dev", "ok", "runner", "cutover", new ClientSeed(handed, null, null));
+            var now = await client.ScheduleOfAsync("sample", "dev", "ok");
             Assert.Equal(("runner", handed, false, 0, 0), (now.Owner, now.HandledUpTo, now.Paused, now.Running, now.Queued));
             Assert.NotNull(now.OwnerSetBy);
 
@@ -115,9 +114,9 @@ public sealed class OwnershipApiTests
             var viewerDirectory = Directory.CreateTempSubdirectory("dbdr-own-viewer-").FullName;
             try
             {
-                var viewer = new RunnerPublishClient(new RunnerClientStore(viewerDirectory), _ => null);
-                await viewer.ScheduleOfAsync(server, h.NewCode(ServerRole.Viewer), "sample", "dev", "ok");
-                var refused = await Assert.ThrowsAsync<RunnerClientException>(() => viewer.SetOwnerAsync(server, null, "sample", "dev", "ok", "old", null, null));
+                var viewer = RunnerPublishClient.ForLink(h.Link(ServerRole.Viewer));
+                await viewer.ScheduleOfAsync("sample", "dev", "ok");
+                var refused = await Assert.ThrowsAsync<RunnerClientException>(() => viewer.SetOwnerAsync("sample", "dev", "ok", "old", null, null));
                 Assert.Contains("operator role", refused.Message);
             }
             finally { try { Directory.Delete(viewerDirectory, true); } catch (IOException) { } }

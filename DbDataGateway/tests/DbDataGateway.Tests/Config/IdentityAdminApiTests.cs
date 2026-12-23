@@ -42,7 +42,7 @@ public sealed class IdentityAdminApiTests : IDisposable
     private static ManagementCaller Grace(ServerRole roles)
     {
         var now = DateTimeOffset.UtcNow;
-        var client = new PairedClient("console-1", "Console", [], ServerRole.Admin);
+        var client = new TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
         return new ManagementCaller(new ValidatedToken(client, "grace", "Grace Hopper", false, roles, new Dictionary<string, ServerRole>(), "token-" + Guid.NewGuid().ToString("N"), now, now.AddMinutes(5)));
     }
 

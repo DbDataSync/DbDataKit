@@ -7,7 +7,7 @@
     <AssemblyName>dbdatakit-proxy-x64</AssemblyName>
     <AssemblyName Condition="'$(RuntimeIdentifier)' == 'win-x86'">dbdatakit-proxy-x32</AssemblyName>
     <RootNamespace>DbDataOdbcProxy</RootNamespace>
-    <Description>The ODBC proxy: a Windows service that reads data sources through the machine's ODBC drivers, read-only, for the services of a paired console.</Description>
+    <Description>The ODBC proxy: a Windows service that reads data sources through the machine's ODBC drivers, read-only, for the services of the console it joined.</Description>
     <IsPackable>false</IsPackable>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>

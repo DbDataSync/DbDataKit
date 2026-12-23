@@ -114,8 +114,9 @@ public sealed class RunnerCliTests : IDisposable
         Assert.Equal(File.ReadAllText(file).ReplaceLineEndings("\n"), actual);
         // the shared nouns are there with their shared verbs, and the runner's own
         foreach (var noun in new[] { "server", "runs", "tasks", "label", "lineage", "package", "state", "cert", "health" }) Assert.Contains($"\n  {noun} ", actual);
-        foreach (var command in new[] { "server pair", "server clients", "server unpair", "package install", "tasks run", "tasks pause", "tasks resume", "label add", "label remove", "label list", "runs list", "state show", "state test", "state grants", "cert ensure", "cert renew" })
+        foreach (var command in new[] { "server id", "package install", "tasks run", "tasks pause", "tasks resume", "label add", "label remove", "label list", "runs list", "state show", "state test", "state grants", "cert ensure", "cert renew" })
             Assert.Contains($"  {command}", actual);
+        Assert.DoesNotContain("server pair", actual);
     }
 
     [Fact]
@@ -267,12 +268,13 @@ public sealed class RunnerCliTests : IDisposable
     }
 
     [Fact]
-    public async Task Pairing_state_and_cert_are_the_shared_verbs_on_the_runners_directory()
+    public async Task Server_state_and_cert_are_the_shared_verbs_on_the_runners_directory()
     {
-        var code = await Run("server", "pair", "--max-role", "operator");
-        Assert.Equal(0, code.Exit);
-        Assert.Contains("Pairing code:", code.Out);
-        Assert.Contains("No client is paired", (await Run("server", "clients")).Out);
+        // a runner that has not started has no instance id yet, and the pairing verbs are gone
+        var id = await Run("server", "id");
+        Assert.Equal(1, id.Exit);
+        Assert.Contains("no instance id yet", id.Error);
+        Assert.Equal(2, (await Run("server", "pair", "--max-role", "operator")).Exit);
 
         var state = await Run("state", "show");
         Assert.Equal(0, state.Exit);

@@ -7,7 +7,7 @@ namespace DbDataKit.Web.Trust;
 /// A join token's text and the key made from it: 128 random bits written as 26 lower-case base32 characters. The token never leaves the machine it is
 /// given to: a join carries a signature made with the Ed25519 key derived from it (<see cref="KeyFor"/>), and the console checks it with the public half
 /// it kept (<see cref="VerifierFor"/>). The console's join tokens (<c>JoinTokens</c>) and a machine's join of the host service use the same text.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 public static class JoinTokenText
 {

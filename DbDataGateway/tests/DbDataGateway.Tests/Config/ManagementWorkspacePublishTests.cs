@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Text.Json.Nodes;
 using DbDataKit.Deploy;
@@ -15,7 +16,7 @@ namespace DbDataGateway.Tests.Config;
 public sealed partial class ManagementTests
 {
     /// <summary>A deploy's call as the shared API's caller makes it: relative to <c>/api/v1/</c>, as a paired publisher client.</summary>
-    private sealed class WorkspaceLink(ManagementTests owner, ConsoleIdentity who, PairedServer server) : IDefinitionsLink
+    private sealed class WorkspaceLink(ManagementTests owner, ConsoleIdentity who, AdmittedGateway server) : IDefinitionsLink
     {
         public string Name => "the Gateway";
 

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, the person who redeemed an invitation, a server paired, confirmed, rejected,
+/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, the person who redeemed an invitation, a server joined,
 /// linked or forgotten, any other change made through the console's own API, and every <b>write</b> a person relays to a server (who, which server, the method and the path, the status). Reads are not recorded,
 /// and neither is a route that calls one of the console's operations (<see cref="OperationRoute"/>): the operation records that call (<see cref="ConsoleOperationAudit"/>).
 /// <para>
@@ -82,7 +82,7 @@ public static partial class ConsoleAuditTrail
 
     /// <summary>
     /// Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in, and every write of the servers
-    /// area: pairing, confirming, rejecting, linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, and every call of the Delivery page), which records the call itself.
+    /// area: linking, joining and forgetting a server, what an agent would be given of the knowledge, every write of the releases and of the connections of outside systems but the start of a provider's consent, and every call of the Delivery page), which records the call itself.
     /// </summary>
     public static bool OperationRoute(string method, string path) =>
         (HttpMethods.IsPost(method) && path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase))

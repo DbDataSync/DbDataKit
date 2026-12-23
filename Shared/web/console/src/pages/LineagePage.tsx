@@ -47,7 +47,7 @@ export function LineagePage() {
         {graph && (
           <div className="card" style={{ marginBottom: 14 }} data-testid="lineage-servers">
             <div className="card-body">
-              {graph.servers.length === 0 && <span data-testid="lineage-no-servers">No paired server keeps a lineage yet (Runners and Gateways do).</span>}
+              {graph.servers.length === 0 && <span data-testid="lineage-no-servers">No joined server keeps a lineage yet (Runners and Gateways do).</span>}
               {graph.servers.map((s) => (
                 <div key={s.server} data-testid="lineage-server" data-server={s.server}>
                   <strong>{s.server}</strong> <span className="hint">{serverNote(s)}</span>

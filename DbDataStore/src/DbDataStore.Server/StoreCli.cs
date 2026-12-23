@@ -4,7 +4,7 @@ namespace DbDataStore.Server;
 
 /// <summary>
 /// What <c>dbdatastore</c> answers without <c>--runner</c>. The program is the runtime of a Store model's package (<see cref="StoreRunnerEntry"/>) and a command line on a
-/// folder (<see cref="Router"/>: a model put into it, its tables made, the model published to the Gateways it is paired with, over the Gateway's per-kind routes until plan 30 PB02 retires them).
+/// folder (<see cref="Router"/>: a model put into it and its tables made; publishing is the console's).
 /// </summary>
 public static class StoreCli
 {
@@ -19,7 +19,7 @@ public static class StoreCli
 
     /// <summary>The command line on a folder (<c>--repo</c>, by default <see cref="StoreSettings.DefaultDirectory"/>): <c>model put|publish|unpublish</c>, <c>storage create</c>, <c>gateway add|list|remove</c>.</summary>
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
-        [StoreAdminCommand.Model(), StoreAdminCommand.Storage(), StoreAdminCommand.Proxy()],
+        [StoreAdminCommand.Model(), StoreAdminCommand.Storage()],
         typeof(StoreCli).Assembly.GetName().Version?.ToString() ?? "0");
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)

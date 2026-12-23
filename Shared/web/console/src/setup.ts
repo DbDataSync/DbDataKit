@@ -15,7 +15,7 @@ export interface SetupItemDef {
 
 export const SETUP_ITEMS: SetupItemDef[] = [
   { id: 'sign-in', title: 'Choose how people sign in', why: 'Passkeys are on from the start. Connect an identity home for Windows, OpenID Connect or Entra ID sign-in, and invite the people who need access.', to: '/users', unavailable: null },
-  { id: 'servers', title: 'Pair your first server', why: 'The console manages servers (the Workspace, a Runner, the Gateway). A server on this machine can be confirmed from its announcement; one on another machine is paired with its address and code.', to: '/instances', unavailable: null },
+  { id: 'servers', title: 'Join your first server', why: 'The console manages servers (the Workspace, a Runner, the Gateway). Each joins with a join token: Add a server on the Servers page gives the command to run on its machine.', to: '/instances', unavailable: null },
   { id: 'connections', title: 'Add your first connection', why: 'A connection says where the data is: one a Runner task uses, or a data source the Gateway serves.', to: '/connections', unavailable: null },
   { id: 'git-remotes', title: 'Connect a git remote for the configuration', why: 'Definitions are kept in a git repository so every change has an author and a history.', to: '/instances', unavailable: 'Not built yet (plan 22a GP19).' },
   { id: 'delivery-channels', title: 'Set up where alerts are sent', why: 'A delivery channel (mail, Slack, Teams or a signed webhook) is a connection the console sends through; alerts, reports and subscriptions use it.', to: '/delivery', unavailable: null },
@@ -67,7 +67,7 @@ export const setupApi = {
   skip: (item: string, skipped: boolean) => request<void>(`/api/setup/items/${encodeURIComponent(item)}`, { method: 'PUT', body: JSON.stringify({ skipped }) }),
 }
 
-/** Reads the facts: the users, the paired servers, the connections and the Workspace servers' projects. A page that does not answer counts as nothing there (the step stays to do). */
+/** Reads the facts: the users, the joined servers, the connections and the Workspace servers' projects. A page that does not answer counts as nothing there (the step stays to do). */
 export async function loadFacts(servers: InstanceSummary[], users: UserSummary[]): Promise<SetupFacts> {
   const workspaces = servers.filter((s) => s.reachable && s.product === PRODUCT.workspace)
   const projects = await Promise.all(workspaces.map(async (s) => {

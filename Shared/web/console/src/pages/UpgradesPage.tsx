@@ -7,7 +7,7 @@ import { ServerUpgrade } from './UpgradeServer'
 import { UpgradePlanPanel } from './UpgradePlanPanel'
 
 /**
- * What is available and the upgrade of one server at a time (plan 24a UC08 and UC09): the versions the release feed offers per product, each paired server's current and newest version with the mark for a release outside N and N-1,
+ * What is available and the upgrade of one server at a time (plan 24a UC08 and UC09): the versions the release feed offers per product, each joined server's current and newest version with the mark for a release outside N and N-1,
  * Check (download, verify, report: nothing changes), and Apply with the drain, swap and health progress and the rollback result. An image or a package install shows its command instead. Administrators only.
  */
 export function UpgradesPage() {
@@ -41,7 +41,7 @@ export function UpgradesPage() {
           <>
             <div className="card flush" data-testid="upgrades-products">
               <div className="grid-head" style={{ gridTemplateColumns: '1.4fr 3fr' }}><span>Product</span><span>Versions available</span></div>
-              {data.products.length === 0 && <div className="empty" data-testid="upgrades-no-products">No server is paired, so no product is looked up.</div>}
+              {data.products.length === 0 && <div className="empty" data-testid="upgrades-no-products">No server has joined, so no product is looked up.</div>}
               {data.products.map((p) => (
                 <div key={p.product} className="grid-row" style={{ gridTemplateColumns: '1.4fr 3fr' }} data-testid={`upgrades-product-${p.product}`}>
                   <span className="mono">{p.product}</span>

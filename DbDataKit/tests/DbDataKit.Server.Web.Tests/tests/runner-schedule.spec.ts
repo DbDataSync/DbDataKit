@@ -1,16 +1,14 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import fs from 'node:fs'
 import path from 'node:path'
-import { publishRunner, runnerServer, scratchDirectory } from '../playwright.config'
+import { publishRunner, runnerServer } from '../playwright.config'
 import { signInNewAdmin } from './people'
 import { publishThroughConsole } from './runner-publish'
 
 // Plan 33, UE06: who schedules a task, on the runner's own screens. The sample package of the runner's tests is published to the runner of `runner-publish.spec.ts` (the same fixture); its task `ok` is scheduled every hour. The story reads the owner of
 // the task (the runner, as nothing moved it), moves it to the publishing product (`old`: the runner stops queueing it), to `observe` (the runner records what it would queue) and back to the runner, which takes a position and a reason; it sees the
 // button wait for the reason and the position and say so, runs the task now with an input, and sees the owner in the Monitoring page. Not in the story: moving a Build plan from Monitoring (it needs a Build package active on the runner, which needs the
-// `dbdatabuild-runtime` package: the Build server's route is proved by its unit tests). It signs in a new administrator, so it sorts after identity-home; it shares its runner with `runner-publish.spec.ts` and finds the pairing there.
-const runnerName = 'Publish runner'
-const code = (file: string) => fs.readFileSync(path.join(scratchDirectory, file), 'utf8').trim()
+// `dbdatabuild-runtime` package: the Build server's route is proved by its unit tests). It signs in a new administrator, so it sorts after identity-home; it shares its runner with `runner-publish.spec.ts` and finds it joined to the console.
+const runnerName = publishRunner.name
 const task = (page: Page, key: string) => page.locator(`[data-testid="runner-task"][data-task="${key}"]`)
 
 async function instanceId(request: APIRequestContext): Promise<string | null> {
@@ -22,15 +20,8 @@ test('a task is moved between its publishing product, observation and the runner
   test.setTimeout(240_000)
   await signInNewAdmin(page, context, baseURL!, 'Scheduler One', `runner-schedule-${Date.now()}@example.com`)
 
-  // the runner is paired by the story before this one (runner-publish.spec.ts), or here when this one runs alone
-  if (!(await instanceId(request))) {
-    await page.goto('/instances')
-    await page.getByTestId('pair-url-input').fill(publishRunner.url)
-    await page.getByTestId('pair-code-input').fill(code('publish-runner-console-code.txt'))
-    await page.getByTestId('pair-name-input').fill(runnerName)
-    await page.getByTestId('pair-button').click()
-    await expect(page.getByTestId(`instance-row-${runnerName}`).getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
-  }
+  // the runner joined the console at its start
+  await expect.poll(() => instanceId(request), { timeout: 60_000, message: `the console does not list ${runnerName}` }).not.toBeNull()
   const id = (await instanceId(request))!
 
   // the sample package, served at once on the channel `dev`

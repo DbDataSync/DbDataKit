@@ -15,28 +15,31 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataRunner.Tests;
 
-/// <summary>A server client paired with a real runner as a Publisher (the pairing code made by <c>server pair --max-role publisher</c>), calling the publish API with tokens it signs itself.</summary>
+/// <summary>
+/// A client of a real runner that publishes (a Workspace's or a build's publisher, the most the console's token gives it named by <c>ceiling</c>), calling the publish
+/// API through the console with tokens the console signs under the client's own id, which is the owner its packages are stamped with.
+/// </summary>
 internal sealed class PublisherClient : IDisposable
 {
     private readonly ConsoleIdentity _self;
-    private readonly PairedServer _paired;
+    private readonly string _audience;
+    private readonly ServerRole _ceiling;
     private readonly HttpClient _http;
 
-    private PublisherClient(ConsoleIdentity self, PairedServer paired, HttpClient http) => (_self, _paired, _http) = (self, paired, http);
+    private PublisherClient(ConsoleIdentity self, string audience, ServerRole ceiling, HttpClient http) => (_self, _audience, _ceiling, _http) = (self, audience, ceiling, http);
 
     public string ClientId => _self.Id;
 
-    public static async Task<PublisherClient> PairAsync(RunnerHarness h, string id, ServerRole ceiling = ServerRole.Publisher)
-    {
-        var self = new ConsoleIdentity(id, ConsoleSigningKey.Generate());
-        var paired = await PairingClient.PairAsync(h.Url, h.NewCode(ceiling), self, ClientKind.Server, "ci " + id);
-        return new PublisherClient(self, paired, new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint)) { BaseAddress = h.Url });
-    }
+    public static async Task<PublisherClient> PairAsync(RunnerHarness h, string id, ServerRole ceiling = ServerRole.Publisher) =>
+        new(new ConsoleIdentity(id, h.Console.Key), h.InstanceId, ceiling,
+            new HttpClient(await h.SuiteConsole.HandlerAsync(DbDataKit.Trust.SuiteKinds.Runner, h.Settings.Group)) { BaseAddress = h.Url });
+
+    private string Token(string subject, ServerRole role) => _self.Issuer().Issue(new ConsoleTokenRequest(_audience, subject, subject, role & _ceiling));
 
     public async Task<(HttpStatusCode Status, JsonNode? Body)> SendAsync(HttpMethod method, string path, HttpContent? content = null, ServerRole role = ServerRole.Publisher, string subject = "ci")
     {
         using var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _self.Issuer().Issue(new ConsoleTokenRequest(_paired.InstanceId, subject, subject, role)));
+        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, Token(subject, role));
         using var response = await _http.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         return (response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
@@ -46,7 +49,7 @@ internal sealed class PublisherClient : IDisposable
     public async Task<HttpResponseMessage> RawAsync(HttpMethod method, string path, HttpContent? content, ServerRole role)
     {
         using var request = new HttpRequestMessage(method, path) { Content = content };
-        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _self.Issuer().Issue(new ConsoleTokenRequest(_paired.InstanceId, "ci", "ci", role)));
+        request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, Token("ci", role));
         return await _http.SendAsync(request);
     }
 
@@ -121,8 +124,8 @@ public sealed class PublishApiTests
         try
         {
             // the first publish pairs with the code, uploads every file and stages
-            var client = new RunnerPublishClient(new RunnerClientStore(clientDir), _ => null);
-            var first = await client.PublishAsync(h.Url.ToString().TrimEnd('/'), h.NewCode(ServerRole.Publisher), manifest, copy.Path, "dev", stage: true, expectedVersion: null);
+            var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Publisher));
+            var first = await client.PublishAsync(manifest, copy.Path, "dev", stage: true, expectedVersion: null);
             Assert.Equal((files, 0), (first.Uploaded, first.Skipped));
             Assert.Equal(("sample", "dev", "stage", 1), (first.Package, first.Channel, first.Mode, first.Version));
 
@@ -142,7 +145,7 @@ public sealed class PublishApiTests
 
             // one file changes: the second publish (the stored pairing, no code) sends that one file and is served at once
             File.WriteAllText(Path.Combine(copy.Path, "notes.txt"), "notes 2");
-            var second = await client.PublishAsync(h.Url.ToString().TrimEnd('/'), null, manifest, copy.Path, "dev", stage: false, expectedVersion: 1);
+            var second = await client.PublishAsync(manifest, copy.Path, "dev", stage: false, expectedVersion: 1);
             Assert.Equal((1, files - 1), (second.Uploaded, second.Skipped));
             Assert.Equal(("serve", 2), (second.Mode, second.Version));
             Assert.Equal("2", TaskVersions(h, "sample"));
@@ -462,24 +465,16 @@ public sealed class PublishApiTests
     }
 
     [Fact]
-    public async Task The_publishing_client_refuses_with_the_servers_reason_and_an_unpaired_server_needs_a_code()
+    public async Task The_publishing_client_refuses_with_the_servers_reason()
     {
         await using var h = new RunnerHarness();
         await h.StartAsync();
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok")));
-        var clientDir = Directory.CreateTempSubdirectory("dbdr-client-").FullName;
-        try
-        {
-            var client = new RunnerPublishClient(new RunnerClientStore(clientDir), _ => null);
-            var unpaired = await Assert.ThrowsAsync<RunnerClientException>(() => client.PublishAsync(h.Url.ToString().TrimEnd('/'), null, manifest, SamplePackage.Directory, "dev", stage: false, expectedVersion: null));
-            Assert.Contains("not paired", unpaired.Message);
 
-            // a client paired as a viewer only cannot publish: the runner says so
-            var viewerCode = h.NewCode(ServerRole.Viewer);
-            var refused = await Assert.ThrowsAsync<RunnerClientException>(() => client.PublishAsync(h.Url.ToString().TrimEnd('/'), viewerCode, manifest, SamplePackage.Directory, "dev", stage: false, expectedVersion: null));
-            Assert.Contains("403", refused.Message);
-        }
-        finally { Directory.Delete(clientDir, recursive: true); }
+        // a person who may only read cannot publish: the runner says so
+        var client = RunnerPublishClient.ForLink(h.Link(ServerRole.Viewer));
+        var refused = await Assert.ThrowsAsync<RunnerClientException>(() => client.PublishAsync(manifest, SamplePackage.Directory, "dev", stage: false, expectedVersion: null));
+        Assert.Contains("403", refused.Message);
     }
 
     [Fact]

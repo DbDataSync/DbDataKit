@@ -1,12 +1,8 @@
 using DbDataKit.Runner;
-using System.Net.Security;
-using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
-using DbDataKit.Semantic.Abstractions;
+using DbDataKit.Hosting;
 using DbDataKit.Jobs;
 using DbDataKit.OdbcProxy;
 using DbDataKit.Outbound;
@@ -14,50 +10,68 @@ using DbDataKit.Runner.Connections;
 using DbDataKit.Runner.Connectors;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
+using DbDataKit.Trust;
 using DbDataKit.Web.Trust;
 
-// Lab-only: the console's key is a fixed seed, and the credential is made by hand with the library (the credential is a lab step until the suite's policy decides each read).
-var key = ConsoleSigningKey.FromSeed(SHA256.HashData("lab-odbcproxy-check"u8.ToArray()));
-if (args[0] == "pub") { Console.WriteLine(Convert.ToBase64String(key.PublicKey).TrimEnd((char)61).Replace((char)43,(char)45).Replace((char)47,(char)95)); return 0; }
+// Lab-only: this tool is the suite's authority for the check. 'admit' makes a lab suite, admits the proxy into its data folder and three callers into
+// lab-callers/ beside the tool, and publishes a policy in which the runner group lab may read the source sales, and the gateway group lab the source
+// budget; the runner group other may read nothing. A real suite does this with the console's join and its policy screen.
+var callers = Path.Combine(AppContext.BaseDirectory, "lab-callers");
+SuiteTrustFolder Caller(string name) => new(SuiteTrustFolder.In(Path.Combine(callers, name)), new FileSuiteKeys(Path.Combine(callers, name, "key.pem")));
 
-if (args[0] == "ssas") return await SsasMode.Run(args);
-var address = new Uri(args[1]);
-var instance = args[2];
-var source = args[3];
-// the certificate the proxy presents on its Flight port
-using (var tcp = new TcpClient(address.Host, address.Port))
-using (var tls = new SslStream(tcp.GetStream(), false, (_, _, _, _) => true))
+switch (args[0])
 {
-    await tls.AuthenticateAsClientAsync(address.Host);
-    Console.WriteLine("proxy certificate presented: sha256:" + OdbcProxyGrant.Fingerprint(new X509Certificate2(tls.RemoteCertificate!)));
+    case "admit":
+    {
+        // admit <proxy data folder> <proxy instance id>, on srv1 as an administrator, with the proxy's service stopped
+        var folder = args[1];
+        var proxy = SuiteTrustServices.Folder(folder, new DbDataOdbcProxy.ProxySecretStore(SuiteServices.OdbcProxy64, folder).Open);
+        using var issuer = new LocalSuiteIssuer
+        {
+            Rules = TrustPolicy.Read("""
+                schema: trust-policy/1
+                rules:
+                  - caller: runner/lab
+                    read_source: sales
+                    proxy: proxy/lab
+                  - caller: gateway/lab
+                    read_source: budget
+                """, "lab"),
+        };
+        await issuer.AdmitAsync(proxy, SuiteName.Of(SuiteKinds.Proxy, "lab", args[2]), ["srv1.lab.test"], []);
+        await issuer.AdmitAsync(Caller("runner-lab"), SuiteName.Of(SuiteKinds.Runner, "lab", "runner-lab-1"), [], []);
+        await issuer.AdmitAsync(Caller("runner-other"), SuiteName.Of(SuiteKinds.Runner, "other", "runner-other-1"), [], []);
+        await issuer.AdmitAsync(Caller("gateway-lab"), SuiteName.Of(SuiteKinds.Gateway, "lab", "gateway-lab-1"), [], []);
+        issuer.Publish(proxy, Caller("runner-lab"), Caller("runner-other"), Caller("gateway-lab"));
+        Console.WriteLine($"admitted the proxy and three callers; the suite's root is {issuer.RootFingerprint}");
+        return 0;
+    }
+    case "ssas": return await SsasMode.Run(args, new SuiteClient(Caller("gateway-lab")));
 }
-var pin = args[4];
-using var holderKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-var req = new CertificateRequest("CN=lab-runner-group", holderKey, HashAlgorithmName.SHA256);
-using var made = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-var holder = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
-string Credential() => new OdbcProxyGrantIssuer("lab-console", key).Issue(new OdbcProxyGrantRequest(instance, "lab-runner-group", source, OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromHours(1));
 
+// read <https://host:port of the Flight listener> <source>
+var address = new Uri(args[1]);
+var source = args[2];
 var definition = new ConnectionDefinition
 {
     Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly,
-    OdbcProxy = new OdbcProxySpec { Address = $"https://{address.Host}:{address.Port}", Certificate = pin, Source = source },
+    OdbcProxy = new OdbcProxySpec { Address = $"https://{address.Host}:{address.Port}", Group = "lab", Source = source },
 };
 var errors = ConnectionDefinitionLoader.Validate(definition).Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.Message).ToList();
 Console.WriteLine("definition errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
 
 HostedOpenRequest Open() => new(Guid.NewGuid(), new TaskRef("orders", "prod", "pull"), "sales", "sales-access", DatabaseApi.Id, "default", false);
-RunnerConnectorRuntime Runtime(OutboundGate? gate, bool caller = true) => new(new InMemoryConnectionCatalog([definition]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(),
-    new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyCredentials = caller ? _ => new OdbcProxyCredentials(holder, Credential()) : null });
-
-// the outbound list: unlisted is refused before anything connects, listed passes
-try { await Runtime(new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "lab"), "runner", new NoAudit())).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: unlisted proxy opened"); }
-catch (ConnectionApiException e) { Console.WriteLine($"unlisted proxy refused: {e.Failure.Code}"); }
-try { await Runtime(null, caller: false).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: opened without a credential"); }
-catch (ConnectionApiException e) { Console.WriteLine($"no credential refused: {e.Failure.Code}"); }
+RunnerConnectorRuntime Runtime(OutboundGate? gate, SuiteClient? caller) => new(new InMemoryConnectionCatalog([definition]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(),
+    new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyClient = caller });
 
 var gate = new OutboundGate(OutboundList.Parse([$"tcp://{address.Host}:{address.Port}"], "lab"), "runner", new NoAudit());
-var hosted = await Runtime(gate).OpenAsync(Open(), CancellationToken.None);
+// the outbound list: unlisted is refused before anything connects; a runner that has not joined has no certificate to present
+try { await Runtime(new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "lab"), "runner", new NoAudit()), new SuiteClient(Caller("runner-lab"))).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: unlisted proxy opened"); }
+catch (ConnectionApiException e) { Console.WriteLine($"unlisted proxy refused: {e.Failure.Code}"); }
+try { await Runtime(gate, null).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: opened without a certificate"); }
+catch (ConnectionApiException e) { Console.WriteLine($"no certificate refused: {e.Failure.Code}"); }
+
+var hosted = await Runtime(gate, new SuiteClient(Caller("runner-lab"))).OpenAsync(Open(), CancellationToken.None);
 Console.WriteLine($"opened: engine={hosted.Engine} readOnly={hosted.ReadOnly}");
 await using var db = (IDatabaseConnection)hosted.Connection;
 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -68,19 +82,16 @@ Console.WriteLine($"read through the proxy in {sw.ElapsedMilliseconds} ms");
 try { await db.ExecuteAsync(new DatabaseCommand("create table lab_x(i int)")); Console.WriteLine("UNEXPECTED: write ran"); }
 catch (ConnectionApiException e) { Console.WriteLine($"write refused: {e.Failure.Code}"); }
 
-// a wrong pin: the proxy is not read
-var bad = new ConnectionDefinition { Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly };
-bad.OdbcProxy = new OdbcProxySpec { Address = definition.OdbcProxy!.Address, Certificate = "sha256:" + new string('0', 64), Source = source };
-var badRuntime = new RunnerConnectorRuntime(new InMemoryConnectionCatalog([bad]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(), new ConnectorRuntimeOptions { OdbcProxyCredentials = _ => new OdbcProxyCredentials(holder, Credential()) });
+// a runner of a group the policy does not list: refused, naming the source and its group
 try
 {
-    var h = await badRuntime.OpenAsync(Open(), CancellationToken.None);
+    var h = await Runtime(gate, new SuiteClient(Caller("runner-other"))).OpenAsync(Open(), CancellationToken.None);
     await using var d2 = (IDatabaseConnection)h.Connection;
     await using var r = await d2.QueryAsync(new DatabaseCommand("select 1"));
     await foreach (var _ in r.ReadBatchesAsync()) { }
-    Console.WriteLine("UNEXPECTED: wrong pin read");
+    Console.WriteLine("UNEXPECTED: the group other read the source");
 }
-catch (Exception e) { Console.WriteLine($"wrong pin not read: {e.GetType().Name}"); }
+catch (ConnectionApiException e) { Console.WriteLine($"group other refused [{e.Failure.Code}]: {e.Message}"); }
 return 0;
 
 sealed class NoLogins : ISlotResolver
@@ -97,18 +108,12 @@ sealed class NoAudit : IOutboundAudit
 
 static class SsasMode
 {
- public static async Task<int> Run(string[] args)
+ // ssas <https://host:port of the Flight listener> <source>
+ public static async Task<int> Run(string[] args, SuiteClient gateway)
  {
-    var key = ConsoleSigningKey.FromSeed(SHA256.HashData("lab-odbcproxy-check"u8.ToArray()));
-    var address = new Uri(args[1]); var instance = args[2]; var source = args[3]; var pin = args[4];
-    using var holderKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-    var req = new CertificateRequest("CN=lab-gateway-group", holderKey, HashAlgorithmName.SHA256);
-    using var made = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-    var holder = X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
-    string Credential() => new OdbcProxyGrantIssuer("lab-console", key).Issue(new OdbcProxyGrantRequest(instance, "lab-gateway-group", source, OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromHours(1));
-    var connection = $"proxy=https://{address.Host}:{address.Port};certificate={pin};source={source}";
-    var target = OdbcProxyTarget.Parse(connection);
-    var executor = new ProxySsasExecutor(target, () => new OdbcProxyCredentials(holder, Credential()), null!);
+    var address = new Uri(args[1]); var source = args[2];
+    var target = OdbcProxyTarget.Parse($"proxy=https://{address.Host}:{address.Port};group=lab;source={source}");
+    var executor = new ProxySsasExecutor(target, () => gateway, null!);
     try
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -116,7 +121,7 @@ static class SsasMode
         Console.WriteLine($"DAX through the proxy: {string.Join(",", rows.Columns)} = {string.Join(" | ", rows.Rows.Select(r => string.Join(",", r.Values)))} in {sw.ElapsedMilliseconds} ms");
     }
     catch (Exception e) { Console.WriteLine("DAX through the proxy failed: " + (e.InnerException ?? e).Message); }
-    await using var raw = new OdbcProxyConnection(new OdbcProxyEndpoint(address, pin.Replace("sha256:", "")), source, holder, Credential());
+    await using var raw = await OdbcProxyConnection.OpenAsync(gateway, new OdbcProxyEndpoint(address, "lab"), source);
     foreach (var text in new[] { "{\"refresh\":{\"type\":\"calculate\",\"objects\":[{\"database\":\"qis_budget\"}]}}", "<Batch xmlns=\"http://schemas.microsoft.com/analysisservices/2003/engine\"><Process><Object><DatabaseID>qis_budget</DatabaseID></Object></Process></Batch>", "SELECT [CATALOG_NAME] FROM $SYSTEM.DBSCHEMA_CATALOGS", "EVALUATE ROW(\"x\", 1)" })
     {
         try

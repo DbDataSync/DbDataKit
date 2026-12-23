@@ -200,7 +200,7 @@ jobs:
           npm test -w @dbdatakit/view-app
 
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
-  # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
+  # the real servers that joined it at their start, and (M12) the Monitoring page with a Gateway that locked a user out.
   playwright:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
@@ -256,11 +256,11 @@ jobs:
       - name: Build a Store
         working-directory: DbDataStore
         run: dotnet build src/DbDataStore.Server -c Debug
-      # A real runner, for the runner story (plan 28a, R19): the console pairs with it, runs and pauses a task and activates a staged package version.
+      # A real runner, for the runner story (plan 28a, R19): it joins the console at its start, which runs and pauses a task and activates a staged package version.
       - name: Build a runner
         working-directory: DbDataRunner
         run: dotnet build src/DbDataRunner.Server -c Debug
-      # A real Workspace server, for the workspaces story (plan 22a, GP31): the console pairs with it, makes and abandons a workspace.
+      # A real Workspace server, for the workspaces story (plan 22a, GP31): it joins the console at its start, which makes and abandons a workspace.
       - name: Build a Workspace server
         working-directory: DbDataWorkspace
         run: dotnet build src/DbDataWorkspace.Server -c Debug

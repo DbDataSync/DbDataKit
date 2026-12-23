@@ -45,9 +45,9 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(SyncGraph()))));
-        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(BuildGraph()))));
-        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: (server, _, _) => server.MapGet("/api/v1/lineage", () =>
+        sync = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "sync-1", map: server => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(SyncGraph()))));
+        build = await PairableServer.StartAsync(product: "dbdatakit-runner", instanceId: "build-1", map: server => server.MapGet("/api/v1/lineage", () => Results.Json(LineageJson.Write(BuildGraph()))));
+        gateway = await PairableServer.StartAsync(product: "dbdatakit-gateway", instanceId: "gateway-1", map: server => server.MapGet("/api/v1/lineage", () =>
         {
             // what the Gateway sends: its graph and the last read of a served table as a run along its edge, with the lateness its product says (G10b)
             var document = LineageJson.Write(GatewayGraph());
@@ -58,9 +58,9 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(sync.Url, sync.NewCodeWith(ServerRole.Viewer), "Sync one", default);
-        await instances.PairAsync(build.Url, build.NewCodeWith(ServerRole.Viewer), "Build one", default);
-        await instances.PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Viewer), "Gateway one", default);
+        await sync.JoinAsync(app, ServerRole.Viewer, "Sync one");
+        await build.JoinAsync(app, ServerRole.Viewer, "Build one");
+        await gateway.JoinAsync(app, ServerRole.Viewer, "Gateway one");
     }
 
     public async ValueTask DisposeAsync()

@@ -53,7 +53,7 @@ describe('whether a check can be evaluated from the screen', () => {
   })
 
   it('says why not: no server, a server that did not answer, one that evaluates after a refresh, a person who is not an administrator', () => {
-    expect(runBlockedReason(undefined, true)).toContain('not paired')
+    expect(runBlockedReason(undefined, true)).toContain('no longer one of this console')
     expect(runBlockedReason(server({ error: 'timed out' }), true)).toBe('Sync one did not answer: timed out')
     expect(runBlockedReason(server({ can_run: false, run_note: 'Build evaluates after a refresh.' }), true)).toBe('Build evaluates after a refresh.')
     expect(runBlockedReason(server({ can_run: false }), true)).toBe('Sync one cannot evaluate on request.')
@@ -95,7 +95,7 @@ describe('the release of a block (plan 23a FQ17)', () => {
     expect(releaseBlockedReason(server, false)).toContain('admin role')
     expect(releaseBlockedReason({ ...server, can_release: false }, true)).toContain('has no release of a block')
     expect(releaseBlockedReason({ ...server, error: 'down' }, true)).toContain('did not answer: down')
-    expect(releaseBlockedReason(undefined, true)).toContain('not paired any more')
+    expect(releaseBlockedReason(undefined, true)).toContain('no longer one of this console')
   })
   it("goes to the server's own route and says so when a block was released and the check still fails", () => {
     expect(releasePath).toBe('/api/v1/quality/release')

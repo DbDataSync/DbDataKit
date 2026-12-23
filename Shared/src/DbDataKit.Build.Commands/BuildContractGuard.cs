@@ -9,10 +9,10 @@ using DbDataKit.Serving.Notify;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// Build's half of the contract guard (plan 21 CH06): before an apply drops, renames away or retypes a column, the lineage of the serving groups is asked who reads that column, in any channel
+/// Build's half of the contract guard: before an apply drops, renames away or retypes a column, the lineage of the serving groups is asked who reads that column, in any channel
 /// (<see cref="GatewayLineageClient"/>, <see cref="ContractGuard"/>). A published dashboard, report, app or semantic model that reads it refuses the step, naming the consumer and its channel (DDB-444), until it is published
-/// without the column or the person allows it by name with <c>--allow-consumer &lt;name&gt;@&lt;channel&gt;</c>; each allowance used is written in the document of the command. The lineage client is given by the caller; the Build
-/// server that asked its own paired Gateways was deleted (plan 33 SC23), so a run that is given none asks nothing, and says so. A table is identified as lineage identifies it (<see cref="BuildLineage.IdentityOf"/>), so it is the node the Gateway's graph holds.
+/// without the column or the person allows it by name with <c>--allow-consumer &lt;name&gt;@&lt;channel&gt;</c>; each allowance used is written in the document of the command. The lineage client is given by the caller, and a run
+/// that is given none asks nothing, and says so. A table is identified as lineage identifies it (<see cref="BuildLineage.IdentityOf"/>), so it is the node the Gateway's graph holds.
 /// </summary>
 internal static class BuildContractGuard
 {
@@ -26,7 +26,7 @@ internal static class BuildContractGuard
         var steps = Steps(plan);
         if (steps.Count == 0) return ([], [], null);
         if (clientFor?.Invoke(plan.Connection) is not { } client)
-            return ([], [], $"The plan drops or retypes {steps.Count} column(s) and nothing was asked which published consumers read them: this run has no Gateway lineage to ask (the Build server that asked its paired Gateways was deleted, plan 33 SC23).");
+            return ([], [], $"The plan drops or retypes {steps.Count} column(s) and nothing was asked which published consumers read them: this run has no Gateway lineage to ask.");
         var identityOf = BuildLineage.IdentityOf(config, env);
         var connection = identityOf(plan.Connection);
         var changes = new List<ContractedColumn>();

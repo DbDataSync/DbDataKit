@@ -280,7 +280,7 @@ public sealed class FeedsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Get, path, "nonsense")).StatusCode);
 
         // a console's signed management token is another audience: it is not a credential here
-        var console = new ConsoleIdentity("console-1", ConsoleSigningKey.Generate());
+        var console = GatewayConsole.Identity("console-1");
         var foreign = console.Issuer().Issue(new ConsoleTokenRequest("some-instance", "someone", "Someone", ServerRole.Admin));
         Assert.Equal(HttpStatusCode.Unauthorized, (await CallAsync(HttpMethod.Get, path, foreign)).StatusCode);
 

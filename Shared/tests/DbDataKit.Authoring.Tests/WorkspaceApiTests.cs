@@ -78,6 +78,12 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         return folder;
     }
 
+    /// <summary>The console as the policy names it: its key, and the ceiling of this server.</summary>
+    private sealed class Consoles(TrustedTokenIssuer console) : ITrustedTokenIssuers
+    {
+        public TrustedTokenIssuer? Find(string clientId) => clientId == console.Id ? console : null;
+    }
+
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(ServerDir);
@@ -88,9 +94,8 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         app = builder.Build();
-        var clients = new PairedClientsFile(Path.Combine(ServerDir, "server.yaml"));
-        clients.Upsert(new PairedClient("console-1", "Console", key.PublicKey, ServerRoles.Close(ServerRole.Approver | ServerRole.Author)));
-        app.UseManagementAuthentication(new ConsoleTokenValidator(InstanceId, clients, new MemoryReplayCache()));
+        var console = new TrustedTokenIssuer("console-1", "Console", key.PublicKey, ServerRoles.Close(ServerRole.Approver | ServerRole.Author));
+        app.UseManagementAuthentication(new ConsoleTokenValidator(InstanceId, new Consoles(console), new MemoryReplayCache()));
         var workspaces = new Workspaces(ServerDir, TimeProvider.System);
         var projects = new WorkspaceProjects(ServerDir, store);
         // the routes mapped here start no build

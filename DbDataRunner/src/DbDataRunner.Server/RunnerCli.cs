@@ -14,9 +14,9 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-runner server run|pair|clients|unpair</c>, <c>state</c>, <c>service</c>, <c>cert</c> and <c>health check</c>, and the runner's own
+/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-runner server run|id</c>, <c>pair</c> (the console's join command), <c>state</c>, <c>service</c>, <c>cert</c> and <c>health check</c>, and the runner's own
 /// nouns: <c>runs list</c>, <c>tasks list|run|pause|resume</c> and <c>package install</c>. <c>--repo</c> names the server's directory (<see cref="RunnerSettings.DirectoryVariable"/> by default), as it does for the other
-/// products' pairing verbs. The verbs that are not <c>server run</c> read and write the same state the server does, so they work with the server stopped (what they queue, a running server runs).
+/// products' server verbs. The verbs that are not <c>server run</c> read and write the same state the server does, so they work with the server stopped (what they queue, a running server runs).
 /// </summary>
 public static class RunnerCli
 {
@@ -44,7 +44,12 @@ public static class RunnerCli
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
         ServerNoun.Create((args, context) => RunServerAsync(args, context, environment))
-            .With([.. PairingVerbs.Create(args => RunnerState.Pairing(DirectoryOf(args, environment), RunnerSettings.StateFrom(DirectoryOf(args, environment), environment), environment))]),
+            .With([ServerIdVerb.Create(args =>
+            {
+                // the group's id: every instance of a group shares one, kept in its state
+                var directory = DirectoryOf(args, environment);
+                return ServerIdVerb.Known(Path.Combine(directory, "server.yaml"), RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment));
+            })]),
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment))),
         RunsNoun(environment),
         TasksNoun(environment),
@@ -52,9 +57,6 @@ public static class RunnerCli
         OutboundNoun(environment),
         GroupKeyNoun(environment),
         RunnerLineageNoun.Create(environment),
-        // plan 24a UC13: the serving groups this server tells when a task's run wrote datasets
-        DbDataKit.Serving.Notify.GatewayNoun.Create(args => RunnerDataChanges.PairingsIn(DirectoryOf(args, environment)),
-            args => RunnerDataChanges.Identity(new RunnerSecretStore(DirectoryOf(args, environment), environment)), "DbDataRunner server", "[--repo <server directory>]", "repo"),
         PackageNoun(environment),
         StateNoun(environment),
         SecretNoun(environment),
@@ -244,7 +246,7 @@ public static class RunnerCli
             return settingsExit ?? result.ExitCode;
         }
 
-        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). Pair a client with: dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]");
+        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). A console it has not joined makes the command that joins it on its Add a server page.");
         try
         {
             // the host's own lifetime: Ctrl+C, SIGTERM, systemd and the Windows service manager all stop it the same way; the runner stops its tasks with their grace period first

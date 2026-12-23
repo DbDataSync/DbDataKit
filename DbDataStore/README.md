@@ -17,10 +17,6 @@ The program `dbdatastore` is that runtime and a command line on a folder of mode
 dbdatastore --runner                                                                          # what a Runner starts for a model's task (deploy, contract)
 dbdatastore model put --file <model.yaml> [--name <model>] [--repo <folder>]                  # checked first, then saved
 dbdatastore storage create --model <model> [--repo <folder>]                                  # the tables of the model's own copy, on connections/<name>.yaml
-dbdatastore gateway add <name> --url <https address> --code <code> [--repo <folder>]          # pair with a serving group as a publishing client
-dbdatastore gateway list | remove <name> [--repo <folder>]
-dbdatastore model publish <model> [--proxy <name>] [--dry-run] [--repo <folder>]              # its tables, then every group it is published to
-dbdatastore model unpublish <model> --proxy <name> [--repo <folder>]
 ```
 
 ## What it is for
@@ -112,14 +108,9 @@ runs `preflight` on a version it stages in `prod` before it serves it (`docs/pub
 
 ## Publishing to the serving layer
 
-The Workspace publishes a store project's models to a Gateway (the four-service way). The command line also publishes a model from a folder, over the Gateway's per-kind routes (until plan 30 PB02 retires them; it is what the apps stories and the compose quickstart use). Pair the folder once with the serving group as a publishing client, with a code its administrator made (`dbdatakit-gateway server pair --max-role publisher`): `dbdatastore gateway add edge --url https://serving.example:7822 --code <code>`.
+A store project's models reach a Gateway through the console: the Workspace builds the project, and the console deploys the build as the
+signed-in person, each model to the Gateway and, with it, a deploy package to a Runner, whose tasks `deploy` and `contract` bring the model's
+tables to it from the project's Deploy tab. A published model is read and written in its groups only (the Gateway's store module). The command
+line does not publish: `model put` and `storage create` work on a folder of models on this machine.
 
-**Publishing is the one act that makes the model you are working on available** (plan 20 O10b). Editing a model's file changes nothing for anyone; `dbdatastore model publish <model>` (the first time with `--proxy <name>`; after that, to every group the model is published to):
-
-1. brings the model's tables to it: creates them when there are none, otherwise only adds to them (a change that needs more, such as a narrower type, is refused and nothing is published);
-2. pins the folder's copy to that version;
-3. sends that version to each group, with the write login of the model's connection (kept by the group as its secret, encrypted with its key) and a data source of the same name that refers to it.
-
-A change to rules only (a new `pattern`, a new `max`) is published the same way, with nothing to run on the tables. `--dry-run` lists the statements and the groups and changes nothing. A group that does not take the version (it cannot be reached) keeps the one it had, and the answer says so: the tables and the folder's copy are at the new version, and publishing again sends it. Publishing again with no edit sends the same version, which a group takes as unchanged.
-
-**A published model is read and written in its groups only** (the Gateway's store module). `dbdatastore model unpublish <model> --proxy <name>` takes it off a group. A model with instances cannot be published yet (a group serves a model's own copy only), and its approval settings go with it; permissions per entity are not in `model/1` yet.
+A model with instances cannot be published yet (a group serves a model's own copy only), and its approval settings go with it; permissions per entity are not in `model/1` yet.

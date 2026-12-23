@@ -3,7 +3,7 @@ import { certificateRow, linkRow, serverRow, duration, loadRows, NOTICE_WINDOW_M
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
-const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable: true, ready: true, problem: null, joinedAt: null })
 const gateway = server('p1', 'Gateway prod', PRODUCT.gateway)
 const runner = server('r1', 'Runner prod', PRODUCT.runner)
 const task = { package: 'orders', channel: 'prod', task: 'extract', paused: false, running: 0, last_run: { outcome: 'succeeded' } }

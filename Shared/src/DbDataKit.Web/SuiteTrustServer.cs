@@ -27,6 +27,9 @@ public sealed class SuiteTrustService(SuiteTrustFolder folder, LinkBook links, I
     /// <summary>The server's link health.</summary>
     public LinkBook Links => links;
 
+    /// <summary>The client of the server's calls to other peers, which presents its suite certificate.</summary>
+    public SuiteClient Client { get; } = new(folder);
+
     /// <summary>The keeper the service runs.</summary>
     public SuiteTrustKeeper Keeper { get; } = new(folder, folder.Console, null, clock, links);
 
@@ -54,13 +57,21 @@ public static class SuiteTrustServices
     /// <c>trust/</c> of <paramref name="volume"/> and the key of its certificate in <paramref name="secrets"/>.
     /// </summary>
     public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, string volume,
-        Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets)
+        Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets) => services.AddSuiteTrust(Folder(volume, secrets));
+
+    /// <summary>The trust folder of a server: <c>trust/</c> of <paramref name="volume"/>, with the key of its certificate in <paramref name="secrets"/>, opened when it is first needed.</summary>
+    public static SuiteTrustFolder Folder(string volume, Func<DbDataKit.Secrets.Store.EncryptedFileSecretStore> secrets)
+    {
+        var store = new Lazy<DbDataKit.Secrets.Store.EncryptedFileSecretStore>(secrets);
+        return new SuiteTrustFolder(SuiteTrustFolder.In(volume), new LazySuiteKeys(() => new SecretStoreSuiteKeys(store.Value, store.Value)));
+    }
+
+    /// <summary>As the other overload, with the server's trust folder already made (<see cref="Folder"/>), so the server's listeners and clients use the same one.</summary>
+    public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddSuiteTrust(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, SuiteTrustFolder folder)
     {
         services.AddSingleton(_ => new LinkBook());
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, sp =>
         {
-            var store = secrets();
-            var folder = new SuiteTrustFolder(SuiteTrustFolder.In(volume), new SecretStoreSuiteKeys(store, store));
             return new SuiteTrustService(folder, Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<LinkBook>(sp),
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetService<ILoggerFactory>(sp)?.CreateLogger("DbDataKit.Trust"));
         });
@@ -72,8 +83,9 @@ public static class SuiteTrustServices
 
 /// <summary>
 /// The routes every server maps for the suite's trust: the push of the published policy by the console (<c>{"policy": ...}</c>, with the console's token; a
-/// peer keeps only a policy its root's policy key signed with a number not lower than its own), and <c>GET /api/v1/links</c>, the peer's link health for the console's
-/// Monitoring.
+/// peer keeps only a policy its root's policy key signed with a number not lower than its own), <c>GET /api/v1/links</c>, the peer's link health for the console's
+/// Monitoring, and, for a server that has no route of its own for it, <c>GET /api/v1/certificate</c>: the certificate it serves (its suite certificate once it
+/// joined, the self-signed one before), described for Monitoring, never its key.
 /// Design: docs/suite-trust.md#on-each-trusted-suite-peer
 /// </summary>
 public static class SuiteTrustEndpoints
@@ -81,19 +93,35 @@ public static class SuiteTrustEndpoints
     /// <summary>The route of a peer's link health.</summary>
     public const string LinksPath = "/api/v1/links";
 
+    /// <summary>The route that describes the certificate a server serves.</summary>
+    public const string CertificatePath = "/api/v1/certificate";
+
     private const int MaxPolicy = 4 * 1024 * 1024;
 
     /// <summary>The body of a push: the signed policy as the console publishes it.</summary>
     public sealed record PolicyPush(string? Policy);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Maps the push of the policy and the link health of <paramref name="service"/>.</summary>
-    public static IEndpointRouteBuilder MapSuiteTrust(this IEndpointRouteBuilder endpoints, SuiteTrustService service, TimeProvider? clock = null)
+    /// <summary>
+    /// Maps the push of the policy and the link health of <paramref name="service"/>; with <paramref name="before"/> (the certificate the server serves until it
+    /// holds its suite certificate), also the description of the certificate it serves.
+    /// </summary>
+    public static IEndpointRouteBuilder MapSuiteTrust(this IEndpointRouteBuilder endpoints, SuiteTrustService service, TimeProvider? clock = null, Func<System.Security.Cryptography.X509Certificates.X509Certificate2?>? before = null)
     {
+        if (before is not null)
+            endpoints.MapGet(CertificatePath, (HttpContext context) =>
+            {
+                var token = context.ManagementTokenOrNull();
+                if (token is null) return Results.Json(new { error = "The console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+                if (!ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed) return Results.Json(new { error = "This needs the viewer role." }, statusCode: StatusCodes.Status403Forbidden);
+                return Results.Json(CertificateDescription.DescribeServed(service.Folder, before(), (clock ?? TimeProvider.System).GetUtcNow()));
+            });
+        // the suite's root, to anyone: a person's command line takes it when its fingerprint is the one the person was given
+        endpoints.MapGet(SuiteRootPin.RootPath, () => service.Folder.Root() is { } root ? Results.Text(root.ExportCertificatePem(), "application/x-pem-file") : Results.NotFound());
         endpoints.MapPost(TrustPaths.Push, async (HttpContext context) =>
         {
             // the console's token was checked by the management authentication; what is kept is decided by the policy key's signature and its number
-            if (context.ManagementTokenOrNull() is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+            if (context.ManagementTokenOrNull() is null) return Results.Json(new { error = "The console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxPolicy;
             PolicyPush? push;
             try { push = await context.Request.ReadFromJsonAsync<PolicyPush>(Json, context.RequestAborted).ConfigureAwait(false); }
@@ -109,7 +137,7 @@ public static class SuiteTrustEndpoints
         endpoints.MapGet(LinksPath, (HttpContext context) =>
         {
             var token = context.ManagementTokenOrNull();
-            if (token is null) return Results.Json(new { error = "A paired console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
+            if (token is null) return Results.Json(new { error = "The console's token is needed." }, statusCode: StatusCodes.Status401Unauthorized);
             if (!ManagementAuthorization.Authorize(token, ServerRole.Viewer).Allowed) return Results.Json(new { error = "This needs the viewer role." }, statusCode: StatusCodes.Status403Forbidden);
             return Results.Json(Describe(service.Links, (clock ?? TimeProvider.System).GetUtcNow(), ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed), Json);
         });

@@ -38,7 +38,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        store = await PairableServer.StartAsync(product: "dbdatakit-workspace", instanceId: "store-1", map: (server, _, _) =>
+        store = await PairableServer.StartAsync(product: "dbdatakit-workspace", instanceId: "store-1", map: server =>
         {
             server.MapGet("/api/v1/state", () => Results.Json(new JsonObject
             {
@@ -59,7 +59,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(store.Url, store.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Store one", default);
+        await store.JoinAsync(app, ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver, "Store one");
     }
 
     public async ValueTask DisposeAsync()

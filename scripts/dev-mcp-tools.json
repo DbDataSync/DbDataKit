@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "b93b385bf008eb479670fe89493bd275758be9496f25f2bca2467ee4c3e1fac6",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "2df958a47593554ba7769707e10e9f89c3bad5e12a13e98d1aa0df24defad659",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "f180d5ec42ee87aef970299b9d9daabf25f8d511cb58f8648bb809a68826f541",
@@ -448,7 +448,7 @@
                       "null"
                     ]
                   },
-                  "paired_at": {
+                  "joined_at": {
                     "type": [
                       "string",
                       "null"
@@ -463,13 +463,6 @@
                     "default": null
                   },
                   "outside_support": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "default": null
-                  },
-                  "group_join": {
                     "type": [
                       "string",
                       "null"
@@ -496,49 +489,31 @@
                         ],
                         "format": "date-time"
                       },
-                      "checked": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "trusted": {
+                      "issued": {
                         "type": "array",
                         "items": {
                           "type": "object",
                           "properties": {
-                            "fingerprint": {
+                            "peer": {
                               "type": "string"
                             },
-                            "added": {
+                            "issued": {
                               "type": "string",
                               "format": "date-time"
                             },
-                            "expires": {
-                              "type": [
-                                "string",
-                                "null"
-                              ],
+                            "not_after": {
+                              "type": "string",
                               "format": "date-time"
                             },
-                            "seen": {
-                              "type": [
-                                "string",
-                                "null"
-                              ],
-                              "format": "date-time"
-                            },
-                            "current": {
+                            "revoked": {
                               "type": "boolean"
                             }
                           },
                           "required": [
-                            "fingerprint",
-                            "added",
-                            "expires",
-                            "seen",
-                            "current"
+                            "peer",
+                            "issued",
+                            "not_after",
+                            "revoked"
                           ],
                           "additionalProperties": false
                         }
@@ -548,21 +523,13 @@
                           "string",
                           "null"
                         ]
-                      },
-                      "problem": {
-                        "type": [
-                          "string",
-                          "null"
-                        ]
                       }
                     },
                     "required": [
                       "not_after",
                       "renewed",
-                      "checked",
-                      "trusted",
-                      "warning",
-                      "problem"
+                      "issued",
+                      "warning"
                     ],
                     "additionalProperties": false,
                     "default": null
@@ -578,7 +545,7 @@
                   "reachable",
                   "ready",
                   "problem",
-                  "paired_at"
+                  "joined_at"
                 ],
                 "additionalProperties": false
               }
@@ -593,535 +560,6 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "remote": "server_pending_list",
-      "tool": {
-        "name": "server_pending_list",
-        "description": "Lists the servers that announced themselves and wait to be confirmed (never their codes) [Offline only]",
-        "inputSchema": {
-          "type": "object",
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "servers": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "product": {
-                    "type": "string"
-                  },
-                  "url": {
-                    "type": "string"
-                  },
-                  "last_seen": {
-                    "type": "string",
-                    "format": "date-time"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "product",
-                  "url",
-                  "last_seen"
-                ],
-                "additionalProperties": false
-              }
-            }
-          },
-          "required": [
-            "servers"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": true,
-          "traits": [
-            "reads-definitions"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "remote": "server_confirm",
-      "tool": {
-        "name": "server_confirm",
-        "description": "Pairs with a server that announced itself and waits, giving it the console's signing key [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The server's instance id or name, as server list gives it."
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            },
-            "url": {
-              "type": "string"
-            },
-            "product": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "version": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "api_version": {
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "reachable": {
-              "type": "boolean"
-            },
-            "ready": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            },
-            "problem": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "paired_at": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "format": "date-time"
-            },
-            "generation": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null
-            },
-            "outside_support": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "group_join": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "certificate": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "not_after": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "renewed": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "checked": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "trusted": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "fingerprint": {
-                        "type": "string"
-                      },
-                      "added": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "expires": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "seen": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "current": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "fingerprint",
-                      "added",
-                      "expires",
-                      "seen",
-                      "current"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "warning": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "problem": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "not_after",
-                "renewed",
-                "checked",
-                "trusted",
-                "warning",
-                "problem"
-              ],
-              "additionalProperties": false,
-              "default": null
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "url",
-            "product",
-            "version",
-            "api_version",
-            "reachable",
-            "ready",
-            "problem",
-            "paired_at"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions",
-            "outward"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "remote": "server_reject",
-      "tool": {
-        "name": "server_reject",
-        "description": "Forgets a server that waits without pairing; it is listed again while it keeps announcing [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The server's instance id or name, as server list gives it."
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "id"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions",
-            "deletes"
-          ]
-        }
-      }
-    },
-    {
-      "route": "console",
-      "remote": "server_pair",
-      "tool": {
-        "name": "server_pair",
-        "description": "Pairs with a server by its address and a pairing code made on it, giving it the console's signing key [Repo files only (no target connection)]",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "url": {
-              "type": "string",
-              "description": "The server's https address, such as https://runner.example:7840."
-            },
-            "code": {
-              "type": "string",
-              "description": "A pairing code made on that server."
-            },
-            "name": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "What the console calls the server; the server's own name when left out."
-            }
-          },
-          "required": [
-            "url",
-            "code"
-          ],
-          "additionalProperties": false
-        },
-        "outputSchema": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "name": {
-              "type": "string"
-            },
-            "url": {
-              "type": "string"
-            },
-            "product": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "version": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "api_version": {
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "reachable": {
-              "type": "boolean"
-            },
-            "ready": {
-              "type": [
-                "boolean",
-                "null"
-              ]
-            },
-            "problem": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "paired_at": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "format": "date-time"
-            },
-            "generation": {
-              "type": [
-                "integer",
-                "null"
-              ],
-              "default": null
-            },
-            "outside_support": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "group_join": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "certificate": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "properties": {
-                "not_after": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "renewed": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "checked": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time"
-                },
-                "trusted": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "fingerprint": {
-                        "type": "string"
-                      },
-                      "added": {
-                        "type": "string",
-                        "format": "date-time"
-                      },
-                      "expires": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "seen": {
-                        "type": [
-                          "string",
-                          "null"
-                        ],
-                        "format": "date-time"
-                      },
-                      "current": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "fingerprint",
-                      "added",
-                      "expires",
-                      "seen",
-                      "current"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "warning": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "problem": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                }
-              },
-              "required": [
-                "not_after",
-                "renewed",
-                "checked",
-                "trusted",
-                "warning",
-                "problem"
-              ],
-              "additionalProperties": false,
-              "default": null
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "url",
-            "product",
-            "version",
-            "api_version",
-            "reachable",
-            "ready",
-            "problem",
-            "paired_at"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "readOnlyHint": false,
-          "traits": [
-            "reads-definitions",
-            "writes-definitions",
-            "outward"
           ]
         }
       }
@@ -1131,7 +569,7 @@
       "remote": "server_link",
       "tool": {
         "name": "server_link",
-        "description": "Pairs a Runner with a Gateway this console manages, so the Runner tells the Gateway's cache when it wrote data [Repo files only (no target connection)]",
+        "description": "Links a Runner group with a Gateway group this console manages: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group tell the Gateway group of changed data and read its lineage [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1141,15 +579,7 @@
             },
             "to": {
               "type": "string",
-              "description": "The server it pairs with (a Gateway): its id or name."
-            },
-            "name": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "What the first server calls the second; the second's name, made into an id, when left out."
+              "description": "The server it tells (a Gateway): its id or name."
             }
           },
           "required": [
@@ -1167,14 +597,21 @@
             "to": {
               "type": "string"
             },
-            "name": {
+            "address": {
               "type": "string"
+            },
+            "rule": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
             "from",
             "to",
-            "name"
+            "address",
+            "rule"
           ],
           "additionalProperties": false
         },
@@ -1192,7 +629,7 @@
       "remote": "server_join",
       "tool": {
         "name": "server_join",
-        "description": "Hands an instance the key of its server's group (a Runner's), pairing it first when its address and a code are given [Repo files only (no target connection)]",
+        "description": "Hands an instance the key of its server's group (a Runner's): the registered instance, or the one at an address, which must present a suite certificate of the group [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1206,15 +643,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The address of another instance of the group; left out to hand the key to the registered instance again."
-            },
-            "code": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "A pairing code made on that instance."
+              "description": "The address of another instance of the group, which must present a suite certificate of the group; left out to hand the key to the registered instance again."
             }
           },
           "required": [
@@ -1274,15 +703,7 @@
                 "null"
               ],
               "default": null,
-              "description": "The address of the instance of the group that sends its key; the registered instance when left out."
-            },
-            "code": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null,
-              "description": "A pairing code made on that instance, when an address is given."
+              "description": "The address of the instance of the group that sends its key, which must present a suite certificate of the group; the registered instance when left out."
             }
           },
           "required": [
@@ -1449,7 +870,7 @@
           "properties": {
             "product": {
               "type": "string",
-              "description": "The server the token is for: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one)."
+              "description": "What the token is for: host (the services of a machine's host service, named in services), or one server: gateway, runner, workspace, proxy-x64 (the 64-bit ODBC proxy) or proxy-x32 (the 32-bit one)."
             },
             "roles": {
               "type": [
@@ -1460,7 +881,7 @@
                 "type": "string"
               },
               "default": null,
-              "description": "The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out."
+              "description": "The role ceiling the console has on that server: viewer, operator, author, approver, admin or publisher; admin when left out."
             },
             "group": {
               "type": [
@@ -1485,6 +906,17 @@
               ],
               "default": null,
               "description": "The address the server's machine reaches the console at; the console's own public address when left out."
+            },
+            "services": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "For host: the services the machine may join, each gateway, runner or workspace, a Gateway's or a Runner's group after a colon (runner:eu)."
             }
           },
           "required": [
@@ -1522,6 +954,21 @@
             },
             "loopback": {
               "type": "boolean"
+            },
+            "token": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "services": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -3424,7 +2871,7 @@
           "properties": {
             "kind": {
               "type": "string",
-              "description": "The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob or report-catalog."
+              "description": "The kind: http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob, report-catalog, openbao, hashicorp-vault or azure-key-vault."
             },
             "name": {
               "type": "string",
@@ -5239,6 +4686,13 @@
               "items": {
                 "type": "string"
               }
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
             }
           },
           "required": [
@@ -11968,7 +11422,7 @@
       "operation": "data_source_adopt",
       "tool": {
         "name": "data_source_adopt_on_gateway",
-        "description": "Hands a data source made by hand over to a paired server client, which manages it from then on, on the development gateway [Repo files only (no target connection)]",
+        "description": "Hands a data source made by hand over to a client, which manages it from then on, on the development gateway [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -11978,7 +11432,7 @@
             },
             "client": {
               "type": "string",
-              "description": "The paired server client that takes it over, by its id (a Workspace server's publisher key, for example)."
+              "description": "The client that takes it over, by its id (a Workspace server's publisher key, for example)."
             }
           },
           "required": [

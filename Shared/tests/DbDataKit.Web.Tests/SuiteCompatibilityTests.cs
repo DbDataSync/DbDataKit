@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Xunit;
@@ -7,13 +6,13 @@ using Xunit;
 namespace DbDataKit.Web.Tests;
 
 /// <summary>
-/// Plan 24a UC04: the compatibility generation at pairing and on every call. A server one generation behind pairs; two behind is refused with a message that names both program versions and generations and the
-/// side to upgrade; after the server's upgrade the next call succeeds; a registry file without the key loads; the management API integer check of plan 13 is untouched (<see cref="ManagementApiVersionTests"/>).
+/// The compatibility generation on every call (the join checks it too, in <see cref="JoinTests"/>): a server one generation behind answers; two behind is
+/// refused with a message that names both program versions and generations and the side to upgrade; after the server's upgrade the next call succeeds; a
+/// registry file without the key loads; the management API integer check is untouched (<see cref="ManagementApiVersionTests"/>).
 /// </summary>
 public sealed class SuiteCompatibilityTests : IAsyncLifetime
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("generation").FullName;
-    private readonly MemorySecrets _secrets = new();
 
     public ValueTask InitializeAsync() => ValueTask.CompletedTask;
 
@@ -126,100 +125,19 @@ public sealed class SuiteCompatibilityTests : IAsyncLifetime
         Assert.Null(error.ServerGeneration);
     }
 
-    // ---- pairing ----
-
-    private ConsoleKeyStore Keys() => new(_secrets, _secrets);
-
-    private static Task<TestServer> ServerAt(int generation, string program) =>
-        TestServer.StartAsync((app, holder) =>
-        {
-            app.MapPairing(new PairingService(TestServer.InstanceId, holder.Fingerprint, holder.Clients, holder.Codes), generation, program);
-        });
-
-    [Fact]
-    public async Task AServerOneGenerationBehindPairsAndTheClientsGenerationIsRecordedOnTheServer()
-    {
-        await using var server = await ServerAt(generation: 2, program: "2026.10.1.0900");
-        var identity = await Keys().GetOrCreateAsync(TestContext.Current.CancellationToken);
-
-        var paired = await PairingClient.PairAsync(server.Url, server.Codes.Create(ServerRole.Operator).Code, identity, ct: TestContext.Current.CancellationToken, ownGeneration: 3, ownProgramVersion: "2026.11.7.1200");
-
-        Assert.Equal((2, "2026.10.1.0900"), (paired.Generation, paired.ProgramVersion));
-        Assert.NotNull(server.Clients.Find(identity.Id));
-        // the file of a single server is not written with the key: the Proxy's strict reader of it would refuse it after a rollback to the release before (a group keeps the generation in its state, see GroupTrustTests)
-        Assert.DoesNotContain("generation", File.ReadAllText(Path.Combine(server.Directory, "server.yaml")), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task AServerTwoGenerationsBehindIsRefusedWithAMessageThatNamesVersionsAndTheSideToUpgradeAndNothingIsPaired()
-    {
-        await using var server = await ServerAt(generation: 1, program: "2026.9.1.1000");
-        var identity = await Keys().GetOrCreateAsync(TestContext.Current.CancellationToken);
-        var code = server.Codes.Create(ServerRole.Operator).Code;
-
-        var error = await Assert.ThrowsAsync<IncompatibleServerException>(() => PairingClient.PairAsync(server.Url, code, identity, ct: TestContext.Current.CancellationToken, ownGeneration: 3, ownProgramVersion: "2026.11.7.1200"));
-
-        Assert.Equal(1, error.ServerGeneration);
-        Assert.Contains("2026.9.1.1000", error.Message);
-        Assert.Contains("2026.11.7.1200", error.Message);
-        Assert.Contains("generation 1", error.Message);
-        Assert.Contains("generation 3", error.Message);
-        Assert.EndsWith("Upgrade this server.", error.Message);
-        Assert.Empty(server.Clients.All());
-
-        // after the server's upgrade (to generation 2) the same code pairs: it was never spent
-        await using var upgraded = await ServerAt(generation: 2, program: "2026.11.1.0900");
-        var again = await PairingClient.PairAsync(upgraded.Url, upgraded.Codes.Create(ServerRole.Operator).Code, identity, ct: TestContext.Current.CancellationToken, ownGeneration: 3, ownProgramVersion: "2026.11.7.1200");
-        Assert.Equal(2, again.Generation);
-    }
-
-    [Fact]
-    public async Task AConsoleTwoGenerationsBehindIsRefusedByTheServerBeforeItsCodeIsSpent()
-    {
-        await using var server = await ServerAt(generation: 5, program: "2027.2.1.0900");
-        server.Codes.Create(ServerRole.Operator);
-        var identity = await Keys().GetOrCreateAsync(TestContext.Current.CancellationToken);
-
-        // the client's own check passes (it believes it is generation 4 and so one behind); the server sees 3
-        using var http = new HttpClient(PairingClient.Pinned(server.Fingerprint));
-        var response = await http.PostAsJsonAsync(new Uri(server.Url, ManagementApi.PairingPath),
-            new { proof = "x", clientId = "c", name = "c", kind = "console", publicKey = Convert.ToBase64String(identity.Key.PublicKey), generation = 3, programVersion = "2026.8.1.0900" }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("2026.8.1.0900", text);
-        Assert.Contains("generation 3", text);
-        Assert.Contains("generation 5", text);
-        Assert.Contains("Upgrade this console.", text);
-        Assert.Equal(1, server.Codes.Pending());
-    }
-
-    [Fact]
-    public async Task APairingFromAnOlderClientThatSendsNoGenerationStillWorksAndTheHelloCarriesTheGeneration()
-    {
-        await using var server = await ServerAt(generation: 4, program: "2026.11.7.1200");
-        using var http = new HttpClient(PairingClient.Pinned(server.Fingerprint));
-        var hello = await http.GetFromJsonAsync<System.Text.Json.JsonElement>(new Uri(server.Url, ManagementApi.PairingPath), TestContext.Current.CancellationToken);
-        Assert.Equal(4, hello.GetProperty("generation").GetInt32());
-        Assert.Equal("2026.11.7.1200", hello.GetProperty("programVersion").GetString());
-        Assert.Equal(ManagementApi.Version, hello.GetProperty("apiVersion").GetInt32());
-        // and every response states it in a header (the test server's middleware states this build's own)
-        Assert.Equal(SuiteCompatibility.Generation.ToString(), (await http.GetAsync(new Uri(server.Url, ManagementApi.PairingPath), TestContext.Current.CancellationToken)).Headers.GetValues(SuiteCompatibility.GenerationHeader).Single());
-    }
-
     // ---- the files ----
 
     [Fact]
     public void TheRegistryRecordsTheGenerationAndAFileWithoutTheKeyLoads()
     {
         var path = Path.Combine(_directory, "instances.yaml");
-        File.WriteAllText(path, "instances:\n  - {id: old-1, name: old, url: 'https://old.example:8443/', certificates: [{fingerprint: abc, added: '2026-10-01T00:00:00Z'}], apiVersion: 1, paired: '2026-10-01T00:00:00Z'}\n");
+        File.WriteAllText(path, "instances:\n  - {id: old-1, name: old, url: 'https://old.example:8443/', peer: 'dbdatakit:runner:old-1:old-1', apiVersion: 1, joined: '2026-10-01T00:00:00Z'}\n");
         var registry = new InstanceRegistry(path);
 
         var old = Assert.Single(registry.All());
         Assert.Null(old.Generation);
 
-        registry.Add(new PairedServer(new Uri("https://new.example:8443/"), "new-1", "def", 1, "new", ServerRole.Operator, Generation: 3));
+        registry.Add(new JoinedServer("new-1", "new", "runner", new Uri("https://new.example:8443/"), "def", [], ServerRole.Operator, "night", "token-1", "user-7", DateTimeOffset.UtcNow, Generation: 3));
         Assert.Equal(3, registry.Find("new-1")!.Generation);
         Assert.Contains("generation: 3", File.ReadAllText(path), StringComparison.Ordinal);
         Assert.Null(registry.Find("old-1")!.Generation);
@@ -232,25 +150,20 @@ public sealed class SuiteCompatibilityTests : IAsyncLifetime
         Assert.Null(registry.SetGeneration("nobody", 2));
 
         // an entry that has a key this reader does not know (a newer console wrote it) still reads
-        File.AppendAllText(path, "  - {id: odd-1, name: odd, url: 'https://odd.example:8443/', certificates: [{fingerprint: abc, added: '2026-10-01T00:00:00Z'}], apiVersion: 1, generation: seven, future: yes, paired: '2026-10-01T00:00:00Z'}\n");
+        File.AppendAllText(path, "  - {id: odd-1, name: odd, url: 'https://odd.example:8443/', peer: 'dbdatakit:runner:odd-1:odd-1', apiVersion: 1, generation: seven, future: yes, joined: '2026-10-01T00:00:00Z'}\n");
         Assert.Null(registry.Find("odd-1")!.Generation);
     }
 
     [Fact]
-    public void ThePairedClientsFileReadsAGenerationAPersonWroteButDoesNotWriteOne()
+    public void An_entry_written_when_servers_were_paired_is_refused_naming_the_file_and_saying_to_join_again()
     {
-        var path = Path.Combine(_directory, "server.yaml");
-        var file = new PairedClientsFile(path);
-        var key = ConsoleSigningKey.Generate().PublicKey;
-        file.Upsert(new PairedClient("c-new", "new", key, ServerRole.Operator, Generation: 2));
-        file.Upsert(new PairedClient("c-old", "old", key, ServerRole.Operator));
+        var path = Path.Combine(_directory, "instances.yaml");
+        File.WriteAllText(path, "instances:\n  - {id: runner-1, name: night, url: 'https://runner.example:7840/', certificates: [{fingerprint: abc, added: '2026-10-01T00:00:00Z'}], apiVersion: 1}\n");
 
-        Assert.DoesNotContain("generation", File.ReadAllText(path), StringComparison.Ordinal);
-        Assert.Null(file.Find("c-new")!.Generation);
-        Assert.Null(file.Find("c-old")!.Generation);
+        var refused = Assert.Throws<InvalidDataException>(() => new InstanceRegistry(path).All());
 
-        File.AppendAllText(path, $"  - {{id: c-hand, name: hand, kind: console, publicKey: {Convert.ToBase64String(key).TrimEnd((char)61).Replace((char)43, (char)45).Replace((char)47, (char)95)}, ceiling: [operator], generation: 4}}\n");
-        Assert.Equal(4, file.Find("c-hand")!.Generation);
-        Assert.Empty(file.Problems);
+        Assert.Contains(path, refused.Message);
+        Assert.Contains("'runner-1'", refused.Message);
+        Assert.Contains("join the server again", refused.Message);
     }
 }

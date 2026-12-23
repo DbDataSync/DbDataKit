@@ -49,7 +49,7 @@ describe('a line of the audit', () => {
     expect(what(entry({ verb: 'join_token.create', targetKind: 'join_token', targetId: 'runner' }))).toBe('made a join token for a runner')
     expect(what(entry({ verb: 'join_token.cancel', targetKind: 'join_token', targetId: 'jt-0123' }))).toBe('cancelled the join token jt-0123')
     expect(what(entry({ verb: 'server.invite', targetKind: 'join-token', targetId: 'jt-0123', detail: { product: 'gateway' } }))).toBe('made a join token for a gateway on the command line')
-    expect(what(entry({ verb: 'server.link', detail: null }))).toBe('paired the Runner st1 with a Gateway')
+    expect(what(entry({ verb: 'server.link', detail: null }))).toBe('linked the Runner st1 with a Gateway')
   })
 
   it('shows a verb it does not know as it is', () => {

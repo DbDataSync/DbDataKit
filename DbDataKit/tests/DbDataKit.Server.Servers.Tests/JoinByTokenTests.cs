@@ -153,18 +153,20 @@ public sealed class JoinByTokenTests
             started.Add(gateway);
             var gatewayListed = await ListedAsync(registry, i => i.Url.Port == management.Port, gateway);
 
-            // each listed with the address and certificate it reported, and the console's calls succeed through that pin
+            // each listed with the address it reported and a suite certificate the console issued it, and the console's calls take only that certificate
+            var suite = console.Services.GetRequiredService<ConsoleSuiteTrust>();
             foreach (var (listed, product) in new[] { (runnerListed, "dbdatakit-runner"), (workspaceListed, "dbdatakit-workspace"), (gatewayListed, "dbdatakit-gateway") })
             {
                 Assert.Equal("127.0.0.1", listed.Url.Host);
-                Assert.Matches("^[0-9a-f]{64}$", listed.CertificateFingerprint);
+                Assert.Contains(suite.CertificatesOf(listed.InstanceId), c => c.Name == listed.Peer && !c.Revoked);
                 Assert.True(ServerRoles.Allows(listed.Ceiling, ServerRole.Admin));
                 var status = await instances.StatusAsync(listed);
                 Assert.True(status.Reachable, $"{product}: {status.Problem}");
                 Assert.True(status.Ready, product);
                 Assert.Equal(product, status.Product);
             }
-            Assert.Equal(PairingProof.CertificateFingerprint(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificateFromFile(Path.Combine(runnerDirectory, "tls.cer"))), runnerListed.CertificateFingerprint);
+            using (var held = new DbDataKit.Trust.SuiteTrustFolder(DbDataKit.Trust.SuiteTrustFolder.In(runnerDirectory), new DbDataKit.Trust.FileSuiteKeys(Path.Combine(root, "unused.pem"))).Certificate())
+                Assert.Equal(runnerListed.Peer, DbDataKit.Trust.SuiteCertificates.NameOf(held!));
 
             // the Runner and the Gateway trust the console's publisher key for every kind they take, with no administrator adding it; a version the console signs verifies on the Runner
             var publisherKey = await console.Services.GetRequiredService<ConsolePublisherKeyStore>().GetOrCreateAsync();

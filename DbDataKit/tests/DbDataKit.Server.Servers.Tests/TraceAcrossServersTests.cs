@@ -43,8 +43,7 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         session = console.Services.GetRequiredService<ISessionStore>().Create(console.Services.GetRequiredService<IUserAccounts>().CreateUser("Admin person", null).Id).Id;
-        var code = WorkspaceState.Pairing(storeDirectory).Codes().Create(ServerRoles.Close(ServerRole.Viewer));
-        storeId = (await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri(store.Urls.First()), code.Code, "Workspace", default)).InstanceId;
+        storeId = (await TestJoins.WorkspaceAsync(console, store, storeDirectory, ServerRole.Viewer, "Workspace")).InstanceId;
     }
 
     public async ValueTask DisposeAsync()

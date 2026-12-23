@@ -46,13 +46,10 @@ public sealed class GatewayOptions
     public int SchemaVersion { get; set; } = GatewayConfig.LatestSchemaVersion;
 
     /// <summary>
-    /// This server's identity for the consoles that manage it (plan 13, P03): made the first time <c>server pair</c> runs and written to <c>server.yaml</c>; every token a console sends names it as its audience.
+    /// This server's identity for the console that manages it: made at its first start and written to <c>server.yaml</c>; every token the console sends names it as its audience.
     /// Not something to edit.
     /// </summary>
     public string? InstanceId { get; set; }
-
-    /// <summary>The consoles and servers paired with this one, written by <c>server pair</c> and removed by <c>server unpair</c>; one line each in <c>server.yaml</c>. Not something to edit by hand.</summary>
-    public List<PairedClientOptions> PairedClients { get; set; } = [];
 
     /// <summary>The management API a console uses (plan 13, P03): off unless asked for.</summary>
     public ManagementOptions Management { get; set; } = new();
@@ -252,21 +249,9 @@ public sealed class SemanticModelOptions
     public Dictionary<string, string> Ssas { get; set; } = new(StringComparer.Ordinal);
 }
 
-/// <summary>A client paired with this server, as <c>server.yaml</c> keeps it (see <c>PairedClientsFile</c>).</summary>
-[ConfigSchema(Naming = KeyNaming.Verbatim)]
-public sealed class PairedClientOptions
-{
-    public string Id { get; set; } = "";
-    public string? Name { get; set; }
-    public string? Kind { get; set; }
-    public string? PublicKey { get; set; }
-    public List<string> Ceiling { get; set; } = [];
-    public string? Paired { get; set; }
-}
-
 /// <summary>
-/// The management API (plan 13, P03): HTTPS on a port of its own, never the Flight port, with the pairing every product has and the console's signed token on every call; and, if asked for, a local channel for the
-/// command line on this machine. On by default (plan 33 D15): https on the loopback address with the generated self-signed certificate, so a console on this machine can pair with a fresh install; <c>enabled: false</c> turns it off.
+/// The management API: HTTPS on a port of its own, never the Flight port, with the Gateway's suite certificate and the console's signed token on every call; and, if asked for, a local channel for the
+/// command line on this machine. On by default: https on the loopback address, so a console on this machine can be joined by a fresh install; <c>enabled: false</c> turns it off.
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
 public sealed class ManagementOptions

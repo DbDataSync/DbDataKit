@@ -43,23 +43,23 @@ public partial class ApplyConformanceTests
             var o = new StringWriter(); var e = new StringWriter();
             var exit = DbDataBuild.Cli.CliApp.Run(["project", "publish", "--to", "runner", "--operations", "--project", run.Dir, "--package", "orders-ops", "--out", package, "--format", "json"], o, e, environment: _ => null);
             Assert.True(exit == 0, o + "\n" + e);
-            var link = new RunnerPublishClient(new RunnerClientStore(client), _ => null);
-            await link.BindAsync(runner.Url, runner.Code(), "orders-ops", "dev", new Dictionary<string, string> { [name] = "wh" });
-            var version = (await link.PublishAsync(runner.Url, null, Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "dev", stage: true, expectedVersion: null)).Version;
+            var link = runner.Client();
+            await link.BindAsync("orders-ops", "dev", new Dictionary<string, string> { [name] = "wh" });
+            var version = (await link.PublishAsync(Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "dev", stage: true, expectedVersion: null)).Version;
             await runner.WaitActiveAsync("orders-ops", "dev", version);
 
             // the logins are the runner's: sent to its store, never in the package or the request
-            await link.SendSecretAsync(runner.Url, null, "dbdatakit:build:connection:wh:read", engine.ConnectionString);
-            await link.SendSecretAsync(runner.Url, null, "dbdatakit:build:connection:wh:write", engine.ConnectionString);
+            await link.SendSecretAsync("dbdatakit:build:connection:wh:read", engine.ConnectionString);
+            await link.SendSecretAsync("dbdatakit:build:connection:wh:write", engine.ConnectionString);
 
             var inputs = new Dictionary<string, string> { ["connection"] = name, ["plan"] = planId, ["plan_text"] = File.ReadAllText(planFile) };
-            var runId = await link.RunNowAsync(runner.Url, null, "orders-ops", "dev", "apply_plan", inputs, "Ada via Main console");
+            var runId = await link.RunNowAsync("orders-ops", "dev", "apply_plan", inputs, "Ada via Main console");
             Assert.NotNull(runId);
             ClientRun? done = null;
             for (var until = DateTime.UtcNow.AddMinutes(4); DateTime.UtcNow < until; await Task.Delay(300))
-                if ((done = await link.RunAsync(runner.Url, null, Guid.Parse(runId))) is { Finished: not null }) break;
+                if ((done = await link.RunAsync(Guid.Parse(runId))) is { Finished: not null }) break;
             Assert.NotNull(done?.Finished);
-            var logs = await link.RunLogsAsync(runner.Url, null, Guid.Parse(runId)) ?? [];
+            var logs = await link.RunLogsAsync(Guid.Parse(runId)) ?? [];
             Assert.True(done!.Outcome == "succeeded", $"{done.Outcome}: {done.FailureMessage}\n{string.Join('\n', logs.Select(l => l.Message))}");
 
             // the person as the runner recorded them (the caller beside them), and nobody else
