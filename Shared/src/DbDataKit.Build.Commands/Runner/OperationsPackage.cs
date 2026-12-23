@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using DbDataKit.Runner;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// A project's person-driven writes as a definition package of their own (plan 28c E21): the tasks `apply_plan`, `ack`, `sample_data` and `seeds` of <see cref="BuildOperations"/>, every one manual-only (no schedule, no trigger but a person's

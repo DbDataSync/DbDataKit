@@ -14,7 +14,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>DbDataBuild.Planning</RootNamespace>
+    <RootNamespace>DbDataKit.Build.Planning</RootNamespace>
     <Version>0.4.0</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <ImplicitUsings>enable</ImplicitUsings>

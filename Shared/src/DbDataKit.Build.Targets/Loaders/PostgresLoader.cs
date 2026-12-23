@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Loaders;
+namespace DbDataKit.Build.Targets.Loaders;
 
 /// <summary>PostgreSQL statement assembly. MERGE needs PostgreSQL 15 or later (see matrix/strategies.yml).</summary>
 public sealed class PostgresLoader : LoaderBase

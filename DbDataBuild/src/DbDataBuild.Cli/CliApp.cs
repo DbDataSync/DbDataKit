@@ -1,8 +1,10 @@
 using System.CommandLine;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets.Rendering;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Cli;
@@ -16,14 +18,14 @@ public static class CliApp
     /// <param name="environment">Where logins are read from (connection strings in environment variables). Defaults to the process environment.</param>
     public static int Run(string[] args, TextWriter output, TextWriter error, TextReader? input = null, bool interactive = false, Func<string, string?>? environment = null)
     {
-        return Guarded(args, error, () => { DbDataBuild.Execution.DriverSettings.Apply(); return Build(output, error, input ?? TextReader.Null, interactive, environment ?? Environment.GetEnvironmentVariable).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null }).Invoke(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false }); }, output);
+        return Guarded(args, error, () => { DbDataKit.Build.Execution.DriverSettings.Apply(); return Build(output, error, input ?? TextReader.Null, interactive, environment ?? Environment.GetEnvironmentVariable).Parse(args, new ParserConfiguration { ResponseFileTokenReplacer = null }).Invoke(new InvocationConfiguration { Output = output, Error = error, EnableDefaultExceptionHandler = false }); }, output);
     }
 
     /// <summary>
     /// The error number of a database exception (SQL Server's `Number`, PostgreSQL's `SqlState`), which says what went wrong (18456 is a failed login, 28P01 a wrong password) without the driver's message, which
     /// can quote a server name or a value. Read by name so the CLI does not depend on a driver.
     /// </summary>
-    internal static string DriverNumber(Exception ex) => DbDataBuild.Execution.Failures.Number(ex);
+    internal static string DriverNumber(Exception ex) => DbDataKit.Build.Execution.Failures.Number(ex);
 
     /// <summary>Top-level guard: unhandled exceptions become an internal-error diagnostic, never a stack trace.</summary>
     public static int Guarded(string[] args, TextWriter error, Func<int> body, TextWriter? output = null)
@@ -148,8 +150,8 @@ public static class CliApp
                     var ppOperations = new Option<bool>("--operations") { Description = "Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `sample_data`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding" };
                     cmd.Options.Add(ppOperations);
                     cmd.Options.Add(ppProject); cmd.Options.Add(ppTo); cmd.Options.Add(ppPackage); cmd.Options.Add(ppRange); cmd.Options.Add(ppOut);
-                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => Runner.ProjectPublishCommand.Run(spec, pr.GetValue(ppProject)!.FullName,
-                        new Runner.PublishOptions(pr.GetValue(ppTo)!, pr.GetValue(ppPackage), pr.GetValue(ppRange), pr.GetValue(ppOut), pr.GetValue(ppOperations)),
+                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => ProjectPublishCommand.Run(spec, pr.GetValue(ppProject)!.FullName,
+                        new PublishOptions(pr.GetValue(ppTo)!, pr.GetValue(ppPackage), pr.GetValue(ppRange), pr.GetValue(ppOut), pr.GetValue(ppOperations)),
                         o, e, environment ?? Environment.GetEnvironmentVariable)));
                     break;
                 case "project agent-kit":

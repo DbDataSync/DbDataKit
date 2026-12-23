@@ -1,8 +1,9 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

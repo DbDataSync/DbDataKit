@@ -1,10 +1,11 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Lowering;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.Targets.DuckDb;
 using DuckDB.NET.Data;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

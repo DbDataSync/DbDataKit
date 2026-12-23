@@ -3,13 +3,13 @@ using Apache.Arrow;
 using Apache.Arrow.Flight;
 using Apache.Arrow.Flight.Sql;
 using Apache.Arrow.Flight.Sql.Client;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using Google.Protobuf;
 using Grpc.Core;
 using DbDataKit.Connections.FlightSql;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>A table (or view) a Flight SQL server's metadata calls described: the schema name it is in, its name, whether it is a view, and its columns from the Arrow schema the server sent.</summary>
 internal sealed record MetadataTable(string SchemaName, string Name, bool IsView, IReadOnlyList<ColumnShape> Columns);
@@ -142,7 +142,7 @@ internal sealed class FlightSqlRowSource : IRowSource, IMetadataCatalog, IServer
         PreparedHandle? prepared = null;
         try
         {
-            Schema? schema = null;
+            Apache.Arrow.Schema? schema = null;
             try
             {
                 prepared = await PreparedHandle.CreateAsync(Client, sql, options, ct);
@@ -256,9 +256,9 @@ internal sealed class FlightSqlRowReader : IRowReader
     private IAsyncEnumerator<RecordBatch>? batches;
     private RecordBatch? current;
     private int row = -1;
-    private Schema schema;
+    private Apache.Arrow.Schema schema;
 
-    private FlightSqlRowReader(FlightSqlRowSource source, FlightCallOptions options, PreparedHandle? prepared, CancellationTokenSource cancellation, IReadOnlyList<FlightEndpoint> endpoints, Schema schema)
+    private FlightSqlRowReader(FlightSqlRowSource source, FlightCallOptions options, PreparedHandle? prepared, CancellationTokenSource cancellation, IReadOnlyList<FlightEndpoint> endpoints, Apache.Arrow.Schema schema)
     {
         this.source = source; this.options = options; this.prepared = prepared; this.cancellation = cancellation; this.endpoints = endpoints; this.schema = schema;
     }
@@ -266,7 +266,7 @@ internal sealed class FlightSqlRowReader : IRowReader
     public static async Task<FlightSqlRowReader> StartAsync(FlightSqlRowSource source, FlightInfo info, FlightCallOptions options, PreparedHandle? prepared, CancellationToken ct)
     {
         var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var reader = new FlightSqlRowReader(source, options, prepared, cancellation, info.Endpoints, info.Schema ?? new Schema(new List<Field>(), null));
+        var reader = new FlightSqlRowReader(source, options, prepared, cancellation, info.Endpoints, info.Schema ?? new Apache.Arrow.Schema(new List<Field>(), null));
         try { await reader.AdvanceBatchAsync(); }
         catch { await reader.DisposeAsync(); throw; }
         return reader;
@@ -275,7 +275,7 @@ internal sealed class FlightSqlRowReader : IRowReader
     public IReadOnlyList<string> Names => schema.FieldsList.Select(f => f.Name).ToList();
 
     /// <summary>The Arrow schema of the result as the server (or the first batch) said it.</summary>
-    internal Schema ResultSchema => schema;
+    internal Apache.Arrow.Schema ResultSchema => schema;
 
     // the next batch with rows, across endpoints; false at the end of the last
     private async Task<bool> AdvanceBatchAsync()

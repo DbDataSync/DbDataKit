@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// The rules for single functions and operators whose engines disagree with DuckDB (docs/research/function-matrix.md): bit operators, shifts, the factorial. They sit apart from the rules of
@@ -208,7 +208,7 @@ public static partial class TargetRules
                 var business = DbDataKit.Dialect.SurrogateKey.TextSql(target, parts);
                 if (marker.AsText) return business;
                 var (schema, table) = DbDataKit.Dialect.SurrogateKey.KeyMapTable(literal.Groups[1].Value.Replace("''", "'") + ".x", marker.KeyName);
-                var quote = (string id) => DbDataBuild.Models.SharedQuoting.Quote(target, id);
+                var quote = (string id) => DbDataKit.Build.Models.SharedQuoting.Quote(target, id);
                 var map = (schema.Length == 0 ? "" : quote(schema) + ".") + quote(table);
                 // SQL Server: the map's text is binary-collated, so the business text is put in that collation explicitly (a column's own collation would otherwise clash with it)
                 var text = target == EngineNames.SqlServer ? $"({business}) COLLATE Latin1_General_100_BIN2" : business;

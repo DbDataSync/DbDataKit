@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets.Rendering;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The offline checks of `validate`, shared with `plan` (DESIGN.md 13, layers 2 to 4): matrix lint per declared target, every declared model x target x
@@ -53,7 +53,7 @@ internal static class ProjectChecks
                 }
                 // each target is linted on the query it will actually get: the lowered one with that target's rules applied
                 var rewrites = RewriteCatalog.For(config, built.Definition, diagnostics);
-                foreach (var t in variantTargets) diagnostics.AddRange(linter.Lint(DbDataBuild.Targets.Rules.TargetRules.Apply(body, config.EngineOf(t) ?? t, rewrites, config.TargetVersions.TryGetValue(t, out var tv) ? tv : null).Sql, bodyFile ?? built.QueryFile, [t], config));
+                foreach (var t in variantTargets) diagnostics.AddRange(linter.Lint(DbDataKit.Build.Targets.Rules.TargetRules.Apply(body, config.EngineOf(t) ?? t, rewrites, config.TargetVersions.TryGetValue(t, out var tv) ? tv : null).Sql, bodyFile ?? built.QueryFile, [t], config));
                 // every declared model x target x operation pair must render (in memory; nothing is written), and the scripts must pass offline validation
                 if (config.LintSlices) diagnostics.AddRange(SliceAdvice(built, variantTargets, body));
                 if (config.LintSlices && lowering != null) diagnostics.AddRange(SliceSourceAdvice(built, variantTargets, body, lowering));
@@ -228,7 +228,7 @@ internal static class ProjectChecks
                     _ => (null, ""),
                 };
                 if (column == null || !done.Add((op.Name, column))) continue;
-                var blockers = DbDataBuild.Sql.Analysis.SliceAnalyzer.Analyze(body, column);
+                var blockers = DbDataKit.Build.Sql.Analysis.SliceAnalyzer.Analyze(body, column);
                 if (blockers.Count == 0) continue;
                 yield return new Diagnostic(DiagnosticCatalog.LoadSliceNotPushable, new(built.DefinitionFile, 0, 0),
                     $"{def.Name} / {op.Name} {what} by `{column}`, which is applied to the finished query, but {string.Join("; and ", blockers.Select(b => b.Detail))}. " +

@@ -1,11 +1,11 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Lowering;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Targets.DuckDb;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>A model's lowered query and the committed artifact that shows it.</summary>
 /// <param name="ArtifactPath">Relative to rendered/, `lowered/&lt;model&gt;/lowered.sql`.</param>

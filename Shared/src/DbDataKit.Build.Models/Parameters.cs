@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// A parameter's value and type. Written as a single value (text, type VARCHAR) or as <c>{ type: DATE, value: "2024-01-01" }</c>. The type matters where the value reaches a query: a bound value has the type

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// A parameter a model's query uses as a **value** (`WHERE region = ${project.region}`). DuckDB has to bind and lower the query offline, so each reference is first replaced by a **marker**: a literal of the

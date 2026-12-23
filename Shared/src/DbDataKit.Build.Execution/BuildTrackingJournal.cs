@@ -3,7 +3,7 @@ using DbDataKit.Jobs.Api;
 using DbDataKit.State.Tracking;
 using DbDataKit.Tracking.Build;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// The journal of one tracking store (plan 28c E16, <c>tracking: { primary: state }</c>): what the writers of tracking rows hand it first becomes the same documents the follower would copy (<see cref="BuildStreams"/>) and goes to the state

@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Quality;
-using Config = DbDataKit.Config.Yaml;
-using Yaml = DbDataBuild.Models.Yaml;
+using SharedYaml = DbDataKit.Config.Yaml;
+using Yaml = DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// One check of a model's file, read through the suite's check model (<c>DbDataKit.Quality</c>, plan 23a FQ01). <see cref="Check"/> is about the model (its dataset is the model's name) and its columns;
@@ -101,9 +101,9 @@ public static class ModelChecksReader
             if (refused) yield break;
         }
 
-        var found = new List<Config.ConfigDiagnostic>();
+        var found = new List<SharedYaml.ConfigDiagnostic>();
         var checks = CheckSection.Read(Convert(section), file, found, modelName, defaultColumn: column);
-        foreach (var d in found.Where(d => d.Severity == Config.ConfigSeverity.Error))
+        foreach (var d in found.Where(d => d.Severity == SharedYaml.ConfigSeverity.Error))
             diags.Add(new Diagnostic(DiagnosticCatalog.ModelChecksInvalid, new(file, d.Line, d.Column), $"{d.Message} ({d.Code})", Fix: d.Fix));
         if (checks is null || section is not Yaml.YamlSequence items) yield break;
 
@@ -156,11 +156,11 @@ public static class ModelChecksReader
     }
 
     /// <summary>This tool's strict reader and the shared one read the same subset; the check model reads the shared nodes, so each is copied with its position.</summary>
-    private static Config.YamlNode Convert(Yaml.YamlNode node) => node switch
+    private static SharedYaml.YamlNode Convert(Yaml.YamlNode node) => node switch
     {
-        Yaml.YamlScalar s => new Config.YamlScalar(s.Value, s.Line, s.Column) { Quoted = s.Quoted, Start = s.Start, End = s.End, Flow = s.Flow },
-        Yaml.YamlSequence q => new Config.YamlSequence(q.Items.Select(Convert).ToList(), q.Line, q.Column) { Start = q.Start, End = q.End, Flow = q.Flow },
-        Yaml.YamlMapping m => new Config.YamlMapping(m.Entries.Select(e => new Config.YamlEntry((Config.YamlScalar)Convert(e.Key), Convert(e.Value))).ToList(), m.Line, m.Column) { Start = m.Start, End = m.End, Flow = m.Flow },
+        Yaml.YamlScalar s => new SharedYaml.YamlScalar(s.Value, s.Line, s.Column) { Quoted = s.Quoted, Start = s.Start, End = s.End, Flow = s.Flow },
+        Yaml.YamlSequence q => new SharedYaml.YamlSequence(q.Items.Select(Convert).ToList(), q.Line, q.Column) { Start = q.Start, End = q.End, Flow = q.Flow },
+        Yaml.YamlMapping m => new SharedYaml.YamlMapping(m.Entries.Select(e => new SharedYaml.YamlEntry((SharedYaml.YamlScalar)Convert(e.Key), Convert(e.Value))).ToList(), m.Line, m.Column) { Start = m.Start, End = m.End, Flow = m.Flow },
         _ => throw new InvalidOperationException("Unknown YAML node."),
     };
 }

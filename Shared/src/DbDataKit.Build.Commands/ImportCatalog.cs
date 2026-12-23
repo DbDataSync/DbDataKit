@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using DbDataKit.Catalog;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Where <c>project import</c> reads the shape of a database from: the live catalog through a read login (<see cref="LiveImportCatalog"/>) or, with <c>--from-cache</c>, the catalog cache of the project (<see cref="CachedImportCatalog"/>, plan 33 SC20k). Everything after it

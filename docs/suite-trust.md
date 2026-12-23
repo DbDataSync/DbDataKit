@@ -1,8 +1,8 @@
 # How trusted suite peers trust each other
 
 A **trusted suite peer** (a peer, for short) is anything that holds a suite certificate and is named in the trust policy: each DbDataKit service (the
-control service, a Gateway, a Runner, the Workspace, the host service on each machine, the ODBC proxy) and each OpenBao node. People and their
-command lines are not peers: they sign in with their own token. The terms are defined in [architecture.md](architecture.md#terms).
+control service, a Gateway, a Runner, the Workspace, the host service on each machine, the ODBC proxy) and each OpenBao node. People are not
+peers: they work through the console, which calls each service for them ([People](#people)). The terms are defined in [architecture.md](architecture.md#terms).
 
 The suite has its own certificate authority. It issues each trusted suite peer a certificate when the peer joins, and renews it before it ends. One policy,
 written in the console's configuration repository and signed by the authority, says what each peer may do on another. Each peer keeps a copy of

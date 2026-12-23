@@ -1,9 +1,9 @@
 using System.Data;
-using DbDataBuild.Core;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// Metadata documents in the target (`metadata_document`, DESIGN.md 12): JSON text with its hash, append-only. A document is written only when it differs from the latest one

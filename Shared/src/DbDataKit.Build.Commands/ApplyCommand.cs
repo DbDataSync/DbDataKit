@@ -1,11 +1,11 @@
-using DbDataBuild.State;
-using DbDataBuild.Apply;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Apply;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection deploy --apply-plan &lt;plan&gt;` (DESIGN.md 10.3). Effect class: target writes, exactly what the plan states. It refuses a plan that was edited, a stale plan, a plan that needs

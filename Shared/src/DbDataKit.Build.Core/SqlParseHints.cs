@@ -1,4 +1,4 @@
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>
 /// The parser that reads authored queries (for lineage, nullability and the hash) does not know every DuckDB spelling; this is where that is bridged.

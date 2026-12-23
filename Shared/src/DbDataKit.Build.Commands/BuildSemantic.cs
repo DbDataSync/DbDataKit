@@ -1,7 +1,7 @@
 using DbDataKit.Cli;
 using DbDataKit.Semantic.Cli;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The <c>semantic</c> verbs in Build (plan 14a SL22): <c>dbdatabuild semantic describe|query|explain|members &lt;model&gt; --address &lt;Flight address&gt;</c>, the same four verbs and documents the Gateway has (the shared

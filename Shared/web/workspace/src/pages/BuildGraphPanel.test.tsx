@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { graphOfLoads, levelsOf, readLoads } from '../buildGraph'
 import { LoadGraphView } from './BuildGraphPanel'
 
-/** The shape `LoadsDocument.Serialize` writes (`DbDataBuild.Planning/RefreshPlan.cs`): a header, the loads, the dependencies among the loaded models, the models. */
+/** The shape `LoadsDocument.Serialize` writes (`DbDataKit.Build.Planning/RefreshPlan.cs`): a header, the loads, the dependencies among the loaded models, the models. */
 const loads = (connection: string, body: string) => `loads_file:\n  hash: "abc"\n  connection: "${connection}"\n  project_hash: "p"\n  loads: 3\n${body}`
 const withGraph = loads('wh', [
   'loads:',

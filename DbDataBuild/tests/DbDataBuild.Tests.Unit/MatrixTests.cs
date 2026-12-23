@@ -1,9 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.Sql.Ast;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.Sql.Ast;
+using DbDataKit.Build.Sql.Matrix;
 using DbDataKit.Sql.Polyglot;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -172,7 +173,7 @@ public class MatrixTests
     [Fact]
     public void Strategy_rows_cover_exactly_the_closed_library_with_every_target()
     {
-        Assert.Equal(DbDataBuild.Models.LoadStrategies.All.Select(x => "strategy." + x).Order(), Matrix.Strategies.Select(r => r.Id).Order());
+        Assert.Equal(DbDataKit.Build.Models.LoadStrategies.All.Select(x => "strategy." + x).Order(), Matrix.Strategies.Select(r => r.Id).Order());
         foreach (var row in Matrix.Strategies)
         {
             Assert.Equal(SupportMatrix.Targets.Order(), row.Targets.Keys.Order());

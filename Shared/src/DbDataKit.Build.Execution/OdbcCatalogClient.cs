@@ -2,10 +2,10 @@ using DbDataKit.Odbc.Metadata;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// The ODBC driver says something went wrong with a catalog function. Only the function's name and the SQLSTATE are kept: the driver's message can quote a name or a path, so it is never repeated.

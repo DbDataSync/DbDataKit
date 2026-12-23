@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.Rendering;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary><c>project compile</c>: validate the project, then write, compare or show the compiled files. The command line and a host that compiles a draft in process run it the same way.</summary>
 public static class CompileCommand
@@ -41,7 +41,7 @@ public static class CompileCommand
         foreach (var s in result.BuiltModels.Where(s => s.Inherited.Count > 0).OrderBy(s => s.Definition.Name, StringComparer.Ordinal))
             output.WriteLine($"Inherited by {s.Definition.Name}: {string.Join(", ", s.Inherited.Select(o => $"{o.Path} = {o.Value} ({o.File}:{o.Line})"))}");
         diagnostics.AddRange(ProjectChecks.Run(result.BuiltModels, config, null, projectRoot, new ModelLowering(result.Models, result.DeclaredModelsAndStaging, config, result.Macros)));
-        var semanticProject = DbDataBuild.Semantic.SemanticProject.Load(projectRoot, ProjectModels.Of(result, config.DefaultConnections), config, diagnostics);       // the semantic files, against the models as loaded: a renamed column breaks them here
+        var semanticProject = DbDataKit.Build.Semantic.SemanticProject.Load(projectRoot, ProjectModels.Of(result, config.DefaultConnections), config, diagnostics);       // the semantic files, against the models as loaded: a renamed column breaks them here
         diagnostics.AddRange(ProjectViews.Check(projectRoot, semanticProject));       // dashboards/ and reports/: the views loader, then the project's own semantic models as the catalog
         if (!diagnostics.Any(d => d.Severity == Severity.Error)) diagnostics.AddRange(ProjectChecks.Reachability(ProjectContext.Load(projectRoot), null));
 

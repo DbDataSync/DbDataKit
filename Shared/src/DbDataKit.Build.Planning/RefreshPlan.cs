@@ -2,13 +2,13 @@ using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>A data hook around a routine load, by name and file: the script is read from the project when the refresh runs, and must have the hash the plan recorded.</summary>
 public sealed record RefreshHook(string Name, string Event, string File, string FileHash, string Effect, string Risk);

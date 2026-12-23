@@ -1,10 +1,10 @@
 using System.Globalization;
-using DbDataBuild.Models;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Targets.DuckDb;
 using DbDataKit.SampleData;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Sample;
+namespace DbDataKit.Build.Sample;
 
 /// <summary>A table the model's query reads, with the columns the project declares for it.</summary>
 public sealed record UpstreamTable(string Name, IReadOnlyList<ColumnDefinition> Columns);
@@ -22,7 +22,7 @@ public sealed record CaseResult(CaseOutcome Outcome, string? Message, int Line, 
 /// </summary>
 public static class ModelTestRunner
 {
-    public static CaseResult Run(string modelName, IReadOnlyList<ColumnDefinition> declared, string sql, IReadOnlyList<UpstreamTable> upstream, ModelTestCase test, int keep, DbDataBuild.Core.DuckPrelude? macros = null, string? collation = null)
+    public static CaseResult Run(string modelName, IReadOnlyList<ColumnDefinition> declared, string sql, IReadOnlyList<UpstreamTable> upstream, ModelTestCase test, int keep, DbDataKit.Build.Core.DuckPrelude? macros = null, string? collation = null)
     {
         CaseResult Error(string message, int line = 0) => new(CaseOutcome.Error, message, line > 0 ? line : test.Line, [], [], 0);
 

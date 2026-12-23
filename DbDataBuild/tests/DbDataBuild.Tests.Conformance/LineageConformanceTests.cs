@@ -1,8 +1,9 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using DbDataKit.Lineage;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -33,7 +34,7 @@ public partial class ApplyConformanceTests
             Assert.NotEmpty(loadEdges);
 
             IReadOnlyList<AuditLog.LastLoad> last;
-            await using (var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Read, run.Env).Settings!))
+            await using (var read = await ReadSession.OpenAsync(LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Read, run.Env).Settings!))
                 last = await BuildLineage.LastLoadsAsync(read, new TrackingScope(name, "dbdatabuild", name));
             var runs = BuildLineage.Runs(design, ctx, name, identity(name), last);
 

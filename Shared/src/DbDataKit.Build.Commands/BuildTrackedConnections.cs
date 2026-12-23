@@ -1,8 +1,8 @@
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>The connections of a project whose tracking is on a target and whose read login is set: what a copy of the tracking tables (the Build server's, or a runner task's) goes through (plan 28c E16).</summary>
 internal static class BuildTrackedConnections
@@ -11,7 +11,7 @@ internal static class BuildTrackedConnections
     public static bool RunnerCopyOff(string root)
     {
         if (!Directory.Exists(root)) return false;
-        try { return ProjectConfigLoader.LoadFromProject(root, new List<DbDataBuild.Core.Diagnostic>()) is { Tracking.RunnerCopy: false }; }
+        try { return ProjectConfigLoader.LoadFromProject(root, new List<DbDataKit.Build.Core.Diagnostic>()) is { Tracking.RunnerCopy: false }; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -19,7 +19,7 @@ internal static class BuildTrackedConnections
     public static bool StateFirst(string root, Func<string, string?> env)
     {
         if (!Directory.Exists(root)) return false;
-        try { return ProjectConfigLoader.LoadFromProject(root, new List<DbDataBuild.Core.Diagnostic>()) is { } config && TrackingJournals.IsStateFirst(config, env); }
+        try { return ProjectConfigLoader.LoadFromProject(root, new List<DbDataKit.Build.Core.Diagnostic>()) is { } config && TrackingJournals.IsStateFirst(config, env); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
@@ -27,7 +27,7 @@ internal static class BuildTrackedConnections
     public static IEnumerable<(string Connection, TrackingScope Scope, LoginSettings Read)> Of(string root, string? only, Func<string, string?> env, bool includeStateFirst = false)
     {
         if (!Directory.Exists(root)) yield break;
-        var diagnostics = new List<DbDataBuild.Core.Diagnostic>();
+        var diagnostics = new List<DbDataKit.Build.Core.Diagnostic>();
         ProjectConfig? config;
         try { config = ProjectConfigLoader.LoadFromProject(root, diagnostics); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { yield break; }

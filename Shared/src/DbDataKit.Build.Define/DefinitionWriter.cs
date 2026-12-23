@@ -1,7 +1,7 @@
 using System.Text;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>
 /// Writes a new definition in canonical formatting with a fixed key order (DESIGN.md 6.5):

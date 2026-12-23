@@ -1,6 +1,6 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Models.Yaml;
+namespace DbDataKit.Build.Models.Yaml;
 
 /// <summary>One file's mapping, to be merged onto the layers above it.</summary>
 public sealed record YamlLayer(string File, YamlMapping Root);

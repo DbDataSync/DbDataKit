@@ -1,10 +1,10 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Targets.Rendering;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project compile` and `dbdatabuild project show loads` (DESIGN.md 6.6 and 9.1). Effect class: repo files only, no target connection.

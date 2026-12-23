@@ -1,9 +1,9 @@
 using System.Data;
 using System.Globalization;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>Reads of the audit tables about refresh plans: the runs of a plan, and the loads those runs did.</summary>
 public static partial class AuditLog

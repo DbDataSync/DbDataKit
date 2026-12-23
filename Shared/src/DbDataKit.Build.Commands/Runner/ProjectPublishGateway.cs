@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Semantic;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// `dbdatabuild project publish --to gateway --out &lt;folder&gt;` (plan 33 SC20e): what a publish of the project to a Gateway would send, written to a folder and sent nowhere, **with no database login read or written**. A Workspace that holds no logins (D20)
@@ -97,7 +97,7 @@ internal static class ProjectPublishGateway
 
     internal static string ProxyEngineList => string.Join(", ", ProxyEngines[..^1]) + " and " + ProxyEngines[^1];
 
-    internal static string? ProxyEngineOf(DbDataBuild.Models.ConnectionConfig connection) => ProxyEngines.Contains(connection.Kind.Driver) ? connection.Kind.Driver : null;
+    internal static string? ProxyEngineOf(DbDataKit.Build.Models.ConnectionConfig connection) => ProxyEngines.Contains(connection.Kind.Driver) ? connection.Kind.Driver : null;
 
     /// <summary>
     /// The data source file a publish sends: always the current format (<c>connection/2</c>, plan 33 6d rule 5; a Gateway is upgraded before the tools that publish to it). With the connection's <c>grants</c> (plan 22a GP03) it carries

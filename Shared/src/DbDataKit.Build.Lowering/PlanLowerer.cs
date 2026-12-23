@@ -1,10 +1,10 @@
 using System.Numerics;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Lowering;
+namespace DbDataKit.Build.Lowering;
 
 public sealed record LoweredColumn(string Name, string DuckDbType);
 

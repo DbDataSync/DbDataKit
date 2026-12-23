@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
 using DbDataKit.Authoring.Server;
 using DbDataKit.DataModel;
 using DbDataKit.SampleData;

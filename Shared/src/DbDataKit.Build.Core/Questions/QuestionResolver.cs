@@ -1,4 +1,4 @@
-namespace DbDataBuild.Core.Questions;
+namespace DbDataKit.Build.Core.Questions;
 
 /// <summary>What an interactive prompter returns. <see cref="AcceptedProposal"/> means the person accepted the inferred proposal.</summary>
 public sealed record PromptResult(string Choice, string? Value, string? Note, bool AcceptedProposal);

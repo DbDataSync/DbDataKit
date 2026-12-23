@@ -1,6 +1,6 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>What `project publish` was asked.</summary>
 internal sealed record PublishOptions(string To, string? Package, string? RuntimeRange, string? Out, bool Operations = false);

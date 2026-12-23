@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Targets;
+namespace DbDataKit.Build.Targets;
 
 /// <summary>A parameter a rendered load script expects, bound through the driver and never interpolated into the text.</summary>
 /// <param name="Source">"runtime" (supplied by a person) or "resolver" (read from the target by a committed query).</param>

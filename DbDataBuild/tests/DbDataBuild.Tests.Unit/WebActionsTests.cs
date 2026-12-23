@@ -3,9 +3,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Web;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using DbDataBuild.Tui.Model;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

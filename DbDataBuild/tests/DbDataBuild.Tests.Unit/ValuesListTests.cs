@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DbDataBuild.Lowering;
-using DbDataBuild.Sql;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Targets.Rules;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

@@ -1,5 +1,6 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -22,8 +23,8 @@ internal static class TestSupport
             else if (!args[i].StartsWith("--", StringComparison.Ordinal)) models.Add(args[i]);
         var write = args.Contains("--write");
         var check = args.Contains("--check");
-        var spec = DbDataBuild.Cli.CommandSpecs.All.First(c => c.Name == "project compile");
-        var exit = DbDataBuild.Cli.RenderCommand.Render(spec, dir, [.. models], [.. connections], write, check, content: !write && !check, o, e);
+        var spec = DbDataKit.Build.Commands.CommandSpecs.All.First(c => c.Name == "project compile");
+        var exit = DbDataKit.Build.Commands.RenderCommand.Render(spec, dir, [.. models], [.. connections], write, check, content: !write && !check, o, e);
         return (exit, o.ToString(), e.ToString());
     }
 

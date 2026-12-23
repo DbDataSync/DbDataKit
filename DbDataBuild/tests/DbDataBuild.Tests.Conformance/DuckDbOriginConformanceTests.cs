@@ -1,9 +1,10 @@
 using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
 using DuckDB.NET.Data;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

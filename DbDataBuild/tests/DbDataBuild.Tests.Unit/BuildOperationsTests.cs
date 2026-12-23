@@ -1,7 +1,9 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Runner;
+using DbDataKit.Build.Commands;
+using DbDataKit.Build.Commands.Runner;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

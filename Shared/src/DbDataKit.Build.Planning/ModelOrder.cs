@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 public static class ModelOrder
 {

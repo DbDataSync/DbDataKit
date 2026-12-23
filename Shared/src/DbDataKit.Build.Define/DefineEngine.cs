@@ -1,11 +1,11 @@
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets.DuckDb;
 
-namespace DbDataBuild.Define;
+namespace DbDataKit.Build.Define;
 
 /// <summary>One model `define` was asked to look at: its query, and its definition if it has one.</summary>
 /// <param name="ModelName">The name the path implies (models/marts/fct_orders.sql is marts.fct_orders).</param>
