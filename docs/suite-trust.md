@@ -69,6 +69,18 @@ revoked, and the last policy it signed. Today the signer runs in the console's p
 that issued certificates before it had a signer hands its records to the signer once, at its first start with one: the certificates it issued and
 the policy's number. The signer takes such records only while it has none of its own.
 
+The records are a file of the signer's own, apart from the state database, so the console's database login cannot change them and an upgrade's
+way back leaves them as they are. The state backup does not hold the file. Only a copy of the console's volume, taken while the console is stopped,
+holds it ([backup-and-recovery.md](backup-and-recovery.md)).
+
+What brings the signer back after its records are lost:
+
+- **The keys**: the sealed root. `trust replace-keys` makes a new issuing key and a new policy key from it.
+- **The records**: a copy of the volume. Restoring an older copy works: the signer finds it was restored when a peer holds a higher policy number
+  (see "A restored console").
+- **No copy of the records**: nothing rebuilds them. The signer then lists no certificate as issued, so every peer refuses the others and the signer
+  refuses every renewal. Each server and each machine joins again with a new command from the Add a server screen.
+
 ## A trusted suite peer's certificate
 
 A trusted suite peer's certificate is valid 30 days. It names the peer as a URI, `dbdatakit:<kind>:<group>:<instance>`:

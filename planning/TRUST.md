@@ -152,20 +152,6 @@ join over TLS that takes only a chain to that root. A wrong root sends nothing a
 - B: put the whole root certificate in the join command (about 700 characters of base64). No extra read, but a command too long to type or read
   aloud, and a fingerprint is what a person compares by eye.
 
-### TRUST-P6: the signer keeps its records in a file of its own, not in a state database (awaiting the owner)
-
-The signer records each join token the console makes, each certificate it issues or revokes and the last policy it signed. Example: an administrator
-makes a join token on the Add a server screen; the console records it with the signer, which writes it to `signer/signer-records.json`
-(`signer-records/1`); the Runner joins, and the signer marks the token spent in the same file, under its lock. An upgrade's way back
-(`dbdatakit upgrade rollback`) puts the services' state back as it was, and must not put back a token that was spent or a certificate that was
-revoked.
-
-- A (built, recommended): a JSON file in the signer's own folder, replaced whole on each change under a lock file. The signer needs no database
-  login, the console's state login cannot reach it, and the host's way back leaves the signer's folder alone (TRUST-1's later step) so the records
-  are never rolled back. The file stays small: tokens and certificates leave it a day after they end.
-- B: a module of the state database, as the console's records were. Backups and the way back would cover it with the rest of the state, which is
-  what must not happen, and the console's database login would sit beside the signer's records.
-
 ## Needs from other subjects
 
 - OPENBAO: its sign-in by certificate uses TRUST-1's certificates, and its rules come from the policy.

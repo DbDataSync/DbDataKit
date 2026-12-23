@@ -15,6 +15,7 @@ what needs a look first, such as a key ring no backup covers or a state backup t
 | **The state databases**: users and passkeys, join tokens, audit, approvals, run history, published packages and definitions, bindings | The database's own backups **and** `state backup` of each service | `state backup --to <folder>`, `state restore --from <folder>`; each service does it on a schedule when `state.housekeeping.backup_directory` is set |
 | **The console's configuration repository** (connections, bindings, agents, skills) and **the Gateway's** (`config/`) | Git history on the machine. No product pushes it to a remote | push it yourself, or copy the volume |
 | **The console's `instances.yaml`**, the **services' certificates**, **`dataprotection/`** | Only a copy of the volume | copy the volume while the service is stopped |
+| **The signer's records** (`signer/signer-records.json` in the console's volume: the join tokens, the certificates it issued and revoked, the policy's number) | Only a copy of the volume; without one, every server and machine joins again ([suite-trust.md](suite-trust.md#the-signer)) | copy the volume while the console is stopped |
 | **The Workspace's projects** | Each project's git history | push each project to a remote of your own |
 | **The data in your own databases** | Your database backups | not the suite's |
 
