@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-23 03:41 UTC from `dev` at [9a96e97f65](https://github.com/DbDataSync/DbDataKit/commit/9a96e97f6513ae87ed612c67dab6a1694431f068) (committed 2026-12-23 03:41 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
+Written 2026-12-23 03:42 UTC from `dev` at [9a96e97f65](https://github.com/DbDataSync/DbDataKit/commit/9a96e97f6513ae87ed612c67dab6a1694431f068) (committed 2026-12-23 03:41 UTC). It counts on `dev`, which holds all planning: sessions commit planning to it, and the task branches merge into it. A task is merged when its row has left its subject and a commit on `dev` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-237 open tasks in 48 subjects: 1 ready, 2 in progress, 109 blocked, 125 not started. 2 open proposed decisions.
+237 open tasks in 48 subjects: 2 ready, 1 in progress, 109 blocked, 125 not started. 2 open proposed decisions.
 
 New task rows, by where they come from: this week 26 (owner 25, follow-up 0, new work 1, unknown 0); last week 37 (owner 31, follow-up 1, new work 4, unknown 1). Weeks start on Monday, UTC; "How the work goes" has every week.
 
@@ -14,7 +14,7 @@ New task rows, by where they come from: this week 26 (owner 25, follow-up 0, new
 
 | Plan | Tasks | Merged | Ready | In progress | Blocked | Not started | Unknown |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [CONTAINERS](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/plans/CONTAINERS.md) | 42 | 38 | 0 | 1 | 2 | 1 | 0 |
+| [CONTAINERS](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/plans/CONTAINERS.md) | 42 | 38 | 1 | 0 | 2 | 1 | 0 |
 | [CIFLOW](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/plans/CIFLOW.md) | 11 | 11 | 0 | 0 | 0 | 0 | 0 |
 | [AGENTDEV](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/plans/AGENTDEV.md) | 22 | 18 | 0 | 0 | 1 | 3 | 0 |
 | [SEEDSANDSAMPLES](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/plans/SEEDSANDSAMPLES.md) | 14 | 11 | 0 | 0 | 3 | 0 | 0 |
@@ -34,7 +34,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [CTRHOST](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/CTRHOST.md) | next | 5 | 0 | 0 | 2 | 3 | 0 |
 | [CTRSANDBOX](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/CTRSANDBOX.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
 | [KERBEROS](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/KERBEROS.md) | queued | 0 | 0 | 0 | 0 | 0 | 0 |
-| [ODBCPROXY](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/ODBCPROXY.md) | queued | 3 | 0 | 1 | 2 | 0 | 0 |
+| [ODBCPROXY](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/ODBCPROXY.md) | queued | 3 | 1 | 0 | 2 | 0 | 0 |
 | [INSTALLER](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/INSTALLER.md) | active | 2 | 0 | 0 | 1 | 1 | 0 |
 | [TRUSTZONES](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/TRUSTZONES.md) | next | 13 | 0 | 0 | 10 | 3 | 0 |
 | [CERTIFICATES](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/CERTIFICATES.md) | active | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -76,7 +76,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [CONFIG](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/CONFIG.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
 | [IDENTITY](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/IDENTITY.md) | needs review | 0 | 0 | 0 | 0 | 0 | 0 |
 | [CODEQUALITY](https://github.com/DbDataSync/DbDataKit/blob/9a96e97f6513ae87ed612c67dab6a1694431f068/planning/CODEQUALITY.md) | needs review | 1 | 0 | 0 | 0 | 1 | 0 |
-| **Total** | | **237** | **1** | **2** | **109** | **125** | **2** |
+| **Total** | | **237** | **2** | **1** | **109** | **125** | **2** |
 
 ## Trend
 
@@ -315,7 +315,7 @@ The newest, [14ff654c4](https://github.com/DbDataSync/DbDataKit/commit/14ff654c4
 | [22c6738fa](https://github.com/DbDataSync/DbDataKit/commit/22c6738faf526111ea5731ac50d2a31619360b5c) | 2026-12-15 | Rules: dev is the one working branch, test is under the full run, main is stable... | 7 | 150 → 51 | 54% → 98% | 389 → 45 | 25% → 15% | 83 → 1 | 0.8 → 0.8 | 2.7 → 1.0 | 1.9 → 2.0 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
 | [c913f0a19](https://github.com/DbDataSync/DbDataKit/commit/c913f0a19f85a3469b8677194ed8182f3882b727) | 2026-12-15 | Reviewer: a single ready branch goes into next by its own pull request; several ... | 7 | 152 → 51 | 55% → 98% | 394 → 46 | 25% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
 | [acc927808](https://github.com/DbDataSync/DbDataKit/commit/acc927808f1ece8afdee4f57a5daf218fdcfe569) | 2026-12-15 | Workers decide and build: the last lines that still spoke of reporting every def... | 7 | 152 → 51 | 55% → 98% | 398 → 46 | 26% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
-| [87ce1568c](https://github.com/DbDataSync/DbDataKit/commit/87ce1568c6ac1522777fffa8ce5b402303f98cf7) | 2026-12-15 | Workers decide and build what they recommend; only significant choices reach the... | 7 | 152 → 51 | 55% → 98% | 398 → 46 | 26% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
+| [87ce1568c](https://github.com/DbDataSync/DbDataKit/commit/87ce1568c6ac1522777fffa8ce5b402303f98cf7) | 2026-12-15 | Workers decide and build what they recommend; only significant choices reach the... | 8 | 152 → 51 | 55% → 98% | 398 → 46 | 26% → 14% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
 | [a13da4815](https://github.com/DbDataSync/DbDataKit/commit/a13da4815a974b5ef27e1ee481b8b35f59e266b6) | 2026-12-15 | CONNECTIONS-P1 to P5: answered by the owner: as built | 8 | 152 → 51 | 55% → 98% | 393 → 51 | 26% → 12% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
 | [f7499c39e](https://github.com/DbDataSync/DbDataKit/commit/f7499c39ecfeb7a34ed90d4130ce3a5046a0bab3) | 2026-12-15 | CLOUDDEV-P27, P28: answered by the owner: (b) and (a) | 8 | 151 → 52 | 55% → 96% | 392 → 53 | 26% → 12% | 82 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.6 → 6.8 | 16 → 2 | 145 → 66 | 0.3 → 0.3 | 44 → 5 | 21 → 0 | 0 → 804 | 119 → 210 |
 | [cb747edb2](https://github.com/DbDataSync/DbDataKit/commit/cb747edb2f0a6f25c737dbdb8b187c430e5bb0dc) | 2026-12-14 | Code standards: each fact is defined once (docs/code-standards.md), with pointer... | 8 | 143 → 60 | 54% → 93% | 378 → 71 | 27% → 9% | 83 → 2 | 0.8 → 1.0 | 2.7 → 2.0 | 1.9 → 1.5 | 1.8 → 6.2 | 16 → 2 | 137 → 74 | 0.4 → 0.2 | 43 → 6 | 19 → 2 | 0 → 804 | 118 → 211 |
@@ -393,7 +393,7 @@ The newest, [14ff654c4](https://github.com/DbDataSync/DbDataKit/commit/14ff654c4
 
 </details>
 
-GitHub API calls in this run: 166.
+GitHub API calls in this run: 167.
 
 ## Tests retried in the last 7 days
 
