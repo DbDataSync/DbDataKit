@@ -7,17 +7,14 @@ using DbDataGateway.Server.State;
 namespace DbDataGateway.Server.Tls;
 
 /// <summary>
-/// The certificate a group of self-signed instances presents: a console trusts the certificate it paired against, so every instance behind the group's
-/// address must present the same one. It is kept in the state, encrypted with the group's key (<see cref="GroupSessionKey"/>): the first instance keeps
-/// the certificate it made there, every other instance serves that one, and the next certificate a console stages is kept beside it, so a switch the
-/// console sends to any instance finds it and the others take it at their next check. This is the shared management certificate's group share
-/// (<see cref="ICertificateShare"/>). A certificate from a file or the certificate store is the operator's to give every instance, and is not kept here.
+/// The self-signed certificate a group's public and Flight SQL listeners present for the names of the host-name list: a browser or a Flight SQL client
+/// that was told to trust it reaches any instance behind the group's name and is shown the same one. It is kept in the state, encrypted with the group's
+/// key (<see cref="GroupSessionKey"/>): the first instance keeps the certificate it made there and every other instance serves that one. A certificate
+/// from a file or the certificate store is the operator's to give every instance, and is not kept here. The management listener presents each
+/// instance's suite certificate, which names the group, so nothing is shared for it.
 /// </summary>
-public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key, string setting = GroupCertificate.Setting) : ICertificateShare
+public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key, string setting = GroupCertificate.PublicSetting) : ICertificateShare
 {
-    /// <summary>The group setting of the Gateway's own certificate, which the management listener serves and a console pins.</summary>
-    public const string Setting = "tls-certificate";
-
     /// <summary>The group setting of the self-signed certificate the public and Flight SQL listeners serve for the names of the host-name list.</summary>
     public const string PublicSetting = "public-tls-certificate";
 

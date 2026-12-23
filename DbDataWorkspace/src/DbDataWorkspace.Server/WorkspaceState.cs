@@ -4,7 +4,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The Workspace server's state database (plan 22a GP31): a SQL Server or PostgreSQL database the settings name, built from the <c>trust</c> module (the server's instance id, the clients paired with it, the pairing codes waiting) and the
+/// The Workspace server's state database (plan 22a GP31): a SQL Server or PostgreSQL database the settings name, built from the <c>trust</c> module (the server's instance id and its own settings) and the
 /// <c>workspace</c> module (projects, drafts, their history, builds, the publisher's key reference) and the <c>runs</c> module (the runs of its housekeeping, plan 35 I1). It is kept per service, so two Workspace servers on one database each have their own copy.
 /// </summary>
 public static class WorkspaceState
@@ -52,6 +52,4 @@ public static class WorkspaceState
         return StateOpener.Open(settings, Path.Combine(WorkspaceSettings.VolumeOf(directory, environment), FileName), Modules, Scope, Secrets(directory, environment));
     }
 
-    /// <summary>Where the server keeps what pairing needs, for the server and for the <c>server pair</c>, <c>clients</c> and <c>unpair</c> verbs.</summary>
-    public static PairingFiles Pairing(string directory, Func<string, string?>? environment = null) => new(Path.Combine(directory, "server.yaml"), Group: Open(directory, environment: environment));
 }

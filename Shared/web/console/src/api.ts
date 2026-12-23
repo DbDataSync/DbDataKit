@@ -12,38 +12,32 @@ export interface InstanceSummary {
   reachable: boolean
   ready: boolean | null
   problem: string | null
-  pairedAt: string | null
+  joinedAt: string | null
   /** The compatibility generation the server reported, or the one last recorded for it (plan 24a UC05); null when it states none. */
   generation?: number | null
   /** Set when the server is further from this console than N and N-1: how far apart they are and which side to upgrade. */
   outsideSupport?: string | null
-  /** On a pairing of a runner (plan 28c E20d): null when the instance was given its group's key, else why not (the pairing stands; join it again below). */
-  groupJoin?: string | null
-  /** The server's management certificate as the console knows it, and how its renewal stands. */
+  /** The server's suite certificates as the console issued them, and a warning when the newest is late for its renewal. */
   certificate?: CertificateSummary | null
 }
 
-/** One certificate the console accepts from a server; `current` is the one the server presents now as far as the console knows. */
-export interface TrustedCertificate { fingerprint: string; added: string; expires: string | null; seen: string | null; current: boolean }
+/** One suite certificate the console issued to a server (any instance of its group). */
+export interface IssuedCertificate { peer: string; issued: string; notAfter: string; revoked: boolean }
 
-/** A server's management certificate: when it ends, when the console last renewed it and last asked, the certificates listed for it, and the warning when a renewal is due and has not happened. */
+/** A server's suite certificates: when the newest ends and when it was issued, the ones that have not ended, and the warning when the newest is late for its renewal. */
 export interface CertificateSummary {
   notAfter: string | null
   renewed: string | null
-  checked: string | null
-  trusted: TrustedCertificate[]
+  issued: IssuedCertificate[]
   warning: string | null
-  problem: string | null
 }
 
-/** A server that announced itself and waits for an administrator to confirm it (plan 13a, L03). The code it announced is never sent here. */
-export interface PendingServer {
-  id: string
-  name: string
-  product: string
-  url: string
-  /** When the server last announced itself; it announces again every half minute while it waits. */
-  lastSeen: string
+/** The trust policy as the console holds it: the text of `trust-policy.yaml`, why it does not read when it does not, and the number of the policy last published. */
+export interface TrustPolicyText {
+  yaml: string
+  problem: string | null
+  sequence: number | null
+  file: string
 }
 
 /** What one server said when the console asked for its lineage (plan 18, G09): how big its graph is, what it left out, or why it gave none. */
@@ -210,7 +204,7 @@ export const consoleApi = {
   /** The lineage of every server that keeps one, joined by identity; `refresh` asks the servers again instead of using what was kept for half a minute. */
   lineage: (refresh = false) => request<LineageAnswer>(`/api/lineage${refresh ? '?refresh=true' : ''}`),
   deployments: {
-    /** The definitions and runners the paired runners know. */
+    /** The definitions and runners the joined runners know. */
     index: (refresh = false) => request<DeploymentIndex>(`/api/lineage/deployments${refresh ? '?refresh=true' : ''}`),
     /** Where is this definition deployed? */
     where: (definition: string) => request<{ definition: string; channels: DeployedChannel[] }>(`/api/lineage/deployments?definition=${encodeURIComponent(definition)}`),
@@ -219,23 +213,21 @@ export const consoleApi = {
   },
   instances: {
     list: () => request<InstanceSummary[]>('/api/instances'),
-    pair: (url: string, code: string, name: string | null) =>
-      request<InstanceSummary>('/api/instances', { method: 'POST', body: JSON.stringify({ url, code, name }) }),
-    pending: () => request<PendingServer[]>('/api/instances/pending'),
-    /** Pairs with a waiting server, as the administrator's confirmation. */
-    confirm: (id: string) => request<InstanceSummary>(`/api/instances/pending/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
-    /** Forgets a waiting server without pairing; it is listed again if it keeps announcing. */
-    reject: (id: string) => request<void>(`/api/instances/pending/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     forget: (id: string) => request<void>(`/api/instances/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    /** Joins another instance of a runner group (its address and a pairing code made on it), or the registered one again (no address): the console hands it the group's key (plan 28c E20d). */
-    join: (id: string, url: string | null, code: string | null) =>
-      request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url, code }) }),
-    /** Replaces the console's copy of the group's key with the key an instance of the group holds (the registered one, or the one at an address with a code made there): the repair of a copy that is lost or does not open the group's state. */
-    takeGroupKey: (id: string, url: string | null, code: string | null) =>
-      request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url, code }) }),
-    /** Pairs a Runner with a gateway so it can tell the gateway's cache when it wrote data; no code is typed (T11, 24a UC13). */
-    link: (from: string, to: string, name: string | null) =>
-      request<{ from: string; to: string; name: string }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to, name }) }),
+    /** Hands another instance of a runner group (at its address, which must present a suite certificate of the group), or the registered one again (no address), the group's key. */
+    join: (id: string, url: string | null) =>
+      request<{ server: string; instance: string; already: boolean }>(`/api/instances/${encodeURIComponent(id)}/join`, { method: 'POST', body: JSON.stringify({ url }) }),
+    /** Replaces the console's copy of the group's key with the key an instance of the group holds (the registered one, or the one at an address): the repair of a copy that is lost or does not open the group's state. */
+    takeGroupKey: (id: string, url: string | null) =>
+      request<{ server: string; instance: string; changed: boolean }>(`/api/instances/${encodeURIComponent(id)}/group-key/take`, { method: 'POST', body: JSON.stringify({ url }) }),
+    /** Links a Runner group with a Gateway group: the Gateway's address goes into the Runner group's settings and the trust policy lets the Runner group call it. */
+    link: (from: string, to: string) =>
+      request<{ from: string; to: string; address: string; rule: string | null }>('/api/instances/link', { method: 'POST', body: JSON.stringify({ from, to }) }),
+  },
+  /** The trust policy screen: the text of `trust-policy.yaml`, saved only when it reads as a policy, then published to every trusted suite peer. */
+  trustPolicy: {
+    get: () => request<TrustPolicyText>('/api/trust/policy'),
+    save: (yaml: string) => request<{ saved: boolean }>('/api/trust/policy', { method: 'PUT', body: JSON.stringify({ yaml }) }),
   },
   /** The single-use tokens a server joins the console with (the Add a server screen). */
   joinTokens: {

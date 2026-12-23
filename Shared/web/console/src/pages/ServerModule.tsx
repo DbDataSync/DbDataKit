@@ -35,7 +35,7 @@ export function ServerModule() {
   const nav = useConsoleNav()
 
   if (instances.isLoading) return null
-  if (!found) return <Notice testId="module-no-server">That server is not paired with this console.</Notice>
+  if (!found) return <Notice testId="module-no-server">That server has not joined this console.</Notice>
   if (!found.reachable) return <Notice testId="module-unreachable">{`${found.name} is not answering: ${found.problem ?? 'no answer'}.`}</Notice>
   // an ODBC proxy has one screen, the console's own: its sources and its audit
   if (isOdbcProxy(found.product)) return <OdbcProxyPage server={found} />

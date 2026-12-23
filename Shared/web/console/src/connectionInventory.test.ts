@@ -3,7 +3,7 @@ import { addressOf, describeUse, filterInventory, hasInventory, inventoryRows, l
 import type { InstanceSummary } from './api'
 import { PRODUCT } from '@dbdatakit/shell'
 
-const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, pairedAt: null })
+const server = (id: string, name: string, product: string, reachable = true): InstanceSummary => ({ id, name, url: 'https://x', product, version: '1', apiVersion: 1, reachable, ready: true, problem: null, joinedAt: null })
 const runner = server('r1', 'Runner', PRODUCT.runner)
 const second = server('r2', 'Runner two', PRODUCT.runner)
 const gateway = server('p1', 'Gateway', PRODUCT.gateway)

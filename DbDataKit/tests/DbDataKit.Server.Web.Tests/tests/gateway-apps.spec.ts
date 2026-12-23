@@ -6,10 +6,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signInNewAdmin } from './people'
+import { joinAtStart } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
 
 // Plan 26, AP24: the Apps screen of the Gateway's screens, shown by the console through its relay. A Gateway that serves the identity home and the apps host (started here, with its own directory and ports 8516 to 8519) has
-// published apps, instances, a portal, a navigation set and a trusted app with an approval. An administrator who also holds the Approver role (the pairing's ceiling) sees them all with their versions and addresses, rolls
+// published apps, instances, a portal, a navigation set and a trusted app with an approval. An administrator who also holds the Approver role (the ceiling it joined the console with) sees them all with their versions and addresses, rolls
 // the app back and pins an instance from the screen, sees why a mounted instance cannot be removed, sees what a version can reach, revokes an approval as a person of the identity home who holds the Approver role, and
 // approves the same files again, refused as long as the approver is the author. Needs no Store (nothing here reads data); the Gateway keeps its state in a PostgreSQL database of its own (e2e-state.ts).
 // It invites a console administrator (`user invite`), so it must sort after `identity-home.spec.ts`: the specs run one at a time in the order of their file names, and `gateway-apps` does (`pending-servers`, `gateway-apps`, `runner`).
@@ -21,7 +23,6 @@ const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-a
 const managementPort = 8517
 const homePort = 8518
 const appsPort = 8519
-const gatewayUrl = `https://localhost:${managementPort}`
 const homeUrl = `https://localhost:${homePort}`
 const appsUrl = `https://localhost:${appsPort}`
 const author = os.userInfo().username   // the local command line records the operating-system user as the author
@@ -92,6 +93,8 @@ test.beforeAll(async () => {
   run(['apps', 'publish', '--dir', vault])
   run(['apps', 'instance-save', '--name', 'safe', '--app', 'vault'])
 
+  // it joins the console at its start, with a ceiling that lets a person roll back, pin, remove, approve and revoke
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, 'Apps gateway', 'admin,approver')
   gateway = spawn('dotnet', ['exec', gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`], { stdio: 'ignore' })
   for (let i = 0; i < 120 && !(await answers(`${appsUrl}/health/live`) && await answers(`${homeUrl}/health/live`)); i++) await new Promise((r) => setTimeout(r, 500))
 })
@@ -100,12 +103,7 @@ test.afterAll(() => { gateway?.kill() })
 
 test('an administrator who may approve sees the published apps in the console, rolls one back, pins an instance, revokes and approves, and the screen says why a button is off', async ({ page: screen, context, baseURL }) => {
   await signInNewAdmin(screen, context, baseURL!, 'Apps Tester', `apps-${Date.now()}@example.com`)
-  const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--max-role', 'admin,approver', '--repo', gatewayDirectory], { encoding: 'utf8' })
   await screen.goto('/instances')
-  await screen.getByTestId('pair-url-input').fill(gatewayUrl)
-  await screen.getByTestId('pair-code-input').fill(/Pairing code: (\S+)/.exec(made)![1])
-  await screen.getByTestId('pair-name-input').fill('Apps gateway')
-  await screen.getByTestId('pair-button').click()
   const row = screen.getByTestId('instance-row-Apps gateway')
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()

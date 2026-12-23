@@ -10,8 +10,8 @@ namespace DbDataRunner.Server;
 
 /// <summary>
 /// The Runner group's outbound list, kept in the group's state (<see cref="GroupOutboundList"/>): the destinations the server's own process may connect to. The server registers one <see cref="OutboundGate"/> over it for
-/// the join to a console, the announcement, the telemetry export, the data changes it tells its paired Gateways and the connection a binding test opens. A destination that is not listed is refused before
-/// anything connects, and the refusal is written to the server's audit (<c>outbound.refused</c>). Each instance adds the console it joined, the console it announces itself to and its telemetry endpoint to its
+/// the join to a console, the telemetry export, the data changes it tells its linked Gateways and the connection a binding test opens. A destination that is not listed is refused before
+/// anything connects, and the refusal is written to the server's audit (<c>outbound.refused</c>). Each instance adds the console it joined and its telemetry endpoint to its
 /// own gate. The tasks run in processes of their own, which the gate does not see.
 /// </summary>
 public static class RunnerOutbound

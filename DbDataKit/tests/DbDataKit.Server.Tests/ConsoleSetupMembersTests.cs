@@ -63,7 +63,7 @@ public sealed class ConsoleSetupMembersTests : IDisposable
         var state = TestConsole.StateOf(_directory);
         var joins = new ConsoleJoins(state, clock: clock);
         var certificate = ConsoleHost.Certificate(_directory);
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
+        var fingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate);
         var gateway = new ConsoleSetupMembers.Member("gateway", Path.Combine(Join, "gateway"));
         var runner = new ConsoleSetupMembers.Member("runner", Path.Combine(Join, "runner"), "night");
         var console = new Uri("https://console:7800");

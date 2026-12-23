@@ -37,10 +37,10 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         admin = Session(ConsoleRole.Admin);
         var instances = app.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(testServer.Url, testServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test runner", default);
-        await instances.PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod runner", default);
-        await instances.PairAsync(gwTestServer.Url, gwTestServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Test gateway", default);
-        await instances.PairAsync(gwProdServer.Url, gwProdServer.NewCodeWith(ServerRole.Admin | ServerRole.Operator), "Prod gateway", default);
+        await testServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Test runner");
+        await prodServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Prod runner");
+        await gwTestServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Test gateway");
+        await gwProdServer.JoinAsync(app, ServerRole.Admin | ServerRole.Operator, "Prod gateway");
         viewer = Session(ConsoleRole.Viewer);
         gwTest.Versions[3] = ("{\"title\":\"Sales\"}", [("page.json", [9, 9])], null);
         gwTest.Versions[7] = ("{\"catalog\":\"x\"}", [], null);
@@ -120,7 +120,7 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     {
         var id = await Draft(Item("orders", 4));
         // the console may grant the target nothing but reading: nobody holds the administrator role there through it
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(prodServer.Url, prodServer.NewCodeWith(ServerRole.Viewer), "Prod runner", default);
+        await prodServer.JoinAsync(app, ServerRole.Viewer, "Prod runner");
         var refused = await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin);
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Contains("does not hold the approval permission for item 1 (runner runner-prod: integration 'orders' version 4, test to prod)", (string)refused.Body!["error"]!);
@@ -186,12 +186,12 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     public async Task A_gateway_item_needs_the_administrator_role_on_its_target_gateway_to_be_approved_and_a_gateway_that_refuses_stops_the_release_at_its_item()
     {
         var id = (string)(await Call(HttpMethod.Post, "/api/releases", admin, new { name = "gw", items = new[] { GatewayItem("report", "monthly", 7) } })).Body!["id"]!;
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(gwProdServer.Url, gwProdServer.NewCodeWith(ServerRole.Viewer), "Prod gateway", default);
+        await gwProdServer.JoinAsync(app, ServerRole.Viewer, "Prod gateway");
         var refused = await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin);
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
         Assert.Contains("does not hold the approval permission for item 1 (gateway gateway-prod: report 'monthly' version 7, test to prod)", (string)refused.Body!["error"]!);
 
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(gwProdServer.Url, gwProdServer.NewCodeWith(ServerRole.Admin), "Prod gateway", default);
+        await gwProdServer.JoinAsync(app, ServerRole.Admin, "Prod gateway");
         Assert.Equal("approved", (string)(await Call(HttpMethod.Post, $"/api/releases/{id}/approve", admin)).Body!["state"]!);
         gwProd.Refuse = "The report 'monthly' reads a semantic model that prod does not serve.";
         var stopped = await Call(HttpMethod.Post, $"/api/releases/{id}/start", admin);

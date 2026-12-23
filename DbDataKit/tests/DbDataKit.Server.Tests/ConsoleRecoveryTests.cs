@@ -44,8 +44,8 @@ public sealed class ConsoleRecoveryTests : IAsyncLifetime
         }),
     };
 
-    private static Action<WebApplication, PairingCodes, PairedClientsFile> Reports(string service, string product, Func<string, JsonObject>? host = null) =>
-        (app, _, _) => app.MapRecoveryReport(() => new RecoverySources
+    private static Action<WebApplication> Reports(string service, string product, Func<string, JsonObject>? host = null) =>
+        app => app.MapRecoveryReport(() => new RecoverySources
         {
             Service = service, Product = product, Version = "9.9.9",
             DataFolder = "/data", Volume = "/volume", SettingsFile = $"/data/{service}.yaml", KeyRing = false,
@@ -64,9 +64,9 @@ public sealed class ConsoleRecoveryTests : IAsyncLifetime
         await console.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        await instances.PairAsync(runner.Url, runner.NewCodeWith(ServerRole.Admin), "runner-a", default);
-        await instances.PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Admin), "gateway-a", default);
-        await instances.PairAsync(older.Url, older.NewCodeWith(ServerRole.Admin), "workspace-old", default);
+        await runner.JoinAsync(console, ServerRole.Admin, "runner-a");
+        await gateway.JoinAsync(console, ServerRole.Admin, "gateway-a");
+        await older.JoinAsync(console, ServerRole.Admin, "workspace-old");
         admin = TestPeople.Session(console.Services, "Ada Admin", ConsoleRole.Admin);
         viewer = TestPeople.Session(console.Services, "Vic Viewer", ConsoleRole.Viewer);     // a viewer of the console and of the servers paired above
     }

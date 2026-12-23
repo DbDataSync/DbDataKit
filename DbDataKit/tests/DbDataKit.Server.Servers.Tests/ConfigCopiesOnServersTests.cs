@@ -34,8 +34,9 @@ public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "connections", "erp.yaml"), "schema: connection/1\nname: erp\nengine: duckdb\nconnection_string: 'Data Source=:memory:'\n");
         Directory.CreateDirectory(Path.Combine(runnerDirectory, "connections"));
         File.WriteAllText(Path.Combine(runnerDirectory, "connections", "legacy.yaml"), "schema: connection/1\nname: legacy\nengine: postgres\nconnection_string: 'Host=legacy.example;Database=legacy'\n");
-        var gatewayCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
-        var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
+        console = await StartConsoleAsync();
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
+        await Programs.PairAsync(console, Programs.Runner, "runner", runnerDirectory, ServerRole.Admin);
         var startingGateway = RealProcess.StartGatewayAsync(gatewayDirectory);
         var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
         try { await Task.WhenAll(startingGateway, startingRunner); }
@@ -47,10 +48,8 @@ public sealed class ConfigCopiesOnServersTests : IAsyncLifetime
         (gateway, gatewayUrl) = startingGateway.Result;
         (runner, runnerUrl) = startingRunner.Result;
 
-        console = await StartConsoleAsync();
-        var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        gatewayId = (await instances.PairAsync(gatewayUrl, gatewayCode, "Edge gateway")).InstanceId;
-        runnerId = (await instances.PairAsync(runnerUrl, runnerCode, "Runners EU")).InstanceId;
+        gatewayId = (await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway")).InstanceId;
+        runnerId = (await Programs.JoinedAsync(console, runnerUrl, runner, "Runners EU")).InstanceId;
     }
 
     public async ValueTask DisposeAsync()

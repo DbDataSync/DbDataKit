@@ -175,9 +175,6 @@ public static class OutboundReasons
     /// <summary>The addition of the console a server joined (or is joining).</summary>
     public const string Console = "the console this server joined";
 
-    /// <summary>The addition of the console a server announces itself to (<c>DBDATAKIT_ANNOUNCE_URL</c>).</summary>
-    public const string Announce = "the console this server announces itself to";
-
     /// <summary>The addition of a server a console manages.</summary>
     public const string ManagedServer = "a server this console manages";
 
@@ -185,7 +182,6 @@ public static class OutboundReasons
     public const string Telemetry = "the telemetry endpoint";
 
     public const string JoinOperation = "console.join";
-    public const string AnnounceOperation = "console.announce";
     public const string TelemetryOperation = "telemetry.export";
 }
 

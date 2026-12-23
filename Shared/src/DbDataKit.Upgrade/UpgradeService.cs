@@ -15,7 +15,7 @@ public sealed class UpgradeException(int status, string message, Exception? inne
     public int Status { get; } = status;
 }
 
-/// <summary>A server paired with this one and the compatibility generation it reported (24a UC04), for the check that an upgrade does not leave a pair outside N and N-1.</summary>
+/// <summary>A server known to this one and the compatibility generation it reported (24a UC04), for the check that an upgrade does not leave a pair outside N and N-1.</summary>
 public sealed record PeerGeneration(string Name, int? Generation);
 
 /// <summary>What the server needs to upgrade itself. <see cref="ProgramDirectory"/> is the folder the program runs from; the upgrade area is its sibling <c>&lt;folder&gt;.upgrade</c>.</summary>
@@ -60,7 +60,7 @@ public interface IUpgradeLauncher
 
 /// <summary>
 /// A server upgrading itself (plan 24a UC09, D6, QU3): <see cref="PrepareAsync"/> downloads the release for this platform, checks it against the release's <c>SHA256SUMS</c>, checks the compatibility generation against the
-/// servers paired with it, stages it and says what will happen; <see cref="ApplyAsync"/> drains, then starts the helper (<see cref="UpgradeHelperHost"/>, which is <see cref="UpdateHelper"/> of the shelved updater used as code),
+/// servers known to it, stages it and says what will happen; <see cref="ApplyAsync"/> drains, then starts the helper (<see cref="UpgradeHelperHost"/>, which is <see cref="UpdateHelper"/> of the shelved updater used as code),
 /// which stops the service, swaps the program folder, starts it, waits for the new version to answer <c>/version</c> and commits, or puts the old version back; <see cref="Status"/> is what the console polls, and what the new
 /// (or the old, rolled back) server process answers after the swap, from the journal the helper keeps. An image, a Scoop, WinGet or tool install is not upgraded here: <c>prepare</c> returns the command (QU3).
 /// </summary>

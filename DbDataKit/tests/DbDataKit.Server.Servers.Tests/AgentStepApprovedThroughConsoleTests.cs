@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Web.Trust;
 using DbDataKit.State;
 using DbDataKit.Server.Tests;
 using Microsoft.AspNetCore.Builder;
@@ -33,9 +34,6 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
         gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin,author,approver"));
-        var (gateway, gatewayUrl, publicUrl) = await RealProcess.StartGatewayWithPublicAsync(gatewayDirectory, ["--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=mcp"]);
-        started.Add(gateway);
 
         var consoleDirectory = Path.Combine(root, "console");
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
@@ -43,7 +41,10 @@ public sealed class AgentStepApprovedThroughConsoleTests : IAsyncLifetime
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
         console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
-        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver);
+        var (gateway, gatewayUrl, publicUrl) = await RealProcess.StartGatewayWithPublicAsync(gatewayDirectory, ["--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=mcp"]);
+        started.Add(gateway);
+        await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway");
         gatewayId = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All()).InstanceId;
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
         module = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = publicUrl };

@@ -18,7 +18,7 @@ public sealed class HttpJoinCallback(TimeSpan? timeout = null) : IJoinCallback
     public async Task<string?> ConfirmAsync(JoinCallbackCall call, CancellationToken ct)
     {
         var seen = "";
-        using var http = new HttpClient(PairingClient.PinnedSocket(call.CertificateFingerprint, f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
+        using var http = new HttpClient(PinnedConnections.Socket([call.CertificateFingerprint], f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(15) };
         HttpResponseMessage response;
         try
         {

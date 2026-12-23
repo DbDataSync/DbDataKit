@@ -186,7 +186,7 @@ public sealed class AccessExplainTests : IDisposable
 
         public ManagementCaller Holding(ServerRole roles, string? id = null, string? name = null)
         {
-            var client = new PairedClient("console-1", "Console", [], ServerRole.Admin);
+            var client = new TrustedTokenIssuer("console-1", "Console", [], ServerRole.Admin);
             return new ManagementCaller(new ValidatedToken(client, id ?? "root", name ?? "Root", false, roles, new Dictionary<string, ServerRole>(), "token-1", Time.Now, Time.Now.AddMinutes(5)));
         }
 

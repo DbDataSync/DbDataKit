@@ -29,13 +29,10 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // a Gateway that serves https serves the identity home; it is paired with the console only
+        // a Gateway that serves https serves the identity home; it joins the console only
         gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
-        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
-        started.Add(gateway);
 
         var consoleDirectory = Path.Combine(root, "console");
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
@@ -43,7 +40,10 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
         console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"), configure: TestHome.In(consoleDirectory));
         await console.StartAsync();
-        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, code, "Edge gateway");
+        await Programs.PairAsync(console, Programs.Gateway, "gateway", gatewayDirectory, ServerRole.Admin);
+        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
+        started.Add(gateway);
+        await Programs.JoinedAsync(console, gatewayUrl, gateway, "Edge gateway");
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
 
         var ana = TestPeople.Create(console.Services, "Ana", ConsoleRole.Admin, "ana@example.com", emailVerified: true);

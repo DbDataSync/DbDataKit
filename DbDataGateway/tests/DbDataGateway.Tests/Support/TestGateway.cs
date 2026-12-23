@@ -62,13 +62,6 @@ public static class TestGateway
         File.WriteAllText(file, text + TestFolderStates.For(dataDirectory).Yaml);
     }
 
-    /// <summary>The pairing codes of the gateway on <paramref name="dataDirectory"/> where the gateway reads them: its group keeps them in its state.</summary>
-    public static PairingFiles PairingFilesOf(string dataDirectory)
-    {
-        var state = StateOf(dataDirectory);
-        return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), state);
-    }
-
     /// <summary>The settings of the state of the gateway on <paramref name="dataDirectory"/> (the password as an <c>env:</c> reference), for a command or a host given them.</summary>
     public static StateSettings SettingsOf(string dataDirectory) => TestFolderStates.For(dataDirectory).Settings;
 }

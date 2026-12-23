@@ -121,7 +121,7 @@ public static class ControlRunApprovals
 /// What a Runner does with the approval a run of a DDL task carries: parse it, find the console that issued it among its paired clients (a console, never another kind of client), check the signature against that console's key, that the console is
 /// the one that made the call, the audience, the times and the lifetime, that it names exactly this task, version and inputs, and last that it has not been used before. Nothing is remembered before the signature has been verified.
 /// </summary>
-public sealed class ControlRunApprovalVerifier(string instanceId, IPairedClients clients, IReplayCache replay, TimeProvider? clock = null)
+public sealed class ControlRunApprovalVerifier(string instanceId, ITrustedTokenIssuers clients, IReplayCache replay, TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -148,7 +148,7 @@ public sealed class ControlRunApprovalVerifier(string instanceId, IPairedClients
 
             var root = claims.RootElement;
             if (Str(root, "iss") is not { } issuer) return ControlApprovalResult.Refused(ControlApprovalFailure.Malformed, "iss");
-            if (clients.Find(issuer) is not { } console) return ControlApprovalResult.Refused(ControlApprovalFailure.UnknownIssuer, $"'{issuer}' is not paired");
+            if (clients.Find(issuer) is not { } console) return ControlApprovalResult.Refused(ControlApprovalFailure.UnknownIssuer, $"'{issuer}' is not the console of this server's suite");
             if (console.Kind != ClientKind.Console) return ControlApprovalResult.Refused(ControlApprovalFailure.NotAConsole, $"'{console.Name}' is a paired client but not a console");
             if (!ConsoleSigningKey.Verify(console.PublicKey, Encoding.ASCII.GetBytes(parts[0] + "." + parts[1]), signature))
                 return ControlApprovalResult.Refused(ControlApprovalFailure.BadSignature, $"the signature does not match the key of console '{issuer}'");

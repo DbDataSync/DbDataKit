@@ -18,6 +18,16 @@ public interface ISuiteKeyStore
     Task WriteAsync(string pem, CancellationToken ct);
 }
 
+/// <summary>A key store opened when it is first read or written, so a server can make its trust folder before its secret store is open.</summary>
+public sealed class LazySuiteKeys(Func<ISuiteKeyStore> open) : ISuiteKeyStore
+{
+    private readonly Lazy<ISuiteKeyStore> _store = new(open);
+
+    public Task<string?> ReadAsync(CancellationToken ct) => _store.Value.ReadAsync(ct);
+
+    public Task WriteAsync(string pem, CancellationToken ct) => _store.Value.WriteAsync(pem, ct);
+}
+
 /// <summary>The key store of a peer that keeps its secrets in an <see cref="ISecretStore"/>: the secret <c>dbdatakit:server:trust:key</c>.</summary>
 public sealed class SecretStoreSuiteKeys(ISecretStore store, ISecretProvider provider) : ISuiteKeyStore
 {
@@ -108,6 +118,9 @@ public sealed class SuiteTrustFolder(string folder, ISuiteKeyStore keys, TimePro
         var path = Path.Combine(folder, name);
         return File.Exists(path) ? X509Certificate2.CreateFromPem(File.ReadAllText(path)) : null;
     }
+
+    /// <summary>The peer's own certificate, without its key; null before its first. The caller disposes it.</summary>
+    public X509Certificate2? Certificate() => ReadCertificate(CertificateFile);
 
     /// <summary>The peer's credential; null before its first certificate. Throws <see cref="InvalidDataException"/> when what is kept cannot be read.</summary>
     public async Task<SuiteCredential?> CredentialAsync(CancellationToken ct = default)

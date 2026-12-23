@@ -1,26 +1,17 @@
-# KNOWLEDGE: knowledge, agents and actions on the four services
+# KNOWLEDGE: knowledge on the Gateway and in the Workspace
 
 ## Goal
 
 Knowledge (curated and generated items, verified queries, access-filtered search) is served by the Gateway's `knowledge` module and authored in
-Workspace projects. Agents run in the console (administrators and authors) and in the Gateway (end users), each over MCP or embedded, as the person
-(AGENTTOOLS), and in Runner tasks when unattended.
-Actions (one script format) are declarative in Serving and run trusted code as a Runner run through path 1. The design of what is built is in
-`docs/knowledge.md`, `docs/agent-tools.md`, `docs/agents/` and `docs/integrations.md`.
+Workspace projects. The design of what is built is in `docs/knowledge.md` and `docs/agent-tools.md`.
 
 ## What exists today
 
-- Built: the agent runtime and providers (`DbDataKit.Agents`), `agent/1`, `skill`, `agent-policy/1`, approvals per action, limits and cost, context
-  assembly, skills, subagents, memories, checked answers, publishing of the agent kinds; the console's chat over agents whose tools only read; the install
-  policy, tool, space and skill screens.
 - Built: `knowledge/1`, subjects, scope matching, chunking, the embedding abstraction and the built-in ONNX model (not bindable from the console), the
   `knowledge` and `knowledge_vectors` state modules, the access filter, publishing a knowledge project, re-verification and "verify this answer" as
   libraries, the console's owner worklist and chunk preview.
 - Not hosted: the Gateway has no `knowledge` module; the read, index, query and suggestion commands exist as libraries and in the console only.
-- Outside-system connections (HTTP sign-in methods, OAuth 2 code, SFTP/SCP/FTPS, SMB, object storage), the job library `DbDataKit.Jobs`, templates and the
-  integration project kind are built (`docs/integrations.md`).
-- Evaluation sets: the library and the console's screen; runs were meant for the console's embedded runner, which was deleted.
-- Not built: actions (`action/1`), front-end agents, the knowledge app and components, the Workspace's collection of suggestions.
+- Not built: the knowledge app and components, the Workspace's collection of suggestions.
 
 ## Tasks
 
@@ -40,8 +31,7 @@ Actions (one script format) are declarative in Serving and run trusted code as a
 
 ## Needs from other subjects
 
-- TRUSTZONES-4: path 1, for code actions.
-- MASTERDATA-1: the Store change feed, for the change trigger.
+None.
 
 ## Proposed decisions
 
@@ -55,7 +45,7 @@ libraries is in `docs/knowledge.md`. Each part becomes product documentation as 
 ### How knowledge is published, read and generated
 
 **What.** A knowledge project is published like any other definition, as the kind `knowledge-project` to the serving group: one version per merged
-commit, each file an artifact by its hash, signed by the Workspace, per channel. The Gateway's `knowledge` module serves it (reads only).
+commit, each file an artifact by its hash, signed by the control service with its publisher key, per channel. The Gateway's `knowledge` module serves it (reads only).
 
 - **Staging and activation.** When a version is staged, the module reads its files, checks every item (format, scopes, owners) and embeds the items that
   changed (by hash; an unchanged file is not embedded again) into that channel's index. Activation switches the channel to the new items and index at
@@ -101,7 +91,7 @@ A verified query is a question people ask, the query that answers it and someone
   run directly (`query run-verified <id>` with parameters) or adapted, the turn recording which one it used; an answer from a verified query says so to
   the person ("verified by Maria, 6 November"), an adapted one says that instead.
 - **They are the front-end agents' evaluation cases:** the question goes to the agent, the agent's query and the verified query both run as the same
-  service account against the same data, and their rows are compared; no judge model is needed, and the set grows as people verify answers.
+  service account against the same data, and their rows are compared; no judge model is needed, and the set grows as people verify answers. AGENTS-3 runs the evaluation sets.
 - **When the model changes**, one that fails the re-check is marked "needs re-verification": still found, no longer given as verified, its owner told;
   a model change is never blocked by its verified queries.
 
@@ -144,6 +134,6 @@ broken one falls back to the published item. Proven by a scripted run: the agent
 
 ## Shared areas touched
 
-- `DbDataKit.Knowledge*`, `DbDataKit.Agents`, a new `DbDataKit.Actions`, `DbDataKit.Authoring.Server` (kind recipe), `DbDataKit.Lineage`
-  (descriptions), `DbDataKit.Jobs`, `Shared/web/*` (knowledge-ui, workspace, console).
-- `docs/formats.json` (`action/1`), `docs/ui-editors.md`, `docs/knowledge.md`, `docs/agent-tools.md`, `docs/integrations.md`.
+- `DbDataKit.Knowledge*`, `DbDataKit.Agents`, `DbDataKit.Authoring.Server` (kind recipe), `DbDataKit.Lineage` (descriptions), `Shared/web/*`
+  (knowledge-ui, workspace, console).
+- `docs/formats.json`, `docs/ui-editors.md`, `docs/knowledge.md`, `docs/agent-tools.md`.

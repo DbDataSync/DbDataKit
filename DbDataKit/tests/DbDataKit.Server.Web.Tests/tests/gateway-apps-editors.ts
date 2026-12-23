@@ -5,10 +5,12 @@ import https from 'node:https'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { joinAtStart } from '../e2e-join'
 import { useStateDatabase } from '../e2e-state'
+import { storiesConsole } from '../playwright.config'
 
 // The fixture of `gateway-apps-editors.spec.ts` (plan 33, UE01 to UE03): a real Gateway with its identity home and its apps host, in a directory and on ports of its own (8520 is reserved for its Flight SQL listener, which its
-// modules do not start; 8521 is the management API, 8522 the identity home, 8523 the apps host), and the pairing of the console with it as a person who may publish and approve.
+// modules do not start; 8521 is the management API, 8522 the identity home, 8523 the apps host), joined to the console at its start with a ceiling that lets a person publish and approve.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 export const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 export const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-apps-editors')
@@ -16,6 +18,8 @@ export const managementPort = 8521
 export const homePort = 8522
 export const appsPort = 8523
 export const gatewayUrl = `https://localhost:${managementPort}`
+/** The name the console lists the Gateway under. */
+export const gatewayName = 'Apps editors gateway'
 export const appsUrl = `https://localhost:${appsPort}`
 
 let gateway: ChildProcess | undefined
@@ -66,21 +70,17 @@ export async function startGateway() {
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('__CLIENT__', registered.client_id))
   run(['apps', 'publish', '--dir', writeFolder('notes-1', { 'app.yaml': manifest('1.0.0'), 'index.html': page('notes one') }), '--note', 'first build'])
   run(['apps', 'publish', '--dir', writeFolder('notes-2', { 'app.yaml': manifest('1.1.0', ['territories', 'people']), 'index.html': page('notes two') }), '--note', 'second build'])
+  joinAtStart(storiesConsole, 'gateway', gatewayDll, gatewayDirectory, gatewayName, 'admin,approver')
   gateway = spawn('dotnet', ['exec', gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`], { stdio: 'ignore' })
   for (let i = 0; i < 120 && !(await statusOf(`${appsUrl}/health/live`) === 200 && await statusOf(`https://localhost:${homePort}/health/live`) === 200); i++) await new Promise((r) => setTimeout(r, 500))
 }
 
 export function stopGateway() { gateway?.kill() }
 
-/** Pairs the signed-in console with the Gateway as a person who is an administrator and may approve, and opens its Apps screen. */
-export async function pairAndOpenApps(screen: Page, name: string) {
-  const made = execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--max-role', 'admin,approver', '--repo', gatewayDirectory], { encoding: 'utf8' })
+/** Opens the Apps screen of the Gateway, which joined the console at its start, as the signed-in person (an administrator who may approve). */
+export async function openApps(screen: Page) {
   await screen.goto('/instances')
-  await screen.getByTestId('pair-url-input').fill(gatewayUrl)
-  await screen.getByTestId('pair-code-input').fill(/Pairing code: (\S+)/.exec(made)![1])
-  await screen.getByTestId('pair-name-input').fill(name)
-  await screen.getByTestId('pair-button').click()
-  const row = screen.getByTestId(`instance-row-${name}`)
+  const row = screen.getByTestId(`instance-row-${gatewayName}`)
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()
   await screen.getByTestId('rail-apps').click()
@@ -162,7 +162,7 @@ export async function publishStory(screen: Page) {
   await expect(screen.getByTestId('instance-row-views').getByTestId('instance-runs')).toHaveText('follows the app: version 2')
   expect(run(['apps', 'list', '--app', 'territory-views']).apps.find((a: any) => a.name === 'territory-views').version).toBe(2)
 
-  // a trusted app: grace is a person of the identity home with the Approver role on this server (its id is written when the server first pairs)
+  // a trusted app: grace is a person of the identity home with the Approver role on this server (its id is written when the server first starts)
   const serverId = /instanceId: (\S+)/.exec(fs.readFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), 'utf8'))![1]
   const grace = run(['identity', 'service-account-add', '--name', 'grace'])
   run(['identity', 'assign', '--user', grace.id, '--server', serverId, '--roles', 'approver'])

@@ -13,9 +13,9 @@ internal sealed class TestClock : TimeProvider
     public void Advance(TimeSpan by) => Now += by;
 }
 
-internal sealed class Consoles(params PairedClient[] list) : IPairedClients
+internal sealed class Consoles(params TrustedTokenIssuer[] list) : ITrustedTokenIssuers
 {
-    public PairedClient? Find(string id) => list.FirstOrDefault(c => c.Id == id);
+    public TrustedTokenIssuer? Find(string id) => list.FirstOrDefault(c => c.Id == id);
 }
 
 public class ConsoleTokenTests
@@ -27,7 +27,7 @@ public class ConsoleTokenTests
     private (ConsoleTokenIssuer Issuer, ConsoleTokenValidator Validator, MemoryReplayCache Replay) Make(ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, string instance = Server)
     {
         var replay = new MemoryReplayCache(_clock);
-        var consoles = new Consoles(new PairedClient(ConsoleId, "Operations", _key.PublicKey, ceiling));
+        var consoles = new Consoles(new TrustedTokenIssuer(ConsoleId, "Operations", _key.PublicKey, ceiling));
         return (new ConsoleTokenIssuer(ConsoleId, _key, _clock), new ConsoleTokenValidator(instance, consoles, replay, _clock), replay);
     }
 
@@ -230,7 +230,7 @@ public class ConsoleTokenTests
         {
             using var states = new TestStateDatabases();
             var state = states.Open("state.db", new DbDataKit.State.StateSchema([DbDataKit.State.OneTimeSchema.Values]));
-            var consoles = new Consoles(new PairedClient(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
+            var consoles = new Consoles(new TrustedTokenIssuer(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
             ConsoleTokenValidator Instance() => new(Server, consoles, new StateReplayCache(new DbDataKit.State.OneTimeValues(state, _clock), "management:" + Server), _clock);
             var (a, b) = (Instance(), Instance());
             var issuer = new ConsoleTokenIssuer(ConsoleId, _key, _clock);
@@ -252,7 +252,7 @@ public class ConsoleTokenTests
     {
         var (issuer, _, replay) = Make();
         var token = issuer.Issue(Request());
-        var consoles = new Consoles(new PairedClient(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
+        var consoles = new Consoles(new TrustedTokenIssuer(ConsoleId, "Operations", _key.PublicKey, ServerRole.Admin));
         var wrongServer = new ConsoleTokenValidator("another-instance", consoles, replay, _clock);
         Assert.Equal(TokenFailure.WrongAudience, wrongServer.Validate(token).Failure);
         Assert.Equal(0, replay.Count);                                                           // nothing was remembered

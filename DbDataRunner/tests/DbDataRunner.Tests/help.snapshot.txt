@@ -10,7 +10,6 @@ Commands:
   outbound   The group's outbound list: the destinations the service's own process may connect to
   group-key  The key the group protects what it keeps in its shared state with
   lineage    What feeds what: the lineage graph, the impact of a change, the provenance of a result
-  gateway    The serving groups this server tells when it finishes writing a dataset
   package    Packages in a runner: install into this runner's own state (the development path), build and test an integration, and the publishing settings
   state      The state database: where it is, whether it works, and the rights it needs
   secret     The runner's own secrets: the password of its state login (dbdatakit:server:state:<name>) and what its connections refer to
@@ -26,14 +25,8 @@ dbdatakit-runner server: The long-running process
 Verbs:
   server run [options]
       Run the server in the foreground (what the operating system's service runs); not offered through the management API [Offline only]
-  server pair [--max-role <role>[,<role>...]] [--name <label>] [--minutes <n>] [--repo <path>]
-      Make a single-use code that pairs a console, another server or a command line with this server [Repo files only (no target connection)]
-  server clients [--repo <path>]
-      The paired clients: kind, name, id, key fingerprint, ceiling, when paired [Offline only]
-  server unpair <client> [--repo <path>]
-      Remove a pairing, effective on the client's next call [Repo files only (no target connection)]
   server id [--repo <path>]
-      The instance id this server is paired and joined by, which a console lists it under [Offline only]
+      The instance id this server joins a console by, which the console lists it under [Offline only]
 
 $ dbdatakit-runner runs help
 dbdatakit-runner runs: The run history of the tasks

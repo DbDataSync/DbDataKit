@@ -272,8 +272,8 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
-- **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself. It asks every server when
-  the console starts, and a server again as soon as it is paired or joins. A server that does not answer then is asked again a few times, after 2
+- **Where the list comes from**: the console asks each server that joined it for its operations through its relay, as itself. It asks every server when
+  the console starts, and a server again as soon as it joins. A server that does not answer then is asked again a few times, after 2
   seconds, then 5, 15, 60 and 300. After those tries, a server that has not answered once since the console started is asked every five minutes
   until it answers or is forgotten. Example: Ana restarts the console while the Workspace is down for a ten-minute upgrade; the Workspace's tools
   are listed at the first try after it is back, and nobody has to talk to an agent first. A server that answered before keeps its list after those
@@ -307,24 +307,21 @@ When Ana asks the console's chat, answered by the model provider `claude-prod`, 
 ### The console's servers
 
 The servers the console manages and the join tokens they join with are operations of the console. The Servers screens call them as the signed-in
-person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because pairing gives the console's signing key to
-another machine.
+person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because each one decides which machines the
+suite trusts or what they may do.
 
 | Tool | What it does |
 | --- | --- |
-| `server_list`, `server_pending_list` | the servers the console manages, with how each is; the servers that announced themselves and wait |
-| `server_confirm`, `server_reject` | pair with a server that waits, or forget it without pairing |
-| `server_pair` | pair with a server by its address and a pairing code made on it |
-| `server_link` | pair a Runner with a Gateway, so the Runner tells the Gateway's cache when it wrote data |
+| `server_list` | the servers the console manages, with how each is |
+| `server_link` | link a Runner group with a Gateway group: the Gateway's address goes into the Runner group's `gateways`, and the trust policy gets the rule that lets the Runner group tell it of changed data and read its lineage |
 | `server_join` | hand an instance the key of its Runner group |
 | `group_key_take` | replace the console's copy of a Runner or Gateway group's key with the key an instance of the group holds |
 | `server_forget` | forget a server: its screens and its calls through the console end |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_confirm`, `server_pair`, `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
-`server_reject` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
+An agent's `server_join`, `group_key_take`, `server_forget` and `join_token_create` ask you every time. `server_forget` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
-call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
+call, written by the operation, with the server's id or the token's product as its target.
 
 `join_token_create` with the product `host` and `services` (such as `["runner:eu", "gateway"]`) makes a machine's token: the answer holds the
 `dbdatakit join` command with the token in it, and the token in `token`
@@ -430,8 +427,8 @@ is not offered them.
 
 ### The Workspace's tools
 
-An agent authors on the Workspace with these tools. The tool names below are for a Workspace paired under the name `Workspace`; each name ends
-with the name the Workspace was paired under.
+An agent authors on the Workspace with these tools. The tool names below are for a Workspace listed under the name `Workspace`; each name ends
+with the name the console lists the Workspace under.
 
 | Tool | What it does | Role it needs |
 | --- | --- | --- |
@@ -466,7 +463,7 @@ compile or sample yet either.
 ### The Runner's tools
 
 An agent publishes packages to a Runner, starts and stops its tasks and reads its runs with these tools. The tool names below are for a Runner
-paired under the name `Plant`.
+listed under the name `Plant`.
 
 | Tool | What it does | Role on the Runner |
 | --- | --- | --- |
@@ -537,7 +534,7 @@ its log with `run_list_on_plant` and `run_show_on_plant`, which run at once.
 
 An agent reads a Gateway's data and drafts dashboards and reports with these tools. They are the operations the Gateway's `mcp` module offers to
 the agents of its end users ([serving-layer.md](serving-layer.md#the-mcp-module)). The module names each tool after its operation
-(`semantic_model_query`), and the console adds `_on_` and the Gateway's name. The names below are for a Gateway paired under the name `Edge gateway`.
+(`semantic_model_query`), and the console adds `_on_` and the Gateway's name. The names below are for a Gateway listed under the name `Edge gateway`.
 
 | Tool | What it does | Role on the Gateway |
 | --- | --- | --- |
@@ -628,7 +625,7 @@ them; the Gateway's `mcp` module does not.
 | `app_instance_save_on_edge_gateway`, `app_instance_remove_on_edge_gateway` | makes or changes an instance, or stops serving it | admin |
 | `mask_key_show_on_edge_gateway`, `mask_key_rotate_on_edge_gateway` | says whether the group has its key for hash masks, or replaces it | admin |
 | `data_source_schema_on_edge_gateway` | gives a data source's tables and views with their columns, read with the Gateway's login; it reads no row | admin |
-| `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to a paired server client | admin |
+| `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to another client the console's tokens name | admin |
 | `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
 
 These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once

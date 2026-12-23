@@ -1,28 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { certificateLine, listedFingerprints, ownCertificateLine } from './certificates'
+import { certificateLine, issuedCertificates, ownCertificateLine } from './certificates'
 
-const old = { fingerprint: 'a'.repeat(64), added: '2026-01-05T08:00:00Z', expires: '2027-01-05T08:00:00Z', seen: '2026-12-10T10:00:00Z', current: false }
-const renewed = { fingerprint: 'b'.repeat(64), added: '2026-12-10T10:00:00Z', expires: '2027-12-10T10:00:00Z', seen: '2026-12-10T10:00:00Z', current: true }
+const newest = { peer: 'dbdatakit:runner:main:r-1', issued: '2026-12-10T10:00:00Z', notAfter: '2027-01-09T10:00:00Z', revoked: false }
+const older = { peer: 'dbdatakit:runner:main:r-1', issued: '2026-11-20T10:00:00Z', notAfter: '2026-12-20T10:00:00Z', revoked: false }
 
 describe('the certificate on the Servers page', () => {
-  it('says when the certificate ends and when the console renewed it', () => {
-    expect(certificateLine({ notAfter: '2027-12-10T10:00:00Z', renewed: '2026-12-10T10:00:00Z', checked: null, trusted: [renewed], warning: null, problem: null }))
-      .toBe('Certificate ends 2027-12-10, renewed 2026-12-10')
-    expect(certificateLine({ notAfter: '2027-01-05T08:00:00Z', renewed: null, checked: null, trusted: [old], warning: null, problem: null }))
-      .toBe('Certificate ends 2027-01-05, not renewed by this console yet')
+  it('says when the newest suite certificate ends and when it was issued', () => {
+    expect(certificateLine({ notAfter: newest.notAfter, renewed: newest.issued, issued: [newest, older], warning: null }))
+      .toBe('Suite certificate ends 2027-01-09, issued 2026-12-10')
     expect(certificateLine(null)).toBeNull()
-    expect(certificateLine({ notAfter: null, renewed: null, checked: null, trusted: [old], warning: null, problem: null })).toBeNull()
+    expect(certificateLine({ notAfter: null, renewed: null, issued: [], warning: null })).toBeNull()
   })
 
-  it('lists the presented certificate first and every other one until it ends', () => {
-    expect(listedFingerprints({ notAfter: null, renewed: null, checked: null, trusted: [old, renewed], warning: null, problem: null }))
-      .toEqual([`${'b'.repeat(16)}… (presented), ends 2027-12-10`, `${'a'.repeat(16)}…, ends 2027-01-05`])
+  it('lists the certificates issued to the server that have not ended, newest first', () => {
+    expect(issuedCertificates({ notAfter: null, renewed: null, issued: [newest, { ...older, revoked: true }], warning: null }))
+      .toEqual(['dbdatakit:runner:main:r-1, ends 2027-01-09', 'dbdatakit:runner:main:r-1, ends 2026-12-20 (revoked)'])
   })
 
-  it("warns about the console's own certificate only inside its window when the renewal stopped", () => {
-    expect(ownCertificateLine({ present: true, not_after: '2027-01-05T08:00:00Z', days_left: 20, renew_before_days: 30, problem: 'waiting to switch' }).warning)
-      .toBe('It has not been renewed yet: waiting to switch')
-    expect(ownCertificateLine({ present: true, not_after: '2027-12-05T08:00:00Z', days_left: 300, renew_before_days: 30, problem: null }).warning).toBeNull()
-    expect(ownCertificateLine({ present: false, renew_before_days: 30 }).text).toContain('no certificate')
+  it("describes the certificate of the console's listener for people", () => {
+    expect(ownCertificateLine({ present: true, not_after: '2027-01-05T08:00:00Z', days_left: 20, renew_before_days: 9 })).toContain('ends 2027-01-05')
+    expect(ownCertificateLine({ present: false, renew_before_days: 9 })).toContain('no certificate')
   })
 })

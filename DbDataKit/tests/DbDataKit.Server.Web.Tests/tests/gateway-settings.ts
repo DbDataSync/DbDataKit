@@ -51,7 +51,7 @@ export async function mockSettings(page: Page): Promise<SettingsMock> {
     const tail = new URL(request.url()).pathname.slice(`/relay/${SERVER}/api/v1/`.length)
     const body = method === 'POST' || method === 'PUT' ? request.postDataJSON() as Record<string, any> : undefined
     if (method !== 'GET') (sent[`${method} ${tail}`] ??= []).push(body)
-    if (tail === 'config/server.yaml' && method === 'GET') return json(route, { text: masked(file), version: `v${version}`, masked: true, protected: ['instanceId', 'pairedClients'], restart_keys: ['modules', 'views', 'tls'] })
+    if (tail === 'config/server.yaml' && method === 'GET') return json(route, { text: masked(file), version: `v${version}`, masked: true, protected: ['instanceId'], restart_keys: ['modules', 'views', 'tls'] })
     if (tail === 'config/server.yaml/check') {
       const text = restore(body!.text)
       const diagnostics = diagnosticsOf(text)

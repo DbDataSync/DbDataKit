@@ -1,18 +1,17 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Web.Trust;
-using DbDataGateway.Server.Configuration;
+using DbDataKit.Trust;
 using DbDataGateway.Server.Data;
 using DbDataGateway.Server.Tls;
 
 namespace DbDataGateway.Server.Management;
 
 /// <summary>
-/// The server certificate and the recent failures through the management API. The certificate is described (never its key), with what the console's
-/// renewal reads: its fingerprint, whether its names still cover the machine's, whether the Gateway makes it itself and the next certificate staged, if
-/// any. The console renews it with the shared calls (<see cref="ManagementCertificateEndpoints"/>); a gateway that joined no console renews it itself.
-/// Design: docs/install.md#renewing-the-management-certificates
+/// The management listener's certificate and the recent failures through the management API. The certificate is described, never its key: the
+/// Gateway's suite certificate once it joined (it renews it itself), the self-signed one it serves before that.
+/// Design: docs/suite-trust.md#renewal
 /// </summary>
-public sealed class GatewayCertificate(GatewayOwnCertificate holder, Func<GatewayOptions> options, RecentFailures failures, TimeProvider? clock = null)
+public sealed class GatewayCertificate(GatewayOwnCertificate holder, SuiteTrustFolder trust, RecentFailures failures, TimeProvider? clock = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -26,15 +25,7 @@ public sealed class GatewayCertificate(GatewayOwnCertificate holder, Func<Gatewa
         }
     }
 
-    private JsonObject Describe()
-    {
-        var mode = options().Tls.Mode.ToString().ToLowerInvariant();
-        var now = _clock.GetUtcNow();
-        if (holder.Management is not { } management) return CertificateStatusEndpoint.Describe(null, mode, now, GatewayTls.RenewBeforeDays);
-        var result = ManagementCertificateEndpoints.Describe(management, mode, now);
-        if (management.Current is { } certificate) result["needs_renewal"] = management.Due(certificate);
-        return result;
-    }
+    private JsonObject Describe() => CertificateDescription.DescribeServed(trust, holder.Management?.Current, _clock.GetUtcNow());
 
     private JsonObject Failures() => new()
     {

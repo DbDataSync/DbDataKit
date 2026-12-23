@@ -8,7 +8,7 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// The <c>setup</c> module (plan 23a FQ21), per install: which items of the setup checklist an administrator chose to skip. Whether an item is <b>finished</b> is never stored: the screen reads it from what the install has (a connection
-/// exists, a server is paired), so a click cannot say a thing is done that is not.
+/// exists, a server joined), so a click cannot say a thing is done that is not.
 /// </summary>
 public static class SetupModule
 {

@@ -49,7 +49,7 @@ public sealed class RecoveryReportsTests : IDisposable
             },
             StateFrom = "the variables DBDATAKIT_STATE_RUNNER_*",
             Modules = ["runs", "audit"],
-            Configuration = () => [new RecoveryConfig(RecoveryConfigKinds.GatewaysList, "the Gateways it tells", ["/volume/gateways.json"])],
+            Configuration = () => [new RecoveryConfig(RecoveryConfigKinds.ConfigCopy, "its copy of the central configuration", ["/volume/runner.yaml"])],
             HostEndpoint = endpoint,
             AskHost = host,
         };
@@ -69,7 +69,7 @@ public sealed class RecoveryReportsTests : IDisposable
         var certificate = report.Keys.Single(k => k.Kind == RecoveryKeys.ServiceCertificate);
         Assert.Equal(new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero), certificate.Expires);
         Assert.Equal("secret:dbdatakit:server:state:host", report.Keys.Single(k => k.Kind == RecoveryKeys.StateLoginPassword).Where);
-        Assert.Equal([RecoveryConfigKinds.SettingsFile, RecoveryConfigKinds.StateVariables, RecoveryConfigKinds.GatewaysList], report.Configuration.Select(c => c.Kind));
+        Assert.Equal([RecoveryConfigKinds.SettingsFile, RecoveryConfigKinds.StateVariables, RecoveryConfigKinds.ConfigCopy], report.Configuration.Select(c => c.Kind));
         Assert.Equal(Path.Combine(root, "data", "backups"), report.State!.BackupDirectory);
         Assert.Equal(24, report.State.BackupEveryHours);
         Assert.Equal(5, report.State.BackupKeep);
@@ -82,8 +82,8 @@ public sealed class RecoveryReportsTests : IDisposable
         var report = (await RecoveryReports.BuildAsync(Sources("unix:/run/dbdatakit/host.sock", _ => Host), ct: Cancel)).ToJson();
 
         Assert.Equal("srv-1", report["host"]!["machine"]!["name"]!.GetValue<string>());
-        var gateways = report["configuration"]!.AsArray().Single(c => c!["kind"]!.GetValue<string>() == RecoveryConfigKinds.GatewaysList)!;
-        Assert.Equal("volume dbdatakit-runner: gateways.json", gateways["paths"]![0]!["machine_path"]!.GetValue<string>());
+        var copy = report["configuration"]!.AsArray().Single(c => c!["kind"]!.GetValue<string>() == RecoveryConfigKinds.ConfigCopy)!;
+        Assert.Equal("volume dbdatakit-runner: runner.yaml", copy["paths"]![0]!["machine_path"]!.GetValue<string>());
         Assert.Null(report["keys"]!.AsArray().Single(k => k!["kind"]!.GetValue<string>() == RecoveryKeys.ServiceKeyRing)!["covered"]);
         Assert.Equal("/etc/dbdatakit/runner/runner.yaml", RecoveryReport.OnMachine("/data/runner.yaml", (JsonObject)Host["services"]![0]!));
         Assert.Equal("volume dbdatakit-runner", RecoveryReport.OnMachine("/volume", (JsonObject)Host["services"]![0]!));

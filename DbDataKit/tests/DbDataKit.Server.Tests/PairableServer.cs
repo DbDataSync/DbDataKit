@@ -1,19 +1,22 @@
 using System.Net;
 using DbDataKit.Hosting;
 using DbDataKit.Hosting.Certificates;
+using DbDataKit.Trust;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// A server a console can pair with, as small as one can be and still be the real thing at the edges: Kestrel over HTTPS with a certificate of its own, the shared pairing and key-rotation endpoints, the
-/// management API version header, and the shared host's <c>/health</c> and <c>/version</c>. What the console does with it is what it would do with a Build, Sync or Gateway server.
+/// A server a console manages, as small as one can be and still be the real thing at the edges: Kestrel over HTTPS serving its suite certificate once it
+/// joined (a certificate of its own before), the token check of a real server (the console's key from the published policy, the ceiling from its own
+/// certificate), the management API version header, and the shared host's <c>/health</c> and <c>/version</c>. What the console does with it is what it
+/// would do with a Gateway, Runner or Workspace server.
 /// </summary>
 internal sealed class PairableServer : IAsyncDisposable
 {
@@ -22,34 +25,29 @@ internal sealed class PairableServer : IAsyncDisposable
 
     public Uri Url { get; }
     public string Directory { get; }
-    public string Fingerprint { get; }
-    public PairedClientsFile Clients { get; }
-    public PairingCodes Codes { get; }
+    public string Id { get; }
 
-    /// <summary>The management certificate the server serves and a console renews; null when it keeps one certificate for its life.</summary>
-    public ManagementCertificate? Management { get; private init; }
+    /// <summary>The product the server reports.</summary>
+    public string Product { get; }
 
-    private PairableServer(WebApplication app, Uri url, string directory, string fingerprint)
+    /// <summary>The server's trust folder: its suite certificate and the policy the console published to it.</summary>
+    public SuiteTrustFolder Trust { get; }
+
+    private PairableServer(WebApplication app, Uri url, string directory, string id, string product, SuiteTrustFolder trust) => (this.app, Url, Directory, Id, Product, Trust) = (app, url, directory, id, product, trust);
+
+    /// <summary>A key store in memory, for the suite key of a server in a test.</summary>
+    internal sealed class MemoryKeys : ISuiteKeyStore
     {
-        (this.app, Url, Directory, Fingerprint) = (app, url, directory, fingerprint);
-        Clients = new PairedClientsFile(Path.Combine(directory, "server.yaml"));
-        Codes = new PairingCodes(Path.Combine(directory, "pairing-codes.json"));
+        private string? _pem;
+        public Task<string?> ReadAsync(CancellationToken ct) => Task.FromResult(_pem);
+        public Task WriteAsync(string pem, CancellationToken ct) { _pem = pem; return Task.CompletedTask; }
     }
 
-    /// <param name="management">
-    /// Makes the server's management certificate from its directory, served at each handshake, with the calls a console renews it with
-    /// (<see cref="ManagementCertificateEndpoints"/>) and <paramref name="consoles"/> as its list of the consoles it joined; null: one certificate for its life.
-    /// </param>
-    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication, PairingCodes, PairedClientsFile>? map = null, IReadOnlyList<string>? loosened = null,
-        Func<string, ManagementCertificate>? management = null, JoinedConsoles? consoles = null)
+    public static async Task<PairableServer> StartAsync(int port = 0, string? directory = null, string product = "fake-server", string instanceId = InstanceId, Action<WebApplication>? map = null, IReadOnlyList<string>? loosened = null)
     {
         directory ??= System.IO.Directory.CreateTempSubdirectory("ddk-pairable").FullName;
-        var managed = management?.Invoke(directory);
-        var certificate = managed is not null ? managed.Current ?? managed.Load(renewWhenDue: false)
-            : DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
-        var fingerprint = PairingProof.CertificateFingerprint(certificate);
-        var clients = new PairedClientsFile(Path.Combine(directory, "server.yaml"));
-        var codes = new PairingCodes(Path.Combine(directory, "pairing-codes.json"));
+        var certificate = DirectoryCertificate.Load(directory, () => new DbDataKit.Secrets.Store.EncryptedFileSecretStore(DbDataKit.Secrets.Store.SecretKeys.StoreDirectory(directory), DbDataKit.Secrets.Store.SecretKeys.Open(directory)));
+        var trust = new SuiteTrustFolder(Path.Combine(directory, "trust"), new MemoryKeys());
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -59,23 +57,17 @@ internal sealed class PairableServer : IAsyncDisposable
             host.Version = "9.9.9";
             foreach (var setting in loosened ?? []) host.Loosened.Add(setting);
         });
-        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port, listen =>
-        {
-            if (managed is not null) listen.UseHttps(managed.Served);
-            else listen.UseHttps(certificate);
-        }));
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, port, listen => listen.UseSuiteHttps(trust, new ServedCertificate(certificate))));
         var app = builder.Build();
         app.UseManagementApiVersion();
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
-        app.MapPairing(managed is not null ? new PairingService(instanceId, () => PairingProof.CertificateFingerprint(managed.Current!), clients, codes) : new PairingService(instanceId, fingerprint, clients, codes));
-        app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
 
         // A management API behind the token check, as a real server has: /api/echo says who is calling and what they sent, /api/admin-only needs the admin role.
-        var validator = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
+        var validator = new ConsoleTokenValidator(instanceId, new PolicyConsoles(trust), new MemoryReplayCache());
         app.UseWebSockets();
-        app.UseManagementAuthentication(validator);
-        app.UseManagementAuthentication(validator, prefix: "/hubs/");
+        app.UseManagementAuthentication(validator, suite: new SuiteAccess(trust));
+        app.UseManagementAuthentication(validator, prefix: "/hubs/", suite: new SuiteAccess(trust));
         // a realtime channel, as the product servers have: it says who is connected and sends back what it is sent
         app.Map("/hubs/echo", async (HttpContext context) =>
         {
@@ -105,17 +97,22 @@ internal sealed class PairableServer : IAsyncDisposable
         });
         app.MapGet("/api/admin-only", (HttpContext context) =>
             ManagementAuthorization.Authorize(context.ManagementToken(), ServerRole.Admin).Allowed ? Results.Json(new { ok = true }) : Results.Json(new { error = "needs admin" }, statusCode: 403));
-        if (managed is not null) app.MapManagementCertificate(managed, consoles);
-        map?.Invoke(app, codes, clients);
+        map?.Invoke(app);
         await app.StartAsync();
-        return new PairableServer(app, new Uri(app.Urls.First().Replace("[::1]", "127.0.0.1")), directory, fingerprint) { Management = managed };
+        return new PairableServer(app, new Uri(app.Urls.First().Replace("[::1]", "127.0.0.1")), directory, instanceId, product, trust);
     }
 
-    /// <summary>A single-use code, as <c>server pair</c> prints it; the client it pairs may grant at most viewer.</summary>
-    public string NewCode() => Codes.Create(ServerRoles.Close(ServerRole.Viewer)).Code;
+    /// <summary>
+    /// Joins the server to <paramref name="console"/> as a join token does: the console issues it a suite certificate of <paramref name="kind"/> and
+    /// <paramref name="group"/> (the kind of its product by default) with <paramref name="ceiling"/> as the most the console may grant on it, lists it, and publishes the policy to it.
+    /// </summary>
+    public Task<RegisteredInstance> JoinAsync(WebApplication console, ServerRole ceiling = ServerRole.Viewer, string? name = null, string? kind = null, string? group = "main") =>
+        // a server of a product that joins (dbdatakit-runner) joins as its kind (runner); any other (a fake product) as a Workspace
+        TestJoins.JoinAsync(console, Trust, Url, Id, kind ?? SuiteKinds.ForProduct(Product.StartsWith("dbdatakit-", StringComparison.Ordinal) ? Product["dbdatakit-".Length..] : Product) ?? SuiteKinds.Workspace, group, ceiling, name);
 
-    /// <summary>A single-use code for a client that may grant more.</summary>
-    public string NewCodeWith(ServerRole ceiling) => Codes.Create(ServerRoles.Close(ceiling)).Code;
+    /// <summary>Hands the server the policy the console publishes now, as the console's push does.</summary>
+    public async Task PublishAsync(WebApplication console) =>
+        Trust.KeepPolicy(await console.Services.GetRequiredService<ConsoleSuiteTrust>().PublishAsync(null, default), "pushed");
 
     public async Task StopAsync()
     {

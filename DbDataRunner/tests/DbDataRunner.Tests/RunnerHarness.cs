@@ -6,6 +6,8 @@ using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.State;
 using DbDataKit.Testing.State;
+using DbDataKit.Testing.Suite;
+using DbDataKit.Runner.Client;
 using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using Microsoft.AspNetCore.Builder;
@@ -15,14 +17,13 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// A real DbDataRunner server in a directory of its own (HTTPS on a free port, the real task host from the server project's build output, the task processes real), over a state on the run's engine (or the one the test names), with a console
-/// pairing and calling its management API the way a console does.
+/// admitting it and calling its management API the way a console does (<see cref="TestSuiteConsole"/>).
 /// </summary>
 public sealed class RunnerHarness : IAsyncDisposable
 {
     private readonly TestStateDatabase? _database;
-    private readonly ConsoleIdentity _console;
+    private readonly TestSuiteConsole _console = new();
     private readonly List<string> _log = [];
-    private PairedServer? _paired;
     private HttpClient? _http;
     private WebApplication? _app;
     private readonly bool _ownsDirectory;
@@ -35,8 +36,6 @@ public sealed class RunnerHarness : IAsyncDisposable
         // a short path: the socket's directory is in it, and a Unix socket's path has a small limit
         Directory = directory ?? System.IO.Directory.CreateTempSubdirectory("dbdr-").FullName;
         _ownsDirectory = directory is null;
-        // runners of one group share their paired clients, so each harness is a console of its own
-        _console = new(sharedState is null ? "console-1" : "console-" + Guid.NewGuid().ToString("N")[..8], ConsoleSigningKey.Generate());
         _database = sharedState is null ? TestStateDatabase.CreateFor(Directory, engine) : null;
         Settings = new RunnerSettings(Directory, new Uri("https://127.0.0.1:0"))
         {
@@ -80,7 +79,10 @@ public sealed class RunnerHarness : IAsyncDisposable
     public TestStateDatabase? Database => _database;
 
     /// <summary>The console the harness pairs as: what signs its tokens and, in a test of a DDL run, the control service's approval.</summary>
-    public ConsoleIdentity Console => _console;
+    public ConsoleIdentity Console => _console.Identity;
+
+    /// <summary>The test's console, which admitted this runner.</summary>
+    public TestSuiteConsole SuiteConsole => _console;
 
     /// <summary>The runner engine of the running server.</summary>
     public RunnerEngine Engine => _app!.Services.GetRequiredService<RunnerEngine>();
@@ -89,6 +91,9 @@ public sealed class RunnerHarness : IAsyncDisposable
 
     /// <summary>The running server's services (the telemetry test flushes its exporters through them).</summary>
     public IServiceProvider Services => _app!.Services;
+
+    /// <summary>The runner's trust folder: its suite certificate and the policy it holds.</summary>
+    public DbDataKit.Trust.SuiteTrustFolder TrustFolder => _app!.Services.GetRequiredService<SuiteTrustService>().Folder;
 
     public StateDatabase State { get; }
 
@@ -112,12 +117,14 @@ public sealed class RunnerHarness : IAsyncDisposable
         return RunnerPackageInstaller.Install(State, manifest, SamplePackage.Directory, "dev", "test");
     }
 
-    /// <summary>A single-use pairing code for a client whose ceiling is <paramref name="ceiling"/> (what <c>server pair --max-role</c> makes).</summary>
-    public string NewCode(ServerRole ceiling) => new PairingFiles(Settings.ServerYaml, Group: State).Codes().Create(ServerRoles.Close(ceiling)).Code;
+    /// <summary>A link to this runner for the person <paramref name="person"/> holding <paramref name="roles"/>, as the console's calls for a person are (what <see cref="RunnerPublishClient.ForLink"/> takes).</summary>
+    public DbDataKit.State.IDefinitionsLink Link(ServerRole roles, string person = "ada") => _console.Link(Url, DbDataKit.Trust.SuiteKinds.Runner, Settings.Group, InstanceId, person, roles);
 
     public async Task StartAsync()
     {
         _app = RunnerServer.Build(Settings, RunnerServer.Certificate(Directory), _log.Add, State);
+        // the runner is admitted as a join admits it, so it serves its suite certificate and takes the console's tokens
+        await _console.AdmitAsync(_app.Services.GetRequiredService<SuiteTrustService>().Folder, DbDataKit.Trust.SuiteKinds.Runner, Settings.Group, InstanceId);
         await _app.StartAsync();
         Url = new Uri(_app.Urls.First());
     }
@@ -131,20 +138,15 @@ public sealed class RunnerHarness : IAsyncDisposable
         _app = null;
     }
 
-    private async Task<HttpClient> ClientAsync(ServerRole ceiling)
-    {
-        if (_http is not null) return _http;
-        var code = new PairingFiles(Settings.ServerYaml, Group: State).Codes().Create(ServerRoles.Close(ceiling));
-        _paired = await PairingClient.PairAsync(Url, code.Code, _console, ClientKind.Console, "test console");
-        return _http = new HttpClient(PairingClient.Pinned(_paired.CertificateFingerprint)) { BaseAddress = Url };
-    }
+    private async Task<HttpClient> ClientAsync() =>
+        _http ??= new HttpClient(await _console.HandlerAsync(DbDataKit.Trust.SuiteKinds.Runner, Settings.Group)) { BaseAddress = Url };
 
-    /// <summary>A call as a person holding <paramref name="role"/> (the pairing allows up to an administrator). <paramref name="token"/> false sends none.</summary>
+    /// <summary>A call as a person holding <paramref name="role"/> (the join allows up to an administrator). <paramref name="token"/> false sends none.</summary>
     public async Task<(HttpStatusCode Status, JsonNode? Body)> CallAsync(HttpMethod method, string path, ServerRole role, object? body = null, string subject = "ada", bool token = true)
     {
-        var http = await ClientAsync(ServerRole.Admin);
+        var http = await ClientAsync();
         using var request = new HttpRequestMessage(method, path);
-        if (token) request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _console.Issuer().Issue(new ConsoleTokenRequest(_paired!.InstanceId, subject, char.ToUpperInvariant(subject[0]) + subject[1..], role)));
+        if (token) request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _console.Token(InstanceId, subject, role, char.ToUpperInvariant(subject[0]) + subject[1..]));
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
@@ -154,9 +156,9 @@ public sealed class RunnerHarness : IAsyncDisposable
     /// <summary>A POST of raw bytes with the headers given, with a token of <paramref name="role"/> or, when it is null, none (a sender that signs its body).</summary>
     public async Task<(HttpStatusCode Status, JsonNode? Body)> PostRawAsync(string path, byte[] body, IReadOnlyDictionary<string, string>? headers = null, ServerRole? role = null)
     {
-        var http = await ClientAsync(ServerRole.Admin);
+        var http = await ClientAsync();
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body) };
-        if (role is { } r) request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _console.Issuer().Issue(new ConsoleTokenRequest(_paired!.InstanceId, "ada", "Ada", r)));
+        if (role is { } r) request.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, _console.Token(InstanceId, "ada", r, "Ada"));
         foreach (var (name, value) in headers ?? new Dictionary<string, string>()) request.Headers.TryAddWithoutValidation(name, value);
         using var response = await http.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
@@ -205,6 +207,7 @@ public sealed class RunnerHarness : IAsyncDisposable
     {
         await StopAsync();
         _http?.Dispose();
+        _console.Dispose();
         _database?.Dispose();
         if (_ownsDirectory)
             try { System.IO.Directory.Delete(Directory, recursive: true); }

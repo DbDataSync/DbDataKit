@@ -56,20 +56,20 @@ public sealed class SemanticReloadTests : IDisposable
     public void A_model_s_analysis_services_connection_that_names_a_proxy_is_read_through_it_and_any_other_with_adomd()
     {
         File.WriteAllText(Path.Combine(_directory, "sales.yaml"), Sample);
-        var pin = "sha256:" + new string('a', 64);
         var options = Options("sales.yaml");
-        options.Semantic.Models[0].Ssas["viaproxy"] = $"proxy=https://winsrv01:7881;certificate={pin};source=budget";
+        options.Semantic.Models[0].Ssas["viaproxy"] = "proxy=https://winsrv01:7881;group=windows;source=budget";
         options.Semantic.Models[0].Ssas["direct"] = "Data Source=ssas1.lab.test;Catalog=qis_budget";
-        DbDataKit.OdbcProxy.OdbcProxyTarget? asked = null;
-        var models = SemanticModelsLoader.Load(options, _directory, proxyCredentials: target => { asked = target; return null; });
+        var asked = 0;
+        var models = SemanticModelsLoader.Load(options, _directory, proxyClient: () => { asked++; return null; });
         var model = models.Find("sales_catalog")!;
 
         var proxied = models.SsasExecutor!(model, "viaproxy", new Fallback());
         Assert.IsType<DbDataKit.OdbcProxy.ProxySsasExecutor>(proxied);
         Assert.IsType<DbDataKit.Semantic.Ssas.SsasExecutor>(models.SsasExecutor!(model, "direct", new Fallback()));
-        // a host that holds no certificate and credential for the proxy says so when the source is read, naming the proxy
+        // a host that holds no suite certificate says so when the source is read, naming the proxy and the source
         var failure = Assert.Throws<InvalidOperationException>(() => proxied.ExecuteNativeText("viaproxy", new DbDataKit.Semantic.Abstractions.NativeQuery("dax", "EVALUATE x"), 1));
         Assert.Contains("winsrv01:7881", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(("winsrv01", "budget", pin), (asked!.Address.Host, asked.Source, asked.Certificate));
+        Assert.Contains("budget", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(1, asked);
     }
 }

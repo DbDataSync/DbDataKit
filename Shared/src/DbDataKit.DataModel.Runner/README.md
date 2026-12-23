@@ -37,4 +37,4 @@ The Workspace makes these packages from a `store` project's build (`runner/<mode
 - `ModelContractJob` is the task `contract` (the contract step of expand-then-contract): without `approve` it records the plan as the step
   `contract-report` (`ModelContractReport`: the hash, the steps, blocked, notes, and the columns it drops as lineage names); with
   `approve=<hash>` it runs exactly that plan in one transaction, or fails and changes nothing. It does not ask who reads a column: the
-  Workspace's contract route asks the paired Gateways (`ContractGuard`) before it passes the hash.
+  Workspace's contract route asks the Gateways the console manages (`ContractGuard`) before it passes the hash.

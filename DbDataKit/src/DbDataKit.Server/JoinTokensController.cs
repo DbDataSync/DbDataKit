@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace DbDataKit.Server;
 
 /// <param name="Product">The server the token is for: <c>gateway</c>, <c>runner</c> or <c>workspace</c>.</param>
-/// <param name="Roles">The role ceiling the console is paired with on that server; admin when empty.</param>
+/// <param name="Roles">The role ceiling the console has on that server; admin when empty.</param>
 /// <param name="Group">The group the server joins; none when empty.</param>
 /// <param name="Minutes">How long the token works, 1 to 1440; 15 when not given.</param>
 /// <param name="Url">The address the server's machine reaches the console at; the console's own public address when empty.</param>
@@ -53,7 +53,7 @@ public sealed record WaitingJoinToken(string Id, string Product, IReadOnlyList<s
 /// <see cref="ServerAreaOperations"/> as the signed-in person, the same operation an agent calls; its decision point refuses one who is not an administrator,
 /// since a token lets a server join with the console's signing key. The operation records each call (<c>join-token.create</c>, <c>join-token.cancel</c>),
 /// never with the token's value.
-/// Design: docs/install.md#pairing
+/// Design: docs/install.md#joining-the-console
 /// </summary>
 [ApiController]
 [Authorize(Policy = Policies.Viewer)]

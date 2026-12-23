@@ -44,6 +44,14 @@ internal sealed class FakeConsole : IAsyncDisposable
 
     public string? Path { get; private set; }
 
+    /// <summary>A host machine of this fake console's suite: its trust folder in <paramref name="directory"/>, holding a suite certificate of the kind <c>host</c>.</summary>
+    public async Task<DbDataKit.Trust.SuiteTrustFolder> HostAsync(string directory)
+    {
+        var folder = new DbDataKit.Trust.SuiteTrustFolder(directory, new DbDataKit.Trust.FileSuiteKeys(System.IO.Path.Combine(directory, "keys.json")));
+        await _suite.AdmitAsync(folder, DbDataKit.Trust.SuiteName.Of("host", null, "machine-1"), ["127.0.0.1"], []);
+        return folder;
+    }
+
     private async Task ServeAsync()
     {
         while (true)
@@ -209,29 +217,42 @@ public sealed class HostJoinClientTests
     }
 
     [Fact]
-    public async Task A_service_s_token_is_asked_for_with_the_machine_s_signature_and_an_answer_with_no_token_is_refused()
+    public async Task A_service_s_token_is_asked_for_with_the_machine_s_suite_certificate_and_an_answer_with_no_token_is_refused()
     {
         var issued = JoinTokenText.New();
-        await using (var console = new FakeConsole(200, new HostTokenAnswer(false, issued, DateTimeOffset.UtcNow.AddMinutes(15))))
+        var directory = Directory.CreateTempSubdirectory("host-trust-").FullName;
+        try
         {
-            var machine = ConsoleSigningKey.Generate();
+            await using (var console = new FakeConsole(200, new HostTokenAnswer(false, issued, DateTimeOffset.UtcNow.AddMinutes(15))))
+            {
+                var host = await console.HostAsync(directory);
 
-            var answer = await HostJoinClient.TokenAsync(console.Address, console.Thumbprint, machine, "runner", "eu", null, TestContext.Current.CancellationToken);
+                var answer = await HostJoinClient.TokenAsync(console.Address, host, "runner", "eu", null, TestContext.Current.CancellationToken);
 
-            Assert.Equal(issued, answer.Token);
-            Assert.Equal(HostJoinPaths.Token, console.Path);
-            var sent = JsonSerializer.Deserialize<HostTokenRequest>(Assert.Single(console.Bodies), Json)!;
-            Assert.Equal(("runner", "eu"), (sent.Service, sent.Group));
-            Assert.True(ConsoleSigningKey.Verify(machine.PublicKey, HostJoinProof.Token(console.Thumbprint, sent with { Signature = null }),
-                Convert.FromBase64String(Pad(sent.Signature!))));
+                Assert.Equal(issued, answer.Token);
+                Assert.Equal(HostJoinPaths.Token, console.Path);
+                var sent = JsonSerializer.Deserialize<HostTokenRequest>(Assert.Single(console.Bodies), Json)!;
+                Assert.Equal(("runner", "eu"), (sent.Service, sent.Group));
+            }
+
+            await using (var console = new FakeConsole(200, new HostTokenAnswer(false, null, null)))
+            {
+                var host = await console.HostAsync(Directory.CreateDirectory(System.IO.Path.Combine(directory, "second")).FullName);
+                var refused = await Assert.ThrowsAsync<HostJoinException>(() => HostJoinClient.TokenAsync(console.Address, host, "runner", "eu", null, TestContext.Current.CancellationToken));
+                Assert.Contains("not a token", refused.Message, StringComparison.Ordinal);
+            }
+
+            // a machine that holds no suite certificate sends nothing
+            await using (var console = new FakeConsole(200, new HostTokenAnswer(false, issued, null)))
+            {
+                var empty = new DbDataKit.Trust.SuiteTrustFolder(Directory.CreateDirectory(System.IO.Path.Combine(directory, "none")).FullName,
+                    new DbDataKit.Trust.FileSuiteKeys(System.IO.Path.Combine(directory, "none", "keys.json")));
+                var refused = await Assert.ThrowsAsync<HostJoinException>(() => HostJoinClient.TokenAsync(console.Address, empty, "runner", "eu", null, TestContext.Current.CancellationToken));
+                Assert.Contains("holds no suite certificate", refused.Message, StringComparison.Ordinal);
+                Assert.Empty(console.Bodies);
+            }
         }
-
-        await using (var console = new FakeConsole(200, new HostTokenAnswer(false, null, null)))
-        {
-            var refused = await Assert.ThrowsAsync<HostJoinException>(() => HostJoinClient.TokenAsync(console.Address, console.Thumbprint, ConsoleSigningKey.Generate(),
-                "runner", "eu", null, TestContext.Current.CancellationToken));
-            Assert.Contains("not a token", refused.Message, StringComparison.Ordinal);
-        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     private static string Pad(string base64Url)

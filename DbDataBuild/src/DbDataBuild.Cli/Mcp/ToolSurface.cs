@@ -19,7 +19,7 @@ internal sealed class ToolSurface
         ["connection key-map show"] = ["--show-values"],
         ["connection key-map repair"] = ["--show-values"],
         ["project sample"] = ["--data"],
-        // the token in the agent's environment goes only to a Gateway the server is paired with: no address, no weaker certificate check, no other directory of pairings (plan 14a SL22)
+        // the token in the agent's environment goes only to a Gateway the console has linked: no address, no weaker certificate check, no other directory of Gateways (plan 14a SL22)
         ["semantic describe"] = SemanticWithheld,
         ["semantic query"] = SemanticWithheld,
         ["semantic explain"] = SemanticWithheld,

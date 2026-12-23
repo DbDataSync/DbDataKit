@@ -26,7 +26,7 @@ export function AuditView({ entries, filter, loading, error, hasMore, loadingMor
     <div className="pane" data-testid="audit-page">
       <div className="page-head">
         <h1 className="page-title">Audit</h1>
-        <span className="page-note">What the console recorded: sign-ins, invitations, people, servers paired and removed, and every write made on a server through it. Kept until an administrator sets a limit; never a value or a password.</span>
+        <span className="page-note">What the console recorded: sign-ins, invitations, people, servers joined and removed, and every write made on a server through it. Kept until an administrator sets a limit; never a value or a password.</span>
       </div>
       <ErrorBanner error={error} />
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginBottom: 12 }} data-testid="audit-filter">

@@ -108,7 +108,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
     }
 
     /// <summary>
-    /// The loads that finished, as the run's lineage (plan 24a UC13): the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the serving groups it is paired with that they changed, under the names the deleted Build server used
+    /// The loads that finished, as the run's lineage (plan 24a UC13): the Runner keeps the tables and its <c>RunnerDataChanges</c> tells the Gateway groups it is linked with that they changed, under the names the deleted Build server used
     /// (plan 33 SC23) (<see cref="BuildLineage.LoadedDatasets"/>). A dry run and a refresh that loaded nothing report nothing; a failure to name them is a line of the log,
     /// never a failure of the run.
     /// </summary>

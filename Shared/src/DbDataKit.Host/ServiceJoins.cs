@@ -134,8 +134,8 @@ public sealed class ServiceJoins(IServiceContainers platform, TimeProvider? cloc
 
 /// <summary>
 /// Joins the services of a machine whose console runs on another machine (<see cref="HostSettings.Console"/>), with nothing typed after
-/// <c>dbdatakit join</c>. For each service the host asks the console, signed with the machine's key (<see cref="HostMasterKey.MachineKey"/>), over TLS
-/// pinned to the console's thumbprint, whether it lists the service's instance id, and otherwise for a join token for that service; the console
+/// <c>dbdatakit join</c>. For each service the host asks the console, with the suite certificate the machine's join gave it, whether it lists the
+/// service's instance id, and otherwise for a join token for that service; the console
 /// gives one only for a service, and a Runner's group, that the machine's token named. The host writes the join request into the service's host
 /// folder as <see cref="ServiceJoins"/> does, with the address the console calls the service back at: this machine at the service's management port.
 /// Design: docs/host-service.md#joining-a-console-on-another-machine
@@ -144,9 +144,9 @@ public sealed class RemoteServiceJoins(HostConsole console, Func<HostedService, 
 {
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 
-    /// <summary>The joins of a machine whose requests are signed with <paramref name="key"/>.</summary>
-    public static RemoteServiceJoins For(HostConsole console, Func<ConsoleSigningKey> key, TimeProvider? clock = null) =>
-        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, console.SuiteRoot, key(), service.Name, service.Group, id, cancel, clock), clock);
+    /// <summary>The joins of a machine that holds its suite certificate in <paramref name="folder"/>.</summary>
+    public static RemoteServiceJoins For(HostConsole console, DbDataKit.Trust.SuiteTrustFolder folder, TimeProvider? clock = null) =>
+        new(console, (service, id, cancel) => HostJoinClient.TokenAsync(console.Address, folder, service.Name, service.Group, id, cancel), clock);
 
     /// <summary>
     /// Makes sure <paramref name="service"/> joins the console when it starts, as <see cref="ServiceJoins.PrepareAsync"/> does for a console on this

@@ -7,8 +7,8 @@ namespace DbDataGateway.Server.State;
 /// <summary>
 /// The gateway's own state database (plan 13, P02; decision D18; plan 29a Q16): a SQL Server or PostgreSQL database the operator names in the <c>state:</c> section of <c>server.yaml</c> (P11),
 /// through <c>DbDataKit.State</c>; its tables are created on first start. It is built from modules, each applied and versioned on its own: <c>identity</c> (the identity home, plan 20 O06: its tables are there whether or not
-/// the home is on), <c>notifications</c>, <c>audit</c> (the management audit), and the modules kept per group: <c>definitions</c>, <c>app_storage</c>, <c>trust</c> (the group's instance id, paired clients,
-/// pairing codes, key check and secrets) and the gateway's own <see cref="ServingModule"/> (client sessions, running instances, saved queries). A state database made by the earlier structure, one schema
+/// the home is on), <c>notifications</c>, <c>audit</c> (the management audit), and the modules kept per group: <c>definitions</c>, <c>app_storage</c>, <c>trust</c> (the group's instance id,
+/// key check and secrets) and the gateway's own <see cref="ServingModule"/> (client sessions, running instances, saved queries). A state database made by the earlier structure, one schema
 /// version for the whole database with the gateway's tables interleaved among the home's, is refused with a message naming it.
 /// </summary>
 public static class GatewayState

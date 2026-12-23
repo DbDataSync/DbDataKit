@@ -26,7 +26,7 @@ export function useSetup(enabled: boolean) {
 const STATUS_WORDS: Record<SetupRow['status'], string> = { done: 'Done', todo: 'To do', skipped: 'Skipped', unavailable: 'Not available yet' }
 
 /**
- * The setup checklist (plan 23a FQ21): the first steps of a new install, each opening the page that does it. A step is **finished by what the install has** (a person with a passkey, a paired server, a connection, a Build project),
+ * The setup checklist (plan 23a FQ21): the first steps of a new install, each opening the page that does it. A step is **finished by what the install has** (a person with a passkey, a joined server, a connection, a Build project),
  * never by a click; it can be skipped, which takes it off the Home banner but not off this list, and put back. Administrators only.
  */
 export function SetupPage() {

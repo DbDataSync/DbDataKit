@@ -1,3 +1,4 @@
+using DbDataGateway.Tests.Support;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,29 +15,28 @@ public sealed partial class ManagementTests
     private static string Menu(string title, string? signature = null) =>
         JsonSerializer(new { manifest = "{\"title\":\"" + title + "\",\"entries\":[]}", signature });
 
-    // a console's token carries viewer or admin; a publisher is a paired server client with the publisher role, which is who the owner rules know
-    private readonly ConsoleIdentity builder = new("builder-1", ConsoleSigningKey.Generate());
-    private PairedServer? builderPairing;
+    // a publisher is a client of the console whose tokens carry the publisher role; its id is the owner the owner rules know
+    private readonly ConsoleIdentity builder = GatewayConsole.Identity("builder-1");
+    private AdmittedGateway? builderPairing;
 
-    private async Task<PairedServer> PairBuilderAsync()
+    private async Task<AdmittedGateway> PairBuilderAsync()
     {
-        var code = Files.Codes().Create(ServerRoles.Close(ServerRole.Publisher)).Code;
-        return builderPairing = await PairingClient.PairAsync(ManagementUrl, code, builder, ClientKind.Server, "builder");
+        return builderPairing = await GatewayConsole.AdmitAsync(app);
     }
 
-    private async Task<HttpResponseMessage> AsPublisherAsync(PairedServer server, HttpMethod method, string path, string? body = null)
+    private async Task<HttpResponseMessage> AsPublisherAsync(AdmittedGateway server, HttpMethod method, string path, string? body = null)
     {
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint));
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server));
         using var request = new HttpRequestMessage(method, new Uri(ManagementUrl, path));
         request.Headers.Add(ManagementAuthentication.TokenHeader, builder.Issuer().Issue(new ConsoleTokenRequest(builderPairing!.InstanceId, "builder", "builder", ServerRole.Publisher)));
         if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         return await http.SendAsync(request);
     }
 
-    private async Task<HttpResponseMessage> UploadAsync(PairedServer server, HttpMethod method, string sha, ServerRole roles, Stream? body = null, bool token = true)
+    private async Task<HttpResponseMessage> UploadAsync(AdmittedGateway server, HttpMethod method, string sha, ServerRole roles, Stream? body = null, bool token = true)
     {
         var asBuilder = roles == ServerRole.Publisher;
-        using var http = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint)) { Timeout = TimeSpan.FromMinutes(2) };
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(server)) { Timeout = TimeSpan.FromMinutes(2) };
         using var request = new HttpRequestMessage(method, new Uri(ManagementUrl, $"/api/v1/artifacts/{sha}"));
         if (token) request.Headers.Add(ManagementAuthentication.TokenHeader, (asBuilder ? builder : console).Issuer().Issue(new ConsoleTokenRequest(asBuilder ? builderPairing!.InstanceId : server.InstanceId, asBuilder ? "builder" : "ada", asBuilder ? "builder" : "Ada", roles)));
         if (body is not null) request.Content = new StreamContent(body);
@@ -50,7 +50,7 @@ public sealed partial class ManagementTests
         var server = await PairAsync();
         await PairBuilderAsync();
 
-        using (var bare = new HttpClient(PairingClient.Pinned(server.CertificateFingerprint)))
+        using (var bare = new HttpClient(await GatewayConsole.HandlerAsync(server)))
             Assert.Equal(HttpStatusCode.Unauthorized, (await bare.GetAsync(new Uri(ManagementUrl, "/api/v1/definitions/app-nav"))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await UploadAsync(server, HttpMethod.Head, new string('a', 64), ServerRole.Viewer, token: false)).StatusCode);
 

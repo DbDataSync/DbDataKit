@@ -10,6 +10,7 @@ change.
 
 - The Runner's per-process limits (`ProcessLimits`, `CgroupV2`, the memory watchdog): the cgroup path almost never applies inside the Runner's
   container, and the watchdog still guards memory for tasks run outside the sandbox.
+- The Gateway's `export install --rid win-x64` (`ExportCommand.cs`): the export component is installed only on Linux.
 
 ## Tasks
 

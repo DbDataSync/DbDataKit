@@ -106,11 +106,11 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
-    public async Task The_server_noun_has_run_the_pairing_verbs_and_id_and_the_secret_noun_has_protect_and_no_password_hash()
+    public async Task The_server_noun_has_run_and_id_and_the_secret_noun_has_protect_and_no_password_hash()
     {
         var router = Cli.Router();
 
-        Assert.Equal(["run", "pair", "clients", "unpair", "id"], router.Nouns.Single(n => n.Name == "server").Verbs.Select(v => v.Name));
+        Assert.Equal(["run", "id"], router.Nouns.Single(n => n.Name == "server").Verbs.Select(v => v.Name));
         Assert.DoesNotContain("hash", router.Nouns.Single(n => n.Name == "secret").Verbs.Select(v => v.Name));   // Gateway has no users of its own to hash a password for (P13)
         Assert.Contains("protect", router.Nouns.Single(n => n.Name == "secret").Verbs.Select(v => v.Name));
         Assert.Equal(["run"], router.Nouns.Single(n => n.Name == "query").Verbs.Select(v => v.Name));

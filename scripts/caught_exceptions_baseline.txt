@@ -15,7 +15,6 @@ DbDataGateway/src/DbDataGateway.Server/Data/ActiveQueries.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Data/DataSourceCatalog.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Data/QueryLimits.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/WorkerProcessHost.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Hosting/AppsRemote.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Hosting/Cli.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayHost.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/LineageCommand.cs: 2
@@ -28,7 +27,6 @@ DbDataKit/src/DbDataKit.Server/ConsoleStateConnections.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/GroupTests.cs: 1
 DbDataRunner/tests/DbDataRunner.Tests/StagingServerTests.cs: 1
 DbDataStore/src/DbDataStore.Server/StoreConnections.cs: 5
-DbDataStore/src/DbDataStore.Server/StorePublishing.cs: 2
 DbDataSync/src/DbDataSync.Drivers.Oracle/OracleFlashbackReader.cs: 1
 DbDataSync/src/DbDataSync.Scripting/ScriptCompiler.cs: 1
 DbDataSync/src/DbDataSync.State/WorkQueueStore.cs: 1

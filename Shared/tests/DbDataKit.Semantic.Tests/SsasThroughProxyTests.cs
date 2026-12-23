@@ -1,13 +1,11 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Connections;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.OdbcProxy;
 using DbDataKit.Semantic.Abstractions;
 using DbDataKit.Semantic.Ssas;
-using DbDataKit.Web;
+using DbDataKit.Trust;
 using DbDataKit.Web.Trust;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -35,11 +33,6 @@ public sealed class SsasThroughProxyTests
         public Task<string?> WritePermissionAsync(string connectionString, CancellationToken cancellationToken) => askServer ? inner.WritePermissionAsync(connectionString, cancellationToken) : Task.FromResult<string?>(null);
     }
 
-    private sealed class Consoles(PairedClient client) : IPairedClients
-    {
-        public PairedClient? Find(string clientId) => clientId == client.Id ? client : null;
-    }
-
     private sealed class Unused : ISourceExecutor
     {
         public bool RunsNativeText => false;
@@ -49,35 +42,36 @@ public sealed class SsasThroughProxyTests
         public QueryRows ExecuteNativeText(string source, NativeQuery native, int maxRows) => throw new NotSupportedException();
     }
 
-    private static X509Certificate2 Make(string name)
+    /// <summary>A proxy of group <c>windows</c> serving the job's database as <c>budget</c>, and a Gateway of group <c>main</c> the policy lets read it, both with suite certificates of a test issuer.</summary>
+    private static async Task<ProxyHandle> Start(ISsasQueryRunner runner)
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddDnsName("localhost");
-        names.AddIpAddress(IPAddress.Loopback);
-        request.CertificateExtensions.Add(names.Build());
-        using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
-        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pfx), null);
-    }
+        var root = Directory.CreateTempSubdirectory("dbdatakit-ssas-proxy-").FullName;
+        var suite = new LocalSuiteIssuer
+        {
+            Rules = TrustPolicy.Read("schema: trust-policy/1\nrules:\n  - caller: gateway/main\n    read_source: budget\n    proxy: proxy/windows\n", "trust-policy.yaml"),
+        };
+        async Task<SuiteTrustFolder> Admit(SuiteName name)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(root, name.Kind)).FullName;
+            var folder = new SuiteTrustFolder(directory, new FileSuiteKeys(Path.Combine(directory, "keys.json")));
+            await suite.AdmitAsync(folder, name, ["127.0.0.1", "localhost"], []);
+            return folder;
+        }
+        var proxy = await Admit(SuiteName.Of(SuiteKinds.Proxy, "windows", "proxy-1"));
+        var gateway = await Admit(SuiteName.Of(SuiteKinds.Gateway, "main", "gateway-1"));
+        suite.Publish(proxy, gateway);
 
-    private static async Task<(WebApplication App, OdbcProxyEndpoint Endpoint, X509Certificate2 Holder, Func<string> Credential)> Start(ISsasQueryRunner runner)
-    {
-        var key = ConsoleSigningKey.Generate();
-        var certificate = Make("proxy");
-        var holder = Make("gateway-group");
         var definition = new ConnectionDefinition { Name = "budget", Engine = SsasSource.Engine, Access = AccessMode.Readonly, ConnectionString = Ssas + ";Catalog=qis_budget" };
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, 0, certificate, IPAddress.Loopback));
-        builder.Services.AddOdbcProxy(new OdbcProxyGrantValidator("proxy-1", new Consoles(new PairedClient("console-1", "the console", key.PublicKey, ServerRole.Admin))),
+        builder.WebHost.ConfigureKestrel(k => OdbcProxyListener.Listen(k, 0, new SuiteListener(proxy, () => null), IPAddress.Loopback));
+        builder.Services.AddOdbcProxy(new OdbcProxyAccess(proxy),
             new OdbcProxySourceList([new OdbcProxySource("budget", new ConnectionContext { Definition = definition })]), new OdbcProxyServerOptions { Ssas = runner });
         var app = builder.Build();
         app.MapOdbcProxy();
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single().Replace("[::]", "127.0.0.1", StringComparison.Ordinal);
-        return (app, new OdbcProxyEndpoint(new Uri(address), OdbcProxyGrant.Fingerprint(certificate)), holder,
-            () => new OdbcProxyGrantIssuer("console-1", key).Issue(new OdbcProxyGrantRequest("proxy-1", "gateway-group", "budget", OdbcProxyGrant.Fingerprint(holder)), TimeSpan.FromHours(1)));
+        return new ProxyHandle(app, suite, root, new OdbcProxyEndpoint(new Uri(address), "windows"), new SuiteClient(gateway));
     }
 
     private static bool Skipped()
@@ -92,11 +86,11 @@ public sealed class SsasThroughProxyTests
     {
         if (Skipped()) return;
         SsasExecutor.DeployModel(Ssas!, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conformance", "ssas", "model.tmsl.json")));
-        await using var proxy = (await Start(new Runner(new AdomdSsasRunner(), askServer: false))).AsAsyncDisposable();
+        await using var proxy = await Start(new Runner(new AdomdSsasRunner(), askServer: false));
         const string dax = "EVALUATE SUMMARIZECOLUMNS ( 'Customer'[Region], \"b\", [Budget Amount] ) ORDER BY 'Customer'[Region]";
         var direct = new SsasExecutor(Ssas + ";Catalog=qis_budget", new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000);
-        var target = new OdbcProxyTarget(proxy.Endpoint.Address, "sha256:" + proxy.Endpoint.CertificateFingerprint, "budget");
-        var through = await Task.Run(() => new ProxySsasExecutor(target, () => new OdbcProxyCredentials(proxy.Holder, proxy.Credential()), new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000));
+        var target = new OdbcProxyTarget(proxy.Endpoint.Address, proxy.Endpoint.Group, "budget");
+        var through = await Task.Run(() => new ProxySsasExecutor(target, () => proxy.Caller, new Unused()).ExecuteNativeText("budget", new NativeQuery("dax", dax), 1000));
 
         Assert.NotEmpty(direct.Rows);
         Assert.Equal(direct.Columns, through.Columns);
@@ -105,7 +99,7 @@ public sealed class SsasThroughProxyTests
             foreach (var column in direct.Columns)
                 Assert.Equal(Convert.ToString(direct.Rows[i][column], System.Globalization.CultureInfo.InvariantCulture), Convert.ToString(through.Rows[i][column], System.Globalization.CultureInfo.InvariantCulture));
 
-        await using var connection = new OdbcProxyConnection(proxy.Endpoint, "budget", proxy.Holder, proxy.Credential());
+        await using var connection = await OdbcProxyConnection.OpenAsync(proxy.Caller, proxy.Endpoint, "budget");
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(async () =>
         {
             await using var result = await connection.QueryAsync(new DatabaseCommand("{\"refresh\":{\"type\":\"calculate\",\"objects\":[{\"database\":\"qis_budget\"}]}}"));
@@ -119,8 +113,8 @@ public sealed class SsasThroughProxyTests
     {
         if (Skipped()) return;
         SsasExecutor.DeployModel(Ssas!, File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "conformance", "ssas", "model.tmsl.json")));
-        await using var proxy = (await Start(new Runner(new AdomdSsasRunner(), askServer: true))).AsAsyncDisposable();
-        await using var connection = new OdbcProxyConnection(proxy.Endpoint, "budget", proxy.Holder, proxy.Credential());
+        await using var proxy = await Start(new Runner(new AdomdSsasRunner(), askServer: true));
+        await using var connection = await OdbcProxyConnection.OpenAsync(proxy.Caller, proxy.Endpoint, "budget");
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(async () =>
         {
             await using var result = await connection.QueryAsync(new DatabaseCommand("EVALUATE ROW(\"x\", 1)"));
@@ -131,23 +125,18 @@ public sealed class SsasThroughProxyTests
     }
 }
 
-internal static class ProxyStartExtensions
-{
-    public static ProxyHandle AsAsyncDisposable(this (WebApplication App, OdbcProxyEndpoint Endpoint, X509Certificate2 Holder, Func<string> Credential) started) =>
-        new(started.App, started.Endpoint, started.Holder, started.Credential);
-}
-
-internal sealed class ProxyHandle(WebApplication app, OdbcProxyEndpoint endpoint, X509Certificate2 holder, Func<string> credential) : IAsyncDisposable
+internal sealed class ProxyHandle(WebApplication app, LocalSuiteIssuer suite, string root, OdbcProxyEndpoint endpoint, SuiteClient caller) : IAsyncDisposable
 {
     public OdbcProxyEndpoint Endpoint { get; } = endpoint;
 
-    public X509Certificate2 Holder { get; } = holder;
-
-    public Func<string> Credential { get; } = credential;
+    /// <summary>The Gateway that reads through the proxy.</summary>
+    public SuiteClient Caller { get; } = caller;
 
     public async ValueTask DisposeAsync()
     {
         await app.StopAsync();
         await app.DisposeAsync();
+        suite.Dispose();
+        Directory.Delete(root, recursive: true);
     }
 }

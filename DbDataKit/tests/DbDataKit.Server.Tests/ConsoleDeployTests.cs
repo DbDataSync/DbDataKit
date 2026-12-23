@@ -85,9 +85,8 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         session = console.Services.GetRequiredService<ISessionStore>().Create(personId).Id;
 
         var instances = console.Services.GetRequiredService<ConsoleInstances>();
-        var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
-        workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default)).InstanceId;
-        await runner.PairAsync(console, "Runner one");
+        workspaceId = (await TestJoins.WorkspaceAsync(console, workspace, workspaceDirectory, ServerRole.Admin | ServerRole.Author | ServerRole.Approver, "Workspace")).InstanceId;
+        await runner.JoinAsync(console, "Runner one");
         runnerId = "runner-1";
         // the console's publisher key in the runner's trust store, as the console's own pass puts it there once the runner is paired
         var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
@@ -681,7 +680,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Assert.Contains("did not read a plan with the hash deadbeef", (string?)wrong.Body!["error"]);
 
         // a server the console manages that does not answer may be a Gateway whose consumers read the column: the step is refused naming it, until the person allows it
-        console.Services.GetRequiredService<ConsoleInstances>().Registry.Add(new PairedServer(new Uri("https://127.0.0.1:1"), "gateway-gone", new string('0', 64), 1, "Gateway gone", ServerRole.Admin));
+        TestJoins.Listed(console.Services.GetRequiredService<ConsoleInstances>().Registry, new Uri("https://127.0.0.1:1"), "gateway-gone", "Gateway gone", DbDataKit.Trust.SuiteKinds.Gateway, ServerRole.Admin);
         var blocked = await As(HttpMethod.Post, $"/api/deploys/{deploy}/contract", new JsonObject { ["planRun"] = planRun, ["approve"] = "c0ffee11" });
         Assert.Equal(HttpStatusCode.Conflict, blocked.Status);
         Assert.Contains("'Gateway gone'", (string?)blocked.Body!["error"]);

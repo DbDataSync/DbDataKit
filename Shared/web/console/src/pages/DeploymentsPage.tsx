@@ -16,7 +16,7 @@ export function DeploymentsPage() {
   const where = useQuery({ queryKey: ['deployments', 'where', definition], queryFn: () => consoleApi.deployments.where(definition!), enabled: definition !== null })
   const on = useQuery({ queryKey: ['deployments', 'on', runner], queryFn: () => consoleApi.deployments.on(runner!), enabled: runner !== null })
   const data = index.data
-  // before any runner is paired the answer is a 404 or an empty list
+  // before any runner has joined the answer is a 404 or an empty list
   const empty = data && data.definitions.length === 0 && data.runners.length === 0
 
   return (
@@ -27,7 +27,7 @@ export function DeploymentsPage() {
           <span className="page-note">Where each package is deployed, on which version, and what each runner holds.</span>
         </div>
         <ErrorBanner error={index.error} />
-        {empty && <div className="empty" data-testid="deployments-empty">No paired runner has published a deployment yet.</div>}
+        {empty && <div className="empty" data-testid="deployments-empty">No joined runner has published a deployment yet.</div>}
         {data && !empty && (
           <div className="row" style={{ gap: 24, alignItems: 'flex-start', flexWrap: 'wrap' }}>
             <div className="card" style={{ minWidth: 240 }}>

@@ -30,7 +30,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     private const string Analysts = "analysts";
 
     private readonly string dataDirectory = Path.Combine(Path.GetTempPath(), "dbgateway-views-" + Guid.NewGuid().ToString("N")[..8]);
-    private readonly ConsoleIdentity console = new("console-1", ConsoleSigningKey.Generate());
+    private readonly ConsoleIdentity console = GatewayConsole.Identity("console-1");
     private WebApplication? app;
     private int viewsPort;
     private int managementPort;
@@ -163,14 +163,13 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         return null;
     }
 
-    private PairedServer? paired;
+    private AdmittedGateway? paired;
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> ManagementAsync(HttpMethod method, string path, string userId, ServerRole roles, JsonNode? body = null)
     {
-        var files = TestGateway.PairingFilesOf(dataDirectory);
         var url = new Uri($"https://127.0.0.1:{managementPort}");
-        paired ??= await PairingClient.PairAsync(url, files.Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author)).Code, console);
-        using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));
+        paired ??= await GatewayConsole.AdmitAsync(app!);
+        using var http = new HttpClient(await GatewayConsole.HandlerAsync(paired));
         using var request = new HttpRequestMessage(method, new Uri(url, path));
         request.Headers.Add(ManagementAuthentication.TokenHeader, console.Issuer().Issue(new ConsoleTokenRequest(paired.InstanceId, userId, "Console person", roles)));
         if (body is not null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");

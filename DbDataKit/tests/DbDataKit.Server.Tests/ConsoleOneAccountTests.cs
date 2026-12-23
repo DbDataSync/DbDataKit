@@ -86,7 +86,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         app = consoleStart.App;
         started.Add(app);
         console = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri($"https://localhost:{consoleStart.Port}") };
-        await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Server A", default);
+        await server.JoinAsync(app, ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver, "Server A");
         users = app.Services.GetRequiredService<IUserAccounts>();
         sessions = app.Services.GetRequiredService<ISessionStore>();
     }

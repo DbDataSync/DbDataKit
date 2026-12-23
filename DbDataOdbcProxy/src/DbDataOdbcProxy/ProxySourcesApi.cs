@@ -26,13 +26,14 @@ public sealed class ProxyAudit(string directory) : IOdbcProxyAudit
     public void Record(OdbcProxyRead read)
     {
         ArgumentNullException.ThrowIfNull(read);
-        Log.Append(new AuditEntry(read.At, read.Caller.ConsoleId, read.Caller.ConsoleId, read.Caller.Group, null, false, "source." + read.Call, read.Caller.Source,
-            read.Outcome, read.Caller.GrantId, read.OnBehalfOf is null ? null : "for " + read.OnBehalfOf));
+        // the caller is the trusted suite peer its certificate names: its suite name, its kind and group, and its instance
+        Log.Append(new AuditEntry(read.At, read.Caller.Peer, $"{read.Caller.Kind}/{read.Caller.Group}", read.Caller.Group ?? "", null, false, "source." + read.Call, read.Caller.Source,
+            read.Outcome, "peer:" + read.Caller.Instance, read.OnBehalfOf is null ? null : "for " + read.OnBehalfOf));
     }
 }
 
 /// <summary>
-/// The sources on the proxy's management API, which a paired console calls through its relay as the signed-in person:
+/// The sources on the proxy's management API, which the console calls through its relay as the signed-in person:
 /// <c>GET /api/v1/sources</c> and <c>GET /api/v1/sources/{name}</c> for a viewer; <c>PUT</c> and <c>DELETE</c> of a source and
 /// <c>POST /api/v1/sources/{name}/test</c> for an administrator; <c>GET /api/v1/audit</c> for an administrator. Each change and each refusal of a
 /// change is recorded in the proxy's audit as the person the console named.

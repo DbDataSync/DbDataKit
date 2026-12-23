@@ -7,23 +7,20 @@ namespace DbDataKit.OdbcProxy;
 /// <summary>
 /// The wire contract of the ODBC proxy, an Arrow Flight server that reads data sources through the ODBC drivers of the machine it runs on. A query is a
 /// <c>DoGet</c> whose ticket is a JSON <see cref="OdbcProxyQuery"/>; the catalog is the action <see cref="CatalogAction"/> and the server's facts the action <see cref="ServerFactsAction"/>. Nothing else is served: no
-/// statement that changes data, no upload. Every call carries <see cref="VersionHeader"/>, the caller's credential in <see cref="GrantHeader"/> and the
-/// caller's own certificate in the TLS handshake.
+/// statement that changes data, no upload. Every call carries <see cref="VersionHeader"/>, and the caller's suite certificate in the TLS handshake, which
+/// is all the proxy knows the caller by (<see cref="OdbcProxyAccess"/>).
 /// Design: docs/odbc-proxy.md#the-protocol
 /// </summary>
 public static class OdbcProxyProtocol
 {
     /// <summary>The protocol's version; a call that names another is refused naming both.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     public const string VersionHeader = "x-odbc-proxy-version";
 
-    /// <summary>The caller's credential for the source it reads (<see cref="OdbcProxyGrant"/>).</summary>
-    public const string GrantHeader = "x-odbc-proxy-grant";
-
     /// <summary>
     /// Whom the caller reads for, as the caller states it: <c>run:&lt;id&gt;</c> for a run of a task, <c>person:&lt;id&gt;</c> for a person at a screen. The
-    /// proxy records it with each read beside the group its credential names; it is not checked, since only the group is vouched for. Optional; at most
+    /// proxy records it with each read beside the caller's suite name; it is not checked, since only the caller's certificate is vouched for. Optional; at most
     /// <see cref="MaxOnBehalfOfLength"/> printable characters.
     /// </summary>
     public const string OnBehalfOfHeader = "x-odbc-proxy-for";
@@ -77,11 +74,11 @@ public static class OdbcProxyRules
     /// <summary>The call named another protocol version.</summary>
     public const string Version = "protocol-version";
 
-    /// <summary>The call carried no credential, or no client certificate.</summary>
-    public const string NoCredential = "no-credential";
+    /// <summary>The call presented no suite certificate, or one that does not chain to the suite's root or is revoked.</summary>
+    public const string NoCertificate = "no-certificate";
 
-    /// <summary>The credential is not good for this proxy, this source or this caller's certificate.</summary>
-    public const string CredentialRefused = "credential-refused";
+    /// <summary>The published policy does not let the caller's kind and group read the source here (or the proxy holds no policy that is in date).</summary>
+    public const string NotAllowed = "not-allowed";
 
     /// <summary>The proxy serves no source of that name.</summary>
     public const string UnknownSource = "unknown-source";

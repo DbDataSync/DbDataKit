@@ -241,7 +241,7 @@ public static partial class ListenPorts
     private static Uri WithPort(Uri listen, int port) => new UriBuilder(listen) { Port = port }.Uri;
 
     /// <summary>
-    /// A lock between processes on one file, taken the way the other writers of a server's settings file take theirs (the paired clients' list): the
+    /// A lock between processes on one file, taken the way the other writers of a server's settings file take theirs (the instance id): the
     /// lock file opened with no sharing, deleted when it is released, waited for while another process holds it.
     /// </summary>
     private static FileStream TakeLock(string path)

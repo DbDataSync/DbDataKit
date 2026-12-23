@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
 
-/// <summary>The servers a console manages (plan 13, U12): paired through the console's API with a real pairing exchange, listed with how each answers, forgotten.</summary>
+/// <summary>The servers a console manages: joined with a suite certificate the console issued, listed with how each answers and its certificates, forgotten (which revokes them).</summary>
 public sealed class ConsoleInstancesTests : IAsyncLifetime
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-" + Guid.NewGuid().ToString("N")[..8]);
@@ -38,7 +38,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     public void A_server_outside_N_and_N_minus_1_of_the_console_is_marked_with_the_words_and_one_inside_is_not()
     {
         // plan 24a UC05: what the Servers page and `instance list` say about a pair (the console is generation SuiteCompatibility.Generation)
-        var entry = new RegisteredInstance("srv-1", "build", new Uri("https://build.example:8470/"), "abc", 1, null);
+        var entry = new RegisteredInstance("srv-1", "build", new Uri("https://build.example:8470/"), DbDataKit.Trust.SuiteKinds.Workspace, null, 1, null);
         var inside = new DbDataKit.Server.InstanceStatus(entry, true, true, "dbdatabuild", "2026.11.7.1200", 1, null, SuiteCompatibility.Generation);
         Assert.Null(inside.OutsideSupport);
         Assert.Equal(SuiteCompatibility.Generation, inside.KnownGeneration);
@@ -69,50 +69,44 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_administrator_pairs_a_server_and_sees_how_it_is()
+    public async Task An_administrator_sees_a_joined_server_how_it_answers_and_the_suite_certificate_the_console_issued_it()
     {
         var admin = SessionFor(ConsoleRole.Admin);
-        var paired = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = server.NewCode(), name = "Test server" }));
-        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
-        var summary = JsonNode.Parse(await paired.Content.ReadAsStringAsync())!;
+        await server.JoinAsync(app, ServerRole.Viewer, "Test server");
+        var summary = Assert.Single(JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray())!;
         Assert.Equal("Test server", (string)summary["name"]!);
         Assert.Equal(PairableServer.InstanceId, (string)summary["id"]!);
         Assert.Equal("fake-server", (string)summary["product"]!);
         Assert.Equal("9.9.9", (string)summary["version"]!);
-        Assert.True((bool)summary["reachable"]!);
+        Assert.True((bool)summary["reachable"]!, summary.ToJsonString());
         Assert.True((bool)summary["ready"]!);
-
-        // the server now lists this console among its paired clients, and the console pinned the certificate it saw
-        Assert.Equal("dbdatakit console", Assert.Single(server.Clients.All()).Name);
-        var listed = JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray();
-        Assert.Equal(PairableServer.InstanceId, (string)Assert.Single(listed)!["id"]!);
-        Assert.Equal(server.Fingerprint, app.Services.GetRequiredService<InstanceRegistry>().All().Single().CertificateFingerprint);
+        var issued = Assert.Single(summary["certificate"]!["issued"]!.AsArray())!;
+        Assert.Equal($"dbdatakit:workspace:main:{PairableServer.InstanceId}", (string)issued["peer"]!);
+        Assert.False((bool)issued["revoked"]!);
+        Assert.Null(summary["certificate"]!["warning"]);
     }
 
     [Fact]
-    public async Task A_wrong_code_a_plain_http_address_and_a_server_that_does_not_answer_are_refused_with_words()
+    public async Task A_server_that_presents_no_suite_certificate_of_this_console_is_unreachable_and_says_why_and_pairing_is_gone()
     {
         var admin = SessionFor(ConsoleRole.Admin);
-        var wrong = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = "AAAAA-BBBBB-CCCCC-DDDDD" }));
-        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
-        Assert.Contains("code", (string)JsonNode.Parse(await wrong.Content.ReadAsStringAsync())!["error"]!);
+        // listed, but never issued a certificate: it serves the certificate it made itself, which the console does not take
+        app.Services.GetRequiredService<InstanceRegistry>().Add(new JoinedServer(PairableServer.InstanceId, "Unknown", "workspace", server.Url, "", [], ServerRole.Viewer, "main", "test", "test", DateTimeOffset.UtcNow));
+        var row = Assert.Single(JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray())!;
+        Assert.False((bool)row["reachable"]!);
+        Assert.Contains("is not a suite certificate of dbdatakit:workspace:main:fake-instance-1", (string)row["problem"]!);
 
-        var plain = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = "http://example.test", code = "x" }));
-        Assert.Equal(HttpStatusCode.BadRequest, plain.StatusCode);
-        Assert.Contains("https", (string)JsonNode.Parse(await plain.Content.ReadAsStringAsync())!["error"]!);
-
-        var nothing = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = "https://127.0.0.1:1", code = server.NewCode() }));
-        Assert.Equal(HttpStatusCode.BadRequest, nothing.StatusCode);
-
-        Assert.Empty(app.Services.GetRequiredService<InstanceRegistry>().All());
+        // a server joins with a join token; the console takes no pairing code
+        var pair = await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = "AAAAA-BBBBB-CCCCC-DDDDD" }));
+        Assert.Equal(HttpStatusCode.NotFound, pair.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(Request(HttpMethod.Get, "/api/instances/pending", admin))).StatusCode);
     }
 
     [Fact]
-    public async Task Only_an_administrator_may_see_pair_or_forget_a_server()
+    public async Task Only_an_administrator_may_see_or_forget_a_server()
     {
         var viewer = SessionFor(ConsoleRole.Viewer);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Get, "/api/instances", viewer))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Post, "/api/instances", viewer, new { url = server.Url.AbsoluteUri, code = server.NewCode() }))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(Request(HttpMethod.Delete, "/api/instances/x", viewer))).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/instances")).StatusCode);
     }
@@ -121,7 +115,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
     public async Task A_server_that_stops_answering_is_listed_as_unreachable_and_can_be_forgotten()
     {
         var admin = SessionFor(ConsoleRole.Admin);
-        await http.SendAsync(Request(HttpMethod.Post, "/api/instances", admin, new { url = server.Url.AbsoluteUri, code = server.NewCode() }));
+        await server.JoinAsync(app);
         await server.StopAsync();
 
         var listed = JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray();
@@ -132,6 +126,8 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, (await http.SendAsync(Request(HttpMethod.Delete, $"/api/instances/{PairableServer.InstanceId}", admin))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await http.SendAsync(Request(HttpMethod.Delete, $"/api/instances/{PairableServer.InstanceId}", admin))).StatusCode);
         Assert.Empty(JsonNode.Parse(await http.GetStringAsync("/api/instances", admin))!.AsArray());
+        // forgetting revokes what the console issued it, so its certificate is refused by every peer that holds the next policy
+        Assert.All(app.Services.GetRequiredService<ConsoleSuiteTrust>().CertificatesOf(PairableServer.InstanceId), c => Assert.True(c.Revoked));
     }
 }
 

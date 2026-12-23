@@ -111,7 +111,7 @@ foreach ($old in @(Get-ChildItem -LiteralPath $programRoot -Directory | Where-Ob
 }
 Say "$Service is registered and running."
 Say "To join it to a console: on the console's Add server page choose it (or run 'dbdatakit-console setup invite $JoinProduct' on the console's machine), then run the command it prints here, in an elevated prompt."
-Say 'Settings, the certificate and the paired consoles stay under %ProgramData%\DbDataKit when the package is uninstalled.'
+Say 'Settings, the certificates and the join stay under %ProgramData%\DbDataKit when the package is uninstalled.'
 #endregion
 
 #region pre_uninstall

@@ -11,9 +11,9 @@ using EngineNames = DbDataKit.Dialect.EngineNames;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// Plan 28c E20d (group-wide, owner decision 2026-11-15) with the real programs: two runner processes on one state database (SQL Server or PostgreSQL) and a console in this process. Pairing the first runner joins it (the
-/// console makes the group's key and hands it over); the second instance is joined by its address and a code made on it, and ends up with the same key; the key is in no answer, audit entry or log of the console, and a login sent
-/// through the console's relay to the first instance is kept in the group's state, encrypted.
+/// The group's key with the real programs: two runner processes on one state database (SQL Server or PostgreSQL) and a console in this process. The first runner joins with a join token (the console makes the
+/// group's key and hands it over in the join's answer); the second instance joins with a token of its own and ends up with the same key, and a join by its address finds it holds the key already; the key is in no
+/// answer, audit entry or log of the console, and a login sent through the console's relay to the first instance is kept in the group's state, encrypted.
 /// </summary>
 public sealed class ConsoleJoinsRunnerGroupTests
 {
@@ -37,7 +37,7 @@ public sealed class ConsoleJoinsRunnerGroupTests
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public async Task Pairing_joins_the_first_instance_and_a_second_is_joined_by_its_address_and_a_code_with_the_same_key(string engine)
+    public async Task The_first_instance_joins_with_the_groups_key_and_a_second_holds_the_same_key(string engine)
     {
         // the instance's store is read here without DPAPI, which a runner on Windows protects its key ring with
         if (OperatingSystem.IsWindows()) Assert.Skip("reads the runner's key ring as Linux keeps it");
@@ -52,11 +52,6 @@ public sealed class ConsoleJoinsRunnerGroupTests
             Directory.CreateDirectory(dirA);
             Directory.CreateDirectory(dirB);
             var runner = Programs.Runner;
-            var codeA = Programs.CodeIn(await RealProcess.RunWithEnvironmentAsync(runner, null, environment, "server", "pair", "--repo", dirA, "--max-role", "admin"));
-            var (a, urlA) = await RealProcess.StartRunnerAsync(runner, dirA, environment: environment);
-            started.Add(a);
-            var (b, urlB) = await RealProcess.StartRunnerAsync(runner, dirB, environment: environment);
-            started.Add(b);
 
             var consoleDirectory = Path.Combine(root, "console");
             var lines = new List<string>();
@@ -74,26 +69,26 @@ public sealed class ConsoleJoinsRunnerGroupTests
                 return (response.StatusCode, text.Length > 0 ? JsonNode.Parse(text) : null);
             }
 
-            // pairing the first instance joins it: the console makes the group's key and hands it over
-            var (paired, summary) = await As(HttpMethod.Post, "/api/instances", new { url = urlA.AbsoluteUri.TrimEnd('/'), code = codeA, name = "Runners" });
-            Assert.True(paired == HttpStatusCode.OK, $"{paired} {summary}");
-            Assert.Null(summary!["groupJoin"]?.GetValue<string>());
-            var id = (string)summary["id"]!;
+            // the first instance joins with its token: the console makes the group's key and hands it over in the join's answer
+            await Programs.PairAsync(console, runner, "runner", dirA, DbDataKit.Web.Trust.ServerRole.Admin, environment: environment);
+            var (a, urlA) = await RealProcess.StartRunnerAsync(runner, dirA, environment: environment);
+            started.Add(a);
+            var id = (await Programs.JoinedAsync(console, urlA, a, "Runners")).InstanceId;
             var consoleStore = console.Services.GetRequiredService<EncryptedFileSecretStore>();
             string key;
             using (var held = await consoleStore.TryResolveAsync(ConsoleGroupKeys.NameFor(id).ToRef())) key = held!.RevealString();
             Assert.Equal(key, await KeyOnInstanceAsync(dirA));
             Assert.Null(await KeyOnInstanceAsync(dirB));
 
-            // the second instance: no code, refused; a code made on it (the group shares its codes), joined with the same key, and the registered address stays the first
-            var (noCode, noCodeBody) = await As(HttpMethod.Post, $"/api/instances/{id}/join", new { url = urlB.AbsoluteUri.TrimEnd('/') });
-            Assert.Equal(HttpStatusCode.BadRequest, noCode);
-            Assert.Contains("pairing code", (string)noCodeBody!["error"]!);
-            var codeB = Programs.CodeIn(await RealProcess.RunWithEnvironmentAsync(runner, null, environment, "server", "pair", "--repo", dirB, "--max-role", "admin"));
-            var (joined, joinedBody) = await As(HttpMethod.Post, $"/api/instances/{id}/join", new { url = urlB.AbsoluteUri.TrimEnd('/'), code = codeB });
+            // the second instance joins with a token of its own and is handed the same key; joined by its address, it holds the key already, and the registered address stays the first
+            await Programs.PairAsync(console, runner, "runner", dirB, DbDataKit.Web.Trust.ServerRole.Admin, environment: environment);
+            var (b, urlB) = await RealProcess.StartRunnerAsync(runner, dirB, environment: environment);
+            started.Add(b);
+            for (var wait = 0; wait < 360 && await KeyOnInstanceAsync(dirB) is null; wait++) await Task.Delay(250);
+            Assert.True(key == await KeyOnInstanceAsync(dirB), b.Output);
+            var (joined, joinedBody) = await As(HttpMethod.Post, $"/api/instances/{id}/join", new { url = urlB.AbsoluteUri.TrimEnd('/') });
             Assert.True(joined == HttpStatusCode.OK, $"{joined} {joinedBody}");
-            Assert.False((bool)joinedBody!["already"]!);
-            Assert.Equal(key, await KeyOnInstanceAsync(dirB));
+            Assert.True((bool)joinedBody!["already"]!);
             var (_, listed) = await As(HttpMethod.Get, "/api/instances");
             Assert.Equal(urlA.AbsoluteUri.TrimEnd('/'), ((string)listed!.AsArray().Single(i => (string)i!["id"]! == id)!["url"]!).TrimEnd('/'));
             // the registered instance again: it already holds the key
@@ -127,7 +122,7 @@ public sealed class ConsoleJoinsRunnerGroupTests
 
             // the audit names who joined what, never the key; nor does any log line
             var audit = console.Services.GetRequiredService<DbDataKit.State.AuditLog>().Read(new DbDataKit.State.AuditQuery(VerbPrefix: ConsoleGroupKeys.JoinVerb));
-            Assert.Equal(4, audit.Count(e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Ok));
+            Assert.Equal(3, audit.Count(e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Ok));
             Assert.Contains(audit, e => e.Entry.Outcome == DbDataKit.State.AuditEvent.Refused);
             Assert.All(audit, e => Assert.Equal(personId, e.Entry.ActorId));
             Assert.Contains(audit, e => (e.Entry.Detail ?? "").Contains(urlB.Port.ToString()));

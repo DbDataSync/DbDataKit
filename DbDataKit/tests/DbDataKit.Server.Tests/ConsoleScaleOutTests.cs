@@ -6,7 +6,7 @@ using DbDataKit.State;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Scaling out is a step, not a reinstall, the console's half on the real engines: a bundle whose state is in one database (<c>bundle init</c>, people, the setup checklist, the results of data quality checks and what was
+/// Scaling out is a step, not a reinstall, the console's half on the real engines: a console whose state is in one database (people, the setup checklist, the results of data quality checks and what was
 /// alerted) is moved with <c>state move</c> to another database on SQL Server or PostgreSQL, and the restarted console on the new database has all of it; the commands are the ones <c>DbDataKit/docs/scale-out.md</c> names.
 /// </summary>
 public sealed class ConsoleScaleOutTests : IDisposable
@@ -30,7 +30,7 @@ public sealed class ConsoleScaleOutTests : IDisposable
 
     [Theory]
     [MemberData(nameof(TestEngines.ServerNames), MemberType = typeof(TestEngines))]
-    public async Task A_bundle_moves_to_another_database_and_the_restarted_console_has_its_people_its_checklist_and_its_check_results(string engine)
+    public async Task A_console_moves_to_another_database_and_the_restarted_console_has_its_people_its_checklist_and_its_check_results(string engine)
     {
         var directory = Path.Combine(root, "console");
         // the move's source is the database the console's settings.yaml names, as an install names it before the first start
@@ -40,7 +40,6 @@ public sealed class ConsoleScaleOutTests : IDisposable
         Directory.CreateDirectory(directory);
         File.WriteAllText(ConsoleState.SettingsFileIn(directory), source.Yaml);
         Func<string, string?> environment = name => source.PasswordOnly(name) ?? target.PasswordOnly(name);
-        Assert.Equal(0, (await Run(environment, "bundle", "init", "--members", "dbdatakit-runner,dbdatakit-workspace", "--repo", directory)).Exit);
 
         // a console that has been in use: a person, a skipped step, a failing block check and the alert it sent
         var dataset = "mssql://sales/dbo.orders";
@@ -66,9 +65,5 @@ public sealed class ConsoleScaleOutTests : IDisposable
         Assert.Equal(["order_id=7"], new QualityStore(after).History(dataset, "orders_name_present").Single().SampleKeys);
         Assert.Equal(CheckOutcome.Fail, new QualityStore(after).AlertedOutcome("sync-1", dataset, "orders_name_present"));      // a restart on the new engine does not send the alert again
 
-        // the bundle is files, not state: the token and the pairing stay where they were, and the console still pairs the servers of this machine by itself
-        var (bundle, problem) = ConsoleBundle.Load(directory);
-        Assert.Null(problem);
-        Assert.Equal(["dbdatakit-runner", "dbdatakit-workspace"], bundle!.Members);
     }
 }

@@ -8,6 +8,7 @@ using DbDataKit.Web.Trust;
 using DbDataRunner.Server;
 using DbDataSync.TaskRunner.Runner;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using SyncRoot = DbDataSync.Cli.PackageCommand;
 using DbDataKit.Sync.Packaging;
 
@@ -15,7 +16,7 @@ namespace DbDataSync.Cli.Tests;
 
 /// <summary>
 /// Plan 28c E08, the staging proof: the package `dbdatasync package publish --to runner --out` writes, sent with the runner client the console's deploy uses (<see cref="RunnerPublishClient"/>; the command line no longer sends it),
-/// against a real runner host (DbDataRunner.Server in this process, its state in a database of its own on the run's PostgreSQL or SQL Server (<see cref="RunnerStateDatabase"/>), its own HTTPS listener and pairing; the `dbdatasync-runtime` package a stand-in file, because staging
+/// against a real runner host (DbDataRunner.Server in this process, its state in a database of its own on the run's PostgreSQL or SQL Server (<see cref="RunnerStateDatabase"/>), its own HTTPS listener and suite certificate; the `dbdatasync-runtime` package a stand-in file, because staging
 /// only materializes it). A replication set of three replications is published and the version stages, is prepared and goes ready and is served; the manifest the runner stored declares each task's checkpoint and
 /// <see cref="ProgressMigration.Plan"/> reads it; a change to one replication sends only its files; a repository with a library script, its `library.lock` and a `.csx` script stages with the locked closure in the version; and a slot nobody bound
 /// refuses the publish naming the slot and the channel. Nothing else reads or writes a database, so it runs on Windows as well, on the runner image's PostgreSQL; the library closure comes from the machine's NuGet folder, as the loader tests' does.
@@ -26,12 +27,10 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     private const string Channel = "prod";
     private static readonly string[] Binds = ["--bind", "crm_src=crm-src", "--bind", "dwh=dwh"];
     private readonly ReplicationSetRepo _repo = new("dbdatasync-realrunner-");
-    private readonly string _client = Directory.CreateTempSubdirectory("dbdatasync-realrunner-client-").FullName;
 
     public void Dispose()
     {
         _repo.Dispose();
-        try { Directory.Delete(_client, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
 
     /// <summary>A runner of its own directory serving `prod`, following staged versions, with a stand-in `dbdatasync-runtime` active in it.</summary>
@@ -40,6 +39,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         private readonly string _root = Directory.CreateTempSubdirectory("dbdr-e08-").FullName;
         private readonly RunnerStateDatabase _state = RunnerStateDatabase.Create();
         private readonly List<string> _log = [];
+        private readonly DbDataKit.Testing.Suite.TestSuiteConsole _console = new();
         private WebApplication? _app;
 
         public DbDataKit.State.StateDatabase State { get; private set; } = null!;
@@ -71,6 +71,8 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
             RunnerPackageInstaller.Install(runner.State, Path.Combine(runtime, "package.yaml"), Path.Combine(runtime, "files"), Channel, "test");
 
             runner._app = RunnerServer.Build(runner.Settings, RunnerServer.Certificate(data), runner._log.Add, runner.State);
+            // admitted as a join admits it: the runner serves its suite certificate and takes the console's tokens
+            await runner._console.AdmitAsync(runner._app.Services.GetRequiredService<SuiteTrustService>().Folder, DbDataKit.Trust.SuiteKinds.Runner, runner.Settings.Group, RunnerServer.InstanceId(runner.State));
             await runner._app.StartAsync();
             runner.Url = runner._app.Urls.First();
             return runner;
@@ -79,7 +81,9 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         /// <summary>A version of the runtime in the line the publishing tool accepts (its range is the first two numbers of its own version).</summary>
         private static string RuntimeVersion() => ReplicationSetPackage.RuntimeRange(PublisherVersion()) is var range && range.EndsWith(".x", StringComparison.Ordinal) ? range[..^1] + "1" : "1.0.0";
 
-        public string Code() => new PairingFiles(Settings.ServerYaml, Group: State).Codes().Create(ServerRoles.Close(ServerRole.Admin)).Code;
+        /// <summary>The client the console's deploy uses, calling this runner as the console does for the administrator <c>ada</c>.</summary>
+        public RunnerPublishClient Client() =>
+            RunnerPublishClient.ForLink(_console.Link(new Uri(Url), DbDataKit.Trust.SuiteKinds.Runner, Settings.Group, RunnerServer.InstanceId(State), "ada", ServerRoles.Close(ServerRole.Admin)));
 
         private DefinitionPublisher Publisher => new(State, RunnerPackages.Kinds(), null, "runner");
 
@@ -114,6 +118,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         {
             if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
             _state.Dispose();
+            _console.Dispose();
             try
             {
                 foreach (var path in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories))
@@ -132,11 +137,11 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         typeof(SyncRoot).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false).OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0";
 
     /// <summary>
-    /// Writes the package with the verb (<c>--out</c>, <c>--json</c>) and sends it with the runner client from this test's client directory: pairing with <paramref name="code"/> when given, binding the slots
+    /// Writes the package with the verb (<c>--out</c>, <c>--json</c>) and sends it with the runner client the console's deploy uses: binding the slots
     /// <c>--bind slot=connection</c> names in <paramref name="extra"/>, then staging the version. The answer is the verb's document of what the package holds with what the runner made of it (version, changed, uploaded,
     /// skipped), or the refusal.
     /// </summary>
-    private async Task<(int Exit, JsonNode? Doc, string Error)> PublishAsync(Runner runner, string? code, params string[] extra)
+    private async Task<(int Exit, JsonNode? Doc, string Error)> PublishAsync(Runner runner, params string[] extra)
     {
         var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
         var verbExtra = new List<string>();
@@ -158,11 +163,11 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         {
             if (exit != 0) return (exit, null, e.ToString());
             var doc = JsonNode.Parse(o.ToString().Trim())!;
-            var client = new RunnerPublishClient(new RunnerClientStore(_client), _ => null);
+            var client = runner.Client();
             try
             {
-                if (bindings.Count > 0) await client.BindAsync(runner.Url, code, Package, Channel, bindings);
-                var published = await client.PublishAsync(runner.Url, bindings.Count > 0 ? null : code, Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), Channel, stage: true, expectedVersion: null);
+                if (bindings.Count > 0) await client.BindAsync(Package, Channel, bindings);
+                var published = await client.PublishAsync(Path.Combine(folder, "package.yaml"), Path.Combine(folder, "files"), Channel, stage: true, expectedVersion: null);
                 doc["mode"] = published.Mode;
                 doc["version"] = published.Version;
                 doc["changed"] = published.Changed;
@@ -186,7 +191,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     {
         await using var runner = await Runner.StartAsync();
 
-        var first = Ok(await PublishAsync(runner, runner.Code(), Binds));
+        var first = Ok(await PublishAsync(runner, Binds));
 
         Assert.Equal("stage", first["mode"]!.GetValue<string>());
         Assert.True(first["changed"]!.GetValue<bool>());
@@ -235,18 +240,18 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     public async Task AChangeToOneReplicationRepublishesOnlyItsFiles_AndTheSameSetAgainSendsNothing()
     {
         await using var runner = await Runner.StartAsync();
-        var first = Ok(await PublishAsync(runner, runner.Code(), Binds));
+        var first = Ok(await PublishAsync(runner, Binds));
         var v1 = first["version"]!.GetValue<int>();
         await runner.WaitActiveAsync(v1);
         var before = runner.Artifacts(v1).ToDictionary(a => a.Path, a => a.Sha256);
 
-        var same = Ok(await PublishAsync(runner, null));
+        var same = Ok(await PublishAsync(runner));
         Assert.False(same["changed"]!.GetValue<bool>());
         Assert.Equal(0, same["uploaded"]!.GetValue<int>());
         Assert.Equal(v1, same["version"]!.GetValue<int>());
 
         _repo.Replication("orders", DbDataKit.Sync.Core.Config.ScheduleMode.Periodic, cron: "*/15 * * * *", sourceTable: "OrdersRenamed");   // one mapping of one replication changes
-        var second = Ok(await PublishAsync(runner, null));
+        var second = Ok(await PublishAsync(runner));
         var v2 = second["version"]!.GetValue<int>();
 
         Assert.True(second["changed"]!.GetValue<bool>());
@@ -288,7 +293,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         File.WriteAllText(Path.Combine(scripts, "normalize.csx"), "// a transform script of the replication set\nreturn Value?.ToString()?.Trim();\n");
 
         await using var runner = await Runner.StartAsync();
-        var published = Ok(await PublishAsync(runner, runner.Code(), [.. Binds, "--source", NuGetFeed()!]));
+        var published = Ok(await PublishAsync(runner, [.. Binds, "--source", NuGetFeed()!]));
         var v = published["version"]!.GetValue<int>();
         await runner.WaitActiveAsync(v);
 
@@ -308,7 +313,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     {
         await using var runner = await Runner.StartAsync();
 
-        var refused = await PublishAsync(runner, runner.Code());       // no --bind: the runner has nothing bound in the channel
+        var refused = await PublishAsync(runner);       // no --bind: the runner has nothing bound in the channel
 
         Assert.Equal(1, refused.Exit);
         Assert.Contains("needs the slots 'crm_src', 'dwh' bound in channel 'prod'", refused.Error);
@@ -316,7 +321,7 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
         Assert.Null(runner.Head());
 
         // binding only one of the two names the other
-        var partly = await PublishAsync(runner, null, "--bind", "crm_src=crm-src");
+        var partly = await PublishAsync(runner, "--bind", "crm_src=crm-src");
         Assert.Equal(1, partly.Exit);
         Assert.Contains("needs the slot 'dwh' bound in channel 'prod'", partly.Error);
         Assert.Null(runner.Head());
