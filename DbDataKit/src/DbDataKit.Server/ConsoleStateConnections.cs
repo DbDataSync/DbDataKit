@@ -69,7 +69,7 @@ public sealed partial class ConsoleStateConnections(string directory, EncryptedF
         if (string.IsNullOrWhiteSpace(connection)) throw new ArgumentException("The connection string is needed (server, database and login; the password goes in its own field).");
         DbConnectionStringBuilder builder;
         try { builder = new DbConnectionStringBuilder { ConnectionString = connection }; }
-        catch (ArgumentException) { throw new ArgumentException("The connection string cannot be read: write it as Key=Value;Key=Value."); }
+        catch (ArgumentException ex) { throw new ArgumentException("The connection string cannot be read: write it as Key=Value;Key=Value.", ex); }
         foreach (var key in new[] { "Password", "Pwd" })
             if (builder.ContainsKey(key)) throw new ArgumentException("Leave the password out of the connection string: type it in the password field, and the console keeps it in its secret store.");
         // a connection that had a password keeps its reference when the password field is left empty

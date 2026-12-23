@@ -95,7 +95,7 @@ public abstract class Engine : IProbeEngine
             while (await r.ReadAsync()) rows.Add(Enumerable.Range(0, r.FieldCount).Select(i => r.IsDBNull(i) ? null : r.GetValue(i)).ToArray());
             return new(rows, types);
         }
-        catch (DbException ex) { throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim()); }
+        catch (DbException ex) { throw new EngineQueryException(ex.GetType().Name + ": " + ex.Message.Split('\n')[0].Trim(), ex); }
     }
 
     /// <summary>Runs committed script text unmodified; only parameters are bound, through the driver.</summary>

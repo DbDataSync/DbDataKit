@@ -170,9 +170,9 @@ public sealed class WorkQueueStore(StateDatabase database)
                 ? _queue.EnqueueOrThrow(taskName, runKind.ToString(), mappingName, segmentLabel, resource, lane, payload, alsoWrite: WriteRun)
                 : _queue.Enqueue(taskName, runKind.ToString(), mappingName, segmentLabel, resource, lane, payload, alsoWrite: WriteRun);
         }
-        catch (DbDataKit.Scheduling.WorkQueueCollisionException)
+        catch (DbDataKit.Scheduling.WorkQueueCollisionException ex)
         {
-            throw new WorkQueueCollisionException(taskName, runKind, mappingName, segmentLabel);
+            throw new WorkQueueCollisionException(taskName, runKind, mappingName, segmentLabel, ex);
         }
     }
 
