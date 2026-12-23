@@ -4,6 +4,7 @@ using DbDataKit.Jobs.Api;
 using DbDataKit.Lineage;
 using DbDataKit.State;
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -201,7 +202,7 @@ public partial class ApplyConformanceTests
 
     private static string Identity(Run run, string name, string schema, string table)
     {
-        var (login, _) = DbDataBuild.Execution.LoginSettings.FromEnvironment(name, name, DbDataBuild.Execution.Login.Read, run.Env);
+        var (login, _) = DbDataKit.Build.Execution.LoginSettings.FromEnvironment(name, name, DbDataKit.Build.Execution.Login.Read, run.Env);
         return LineageIdentity.Dataset(login!.AddressOnlyDefinition(), schema, table).ToString();
     }
 }

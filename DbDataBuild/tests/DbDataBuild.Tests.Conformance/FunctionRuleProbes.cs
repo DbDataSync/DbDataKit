@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Targets.Rules;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;

@@ -1,7 +1,7 @@
 using System.Data.Common;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// The one way the shared check evaluator (<c>DbDataKit.Quality.Evaluation</c>, plan 23a FQ07) reaches a target: a connection opened with a **read login**, which is the engine's own session-level read-only recipe on top of the login's

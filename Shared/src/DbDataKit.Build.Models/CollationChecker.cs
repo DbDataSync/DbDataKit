@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>What a collation name says about string comparison. A null dimension means the name does not tell, which is never assumed to match.</summary>
 public sealed record CollationTraits(CaseSensitivity? Case, AccentSensitivity? Accent, TrailingSpace? Trailing)

@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using Json.Schema;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -83,7 +84,7 @@ public class MappedModelImportTests
         foreach (var target in new[] { EngineNames.SqlServer, EngineNames.Postgres })
             foreach (var type in new[] { "bigint", "int", "integer", "smallint", "tinyint", "bit", "boolean", "float", "real", "double precision", "date", "datetime", "uniqueidentifier", "uuid", "bytea" })
                 if (ImportedTypes.From(target, Col(type)).LogicalType is { } logical)
-                    Assert.Equal(logical, Define.LogicalTypes.Canonical(logical));   // canonical spelling, so `define` compares it as written
+                    Assert.Equal(logical, DbDataKit.Build.Define.LogicalTypes.Canonical(logical));   // canonical spelling, so `define` compares it as written
     }
 
     private static ObjectShape Shape(string schema, string name, params ColumnShape[] columns) => new(schema, name, ObjectKind.Table, columns, []);

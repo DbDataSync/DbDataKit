@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild help dialects` (effect: none): what a dialect profile is, its fields with their choices, the built-in dialects as the tool has them, which dialect a connection gets, how to add one, and an example of a

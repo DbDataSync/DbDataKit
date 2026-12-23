@@ -2,10 +2,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Sql.Polyglot;
 
-namespace DbDataBuild.Sql.Analysis;
+namespace DbDataKit.Build.Sql.Analysis;
 
 /// <summary>
 /// The definition hash of a model body (DESIGN.md 12.1): a hash of the normalized DuckDB-dialect AST, so comments, whitespace and

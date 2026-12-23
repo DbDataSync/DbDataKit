@@ -1,6 +1,6 @@
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project model update [paths]`: the definitions of models from their queries (<see cref="DefineCommand"/>, unchanged) and then the metadata of the mapped models in scope from the connections they are
@@ -27,7 +27,7 @@ internal static class ModelUpdateCommand
         int exit;
         if (paths.Length > 0 && definitionPaths.Length == 0)
         {
-            output.WriteLine($"{DbDataBuild.Core.ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}");
+            output.WriteLine($"{DbDataKit.Build.Core.ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}");
             exit = CommandExit.Ok;
         }
         else

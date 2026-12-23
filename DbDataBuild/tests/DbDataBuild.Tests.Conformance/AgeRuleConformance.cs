@@ -1,4 +1,5 @@
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -71,7 +72,7 @@ public class AgeRuleConformance
         await engine.StartAsync();
         await using var _ = engine;
         using var probe = new EngineProbe(engine);
-        var linter = new DbDataBuild.Sql.Matrix.MatrixLinter(DbDataBuild.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
+        var linter = new DbDataKit.Build.Sql.Matrix.MatrixLinter(DbDataKit.Build.Sql.Matrix.MatrixLoader.LoadEmbedded([]));
         foreach (var shape in new[] { "age(x.s, y.s)", "date_part('epoch', age(x.s, y.s))" })
         {
             var (rendered, _) = probe.Render($"SELECT {shape} AS v FROM (SELECT TIMESTAMP '2024-01-01 00:00:00' AS s) x CROSS JOIN (SELECT TIMESTAMP '2023-01-01 00:00:00' AS s) y");

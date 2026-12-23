@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>A table or view to compare: where it is and the columns the catalog reports.</summary>
 public sealed record DiffTable(string SchemaName, string Name, IReadOnlyList<ColumnShape> Columns)

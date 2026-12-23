@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -144,9 +145,9 @@ public partial class ApplyConformanceTests
             // a loads file compiled before the graph was carried: one load at a time, and the output says so
             var loadsPath = Path.Combine(run.Dir, "rendered", name, "loads.yml");
             var withGraph = File.ReadAllText(loadsPath);
-            var loadsFile = DbDataBuild.Planning.LoadsDocument.Parse(withGraph, loadsPath, []);
+            var loadsFile = DbDataKit.Build.Planning.LoadsDocument.Parse(withGraph, loadsPath, []);
             Assert.NotNull(loadsFile?.Dependencies);
-            TestFiles.WriteAllText(loadsPath, DbDataBuild.Planning.LoadsDocument.Serialize(loadsFile! with { Dependencies = null }));
+            TestFiles.WriteAllText(loadsPath, DbDataKit.Build.Planning.LoadsDocument.Serialize(loadsFile! with { Dependencies = null }));
             try
             {
                 var oldFile = run.Cli("connection", "refresh", name, "par", "--parallel", "3", "--format", "json");

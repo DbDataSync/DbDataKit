@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli.Mcp;
 using DbDataBuild.Tui.Model;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Cli.Web;
 

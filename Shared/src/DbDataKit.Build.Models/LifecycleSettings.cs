@@ -1,4 +1,4 @@
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Where a plan lives (`plans.<lane>.keep`). A refresh plan is compiled and committed; a deploy plan is committed, or kept only in the tracking tables, or not kept at all.</summary>
 public enum PlanKeep { Committed, Database, Ephemeral }

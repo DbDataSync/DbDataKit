@@ -1,10 +1,10 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Semantic;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Views;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// The dashboards and reports of a project (plan 32 DBR29): the files of its <c>dashboards/</c> and <c>reports/</c> folders, read by the views loader and checked against the project's own semantic models, which stand in for the

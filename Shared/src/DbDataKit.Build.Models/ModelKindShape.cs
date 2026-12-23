@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// What a `kind:` node says: the model kind's name and the mapping of its settings. A kind is keyed by its name (`kind: {copy: {from: pos.orders}}`), or is a plain value when it has no settings

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Connections;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

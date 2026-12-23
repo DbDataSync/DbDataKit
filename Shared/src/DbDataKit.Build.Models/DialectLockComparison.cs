@@ -1,5 +1,5 @@
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 public static class DialectLockComparison
 {

@@ -1,7 +1,7 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// DuckDB's age(a, b) (docs/research/age-function.md): the difference as months, days and microseconds with borrowing (the days of the earlier timestamp's month). PostgreSQL's AGE is that function exactly (5449

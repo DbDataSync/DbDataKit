@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using DbDataBuild.Core;
-using DbDataBuild.Sql;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Sql;
 using DbDataKit.Sql.Polyglot;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// The step between the lowered query and the transpile (DESIGN.md 7.6.1). The lowered query is in DuckDB's dialect and the same for every target; a few

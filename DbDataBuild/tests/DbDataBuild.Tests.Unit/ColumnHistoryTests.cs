@@ -1,5 +1,6 @@
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

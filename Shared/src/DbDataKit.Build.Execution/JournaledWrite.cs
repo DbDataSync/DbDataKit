@@ -1,4 +1,4 @@
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// A gate for one tracking write: <c>ExecuteAsync</c> records the row with the scope's journal first (when it has one), then runs the statement. The writers in <see cref="AuditLog"/> name the table (and for an update the key columns) once, at the

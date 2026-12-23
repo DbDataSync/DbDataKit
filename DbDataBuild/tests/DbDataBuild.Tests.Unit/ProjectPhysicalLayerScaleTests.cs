@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Semantic;
+using DbDataKit.Build.Semantic;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -28,7 +29,7 @@ public sealed class ProjectPhysicalLayerScaleTests
         try
         {
             Assert.Equal(0, DbDataBuild.Cli.CliApp.Run(["project", "create", "retail", root, "--format", "json"], new StringWriter(), new StringWriter()));
-            var loaded = DbDataBuild.Cli.ProjectContext.Load(root);
+            var loaded = DbDataKit.Build.Commands.ProjectContext.Load(root);
             var file = loaded.Semantic.Models.Single(m => m.Name == "retail_sales");
             var tables = JsonNode.Parse(file.Compilation!.Json.ToJsonString())!["tables"]!.AsArray();
             var columns = tables.SelectMany(t => t!["columns"]!.AsArray()).Select(c => c!.AsObject()).ToList();

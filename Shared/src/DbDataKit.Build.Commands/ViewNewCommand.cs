@@ -1,9 +1,9 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Views;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild dashboard new` and `report new` (effect: files of the repository only): a starting document in the project's <c>dashboards/</c> or <c>reports/</c> folder, the Views editor's "New" plus one text widget (the loader refuses a document with no widget or no tile: a dashboard

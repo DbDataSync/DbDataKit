@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DbDataBuild.Lowering;
+namespace DbDataKit.Build.Lowering;
 
 /// <summary>
 /// strftime(ts, 'literal format') and format('literal with {}', ...) written out as the pieces of their text, so that no engine's format function (T-SQL's FORMAT, PostgreSQL's TO_CHAR and format) has to agree with

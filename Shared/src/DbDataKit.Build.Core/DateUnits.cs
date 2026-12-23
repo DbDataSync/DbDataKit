@@ -1,6 +1,6 @@
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
-/// <summary>The units of date_part, date_trunc and date_diff that the tool translates exactly on SQL Server and PostgreSQL (the table FunctionTemplates in DbDataBuild.Targets holds the translations, tested against DuckDB and both engines). The matrix refuses any other unit with its name.</summary>
+/// <summary>The units of date_part, date_trunc and date_diff that the tool translates exactly on SQL Server and PostgreSQL (the table FunctionTemplates in DbDataKit.Build.Targets holds the translations, tested against DuckDB and both engines). The matrix refuses any other unit with its name.</summary>
 public static class DateUnits
 {
     public static readonly IReadOnlySet<string> DatePart = new HashSet<string>(StringComparer.OrdinalIgnoreCase)

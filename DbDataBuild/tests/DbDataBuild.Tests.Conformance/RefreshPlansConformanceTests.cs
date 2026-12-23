@@ -1,4 +1,5 @@
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 

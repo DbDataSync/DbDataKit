@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>The tracking connection of a data connection, with its logins and the scope of its records.</summary>
 internal sealed record TrackingLogins(TrackingScope Scope, LoginSettings Read, LoginSettings? Write, TrackingTarget Target);

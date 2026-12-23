@@ -1,7 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Sql;
-using DbDataBuild.Sql.Analysis;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Sql.Analysis;
 using DbDataKit.Sql.Polyglot;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

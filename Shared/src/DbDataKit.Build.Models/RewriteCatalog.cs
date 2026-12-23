@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Where a rewrite is applied: while the DuckDB plan is lowered (the same for every target), or when the lowered query is made ready for one target.</summary>
 public enum RewriteLayer { Lowering, Target, Both }

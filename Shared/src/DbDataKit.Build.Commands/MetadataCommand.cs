@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
-using DbDataBuild.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Core;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project show metadata` (effect: offline only): everything the tool knows about the project and its models (of all seven kinds), as data. `--format json` prints the documents; the text form

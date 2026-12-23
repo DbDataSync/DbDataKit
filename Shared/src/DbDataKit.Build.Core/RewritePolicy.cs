@@ -1,4 +1,4 @@
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>
 /// Which of the tool's rewrites are switched off for one model (DESIGN.md 7.6.2). A rewrite is a step that makes an engine give DuckDB's answer where it would otherwise give its own (a trailing

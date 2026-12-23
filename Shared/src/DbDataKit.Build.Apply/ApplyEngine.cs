@@ -1,14 +1,14 @@
 using System.Data;
 using System.Globalization;
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets.Ddl;
 
-namespace DbDataBuild.Apply;
+namespace DbDataKit.Build.Apply;
 
 /// <summary>Where the records of an apply are kept: the logins of the tracking connection (which may be the connection being applied to, or another) and the schema name of its tracking tables there.</summary>
 public sealed record ApplyTracking(LoginSettings Read, LoginSettings? Write, string SchemaName, ITrackingJournal? Journal = null);

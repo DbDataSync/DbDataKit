@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DbDataKit.Transfer;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

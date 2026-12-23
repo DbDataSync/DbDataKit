@@ -1,11 +1,12 @@
 using System.Data;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.Targets;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.Targets;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -265,10 +266,10 @@ public class ReadOriginsTests
     {
         var cfg = Load("connections:\n  shop: { engine: readonly postgres }\n", out _)!;
         var error = new StringWriter();
-        Assert.Null(DbDataBuild.Cli.CommandTargets.Resolve(cfg, "shop", error));
+        Assert.Null(DbDataKit.Build.Commands.CommandTargets.Resolve(cfg, "shop", error));
         Assert.Contains("DDB-455", error.ToString());
         var okError = new StringWriter();
-        Assert.Equal("shop", DbDataBuild.Cli.CommandTargets.Resolve(cfg, "shop", okError, readOnlyOk: true)!.Name);
+        Assert.Equal("shop", DbDataKit.Build.Commands.CommandTargets.Resolve(cfg, "shop", okError, readOnlyOk: true)!.Name);
         Assert.Equal("", okError.ToString());
     }
 

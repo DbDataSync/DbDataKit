@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>
 /// One value of a `properties:` entry. The type is read from how the value is written: `true` and `false` (lowercase, no quotes) are booleans, a number written as plain digits (`-12`, `0.5`; no exponent, no leading

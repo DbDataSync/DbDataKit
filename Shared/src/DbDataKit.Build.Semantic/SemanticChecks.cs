@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>
 /// One data check generated from a semantic model (plan 14 R1, plan 19 J09): a single SELECT, in the SQL of its connection's engine, that returns the violations. No row means the check passes.

@@ -1,12 +1,12 @@
 using System.Diagnostics;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using DbDataKit.Jobs.Api;
 
-namespace DbDataBuild.Apply;
+namespace DbDataKit.Build.Apply;
 
 /// <summary>
 /// How a load of a refresh ended, as `run_log.status` records it (docs/research/refresh-plans.md, section 6). The layout has one column for it, so a reason is part of the text after a colon: `ok` and `failed` are what they

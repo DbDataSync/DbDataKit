@@ -1,11 +1,12 @@
 using System.Data;
 using System.Diagnostics;
-using DbDataBuild.Apply;
+using DbDataKit.Build.Apply;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -147,7 +148,7 @@ public class ApplyCommandTests
     [Fact]
     public void Plan_parameters_become_typed_driver_values_and_invalid_text_never_reaches_the_driver()
     {
-        Assert.Equal((DbType.DateTime2, new DateTime(2024, 1, 4, 8, 30, 15)), ((Func<DbDataBuild.Execution.GateParameter, (DbType, object?)>)(g => (g.Type, g.Value)))(ApplyEngine.ToGate(new("w", "TIMESTAMP", "runtime", "2024-01-04 08:30:15"))));
+        Assert.Equal((DbType.DateTime2, new DateTime(2024, 1, 4, 8, 30, 15)), ((Func<DbDataKit.Build.Execution.GateParameter, (DbType, object?)>)(g => (g.Type, g.Value)))(ApplyEngine.ToGate(new("w", "TIMESTAMP", "runtime", "2024-01-04 08:30:15"))));
         var date = ApplyEngine.ToGate(new("d", "DATE", "runtime", "2024-01-04"));
         Assert.Equal((DbType.Date, new DateTime(2024, 1, 4)), (date.Type, date.Value));
         var n = ApplyEngine.ToGate(new("n", "BIGINT", "runtime", "-42"));

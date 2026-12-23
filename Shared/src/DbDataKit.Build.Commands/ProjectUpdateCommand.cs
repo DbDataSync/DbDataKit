@@ -1,12 +1,12 @@
 using ServerFacts = DbDataKit.Metadata.ServerFacts;
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project update [selectors]` (effect: target read-only, writes project files): the one command that brings in everything that comes from connections. It is `project model update` for every model

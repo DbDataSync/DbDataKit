@@ -1,4 +1,4 @@
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// What a caller that runs a command in process (the terminal interface) can hand it: a place to report progress as it happens, and a way to ask it to stop between steps.

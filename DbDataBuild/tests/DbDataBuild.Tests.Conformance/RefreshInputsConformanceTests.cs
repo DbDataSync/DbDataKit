@@ -1,4 +1,5 @@
 using Xunit;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -39,8 +40,8 @@ public partial class ApplyConformanceTests
     {
         var run = await DaysProject(name);
         await using var engine = run.Engine;
-        var previousClock = DbDataBuild.Cli.RefreshCommand.Now;
-        DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
+        var previousClock = DbDataKit.Build.Commands.RefreshCommand.Now;
+        DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
         try
         {
             var T = (string t) => $"{run.Q("dbdatabuild")}.{run.Q(t)}";
@@ -118,7 +119,7 @@ public partial class ApplyConformanceTests
             // a broken resolver stands in nobody's way: the value is given at the command
             Ok(run.Cli("connection", "refresh", name, "marts.fct_days.badtype", "--input", "start=2026-03-01"), "refresh badtype --input start");
         }
-        finally { DbDataBuild.Cli.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+        finally { DbDataKit.Build.Commands.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
     }
 
     [SkippableTheory, MemberData(nameof(Engines))]
@@ -126,11 +127,11 @@ public partial class ApplyConformanceTests
     {
         var run = await DaysProject(name);
         await using var engine = run.Engine;
-        var previousClock = DbDataBuild.Cli.RefreshCommand.Now;
+        var previousClock = DbDataKit.Build.Commands.RefreshCommand.Now;
         try
         {
             var T = (string t) => $"{run.Q("dbdatabuild")}.{run.Q(t)}";
-            DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
+            DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "compile");
             var first = run.Cli("connection", "deploy", "--write-plan"); Ok(first, "plan");
@@ -150,7 +151,7 @@ public partial class ApplyConformanceTests
             Ok(run.Cli("connection", "deploy", "--apply-plan", planFile, "--dry-run"), "dry run on the same day");
 
             // midnight passes: the clock-based inputs are other values. The apply stops before anything runs, shows both, and prints each override as it would be typed
-            DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 2, 0, 10, 0, TimeSpan.Zero);
+            DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 2, 0, 10, 0, TimeSpan.Zero);
             var before = await DaysAsync(run);
             var stopped = run.Cli("connection", "deploy", "--apply-plan", planFile);
             Assert.Equal(1, stopped.Exit);
@@ -178,7 +179,7 @@ public partial class ApplyConformanceTests
             Assert.Contains("\"Planned\":\"2026-02-26\"", parameters);
             Assert.Contains("\"Source\":\"flag\"", parameters);
         }
-        finally { DbDataBuild.Cli.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+        finally { DbDataKit.Build.Commands.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
     }
 
     [SkippableTheory, MemberData(nameof(Engines))]
@@ -186,11 +187,11 @@ public partial class ApplyConformanceTests
     {
         var run = await DaysProject(name);
         await using var engine = run.Engine;
-        var previousClock = DbDataBuild.Cli.RefreshCommand.Now;
+        var previousClock = DbDataKit.Build.Commands.RefreshCommand.Now;
         try
         {
             var T = (string t) => $"{run.Q("dbdatabuild")}.{run.Q(t)}";
-            DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
+            DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "compile");
             var first = run.Cli("connection", "deploy", "--write-plan"); Ok(first, "plan");
@@ -202,7 +203,7 @@ public partial class ApplyConformanceTests
             Ok(plan, "plan with a pinned start");
             Assert.Contains("input marts.fct_days.window `start` = 2026-02-27  [flag]", plan.Out);
             var planFile = run.PlanFile(plan.Out);
-            DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 2, 0, 10, 0, TimeSpan.Zero);
+            DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 2, 0, 10, 0, TimeSpan.Zero);
             var stopped = run.Cli("connection", "deploy", "--apply-plan", planFile);
             Assert.Equal(1, stopped.Exit);
             Assert.DoesNotContain("start: planned", stopped.Out);
@@ -221,7 +222,7 @@ public partial class ApplyConformanceTests
             Assert.Contains("\"Planned\":\"2026-03-02\"", parameters);
             Assert.Contains("\"Value\":\"2026-03-03\"", parameters);
         }
-        finally { DbDataBuild.Cli.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+        finally { DbDataKit.Build.Commands.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
     }
 
     [SkippableTheory, MemberData(nameof(Engines))]
@@ -229,8 +230,8 @@ public partial class ApplyConformanceTests
     {
         var run = await DaysProject(name);
         await using var engine = run.Engine;
-        var previousClock = DbDataBuild.Cli.RefreshCommand.Now;
-        DbDataBuild.Cli.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
+        var previousClock = DbDataKit.Build.Commands.RefreshCommand.Now;
+        DbDataKit.Build.Commands.RefreshCommand.Now = () => new DateTimeOffset(2026, 3, 1, 23, 30, 15, TimeSpan.Zero);
         try
         {
             Ok(run.Cli("connection", "init", "--apply"), "init");
@@ -251,6 +252,6 @@ public partial class ApplyConformanceTests
             Assert.Contains("\"resolved_inputs\"", json.Out);
             Assert.Contains("\"source\": \"resolver:target\"", json.Out);
         }
-        finally { DbDataBuild.Cli.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
+        finally { DbDataKit.Build.Commands.RefreshCommand.Now = previousClock; if (Directory.Exists(run.Dir)) Directory.Delete(run.Dir, true); }
     }
 }

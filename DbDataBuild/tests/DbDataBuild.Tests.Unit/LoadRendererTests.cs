@@ -1,10 +1,11 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Analysis;
-using DbDataBuild.Sql.Matrix;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Rendering;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Analysis;
+using DbDataKit.Build.Sql.Matrix;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Rendering;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

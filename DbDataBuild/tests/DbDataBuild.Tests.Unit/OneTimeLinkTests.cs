@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Web;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

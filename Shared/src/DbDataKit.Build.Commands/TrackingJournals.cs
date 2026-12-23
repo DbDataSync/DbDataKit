@@ -1,11 +1,11 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using DbDataKit.State;
 using DbDataKit.Tracking.Build;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Gives a tracking scope its journal when the project's tracking has the state as its primary (plan 28c E16, `tracking: { mode: state }` or `primary: state` in the project file): from then on every record the commands write goes to the state first and

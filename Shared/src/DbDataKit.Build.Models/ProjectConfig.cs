@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 public enum CaseSensitivity { Sensitive, Insensitive }
 public enum AccentSensitivity { Sensitive, Insensitive }
@@ -232,7 +232,7 @@ public sealed record ProjectConfig(
     {
         if (Connections.TryGetValue(connection, out var withProfile) && withProfile.Profile != null) return withProfile.Profile;
         var name = Connections.TryGetValue(connection, out var c) ? c.Kind.Dialect : connection;
-        return Dialects.TryGetValue(name, out var own) ? own : DbDataBuild.Models.DialectProfiles.BuiltIn.TryGetValue(name, out var builtIn) ? builtIn : DbDataBuild.Models.DialectProfiles.Ansi;
+        return Dialects.TryGetValue(name, out var own) ? own : DbDataKit.Build.Models.DialectProfiles.BuiltIn.TryGetValue(name, out var builtIn) ? builtIn : DbDataKit.Build.Models.DialectProfiles.Ansi;
     }
 
     /// <summary>Whether a connection is only read. A connection the project does not have is not.</summary>

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>A native model's text, ready to be spliced into the text of a query that reads it: its parameter references already placeholders (`@p_native_...`).</summary>
 public sealed record NativeUse(string Name, string Text, IReadOnlyList<QueryParameter> Parameters, string Access = NativeQuery.Select);

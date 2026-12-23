@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Define;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project model update` (DESIGN.md 6.5). Effect class: repo files only. It reads models and the config, asks DuckDB to describe

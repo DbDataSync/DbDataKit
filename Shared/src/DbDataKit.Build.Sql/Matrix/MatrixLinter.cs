@@ -1,10 +1,10 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Ast;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Ast;
 using DbDataKit.Sql.Polyglot;
 
-namespace DbDataBuild.Sql.Matrix;
+namespace DbDataKit.Build.Sql.Matrix;
 
 /// <summary>
 /// Maps the AST of a model body (DuckDB dialect) onto the support matrix and reports, per declared target, what each

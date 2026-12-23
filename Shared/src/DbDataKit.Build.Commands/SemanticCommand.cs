@@ -1,8 +1,8 @@
 using System.Globalization;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Cli;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// <c>dbdatabuild semantic describe|query|explain|members</c> as commands of the command tree (plan 14a SL22, remainder): the same four verbs, documents and closed <c>data</c> schema as the shared <c>SemanticNoun</c>

@@ -1,15 +1,15 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Semantic;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Semantic;
+using DbDataKit.Build.State;
 using DbDataKit.Dialect;
 using DbDataKit.Jobs.Api;
 using DbDataKit.Lineage;
 using DbDataKit.Quality;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>What a refresh's checks did, for the command's words and its document (<c>data.checks</c>).</summary>
 internal sealed record ModelQualityOutcome(string RunId, string ResultsIn, QualityRunReport? Report, IReadOnlyList<string> Notes, string? Error, IReadOnlyDictionary<string, string>? ModelOfIdentity = null)
@@ -75,7 +75,7 @@ internal static class ModelQuality
         var identityOf = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var model in built)
         {
-            var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(model.Name);
+            var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(model.Name);
             var table = schema is null ? [name] : new[] { schema, name };
             var identity = LineageIdentity.Dataset(address, schema, name).ToString();
             parts[model.Name] = table;
@@ -216,7 +216,7 @@ internal static class ModelQuality
             var identityOf = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var model in ctx.Project.BuiltModels.Where(m => ctx.TargetsOf(m.Definition).Contains(connection, StringComparer.Ordinal)).Select(m => m.Definition))
             {
-                var (schema, name) = DbDataBuild.Targets.Ddl.DdlGenerator.Split(model.Name);
+                var (schema, name) = DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(model.Name);
                 identityOf[LineageIdentity.Dataset(address, schema, name).ToString()] = model.Name;
             }
 

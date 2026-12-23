@@ -6,7 +6,7 @@ using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// The database-facing views of a Build project as read-only manual tasks of its refresh package: the project's tests (`project tests run`), the status of a connection (`connection status`) and compare

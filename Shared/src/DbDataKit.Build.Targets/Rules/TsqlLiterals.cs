@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DbDataBuild.Targets.Rules;
+namespace DbDataKit.Build.Targets.Rules;
 
 /// <summary>
 /// A string literal in T-SQL is `varchar`, in the database's code page, unless it is written `N'...'`: `'日本語'` reaches an `nvarchar` column as `???`, with no error. The tool writes text columns as `nvarchar` on SQL

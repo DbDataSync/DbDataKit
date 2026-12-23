@@ -3,10 +3,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
-using DbDataBuild.Core;
-using DbDataBuild.Planning;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Planning;
 using DbDataKit.Runner;
 using Json.Schema;
+using DbDataKit.Build.Commands.Runner;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

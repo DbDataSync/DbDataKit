@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using DuckDB.NET.Data;
 using DuckDB.NET.Native;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 /// <summary>
 /// The marker functions of surrogate keys (plan 25, K04). A key is a macro, and DuckDB expands a macro while it binds, so the plan the lowerer reads would hold the hash as DuckDB computes it (`sha256`, `substr`, a hex

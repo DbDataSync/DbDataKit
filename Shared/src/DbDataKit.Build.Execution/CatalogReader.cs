@@ -1,9 +1,9 @@
 using System.Data;
 using System.Globalization;
-using DbDataBuild.State;
+using DbDataKit.Build.State;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>A source whose dialect says `catalog: none` was asked for its tables and columns. The tool does not guess them: they are declared by hand.</summary>
 public sealed class CatalogUnavailableException(string dialect, string? message = null) : Exception(message ?? $"The dialect `{dialect}` says `catalog: none`: this source's tables and columns are not read from a catalog, so declare them by hand.")
