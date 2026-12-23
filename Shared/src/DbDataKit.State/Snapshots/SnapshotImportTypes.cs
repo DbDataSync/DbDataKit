@@ -96,9 +96,6 @@ public enum SnapshotImportRefusal
     /// <summary>Applying the migrations after the import failed (every module of the snapshot had been loaded).</summary>
     MigrationFailed,
 
-    /// <summary>The target is not a database built from modules.</summary>
-    Unsupported,
-
     /// <summary>A module of the snapshot needs an engine feature the target engine lacks (plan 29b U01); nothing was created.</summary>
     FeatureMissing,
 }

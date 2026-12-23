@@ -68,7 +68,7 @@ public sealed class QualityStoreTests : IDisposable
     public void The_layout_has_both_tables_in_the_namespace_of_the_module(string engine)
     {
         var (_, database, _) = Open(engine);
-        var layout = database.Layout!;
+        var layout = database.Layout;
         var ns = layout.Namespace(QualityModule.Name);
         Assert.Equal("quality", ns.Module.Name);
         Assert.Equal(3, Assert.Single(database.RegisteredModules(), m => m.Module == "quality").Version);

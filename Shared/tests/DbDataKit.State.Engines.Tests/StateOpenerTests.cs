@@ -9,7 +9,7 @@ namespace DbDataKit.State.Tests;
 public sealed class StateOpenerTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("state-opener").FullName;
-    private static readonly StateSchema Schema = new([NotificationSchema.Feed]);
+    private static readonly StateModule[] Modules = [NotificationsModule.Module];
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
@@ -51,7 +51,7 @@ public sealed class StateOpenerTests : IDisposable
     public void Nothing_named_is_a_file_in_the_products_own_directory_and_the_connection_string_is_ignored()
     {
         var file = Path.Combine(_directory, "state.db");
-        var database = StateOpener.Open(new StateSettings(null, "Server=ignored"), file, Schema);
+        var database = StateOpener.Open(new StateSettings(null, "Server=ignored"), file, Modules);
 
         Assert.Equal(StateEngineIds.Sqlite, database.Dialect.Engine);
         Assert.True(File.Exists(file));
@@ -61,14 +61,14 @@ public sealed class StateOpenerTests : IDisposable
     [InlineData(EngineNames.SqlServer)]
     [InlineData(EngineNames.Postgres)]
     public void A_server_engine_without_a_connection_string_stops_the_start_and_says_why(string engine) =>
-        Assert.Contains("needs a connection string", Assert.Throws<InvalidOperationException>(() => StateOpener.Open(new StateSettings(engine), Path.Combine(_directory, "x.db"), Schema)).Message);
+        Assert.Contains("needs a connection string", Assert.Throws<InvalidOperationException>(() => StateOpener.Open(new StateSettings(engine), Path.Combine(_directory, "x.db"), Modules)).Message);
 
     [Fact]
     public void A_secret_the_providers_do_not_have_is_named_and_its_value_is_never_asked_for()
     {
         var resolver = new SecretResolverChain([]);
         var failure = Assert.Throws<InvalidOperationException>(() => StateOpener.Open(
-            new StateSettings(EngineNames.Postgres, "Host=db;Database=state;Username=u;Password=secret:state-db"), Path.Combine(_directory, "x.db"), Schema, resolver));
+            new StateSettings(EngineNames.Postgres, "Host=db;Database=state;Username=u;Password=secret:state-db"), Path.Combine(_directory, "x.db"), Modules, secrets: resolver));
 
         Assert.Contains("state-db", failure.Message);
     }
@@ -83,7 +83,7 @@ public sealed class StateOpenerTests : IDisposable
 
         var name = $"dbdatakit_opener_{Guid.NewGuid():N}";
         var scratch = engine == EngineNames.SqlServer ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};";
-        StateOpener.Open(new StateSettings(engine, server!), Path.Combine(_directory, "x.db"), Schema).Dialect.ToString();   // registers the provider
+        StateOpener.RegisterProviders();
         using (var admin = StateDialect.For(engine == EngineNames.SqlServer ? StateEngineIds.SqlServer : StateEngineIds.Postgres).CreateConnection(server!))
         {
             admin.Open();
@@ -94,9 +94,8 @@ public sealed class StateOpenerTests : IDisposable
         try
         {
             var connectionString = engine == EngineNames.SqlServer ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            var database = StateOpener.Open(new StateSettings(engine, connectionString), Path.Combine(_directory, "x.db"), Schema);
-            var store = new NotificationStore(database);
-            Assert.NotNull(store);
+            var database = StateOpener.Open(new StateSettings(engine, connectionString), Path.Combine(_directory, "x.db"), Modules);
+            Assert.Contains(database.RegisteredModules(), m => m.Module == NotificationsModule.Name);
             Assert.False(File.Exists(Path.Combine(_directory, "x.db")), "a server engine keeps no SQLite file");
         }
         finally

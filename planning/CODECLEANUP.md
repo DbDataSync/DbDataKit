@@ -7,10 +7,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 ## What exists today
 
-- The old state path: `StateSchema`, `SchemaVersion`, `user_version` handling and the older stores (`UserStore`, `SessionStore`, `InviteStore`,
-  `OneTimeValues`, the legacy `NotificationStore`) are still in `DbDataKit.State`, `DbDataKit.Scheduling` and `DbDataKit.State.Engines`
-  (`StateSchema.cs`, `StateDatabase.cs`, `StateOpener.cs`, `JobStateStore.cs`, `WorkQueueSchema.cs`, the snapshot reader and writer).
-  `SessionAuthRegistration.cs` says the older stores stay "for the identity home, Sync".
 - `DbDataSync/architecture/`: 384 files of phase notes and designs that describe the Sync server (`DbDataSync.Api`) as current.
 - Source comments cite plan and slice ids of the deleted plans (`plan 33 SC23`, `28c E17`); they are history, not task ids.
   `scripts/check_old_plan_refs.py` (in CI and in CLAUDE.md's list) fails on a new one, naming the file and the line, and tolerates the ones in
@@ -40,7 +36,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CODECLEANUP-1 | Delete the old state path (adapter first: every product opens its state through modules) and fix the `SessionAuthRegistration.cs` comment | none | M | nothing references `StateSchema`, `SchemaVersion` or the older stores; the module tests pass on SQLite, SQL Server and PostgreSQL |
 | CODECLEANUP-3 | Comments and docs that describe a deleted server as current: rewrite or remove them (outside `DbDataSync/architecture/`) | none | S | `git grep -n "DbDataSync.Api\|Build server\|Store server"` outside history files lists only the release notes |
 | CODECLEANUP-4 | `DbDataSync/architecture/` is deleted except `staging-value-types.md` and `runner-coverage-matrix.md`, which the Transfer README and Sync's docs cite | none | S | the folder holds only those two files, and `check_docs_commands.py` passes |
 | CODECLEANUP-5 | The decisions of the deleted plans that a product doc carries only in part: check each against the doc and write what is missing as design (what it does, why, an example), never as a list of decisions: plan 27 section 8's decisions 1 to 34 and 43 to 46 (agents, integrations, chunking) against `docs/agent-tools.md`, `docs/agents/`, `docs/integrations.md` and `docs/knowledge.md`; 27a SD8 to SD17 and SD23 against the same docs; 23a's decisions D1 to D7 and QF1 to QF10 against `Shared/src/DbDataKit.Quality/README.md`; plan 32's custom-view decisions D1 to D9 against `docs/views.md`; 14a D26 and 14's R2a against `docs/semantic/`. A decision that later work seems to have overturned is never dropped: it goes to the owner as a proposed decision of this subject | none | M | checked by hand (it is prose): each decision read against its doc; the commit lists each one as carried (with the doc and section) or as a new proposed decision |

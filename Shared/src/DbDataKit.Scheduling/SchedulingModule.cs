@@ -3,9 +3,8 @@ using DbDataKit.State;
 namespace DbDataKit.Scheduling;
 
 /// <summary>
-/// The <c>scheduling</c> module (plan 29 section 3.4): the durable work queue and the run locks that every service's workers share, and what a scheduler remembers about each job.
-/// One copy per install; <c>service</c> is in every key and every statement, so services that share a database keep their queues apart. Replaces <see cref="WorkQueueSchema"/>,
-/// <see cref="JobStateSchema"/> and <see cref="JobPauseSchema"/> when each product moves (plan 29a Q17, Q22).
+/// The <c>scheduling</c> module: the durable work queue and the run locks that every service's workers share, and what a scheduler remembers about each job.
+/// One copy per install; <c>service</c> is in every key and every statement, so services that share a database keep their queues apart.
 /// </summary>
 public static class SchedulingModule
 {

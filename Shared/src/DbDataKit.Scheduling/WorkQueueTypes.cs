@@ -17,7 +17,7 @@ public enum WorkItemStatus
 /// <param name="Owner">Who the work belongs to.</param>
 /// <param name="Kind">What sort of work.</param>
 /// <param name="Subject">The thing worked on.</param>
-/// <param name="Part">A slice of the subject, or <see cref="WorkQueueStore.NoPart"/>.</param>
+/// <param name="Part">A slice of the subject, or <see cref="ModuleWorkQueueStore.NoPart"/>.</param>
 /// <param name="Resource">What it must not share with other running work, or empty.</param>
 /// <param name="Lane">The pool that runs it, or empty.</param>
 /// <param name="RunId">The run this item is for; the caller's run record uses the same id.</param>

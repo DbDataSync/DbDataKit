@@ -23,10 +23,10 @@ public sealed class OldStateTests : IClassFixture<LibraryInstallFixture>, IDispo
     }
 
     /// <summary>
-    /// The one table of the old structure these tests read (its positions), made the way the old structure made every table: a numbered schema script (plan 29a Q22 deleted the old list of
-    /// scripts, <c>Migrations.Templates</c>; a database the old structure made is recognised by its schema version, which this writes too).
+    /// The one table of the old structure these tests read (its positions), with the old structure's marker: <c>PRAGMA user_version</c> on SQLite, the table
+    /// <c>SchemaVersion</c> on a server. A database the old structure made is recognised by that marker.
     /// </summary>
-    private static readonly StateSchema OldSchema = new([
+    private const string OldTable =
         """
         CREATE TABLE ChangeWatermarks (
             TaskName {{key}} NOT NULL,
@@ -36,18 +36,41 @@ public sealed class OldStateTests : IClassFixture<LibraryInstallFixture>, IDispo
             UpdatedAtUtc {{text}} NOT NULL,
             PRIMARY KEY (TaskName, MappingName, SourceTable)
         );
-        """,
-    ]);
+        """;
+
+    /// <summary>An open connection to the database outside the state layer; a SQLite file is opened without a pool, so nothing holds it afterwards.</summary>
+    private static System.Data.Common.DbConnection Connect(string engine, string connectionString)
+    {
+        var connection = engine == StateEngineIds.Sqlite
+            ? new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = connectionString, Pooling = false }.ToString())
+            : DbDataKit.State.StateDialect.For(engine).CreateConnection(connectionString);
+        connection.Open();
+        return connection;
+    }
+
+    private static void Run(System.Data.Common.DbConnection connection, string sql)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
 
     /// <summary>A database as the last release before the modules left it: the old structure, and a position in it.</summary>
-    private static void MakeOld(string engine, string connectionString, string? marker = null)
+    private static void MakeOld(string engine, string connectionString)
     {
-        var old = engine == StateEngineIds.Sqlite
-            ? new DbDataKit.State.StateDatabase(connectionString, OldSchema)
-            : new DbDataKit.State.StateDatabase(engine, connectionString, OldSchema);
-        using var connection = old.OpenConnection();
-        using var cmd = old.Command(connection, "INSERT INTO ChangeWatermarks (TaskName, MappingName, SourceTable, Watermark, UpdatedAtUtc) VALUES ('crm-sync', 'orders', 'dbo.Orders', '0000002A:00000140:0003', '2026-11-01T10:00:00Z');");
-        cmd.ExecuteNonQuery();
+        using var connection = Connect(engine, connectionString);
+        foreach (var statement in DbDataKit.State.StateTemplates.SplitStatements(DbDataKit.State.StateTemplates.Render(OldTable, DbDataKit.State.StateDialect.For(engine))))
+            Run(connection, statement);
+        Run(connection, "INSERT INTO ChangeWatermarks (TaskName, MappingName, SourceTable, Watermark, UpdatedAtUtc) VALUES ('crm-sync', 'orders', 'dbo.Orders', '0000002A:00000140:0003', '2026-11-01T10:00:00Z');");
+        if (engine == StateEngineIds.Sqlite)
+        {
+            Run(connection, "PRAGMA user_version = 1;");
+        }
+        else
+        {
+            Run(connection, "CREATE TABLE SchemaVersion (Version INT NOT NULL);");
+            Run(connection, "INSERT INTO SchemaVersion (Version) VALUES (1);");
+        }
     }
 
     private static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
@@ -73,15 +96,15 @@ public sealed class OldStateTests : IClassFixture<LibraryInstallFixture>, IDispo
     }
 
     [Fact]
-    public void TheOldFile_StillReadsWithTheOldSchema_AfterTheRefusal()
+    public void TheOldFile_StillReads_AfterTheRefusal()
     {
         var path = Path.Combine(_tempDir, "state.db");
         MakeOld(StateEngineIds.Sqlite, path);
         Assert.Throws<OldStateException>(() => new StateDatabase(path));
 
-        var old = new DbDataKit.State.StateDatabase(path, OldSchema);
-        using var connection = old.OpenConnection();
-        using var cmd = old.Command(connection, "SELECT Watermark FROM ChangeWatermarks WHERE TaskName = 'crm-sync';");
+        using var connection = Connect(StateEngineIds.Sqlite, path);
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT Watermark FROM ChangeWatermarks WHERE TaskName = 'crm-sync';";
         Assert.Equal("0000002A:00000140:0003", cmd.ExecuteScalar());
     }
 
