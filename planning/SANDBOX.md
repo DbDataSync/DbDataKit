@@ -188,8 +188,7 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
    runs in the connector runtime. A version of an added connector runs there when an administrator trusts that version. Built and tested as the
    open design "Building and testing connectors" says, not inside a sandbox.
 7. **Services that call out for themselves.** The Gateway's report catalog reads, model providers for agents, and the console's delivery. This is our
-   code in a service process, limited by the service's outbound list. Whether PLUGINS' plugins run sandboxed is that subject's to decide; the sandbox
-   library is open to it.
+   code in a service process, limited by the service's outbound list.
 8. **Apps in the browser.** Already contained by the Gateway's content security policy. Out of scope here.
 
 ## The sandbox
@@ -526,20 +525,12 @@ parse (SQL Server's `select 1 begin tran`). The job's author can usually write t
 package version, or for one binding; who may allow it and how it is labelled and audited; and whether a row lock (which blocks writers) may ever be
 allowed on a read-only binding, or only a statement the parse could not classify.
 
-### Shared ground with PLUGINS, PUBLISHING and the Runner
+### Shared ground with PUBLISHING and the Runner
 
-PLUGINS plans an SDK of contract packages, a plugin manifest and loading plugins at run time. Four parts of this subject meet it.
-
-- **Connection APIs are SDK contracts.** PLUGINS' SDK already names a connections contract (`connection/1`, `DbDataKit.Connections.Abstractions`).
-  The connection APIs (`DbDataKit.Connections.Api` and its `.Files`, `.Database` and `.Http` packages) are contract packages that depend on nothing
-  else of the suite, so they become part of the SDK unchanged and are versioned by its rules.
-- **An added connector is a plugin.** A connector package and a plugin are both a NuGet package with a manifest, so an added connector is a plugin
-  whose one part is a connector, with PLUGINS' manifest format. Shipped connectors in the early version are compiled in and have no manifest.
-- **A load context is not a sandbox.** PLUGINS isolates a plugin in a .NET load context, as the task host does for each package. A load context
-  keeps versions apart; it does not contain code. Code that must be contained runs in a process sandbox or as an isolated connector.
-- **One set of verbs for approval.** **Approve**, **allow** and **trust** mean what the section "Terms" says, in PLUGINS (its open question of who
-  signs a third-party plugin) and PUBLISHING (PUBLISHING-3's approver) as here: an administrator trusts a version of a plugin to load, as of an added
-  connector.
+- **A load context is not a sandbox.** The task host isolates each package in a .NET load context. A load context keeps versions apart; it does not
+  contain code. Code that must be contained runs in a process sandbox or as an isolated connector.
+- **One set of verbs for approval.** **Approve**, **allow** and **trust** mean what the section "Terms" says, in PUBLISHING (PUBLISHING-3's approver)
+  as here.
 
 ### From TRUSTZONES: outbound rules
 
@@ -619,4 +610,4 @@ Replaced by the one slot form of CONNECTIONS ("Direction"): a project's connecti
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
 - RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
-- PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.
+- PUBLISHING-3: the open design "Shared ground with PUBLISHING and the Runner"; nothing in the early version.

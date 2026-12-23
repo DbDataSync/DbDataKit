@@ -20,7 +20,7 @@ script's Test moves into the Workspace's sandbox with SANDBOX-6.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SYNC-1 | A Playwright story on the installed suite (TESTING-4's fixture): a new Sync project, two connections, a login set up from the Designer, the catalog refreshed, a table mapped, built, deployed to `dev` through the console and run; the rows reach the target. A step that fails becomes a task of the subject that owns it (not urgent) | TESTING-4 | M | the story passes in CI against SQL Server and PostgreSQL from `testenv` |
+| SYNC-1 | A Playwright story on the installed suite (TESTING-4's fixture): a new Sync project whose source and target slots are bound in a channel (CONNECTIONS, "Direction"), the catalog refreshed, a table mapped, built, deployed to `dev` through the console and run; the rows reach the target. A step that fails becomes a task of the subject that owns it (not urgent) | TESTING-4 | M | the story passes in CI against SQL Server and PostgreSQL from `testenv` |
 | SYNC-2 | Every Runner runs the Linux image (the plan CONTAINERS), so a sync package is built for `linux-x64` only: `WorkspaceSettings.SyncPlatform` goes, and the Workspace builds every sync package for `linux-x64`. A Runner reporting another platform is refused at deploy, naming it | none | S | a test deploys a sync build through the control service and the package is built for `linux-x64`; the setting is refused naming the file |
 | SYNC-3 | Resync and reconcile-deletes buttons on a sync project's Runs tab, started through the control service (the console's run calls, `/api/deploys/{id}/runs`) (paused, owner 2026-11-16; queued until the drain works out a mapping's source key) | none | M | Sync conformance: resync of one mapping reloads it; reconcile removes target rows the source lost |
 | SYNC-5 | Sync's state on the target for a Runner-owned Sync: the follower to the Runner's state, the persisted divergence and its resolve, retention, the console's Sync half | none | L | Sync conformance on SQL Server and PostgreSQL: a restored target shows diverged with the common point; resolve archives the copy's later rows |
@@ -62,9 +62,9 @@ person, or the console's Runner screens with a link from the Designer) before it
 ### Outside a replication: the replications and the scripts
 
 The old Sync screens outside a replication's page, left out of this pass by the owner. Meanwhile a replication is reached from the Designer's navigation
-(the draft's replications and **New replication**), and connections and scripts are edited in Files (the generated forms of `config/connections/` and
+(the draft's replications and **New replication**), and connection slots and scripts are edited in Files (the generated forms of `config/connections/` and
 `config/scripts/`, and Files' Scripts tab, which lists the scripts and tests one against generated input). Where these screens live (Designer pages of
-a sync project with their own navigation entries, or Designer pages shared by every kind that has connections) is designed before they become tasks.
+a sync project with their own navigation entries, ; the slots get the Workspace's one slot form (CONNECTIONS)) is designed before they become tasks.
 
 - **The Replications list** (`pages/ReplicationsPage.tsx`): a table of every replication with its reader, its schedule as a sentence and its mapping
   count, a row opening the replication, and the form that makes a new one. Needs: nothing beyond the draft model (the files of
@@ -72,8 +72,8 @@ a sync project with their own navigation entries, or Designer pages shared by ev
 - **The Scripts list** (`ScriptsPage.tsx`): kind, language, where each script is bound, enabled, **New script**. Needs: the draft's `config/scripts/`
   (the `scripts` route exists) and where each script is bound (`Services/ScriptUsageScanner.cs`).
 - **A script's page** (`ScriptEditPage.tsx`, `script-edit/ScriptTestPanel.tsx`): the manifest's fields, the code in the code editor, compile
-  diagnostics at their lines, the test against generated input, where it is bound. Needs: a script's compile (`ScriptsController` compile, which runs
-  the person's code and so stays a child process), where it is bound, and the `script-test` route the Workspace has.
+  diagnostics at their lines, the test against generated input, where it is bound. Needs: a Sync script's compile and test run today as the replication set's Runner task
+  `script-test`, which the Workspace's draft calls through its `scripts` route; SANDBOX-6 moves them into the Workspace's sandbox. Also where it is bound.
 
 
 ### Preview SQL of a mapping
