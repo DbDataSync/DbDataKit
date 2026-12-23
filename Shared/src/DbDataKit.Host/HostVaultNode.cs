@@ -1,0 +1,376 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DbDataKit.Host;
+
+/// <summary>
+/// The OpenBao node of a zone this machine holds, as the host settings name it (<c>vault:</c>): the zone, this node's name and the address the other
+/// nodes and the services reach this machine at, the other nodes' addresses, and whether the node votes in the zone's Raft cluster.
+/// Design: docs/host-service.md#the-vault-node
+/// </summary>
+public sealed record HostVaultNodeSettings(string Image, string Zone, string Node, string Address, IReadOnlyList<string> Peers)
+{
+    /// <summary>The port of OpenBao's API, where services read and the nodes forward requests.</summary>
+    public const int ApiPort = 8200;
+
+    /// <summary>The port of OpenBao's cluster traffic between the nodes of a zone (Raft and request forwarding).</summary>
+    public const int ClusterPort = 8201;
+
+    /// <summary>False for a node that keeps a copy and answers reads but does not vote (a non-voter); a zone has one, three or five voters.</summary>
+    public bool Voter { get; init; } = true;
+
+    /// <summary>The node's API address as the services and the other nodes call it: <c>https://&lt;address&gt;:8200</c>.</summary>
+    public string ApiAddress => $"https://{Address}:{ApiPort}";
+
+    /// <summary>The node's cluster address: <c>https://&lt;address&gt;:8201</c>.</summary>
+    public string ClusterAddress => $"https://{Address}:{ClusterPort}";
+}
+
+/// <summary>
+/// What the host gives a vault node before its server starts, each written into the node's in-memory folder through standard input, never to a disk:
+/// the zone's seal key, and the node's certificate, its key and the authority that signed the zone's nodes (PEM).
+/// </summary>
+public sealed record VaultNodeSecrets(byte[] SealKey, string CertificatePem, string KeyPem, string AuthorityPem);
+
+/// <summary>Where a vault node's secrets come from: the zone's seal key kept for this host, and this node's certificate of the kind <c>vault</c>.</summary>
+public interface IVaultNodeSecrets
+{
+    /// <summary>The node's secrets, or null with the reason when this host does not hold them yet (no seal key given to it, no certificate issued).</summary>
+    Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel);
+}
+
+/// <summary>
+/// The container of a vault node: the pinned OpenBao image, its Raft files in the node's volume, its configuration and secrets in an in-memory
+/// folder the host fills before the server starts, its two ports published on the machine's addresses, and the same fixed options as a service
+/// container (read-only root, no capability, no new privilege).
+/// </summary>
+public sealed record VaultNodeContainerSpec(string Name, string Image, string Volume, string Host, HostVaultNodeSettings Node)
+{
+    /// <summary>The name the container carries as its service.</summary>
+    public const string Service = "vault";
+
+    /// <summary>
+    /// Where the node's volume is mounted: OpenBao's Raft files, in the folder the image gives its account, so a new volume takes the folder's owner.
+    /// </summary>
+    public const string DataPath = "/openbao/file";
+
+    /// <summary>The image's own account, which the server runs as.</summary>
+    public const string User = "openbao";
+
+    /// <summary>The in-memory folder the host writes the configuration, the seal key and the TLS files into before the server starts.</summary>
+    public const string RunPath = "/run/dbdatakit-vault";
+
+    /// <summary>The file the host writes last: once it is there, the server starts.</summary>
+    public const string ReadyFile = RunPath + "/ready";
+
+    /// <summary>
+    /// The container's program: it waits until the host has written its files, then runs OpenBao's server on them. A node that restarts on its own
+    /// waits again, with nothing on disk to start from, until the host gives it its files.
+    /// </summary>
+    public static readonly IReadOnlyList<string> Command =
+        ["sh", "-c", $"while [ ! -f {ReadyFile} ]; do sleep 1; done; exec bao server -config={RunPath}/node.hcl"];
+
+    /// <summary>The ports published on the machine's addresses: the API and the cluster port.</summary>
+    public IReadOnlyList<int> Publish => [HostVaultNodeSettings.ApiPort, HostVaultNodeSettings.ClusterPort];
+
+    /// <summary>A hash of everything the spec asks for; another one (a new image digest, another peer) makes the host replace the container.</summary>
+    public string Fingerprint => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize<object[]>(
+        [Name, Image, Volume, Host, Node.Zone, Node.Node, Node.Address, Node.Peers, Node.Voter, Command]))))[..32];
+
+    /// <summary>The labels the container carries.</summary>
+    public IReadOnlyDictionary<string, string> Labels => new Dictionary<string, string>
+    {
+        [ServiceContainerSpec.HostLabel] = Host,
+        [ServiceContainerSpec.ServiceLabel] = Service,
+        [ServiceContainerSpec.FingerprintLabel] = Fingerprint,
+    };
+}
+
+/// <summary>
+/// OpenBao's configuration of a node: Raft storage in the node's volume, joined to the zone's other nodes over TLS checked against the zone's
+/// authority; a TLS listener with the node's certificate of the kind <c>vault</c>; the static seal reading the zone's seal key from the in-memory
+/// folder; no user interface.
+/// Design: docs/host-service.md#the-vault-node
+/// </summary>
+public static class OpenBaoNodeConfig
+{
+    /// <summary>The key id of the static seal; a new seal key is a new id, so a rotation keeps the old key readable until it is rewrapped.</summary>
+    public const string SealKeyId = "dbdatakit-1";
+
+    public static string Render(HostVaultNodeSettings node)
+    {
+        var run = VaultNodeContainerSpec.RunPath;
+        var text = new StringBuilder();
+        text.Append(CultureInvariant($"""
+            # written by the host; the zone {Quote(node.Zone)}, the node {Quote(node.Node)}
+            ui = false
+            api_addr = {Quote(node.ApiAddress)}
+            cluster_addr = {Quote(node.ClusterAddress)}
+
+            storage "raft" {"{"}
+              path = {Quote(VaultNodeContainerSpec.DataPath + "/raft")}
+              node_id = {Quote(node.Node)}
+              retry_join_as_non_voter = {(node.Voter ? "false" : "true")}
+
+            """));
+        foreach (var peer in node.Peers)
+            text.Append(CultureInvariant($"""
+                  retry_join {"{"}
+                    leader_api_addr = {Quote($"https://{peer}:{HostVaultNodeSettings.ApiPort}")}
+                    leader_ca_cert_file = {Quote(run + "/authority.pem")}
+                    leader_client_cert_file = {Quote(run + "/node.pem")}
+                    leader_client_key_file = {Quote(run + "/node.key")}
+                  {"}"}
+
+                """));
+        text.Append(CultureInvariant($$"""
+            }
+
+            listener "tcp" {
+              address = "0.0.0.0:{{HostVaultNodeSettings.ApiPort}}"
+              cluster_address = "0.0.0.0:{{HostVaultNodeSettings.ClusterPort}}"
+              tls_cert_file = {{Quote(run + "/node.pem")}}
+              tls_key_file = {{Quote(run + "/node.key")}}
+              tls_client_ca_file = {{Quote(run + "/authority.pem")}}
+              tls_min_version = "tls12"
+            }
+
+            seal "static" {
+              current_key_id = {{Quote(SealKeyId)}}
+              current_key = {{Quote("file://" + run + "/seal.key")}}
+            }
+
+            """));
+        return text.ToString();
+    }
+
+    private static string CultureInvariant(FormattableString text) => FormattableString.Invariant(text);
+
+    // HCL strings: the values are names and addresses the settings file checked, so a quote or a backslash never reaches here; they are escaped anyway
+    private static string Quote(string value) => "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+}
+
+/// <summary>
+/// Runs the vault node the host settings name: starts its container (adopting one that runs as asked), writes its configuration, seal key and TLS
+/// files into the container's in-memory folder through standard input, and waits until the node answers. The node then unseals itself with the seal
+/// key, with no person, and joins the zone's other nodes.
+/// Design: docs/host-service.md#the-vault-node
+/// </summary>
+public sealed class HostVaultNode(HostSettings settings, IServiceContainers platform, IVaultNodeSecrets secrets, ILogger? log = null)
+{
+    /// <summary>What a person calls the node: <c>vault node</c>.</summary>
+    public const string Word = "vault node";
+
+    private readonly ILogger log = log ?? NullLogger.Instance;
+
+    /// <summary>The node's container: <c>dbdatakit-vault</c>.</summary>
+    public string ContainerName => $"{settings.Prefix}-{VaultNodeContainerSpec.Service}";
+
+    /// <summary>The node's volume, which holds its Raft files: <c>dbdatakit-vault</c>.</summary>
+    public string VolumeName => $"{settings.Prefix}-{VaultNodeContainerSpec.Service}";
+
+    /// <summary>The node's container as the settings ask for it, or null when they name no node.</summary>
+    public VaultNodeContainerSpec? Spec() => settings.Vault is { } node ? new(ContainerName, node.Image, VolumeName, settings.Prefix, node) : null;
+
+    /// <summary>
+    /// Starts the node when the settings name one and gives it its files when its server is waiting for them. Returns the container's id, or null when
+    /// it could not start, with the reason logged; the host tries again at its next look.
+    /// </summary>
+    public async Task<string?> EnsureAsync(CancellationToken cancel)
+    {
+        if (Spec() is not { } spec) return null;
+        try
+        {
+            var found = await platform.FindAsync(ContainerName, cancel);
+            if (found is not null && found.Labels.GetValueOrDefault(ServiceContainerSpec.HostLabel) != settings.Prefix)
+            {
+                log.LogError("The host does not start the {Word}: a container named {Container} is on {Platform} and the host did not make it; remove it or rename it.", Word, ContainerName, platform.Name);
+                return null;
+            }
+            var (given, missing) = await secrets.ForAsync(spec.Node, cancel);
+            if (given is null)
+            {
+                log.LogWarning("The host does not start the {Word} of the zone {Zone} yet: {Missing}", Word, spec.Node.Zone, missing);
+                return null;
+            }
+            if (await platform.ImageAsync(spec.Image, cancel) is null)
+            {
+                log.LogInformation("The host pulls the {Word}'s image {Image}.", Word, spec.Image);
+                await platform.PullAsync(spec.Image, cancel);
+            }
+            if (found is not null && found.Labels.GetValueOrDefault(ServiceContainerSpec.FingerprintLabel) != spec.Fingerprint)
+            {
+                log.LogInformation("The host replaces the {Word}'s container {Container}: the settings changed; its volume {Volume} is kept.", Word, found.Name, VolumeName);
+                await platform.RemoveAsync(found.Id, cancel);
+                found = null;
+            }
+            var id = found?.Id ?? await platform.CreateAsync(spec, cancel);
+            if (found is not { State: ServiceContainerState.Running }) await platform.StartAsync(id, cancel);
+            try
+            {
+                if (!await GiveAsync(id, spec, given, cancel)) return null;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(given.SealKey);
+            }
+            log.LogInformation("The {Word} of the zone {Zone} runs in the container {Container} ({Address}).", Word, spec.Node.Zone, ContainerName, spec.Node.ApiAddress);
+            return id;
+        }
+        catch (InvalidOperationException e)
+        {
+            log.LogError(e, "The host could not start the {Word}: {Problem}", Word, e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Writes the node's files into its in-memory folder when the server waits for them (no <see cref="VaultNodeContainerSpec.ReadyFile"/>), the ready
+    /// mark last. Each file goes through standard input, so no value is on a command line or a disk. A node already given its files is left as it is.
+    /// </summary>
+    private async Task<bool> GiveAsync(string id, VaultNodeContainerSpec spec, VaultNodeSecrets given, CancellationToken cancel)
+    {
+        var ready = await platform.ExecAsync(id, ["test", "-f", VaultNodeContainerSpec.ReadyFile], cancel);
+        if (ready.ExitCode == 0) return true;
+        (string File, byte[] Content)[] files =
+        [
+            ("node.hcl", Encoding.UTF8.GetBytes(OpenBaoNodeConfig.Render(spec.Node))),
+            ("seal.key", Encoding.ASCII.GetBytes(Convert.ToHexStringLower(given.SealKey))),
+            ("node.pem", Encoding.ASCII.GetBytes(given.CertificatePem)),
+            ("node.key", Encoding.ASCII.GetBytes(given.KeyPem)),
+            ("authority.pem", Encoding.ASCII.GetBytes(given.AuthorityPem)),
+            ("ready", []),
+        ];
+        foreach (var (file, content) in files)
+        {
+            try
+            {
+                var written = await platform.ExecAsync(id, ["sh", "-c", $"umask 077; cat > {VaultNodeContainerSpec.RunPath}/{file}"], content, cancel);
+                if (written.ExitCode != 0)
+                {
+                    log.LogWarning("The host could not give the {Word} its file {File}: {Problem}", Word, file, written.Stderr.Trim());
+                    return false;
+                }
+            }
+            finally
+            {
+                // the key's text is cleared once written
+                if (file is "seal.key" or "node.key") CryptographicOperations.ZeroMemory(content);
+            }
+        }
+        return true;
+    }
+}
+
+/// <summary>
+/// The vault node's secrets as this host keeps them, in its key folder that only root reaches and no container mounts: the zone's seal key wrapped
+/// under the host's master key (<c>vault-seal.json</c>), and the node's certificate, its key wrapped the same way, and the zone's authority. The seal
+/// key reaches a host already wrapped for it, from the signer for a zone's first node and from a host already in the zone for the others.
+/// Design: docs/host-service.md#the-vault-node
+/// </summary>
+public sealed class HostVaultSecrets(string keyFolder, HostMasterKey master) : IVaultNodeSecrets
+{
+    /// <summary>The name the seal key's wrapping key is derived under from the master key.</summary>
+    public const string KeyPurpose = "vault-node";
+
+    private string SealFile => Path.Combine(keyFolder, "vault-seal.json");
+
+    private string CertificateFile => Path.Combine(keyFolder, "vault-node.json");
+
+    /// <summary>Keeps the seal key of <paramref name="zone"/> for this host, wrapped under its master key, in place of the one kept before.</summary>
+    public void StoreSealKey(string zone, ReadOnlySpan<byte> sealKey)
+    {
+        if (sealKey.Length != 32) throw new ArgumentException("A seal key is 32 bytes.", nameof(sealKey));
+        Write(SealFile, new JsonObjectText { Zone = zone, Wrapped = Wrap(sealKey) });
+    }
+
+    /// <summary>Keeps the node's certificate and key (PEM) and the authority of the zone's nodes, the key wrapped under the master key.</summary>
+    public void StoreCertificate(string certificatePem, string keyPem, string authorityPem) =>
+        Write(CertificateFile, new JsonObjectText { Certificate = certificatePem, Wrapped = Wrap(Encoding.ASCII.GetBytes(keyPem)), Authority = authorityPem });
+
+    public Task<(VaultNodeSecrets? Secrets, string? Missing)> ForAsync(HostVaultNodeSettings node, CancellationToken cancel)
+    {
+        var seal = Read(SealFile);
+        if (seal is null) return Task.FromResult<(VaultNodeSecrets?, string?)>((null, $"this host holds no seal key of the zone '{node.Zone}' ({SealFile})."));
+        if (seal.Zone != node.Zone)
+            return Task.FromResult<(VaultNodeSecrets?, string?)>((null, $"the seal key this host holds is the zone '{seal.Zone}''s, and the settings name the zone '{node.Zone}'."));
+        var certificate = Read(CertificateFile);
+        if (certificate is null) return Task.FromResult<(VaultNodeSecrets?, string?)>((null, $"no certificate of the kind vault was issued to this node yet ({CertificateFile})."));
+        var key = Unwrap(certificate.Wrapped!);
+        try
+        {
+            return Task.FromResult<(VaultNodeSecrets?, string?)>((new VaultNodeSecrets(Unwrap(seal.Wrapped!), certificate.Certificate!, Encoding.ASCII.GetString(key), certificate.Authority!), null));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private string Wrap(ReadOnlySpan<byte> plain)
+    {
+        var key = master.ServiceKey(KeyPurpose);
+        try
+        {
+            var nonce = RandomNumberGenerator.GetBytes(12);
+            var sealedBytes = new byte[plain.Length];
+            var tag = new byte[16];
+            using (var aes = new AesGcm(key, 16)) aes.Encrypt(nonce, plain, sealedBytes, tag);
+            return Convert.ToBase64String([.. nonce, .. tag, .. sealedBytes]);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    // opened with the active master key's derivation, or, while a rotation runs, with the other one
+    private byte[] Unwrap(string wrapped)
+    {
+        var bytes = Convert.FromBase64String(wrapped);
+        foreach (var key in new[] { master.ServiceKey(KeyPurpose), master.OtherServiceKey(KeyPurpose) })
+        {
+            if (key is null) continue;
+            try
+            {
+                var plain = new byte[bytes.Length - 28];
+                using var aes = new AesGcm(key, 16);
+                aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(28), bytes.AsSpan(12, 16), plain);
+                return plain;
+            }
+            catch (AuthenticationTagMismatchException)
+            {
+                // the other master key, while a rotation runs, may open it
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+        }
+        throw new InvalidOperationException($"The vault node's secrets in {keyFolder} are wrapped under a master key this host no longer holds; give the host the seal key and the certificate again.");
+    }
+
+    private static void Write(string path, JsonObjectText value)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + ".new";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(value, JsonOptions));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    private static JsonObjectText? Read(string path) => File.Exists(path) ? JsonSerializer.Deserialize<JsonObjectText>(File.ReadAllText(path), JsonOptions) : null;
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    private sealed class JsonObjectText
+    {
+        public string? Zone { get; set; }
+        public string? Certificate { get; set; }
+        public string? Authority { get; set; }
+        public string? Wrapped { get; set; }
+    }
+}

@@ -13,13 +13,13 @@ public sealed class StoreConnectionException(string message) : Exception(message
 /// Opens the connection a model names in <c>storage.connection</c> (plan 19, Z09): <c>connections/&lt;name&gt;.yaml</c> in the server's directory, a <c>connection/1</c> file, logged in with its write login
 /// (<c>write_login</c>, then <c>DBDATAKIT_STORE_&lt;NAME&gt;_WRITE</c>, then <c>auth</c>), secrets through <c>env:</c> and <c>file:</c> references. SQL Server and PostgreSQL only, the engines the storage is written for.
 /// </summary>
-public sealed class StoreConnections(string directory, ISecretResolver? secrets = null)
+public sealed class StoreConnections(string directory, ISecretResolver? secrets = null, DbDataKit.Secrets.Vault.VaultProviderOptions? vault = null)
 {
     public const string Folder = "connections";
     public const string Application = "store";
 
     private readonly ProviderRegistry providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider());
-    private readonly ISecretResolver secretResolver = secrets ?? new SecretResolverChain([new EnvSecretProvider(), new FileSecretProvider()]);
+    private readonly ISecretResolver secretResolver = secrets ?? new SecretResolverChain(DbDataKit.Secrets.Vault.VaultChains.With([new EnvSecretProvider(), new FileSecretProvider()], directory, vault));
 
     public static string FileOf(string directory, string name) => Path.Combine(directory, Folder, name + ".yaml");
 

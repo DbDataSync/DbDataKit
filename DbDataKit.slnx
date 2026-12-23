@@ -119,6 +119,7 @@
     <Project Path="Shared/src/DbDataKit.Testing.FileServers/DbDataKit.Testing.FileServers.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Suite/DbDataKit.Testing.Suite.csproj" />
+    <Project Path="Shared/src/DbDataKit.Testing.Vault/DbDataKit.Testing.Vault.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.State.Core/DbDataKit.Testing.State.Core.csproj" />
     <Project Path="Shared/src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
@@ -166,6 +167,7 @@
     <Project Path="Shared/src/DbDataKit.Secrets.Abstractions/DbDataKit.Secrets.Abstractions.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets.Cli/DbDataKit.Secrets.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets.Store/DbDataKit.Secrets.Store.csproj" />
+    <Project Path="Shared/src/DbDataKit.Secrets.Vault/DbDataKit.Secrets.Vault.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox.Wslc/DbDataKit.Sandbox.Wslc.csproj" />
@@ -322,6 +324,7 @@
     <Project Path="Shared/tests/DbDataKit.Telemetry.Tests/DbDataKit.Telemetry.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Scripting.Tests/DbDataKit.Scripting.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Secrets.Abstractions.Tests/DbDataKit.Secrets.Abstractions.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Secrets.Vault.Tests/DbDataKit.Secrets.Vault.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Secrets.Cli.Tests/DbDataKit.Secrets.Cli.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Secrets.Store.Tests/DbDataKit.Secrets.Store.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Secrets.Tests/DbDataKit.Secrets.Tests.csproj" />

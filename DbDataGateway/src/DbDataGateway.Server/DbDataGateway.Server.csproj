@@ -32,6 +32,7 @@
     <DbDataKitReference Include="Config.Hosting" />
     <DbDataKitReference Include="Secrets.Abstractions" />
     <DbDataKitReference Include="Secrets" />
+    <DbDataKitReference Include="Secrets.Vault" />   <!-- vault: references (OpenBao, HashiCorp Vault, Azure Key Vault) -->
     <DbDataKitReference Include="Secrets.Windows" />
     <DbDataKitReference Include="Secrets.Store" />
     <DbDataKitReference Include="Secrets.Cli" />

@@ -27,6 +27,15 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     // the state database the host starts itself, when the settings name its image; and its container's id once it answers
     private readonly HostStateServer? stateServer = settings.State?.Image is null ? null : new HostStateServer(settings, platform, log, clock);
     private string? stateContainer;
+    // the OpenBao node of a zone this machine holds, when the settings name one; and its container's id once it has its files
+    private HostVaultNode? vaultNode;
+    private string? vaultContainer;
+
+    /// <summary>Where the vault node's seal key and certificate come from; null: the host's key folder (<see cref="HostVaultSecrets"/>).</summary>
+    public IVaultNodeSecrets? VaultSecrets { get; init; }
+
+    private HostVaultNode? VaultNode => settings.Vault is null ? null
+        : vaultNode ??= new HostVaultNode(settings, platform, VaultSecrets ?? new HostVaultSecrets(settings.KeyFolder, HostMasterKey.For(settings, HostSettingsFile.DefaultPath)), log);
     // the egress sidecar and its networks with the gateway network; its container's id once it runs, and whether it has its settings since the
     // services last started
     // each service's outbound list as the console last gave it, which the sidecar applies
@@ -120,6 +129,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         var mine = await platform.ListAsync(settings.Prefix, cancel);
         var names = settings.Services.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         if (stateServer is not null) names.Add(HostStateServer.Service);
+        if (settings.Vault is not null) names.Add(VaultNodeContainerSpec.Service);
         if (egress is not null) names.Add(GatewayNetwork.Service);
         foreach (var stale in mine.Where(c => c.Service is null || !names.Contains(c.Service)))
         {
@@ -135,6 +145,8 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         }
         // the state database first: each service makes its state at its start, with the login the host makes there
         if (stateServer is not null) stateContainer = await stateServer.EnsureAsync(cancel);
+        // the vault node before the services: a service reads its secrets from it as it starts
+        if (VaultNode is { } node) vaultContainer = await node.EnsureAsync(cancel);
         var statuses = new List<ServiceStatus>();
         foreach (var service in settings.Services)
         {
@@ -170,6 +182,13 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
                 ? new ServiceStatus(HostStateServer.Service, null, null, null, "no container")
                 : new ServiceStatus(HostStateServer.Service, found.Id, found.State, found.Health, null)) with { Image = settings.State?.Image });
         }
+        if (VaultNode is { } node)
+        {
+            var found = await platform.FindAsync(node.ContainerName, cancel);
+            statuses.Add((found is null || found.Host != settings.Prefix
+                ? new ServiceStatus(VaultNodeContainerSpec.Service, null, null, null, "no container")
+                : new ServiceStatus(VaultNodeContainerSpec.Service, found.Id, found.State, found.Health, null)) with { Image = settings.Vault?.Image });
+        }
         if (egress is not null)
         {
             var found = await platform.FindAsync(egress.ContainerName, cancel);
@@ -188,6 +207,7 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
     {
         if (platform is not IContainerLogs logs) return null;
         var name = service == HostStateServer.Service && stateServer is not null ? stateServer.ContainerName
+            : service == VaultNodeContainerSpec.Service && VaultNode is { } node ? node.ContainerName
             : settings.Services.FirstOrDefault(s => s.Name == service) is { } hosted ? ContainerName(hosted) : null;
         if (name is null || await platform.FindAsync(name, cancel) is not { } found || found.Host != settings.Prefix) return null;
         return await logs.TailAsync(found.Id, lines, cancel);
@@ -249,6 +269,11 @@ public sealed partial class ServiceHost(HostSettings settings, IServiceContainer
         {
             log.LogWarning("The state database's container {Container} is not running; the host starts it again.", stateServer.ContainerName);
             stateContainer = await stateServer.EnsureAsync(cancel);
+        }
+        if (VaultNode is { } node && (vaultContainer is null || await platform.FindAsync(vaultContainer, cancel) is not { State: ServiceContainerState.Running }))
+        {
+            if (vaultContainer is not null) log.LogWarning("The {Word}'s container {Container} is not running; the host starts it again.", HostVaultNode.Word, node.ContainerName);
+            vaultContainer = await node.EnsureAsync(cancel);
         }
         var overfull = await MemoryLookAsync(cancel);
         foreach (var service in settings.Services)

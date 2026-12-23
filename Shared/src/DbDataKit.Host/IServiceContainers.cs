@@ -61,6 +61,10 @@ public interface IServiceContainers
     /// when missing), and returns its id.
     /// </summary>
     Task<string> CreateAsync(StateContainerSpec spec, CancellationToken cancel);
+
+    /// <summary>Creates the vault node's container (<see cref="HostVaultNode"/>), and its volume when it is missing; does not start it.</summary>
+    Task<string> CreateAsync(VaultNodeContainerSpec spec, CancellationToken cancel) =>
+        throw new NotSupportedException($"The container platform {Name} does not start a vault node.");
 }
 
 /// <summary>

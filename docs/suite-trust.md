@@ -213,9 +213,11 @@ The console refuses a renewal:
 
 ## Link health
 
-Each trusted suite peer records the links it depends on: today the console's policy (`policy`) and renewal (`renewal`). For each link it keeps when a
+Each trusted suite peer records the links it depends on: the console's policy (`policy`) and renewal (`renewal`), and each vault connection it reads
+secrets from (`vault`, [docs/vaults.md](vaults.md#the-vault-link-in-monitoring)). For each link it keeps when a
 call last worked, when one last failed and why, and the deadline after which it stops doing something. The policy's deadline is its staleness
-ceiling; the renewal's is the end of the peer's certificate.
+ceiling; the renewal's is the end of the peer's certificate; a vault's is when the oldest value the peer is using from before an outage becomes
+too old.
 
 A failure is one of four kinds: `network` (the other end could not be reached), `certificate` (the TLS handshake failed), `refused` (the other end
 answered and refused the call) and `answer` (the other end answered with an error of its own).

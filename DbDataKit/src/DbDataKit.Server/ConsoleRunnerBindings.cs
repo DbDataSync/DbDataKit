@@ -39,6 +39,12 @@ public sealed class ConsoleRunnerBindings(ConsoleConnections connections, Consol
         if (TextOf(name) is not { } yaml) return (new RunnerStep(404, $"The console has no connection '{name}' that reads, so there is nothing to send.", [], []), null);
         if (instances.Registry.Find(server) is not { } instance) return (new RunnerStep(404, $"No server '{server}' is registered.", [], []), null);
         if ((await instances.StatusAsync(instance, ct)).Product != ServerProducts.Runner) return (new RunnerStep(409, $"'{instance.Name}' is not a runner.", [], []), null);
+        // a vault connection the definition reads a secret from goes first, so the runner can resolve the reference the moment it has the copy
+        foreach (var vault in VaultsNamedBy(name))
+        {
+            var (vaultStep, _) = await SendAsync(server, vault, personId, personName, ct);
+            if (!vaultStep.Ok) return (vaultStep with { Error = $"The vault connection '{vault}' that '{name}' reads a secret from was not sent: {vaultStep.Error}" }, null);
+        }
         var (status, body) = await relay.CallAsync(instance, HttpMethod.Put, $"/api/v1/connection-copies/{Uri.EscapeDataString(name)}", new { definition = yaml }, ct);
         if (status != 200 || body is not JsonObject copy) return (new RunnerStep(status, body?["error"]?.GetValue<string>() ?? $"{instance.Name} did not accept the connection.", [], DiagnosticsOf(body)), null);
         var unresolved = (copy["secrets"] as JsonArray ?? []).OfType<JsonObject>().Where(s => s["resolves"]?.GetValue<bool>() == false)
@@ -63,6 +69,15 @@ public sealed class ConsoleRunnerBindings(ConsoleConnections connections, Consol
         if (instances.Registry.Find(server) is not { } instance) return new RunnerStep(404, $"No server '{server}' is registered.", [], []);
         var (status, body) = await relay.CallAsync(instance, HttpMethod.Delete, $"/api/v1/bindings/{Uri.EscapeDataString(channel)}/integration/{Uri.EscapeDataString(package)}/{Uri.EscapeDataString(slot)}", null, ct);
         return status is 200 or 404 ? new RunnerStep(200, null, [], []) : new RunnerStep(status, body?["error"]?.GetValue<string>() ?? $"{instance.Name} did not unbind the slot.", [], []);
+    }
+
+    /// <summary>The console's vault connections that the references of <paramref name="name"/> read from (a vault connection names none: its sign-in is never read from a vault).</summary>
+    private IEnumerable<string> VaultsNamedBy(string name)
+    {
+        if (connections.Find(name) is not { } definition || ConnectionKinds.IsVault(definition.KindName)) return [];
+        return ConsoleConnections.ReferencesOf(definition)
+            .Select(r => DbDataKit.Secrets.SecretRef.TryParse(r.Reference, out var parsed) && parsed.Kind == DbDataKit.Secrets.SecretRefKind.Vault ? DbDataKit.Secrets.VaultReference.Parse(parsed.Target).Connection : null)
+            .OfType<string>().Where(v => v != name && connections.Find(v) is { } d && ConnectionKinds.IsVault(d.KindName)).Distinct(StringComparer.Ordinal).ToList();
     }
 
     private static IReadOnlyList<string> DiagnosticsOf(JsonNode? body) => body?["diagnostics"] is JsonArray list ? [.. list.Select(d => d?.GetValue<string>() ?? "")] : [];

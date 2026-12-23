@@ -70,7 +70,7 @@ JSON, parquet or any other format DuckDB supports"): a data file of any format D
 `samples/files/` and versioned in git with the project like any other file; a sample query reads it by a relative path
 (`read_parquet('samples/files/products.parquet')`), a sample run reads only files inside `samples/`, and a file over a set size (10 MB) gets a
 warning, not a refusal. **Sample data is for authoring and testing** (answer from the owner, 2026-11-28: "Yes, split them that way"): it runs
-transforms, builds model tests and fills a sandbox database in the Workspace and on the command line, and a normal deployment never loads it. Real rows
+transforms, builds model tests and fills a sandbox database in the Workspace, and a normal deployment never loads it. Real rows
 deployed with a project are reference data, the subject SEEDS, built the same way. The one deployment that loads it is a sample deployment, below.
 
 ### Sample deployments
@@ -130,7 +130,7 @@ the share of NULLs. **Why:** a model with no query still gets data that respects
 `orders.customer_id` references `customers`, 1 to 20 orders per customer, `status` from three values with 80% `shipped`. **The hints are a file beside the sample
 queries** (answer from the owner, 2026-11-28: "Yes, put the hints in a yaml beside the queries"): `samples/<schema>/<table>.yaml`, under `hints:` in the table file
 (below), so the model formats do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; **Hints can be inferred from a real table's profile**, a later
-task (answer from the owner, 2026-11-28: "Yes, a later task, and fix the prod wording"): a command reads a table's profile (row count, distinct values
+task (answer from the owner, 2026-11-28: "Yes, a later task, and fix the prod wording"): a Runner task started from the Workspace reads a table's profile (row count, distinct values
 per column, the share of NULLs, children per parent; counts only, never values) from any channel the person can read, `prod` included, and writes a
 starting `samples/<schema>/<table>.yaml` the author then edits.
 
@@ -139,8 +139,7 @@ starting `samples/<schema>/<table>.yaml` the author then edits.
 **What.** A model test built from sample source data: run the transforms on the sample, review the output, keep it as the expected rows. **Why:** it is
 what makes sample source data more valuable than sample output. **A changed output fails with a diff and is
 accepted in one step** (answer from the owner, 2026-11-28: "Yes, fail with a diff and accept in one step"): when a transform changes, the test fails
-and shows the kept rows against the new output; the author accepts the new output with Accept in the build project's Designer or `--accept` on the
-command, and nothing is refreshed silently.
+and shows the kept rows against the new output; the author accepts the new output with Accept in the build project's Designer, and nothing is refreshed silently.
 
 ### Sample data in place of real data
 

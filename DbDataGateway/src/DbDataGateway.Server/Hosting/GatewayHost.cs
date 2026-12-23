@@ -107,6 +107,9 @@ public static class GatewayHost
         builder.Services.AddSingleton<Management.GatewayJoinTarget>();
         // its suite certificate, renewed from the console it joined, and the policy the console publishes; its links' health for Monitoring
         DbDataKit.Web.Trust.SuiteTrustServices.AddSuiteTrust(builder.Services, ResolveDataDirectory(options), () => SecretsRuntime.OpenStore(options));
+        // the Gateway signs in to its vaults with its suite certificate and reports each vault link with its other links (SecretsRuntime takes these)
+        builder.Services.AddSingleton(sp => DbDataKit.Secrets.Vault.VaultChains.Of(sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Folder,
+            sp.GetRequiredService<DbDataKit.Web.Trust.SuiteTrustService>().Links));
         overrideServices?.Invoke(builder.Services); // a seam for tests: replace a registration made above (the last one wins)
 
         var app = builder.Build();

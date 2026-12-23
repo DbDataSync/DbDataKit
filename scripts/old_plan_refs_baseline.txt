@@ -950,7 +950,6 @@ Shared/src/DbDataKit.Apps.Build/AppTemplate.cs: 1
 Shared/src/DbDataKit.Apps.Build/DbDataKit.Apps.Build.csproj: 2
 Shared/src/DbDataKit.Apps.Bundling/AppPackagePolicy.cs: 2
 Shared/src/DbDataKit.Apps.Bundling/BunAppBundler.cs: 2
-Shared/src/DbDataKit.Apps.Bundling/BunLocator.cs: 1
 Shared/src/DbDataKit.Apps.Bundling/IAppBundler.cs: 3
 Shared/src/DbDataKit.Apps.Bundling/README.md: 5
 Shared/src/DbDataKit.Apps.Bundling/VendoredPackageStore.cs: 2

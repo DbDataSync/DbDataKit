@@ -51,7 +51,7 @@ public static class ConnectionSecretSlots
     /// <summary>The reference a slot stands for, when the slot alone says it (every kind but an inline DPAPI value, whose blob is in the file only).</summary>
     public static SecretRef? ReferenceOf(string slot) =>
         slot.StartsWith("dpapi:", StringComparison.Ordinal) ? null
-        : slot.StartsWith("env:", StringComparison.Ordinal) || slot.StartsWith("file:", StringComparison.Ordinal) ? (SecretRef.TryParse(slot, out var r) ? r : null)
+        : slot.StartsWith("env:", StringComparison.Ordinal) || slot.StartsWith("file:", StringComparison.Ordinal) || slot.StartsWith("vault:", StringComparison.Ordinal) ? (SecretRef.TryParse(slot, out var r) ? r : null)
         : new SecretRef(SecretRefKind.Secret, slot);
 
     private static void Add(List<SecretSlot> slots, string path, SecretRef reference)

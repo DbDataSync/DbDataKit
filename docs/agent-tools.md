@@ -370,7 +370,7 @@ saved. The screen shows the error on line 8. Her agent reads:
 
 ```
 connections/crm.yml has errors, so it was not saved.
-connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference: Unknown secret reference scheme; expected secret:, env:, file: or dpapi:. Use secret:, env:, file:, keyring: or dpapi: (a key is never written in the file).
+connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference: Unknown secret reference scheme; expected secret:, env:, file:, dpapi: or vault:. Use secret:, env:, file:, keyring: or dpapi: (a key is never written in the file).
 ```
 
 The install's audit has the entry `connection.write` for `crm` with the outcome `failed`.

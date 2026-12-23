@@ -21,6 +21,7 @@ Secret names are `dbdatakit:<service>:<kind>:<name>[:<part>]` (see `DbDataKit.Se
   (`LegacyEnvProvider`, which mapped Build's `DBDATAKIT_BUILD_*` variables, is gone: plan 13, a clean break.)
 - `Redactor`: exact value + URL-encoded (both `EscapeDataString` and `UrlEncode`), base64 (UTF-8), JSON-escaped variants,
   longest first; always scrubs `Password=...`-style fragments and URL user-info. Values shorter than `MinLength` (3) are ignored.
+- `vault:` references are read by the provider in [`DbDataKit.Secrets.Vault`](../DbDataKit.Secrets.Vault/README.md), added after a part's other providers.
 - `DelegateSecretAudit`, `PasswordHasher` (`PBKDF2-SHA256$iter$salt$hash`, fixed-time compare, `NeedsRehash`).
 
 ## Decisions

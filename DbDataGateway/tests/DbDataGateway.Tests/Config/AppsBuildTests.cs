@@ -203,9 +203,7 @@ public sealed class AppsBuildTests : IDisposable
         var source = Folder("needs-bun");
         Assert.Equal(0, (await RunAsync(AppsBuild.InitAsync, "--template", "territory-notes-src", "--dir", source)).Exit);
         // the finder is given empty inputs, so the result does not depend on this machine's Bun
-        var empty = Folder("empty-path");
-        Directory.CreateDirectory(empty);
-        BunLocation None(string? explicitPath) => BunLocator.Locate(explicitPath, _ => null, [Folder("nowhere")], empty, "linux-x64");
+        BunLocation None(string? explicitPath) => BunLocator.Locate(explicitPath, _ => null, [Folder("nowhere")], "linux-x64", Folder("no-program"));
 
         var result = await RunAsync((a, c) => AppsBuild.BuildAsync(a, c, null, None), "--src", source, "--out", Folder("needs-bun-out"));
 

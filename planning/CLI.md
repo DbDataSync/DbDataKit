@@ -3,8 +3,8 @@
 ## Goal
 
 A person runs fewer programs. `dbdatabuild`, `dbdatasync` and `dbdatastore` are removed, and the programs that run the services
-(`dbdatakit`, `dbdataworkspace`, `dbdatarunner` and `dbdatagateway` today) become fewer where that helps; how far, down to one, is the open design
-"One program for every service, or one per service". Each keeps only the commands that run and configure its service. The Workspace and the Runner
+keep one program per service, each in its own image (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`), with
+`dbdatakit` as the host service. Each keeps only the commands that run and configure its service. The Workspace and the Runner
 call Build, Sync and the Store as libraries; what a person did with a command is an operation in the console or the Workspace (AGENTTOOLS).
 
 Build was first written as a command line in a user's own git workspace; that has not been a goal since it joined the suite (owner, 2026-11-19).
@@ -69,7 +69,7 @@ Operation:
 - `identity client-list|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
   (10) [person, tests]: AGENTTOOLS-7, users and invitations, on the identity home through the relay (its screens in the console).
 - `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
-  are built (`KnowledgeOperations` in the console), and the verbs run them with CLI-5.
+  are built (`KnowledgeOperations` in the console), and the verbs, which have code of their own beside them, are deleted with CLI-5.
 
 ### dbdataworkspace: keep 24, operation 3, remove 0
 
@@ -166,8 +166,6 @@ Remove:
 ### dbdatabuild: keep 0, operation 38, remove 10
 
 The program is also the runtime a Runner starts (`dbdatabuild --runner-task`, whose jobs live in `DbDataBuild.Cli`); CLI-4 replaces that entry.
-SAMPLEDATA's work renames `project seed` and `connection seed` to `project sample-data` and `connection sample-data` (and the task `seed` to
-`sample_data`); those names wait for the owner's answer in SAMPLEDATA, so this list uses today's.
 
 Operation, the Workspace's build project (AGENTTOOLS-8):
 
@@ -235,7 +233,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
 - AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
-- SAMPLEDATA: the names of `project seed` and `connection seed` follow the owner's answer there.
 
 ## Proposed decisions
 
@@ -271,13 +268,6 @@ the packaging is `scripts/publish.sh`, `build/publish.ps1`, `package.ps1` and `r
 the programs that run the services may become fewer.
 
 **Open questions.** Which programs remain; whether an install checks for the runtime and says what to install; the download sizes either way.
-
-### One program for every service, or one per service: settled by the plan CONTAINERS
-
-The plan CONTAINERS settles this the other way (owner, 2026-12-06): one program per service, each in an image of its own built on one base image
-with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, the programs' names today), and `dbdatakit`
-is the host service. Its open questions are answered there: one version per install comes from the images; install folders, firewall rules by
-program path and images per role give way to the images and the Windows front.
 
 ## Shared areas touched
 

@@ -10,5 +10,5 @@
     }
   },
   "requiresDotnet": "10.0",
-  "notes": "The program of the Workspace, as its image carries it, with the pinned Bun in bun/ beside it; builds refuse any other Bun unless its SHA-256 is listed in apps.allowedBunSha256 in server.yaml. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps. The suite runs in containers under the host service (dbdatakit; docs/host-service.md), which installs, starts and joins the Workspace's image: this zip installs no service. To run it by hand, name its state database first (dbdatakit-workspace state init --topology service --engine postgres --connection <connection>), then: dbdatakit-workspace server run."
+  "notes": "The program of the Workspace, as its image carries it, with the pinned Bun in bun/ beside it; builds refuse any other Bun. It carries no package store: a Workspace with no apps.packageStore set in server.yaml does not build apps. The suite runs in containers under the host service (dbdatakit; docs/host-service.md), which installs, starts and joins the Workspace's image: this zip installs no service. To run it by hand, name its state database first (dbdatakit-workspace state init --topology service --engine postgres --connection <connection>), then: dbdatakit-workspace server run."
 }

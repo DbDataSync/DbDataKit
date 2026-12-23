@@ -139,6 +139,7 @@ The job `images` of `suite-release.yml` builds the images of `dist/images` from 
 | `ghcr.io/<owner>/dbdatakit-runtime` | the runtime image of sandboxed runs (`dist/images/Dockerfile.runtime`) |
 | `ghcr.io/<owner>/dbdatakit-egress` | the egress sidecar of the host service's gateway network (`dist/images/Dockerfile.egress`; [host-service.md](host-service.md#the-gateway-network)) |
 | `ghcr.io/<owner>/dbdatakit-state` | PostgreSQL's own image `postgres:17` as its tag is at the release, the state database the host service starts |
+| `ghcr.io/<owner>/dbdatakit-vault` | OpenBao's own image as `dist/images/openbao.pin` pins it (OpenBao 2.7.4, Mozilla Public License 2.0, its licence in the image), the vault node the host service starts for a zone ([host-service.md](host-service.md#the-vault-node)). The suite ships OpenBao and never HashiCorp Vault's programs. Its native part is OpenBao's one static program, `/usr/bin/bao`, on Alpine; about 75 MB to pull, and about 40 MiB of memory while idle |
 
 Before it pushes, the job runs `dist/images/check-images.sh` (no setuid or setgid file, every licence, each service as its own user, the runtime
 image without the services, the egress image with its script and a dnsmasq that fills nftables sets), starts the console's image on a PostgreSQL state database until its health check passes, and starts the export

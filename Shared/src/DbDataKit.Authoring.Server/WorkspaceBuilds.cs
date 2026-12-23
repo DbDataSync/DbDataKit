@@ -207,7 +207,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
             limit.CancelAfter(timeout + TimeSpan.FromSeconds(15));      // the bundler stops itself at the timeout; this is the cap on everything around it
             var started = DateTimeOffset.UtcNow;
             AppBuildOutcome outcome;
-            // any Bun, wherever it was found, runs only when it is the pinned program or one whose SHA-256 the settings allow
+            // any Bun, wherever it was found, runs only when it is the pinned program
             var bun = current.FindBun();
             try
             {
@@ -246,8 +246,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
     private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message, BunCheck? bun = null)
     {
         var notes = outcome?.Notes.ToList() ?? [];
-        // which Bun the build used, so an administrator can tell it from the build's record: its version from bun.pin and its SHA-256, or
-        // the setting that allowed a program other than the pinned one; a refused program ran nothing, and the refusal is the build's message
+        // which Bun the build used, so an administrator can tell it from the build's record: its path, its version from bun.pin and its
+        // SHA-256; a refused program ran nothing, and the refusal is the build's message
         var identity = bun is { Usable: true } ? bun.Identity : null;
         if (identity is not null) notes.Insert(0, bun!.Describe());
         // what the bundler said when it failed (a file, a line, a reason), else the build's own errors (a manifest that is not valid)
@@ -272,10 +272,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
             ["sandbox"] = sandboxed ? "sandboxed" : unsandboxed ? "unsandboxed-allowed" : null,
             ["bun"] = identity is null ? null : new JsonObject
             {
-                ["path"] = identity.Path, ["found_by"] = bun!.Location.Source, ["version"] = identity.Version, ["sha256"] = identity.Sha256, ["pin"] = identity.Pin,
-                ["pinned"] = bun.Pinned,
-                // set when the program is not the pinned Bun and ran because its SHA-256 is in this setting
-                ["allowed_by"] = bun.AllowedBySetting ? "apps.allowedBunSha256" : null,
+                ["path"] = identity.Path, ["version"] = identity.Version, ["sha256"] = identity.Sha256, ["pin"] = identity.Pin,
             },
             ["isolation_setting"] = current.Isolation == NetworkIsolation.Required ? "required" : "auto",
             ["uncommitted_changes"] = dirty,

@@ -21,6 +21,7 @@
     <DbDataKitReference Include="Serving.Notify" />   <!-- the producer side of data.changed, run against a real Gateway; plan 24a UC13 -->
     <DbDataKitReference Include="Testing.Kerberos" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.Vault" />
     <DbDataKitReference Include="Testing.State" />
     <DbDataKitReference Include="Testing.Suite" />   <!-- a console in the test's process: the Gateway's suite certificate, the console's calls and tokens -->
     <Using Include="DbDataKit.Testing" />
