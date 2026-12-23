@@ -1,4 +1,4 @@
-namespace DbDataSync.State;
+namespace DbDataKit.Sync.Packaging;
 
 /// <summary>The name a replication has as a task of its package on a runner (lower-case letters, digits, <c>-</c> and <c>_</c>, starting with a letter or digit: what is not allowed becomes <c>-</c>).</summary>
 public static class RunnerTaskNames

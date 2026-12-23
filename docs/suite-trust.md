@@ -80,7 +80,9 @@ The command names the port two above the console's web address. When the console
 address to `setup invite` as `--peers-url https://console.example.com:9443`; it must have the same host as the console's address.
 
 The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console issues the certificate and
-answers it with the join. A renewed console certificate never breaks a join, because the command pins the root.
+answers it with the join. A renewed console certificate never breaks a join, because the command pins the root. The console lists the server as soon as it issues the
+certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
+up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
 
 TLS never sends the root itself, so the joining trusted suite peer first reads the root from `GET /api/v1/trust/root` on the console's listener for peers.
 It keeps the root only when its fingerprint is the one in the command. Every call after that, the join included, takes only a console certificate

@@ -1,6 +1,6 @@
 using Mono.Cecil;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>What kind of metadata table entry <see cref="UsedMember"/> came from.</summary>
 public enum UsedMemberKind
