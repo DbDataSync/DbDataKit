@@ -15,7 +15,8 @@ using DbDataKit.Web.Trust;
 
 // Lab-only: this tool is the suite's authority for the check. 'admit' makes a lab suite, admits the proxy into its data folder and three callers into
 // lab-callers/ beside the tool, and publishes a policy in which the runner group lab may read the source sales, and the gateway group lab the source
-// budget; the runner group other may read nothing. A real suite does this with the console's join and its policy screen.
+// budget; the runner group other may read nothing. The policy lists the proxy as joined under the name srv1, with its Flight listener at srv1.lab.test:7881,
+// as a console lists the proxies that joined it. A real suite does this with the console's join and its policy screen.
 var callers = Path.Combine(AppContext.BaseDirectory, "lab-callers");
 SuiteTrustFolder Caller(string name) => new(SuiteTrustFolder.In(Path.Combine(callers, name)), new FileSuiteKeys(Path.Combine(callers, name, "key.pem")));
 
@@ -39,6 +40,7 @@ switch (args[0])
                 """, "lab"),
         };
         await issuer.AdmitAsync(proxy, SuiteName.Of(SuiteKinds.Proxy, "lab", args[2]), ["srv1.lab.test"], []);
+        issuer.Proxies = [new JoinedProxy("srv1", args[2], "lab", new Uri("https://srv1.lab.test:7881"))];
         await issuer.AdmitAsync(Caller("runner-lab"), SuiteName.Of(SuiteKinds.Runner, "lab", "runner-lab-1"), [], []);
         await issuer.AdmitAsync(Caller("runner-other"), SuiteName.Of(SuiteKinds.Runner, "other", "runner-other-1"), [], []);
         await issuer.AdmitAsync(Caller("gateway-lab"), SuiteName.Of(SuiteKinds.Gateway, "lab", "gateway-lab-1"), [], []);
@@ -49,23 +51,28 @@ switch (args[0])
     case "ssas": return await SsasMode.Run(args, new SuiteClient(Caller("gateway-lab")));
 }
 
-// read <https://host:port of the Flight listener> <source>
-var address = new Uri(args[1]);
+// read <the proxy's joined name> <source>: the Runner finds the proxy's address in the policy it holds
+var proxyName = args[1];
 var source = args[2];
 var definition = new ConnectionDefinition
 {
     Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly,
-    OdbcProxy = new OdbcProxySpec { Address = $"https://{address.Host}:{address.Port}", Group = "lab", Source = source },
+    OdbcProxy = new OdbcProxySpec { Proxy = proxyName, Source = source },
 };
+var address = JoinedProxy.Find(Caller("runner-lab").Policy()?.Proxies, proxyName).Proxy?.Address ?? throw new InvalidOperationException($"the lab policy lists no proxy named {proxyName}; run admit first");
 var errors = ConnectionDefinitionLoader.Validate(definition).Where(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).Select(d => d.Message).ToList();
 Console.WriteLine("definition errors: " + (errors.Count == 0 ? "none" : string.Join(" | ", errors)));
 
 HostedOpenRequest Open() => new(Guid.NewGuid(), new TaskRef("orders", "prod", "pull"), "sales", "sales-access", DatabaseApi.Id, "default", false);
 RunnerConnectorRuntime Runtime(OutboundGate? gate, SuiteClient? caller) => new(new InMemoryConnectionCatalog([definition]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(),
-    new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyClient = caller });
+    new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyClient = caller, OdbcProxies = () => Caller("runner-lab").Policy()?.Proxies });
 
 var gate = new OutboundGate(OutboundList.Parse([$"tcp://{address.Host}:{address.Port}"], "lab"), "runner", new NoAudit());
-// the outbound list: unlisted is refused before anything connects; a runner that has not joined has no certificate to present
+// the outbound list: unlisted is refused before anything connects; a runner that has not joined has no certificate to present; a name no proxy joined under is refused
+try { await new RunnerConnectorRuntime(new InMemoryConnectionCatalog([new ConnectionDefinition { Name = "sales-access", Engine = "odbc", Access = AccessMode.Readonly, OdbcProxy = new OdbcProxySpec { Proxy = "srv9", Source = source } }]),
+    new SecretResolverChain([new EnvSecretProvider(_ => null)]), new NoLogins(), new ConnectorRuntimeOptions { Outbound = gate, OdbcProxyClient = new SuiteClient(Caller("runner-lab")), OdbcProxies = () => Caller("runner-lab").Policy()?.Proxies })
+    .OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: an unknown proxy opened"); }
+catch (ConnectionApiException e) { Console.WriteLine($"unknown proxy refused: {e.Failure.Code}"); }
 try { await Runtime(new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "lab"), "runner", new NoAudit()), new SuiteClient(Caller("runner-lab"))).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: unlisted proxy opened"); }
 catch (ConnectionApiException e) { Console.WriteLine($"unlisted proxy refused: {e.Failure.Code}"); }
 try { await Runtime(gate, null).OpenAsync(Open(), CancellationToken.None); Console.WriteLine("UNEXPECTED: opened without a certificate"); }

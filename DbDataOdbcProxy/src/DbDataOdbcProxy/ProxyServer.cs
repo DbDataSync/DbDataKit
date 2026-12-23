@@ -152,11 +152,31 @@ public static class ProxyServer
         try
         {
             await ServerJoin.RunAsync(settings.Directory,
-                () => new JoiningServer(JoinProduct(settings.Service), settings.InstanceId(), Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen[0]),
-                    DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate), ConsoleSigningKey.Generate()),
+                () => new JoiningServer(JoinProduct(settings.Service), settings.InstanceId(), JoinName(settings.Service, Dns.GetHostName()), ServerJoin.AddressFor(settings.Listen[0]),
+                    DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate), ConsoleSigningKey.Generate(), Listeners: JoinListeners(settings)),
                 app.Services.GetRequiredService<PendingJoins>(), app.Services.GetRequiredService<SuiteTrustService>().Folder, ct);
         }
         catch (ServerJoinException ex) { throw StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
+    }
+
+    /// <summary>
+    /// The name the console lists the proxy under, which a connection names it by: the machine's name for the 64-bit program, the machine's name and
+    /// <c>-x32</c> for the 32-bit one, so the two programs of one machine have names of their own.
+    /// </summary>
+    public static string JoinName(SuiteService service, string machine)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        return service == SuiteServices.OdbcProxy32 ? machine + "-x32" : machine;
+    }
+
+    /// <summary>
+    /// The listeners the join tells the console of: the Flight listener (<see cref="ProxyProgram.FlightKey"/>), whose port the console publishes with the
+    /// proxy's name, so the services that read through the proxy find it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string[]> JoinListeners(ProxySettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new Dictionary<string, string[]> { [ProxyProgram.FlightKey] = [settings.FlightListen.GetLeftPart(UriPartial.Authority)] };
     }
 
     /// <summary>The product a join token names for this program, the console's word for it: its folder name, <c>proxy-x64</c> or <c>proxy-x32</c>.</summary>
