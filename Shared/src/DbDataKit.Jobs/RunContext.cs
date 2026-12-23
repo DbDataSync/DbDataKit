@@ -169,13 +169,12 @@ internal sealed class RunContext
     }
 
     /// <summary>
-    /// What a reader of the run is told of a failure in <paramref name="where"/>: a job's own verdict (<see cref="TaskFailureException"/>) in its words, any other failure in the classified words of its
-    /// detail, each with the id of the detail an administrator reads.
+    /// What a reader of the run is told of a failure in <paramref name="where"/> (<see cref="ExceptionClassifier.Words"/>), with the id of the detail an administrator reads.
     /// </summary>
     public string Told(Exception exception, string where)
     {
         var detail = KeepFailure(exception, where);
-        return ExceptionClassifier.Unwrap(exception) is TaskFailureException own ? $"{own.Message} (failure {detail.Id})" : detail.Answer;
+        return $"{ExceptionClassifier.Words(exception, detail)} (failure {detail.Id})";
     }
 
     /// <summary>Waits for the details <see cref="KeepFailure"/> is still sending, so they are with the run before it ends.</summary>
@@ -293,7 +292,7 @@ internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogge
     public KeptFailure KeepFailure(Exception exception, string where)
     {
         var detail = context.KeepFailure(exception, where);
-        return new KeptFailure(detail.Id, detail.Words);
+        return new KeptFailure(detail.Id, ExceptionClassifier.Words(exception, detail));
     }
 
     public bool DryRun => dryRun;
@@ -333,8 +332,8 @@ internal sealed class RunLogger(IRunBackend backend, RunContext context) : ILogg
     {
         if (!IsEnabled(logLevel)) return;
         var message = formatter(state, exception);
-        // the exception's own text can hold a value of a row: the log, which everyone who reads the run sees, gets its words and the id of its detail
-        if (exception is not null) message += " " + context.KeepFailure(exception, "the run's log").Answer + ".";
+        // an outside system's text can hold a value of a row: the log, which everyone who reads the run sees, gets the failure's words and the id of its detail
+        if (exception is not null) message += " " + context.Told(exception, "the run's log") + ".";
         backend.Log(logLevel.ToString(), message);
     }
 }

@@ -67,6 +67,21 @@ public sealed record FailureDetail(
             Exceptions: kept);
     }
 
+    /// <summary>
+    /// Whether the chain of <paramref name="exception"/> holds text from outside the process: a driver's failure, the network's or a file system's, whose message can quote a value of a row or a path.
+    /// The message of any other exception was written by code in this process (a refusal, a bug), and every <c>catch</c> that throws its own exception passes the caught one as the inner exception, so a message that
+    /// quotes an outside system's text still has that system's exception in its chain.
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public static bool HoldsOutsideText(Exception exception) =>
+        Chain(exception).Any(e => e is DbException or ConnectionFailureException or System.Net.Http.HttpRequestException or System.Net.Sockets.SocketException or System.IO.IOException or UnauthorizedAccessException or System.Net.WebException);
+
+    /// <summary>
+    /// What a reader who is not an administrator is told of a failure, before its id: the classified words when the chain holds text from outside the process (<see cref="HoldsOutsideText"/>), otherwise the
+    /// outermost exception's type and message. A service's answer to a request uses <see cref="Words"/> alone; a run's record, read by the people who run its tasks, uses this.
+    /// </summary>
+    public string ToldOf(Exception exception) => HoldsOutsideText(exception) || Kind is not null ? Words : $"{exception.GetType().Name}: {exception.Message}";
+
     /// <summary>The exception and its inner exceptions, outermost first; each inner exception of an <see cref="AggregateException"/> with its own chain.</summary>
     private static IEnumerable<Exception> Chain(Exception exception)
     {

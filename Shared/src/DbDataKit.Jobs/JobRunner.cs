@@ -30,10 +30,21 @@ internal static class ExceptionClassifier
     }
 
     /// <summary>
+    /// What everyone who reads a run is told of a failure, before its id. A job's own verdict (<see cref="TaskFailureException"/>) is told in its words. A failure whose chain holds an exception from outside the
+    /// process (a driver's, the network's, a file's) is told in the classified words of <paramref name="detail"/>, since an outside system's text can hold a value from a row or a path; the detail keeps that
+    /// text for an administrator. Any other failure (a refusal of this library, a bug in the job) is told as its type and message (<see cref="DbDataKit.Failures.FailureDetail.ToldOf"/>).
+    /// Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// </summary>
+    public static string Words(Exception ex, DbDataKit.Failures.FailureDetail detail)
+    {
+        ex = Unwrap(ex);
+        return ex is TaskFailureException own ? own.Message : detail.ToldOf(ex);
+    }
+
+    /// <summary>
     /// A <see cref="TaskFailureException"/> says its own kind and its words, which the job wrote for the people who read the run; a <see cref="ConnectionFailureException"/>, or a driver's exception anywhere in the
     /// chain, is classified by the connection (network and timeout are temporary); I/O, timeouts and network errors are temporary; everything else is permanent, because retrying an unknown problem only repeats it.
-    /// Every failure but a job's own verdict reads as the classified words of <paramref name="detail"/>, since an exception's own text can hold a value; the detail keeps that text for an administrator, and its id goes
-    /// with the failure. Design: docs/error-handling.md#who-reads-a-failures-detail
+    /// The words are <see cref="Words"/>; the detail keeps the whole failure for an administrator, and its id goes with the failure. Design: docs/error-handling.md#who-reads-a-failures-detail
     /// </summary>
     public static TaskFailure Failure(Exception ex, string? item, DbDataKit.Failures.FailureDetail detail)
     {
@@ -44,7 +55,7 @@ internal static class ExceptionClassifier
             ConnectionFailureException c => TaskFailure.From(c.Failure, item),
             // a hosted connection's failure is told in the runtime's own words, which hold no value; a driver's failure behind it was kept by the runner, and its id is in the words
             DbDataKit.Connections.Api.ConnectionApiException a => new TaskFailure(KindOf(a), a.Message, item, a.Failure.Code),
-            _ => new TaskFailure(KindOf(ex), detail.Words, item, detail.Kind),
+            _ => new TaskFailure(KindOf(ex), Words(ex, detail), item, detail.Kind),
         };
         return failure with { FailureId = detail.Id };
     }

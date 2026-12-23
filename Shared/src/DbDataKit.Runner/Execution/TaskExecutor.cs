@@ -213,11 +213,13 @@ public sealed partial class TaskExecutor : ITaskRunner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException or InvalidOperationException)
         {
             // the run could not be set up or started: a failed run, not a crash of the executor
-            // the reason can name a path or a value: the log says it in words, and an administrator reads the detail kept with the run
+            // the reason can name a path: an administrator reads the detail kept with the run
             var detail = DbDataKit.Failures.FailureDetail.From(ex, "the start of the task's process", _options.Redactor);
             var kept = TryKeep(new RunStore(_database, _options.Service), runId, detail);
-            end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, "The task could not be started.") { FailureId = kept ? detail.Id : null });
-            log.Note("Error", kept ? $"The task could not be started (failure {detail.Id})." : $"The task could not be started: {ex.Message}");
+            // a refusal of the runner's own (a slot with no login, two Kerberos accounts) is told in its words; a file's or the system's text only to an administrator
+            var told = DbDataKit.Failures.FailureDetail.HoldsOutsideText(ex) ? "The task could not be started." : $"The task could not be started: {ex.Message}";
+            end = new TaskEnd(TaskEndState.Failed, Failure: new TaskFailure(TaskFailureKind.Permanent, told) { FailureId = kept ? detail.Id : null });
+            log.Note("Error", kept ? $"{told} (failure {detail.Id})" : $"The task could not be started: {ex.Message}");
         }
         finally
         {
