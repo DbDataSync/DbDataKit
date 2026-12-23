@@ -7,10 +7,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 ## What exists today
 
-- The old state path: `StateSchema`, `SchemaVersion`, `user_version` handling and the older stores (`UserStore`, `SessionStore`, `InviteStore`,
-  `OneTimeValues`, the legacy `NotificationStore`) are still in `DbDataKit.State`, `DbDataKit.Scheduling` and `DbDataKit.State.Engines`
-  (`StateSchema.cs`, `StateDatabase.cs`, `StateOpener.cs`, `JobStateStore.cs`, `WorkQueueSchema.cs`, the snapshot reader and writer).
-  `SessionAuthRegistration.cs` says the older stores stay "for the identity home, Sync".
 - Code with no caller outside tests: `LineageKeeper` (`DbDataKit.Lineage`), `SyncLineageRuns`, `LocalRunnerState` and `IInitialLoadEnqueuer`
   (`DbDataSync.State`).
 - `DbDataSync/architecture/`: 384 files of phase notes and designs that describe the Sync server (`DbDataSync.Api`) as current.
@@ -42,7 +38,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CODECLEANUP-1 | Delete the old state path (adapter first: every product opens its state through modules) and fix the `SessionAuthRegistration.cs` comment | none | M | nothing references `StateSchema`, `SchemaVersion` or the older stores; the module tests pass on SQLite, SQL Server and PostgreSQL |
 | CODECLEANUP-2 | Delete `LineageKeeper`, `SyncLineageRuns`, `LocalRunnerState` and `IInitialLoadEnqueuer` with their tests, and the comments that name them | none | S | the solution builds; the Lineage and Sync State suites pass; `git grep` finds none of the four names |
 | CODECLEANUP-3 | Comments and docs that describe a deleted server as current: rewrite or remove them (outside `DbDataSync/architecture/`) | none | S | `git grep -n "DbDataSync.Api\|Build server\|Store server"` outside history files lists only the release notes |
 | CODECLEANUP-4 | `DbDataSync/architecture/` is deleted except `staging-value-types.md` and `runner-coverage-matrix.md`, which the Transfer README and Sync's docs cite | none | S | the folder holds only those two files, and `check_docs_commands.py` passes |

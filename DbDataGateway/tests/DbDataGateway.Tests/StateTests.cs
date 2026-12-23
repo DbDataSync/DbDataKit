@@ -43,7 +43,7 @@ public sealed class StateTests(GatewayFixture gateway) : IClassFixture<GatewayFi
     {
         using var connection = state.OpenConnection();
         using var registry = connection.CreateCommand();
-        registry.CommandText = $"SELECT module, version FROM {state.Layout!.Registry};";
+        registry.CommandText = $"SELECT module, version FROM {state.Layout.Registry};";
         using var reader = registry.ExecuteReader();
         var recorded = new Dictionary<string, long>();
         while (reader.Read()) recorded[reader.GetString(0)] = Convert.ToInt64(reader.GetValue(1));

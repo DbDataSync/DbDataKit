@@ -111,7 +111,7 @@ public sealed class StateSettingsReaderTests : IDisposable
 
         var database = StateOpener.Open(settings, Path.Combine(_directory, "state.db"), [Things()]);
 
-        Assert.Equal("mine_thing", database.Layout!.Table("things", "thing"));
+        Assert.Equal("mine_thing", database.Layout.Table("things", "thing"));
         Assert.Equal("dbdatakit_modules", database.Layout.Registry);
     }
 

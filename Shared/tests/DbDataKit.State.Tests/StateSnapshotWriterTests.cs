@@ -43,7 +43,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
     private StateDatabase Open(string engine, params StateModule[] modules) => _engines.Create(engine).Open(modules, StateScope.Standalone, time: _clock);
 
     private static Task<SnapshotResult> Export(StateDatabase database, string directory, StateModule[]? modules = null, SnapshotOptions? options = null, IProgress<SnapshotProgress>? progress = null, CancellationToken ct = default) =>
-        StateSnapshotWriter.WriteAsync(database, modules ?? [.. database.Layout!.Namespaces.Select(n => n.Module)], StateScope.Standalone, directory, options ?? SnapshotOptions.Default, progress, ct);
+        StateSnapshotWriter.WriteAsync(database, modules ?? [.. database.Layout.Namespaces.Select(n => n.Module)], StateScope.Standalone, directory, options ?? SnapshotOptions.Default, progress, ct);
 
     private static long Count(StateDatabase database, string module, string table)
     {
@@ -95,7 +95,7 @@ public sealed partial class StateSnapshotWriterTests : IDisposable
         Assert.Equal(StateValues.FormatTime(_clock.GetUtcNow()), files.Root.GetProperty("created_at").GetString());
 
         // every module of the layout, in the layout's (dependency) order, every table of each
-        var layout = database.Layout!;
+        var layout = database.Layout;
         Assert.Equal(layout.Namespaces.Select(n => n.Module.Name), files.Modules.Select(m => m.GetProperty("name").GetString()));
         foreach (var module in files.Modules)
         {

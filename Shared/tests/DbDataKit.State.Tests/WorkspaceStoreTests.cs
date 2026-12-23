@@ -60,7 +60,7 @@ public sealed class WorkspaceStoreTests : IDisposable
     public void The_layout_has_every_table_in_the_namespace_of_the_module(string engine)
     {
         var (_, database, _) = Open(engine);
-        Assert.Equal("workspace", database.Layout!.Namespace(WorkspaceModule.Name).Module.Name);
+        Assert.Equal("workspace", database.Layout.Namespace(WorkspaceModule.Name).Module.Name);
         Assert.Equal(2, Assert.Single(database.RegisteredModules(), m => m.Module == "workspace").Version);
         foreach (var table in new[] { "project", "workspace", "workspace_event", "build" }) Assert.Equal(0, Count(database, table));
     }

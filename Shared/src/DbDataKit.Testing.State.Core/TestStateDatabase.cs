@@ -179,6 +179,7 @@ public sealed class TestStateDatabase : IDisposable
     /// </summary>
     public void MakeLegacy(params string[] statements)
     {
+        if (!IsServer && Path.GetDirectoryName(Path.GetFullPath(RealConnection)) is { } folder) Directory.CreateDirectory(folder);
         using var connection = OpenConnection();
         foreach (var statement in statements) Run(connection, statement);
         if (IsServer)

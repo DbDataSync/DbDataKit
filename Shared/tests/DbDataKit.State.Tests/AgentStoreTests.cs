@@ -55,7 +55,7 @@ public sealed class AgentStoreTests : IDisposable
     public void The_layout_has_every_table_in_the_namespace_of_the_module(string engine)
     {
         var (_, database, _) = Open(engine);
-        Assert.Equal("agents", database.Layout!.Namespace(AgentsModule.Name).Module.Name);
+        Assert.Equal("agents", database.Layout.Namespace(AgentsModule.Name).Module.Name);
         Assert.Equal(8, Assert.Single(database.RegisteredModules(), m => m.Module == "agents").Version);
         foreach (var table in new[] { "conversation", "turn_text", "turn_record", "audit_event", "approval", "memory", "evaluation_run", "evaluation_case", "mcp_client", "mcp_client_token" }) Assert.Equal(0, Count(database, table));
     }

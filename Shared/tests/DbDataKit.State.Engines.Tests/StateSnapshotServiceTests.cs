@@ -257,7 +257,7 @@ public sealed class StateSnapshotServiceTests : IDisposable
         using (var connection = database.OpenConnection())
         {
             using var bump = connection.CreateCommand();
-            bump.CommandText = $"UPDATE {database.Layout!.Registry} SET version = version + 1 WHERE module = 'payloads';";
+            bump.CommandText = $"UPDATE {database.Layout.Registry} SET version = version + 1 WHERE module = 'payloads';";
             bump.ExecuteNonQuery();
         }
 

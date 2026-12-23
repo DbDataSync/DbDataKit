@@ -175,7 +175,7 @@ internal static class StateEndpoints
         if (registered.Count == 0)
             throw new StateServiceException(StateServiceRefusal.NotAStateDatabase, $"{Capital(endpoint.Describe())} has no module registry: it is empty or not a state database. Check that the settings name the database the product really uses.");
 
-        foreach (var ns in database.Layout!.Namespaces)
+        foreach (var ns in database.Layout.Namespaces)
         {
             var scope = ns.ScopeName ?? "install";
             var row = registered.FirstOrDefault(r => r.Module == ns.Module.Name && r.Scope == scope);
