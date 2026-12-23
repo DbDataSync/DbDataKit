@@ -44,7 +44,7 @@ public sealed class TuiSession(IApplication app, ICommandHost host, TuiOptions o
     public string? EnsureTarget()
     {
         if (Target != null) return Target;
-        var config = DbDataBuild.Models.ProjectConfigLoader.LoadFromProject(ProjectRoot, new List<DbDataBuild.Core.Diagnostic>());
+        var config = DbDataKit.Build.Models.ProjectConfigLoader.LoadFromProject(ProjectRoot, new List<DbDataKit.Build.Core.Diagnostic>());
         if (config.DefaultConnections.Count == 1) return Target = config.DefaultConnections[0];
         if (config.DefaultConnections.Count == 0) return null;
         var choice = MessageBox.Query(App, "Which target?", "This project builds for several targets. Work on:", [.. config.DefaultConnections]);

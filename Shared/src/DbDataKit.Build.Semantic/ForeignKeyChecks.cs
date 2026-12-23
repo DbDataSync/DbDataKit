@@ -1,7 +1,7 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>
 /// The data checks of the foreign keys the models declare (plan 19 J29), the same two a semantic relationship gets: every non-NULL key of the model that declares it exists in the target (orphans), and the target has one row

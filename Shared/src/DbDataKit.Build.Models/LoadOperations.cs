@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>The closed library of load strategies (DESIGN.md 6.6).</summary>
 public static class LoadStrategies

@@ -1,9 +1,9 @@
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>Reads the audit tables and builds the per-column history (DESIGN.md 12.3), including which inconsistencies an operator has acknowledged.</summary>
 internal static class HistoryReader

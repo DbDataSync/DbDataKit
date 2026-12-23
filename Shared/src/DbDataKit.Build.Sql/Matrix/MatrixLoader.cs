@@ -1,10 +1,10 @@
 using System.Reflection;
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
-using DbDataBuild.Sql.Ast;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
+using DbDataKit.Build.Sql.Ast;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Sql.Matrix;
+namespace DbDataKit.Build.Sql.Matrix;
 
 /// <summary>Loads matrix/constructs.yml and matrix/covered.yml (embedded in the assembly, or read from a directory) with strict YAML rules.</summary>
 public static class MatrixLoader

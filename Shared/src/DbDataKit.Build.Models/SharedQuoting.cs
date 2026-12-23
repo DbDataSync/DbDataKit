@@ -1,6 +1,6 @@
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Identifier quoting for the engines Build writes to, taken from the shared dialects (plan 13, B01) so every product quotes a name the same way and refuses the same names (empty, control characters).</summary>
 public static class SharedQuoting

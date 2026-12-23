@@ -1,12 +1,12 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
-using DbDataBuild.Define;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using DbDataKit.Catalog;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project import` (effect: target read-only; with --write it also writes mapped models under `models/`). Reads the columns, types, nullability and primary key of tables and views in the

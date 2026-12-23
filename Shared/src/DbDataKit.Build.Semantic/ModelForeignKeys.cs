@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Semantic;
+namespace DbDataKit.Build.Semantic;
 
 /// <summary>
 /// The foreign keys a built model declares (`foreign_keys:`, plan 19 J29), checked against the other models of the project: the target is a model, the referenced columns are columns it declares, and they are its

@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// Reads and checks the hook scripts of a model for one target (DESIGN.md 8, hooks). Every problem is DDB-323 (or a group problem from the resolver), reported before

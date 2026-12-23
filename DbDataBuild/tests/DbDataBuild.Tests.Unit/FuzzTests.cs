@@ -1,10 +1,11 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -268,7 +269,7 @@ public class FuzzTests
         // found by the plan-file fuzz: a file cut off mid-structure made YamlDotNet throw EndOfStreamException, which the reader did not catch
         const string doc = "a:\n  - b: [1, 2]\n    c: {d: e, f: \"g\"}\nh: |\n  text\n  more\ni: 'q'\n";
         for (var n = 0; n <= doc.Length; n++)
-            DbDataBuild.Models.Yaml.StrictYamlReader.Read(doc[..n], "x.yml", new List<Diagnostic>());
+            DbDataKit.Build.Models.Yaml.StrictYamlReader.Read(doc[..n], "x.yml", new List<Diagnostic>());
     }
 
     [Fact]

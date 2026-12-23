@@ -1,6 +1,6 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 public static class ModelKinds
 {

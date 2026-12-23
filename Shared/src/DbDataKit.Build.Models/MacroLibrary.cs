@@ -1,9 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>One `CREATE MACRO` (or `CREATE FUNCTION`, DuckDB's other name for it) or `CREATE TYPE` statement of a file under `macros/`.</summary>
 /// <param name="Name">As written, with its schema name when it has one (`finance.net`).</param>

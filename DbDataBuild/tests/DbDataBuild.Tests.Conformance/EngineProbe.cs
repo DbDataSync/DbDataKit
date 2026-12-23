@@ -1,12 +1,13 @@
 using System.Globalization;
-using DbDataBuild.Core;
-using DbDataBuild.Lowering;
-using DbDataBuild.Sql;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.DuckDb;
-using DbDataBuild.Targets.Rules;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Lowering;
+using DbDataKit.Build.Sql;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.DuckDb;
+using DbDataKit.Build.Targets.Rules;
 using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Conformance;
 
@@ -83,7 +84,7 @@ public sealed class EngineProbe : IDisposable
     }
 
     /// <summary>What the tool would send the engine for this query, or the lowering's refusal.</summary>
-    public (string? Sql, string? Refused) Render(string sql, DbDataBuild.Core.RewritePolicy? rewrites = null)
+    public (string? Sql, string? Refused) Render(string sql, DbDataKit.Build.Core.RewritePolicy? rewrites = null)
     {
         try
         {

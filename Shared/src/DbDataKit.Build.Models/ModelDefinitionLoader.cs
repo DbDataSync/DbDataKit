@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Loads and validates one model definition (.yml). All problems are reported in one pass.</summary>
 public static class ModelDefinitionLoader

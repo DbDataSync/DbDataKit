@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 public sealed record DecisionRow(string Id, string Owner, string Kinds, string When, string Result, string? Risk, string? Code, string? Test);
 

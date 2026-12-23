@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>Loads <c>dbdatabuild.yml</c> with the strict YAML rules. Keys that are absent take the built-in default; nothing is inferred.</summary>
 public static class ProjectConfigLoader

@@ -1,7 +1,8 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Models.Yaml;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

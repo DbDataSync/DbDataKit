@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using DuckDB.NET.Data;
 
-namespace DbDataBuild.Targets.DuckDb;
+namespace DbDataKit.Build.Targets.DuckDb;
 
 public sealed record DuckColumn(string Name, string Type, bool Nullable);
 

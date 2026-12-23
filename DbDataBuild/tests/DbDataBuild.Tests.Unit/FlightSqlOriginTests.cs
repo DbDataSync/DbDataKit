@@ -4,10 +4,11 @@ using System.Security.Authentication;
 using Apache.Arrow;
 using Apache.Arrow.Types;
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.State;
 using Grpc.Core;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

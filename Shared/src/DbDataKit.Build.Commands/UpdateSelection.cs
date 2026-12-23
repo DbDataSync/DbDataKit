@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// What `project update` was asked to look at: every model of the project (no selector), or the ones the selectors name. The selectors are the model grammar of every other command (`ProjectContext.SelectModels`,

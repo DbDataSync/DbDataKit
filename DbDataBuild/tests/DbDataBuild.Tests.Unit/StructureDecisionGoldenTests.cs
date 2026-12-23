@@ -1,11 +1,12 @@
 using System.Text;
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
-using DbDataBuild.Targets;
-using DbDataBuild.Targets.Ddl;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
+using DbDataKit.Build.Targets;
+using DbDataKit.Build.Targets.Ddl;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -13,7 +14,7 @@ namespace DbDataBuild.Tests.Unit;
 /// <summary>
 /// Characterization of Build's structure decisions (plan 19, H01): for every template project and both engines, what the planner decides when nothing exists (create), when every table has the declared columns but no index or view was recorded, and when a table has lost its last
 /// column (add), had its first sized column widened or its last column's nullability flipped (alter, or rebuild where the engine cannot). The decisions are recorded as golden files before <c>DbDataKit.Schema</c> takes the structure code
-/// out of <c>DbDataBuild.Planning</c> (H02): the goldens must not change when it moves. Review a change with <c>UPDATE_GOLDEN=1</c> and read the diff.
+/// out of <c>DbDataKit.Build.Planning</c> (H02): the goldens must not change when it moves. Review a change with <c>UPDATE_GOLDEN=1</c> and read the diff.
 /// </summary>
 public class StructureDecisionGoldenTests
 {

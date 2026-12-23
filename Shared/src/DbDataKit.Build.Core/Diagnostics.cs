@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 public enum Severity { Error, Warning, Note }
 

@@ -1,6 +1,7 @@
-using DbDataBuild.Execution;
-using DbDataBuild.State;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.State;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -17,7 +18,7 @@ public class TrackingConformanceTests
         LoginSettings.FromEnvironment(e.Name, which, _ => e.ConnectionString).Settings!;
 
     private static async Task<MutationGate> GateAsync(Engine e, StatementKind permitted, MemoryStatementLog? log = null) =>
-        await MutationGate.OpenAsync(Login(e, DbDataBuild.Execution.Login.Write), "test", permitted, log ?? new MemoryStatementLog(), Guid.NewGuid());
+        await MutationGate.OpenAsync(Login(e, DbDataKit.Build.Execution.Login.Write), "test", permitted, log ?? new MemoryStatementLog(), Guid.NewGuid());
 
     private const string SchemaName = "dbdatabuild";
 
@@ -26,7 +27,7 @@ public class TrackingConformanceTests
     {
         await using var engine = EngineEnv.Require(name);
         await engine.StartAsync();
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
 
         Assert.Equal(TrackingState.Missing, (await TrackingStore.StatusAsync(read, name, SchemaName)).State);
         await using (var gate = await GateAsync(engine, StatementKind.Tracking))
@@ -51,7 +52,7 @@ public class TrackingConformanceTests
         await engine.StartAsync();
         await using (var gate = await GateAsync(engine, StatementKind.Tracking)) await TrackingStore.InitAsync(gate, name, SchemaName);
         await engine.ExecAsync($"UPDATE {engine.QuoteIdent(SchemaName)}.{engine.QuoteIdent("tracking_version")} SET {engine.QuoteIdent("version")} = 99");
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var status = await TrackingStore.StatusAsync(read, name, SchemaName);
         Assert.Equal(new TrackingStatus(TrackingState.UnknownLayout, 99), status);
         Assert.Equal("DDB-505", status.AsDiagnostic(SchemaName)!.Code);
@@ -68,7 +69,7 @@ public class TrackingConformanceTests
         await engine.ExecAsync($"CREATE TABLE marts.{q("fct")} ({q("id")} BIGINT NOT NULL, {q("label")} {engine.ColumnType("VARCHAR(20)")} NULL, {q("amount")} {money} NULL, {q("at")} {engine.ColumnType("TIMESTAMP")} NOT NULL)");
         await engine.ExecAsync($"CREATE INDEX ix_fct_id ON marts.{q("fct")} ({q("id")})");
         await engine.ExecAsync($"CREATE VIEW marts.{q("v_fct")} AS SELECT {q("id")} FROM marts.{q("fct")}");
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
 
         var first = await CatalogReader.ReadObjectsAsync(read, name, "marts");
         var fct = first["marts.fct"];
@@ -114,7 +115,7 @@ public class TrackingConformanceTests
         var q = engine.QuoteIdent;
         await engine.ExecAsync(name == EngineNames.Postgres ? "CREATE SCHEMA marts" : "EXEC('CREATE SCHEMA marts')");
         await engine.ExecAsync($"CREATE TABLE marts.{q("fct")} ({q("id")} BIGINT NOT NULL)");
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         await using (var g = await GateAsync(engine, StatementKind.Tracking)) await TrackingStore.InitAsync(g, name, SchemaName);
 
         ObjectShape? Live(IReadOnlyDictionary<string, ObjectShape> all) => all.GetValueOrDefault("marts.fct");
@@ -169,7 +170,7 @@ public class TrackingConformanceTests
     {
         await using var engine = EngineEnv.Require(EngineNames.Postgres);
         await engine.StartAsync();
-        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+        await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
         var rows = await read.QueryAsync("SELECT current_setting('default_transaction_read_only')");
         Assert.Equal("on", rows.Single().Single());
     }
@@ -184,7 +185,7 @@ public class TrackingConformanceTests
         try
         {
             TestFiles.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), $"defaults: {{connections: [{name}]}}\ntracking: {{ connection: {name}, schema: ddb_cli }}\n");
-            Func<string, string?> env = v => v == LoginSettings.VariableName(name, DbDataBuild.Execution.Login.Write) ? engine.ConnectionString : null;
+            Func<string, string?> env = v => v == LoginSettings.VariableName(name, DbDataKit.Build.Execution.Login.Write) ? engine.ConnectionString : null;
             for (var run = 1; run <= 2; run++) // the second run is a no-op, not an error
             {
                 var o = new StringWriter();
@@ -193,7 +194,7 @@ public class TrackingConformanceTests
                 Assert.Equal("", e.ToString());
                 Assert.Contains("The tracking tables are ready.", o.ToString());
             }
-            await using var read = await ReadSession.OpenAsync(Login(engine, DbDataBuild.Execution.Login.Read));
+            await using var read = await ReadSession.OpenAsync(Login(engine, DbDataKit.Build.Execution.Login.Read));
             Assert.Equal(new TrackingStatus(TrackingState.Ready, TrackingSchema.Version), await TrackingStore.StatusAsync(read, name, "ddb_cli"));
 
             var logs = Directory.GetFiles(Path.Combine(dir, ".dbdatabuild", "statement-log"), "*.jsonl");

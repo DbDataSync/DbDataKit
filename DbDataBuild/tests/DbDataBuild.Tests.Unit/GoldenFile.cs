@@ -1,3 +1,4 @@
+using DbDataKit.Build.Commands;
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>

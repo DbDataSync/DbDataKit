@@ -1,7 +1,7 @@
 using DbDataKit.Dialect;
 using DbDataKit.Transfer;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>A column of the rows being copied: its name and its declared logical type, which decides what the values are made into on the way.</summary>
 public sealed record TransferColumn(string Name, string LogicalType);

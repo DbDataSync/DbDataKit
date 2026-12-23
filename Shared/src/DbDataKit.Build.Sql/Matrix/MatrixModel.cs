@@ -1,6 +1,6 @@
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Sql.Matrix;
+namespace DbDataKit.Build.Sql.Matrix;
 
 /// <summary>Status tiers of DESIGN.md 7.1.</summary>
 public enum SupportStatus { Native, Translated, Approximated, Emulated, Unsupported, Unverified }

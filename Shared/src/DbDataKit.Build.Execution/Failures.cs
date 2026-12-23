@@ -5,7 +5,7 @@ using DbDataKit.Connections.Postgres;
 using DbDataKit.Connections.SqlServer;
 using DbDataKit.Dialect;
 
-namespace DbDataBuild.Execution;
+namespace DbDataKit.Build.Execution;
 
 /// <summary>
 /// What went wrong with a driver, described without the driver's message (which can quote data, a path or a user name): the exception's type and an error number, and for the failures a person can

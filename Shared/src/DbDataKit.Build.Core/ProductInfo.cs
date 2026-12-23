@@ -1,4 +1,4 @@
-namespace DbDataBuild.Core;
+namespace DbDataKit.Build.Core;
 
 /// <summary>Single source for every product-derived name, so a rename is mechanical.</summary>
 public static class ProductInfo
@@ -14,7 +14,6 @@ public static class ProductInfo
     public const string DialectLockFile = "dialects.lock.yml";
     public const string TrackingSchemaName = "dbdatabuild";
     public const string DiagnosticPrefix = "DDB-";
-    public const string NamespacePrefix = "DbDataBuild";
 
     /// <summary>
     /// The release's version: the one `scripts/publish.sh` stamps (`VERSION`), and in a development build the one in Directory.Build.props, which a release bumps. It is in plans, in the JSON documents and in

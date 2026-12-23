@@ -1,7 +1,7 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models.Yaml;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models.Yaml;
 
-namespace DbDataBuild.Models;
+namespace DbDataKit.Build.Models;
 
 /// <summary>A cell of a test row. <c>Text</c> is the value as written (always a string, cast by DuckDB to the column's declared type); null is SQL NULL.</summary>
 public sealed record TestValue(string? Text, int Line);

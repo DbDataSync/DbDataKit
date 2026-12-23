@@ -48,7 +48,7 @@ naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd lik
 reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
 removes the verbs marked remove and the three programs.
 
-Totals: keep 87, operation 144, remove 32, of 263.
+Totals: keep 79, operation 144, remove 40, of 263.
 
 ### dbdatakit-console (the console and the identity home): keep 15, operation 19, remove 16
 
@@ -87,12 +87,12 @@ Operation:
 - `project create`, `project list`, `workspace list` [person, tests]: AGENTTOOLS-8 (the Workspace's project screens).
 - `outbound show|set|clear` (3) [person, tests]: AGENTTOOLS-8, the outbound list on the Workspaces page.
 
-### dbdatakit-runner: keep 17, operation 23, remove 0
+### dbdatakit-runner: keep 13, operation 23, remove 4
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, person, tests; the console prints `pair`, the join command].
-- `state ...` (10), `cert show|ensure|check|renew` (4), `health check` [person, tests].
+- `state ...` (10), `health check` [person, tests].
 
 Operation:
 
@@ -108,12 +108,17 @@ Operation:
   build and test in AGENTTOOLS-8.
 - `lineage graph|impact|provenance|where|on|runs` (6) [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
-### dbdatakit-gateway: keep 31, operation 41, remove 2
+Remove:
+
+- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+  suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
+
+### dbdatakit-gateway: keep 27, operation 41, remove 6
 
 Keep:
 
 - `server run`, `pair` (2) [the host service, Dockerfile, person, tests]: `pair` is the join command the console gives.
-- `cert show|ensure|check|renew` (4), `state ...` (10), `health check` [Dockerfile, person, tests].
+- `state ...` (10), `health check` [Dockerfile, person, tests].
 - `secret set|list|delete|check|rotate-key|export|import|protect` (8) [person, tests]: the server's own store, for the bootstrap and recovery
   secrets it needs before it reaches the console (its state login, its TLS certificate's password).
 - `identity client-add`, `identity invite` [person, tests]: the first console and the first person of the home it serves.
@@ -137,6 +142,8 @@ Remove:
 
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
+- `cert show|ensure|check|renew` (4) [tests]: nothing runs them; the service makes and renews its own certificate at start, the signer renews its
+  suite certificate, and expiry shows on Monitoring and `GET /api/v1/certificate` (answer from the owner, 2026-12-23: "remove the cert commands from both").
 
 ### dbdatastore: keep 0, operation 2, remove 0
 
@@ -223,7 +230,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-6 | Remove `dbdatabuild` (with its TUI, `DbDataBuild.Tui`), `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove (a verb whose line names another task, goes with that task); their packaging in `dist/` (Scoop, install scripts), their docs and tests. What `DbDataKit.Build.Commands` embeds from `DbDataBuild/` (the starter templates under `DbDataBuild/templates/` and the support matrix) and Build's reference pages (`DbDataBuild/docs/reference/`) move wherever this task puts Build's docs. Build's web page goes with the program: `DbDataBuild/src/DbDataBuild.Cli/Web/`, `ToolSurface`, the page's tests (`WebServerTests`, `WebActionsTests`, `OneTimeLinkTests`, `WebApplyConformanceTests`), its Playwright suite `DbDataBuild/tests/DbDataBuild.Web.Tests` and its section of `DbDataBuild/DESIGN.md` (9.7, "The web page") | CLI-4, CLI-5, CLI-12, CLI-13, AUTHORING-33, AUTHORING-34, AUTHORING-35, AUTHORING-36 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
-| CLI-10 | The engine's namespaces in `Shared/src/DbDataKit.Build.*` (`DbDataBuild.Models`, `DbDataBuild.Planning` and the others) become `DbDataKit.Build.*` with their callers and tests. `CliApp`'s forwarding to the engine (its exit constants and its compile) is left to CLI-6, which deletes the program | none | S | Build's tests pass with no `DbDataBuild.*` namespace left in `Shared/src/DbDataKit.Build.*`, in CI |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |

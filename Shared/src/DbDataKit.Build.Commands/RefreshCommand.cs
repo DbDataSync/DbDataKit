@@ -1,13 +1,13 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using DbDataBuild.Apply;
-using DbDataBuild.Core;
-using DbDataBuild.Execution;
-using DbDataBuild.Models;
-using DbDataBuild.Planning;
-using DbDataBuild.State;
+using DbDataKit.Build.Apply;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Execution;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Planning;
+using DbDataKit.Build.State;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection refresh [connection] [plan] [selector ...]`: run the loads of a refresh plan that `project compile` wrote (`rendered/&lt;connection&gt;/refresh/&lt;plan&gt;.yml`, the loads it names in
@@ -222,7 +222,7 @@ internal static class RefreshCommand
                     return await AuditLog.LastPlanRunLoadsAsync(own ?? data!, scope, planName);
                 }).GetAwaiter().GetResult();
             }
-            catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"--only-failed could not read the last run of `{planName}` ({ex.GetType().Name}{DbDataBuild.Execution.Failures.Number(ex)})."); return CommandExit.Findings; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { error.WriteLine($"--only-failed could not read the last run of `{planName}` ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)})."); return CommandExit.Findings; }
             if (last.EventId == null) { error.WriteLine($"No run of `{planName}` is recorded on `{connection.Name}`, so there is nothing to repeat. Run the plan first."); return CommandExit.Usage; }
             var again = items.Where(i => last.Loads.Any(l => l.Model == i.Entry.Model && l.Membership == i.Membership && LoadStatus.NeedsAnotherRun(l.Status))).ToList();
             output.WriteLine($"--only-failed: the last run of `{planName}` is {last.EventId}; {again.Count} of its {last.Loads.Count} load(s) did not end done.");
@@ -676,7 +676,7 @@ internal sealed record OriginAccess(ProjectConfig Config, Func<string, string?> 
             return null;
         }
         catch (GateRefusedException ex) { return ex.Diagnostic.Found; }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return $"it could not be reached ({DbDataBuild.Execution.Failures.Describe(ex)})."; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return $"it could not be reached ({DbDataKit.Build.Execution.Failures.Describe(ex)})."; }
     }
 }
 
@@ -723,7 +723,7 @@ internal static class RefreshChecks
             }
             case RefreshCheck.Live:
             {
-                var schemas = expected.Select(r => DbDataBuild.Targets.Ddl.DdlGenerator.Split(r.Object).SchemaName);
+                var schemas = expected.Select(r => DbDataKit.Build.Targets.Ddl.DdlGenerator.Split(r.Object).SchemaName);
                 var snapshot = await TargetSnapshotReader.ReadAsync(data, tracking, scope, engine, schemas);
                 foreach (var r in expected)
                 {

@@ -1,7 +1,8 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Execution;
+using DbDataKit.Build.Execution;
 using DbDataKit.Transfer;
 using Xunit;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -216,7 +217,7 @@ public partial class ApplyConformanceTests
             Assert.Equal(max + 1, await Valued("SAP|4"));
 
             // a repair whose guard fails (the map changed between the read and the write) rolls everything back, the log row included
-            var write = LoginSettings.FromEnvironment(name, DbDataBuild.Execution.Login.Write, run.Env).Settings!;
+            var write = LoginSettings.FromEnvironment(name, DbDataKit.Build.Execution.Login.Write, run.Env).Settings!;
             var rows = await Map(); var logRows = await LogRows();
             var taken = rows.Single(p => p.Value == "SAP|4").Key;
             var script = KeyMapRepairScript.Build(name, new KeyMapTables(name, "marts", "customer_key"), KeyMapOperation.Add, 555, "SAP\u001f4", false, "race", Guid.NewGuid(), "the text already has an integer");

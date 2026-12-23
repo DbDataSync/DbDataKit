@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

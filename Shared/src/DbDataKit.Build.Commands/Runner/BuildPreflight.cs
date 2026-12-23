@@ -6,7 +6,7 @@ using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.State;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Commands.Runner;
 
 /// <summary>
 /// The refresh package's preflight (Design: docs/publishing.md#preflight-before-activation): the status of each connection the plans use (`connection status`, read only, with the read logins), turned into findings a control service

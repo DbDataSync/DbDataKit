@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.Targets.Loaders;
+namespace DbDataKit.Build.Targets.Loaders;
 
 /// <summary>
 /// The strategy statements of DESIGN.md 6.6, shared across engines. Every script stages the query result once into a temporary table (so

@@ -1,8 +1,8 @@
 using System.Text;
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
 
-namespace DbDataBuild.Planning;
+namespace DbDataKit.Build.Planning;
 
 /// <summary>The readable rendering of a plan (DESIGN.md 10.2): what will run, why, what was decided, what is blocked, and what was noticed but not done.</summary>
 public static class PlanReport

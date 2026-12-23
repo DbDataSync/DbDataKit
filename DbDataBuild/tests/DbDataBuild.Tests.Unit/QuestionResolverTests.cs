@@ -1,5 +1,6 @@
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -202,7 +203,7 @@ public class QuestionResolverTests
         Assert.StartsWith("answers:\n  - id: Q-history-marts.fct_orders.discount_code\n", yaml);   // sorted by id
 
         var diags = new List<Diagnostic>();
-        var file = DbDataBuild.Models.AnswerFileLoader.Load(yaml, "plan-answers.yml", diags);
+        var file = DbDataKit.Build.Models.AnswerFileLoader.Load(yaml, "plan-answers.yml", diags);
         Assert.Empty(diags.Select(DiagnosticFormatter.Format));
         var again = QuestionResolver.Resolve(qs, file, "plan-answers.yml");
         Assert.True(again.Complete);

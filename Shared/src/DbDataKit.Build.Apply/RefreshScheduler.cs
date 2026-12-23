@@ -1,4 +1,4 @@
-namespace DbDataBuild.Apply;
+namespace DbDataKit.Build.Apply;
 
 /// <summary>
 /// Decides when each unit of a refresh may start (docs/research/refresh-plans.md, section 6): a unit starts once every unit it depends on has finished, in the order of the plan among those that are ready, with at most

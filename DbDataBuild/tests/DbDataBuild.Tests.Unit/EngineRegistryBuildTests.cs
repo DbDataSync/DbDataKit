@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 using DbDataKit.Connections.Descriptor;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;
@@ -39,7 +40,7 @@ public class EngineRegistryBuildTests
     public void The_build_targets_of_the_registry_are_the_engines_the_tool_builds_tables_on()
     {
         var targets = EngineRegistry.Builtin.Supporting(EngineRoles.BuildTarget, EngineSupport.Unverified).Select(e => e.Id).Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(DbDataBuild.Models.TargetNames.All.Order(StringComparer.Ordinal), targets);
+        Assert.Equal(DbDataKit.Build.Models.TargetNames.All.Order(StringComparer.Ordinal), targets);
     }
 
     [Theory]

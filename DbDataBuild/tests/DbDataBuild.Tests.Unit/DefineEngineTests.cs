@@ -1,9 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Core.Questions;
-using DbDataBuild.Define;
-using DbDataBuild.Models;
-using DbDataBuild.Sql.Matrix;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Core.Questions;
+using DbDataKit.Build.Define;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sql.Matrix;
 using static DbDataBuild.Tests.Unit.SchemaConformanceTests;
+using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
 namespace DbDataBuild.Tests.Unit;

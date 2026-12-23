@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using static DbDataBuild.Tests.Unit.TestSupport;
+using DbDataKit.Build.Commands;
 
 namespace DbDataBuild.Tests.Unit;
 

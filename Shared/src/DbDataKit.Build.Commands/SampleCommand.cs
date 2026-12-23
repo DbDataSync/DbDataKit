@@ -1,10 +1,10 @@
-using DbDataBuild.Core;
-using DbDataBuild.Models;
-using DbDataBuild.Sample;
-using DbDataBuild.Sql.Analysis;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Models;
+using DbDataKit.Build.Sample;
+using DbDataKit.Build.Sql.Analysis;
 using DbDataKit.SampleData;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild project sample` (DESIGN.md 15.2). Effect class: offline only. Runs models on generated or supplied sample data in an in-memory DuckDB and shows what they return.

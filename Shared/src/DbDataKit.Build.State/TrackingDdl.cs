@@ -1,8 +1,8 @@
-using DbDataBuild.Core;
+using DbDataKit.Build.Core;
 using System.Text;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.State;
+namespace DbDataKit.Build.State;
 
 /// <summary>One statement of the init script. The id is stable, so the statement log and a reviewer can refer to it.</summary>
 public sealed record InitStatement(string Id, string Description, string Text);
@@ -49,7 +49,7 @@ internal sealed class TSqlTrackingDdl(string target, bool unverified) : ITrackin
 {
     public string Target => target;
     public bool Unverified => unverified;
-    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote(EngineNames.SqlServer, id);
+    public string Quote(string id) => DbDataKit.Build.Models.SharedQuoting.Quote(EngineNames.SqlServer, id);
 
     // Fabric has no NVARCHAR, and its keys must be declared NONCLUSTERED ... NOT ENFORCED (Microsoft's T-SQL surface area page, 2026-09-30).
     private string Native(TrackingType t) => t switch
@@ -169,7 +169,7 @@ internal sealed class PostgresTrackingDdl : ITrackingDdl
 {
     public string Target => EngineNames.Postgres;
     public bool Unverified => false;
-    public string Quote(string id) => DbDataBuild.Models.SharedQuoting.Quote(EngineNames.Postgres, id);
+    public string Quote(string id) => DbDataKit.Build.Models.SharedQuoting.Quote(EngineNames.Postgres, id);
 
     private static string Native(TrackingType t) => t switch
     {

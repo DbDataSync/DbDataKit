@@ -1,8 +1,8 @@
 using System.Text.Json;
-using DbDataBuild.Core;
-using DbDataBuild.Sql.Ast;
+using DbDataKit.Build.Core;
+using DbDataKit.Build.Sql.Ast;
 
-namespace DbDataBuild.Sql.Matrix;
+namespace DbDataKit.Build.Sql.Matrix;
 
 /// <summary>
 /// Named AST predicates for constructs that are clause-level or conditional rather than a single node tag.

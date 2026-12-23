@@ -1,6 +1,6 @@
-using DbDataBuild.Models;
+using DbDataKit.Build.Models;
 
-namespace DbDataBuild.State;
+namespace DbDataKit.Build.State;
 
 /// <summary>One column of a live table as the importer saw it: the native type, the logical type it maps to (if any), and how faithful that is.</summary>
 public sealed record ImportedColumn(string Name, string NativeType, string? LogicalType, TypeFit Fit, string Reason, bool Nullable);
