@@ -373,6 +373,20 @@ nothing is dropped silently: Ana opens a draft with a format-1 cache of `crm` an
 format 1 and to delete it, and she deletes it and refreshes both. The draft's check, the Catalog tab, a sync project's Provisioning tab and
 `import --from-cache` refuse it the same way.
 
+**A build project's mapped models are updated from the cache.** In the Workspace, Build's `project update` and `project model update` compare each
+mapped model in scope with its table as the draft's `catalog-cache.yaml` describes it, the way `project import --from-cache` reads it. The Workspace
+opens no connection for this and needs no `dbdatabuild` program on its machine. Each mapped model is compared on the first of its connections that the
+cache can describe:
+
+- The cache has the connection, with the same engine as the project's connection file: the model is compared with the cached table, and a difference
+  is written into the model's file (or, with a check, reported and not written).
+- The cache has no entry for the connection, names another engine, or the connection is `odbc` or `flightsql` (their types need the dialect a
+  connection loads): the model is listed as skipped, with that reason.
+
+The cache holds no index and no foreign key, so a mapped model keeps the ones written in its file. No dialect is asked either, since only a Flight SQL
+server can report its own. Example: the cache says `raw.payments` on `sqlserver` has a column `currency nchar(3)` that `models/raw/payments.yml` lacks;
+a check lists `raw.payments` as changed with the new column, and an update writes the column into the file.
+
 **Refresh on request, with the difference shown.** Nothing refreshes by itself. **Refresh** on a connection or on one table reads again in the channel the
 cache says it came from; the Designer shows what changed (columns added, removed, retyped) before the cache is replaced, and the draft's check then names
 every mapping or model the change touches. The screen makes that comparison itself, against the cache as it holds it, unsaved

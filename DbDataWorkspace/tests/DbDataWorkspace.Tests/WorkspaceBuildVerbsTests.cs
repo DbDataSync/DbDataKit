@@ -52,6 +52,63 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
         Assert.Equal("check", (string)check["data"]!["mode"]!);
     }
 
+    // the starter's mapped model raw.payments as the catalog cache describes its table on `sqlserver`, with a column the committed file lacks
+    private const string CacheWithACurrency = """
+        schema: catalog-cache/2
+        generated_at: 2026-12-01T10:00:00Z
+        connections:
+          sqlserver:
+            engine: sqlserver
+            read: {server: runners-eu, product: runner, channel: dev, at: 2026-12-01T10:00:00Z}
+            databases: []
+            tables:
+              - schema: raw
+                name: payments
+                kind: table
+                columns:
+                  - {name: id, type: int, nullable: false, key: true}
+                  - {name: order_id, type: int, nullable: false}
+                  - {name: payment_method, type: 'nvarchar(20)', nullable: false}
+                  - {name: amount_cents, type: int, nullable: false}
+                  - {name: currency, type: 'nchar(3)', nullable: false}
+        """;
+
+    [Fact]
+    public void The_project_update_finds_a_mapped_model_that_differs_from_its_table_in_the_catalog_cache_and_writes_it()
+    {
+        var cache = Path.Combine(root, "catalog-cache.yaml");
+        File.WriteAllText(cache, CacheWithACurrency);
+        var before = File.ReadAllText(Path.Combine(root, "models", "raw", "payments.yml"));
+
+        // the check reads the cache, not the connection: the project has no login for `sqlserver`, and its one connection is said to be the cache
+        var check = Read(engine.UpdateProject(root, ["raw.payments"], answers: null, acceptInferred: false, check: true, cache, CancellationToken.None), exit: 1);
+        var data = check["data"]!;
+        var connection = data["connections"]!.AsArray().Single()!;
+        Assert.Equal("sqlserver", (string)connection["connection"]!);
+        Assert.Equal("cache", (string)connection["status"]!);
+        var payments = data["mapped_models"]!.AsArray().Single(m => (string)m!["name"]! == "raw.payments")!;
+        Assert.Equal("changed", (string)payments["status"]!);
+        Assert.Contains(payments["changes"]!.AsArray(), c => (string?)c!["column"] == "currency");
+        Assert.Equal(before, File.ReadAllText(Path.Combine(root, "models", "raw", "payments.yml")));
+
+        // without --check the file takes the column, and `project model update` on it then finds nothing more
+        Read(engine.UpdateProject(root, ["raw.payments"], answers: null, acceptInferred: true, check: false, cache, CancellationToken.None));
+        Assert.Contains("currency", File.ReadAllText(Path.Combine(root, "models", "raw", "payments.yml")), StringComparison.Ordinal);
+        var again = Read(engine.UpdateModels(root, ["models/raw/payments.yml"], answers: null, acceptInferred: false, check: true, cache, CancellationToken.None));
+        Assert.Equal("unchanged", (string)again["data"]!["mapped_models"]!.AsArray().Single(m => (string)m!["name"]! == "raw.payments")!["status"]!);
+    }
+
+    [Fact]
+    public void A_mapped_model_whose_connection_the_cache_does_not_hold_is_said_to_be_skipped()
+    {
+        var cache = Path.Combine(root, "catalog-cache.yaml");
+        File.WriteAllText(cache, CacheWithACurrency.Replace("  sqlserver:", "  other:", StringComparison.Ordinal));
+        var check = Read(engine.UpdateProject(root, ["raw.payments"], answers: null, acceptInferred: false, check: true, cache, CancellationToken.None));
+        var payments = check["data"]!["mapped_models"]!.AsArray().Single(m => (string)m!["name"]! == "raw.payments")!;
+        Assert.Equal("skipped", (string)payments["status"]!);
+        Assert.Contains("no entry for the connection `sqlserver`", (string)payments["reason"]!, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_tests_are_listed_and_run_offline()
     {
