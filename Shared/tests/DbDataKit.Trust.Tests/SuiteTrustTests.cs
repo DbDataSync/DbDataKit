@@ -144,6 +144,9 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Contains("not issued by this suite's authority", peers.Check(stranger.Certificate).Problem);
         Assert.Contains("is not a peer this end takes (runner)", peers.Check(gateway.Certificate, SuiteExpectation.Of("runner")).Problem);
         Assert.Contains("not a peer this end takes", peers.Check(gateway.Certificate, new SuiteExpectation(["gateway"], ["eu"])).Problem);
+        // a call to one named peer takes that instance and no other of its group
+        Assert.True(peers.Check(gateway.Certificate, SuiteExpectation.Exactly(gateway.Name)).Ok);
+        Assert.Contains("instance gateway-2", peers.Check(gateway.Certificate, SuiteExpectation.Exactly(SuiteName.Of("gateway", "main", "gateway-2"))).Problem);
         Assert.Contains("not valid at", new SuitePeers(_authority.Root, () => [_authority.Issuing], clock: ClockAt(Now.AddDays(31))).Check(gateway.Certificate).Problem);
         // the issuing key's certificate comes from the handshake when the checking peer does not hold it
         Assert.True(new SuitePeers(_authority.Root, clock: ClockAt(Now)).Check(gateway.Certificate, sent: [_authority.Issuing]).Ok);
@@ -315,6 +318,7 @@ public sealed class SuiteTrustTests : IDisposable
         Assert.Equal(_authority.Fingerprint, kept.Authority);
         Assert.Equal("console-key", kept.ConsoleKey);
         Assert.Null(trust.PolicyProblem());
+        Assert.Empty(kept.Proxies);
 
         using var otherRoot = SuiteRoot.Create("console-other", Now);
         using var other = otherRoot.MakeAuthority(Now);
@@ -593,5 +597,35 @@ public sealed class SuiteTrustTests : IDisposable
     public void The_root_fingerprint_is_the_shared_one()
     {
         Assert.Equal(CertificateFingerprint.Of(_authority.Root), _authority.Fingerprint);
+    }
+
+    [Fact]
+    public void The_policy_carries_the_joined_proxies_and_a_name_finds_one_of_them()
+    {
+        var folder = NewFolder();
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, SuiteTrustFolder.AuthorityFile), _authority.Root.ExportCertificatePem());
+        var trust = new SuiteTrustFolder(folder, new FileSuiteKeys(Path.Combine(folder, "key.pem")), ClockAt(Now));
+        JoinedProxy[] joined = [new("winsrv01", "proxy-x64-1", "windows", new Uri("https://winsrv01.example.com:7881")), new("winsrv01-x32", "proxy-x32-1", "windows", new Uri("https://winsrv01.example.com:7886"))];
+        var kept = trust.KeepPolicy(PublishedPolicy.Sign(_authority, 1, Now, TrustPolicy.Empty, [], null, proxies: joined), "from the console");
+        Assert.Equal(joined, kept.Proxies);
+        Assert.Equal(joined, new SuiteTrustFolder(folder, new FileSuiteKeys(Path.Combine(folder, "key.pem")), ClockAt(Now)).Policy()!.Proxies);
+
+        Assert.Equal(joined[1], JoinedProxy.Find(kept.Proxies, "WINSRV01-X32").Proxy);
+        Assert.Equal(joined[0], JoinedProxy.Find(kept.Proxies, "proxy-x64-1").Proxy);
+        Assert.Contains("winsrv01, winsrv01-x32", JoinedProxy.Find(kept.Proxies, "winsrv02").Problem);
+        Assert.Contains("holds no policy", JoinedProxy.Find(null, "winsrv01").Problem);
+        Assert.Contains("proxy-x64-2", JoinedProxy.Find([.. joined, joined[0] with { Instance = "proxy-x64-2" }], "winsrv01").Problem);
+    }
+
+    [Theory]
+    [InlineData("https://0.0.0.0:7881", "https://winsrv01.example.com:7881/")]
+    [InlineData("https://[::]:7881", "https://winsrv01.example.com:7881/")]
+    [InlineData("https://10.0.0.5:7881", "https://10.0.0.5:7881/")]
+    [InlineData("http://0.0.0.0:7881", null)]
+    [InlineData("not an address", null)]
+    public void A_proxys_flight_address_takes_the_host_the_console_calls_it_at_when_it_listens_on_every_address(string listen, string? expected)
+    {
+        Assert.Equal(expected, JoinedProxy.FlightAddress(new Uri("https://winsrv01.example.com:7880"), listen)?.AbsoluteUri);
     }
 }

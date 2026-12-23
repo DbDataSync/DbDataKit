@@ -10,14 +10,22 @@ public sealed record RevokedCertificate(string Serial, string Name, DateTimeOffs
 /// <summary>Which peers a listener or a client takes: the kinds, and the groups (any group when null). Null in a check takes any peer of the suite.</summary>
 /// <param name="Kinds">The kinds taken.</param>
 /// <param name="Groups">The groups taken; null for any.</param>
-public sealed record SuiteExpectation(IReadOnlyList<string> Kinds, IReadOnlyList<string>? Groups = null)
+/// <param name="Instance">The one instance taken; null for any instance of those kinds and groups.</param>
+public sealed record SuiteExpectation(IReadOnlyList<string> Kinds, IReadOnlyList<string>? Groups = null, string? Instance = null)
 {
     public static SuiteExpectation Of(params string[] kinds) => new(kinds);
 
     /// <summary>Exactly one kind and one group (the empty group for a peer that has none, such as the console or a host): what an outbound call names.</summary>
     public static SuiteExpectation Exactly(string kind, string? group) => new([kind], [group ?? ""]);
 
-    public string Describe() => string.Join(" or ", Kinds) + (Groups is { Count: > 0 } g ? " of group " + string.Join(" or ", g) : "");
+    /// <summary>Exactly one peer: its kind, its group and its instance, for a call to a server named by the console's list of joined servers.</summary>
+    public static SuiteExpectation Exactly(SuiteName peer)
+    {
+        ArgumentNullException.ThrowIfNull(peer);
+        return new([peer.Kind], [peer.Group ?? ""], peer.Instance);
+    }
+
+    public string Describe() => string.Join(" or ", Kinds) + (Groups is { Count: > 0 } g ? " of group " + string.Join(" or ", g) : "") + (Instance is { } i ? ", instance " + i : "");
 }
 
 /// <summary>What a check of a peer found: the peer it is, or why it is refused.</summary>
@@ -68,7 +76,7 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
             return new(name, $"the certificate of {name} was revoked (the console forgot that peer)");
         if (issued?.Invoke() is { } list && !list.Any(i => string.Equals(i.Serial, serial, StringComparison.OrdinalIgnoreCase) && i.Kind == name.Kind && (i.Group ?? "") == (name.Group ?? "")))
             return new(name, $"the certificate of {name} (serial {serial}) is not on the console's published list of issued certificates");
-        if (expect is not null && (!expect.Kinds.Contains(name.Kind) || (expect.Groups is { } groups && !groups.Contains(name.Group ?? ""))))
+        if (expect is not null && (!expect.Kinds.Contains(name.Kind) || (expect.Groups is { } groups && !groups.Contains(name.Group ?? "")) || (expect.Instance is { } instance && name.Instance != instance)))
             return new(name, $"{name} is not a peer this end takes ({expect.Describe()})");
         return new(name, null);
     }
@@ -95,7 +103,7 @@ public sealed class SuitePeers(X509Certificate2 root, Func<IReadOnlyCollection<X
 
     /// <summary>
     /// For a client's <see cref="SslClientAuthenticationOptions.RemoteCertificateValidationCallback"/>: takes only a server of <paramref name="expect"/>,
-    /// which names its kinds and its groups (<see cref="SuiteExpectation.Exactly"/>); an expectation of any group is refused, so no call trusts a server
+    /// which names its kinds and its groups (<see cref="SuiteExpectation.Exactly(string, string?)"/>); an expectation of any group is refused, so no call trusts a server
     /// of the right kind in another group.
     /// </summary>
     public RemoteCertificateValidationCallback ValidateServer(SuiteExpectation expect, Action<SuitePeerCheck>? observe = null)
