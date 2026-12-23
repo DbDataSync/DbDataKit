@@ -95,8 +95,8 @@ reads them (`sqlserver`, `mysql`, ...), ANSI when absent. Not built.
 
 ### Drivers and libraries of a sync project
 
-A sync project's package carries the drivers its connections need (the Workspace's build adds them). Open: whether a project may carry its own driver
-YAML (`config/drivers/`) and so needs a Designer page, or drivers are added only by the Workspace's Libraries tab.
+A sync project's package carries the drivers its connections need (the Workspace's build adds them). A draft's own drivers (`drivers/<id>/driver.yaml`)
+are installed on the Libraries tab and edited as files. Open: whether a `driver.yaml` needs a form of its own in the Designer, beyond the file editor.
 
 ## Shared areas touched
 
