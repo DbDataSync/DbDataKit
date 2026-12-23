@@ -50,7 +50,7 @@ Secrets are taken out where a failure's detail is written: a log line, the store
 the whole text, inner exceptions included, through a redactor.
 
 Example: a state move to PostgreSQL with `Password=secret:state-db` fails, and the driver's message quotes the resolved connection string. The
-person running the move sees the message after the state redactor has replaced the password with `***`. The inner exception keeps the driver's
+person running the move sees the message after the redactor has replaced the password with `***`. The inner exception keeps the driver's
 message as the driver wrote it.
 
 Each process has one redactor, `Redactor.Process` (`DbDataKit.Secrets`). Every secret value the process resolves is registered with it: the
@@ -63,9 +63,11 @@ Example: the Gateway resolves `secret:dbdatakit:server:datasource:crm` for a dat
 password. The Gateway logs the failure: its log line shows `***` where the password was, in the message and in the inner exception's text.
 
 The redactor also hides every `Password=...` style fragment of a connection string and the password of an address (`scheme://user:password@host`),
-whether or not the value was registered. A value shorter than three characters is not registered: it would blank ordinary words. A registered value is hidden in every text of the
-process from then on, so a secret that is also an ordinary phrase (`the password`) blanks that phrase in every later message too; a test gives
-each secret a value no message holds.
+whether or not the value was registered. A secret reference in its place (`Password=secret:state-db`) stays: it names the secret, not its value.
+
+A value shorter than three characters is not registered: it would blank ordinary words. A registered value is hidden in every text of the process
+from then on, so a secret that is also an ordinary phrase (`the password`) blanks that phrase in every later message too; a test gives each secret
+a value no message holds.
 
 The files that held such catches when the check was added are listed in `scripts/caught_exceptions_baseline.txt`, each with its count, for example
 `Shared/src/DbDataKit.State/UserStore.cs: 3`. A listed file may hold up to that many. The list only shrinks:
