@@ -192,8 +192,20 @@ public class RedactorTests
     [InlineData("x;Account Key=abc==;y", "x;Account Key=***;y")]
     [InlineData("conn postgres://bob:hunter2@host:5432/db failed", "conn postgres://bob:***@host:5432/db failed")]
     [InlineData("Server=a;Database=PasswordVault", "Server=a;Database=PasswordVault")]
+    [InlineData("Host=db;Password=secret:state-db;Database=d", "Host=db;Password=secret:state-db;Database=d")]
+    [InlineData("Server=a;Pwd=\"env:STATE_PASSWORD\"", "Server=a;Pwd=\"env:STATE_PASSWORD\"")]
+    [InlineData("Server=a;Password=secret: not a reference", "Server=a;Password=***")]
     public void ConnectionStringFragments_AreScrubbedWithoutRegistration(string input, string expected) =>
         Assert.Equal(expected, new Redactor().Redact(input));
+
+    [Fact]
+    public void A_value_with_slashes_is_hidden_whole_escaped_and_by_its_long_parts()
+    {
+        var r = new Redactor();
+        r.Register("T000/B000/CANARYtoken9");
+        Assert.Equal("at https://hooks.example.com/services/*** and *** and T000 and ***",
+            r.Redact("at https://hooks.example.com/services/T000/B000/CANARYtoken9 and T000%2FB000%2FCANARYtoken9 and T000 and CANARYtoken9"));
+    }
 
     [Fact]
     public void Redact_EmptyAndNull_Safe()

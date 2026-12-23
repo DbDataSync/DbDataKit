@@ -35,7 +35,9 @@ internal static class ProviderHttp
     public static ModelProviderException Failure(string provider, HttpStatusCode status, string body, string? key = null)
     {
         string detail = ErrorText(body);
-        if (!string.IsNullOrEmpty(key)) detail = detail.Replace(key, "***", StringComparison.Ordinal);   // a provider that echoes the key back must not put it in a message
+        // a provider that echoes the key back must not put it in a message: the key is a secret of the process, and its redactor takes it out
+        if (!string.IsNullOrEmpty(key)) DbDataKit.Secrets.Redactor.Process.Register(key);
+        detail = DbDataKit.Secrets.Redactor.Process.Redact(detail);
         string suffix = detail.Length > 0 ? $" It said: {detail}" : "";
         return (int)status switch
         {
