@@ -32,7 +32,7 @@ guideline no analyzer checks, the exception is a short comment at that place say
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CODEQUALITY-2 | **Decide the analyzers from the trial's findings:** the owner and the session walk through the trial's findings (`planning/plans/CODEQUALITY/`) and decide, rule by rule and finding by finding where the report sorts them, which rules are turned on, where, and which findings are fixed or justified; the outcome is written into `docs/code-standards.md` and the rollout tasks are written from it. Findings in code being deleted or parked are skipped: Build's command line (CLI-6), the wslc library (parked) and the Gateway's 32-bit worker (CI-45) | none | S | checked by hand: every rule in the report has the owner's decision recorded |
+| CODEQUALITY-2 | **Decide the analyzers from the trial's findings:** the owner and the session walk through the trial's findings (`planning/plans/CODEQUALITY/`) and decide, rule by rule and finding by finding where the report sorts them, which rules are turned on, where, and which findings are fixed or justified; the outcome is written into `docs/code-standards.md` and the rollout tasks are written from it. Findings in code being deleted or parked are skipped: the command lines CLI-6 deletes (`DbDataBuild.Cli` with `DbDataBuild.Tui`, `DbDataSync.Cli`, `DbDataStore.Server`), the wslc library `DbDataKit.Sandbox.Wslc` (parked) and the Gateway's 32-bit worker (CI-45) | none | S | checked by hand: every rule in the report has the owner's decision recorded |
 
 ## Open designs
 

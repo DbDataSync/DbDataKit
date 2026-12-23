@@ -102,7 +102,7 @@ is designed before the first plugin moves.
 ### The order of the first plugins
 
 **What.** The app kind moves first: it is the smallest, and its parts are authoring and serving. Sync, Build and the Store follow, one at a time, each
-with its authoring, runtime and screens. When the last one has moved, the three command-line tools are gone (CLI-6); the four service programs stay, one per service (CLI).
+with its authoring, runtime and screens. The three command-line tools are removed by CLI-6, apart from this order; the four service programs stay, one per service (CLI).
 
 **Why.** The app kind tests the manifest, the per-role registration and the screens with the fewest parts; Sync then adds a runtime part.
 
