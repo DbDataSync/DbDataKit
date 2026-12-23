@@ -280,7 +280,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
     private string RuntimeManifest() =>
         "schema: package/1\nname: " + RuntimePackage + "\ndescription: \"The dbdatasync engine for the test\"\nruntime: true\nversion: \"" + RuntimeVersion() + "\"\nplatform: " + (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") + "\n" +
-        "launch: { kind: executable, command: dotnet, args: [\"{runtime}/bin/DbDataSync.TaskRunner.dll\", \"--runner\"] }\nbuilt_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\n";
+        "launch: { kind: executable, command: dotnet, args: [\"{runtime}/bin/dbdatasync-runtime.dll\"] }\nbuilt_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\n";
 
     private static void CopyDirectory(string from, string to)
     {

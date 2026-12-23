@@ -2,9 +2,8 @@ using DbDataKit.Build.Core;
 using DbDataKit.Build.Execution;
 using DbDataKit.Build.Models;
 using DbDataKit.Build.State;
-using DbDataKit.Build.Commands;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection compare` (effect: target read-only; DESIGN.md 9.10). Compares the data of two tables or views of one target, for example a model's table against a copy under a development schema name: the columns and types, the row
@@ -14,37 +13,40 @@ namespace DbDataBuild.Cli;
 /// </summary>
 internal static class DiffCommand
 {
+    /// <summary>How many sample rows of each kind of difference are shown with --show-values when nobody said.</summary>
+    public const int DefaultLimit = 10;
+
     public static int Run(CommandSpec spec, string root, string table, string? against, string? againstSchema, string? againstConnection, string? targetArg, string[] keyArg, string[] only, string[] except, bool showValues, int limit,
         TextWriter output, TextWriter error, Func<string, string?> env)
     {
-        if (limit < 0) { error.WriteLine("--limit must not be negative."); return CliApp.ExitUsage; }
+        if (limit < 0) { error.WriteLine("--limit must not be negative."); return CommandExit.Usage; }
         if (against != null && againstSchema != null || against == null && againstSchema == null && againstConnection == null)
-        { error.WriteLine("Name the other table with --against <schema_name.table_name>, or --against-schema <schema name> (the same table name under another schema name), or --against-connection <connection> (the same table on another connection)."); return CliApp.ExitUsage; }
-        if (Split(table) is not { } left) { error.WriteLine($"`{table}` is not `schema_name.table_name`."); return CliApp.ExitUsage; }
+        { error.WriteLine("Name the other table with --against <schema_name.table_name>, or --against-schema <schema name> (the same table name under another schema name), or --against-connection <connection> (the same table on another connection)."); return CommandExit.Usage; }
+        if (Split(table) is not { } left) { error.WriteLine($"`{table}` is not `schema_name.table_name`."); return CommandExit.Usage; }
         (string SchemaName, string Name) right;
         if (against != null)
         {
-            if (Split(against) is not { } r) { error.WriteLine($"`{against}` is not `schema_name.table_name`."); return CliApp.ExitUsage; }
+            if (Split(against) is not { } r) { error.WriteLine($"`{against}` is not `schema_name.table_name`."); return CommandExit.Usage; }
             right = r;
         }
         else right = (againstSchema ?? left.SchemaName, left.Name);
 
         var ctx = ProjectContext.Load(root);
         var connection = CommandTargets.Resolve(ctx.Config, targetArg, error, readOnlyOk: true);
-        if (connection == null) return CliApp.ExitUsage;
+        if (connection == null) return CommandExit.Usage;
         var target = connection.Name; var engine = connection.Engine;
         var otherConnection = connection;
         if (againstConnection != null)
         {
-            if (!ctx.Config.Connections.TryGetValue(againstConnection, out otherConnection)) { error.WriteLine($"Unknown connection `{againstConnection}`. One of: {string.Join(", ", ctx.Config.Connections.Keys.Order(StringComparer.Ordinal))}."); return CliApp.ExitUsage; }
+            if (!ctx.Config.Connections.TryGetValue(againstConnection, out otherConnection)) { error.WriteLine($"Unknown connection `{againstConnection}`. One of: {string.Join(", ", ctx.Config.Connections.Keys.Order(StringComparer.Ordinal))}."); return CommandExit.Usage; }
         }
         var across = !string.Equals(otherConnection.Name, connection.Name, StringComparison.Ordinal);
         if (!connection.Kind.IsBuildTarget || !otherConnection.Kind.IsBuildTarget)
         {
             error.WriteLine($"`connection compare` compares tables of SQL Server and PostgreSQL connections; `{(connection.Kind.IsBuildTarget ? otherConnection : connection).Name}` is {(connection.Kind.IsBuildTarget ? otherConnection : connection).Kind.Describe()}.");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
-        if (!across && string.Equals(left.SchemaName, right.SchemaName, StringComparison.OrdinalIgnoreCase) && string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase)) { error.WriteLine("Both sides name the same table."); return CliApp.ExitUsage; }
+        if (!across && string.Equals(left.SchemaName, right.SchemaName, StringComparison.OrdinalIgnoreCase) && string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase)) { error.WriteLine("Both sides name the same table."); return CommandExit.Usage; }
 
         // the key: given, or the table's own grain (a model's grain or unique key, a mapped model's grain)
         var key = keyArg.SelectMany(k => k.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToList();
@@ -57,14 +59,14 @@ internal static class DiffCommand
             if (model is { Grain.Count: > 0 }) (key, keySource) = (model.Grain.ToList(), "grain");
             else if (model is { UniqueKey.Count: > 0 }) (key, keySource) = (model.UniqueKey.ToList(), "unique_key");
             else if (descriptor is { Grain.Count: > 0 }) (key, keySource) = (descriptor.Grain.ToList(), "grain");
-            else { error.WriteLine($"{qualified} has no grain or unique key in the project, so there is nothing to match rows on. Give the columns with --key a,b."); return CliApp.ExitUsage; }
+            else { error.WriteLine($"{qualified} has no grain or unique key in the project, so there is nothing to match rows on. Give the columns with --key a,b."); return CommandExit.Usage; }
         }
 
         var (login, missing) = LoginSettings.FromEnvironment(connection, Login.Read, env);
         var (otherLogin, otherMissing) = across ? LoginSettings.FromEnvironment(otherConnection, Login.Read, env) : (login, null);
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {target}{(across ? $" against {otherConnection.Name}" : "")}  |  login: {login?.Describe() ?? "none"}{(across ? $", {otherLogin?.Describe() ?? "none"}" : "")}  |  values: {(showValues ? "shown (requested)" : "not read")}");
-        if (missing != null) { error.Diag(missing); return CliApp.ExitFindings; }
-        if (otherMissing != null) { error.Diag(otherMissing); return CliApp.ExitFindings; }
+        if (missing != null) { error.Diag(missing); return CommandExit.Findings; }
+        if (otherMissing != null) { error.Diag(otherMissing); return CommandExit.Findings; }
 
         DiffPlan? plan = null;
         DiffOutcome? outcome = null;
@@ -98,11 +100,11 @@ internal static class DiffCommand
                 outcome = await TableDiffer.RunAsync(read, plan, showValues, limit);
             }).GetAwaiter().GetResult();
         }
-        catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CliApp.ExitFindings; }
-        if (plan == null || outcome == null) { error.WriteLine(problem); return CliApp.ExitUsage; }
+        catch (GateRefusedException ex) { error.Diag(ex.Diagnostic); return CommandExit.Findings; }
+        if (plan == null || outcome == null) { error.WriteLine(problem); return CommandExit.Usage; }
 
         Report(output, plan, outcome, keySource, showValues, limit, target, across ? otherConnection : null);
-        return outcome.Identical ? CliApp.ExitOk : CliApp.ExitFindings;
+        return outcome.Identical ? CommandExit.Ok : CommandExit.Findings;
     }
 
     private static (string SchemaName, string Name)? Split(string text)

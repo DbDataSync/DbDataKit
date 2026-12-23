@@ -1,4 +1,4 @@
-using DbDataBuild.Cli.Runner;
+using DbDataKit.Build.Runner;
 using DbDataKit.Build.Commands.Runner;
 using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;

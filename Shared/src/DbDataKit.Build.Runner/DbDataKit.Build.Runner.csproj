@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Description>Build's Runner tasks: the refresh of a plan, the operations (apply, ack, seeds, sample data, init, publish, key-map repair), the views (status, compare, tests, inspect, monitor, semantic check, key-map show), the preflight and the quality check, as job classes the Build runtime package runs.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Commands\DbDataKit.Build.Commands.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Quality.Runner\DbDataKit.Quality.Runner.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.EngineHost\DbDataKit.Runner.EngineHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Conformance" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema" />
+    <Using Include="DbDataKit.Schema.Planning" />
+    <Using Include="DbDataKit.Tracking.Build" />
+  </ItemGroup>
+
+</Project>

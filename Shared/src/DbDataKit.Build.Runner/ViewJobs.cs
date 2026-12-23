@@ -8,7 +8,7 @@ using DbDataKit.State;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What the tests task is started with: the tests to run (names or files, comma separated; blank: every test), their tags and their kind.</summary>
 public sealed record TestsViewInput(string Tests = "", string Tags = "", string Kind = "");
@@ -50,9 +50,9 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
             return;
         }
 
-        var args = BuildViews.Arguments(View, inputs, project);
+        var call = BuildViews.Call(View, inputs, project);
         Status($"{View} {(inputs.TryGetValue("connection", out var c) ? c : "")}".TrimEnd());
-        var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
+        var (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Environment.GetEnvironmentVariable), ct).ConfigureAwait(false);
         using var _ = document;
         var recorded = BuildViews.Recorded(View, exit, document);
         await Step(BuildViews.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
@@ -61,26 +61,26 @@ public abstract class ViewJob<TInput> : RunnerJob<TInput, NoProgress, NoSlots>
         {
             var said = RefreshJob.Describe(document);
             if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors")).TakeLast(5));
-            throw new TaskFailureException(exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`{string.Join(' ', args.TakeWhile(a => a != "--project"))}` ended with exit code {exit}. {said}".TrimEnd());
+            throw new TaskFailureException(exit == CommandExit.Busy ? TaskFailureKind.Temporary : TaskFailureKind.Permanent, $"`{string.Join(' ', call.Arguments.TakeWhile(a => a != "--project"))}` ended with exit code {exit}. {said}".TrimEnd());
         }
     }
 }
 
-/// <summary>Runs the project's tests (`project tests run`) on the runner and records their document (plan 33 SC20p).</summary>
+/// <summary>Runs the project's tests (`project tests run`) on the runner and records their document.</summary>
 [RunnerTask(BuildViews.Tests)]
 public sealed class TestsViewJob : ViewJob<TestsViewInput>
 {
     internal override string View => BuildViews.Tests;
 }
 
-/// <summary>Reads where a connection stands (`connection status`) with the read login and records the document (plan 33 SC20p).</summary>
+/// <summary>Reads where a connection stands (`connection status`) with the read login and records the document.</summary>
 [RunnerTask(BuildViews.Status)]
 public sealed class StatusViewJob : ViewJob<StatusViewInput>
 {
     internal override string View => BuildViews.Status;
 }
 
-/// <summary>Compares two tables (`connection compare`) with the read logins and records the document (plan 33 SC20p).</summary>
+/// <summary>Compares two tables (`connection compare`) with the read logins and records the document.</summary>
 [RunnerTask(BuildViews.Compare)]
 public sealed class CompareViewJob : ViewJob<CompareViewInput>
 {

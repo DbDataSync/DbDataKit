@@ -36,7 +36,6 @@
     <ProjectReference Include="..\DbDataKit.Quality.Runner\DbDataKit.Quality.Runner.csproj" />   <!-- the check evaluator: Build evaluates the checks of its models after a refresh -->
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />   <!-- the typed job surface: a refresh plan as a runner task -->
     <ProjectReference Include="..\DbDataKit.Views\DbDataKit.Views.csproj" />   <!-- the loaders of dashboards and reports and their catalog check -->
-    <ProjectReference Include="..\DbDataKit.Serving.Notify\DbDataKit.Serving.Notify.csproj" />   <!-- the Gateway lineage client the contract guard asks -->
     <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the lineage graph and the identity of a dataset -->
     <ProjectReference Include="..\DbDataKit.Semantic.Cli\DbDataKit.Semantic.Cli.csproj" />   <!-- the semantic verbs over the shared Flight SQL client -->
   </ItemGroup>
@@ -48,6 +47,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="dbdatabuild" />
+    <InternalsVisibleTo Include="DbDataKit.Build.Runner" />
     <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
     <InternalsVisibleTo Include="DbDataBuild.Tests.Conformance" />
   </ItemGroup>

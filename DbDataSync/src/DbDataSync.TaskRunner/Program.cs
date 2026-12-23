@@ -1,8 +1,6 @@
+using DbDataKit.Runner.EngineHost;
 using DbDataSync.TaskRunner.Runner;
 
-// "--runner": started by a Runner as the task of a package; the Runner is Sync's only scheduler.
-if (args is ["--runner", ..])
-    return await RunnerEntry.RunAsync(args[1..]);
-
-Console.Error.WriteLine("The Sync engine runs as a task of a Runner, which starts it with --runner for a published replication set.");
-return 2;
+// The program of Sync's runtime package: a runner starts it with no arguments and the task in the environment; the Runner is Sync's only scheduler.
+// Design: DbDataRunner/README.md#how-the-engines-run-on-a-runner
+return await EngineRuntime.RunAsync(args, SyncRuntime.Options).ConfigureAwait(false);

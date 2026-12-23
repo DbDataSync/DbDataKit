@@ -183,7 +183,7 @@ A **package** is a manifest (`package/1`, see `DbDataKit.Runner.Abstractions`) a
 
 ## How the engines run on a Runner
 
-Sync's engine and Build's runtime are not plain assemblies, and the way they run on a Runner follows from that:
+Sync's engine, Build's engine and the Store's runtime are not plain assemblies, and the way they run on a Runner follows from that:
 
 - **An engine is a runtime package; a replication set or a Build project is a definition package that names it** (`launch.runtime` and a version
   range; a Runner too old to know `launch.runtime` refuses the manifest naming the key). Upgrading an engine is one runtime package, not a new version
@@ -193,9 +193,30 @@ Sync's engine and Build's runtime are not plain assemblies, and the way they run
 - **No kind of their own.** Both are the `integration` kind, with a manifest the Workspace generates (a replication set: tasks `drain`, `reload`,
   `verify`, `reconcile`, `provision`; a Build project: a task per scheduled or manual refresh plan, and the operations tasks). A kind is added only when
   a validator the `integration` one cannot express appears; "replication" and "build plan" are labels a screen may show.
-- **Both start as the `Executable` launch kind**, with a runner entry compiled into the engine, not through the task host: Sync binds client libraries
-  into the default load context on purpose (a separate load context would split `SqlConnection` types), and Build's executable is one self-contained
-  file with natives that unpack beside it.
+- **Each runtime package carries a program of its own, and the Runner starts it the way it starts its task host.** The Runner starts the program with
+  no arguments and names the task, the endpoint and the run token in the environment. The program runs the job class that declares the task
+  (`[RunnerTask("name")]`) through the shared library `DbDataKit.Runner.EngineHost`, and ends with the task host's exit codes. The programs are:
+
+  | Runtime package | Program | Started as |
+  | --- | --- | --- |
+  | `dbdatabuild-runtime` | `dbdatabuild-runtime` (`DbDataBuild/src/DbDataBuild.Runtime`, the jobs in `DbDataKit.Build.Runner`) | `bin/dbdatabuild-runtime`, one self-contained file |
+  | `dbdatasync-runtime` | `dbdatasync-runtime` (`DbDataSync/src/DbDataSync.TaskRunner`) | `dotnet {runtime}/bin/dbdatasync-runtime.dll` |
+  | `dbdatastore-runtime` | `dbdatastore-runtime` (`DbDataStore/src/DbDataStore.Runtime`, the jobs in `DbDataKit.DataModel.Runner`) | `dotnet {runtime}/bin/dbdatastore-runtime.dll` |
+
+  A task whose name no job class declares runs one job for Build and Sync: every refresh plan of a Build project (`connection-plan`) runs the
+  refresh, and every replication of a set runs the drain. The Store's program refuses such a task with exit code 65. A program started with
+  arguments refuses to run with exit code 64, as it does when the environment does not name a runner.
+
+  A runtime package whose manifest starts its program with `--runner-task` or `--runner` was published for an older Runner, whose engines read the
+  task from those arguments. The Runner refuses to install it (an error on `launch.args`) and says to publish it again from the current release.
+
+  The Workspace writes a replication set's tasks into its package without loading Sync's engine: their names and inputs are the file
+  `replication-set-tasks.yaml` of `DbDataKit.Sync.Packaging`, and the test `ReplicationSetTemplatesTests` fails when it differs from the job classes
+  of `dbdatasync-runtime`. Build's tasks are constants of `DbDataKit.Build.Commands` (`BuildOperations`, `BuildViews`), which the Workspace already
+  loads, and the test `BuildRuntimeTests` checks that each has its job.
+- **The programs start as the `Executable` launch kind, not inside the Runner's task host:** Sync binds client libraries into the default load context
+  on purpose (a separate load context would split `SqlConnection` types), and Build's program is one self-contained file with natives that unpack
+  beside it.
 - **The unit of a run is what ran in one process before:** one drain of one replication (its lanes and consumers stay inside the process) and one
   refresh plan. A continuous replication keeps its process alive between passes until the idle timeout, rather than a short process per tick, because
   starting one per tick is the churn the idle timeout exists to avoid.

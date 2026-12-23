@@ -653,8 +653,8 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         // a model's package runs on the runtime dbdatastore-runtime: a stand-in of it is served in dev (its tasks run in this process, so its files are never started)
         var runtime = Directory.CreateDirectory(Path.Combine(directory, "store-runtime")).FullName;
         Directory.CreateDirectory(Path.Combine(runtime, "files", "bin"));
-        File.WriteAllText(Path.Combine(runtime, "files", "bin", "dbdatastore.dll"), "a stand-in");
-        File.WriteAllText(Path.Combine(runtime, "package.yaml"), $"schema: package/1\nname: dbdatastore-runtime\nruntime: true\nversion: \"1.0.0\"\nplatform: {DbDataKit.Runner.RuntimePlatforms.Current}\nlaunch: {{ kind: executable, command: dotnet, args: [\"{{runtime}}/bin/dbdatastore.dll\", \"--runner\"] }}\nbuilt_against: {{ dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }}\n");
+        File.WriteAllText(Path.Combine(runtime, "files", "bin", "dbdatastore-runtime.dll"), "a stand-in");
+        File.WriteAllText(Path.Combine(runtime, "package.yaml"), $"schema: package/1\nname: dbdatastore-runtime\nruntime: true\nversion: \"1.0.0\"\nplatform: {DbDataKit.Runner.RuntimePlatforms.Current}\nlaunch: {{ kind: executable, command: dotnet, args: [\"{{runtime}}/bin/dbdatastore-runtime.dll\"] }}\nbuilt_against: {{ dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }}\n");
         DbDataKit.Runner.Api.RunnerPackageInstaller.Install(runner.State, Path.Combine(runtime, "package.yaml"), Path.Combine(runtime, "files"), "dev", "test");
 
         var (draft, build) = await BuildAsync("territories", "store");

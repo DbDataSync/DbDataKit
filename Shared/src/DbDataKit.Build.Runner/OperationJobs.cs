@@ -16,7 +16,7 @@ using DbDataKit.Transfer;
 using DbDataKit.Build.Commands;
 using DbDataKit.Build.Commands.Runner;
 
-namespace DbDataBuild.Cli.Runner;
+namespace DbDataKit.Build.Runner;
 
 /// <summary>What the apply task is started with: the connection, the stored plan (its id in the tracking tables, or its id with the plan's text in <see cref="PlanText"/> for a plan that lives in a file), and what the person allowed.</summary>
 public sealed record ApplyPlanInput(string Connection, string Plan, string PlanText = "", bool AllowRisky = false, string AllowDestructive = "", string AllowConsumers = "", string InputPins = "");
@@ -87,13 +87,13 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             return;
         }
 
-        var args = BuildOperations.Arguments(Operation, inputs, project, planFile, Run.DryRun);
+        var call = BuildOperations.Call(Operation, inputs, project, planFile, Run.DryRun);
         Status($"{Operation} {inputs["connection"]} for {actor}{(Run.DryRun ? " (dry run)" : "")}");
         int exit;
         System.Text.Json.JsonDocument document;
-        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target (plan 28c E16)
+        // a project whose tracking is state-first writes each record to the runner's state, through the protocol, before it writes the target
         using (TrackingJournalSource.Use(new RemoteBuildTrackingSink(Tracking)))
-            (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(args, Env), ct).ConfigureAwait(false);
+            (exit, document) = await System.Threading.Tasks.Task.Run(() => RefreshJob.Invoke(call, Env), ct).ConfigureAwait(false);
         using var _ = document;
         var recorded = BuildOperations.Recorded(Operation, exit, document);
         await Step(BuildOperations.Result, recorded).Repeatable().RunAsync(_ => Task.FromResult(recorded), ct).ConfigureAwait(false);
@@ -104,7 +104,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
             {
                 var said = RefreshJob.Describe(document);
                 if (said.Length == 0) said = string.Join(" ", RefreshJob.Lines(document, "messages").Concat(RefreshJob.Lines(document, "errors")).TakeLast(5));
-                throw new TaskFailureException(TaskFailureKind.Permanent, $"`{string.Join(' ', args.Take(3))}` ended with exit code {exit}. {said}".TrimEnd());
+                throw new TaskFailureException(TaskFailureKind.Permanent, $"`{string.Join(' ', call.Arguments.Take(3))}` ended with exit code {exit}. {said}".TrimEnd());
             }
         }
         finally
@@ -113,7 +113,7 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
         }
     }
 
-    /// <summary>The follower step after a write (plan 28c E16): the tracking rows it wrote are copied into the runner's state. Never fails the run.</summary>
+    /// <summary>The follower step after a write: the tracking rows it wrote are copied into the runner's state. Never fails the run.</summary>
     private async Task CopyTrackingAsync(string project, Func<string, string?> env, string connection, CancellationToken ct)
     {
         try
@@ -129,21 +129,21 @@ public abstract class OperationJob<TInput> : RunnerJob<TInput, NoProgress, NoSlo
     }
 }
 
-/// <summary>Applies a plan a person made (plan 28c E21): `connection deploy --apply-plan` on the runner, the tracking tables naming the person the run is for.</summary>
+/// <summary>Applies a plan a person made: `connection deploy --apply-plan` on the runner, the tracking tables naming the person the run is for.</summary>
 [RunnerTask(BuildOperations.ApplyPlan)]
 public sealed class ApplyPlanJob : OperationJob<ApplyPlanInput>
 {
     internal override string Operation => BuildOperations.ApplyPlan;
 }
 
-/// <summary>Records a person's decision about a block (`connection deploy --ack`): one `block_log` row naming the person and the reason (plan 28c E21).</summary>
+/// <summary>Records a person's decision about a block (`connection deploy --ack`): one `block_log` row naming the person and the reason.</summary>
 [RunnerTask(BuildOperations.Ack)]
 public sealed class AckJob : OperationJob<AckInput>
 {
     internal override string Operation => BuildOperations.Ack;
 }
 
-/// <summary>Creates the sample tables on a connection and fills them (`connection sample-data --apply`); a dry run prints what it would do and connects to nothing (plan 28c E21).</summary>
+/// <summary>Creates the sample tables on a connection and fills them (`connection sample-data --apply`); a dry run prints what it would do and connects to nothing.</summary>
 [RunnerTask(BuildOperations.SampleData)]
 public sealed class SampleDataJob : OperationJob<SampleDataInput>
 {

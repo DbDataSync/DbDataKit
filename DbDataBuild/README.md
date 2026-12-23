@@ -29,8 +29,8 @@ scoop install https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabu
 curl -fsSL https://github.com/DbDataSync/DbDataKit/releases/download/dbdatabuild/dist/install.sh | bash
 ```
 
-There is no Windows installer and no service: dbdatabuild is a command line on a project folder and the runtime a Runner starts for a project's tasks
-(`--runner-task`). The Build server (`dbdatabuild server`, its screens in the console, its scheduler and its service) was deleted (plan 33 SC23); where each <!-- retired-name-ok -->
+There is no Windows installer and no service: dbdatabuild is a command line on a project folder. A Runner runs a project's tasks with another program,
+`dbdatabuild-runtime`, which the runtime package carries (`docs/operations.md`, section 9). The Build server (`dbdatabuild server`, its screens in the console, its scheduler and its service) was deleted (plan 33 SC23); where each <!-- retired-name-ok -->
 of its features went:
 
 | What the server did | Where it is now |

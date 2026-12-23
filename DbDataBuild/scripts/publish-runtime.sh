@@ -3,7 +3,7 @@
 #   scripts/publish-runtime.sh [rid] [outdir] [--framework-dependent] [--no-dependencies]     rid is win-x64 or linux-x64 (default linux-x64), outdir defaults to ./publish/runtime-<rid>
 # Writes <outdir>/package.yaml, <outdir>/files/bin/... and <outdir>/sizes.txt, then checks the sizes (scripts/runtime-sizes.sh: a file above 400 MiB fails the script). Install for a try:
 #   dbdatakit-runner package install <outdir>/package.yaml <outdir>/files --channel <channel>
-# The default layout is the single file of scripts/publish.sh (about 285 MB; it unpacks its natives on first start, into the directory the runner gives it). --framework-dependent
+# The program is dbdatabuild-runtime (src/DbDataBuild.Runtime): the engine's Runner tasks and no command line. The default layout is one file, as scripts/publish.sh makes for the command line (about 285 MB; it unpacks its natives on first start, into the directory the runner gives it). --framework-dependent
 # is the fallback if a file is ever too big for the cache: the program and its natives as separate files, started through the dotnet host of the runner; it needs views made of copies.
 # --no-dependencies compiles only the tool (scripts/publish.sh): the projects it references must already be built in Release.
 # VERSION=1.2.3 stamps the build and the manifest; otherwise the version of Directory.Build.props.
@@ -29,11 +29,11 @@ MANIFEST="$(scripts/runtime-manifest.sh "$RID" "$VERSION" $FD)"
 rm -rf "$OUT"
 mkdir -p "$OUT/files/bin"
 if [ -z "$FD" ]; then
-  VERSION="$VERSION" scripts/publish.sh "$RID" "$OUT/files/bin" $NODEPS
+  PROJECT=src/DbDataBuild.Runtime VERSION="$VERSION" scripts/publish.sh "$RID" "$OUT/files/bin" $NODEPS
 else
   [ -d "native/$RID" ] || { echo "native/$RID is missing: run scripts/fetch-native.sh $RID first." >&2; exit 1; }
   ../scripts/fetch-duckdb.sh "$RID"
-  dotnet publish src/DbDataBuild.Cli -c Release -r "$RID" --no-self-contained -p:PublishSingleFile=false \
+  dotnet publish src/DbDataBuild.Runtime -c Release -r "$RID" --no-self-contained -p:PublishSingleFile=false \
     -p:Version="${VERSION}" -p:DebugType=none -p:DebugSymbols=false \
     ${NODEPS:+--no-dependencies -p:BuildProjectReferences=false -p:AllowedReferenceRelatedFileExtensions=.xml} -o "$OUT/files/bin"
 fi

@@ -6,15 +6,14 @@ Master data models kept in your own databases: entities, attributes, keys, refer
 | What | Where it is now |
 | --- | --- |
 | Authoring a model (form and YAML, the check as you type) | a `store` project of the Workspace (`StoreModelPanel.tsx`) |
-| Its tables: create, expand (dry run first), contract by an approved plan | the Deploy tab of the store workspace, as the Runner tasks `deploy` and `contract` of the model's package, run by `dbdatastore --runner` |
+| Its tables: create, expand (dry run first), contract by an approved plan | the Deploy tab of the store workspace, as the Runner tasks `deploy` and `contract` of the model's package, run by the program `dbdatastore-runtime` |
 | Rows of an entity: validated writes, history, audit | the Gateway's store module (`GroupStoreApi`), edited on the Rows tab of the store workspace with the `@dbdatakit/store-ui` controls |
 | Change requests | the Gateway's store module, decided on the console's Approvals page |
 | Publishing a model to a Gateway | the Workspace's publish of the store project (an `entity-model` definition) |
 
-The program `dbdatastore` is that runtime and a command line on a folder of models (`--repo`, by default `DBDATAKIT_DATA_STORE` or the folder `store` under `DBDATAKIT_DATA`).
+The program `dbdatastore` is a command line on a folder of models (`--repo`, by default `DBDATAKIT_DATA_STORE` or the folder `store` under `DBDATAKIT_DATA`). A Runner runs a model's tasks with another program, `dbdatastore-runtime` (`src/DbDataStore.Runtime`), which the runtime package carries.
 
 ```
-dbdatastore --runner                                                                          # what a Runner starts for a model's task (deploy, contract)
 dbdatastore model put --file <model.yaml> [--name <model>] [--repo <folder>]                  # checked first, then saved
 dbdatastore storage create --model <model> [--repo <folder>]                                  # the tables of the model's own copy, on connections/<name>.yaml
 ```
@@ -84,9 +83,8 @@ A newer version of a model is brought to its tables in two steps (`ModelStorage`
 
 ### Deploying on a Runner
 
-A model's tables are deployed by a Runner (plan 33 SC24; the Store server's own routes for this went with it in SC23). `dbdatastore` is then a runtime:
-`DbDataStore/scripts/publish-runtime.sh [rid]` makes the runtime package `dbdatastore-runtime` (the program and the manifest of
-`scripts/runtime-manifest.sh`, which starts `dbdatastore --runner`). A model becomes a definition package with
+A model's tables are deployed by a Runner (plan 33 SC24; the Store server's own routes for this went with it in SC23). `DbDataStore/scripts/publish-runtime.sh [rid]` makes the runtime package `dbdatastore-runtime`: the program
+`dbdatastore-runtime` and the manifest of `scripts/runtime-manifest.sh`, which starts it with no arguments. A model becomes a definition package with
 `ModelDeployPackage.Build` (`DbDataKit.DataModel.Runner`): one manual-only task, `deploy`, one connection slot, `storage`,
 and the model as `files/model/model.yaml`. A channel binds `storage` to the model's connection on the Runner (the login is the
 Runner's). Running `deploy` (`dry_run` is true unless `dry_run=false` is given; `schema` defaults to the model's name) creates

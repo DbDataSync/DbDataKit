@@ -15,14 +15,14 @@ namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
 /// The Build runtime package as the tests make it (plan 28c E05): what `scripts/publish-runtime.sh` writes, as text and files. <see cref="Manifest"/> is the manifest the script prints (a test holds the two equal), the directory is
-/// `package.yaml` and `files/bin/dbdatabuild[.exe]`. `DBDATAKIT_TEST_PUBLISHED` names a directory the script (or an earlier run) made, so a machine with a small disk publishes once; otherwise the tool is published here, once per test run
+/// `package.yaml` and `files/bin/dbdatabuild-runtime[.exe]`. `DBDATAKIT_TEST_PUBLISHED` names a directory the script (or an earlier run) made, so a machine with a small disk publishes once; otherwise the program is published here, once per test run
 /// (about 285 MB, three minutes).
 /// </summary>
 internal static class BuildRuntimePackage
 {
-    public const string Name = "dbdatabuild-runtime";
+    public const string Name = DbDataKit.Build.Runner.BuildRuntime.Program;
 
-    public static string ToolFile => OperatingSystem.IsWindows() ? "dbdatabuild.exe" : "dbdatabuild";
+    public static string ToolFile => OperatingSystem.IsWindows() ? Name + ".exe" : Name;
 
     public static string Rid => OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
 
@@ -33,8 +33,8 @@ internal static class BuildRuntimePackage
     public static PackageManifest Manifest(string rid, string version, bool frameworkDependent = false) =>
         new(Name, $"The dbdatabuild engine {version} for {rid}, run by definition packages that name it",
             frameworkDependent
-                ? new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/dbdatabuild.dll", "--runner-task"])
-                : new PackageLaunch(LaunchKind.Executable, Command: "bin/" + (rid == "win-x64" ? "dbdatabuild.exe" : "dbdatabuild"), Args: ["--runner-task"]),
+                ? new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{runtime}/bin/" + Name + ".dll"])
+                : new PackageLaunch(LaunchKind.Executable, Command: "bin/" + (rid == "win-x64" ? Name + ".exe" : Name)),
             new BuiltAgainst("10.0", "1", "dbdatakit.runner.v1"), [], IsRuntime: true, Version: version, Platform: rid);
 
     /// <summary>A directory of the layout `publish-runtime.sh` writes, for this machine's platform.</summary>
@@ -49,7 +49,7 @@ internal static class BuildRuntimePackage
 
     private static readonly Lazy<string> Published = new(() =>
     {
-        var project = typeof(BuildRuntimePackage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "BuildCliProject").Value!;
+        var project = typeof(BuildRuntimePackage).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "BuildRuntimeProject").Value!;
         var output = System.IO.Directory.CreateTempSubdirectory("ddb-runtime-publish-").FullName;
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { System.IO.Directory.Delete(output, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ } };
         var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

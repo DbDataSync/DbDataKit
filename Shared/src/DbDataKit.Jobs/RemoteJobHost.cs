@@ -5,7 +5,7 @@ using Grpc.Core;
 namespace DbDataKit.Jobs;
 
 /// <summary>What a remote run is given besides the endpoint and the token: the points where a test makes the process die, the cap on units at once (the task's concurrency limit, which the runner passes on), the way a slot is opened, and how often the run says it is alive.</summary>
-public sealed class RemoteRunOptions
+public sealed record RemoteRunOptions
 {
     /// <summary>Points where a test makes the process "die" (see <see cref="RunnerHooks"/>).</summary>
     public RunnerHooks? Hooks { get; init; }

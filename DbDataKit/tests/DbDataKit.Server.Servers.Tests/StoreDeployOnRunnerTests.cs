@@ -92,7 +92,7 @@ public sealed class StoreDeployOnRunnerTests
             Directory.CreateDirectory(Path.Combine(runnerDirectory, "connections"));
             File.WriteAllText(Path.Combine(runnerDirectory, "connections", "storedb.yaml"), ConnectionFile(engine, database.Login));
 
-            // the runtime: the dbdatastore build output under bin/, the manifest the script writes
+            // the runtime: the dbdatastore-runtime build output under bin/, the manifest the script writes
             var runtime = Path.Combine(root, "runtime");
             Copy(Programs.StoreBuildOutput, Path.Combine(runtime, "files", "bin"));
             File.WriteAllText(Path.Combine(runtime, "package.yaml"), await ManifestOfRuntimeAsync());

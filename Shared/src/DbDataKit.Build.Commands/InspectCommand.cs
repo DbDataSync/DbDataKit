@@ -3,10 +3,9 @@ using DbDataKit.Build.Core;
 using DbDataKit.Build.Execution;
 using DbDataKit.Build.Models;
 using DbDataKit.Build.State;
-using DbDataKit.Build.Commands;
 using EngineNames = DbDataKit.Dialect.EngineNames;
 
-namespace DbDataBuild.Cli;
+namespace DbDataKit.Build.Commands;
 
 /// <summary>
 /// `dbdatabuild connection inspect`: can the tool use this connection, and if not, why. For each login (read and write) whether its variable is set, whether it connects and as whom, what the server is, and
@@ -22,9 +21,9 @@ internal static class InspectCommand
         var diags = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(root, diags);
         foreach (var d in diags.Where(d => d.Severity == Severity.Error)) error.Diag(d);
-        if (diags.Any(d => d.Severity == Severity.Error)) return CliApp.ExitFindings;
+        if (diags.Any(d => d.Severity == Severity.Error)) return CommandExit.Findings;
         var connection = CommandTargets.Resolve(config, targetArg, error, readOnlyOk: true);
-        if (connection == null) return CliApp.ExitUsage;
+        if (connection == null) return CommandExit.Usage;
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {connection.Name}");
         output.WriteLine($"Connection {connection.Name}: engine {connection.Kind.Describe()}, version {(connection.Version?.ToString() ?? "not set")}.");
 
@@ -82,7 +81,7 @@ internal static class InspectCommand
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    trackingState = "unreachable"; trackingText = $"schema {target.SchemaName} on {target.Connection}: cannot be read ({ex.GetType().Name}{CliApp.DriverNumber(ex)})"; problems++;
+                    trackingState = "unreachable"; trackingText = $"schema {target.SchemaName} on {target.Connection}: cannot be read ({ex.GetType().Name}{DbDataKit.Build.Execution.Failures.Number(ex)})"; problems++;
                 }
             }
         }
@@ -121,7 +120,7 @@ internal static class InspectCommand
         output.WriteLine(problems == 0 ? "Nothing in the way." : $"{problems} thing(s) in the way.");
         if (problems == 0) output.Next("connection status");
         else if (trackingState == "missing" || trackingState == "other_layout") output.Next(trackingState == "missing" ? $"connection init {trackingConnection} --apply" : $"connection init {trackingConnection} --upgrade --apply");
-        return problems == 0 ? CliApp.ExitOk : CliApp.ExitFindings;
+        return problems == 0 ? CommandExit.Ok : CommandExit.Findings;
     }
 
     private static async Task<Probe> ProbeAsync(LoginSettings login, string engine)
