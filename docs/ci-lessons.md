@@ -1663,3 +1663,9 @@ install and no restart. When the check fails, the job uploads `vm-hyperv-diagnos
 even as root: Ubuntu's AppArmor profile for `/usr/bin/swtpm` lets it write only libvirt's folders. A job that needs a software TPM (the job
 `host-image`, which gives the runner `/dev/tpmrm0` through `tpm_vtpm_proxy`) runs a copy of the program under another path, which no profile
 names.
+
+### A queued run that a plain cancel leaves queued
+
+Cancelling a queued workflow run (`POST .../actions/runs/{id}/cancel`) can answer `202` and leave the run queued, so it still holds its place. When
+older queued runs of the same branch are redundant (a newer run covers their commits), cancel them with `POST .../actions/runs/{id}/force-cancel`
+and check each ends `cancelled`. Planning-only pushes to `dev` each start a run; push a walkthrough's answers together instead of one by one.
