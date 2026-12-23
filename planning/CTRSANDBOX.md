@@ -10,16 +10,13 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 
 - The Runner and the Workspace ask the sandbox launcher for a run; the launcher starts a container with no network and the run's folders, after
   checking each request (`SandboxRequestCheck`) and sealing shared folders (`docs/sandbox.md`).
-- On Windows the run's folder is shared from Windows, so a run reaches `runner.sock` through the relay in its container
-  (`DbDataKit.Sandbox.Relay`, `docs/sandbox.md`, "The run's one channel on Windows").
-- Runs use host folders, not Docker's named volumes with a subpath; wslc has no subpaths: a
-  named volume is a whole virtual disk.
+- Runs use host folders, not Docker's named volumes with a subpath.
 - On Linux, a Runner or a Workspace in a container of the host service asks the host for each run through its endpoint (`docs/host-service.md`,
   "Sandboxed runs"): the host checks the request with `SandboxRequestCheck`, starts the run from the image `runtime` of `host.yaml` with a fresh
   volume, copies the files in and out with `tar` in the run's container, carries the run's connections to the service, and keeps each service's
   shares as volumes it filled once, from folders and regular files only, as the launcher seals a shared folder. Two runs at once see neither each
   other's files nor any service's socket (a Docker test). A service outside a host container still asks the launcher.
-- gVisor is optional on Linux (`install-gvisor.sh`); wslc cannot run it. SANDBOX-29 registers `runsc` with `--host-uds=open`.
+- gVisor is optional on Linux (`install-gvisor.sh`). SANDBOX-29 registers `runsc` with `--host-uds=open`.
 
 ## Tasks
 
@@ -31,7 +28,7 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 
 ### Runs that start often
 
-**What.** Ways around the fixed cost of a fresh volume per run (about 0.7 s on wslc) for work that runs often or all the time, such as a Sync
+**What.** Ways around the fixed cost of a fresh volume per run (about 0.7 s measured on wslc; measured again on Docker in the keeper's VM before anything is designed around it) for work that runs often or all the time, such as a Sync
 replication every few seconds, each an administrator's choice and never the default:
 
 - a volume kept per task and reused by its runs, emptied between runs (the run sees only its task's earlier files, not another task's);

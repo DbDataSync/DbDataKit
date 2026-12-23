@@ -85,8 +85,10 @@ The primary target on Windows is a Windows VM. Linux with containers, and the ke
   service the host starts the runs itself (`docs/host-service.md`, "Sandboxed runs"). The launcher on wslc is built and parked with wslc
   (`planning/PARKED.md`, "wslc, paused until Microsoft releases a stable version").
 - The console's program is `dbdatakit-console`, and no program takes the name `dbdatakit`: it is kept for the host service.
-- The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`). It stays only for the
-  ODBC proxy, the one program of the suite that runs on Windows itself: the four services and the host never install as a service of the machine.
+- The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`). Its Windows service
+  code is for the programs that run on Windows itself, the host service and the ODBC proxy; the application services never install as a service of
+  the machine. The application services and the standalone sandbox launcher still reference the systemd library; whether it goes depends on whether
+  the standalone launcher stays.
 - The secret store wraps its keys with `IKeyProtector`; every service picks it with `KeyProtectors.ForService`: the host's key (kind 4) in a
   container the host started, DPAPI on Windows otherwise.
 - The shared sign-in controller trades a negotiated Windows identity for a session (`docs/suite-listeners-and-auth.md`, "Windows sign-in");

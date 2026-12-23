@@ -64,7 +64,7 @@ These run in a few minutes. A pull request that changes only docs or planning ru
   - the unit tests on Linux, with state on SQLite;
   - the vitest suites of the web packages;
   - the engine tests (SQL Server, PostgreSQL) of the projects whose own files changed, not of the projects that only depend on them.
-- **Windows:** runs on a pull request only when a changed project is Windows-specific (Windows hosting, the 32-bit ODBC worker).
+- **Windows:** runs on a pull request only when a changed project is Windows-specific (the host service's Windows code, the keeper, the ODBC proxy).
 - **Browser stories:** run when a web package or the console changed.
 - **A full run on request:** the `ci:full` label runs tier 3 on that pull request.
 
@@ -73,13 +73,13 @@ console), the console's web build, and the browser stories. No .NET project buil
 
 **Tier 3: twice a day on `next`, and on demand.** Everything, on every platform it supports:
 
-- every .NET suite on Linux and Windows;
+- every .NET suite on Linux, and on Windows the host service, its front, the keeper and the ODBC proxy;
 - every engine, including the previous release of each state engine;
 - every browser story;
-- the installers: the Scoop and install scripts, and the host service's install;
+- the installers: the host service's install, and Scoop for the host service and the ODBC proxy;
 - Build's conformance suite;
 - the connection conformance suites of SANDBOX's connectors, with their test-server containers;
-- the sandbox backends and the hostile-job tests (SANDBOX);
+- the sandbox backend (containers) and the hostile-job tests (SANDBOX);
 - the compatibility job against the previous release.
 
 It runs on `next` twice a day, and a green run moves `main` to the tested commit. It also runs on any branch by hand, and must be green on the
@@ -118,8 +118,8 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 The plan CONTAINERS (`planning/plans/CONTAINERS/DIRECTION.md`) has removed SQLite as a service's state engine (the Runner story's flaky write into a SQLite `state.db` went with it: it now
 writes its row into the Runner's PostgreSQL state), the Windows runs of the console's, the Runner's and the Workspace's suites, the Gateway's
 Windows suite but for its 32-bit worker's tests, and the MSI jobs. The work here that served only them, the Windows and SQLite groups of CI-45 and the
-open design "Windows legs for projects with Windows-only code paths", has nothing left to fix in those suites; about 30 of the 58 rows of
-`docs/ci-flakes.md` name Windows or SQLite. They stay until the owner says which of them go. The wslc jobs of `sandbox-wslc.yml` are parked with wslc (`planning/PARKED.md`, "wslc, paused
+open design "Windows legs for projects with Windows-only code paths", has nothing left to fix in those suites; CI-45 removes those groups, the rows of `docs/ci-flakes.md` that name Windows or SQLite for them,
+and Sync's `dotnet-windows` job (owner, 2026-12-23). Windows legs remain only for the host service, its front, the keeper and the ODBC proxy. The wslc jobs of `sandbox-wslc.yml` are parked with wslc (`planning/PARKED.md`, "wslc, paused
 until Microsoft releases a stable version").
 
 ## Tasks
@@ -131,7 +131,7 @@ until Microsoft releases a stable version").
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-45 | **The flakes found in the month's reruns, fixed by cause.** The entries of `docs/ci-flakes.md` that name CI-45, grouped by what looks like one cause each: (1) done (Delivery `EmailChannelTests`: the fake SMTP server records under a lock and the test waits for the session to end); (2) telemetry on Windows: Hosting `OutboundHostTests.The_telemetry_endpoint_is_added...` finds no export; (3) the Runner scheduler on SQLite on Windows: `SchedulerTests` "Gave up waiting for N runs" (first seen with the rollback journal; state files now use the write-ahead log, `Shared/src/DbDataKit.State/README.md`, so a new failure is checked against that); (4) the Gateway on Windows: `AppsModuleTests` (500), `ViewsModuleTests` (a widget stopped at 30 s; a statement's record), `HostingEndpointTests` (access denied to a path), `EndToEndTests.Many_handshakes...` (socket buffer space); (5) one cause each: Build `ApplyConformanceTests` and `PlanLowererTests`, the Build templates conformance's testenv start, Apps.Bundling `SandboxedBuildTests`, Config.Git `GitRemotePusherTests`, Runner.Execution `TaskExecutorTests` (exit 137), Secrets.Windows `DpapiKeyProtectorTests`, the console's `ConsoleFederationTests`, Views `WidgetSchemaTests`, Runner `RunnerMetadataTests`, Sync `FlightSqlIntegrationTests`; (6) two jobs near their limits, not flaky tests: Build's runtime package on Windows (20 minutes, the conformance build) and the console's browser stories (30 minutes): a pull-request job never gets a raised limit, so what they build or run is pruned or split. Each cause is found and fixed, never skipped or given a longer wait without a reason; a worker with high reasoning effort does it, one group per branch | none | L | each entry that names CI-45 says "fix merged" with its cause, and each Windows one passes 20 runs in `test-loop.yml` |
+| CI-45 | **The flakes found in the month's reruns, fixed by cause.** The entries of `docs/ci-flakes.md` that name CI-45, grouped by what looks like one cause each: (1) done (Delivery `EmailChannelTests`: the fake SMTP server records under a lock and the test waits for the session to end); (2) to (4), the telemetry, Runner-scheduler-on-SQLite and Gateway groups on Windows, are removed with the Windows and SQLite runs they served, with their rows of `docs/ci-flakes.md` and Sync's `dotnet-windows` job; (5) one cause each: Build `ApplyConformanceTests` and `PlanLowererTests`, the Build templates conformance's testenv start, Apps.Bundling `SandboxedBuildTests`, Config.Git `GitRemotePusherTests`, Runner.Execution `TaskExecutorTests` (exit 137), the console's `ConsoleFederationTests`, Views `WidgetSchemaTests`, Runner `RunnerMetadataTests`, Sync `FlightSqlIntegrationTests`; (6) a job near its limit, not flaky tests: the console's browser stories (30 minutes): a pull-request job never gets a raised limit, so what they build or run is pruned or split. Each cause is found and fixed, never skipped or given a longer wait without a reason; a worker with high reasoning effort does it, one group per branch | none | L | each entry that names CI-45 says "fix merged" with its cause, or is gone with the run it served; no workflow runs a Windows leg other than the host service's, its front's, the keeper's and the ODBC proxy's |
 
 ## Open designs
 
@@ -147,20 +147,6 @@ Open questions:
 
 - Replace it now, or only when the licence would stop applying?
 - Is `scripts/test_retry.py` the replacement, or another open-source retry?
-
-### Windows legs for projects with Windows-only code paths
-
-**Later.** The four projects this design was about now run their Windows legs on a pull request: `DbDataKit.Runner.Limits`,
-`DbDataKit.Runner.TaskHost` and `DbDataKit.Hosting.Children` are on the `WINDOWS` list in `scripts/affected.py`, and a changed line in the Gateway
-server that carries a platform mark (DPAPI, a native call, an operating-system check) runs the Gateway's Windows leg (`docs/ci-lessons.md`,
-"Windows legs on a pull request"). The Gateway server as a whole is not on the list: a change to its ACL or text ODBC driver code with no mark on the
-changed line runs its Windows tests only on `next`. Example: a change to how the Gateway builds an ODBC connection string for the text driver passes its
-pull request on Linux and fails the Windows leg on `next` an hour later.
-
-Open question:
-
-- Do failures on `next` that a pull request's Windows leg would have caught still come from the Gateway server often enough to put its folders on
-  `WINDOWS`? The retry reports and the promotion run show where Windows failures appear.
 
 ### How fresh the package cache must be for a release
 
@@ -182,12 +168,12 @@ Nothing outside CI uses it: local builds leave JDBC out (`DBDATAKIT_TEST_SKIP_JD
 | Job | Builds the JDBC project | Runs its tests |
 | --- | --- | --- |
 | Sync `dotnet-integration` | yes | yes, with the engines |
-| Sync `dotnet`, `dotnet-windows` | yes | the tests outside `Category=Integration` only |
+| Sync `dotnet` | yes | the tests outside `Category=Integration` only |
 | Repository checks `solution` | yes (`DbDataKit.slnx`) | no |
 
 Open questions:
 
-- Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` and `dotnet-windows` build with JDBC left out.
+- Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` builds with JDBC left out.
 - Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
 - Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
 
@@ -210,9 +196,9 @@ Open questions:
 ### The test domain's files and the engine jobs
 
 `scripts/affected.py` selects every suite's engine jobs for a change under `testenv/**`, and so for a change under `testenv/samba-ad/**` (testenv's
-Samba AD domain controller), which none of those jobs starts; the Sandbox wslc check, which does, is selected for it as well. A known follow-up:
-take `testenv/samba-ad/**` out of the engine jobs' `testenv/**` rule, so it selects only the jobs that start the test domain (the Sandbox wslc
-check and the Shared job `kerberos-domain`; `scripts/tests/test_affected.py` covers the rule).
+Samba AD domain controller), which none of those jobs starts. A known follow-up:
+take `testenv/samba-ad/**` out of the engine jobs' `testenv/**` rule, so it selects only the job that starts the test domain (the Shared job
+`kerberos-domain`; `scripts/tests/test_affected.py` covers the rule).
 
 ### Self-hosted runners from the test-domain lab
 
