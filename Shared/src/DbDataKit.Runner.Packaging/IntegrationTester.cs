@@ -92,7 +92,7 @@ public static class IntegrationTester
         root = Path.GetFullPath(root);
         var closure = new Closure();
         foreach (var (key, value) in build.Closure!.Compile) closure.Compile[key] = value;
-        var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly, typeof(DbDataKit.Runner.Connectors.TestConnections).Assembly)
+        var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly, typeof(DbDataKit.Connectors.Hosted.TestConnections).Assembly)
             .Concat(CsxPackageBuilder.LibraryReferences()).Append(build.AssemblyPath!).Concat(build.Closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var compiler = new CsxCompiler(new CsxCompilerOptions
         {
@@ -100,7 +100,7 @@ public static class IntegrationTester
             HostReferences = hostReferences,
             BannedNamespaces = [],
             GlobalsType = typeof(IntegrationTestGlobals),
-            Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Runner.Connectors", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
+            Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Connectors.Hosted", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
         });
 
         var compiled = new List<CompiledTest>();
