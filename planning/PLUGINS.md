@@ -126,8 +126,7 @@ stage and is designed after the first.
 
 - SANDBOX: its open design "Shared ground with PLUGINS, PUBLISHING and the Runner": its connection APIs join the SDK as contract packages, an added
   connector is a plugin with one part, a load context is not a sandbox, and approve, allow and trust are one set of verbs for both subjects.
-- CLI: the list of commands ("The commands" in planning/CLI.md), and whether one program runs every role (its open design "One program for every service, or one per
-  service"); its removal of the three command-line tools and its task host in the runtime packages (CLI-4) are steps toward the runtime part of a plugin.
+- CLI: the list of commands ("The commands" in planning/CLI.md); one program per service, each in its own image; its removal of the three command-line tools and its task host in the runtime packages (CLI-4) are steps toward the runtime part of a plugin.
 - AGENTTOOLS: the operation (`Shared/src/DbDataKit.Operations`), the agent contract of the SDK.
 - CLOUDDEV: the development instance, four processes of the one program, if CLI makes one program.
 
