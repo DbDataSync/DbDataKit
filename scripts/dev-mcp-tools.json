@@ -1,11 +1,11 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "2df958a47593554ba7769707e10e9f89c3bad5e12a13e98d1aa0df24defad659",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "90f5a33211aefe3500804388d21ed27ce06531369f8803f3d189b16e8f836316",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "3e23340a3fd1de8a8b272d40c16d6d8b7d913b71d0d7d64632319645b48fb3ca",
     "Shared/tests/DbDataKit.Identity.Tests/golden/mcp-tools.txt": "00a45a66e735d0c9b224799c4450b2fb2628b6150ab8f379b7c2053eee7f3330",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "f180d5ec42ee87aef970299b9d9daabf25f8d511cb58f8648bb809a68826f541",
-    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "f43371348d301ea6638a973039bfd63a8aebc760e3970855ddbfd1c5513031bd"
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "2d1b0d017c081e991555662dff61e0deadb32e1512d0d08e581e41e9bbeabb4e",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "66dd1eb81d51d738c695272276be2d384be35589a8e7e997356d7429ad570f06"
   },
   "tools": [
     {
@@ -7499,6 +7499,120 @@
     },
     {
       "route": "console",
+      "remote": "failure_show",
+      "tool": {
+        "name": "failure_show",
+        "description": "Shows the detail of one of this service's failures by its id: the exceptions, their stacks and a database's own message, redacted [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "failure": {
+              "type": "string",
+              "description": "The failure's id: the text after 'failure' in an answer, a run or a log line, such as 7f3a09c2..."
+            }
+          },
+          "required": [
+            "failure"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "where": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "stack_trace": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "message",
+                  "stack_trace"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "where",
+            "words",
+            "kind",
+            "code",
+            "engine_message",
+            "engine_code",
+            "exceptions"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "remote": "approval_status",
       "tool": {
         "name": "approval_status",
@@ -13434,6 +13548,121 @@
     },
     {
       "route": "console",
+      "service": "gateway",
+      "operation": "failure_show",
+      "tool": {
+        "name": "failure_show_on_gateway",
+        "description": "Shows the detail of one of this service's failures by its id: the exceptions, their stacks and a database's own message, redacted, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "failure": {
+              "type": "string",
+              "description": "The failure's id: the text after 'failure' in an answer, a run or a log line, such as 7f3a09c2..."
+            }
+          },
+          "required": [
+            "failure"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "where": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "stack_trace": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "message",
+                  "stack_trace"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "where",
+            "words",
+            "kind",
+            "code",
+            "engine_message",
+            "engine_code",
+            "exceptions"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
       "service": "runner",
       "operation": "package_list",
       "tool": {
@@ -14304,6 +14533,13 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "failure_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
                   }
                 },
                 "required": [
@@ -14418,6 +14654,13 @@
                     "string",
                     "null"
                   ]
+                },
+                "failure_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
                 }
               },
               "required": [
@@ -15507,6 +15750,121 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "failure_show",
+      "tool": {
+        "name": "failure_show_on_runner",
+        "description": "Shows the detail of one of this service's failures by its id: the exceptions, their stacks and a database's own message, redacted, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "failure": {
+              "type": "string",
+              "description": "The failure's id: the text after 'failure' in an answer, a run or a log line, such as 7f3a09c2..."
+            }
+          },
+          "required": [
+            "failure"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "where": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "stack_trace": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "message",
+                  "stack_trace"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "where",
+            "words",
+            "kind",
+            "code",
+            "engine_message",
+            "engine_code",
+            "exceptions"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
           ]
         }
       }
@@ -16619,6 +16977,121 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "failure_show",
+      "tool": {
+        "name": "failure_show_on_workspace",
+        "description": "Shows the detail of one of this service's failures by its id: the exceptions, their stacks and a database's own message, redacted, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "failure": {
+              "type": "string",
+              "description": "The failure's id: the text after 'failure' in an answer, a run or a log line, such as 7f3a09c2..."
+            }
+          },
+          "required": [
+            "failure"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "where": {
+              "type": "string"
+            },
+            "words": {
+              "type": "string"
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "engine_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exceptions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "stack_trace": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "message",
+                  "stack_trace"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "answer": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "where",
+            "words",
+            "kind",
+            "code",
+            "engine_message",
+            "engine_code",
+            "exceptions"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
           ]
         }
       }
