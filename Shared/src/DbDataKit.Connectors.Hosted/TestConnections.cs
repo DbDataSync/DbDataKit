@@ -32,7 +32,9 @@ namespace DbDataKit.Connectors.Hosted;
 /// </summary>
 public sealed class TestConnections : IAsyncDisposable
 {
-    private sealed record Fake(ConnectionApiId Api, string Engine, bool ReadOnly, Func<CancellationToken, Task<IAsyncDisposable>> Open, Func<IAsyncDisposable, HostedCalls, IAsyncDisposable> Guard);
+    /// <param name="TestOpen">How the test itself opens the fake to fill or read it; null: as the job does. A read-only database is opened writable for the test, and the guard keeps the job's writes out.</param>
+    private sealed record Fake(ConnectionApiId Api, string Engine, bool ReadOnly, Func<CancellationToken, Task<IAsyncDisposable>> Open, Func<IAsyncDisposable, HostedCalls, IAsyncDisposable> Guard,
+        Func<CancellationToken, Task<IAsyncDisposable>>? TestOpen = null);
 
     private sealed class Recorder : IHostedCallAudit
     {
@@ -101,7 +103,8 @@ public sealed class TestConnections : IAsyncDisposable
         var path = Path.GetFullPath(file);
         return Add(slot, new Fake(DatabaseApi.Id, EngineNames.DuckDb, readOnly,
             async ct => await DatabaseConnector.OpenAsync(DuckDb(slot, path, readOnly), cancellationToken: ct).ConfigureAwait(false),
-            (inner, calls) => new HostedDatabaseConnection((IDatabaseConnection)inner, calls, DialectCatalog.Builtin.Get(EngineId.DuckDb), null)));
+            (inner, calls) => new HostedDatabaseConnection((IDatabaseConnection)inner, calls, DialectCatalog.Builtin.Get(EngineId.DuckDb), null),
+            async ct => await DatabaseConnector.OpenAsync(DuckDb(slot, path, readOnly: false), cancellationToken: ct).ConfigureAwait(false)));
     }
 
     /// <summary>Binds <paramref name="slot"/> to recorded HTTP responses: each request the job sends is answered from <paramref name="recording"/>, and one it has no answer for fails the test.</summary>
@@ -124,7 +127,7 @@ public sealed class TestConnections : IAsyncDisposable
     public async Task<IDatabaseConnection> DatabaseAsync(string slot, CancellationToken ct = default)
     {
         var fake = Find(slot, DatabaseApi.Id);
-        return (IDatabaseConnection)await fake.Open(ct).ConfigureAwait(false);
+        return (IDatabaseConnection)await (fake.TestOpen ?? fake.Open)(ct).ConfigureAwait(false);
     }
 
     /// <summary>Runs one statement on the slot's database, as the test (not recorded): a <c>create table</c> or an <c>insert</c> that fills it.</summary>

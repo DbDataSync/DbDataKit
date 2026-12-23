@@ -76,6 +76,32 @@ public sealed class TestConnectionsTests
     }
 
     [Fact]
+    public async Task The_job_the_runner_runs_in_its_executor_tests_runs_against_fakes_with_no_change_and_meets_the_same_refusals()
+    {
+        // DbDataKit.Runner.TestPackage.Hosted is the job HostedConnectionTests runs through the real executor and task host on a Runner
+        var share = new FakeFileShare().Put("orders.csv", "id,amount\n1,10.50\n2,4.25\n");
+        await using var connections = new TestConnections("hosted")
+            .Files("inbox", share)
+            .Database("warehouse", readOnly: true)
+            .Http("supplier", new HttpRecording().Add("GET", "https://api.test/orders?page=1", json: """{"orders":[17,18]}"""));
+        await connections.ExecuteAsync("warehouse", "create table orders(id integer, amount decimal(10,2)); insert into orders values (1, 10.50), (2, 4.25), (3, 7.00);");
+
+        using var sim = new RunSimulator<DbDataKit.Runner.TestPackage.Hosted>(input: new DbDataKit.Runner.TestPackage.HostedInput(), slots: connections.Opener);
+        await sim.RunAsync();
+
+        Assert.Equal(RunOutcome.Succeeded, sim.Outcome);
+        Assert.Equal("id,amount\n1,10.50\n2,4.25\n", share.Text("archive/orders.csv"));
+        var calls = connections.Calls;
+        Assert.Contains(calls, c => c is { Operation: "files.write", Outcome: HostedCallOutcome.Succeeded, Target: "archive/orders.csv" });
+        Assert.Contains(calls, c => c is { Operation: "database.query", Outcome: HostedCallOutcome.Succeeded, Binding.Slot: "warehouse" });
+        Assert.Contains(calls, c => c is { Operation: "http.send", Outcome: HostedCallOutcome.Succeeded, Status: 200 });
+        // the refusals the Runner gives, from the same guards
+        Assert.Contains(calls, c => c is { Operation: "database.execute", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" });
+        Assert.Contains(calls, c => c is { Operation: "database.query", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" });
+        Assert.Contains(calls, c => c is { Operation: "http.send", Outcome: HostedCallOutcome.Refused, FailureCode: "address-outside-connection" });
+    }
+
+    [Fact]
     public async Task A_read_only_binding_refuses_a_write_as_on_a_runner_and_the_refusal_is_recorded()
     {
         var folder = Directory.CreateTempSubdirectory("test-connections-").FullName;
