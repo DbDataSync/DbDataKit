@@ -14,7 +14,8 @@ public static class HostedDestinations
     public static OutboundDestination? Database(ConnectionDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        if (definition.OdbcProxy is not null) return OdbcProxy(definition);
+        // a connection through an ODBC proxy stores no address: the proxy's comes from the console's list of joined proxies when it opens
+        if (definition.OdbcProxy is not null) return null;
         if (definition.Address?.Host is not { Length: > 0 } host) return null;
         var slash = host.IndexOf('\\');
         if (slash > 0) host = host[..slash];
@@ -53,13 +54,6 @@ public static class HostedDestinations
                 ? destination with { Host = $"{store.Bucket}.{destination.Host}".ToLowerInvariant() }
                 : destination;
         return null;
-    }
-
-    /// <summary>The proxy a connection with an <c>odbc_proxy</c> section reads through: the host and port of <c>odbc_proxy.address</c> (443 when it names none).</summary>
-    public static OutboundDestination? OdbcProxy(ConnectionDefinition definition)
-    {
-        ArgumentNullException.ThrowIfNull(definition);
-        return definition.OdbcProxy is { Address.Length: > 0 } proxy && Uri.TryCreate(proxy.Address, UriKind.Absolute, out var uri) ? OutboundDestination.FromUri(uri) : null;
     }
 
     /// <summary>An HTTP connection's address, or null when it is hidden in a secret (every connection the client opens is checked by the outbound gate all the same).</summary>

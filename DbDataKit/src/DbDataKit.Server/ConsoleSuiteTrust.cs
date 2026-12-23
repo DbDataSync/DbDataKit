@@ -92,6 +92,7 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     private readonly TimeProvider _clock;
     private readonly RenewalNonces _nonces = new();
     private readonly DbDataKit.Monitoring.INotificationFeed? _alerts;
+    private readonly InstanceRegistry? _registry;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SuiteAuthority? _authority;
     private string? _consoleId;
@@ -106,10 +107,14 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
     /// <param name="addresses">The DNS names and addresses the console's own certificate names.</param>
     /// <param name="clock">The clock.</param>
     /// <param name="alerts">Monitoring's feed, which hears of every peer that joins and every policy change that widens a secret or source read.</param>
+    /// <param name="registry">The servers the console manages: the ODBC proxies among them are published with the policy, and a proxy that joins publishes it again.</param>
     public ConsoleSuiteTrust(StateDatabase state, ISecretStore secrets, ISecretProvider provider, ConsoleKeyStore keys, string volume, Func<string?> consoleThumbprint,
-        Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null)
+        Func<IReadOnlyList<string>> addresses, TimeProvider? clock = null, DbDataKit.Monitoring.INotificationFeed? alerts = null, InstanceRegistry? registry = null)
     {
         _alerts = alerts;
+        _registry = registry;
+        if (registry is not null)
+            registry.Recorded += instance => { if (instance.Kind == SuiteKinds.Proxy) Changed?.Invoke(); };
         _state = state;
         _secrets = secrets;
         _provider = provider;
@@ -387,9 +392,10 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         var (policy, text, _) = ReadPolicyFile(row?.RulesText);
         var revoked = RevokedList();
         var issued = IssuedList();
+        var proxies = Proxies();
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(
             new { zones = policy.Zones, rules = policy.Rules, stale = policy.StaleDays, revoked = revoked.Select(r => r.Serial), issued = issued.Select(i => i.Serial), consoleKey,
-                issuing = CertificateFingerprint.Of(Authority.Issuing) }, Json)))).ToLowerInvariant();
+                issuing = CertificateFingerprint.Of(Authority.Issuing), proxies }, Json)))).ToLowerInvariant();
         var now = _clock.GetUtcNow();
         var sequence = row?.Sequence ?? 0;
         var restored = row?.RestoredAt;
@@ -403,7 +409,18 @@ public sealed class ConsoleSuiteTrust : ISuiteIssuer, IDisposable
         }
         if (row is { RulesText: var before } && before != text && text is not null) AlertWidened(before, policy);
         if (changed) WriteRow(sequence, digest, text, restored, insert: row is null);
-        return PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, consoleKey, issued);
+        return PublishedPolicy.Sign(Authority, sequence, now, policy, revoked, consoleKey, issued, proxies);
+    }
+
+    /// <summary>The ODBC proxies the console manages whose join told their Flight listener: the list a connection names its proxy from.</summary>
+    public IReadOnlyList<JoinedProxy> Proxies()
+    {
+        if (_registry is null) return [];
+        IReadOnlyList<RegisteredInstance> all;
+        try { all = _registry.All(); }
+        // an instances.yaml the console cannot read is named by its server list and its start; the policy is still published, without proxies
+        catch (InvalidDataException) { return []; }
+        return [.. all.Select(i => i.AsProxy()).OfType<JoinedProxy>().OrderBy(p => p.Instance, StringComparer.Ordinal)];
     }
 
     // a Monitoring alert naming each secret or source read the new policy grants that the one before did not

@@ -8,7 +8,8 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// The console's suite authority on its own state: a Runner and a Gateway it issued accept each other's certificates, a forgotten instance is refused by
-/// its peers and cannot renew, a renewal needs the proof of the current key, and the policy is signed again each hour with the same number.
+/// its peers and cannot renew, a renewal needs the proof of the current key, and the policy is signed again each hour with the same number. A proxy that
+/// joins is published with the policy under the name the console lists it, with its Flight listener, and its join publishes the policy again.
 /// </summary>
 public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
 {
@@ -48,6 +49,28 @@ public sealed class ConsoleSuiteTrustTests : IAsyncLifetime
         var issued = await Trust.IssueAsync(SuiteCredential.Request(key), SuiteName.Of(kind, group, instance), [instance + ".example.com"], ["admin"], Ct);
         await folder.KeepIssuedAsync(key, issued, "from the join", new Uri("https://console.example.com:7802"), Ct);
         return (folder, (await folder.CredentialAsync(Ct))!);
+    }
+
+    [Fact]
+    public async Task A_joined_proxy_is_published_with_the_policy_and_its_join_publishes_the_policy_again()
+    {
+        var (runnerFolder, _) = await JoinAsync(SuiteKinds.Runner, "eu", "runner-1");
+        var before = await Trust.PublishAsync(null, Ct);
+        Assert.Empty(runnerFolder.KeepPolicy(before, "pushed").Proxies);
+
+        var changed = 0;
+        Trust.Changed += () => changed++;
+        var registry = app.Services.GetRequiredService<DbDataKit.Web.Trust.InstanceRegistry>();
+        registry.Add(new DbDataKit.Web.Trust.JoinedServer("proxy-x32-1", "winsrv01-x32", "proxy-x32", new Uri("https://winsrv01.example.com:7885/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
+            "windows", "token-1", "user-7", clock.GetUtcNow()) { Listeners = new Dictionary<string, string[]> { [JoinedProxy.FlightListenSetting] = ["https://0.0.0.0:7886"] } });
+        // a Runner that joins is not a proxy: it is not published by its listing
+        registry.Add(new DbDataKit.Web.Trust.JoinedServer("runner-1", "night", "runner", new Uri("https://night.example.com:7840/"), "", [], DbDataKit.Web.Trust.ServerRole.Admin,
+            "eu", "token-2", "user-7", clock.GetUtcNow()));
+        Assert.Equal(1, changed);
+
+        var policy = runnerFolder.KeepPolicy(await Trust.PublishAsync(null, Ct), "pushed");
+        Assert.True(policy.Sequence > PublishedPolicy.Verify(before, runnerFolder.Root()!, "before", clock.GetUtcNow()).Sequence);
+        Assert.Equal([new JoinedProxy("winsrv01-x32", "proxy-x32-1", "windows", new Uri("https://winsrv01.example.com:7886"))], policy.Proxies);
     }
 
     [Fact]
