@@ -865,7 +865,7 @@ public sealed class RunExecutor(
 
                 // No rows read or written by this mechanism, and no watermark change of its own — the
                 // pending position this just requested is promoted to the live one only once the batch
-                // it started reaches BulkLoadState.Completed (see LocalRunnerState.CompleteRun).
+                // it started reaches BulkLoadState.Completed (the state's CompleteRun does it).
                 return (0, 0, null, null);
             }
 

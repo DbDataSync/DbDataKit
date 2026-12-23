@@ -4,44 +4,27 @@ using DbDataSync.State;
 namespace DbDataSync.TaskRunner.Tests;
 
 /// <summary>
-/// A real, test-local <see cref="IInitialLoadEnqueuer"/> — the only implementation anywhere in the test
-/// suite that actually enqueues processable work, rather than throwing (<see cref="NeverCalledInitialLoadEnqueuer"/>)
-/// or merely recording the call. The Sync server's implementation, <c>BulkLoadService</c>,
-/// was deleted with the server (plan 33 SC23).
-/// A test that wants a mapping's first pass to actually run its Bulk Load (rather than assert it never
-/// tries to) needs its own copy of the same minimal core: mint a <c>BulkLoadBatches</c> row and one
-/// <c>WorkQueue</c> row per segment, so the very same worker call already draining the Primary lane
-/// picks the Bulk Load segment(s) up on its own lane and actually moves the rows.
-/// <para>
-/// Deliberately narrower than <c>BulkLoadService.EnqueueForInitialLoadAsync</c>: no row-count estimate
-/// (it needs a real driver connection open, and is cosmetic — <c>BulkLoadBatchStore.CreateBatch</c>
-/// accepts a null estimate exactly for callers with nothing to offer), and no
-/// <c>ProcessSupervisor.EnsureWorkerRunning</c> nudge (nothing to nudge — the test itself already
-/// called <c>ExecuteWorkerAsync</c>, so a worker is not merely running, it is the one thing driving this
-/// whole call in the first place).
-/// </para>
+/// The bulk loads a <see cref="StoreRunnerState"/> enqueues when a pass asks for one: a <c>BulkLoadBatches</c> row and one <c>WorkQueue</c> row per segment, so
+/// the same worker call that drains the Primary lane picks the segments up on its own lane and moves the rows. The mapping's <c>DefaultSegmenting</c> divides an
+/// initial load (none means one full segment). No row estimate is made: it needs a live connection and only informs the person watching
+/// (<c>BulkLoadBatchStore.CreateBatch</c> takes none).
 /// </summary>
 internal sealed class RealInitialLoadEnqueuer(
     ConfigRepository configRepository, WorkQueueStore workQueueStore, BulkLoadBatchStore batchStore)
-    : IInitialLoadEnqueuer
 {
     public Task EnqueueForInitialLoadAsync(
         string replicationName, string mappingName, string batchId, CancellationToken cancellationToken)
     {
         var mapping = configRepository.LoadTableMapping(replicationName, mappingName);
 
-        // Empty means Full — the same convention BulkLoadService.EnqueueForInitialLoadAsync uses for a
-        // runner-triggered load, matching a standalone reload's own DefaultSegmenting convention.
         IReadOnlyList<BatchReloadSegment> segments = mapping.DefaultSegmenting.Count == 0
             ? [new FullSegment()]
             : mapping.DefaultSegmenting;
 
         batchStore.CreateBatch(batchId, replicationName, mappingName, segments.Count, estimatedRows: null, estimateCaveat: null);
 
-        // Phase 143: EnqueueOrThrow, not Enqueue — this request is not the same thing as whatever else
-        // might already be enqueuing this mapping's segments (an explicit Bulk Load trigger racing this
-        // mapping's own auto-triggered load, say), so a collision must not be silently attached to it.
-        // Mirrors BulkLoadService.EnqueueForInitialLoadAsync's own use of the same throwing variant.
+        // EnqueueOrThrow: a load already enqueuing this mapping's segments (a reload racing this one) is another request, so a
+        // collision is refused rather than joined to it.
         try
         {
             foreach (var segment in segments)
@@ -53,7 +36,7 @@ internal sealed class RealInitialLoadEnqueuer(
         }
         catch (WorkQueueCollisionException)
         {
-            // as BulkLoadService does: a losing attempt leaves no batch behind
+            // a losing attempt leaves no batch behind
             batchStore.DeleteBatch(batchId);
             throw;
         }

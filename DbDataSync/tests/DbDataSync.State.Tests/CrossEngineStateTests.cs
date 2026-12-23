@@ -447,13 +447,25 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
         var runs = new TaskRunStore(database);
         var watermarks = new ChangeWatermarkStore(database);
         var batches = new BulkLoadBatchStore(database);
-        using var logs = new LogWriter(database);
-        var state = new LocalRunnerState(
-            runs, queue, new RunLockStore(database), watermarks, new VerificationResultStore(database), logs, batches,
-            new Lazy<IInitialLoadEnqueuer>(() => new FullSegmentEnqueuer(queue, batches)));
+        void RequestInitialLoad(string position)
+        {
+            // a pass's initial load: the load's work is enqueued first, and the pending position is stored only once it exists
+            var batchId = Guid.NewGuid().ToString("N");
+            batches.CreateBatch(batchId, task, mapping, segmentCount: 1, estimatedRows: null, estimateCaveat: null);
+            try
+            {
+                queue.EnqueueOrThrow(task, RunKind.BulkLoad, mapping, "full", segmentJson: null, kinds: null, batchId);
+            }
+            catch (WorkQueueCollisionException)
+            {
+                batches.DeleteBatch(batchId);   // a losing attempt leaves no batch behind
+                throw;
+            }
+            watermarks.SetPendingLoad(task, mapping, table, position, null, batchId);
+        }
 
-        state.RequestInitialLoad(task, mapping, table, "100", null);
-        Assert.Throws<WorkQueueCollisionException>(() => state.RequestInitialLoad(task, mapping, table, "200", null));
+        RequestInitialLoad("100");
+        Assert.Throws<WorkQueueCollisionException>(() => RequestInitialLoad("200"));
 
         Assert.Single(batches.GetHistory(task).Batches);
         Assert.True(queue.HasInFlightBulkLoad(task, mapping));
@@ -476,27 +488,5 @@ public sealed class CrossEngineStateTests : IClassFixture<LibraryInstallFixture>
         Assert.Null(last.Failure);
         var health = new DbDataKit.Monitoring.HealthEvaluator().Evaluate(new DbDataKit.Monitoring.JobExpectation(task), last);
         Assert.True(health.Healthy, string.Join("; ", health.Findings.Select(f => f.Message)));
-    }
-
-    /// <summary>The initial-load enqueue of the Api's <c>BulkLoadService</c>, minimal: one full segment, and a collision throws.</summary>
-    private sealed class FullSegmentEnqueuer(WorkQueueStore queue, BulkLoadBatchStore batches) : IInitialLoadEnqueuer
-    {
-        public Task EnqueueForInitialLoadAsync(string replicationName, string mappingName, string batchId, CancellationToken cancellationToken)
-        {
-            batches.CreateBatch(batchId, replicationName, mappingName, segmentCount: 1, estimatedRows: null, estimateCaveat: null);
-            try
-            {
-                queue.EnqueueOrThrow(replicationName, RunKind.BulkLoad, mappingName, "full", segmentJson: null, kinds: null, batchId);
-            }
-            catch (WorkQueueCollisionException)
-            {
-                batches.DeleteBatch(batchId);   // as BulkLoadService does: a losing attempt leaves no batch behind
-                throw;
-            }
-            return Task.CompletedTask;
-        }
-
-        public Task<string> EnqueueSegmentsAsync(string replicationName, string mappingName, IReadOnlyList<DbDataKit.Sync.Core.Config.BatchReloadSegment> segments, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }
