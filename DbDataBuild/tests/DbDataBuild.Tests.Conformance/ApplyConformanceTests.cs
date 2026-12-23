@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataBuild.Cli;
 using DbDataBuild.Core;
@@ -34,6 +35,16 @@ public partial class ApplyConformanceTests
             var e = new StringWriter();
             var exit = CliApp.Run([.. args, "--project", dir], o, e, environment: Env);
             if (args.Zip(args.Skip(1)).Any(p => p is ("--format", "json"))) OutputSchemas.Check(args[0], o.ToString());     // every JSON document the suite sees is checked against the schema
+            return Seen(exit, o, e);
+        }
+
+        /// <summary>
+        /// The result of a command, and for a failed one the statements its statement log records as failed (step, outcome and text, without the
+        /// values of parameters), which <see cref="Ok"/> adds to its message: a command reports a database error by its number only.
+        /// </summary>
+        private (int Exit, string Out, string Err) Seen(int exit, StringWriter o, StringWriter e)
+        {
+            FailedStatements.Value = exit == 0 ? null : FailedStatementsIn(Path.Combine(dir, ".dbdatabuild", "statement-log"));
             return (exit, o.ToString(), e.ToString());
         }
 
@@ -43,7 +54,7 @@ public partial class ApplyConformanceTests
             var o = new StringWriter();
             var e = new StringWriter();
             var exit = CliApp.Run([.. args, "--project", dir], o, e, environment: v => v == Actor.Variable ? actor : Env(v));
-            return (exit, o.ToString(), e.ToString());
+            return Seen(exit, o, e);
         }
 
         /// <summary>A command with a person at the keyboard: <paramref name="reply"/> is what they type when asked.</summary>
@@ -52,7 +63,7 @@ public partial class ApplyConformanceTests
             var o = new StringWriter();
             var e = new StringWriter();
             var exit = CliApp.Run([.. args, "--project", dir], o, e, new StringReader(reply + "\n"), interactive: true, environment: Env);
-            return (exit, o.ToString(), e.ToString());
+            return Seen(exit, o, e);
         }
 
         public (int Exit, string Out, string Err) CliNoProject(params string[] args)
@@ -136,7 +147,26 @@ public partial class ApplyConformanceTests
         }
     }
 
-    private static void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
+    private static void Ok((int Exit, string Out, string Err) r, string what) =>
+        Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}{(FailedStatements.Value is { } failed ? "\nThe statements that failed:\n" + failed : "")}");
+
+    /// <summary>The failed statements of the last command of this test that failed (see <c>Run.Seen</c>).</summary>
+    private static readonly AsyncLocal<string?> FailedStatements = new();
+
+    /// <summary>The statements the newest statement log in <paramref name="folder"/> records as failed, one paragraph each, or null when there are none.</summary>
+    private static string? FailedStatementsIn(string folder)
+    {
+        var log = Directory.Exists(folder) ? new DirectoryInfo(folder).GetFiles("*.jsonl").OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault() : null;
+        if (log == null) return null;
+        var records = File.ReadLines(log.FullName).Select(l => JsonNode.Parse(l)!).ToList();
+        // a record of the end of a statement carries its outcome; the text is on the record of its beginning, which has the same number
+        var texts = records.Where(r => (string?)r["phase"] == "begin").GroupBy(r => (int)r["n"]!).ToDictionary(g => g.Key, g => (string?)g.First()["text"]);
+        var failed = records
+            .Where(r => ((string?)r["outcome"])?.StartsWith("failed", StringComparison.Ordinal) == true)
+            .Select(r => $"step {(string?)r["step"]} ({(string?)r["kind"]}): {(string?)r["outcome"]}\n{(string?)r["text"] ?? texts.GetValueOrDefault((int)r["n"]!)}")
+            .ToList();
+        return failed.Count == 0 ? null : string.Join("\n", failed);
+    }
     private static void Refused((int Exit, string Out, string Err) r, string code, string what)
     {
         Assert.True(r.Exit != 0, $"{what} should have been refused:\n{r.Out}");
