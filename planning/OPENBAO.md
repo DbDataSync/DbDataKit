@@ -60,7 +60,7 @@ suite's policy lets it read. No code path of the console and no person reads a v
   a node stay running through a handover, like the state container. The host refuses a release older than the one running when the console asks
   for it, so a taken-over console cannot downgrade the signer or a node.
 - **Small installs.** On one machine with one administrator, root on that machine holds everything, and the docs say so. Setup needs a snapshot
-  place before it finishes. A signer or node on Windows (DPAPI, no TPM) or on `master_key: file` warns on Monitoring.
+  place before it finishes. A signer or node on `master_key: file` warns on Monitoring.
 - **Copies between zones.** A secret has one authoritative DbDataKit security zone, which owns its writes and its backups. The policy may name
   zones it is copied to, only where the source zone allows that target, and a copy is never itself a source (no chains, no loops). Example: an
   on-premises database login is set in the internal OpenBao zone and copied to the Azure Key Vault zone for a Gateway in Azure, which then needs no

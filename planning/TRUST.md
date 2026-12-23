@@ -27,8 +27,8 @@ Every certificate is self-signed (`DbDataKit.Hosting.Certificates`, `SelfSigned.
 - **The console to the identity home**: an OIDC client secret and the home's pinned certificate (`ConsoleHome.cs`).
 
 These local links are not calls between trusted suite peers and keep their own schemes: a container and its host (the host's endpoint and the key it gives each
-container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), the Windows front and a service
-(`X-DbDataKit-Front`), and the Gateway and its 32-bit worker (a secret per launch). People and clients signing in (the identity home, access tokens)
+container), a sandboxed run and the host (`runs.sock`), the Windows service and the keeper's VM (the channel's key), and the Windows front and a service
+(`X-DbDataKit-Front`). People and clients signing in (the identity home, access tokens)
 are a person's identity, not a peer's, and are IDENTITY's.
 
 ## The design
