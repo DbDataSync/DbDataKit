@@ -51,10 +51,10 @@ public sealed class RunExecutorTests : IDisposable
         _executor = CreateExecutor(LocalState());
     }
 
-    private LocalRunnerState LocalState() =>
+    private StoreRunnerState LocalState() =>
         new(_taskRunStore, _workQueueStore, _runLockStore,
             new ChangeWatermarkStore(_stateDatabase), new VerificationResultStore(_stateDatabase), _logWriter,
-            new BulkLoadBatchStore(_stateDatabase), new Lazy<IInitialLoadEnqueuer>(() => new NeverCalledInitialLoadEnqueuer()));
+            new BulkLoadBatchStore(_stateDatabase));
 
     private RunExecutor CreateExecutor(IRunnerState state)
     {
@@ -465,7 +465,7 @@ public sealed class RunExecutorTests : IDisposable
     /// <summary>
     /// Follow-up to phase 143: a manual "Run Now" landing on a mapping still <see cref="ReadHold.Loading"/>
     /// (the state a mapping's own first-ever pass leaves it in mid-load — see
-    /// <c>LocalRunnerState.RequestInitialLoad</c>'s own <c>SetPendingLoad</c> call) used to fall through
+    /// <see cref="StoreRunnerState.RequestInitialLoad"/>'s <c>SetPendingLoad</c> call) used to fall through
     /// to whichever reader's <c>Changes</c> branch was configured, against a watermark that was never
     /// made live — an unhandled, unhelpful exception. Deterministic here, unlike
     /// <c>BulkLoadIntegrationTests</c>' own HTTP-level coverage of the same fix, which depends on

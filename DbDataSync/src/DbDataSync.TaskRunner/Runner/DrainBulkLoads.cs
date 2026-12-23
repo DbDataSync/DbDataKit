@@ -70,10 +70,9 @@ internal interface IDrainSegments
 }
 
 /// <summary>
-/// Bulk loads of a drain's own replication on the runner (plan 28c E11b): <c>RequestInitialLoad</c> and <c>RequestSegmentedLoad</c> of <see cref="IRunnerState"/> as the API's <c>BulkLoadService</c> does them, with the
-/// runner's queue of the owner in place of Sync's work queue. The segmenting is the same code (<see cref="DbDataSync.Scripting.SegmentExpander"/>); the items are the same rows (<see cref="WorkQueueStore.Describe"/>)
-/// with the batch they belong to in the payload; the batch is a record of the run's progress, and the position captured for an initial load is promoted when the last segment of its batch succeeded, as
-/// <c>LocalRunnerState.CompleteRun</c> does.
+/// Bulk loads of a drain's own replication on the runner: <c>RequestInitialLoad</c> and <c>RequestSegmentedLoad</c> of <see cref="IRunnerState"/>, on the runner's queue of the owner. The segmenting is
+/// <see cref="DbDataSync.Scripting.SegmentExpander"/>; the items are described as Sync's work queue describes them (<see cref="WorkQueueStore.Describe"/>) with the batch they belong to in the payload; the batch is
+/// a record of the run's progress, and the position captured for an initial load is promoted when the last segment of its batch succeeded.
 /// </summary>
 internal sealed class DrainBulkLoads(ConfigRepository config, IDrainQueue queue, IDrainLedger ledger, IDrainSegments segments, ILogger log)
 {
