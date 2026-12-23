@@ -16,14 +16,32 @@ Each kind is proven against a real system before it is called supported.
 - A Workspace draft's Secrets tab lists every secret reference of the project with where its deploys bound it on a Runner and whether that Runner holds it, and the sync Designer's `Secret` parameters pick from it (`DbDataWorkspace/README.md`).
 - The console's Connections page has a form per kind for `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` and `smtp` over the connection's text, and Test signs in and lists the connection's folder (`docs/integrations.md`, "The form of a connection").
 - SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
+- A Sync run on a Runner takes the address and user from the connection file in the package and only the password from the binding, found by
+  the connection's name.
 
 ## Direction
 
-One connection system for the whole suite. Build and Sync run only as libraries, in the Workspace and in Runner tasks, and each currently turns
-the shared connection file into a model of its own and gets its login its own way. They move onto the shared connection code: a project's
-connection says what the project needs (engine, dialect, access and the engine's own settings), and in a Runner task the engine opens the
-connection and login the Runner's channel binding gives it, as every other Runner task does. Settings that only one engine uses stay in that
-engine's own section of the shared file. The tasks are written once this direction is designed with the owner.
+One connection system for the whole suite. Build, Sync and the Store run only as libraries, in the Workspace and in Runner tasks. Build and Sync
+currently turn the shared connection file into models of their own and get their logins their own way; they move onto the shared connection code.
+
+- **A project holds connection slots, not connections.** A project's connection file is a slot: it says what the project needs (the engine, the
+  dialect, the access and the engine's own settings) and carries no address and no login. A published package carries no server names. Addresses
+  and logins live only in the connections of the console's configuration.
+- **A channel fills each slot.** A Runner's channel binding names the connection that fills a slot in that channel. Set up for development binds a
+  connection the person picks or creates in the console, instead of copying the project's file. Refresh, Describe and Test read on the Runner
+  through the connection the slot is bound to in the chosen channel, so metadata can be read before anything is published.
+- **The Runner opens the connection.** In a Runner task, Build and Sync ask the Runner for the connection bound to their slot and get it open with
+  its login resolved; they resolve no secret reference themselves. A connection routed through an ODBC proxy (an `odbc` connection with an
+  `odbc_proxy` section) is routed by the Runner with its own suite certificate, and Build and Sync do not know the proxy is there. The proxy is an
+  internal route, not a connection type.
+- **Logins follow the side.** A source opens with its connection's read login and a target with its write login, and read never falls back to
+  write. A step that writes to a source, such as enabling change tracking, needs a source connection that allows writing. A separate
+  administration login for DDL and such setup may come later.
+- **One slot form.** The Workspace edits every project kind's slots with one shared form, each kind adding its own settings section. The
+  console's connection form edits the connections that fill them, with the same field definitions where they overlap.
+- **Settings only one engine uses** stay in that engine's own section of the shared file.
+
+Tasks are written when the owner asks for them.
 
 ## Tasks
 
