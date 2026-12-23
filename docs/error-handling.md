@@ -87,3 +87,19 @@ beside the `catch` (a file that may not exist, a retry that is about to happen).
 
 **What a person is shown** is a separate rule: a user of a front end gets classified words and an id; an administrator gets the full detail
 (`docs/security.md`). Both come from the same kept exception, so nothing here depends on who reads it.
+
+**A request that ends in an exception has an id.** The hosting library catches it (`FailureDetailMiddleware`, the first step of every
+service's pipeline), makes its detail with `DbDataKit.Failures` and keeps it in the process's store, `IFailureDetails`, which holds the newest
+1,000 in memory. It writes a log line with the same id, so the detail outlives a restart in the log. The caller gets a 500 with the words and
+the id:
+
+```json
+{"error": "The statement was not accepted by the server. [db 42703] (failure 7f3a2c...)", "failure": "7f3a2c..."}
+```
+
+The detail holds the type, message and stack of the exception and of each inner exception (the first 20), the engine's own message and code
+when a database failed, and what failed (the request's method and path), every text passed through the process's redactor. A driver's
+failure gets the classified words of `DbDataKit.Connections`; any other failure gets "The service could not complete the request.". A request
+the caller abandoned and one the server could not read (`BadHttpRequestException`) are not failures. When the answer had started before the
+exception, the detail is still kept and logged, and the caller sees a broken answer.
+
