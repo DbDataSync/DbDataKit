@@ -88,7 +88,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 | CI-27 (a flake on any platform; CI-21, CI-22, CI-24 and CI-44 were dropped on 2026-12-10) | 1 point (1 S) | CTRIMAGE-4, CTRIMAGE-5 |
 | CI-45's Windows and SQLite groups (about half of an L) | about 4 points | CTRIMAGE-4, CTRIMAGE-5 |
 | The open design on Windows legs | an open design | CTRIMAGE-4, CTRIMAGE-5 |
-| RUNNER-3 (an account per task, a `setuid` helper, L) and RUNNER-2 (cgroup limits, S) | rewritten against containers per run; most of RUNNER-3 goes | CTRSANDBOX-1 |
+| RUNNER-2 (cgroup limits) and RUNNER-3 (an account per task) | both removed: a run's limits and user are its container's; the Runner's per-process limits stay as they are | CTRSANDBOX-1 |
 | PAGEFORMAT-12 (the export component as zips, an image and a Windows leg, M) | shrinks to Chromium and fonts in the base image | CTRIMAGE-2 |
 | **Total** | **about 9 points of CI work, and most of an L in RUNNER** | |
 
@@ -114,7 +114,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 | New planned work (phases 0 to 4) | 106 | 38 |
 | Retired | 16 | 8 |
 | Deferred to open designs | 23 | 9 |
-| To retire as phases land (CI, and most of RUNNER-3) | about 15 | about 7 |
+| To retire as phases land (CI, and RUNNER-3, removed) | about 15 | about 7 |
 | **Net added to planned work** | **about 52** | |
 
 **What the numbers leave out**, and what decides the plan more than they do: the work the suite stops carrying. That is:

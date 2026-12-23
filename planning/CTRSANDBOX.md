@@ -43,8 +43,6 @@ runs share a volume; whether a warm container per task (started once, given runs
 
 ## Needs from other subjects
 
-- RUNNER-2 and RUNNER-3 (limits per task, an account per task) are to be rewritten against runs started by the host service: a run's limits and
-  user are the container's.
 
 ## Proposed decisions
 

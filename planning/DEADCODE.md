@@ -1,0 +1,25 @@
+# DEADCODE: code kept though nothing uses it
+
+## Goal
+
+Code that the suite no longer uses, or uses only partly, but that is tested and may be useful again. It's listed here so nobody mistakes it for live
+code and nobody deletes it as a chore. An item leaves when something uses it again, or when it gets in the way of a change and is deleted with that
+change.
+
+## What exists today
+
+- The Runner's per-process limits (`ProcessLimits`, `CgroupV2`, the memory watchdog): the cgroup path almost never applies inside the Runner's
+  container, and the watchdog still guards memory for tasks run outside the sandbox.
+
+## Tasks
+
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+
+## Needs from other subjects
+
+## Proposed decisions
+
+## Shared areas touched
+
+- `Shared/src/DbDataKit.Runner` (process limits).
