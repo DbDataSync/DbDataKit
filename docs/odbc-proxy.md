@@ -23,7 +23,7 @@ Every call carries:
   ASCII of at most 200 characters. The proxy writes it into its audit beside the caller's name. The proxy cannot check it, since only the caller's
   certificate is vouched for.
 
-The caller takes only a proxy whose suite certificate names the proxy's group, the one the caller's connection names.
+The caller takes only a proxy whose suite certificate names the proxy's group, and, when the caller named a joined proxy, that proxy's instance.
 
 The calls are:
 
@@ -108,8 +108,8 @@ what a read can reach, so give the proxy's sources a login that may only read.
 ## Reading through the proxy
 
 A database connection of engine `odbc` with an `odbc_proxy` section is read through a proxy, and not by an ODBC driver of the machine that runs the task. It
-keeps its engine, so its dialect and its connection API are those of any ODBC database. The section names where the proxy listens, the proxy's
-group, which its suite certificate must name, and the source on the proxy:
+keeps its engine, so its dialect and its connection API are those of any ODBC database. The section names the proxy by the name the console lists it
+under, and the source on the proxy:
 
 ```yaml
 schema: connection/2
@@ -117,26 +117,45 @@ name: sales-access
 engine: odbc
 access: readonly
 odbc_proxy:
-  address: https://winsrv01.example.com:7860
-  group: windows
+  proxy: winsrv01-x32
   source: sales
 ```
 
+- `proxy` is the name on the console's **Servers** page: the machine's name for `dbdatakit-proxy-x64` (`winsrv01`) and the machine's name with `-x32`
+  for `dbdatakit-proxy-x32` (`winsrv01-x32`). The proxy's instance id works too. The name is not case-sensitive.
 - The connection is read-only: `access: readonly` is required, since the proxy never writes.
 - The proxy holds the source's address and login, so the connection's own `address`, `connection_string`, `connection_string_secret`, `auth`,
   `read_login` and `write_login` are refused when `odbc_proxy` is set. The answer names the connection and the key:
   ``The connection 'sales-access' is reached through an ODBC proxy, which holds the source's address and login: `address` is not used with `odbc_proxy`.``
-- The caller accepts only a proxy whose suite certificate names the section's group. A file that still pins a certificate (`certificate:`) is
-  refused, naming the file and saying to name the group instead.
-- A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner checks the proxy's
-  address and port against its outbound list before anything connects, names the run to the proxy (`run:<id>`, which the proxy writes into its audit),
-  and refuses a write before it leaves the Runner.
+- The section does not say where the proxy listens or which certificate it has. A file that still has `address`, `group` or `certificate` in its
+  `odbc_proxy` section is refused, naming the file and the key:
+  `` `odbc_proxy.address` of the connection 'sales-access' (file 'connections/sales-access.yml') is no longer read: the connection names the joined proxy with `proxy:`, and the Runner takes its address from the console's list of joined servers and takes only that proxy's suite certificate. ``
+  The hint says to remove the key and write `proxy: <name>`.
+- A Runner's task reads the connection as it reads any database (`IDatabaseConnection`), through its hosted connection. The Runner names the run to
+  the proxy (`run:<id>`, which the proxy writes into its audit), and refuses a write before it leaves the Runner.
 - Sync, Build, the Store and the Gateway's data sources do not read or write through a proxy. They refuse the connection when they load it:
   ``The connection 'sales-access' (file 'sales-access.yaml') is reached through an ODBC proxy (`odbc_proxy`), and this program accepts the database group only: it does not read from or write to a proxy source.``
   A Sync replication whose source or target is such a connection does not start for that reason.
 
-A Runner presents its own suite certificate to the proxy. A Runner that has not joined a console holds none, and refuses the connection with the
-code `odbc-proxy-no-certificate`. The proxy reads the source only when the trust policy lets the Runner's group read it (see "Who may read a source").
+### How the Runner finds the proxy
+
+The console publishes its list of joined proxies inside the trust policy it signs and sends to every service ([suite-trust.md](suite-trust.md#the-odbc-proxy)).
+For each proxy the list holds its name, its instance id, its group and the address of its Flight listener. When a task opens the connection, the Runner:
+
+1. finds the proxy named `proxy` in the list of the policy it holds, so it finds it while the console is down;
+2. checks the proxy's address and port against its outbound list before anything connects;
+3. connects with its own suite certificate, and takes only a certificate the suite's authority issued for that proxy: its kind, its group and its
+   instance. Another machine at the same address, even another proxy of the same group, is refused;
+4. reads the source when the trust policy lets the Runner's group read it (see "Who may read a source").
+
+The Runner refuses the connection before it connects, with the code `odbc-proxy-unknown`, when:
+
+- no joined proxy has that name: ``The connection 'sales-access' reads the source 'sales' through the ODBC proxy 'winsrv02', and no ODBC proxy named 'winsrv02' has joined the console (the joined proxies are winsrv01, winsrv01-x32).``
+- two joined proxies have it, such as a lost proxy and the one that replaces it: the answer names both instance ids. Forget the lost one on the
+  Servers page, or name the proxy by its instance id;
+- the Runner holds no policy from the console yet.
+
+A Runner that has not joined a console holds no suite certificate, and refuses the connection with the code `odbc-proxy-no-certificate`.
 
 ## Analysis Services through the proxy
 
@@ -257,8 +276,11 @@ The proxy is managed by a console on another machine. A person who administers t
    ```
 
    It writes the join request into the proxy's data folder and restarts the service. At its start the service calls the console, the console calls
-   it back at its address and issues its suite certificate, which names its group (`windows` unless the join token names another).
-3. The console lists the proxy with `dbdatakit-console instance list`, as `dbdatakit-proxy-x64 ... ready`.
+   it back at its address and issues its suite certificate, which names its group (`windows` unless the join token names another). The join also
+   tells the console the proxy's name and its Flight listener (see "Its two listeners").
+3. The console lists the proxy with `dbdatakit-console instance list`, as `winsrv01  https://winsrv01:7880/  dbdatakit-proxy-x64 ... ready`. The
+   first word is the name a connection names the proxy by: the machine's name for the 64-bit program, and the machine's name with `-x32` for the 32-bit
+   program, so the two programs of one machine are told apart.
 
 From then on the console reaches the proxy, and the services read through it, over mutual TLS with the suite certificates. Which services may read
 which source is the trust policy's `read_source` rules (see "Who may read a source").
@@ -274,7 +296,14 @@ its own self-signed certificate before:
 - The Flight listener, which the services read through. It requires the caller's suite certificate. At the first
   start it takes the next free port and writes it as `flight_listen: https://0.0.0.0:7881`.
 
+The join tells the console the Flight listener's port. The console keeps it beside the address it calls the proxy at, and publishes the two together
+(`https://winsrv01:7881` for a listener on every address), which is where the services that read through the proxy connect.
+
 To move a listener, change its line in `server.yaml` and restart the service; `--listen` and `--flight-listen` on `server run` override the lines.
+The console learns the Flight listener's port only at the join, so after you move the Flight listener, join the proxy again: the console then
+publishes the new address. A proxy that joined before the console recorded Flight listeners is not in the list until it joins again.
+After moving the Flight listener, join the proxy again with a new command from the console, so the console publishes the new port; until then the
+services connect to the old one and fail.
 
 ### Its folder
 

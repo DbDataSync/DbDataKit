@@ -36,7 +36,7 @@ public static partial class ProxyProgram
     public static Uri DefaultListen(SuiteService service) => new($"https://0.0.0.0:{service.Ports.Start}");
 
     /// <summary>The top-level key of <c>server.yaml</c> that holds the Flight listener's address, pinned at the first start like <c>listen:</c>.</summary>
-    public const string FlightKey = "flight_listen";
+    public const string FlightKey = DbDataKit.Trust.JoinedProxy.FlightListenSetting;
 
     /// <summary>
     /// The Flight listener's address: the <c>flight_listen:</c> line of <paramref name="settingsFile"/>, else the management API's host with the first

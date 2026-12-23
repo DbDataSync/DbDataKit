@@ -80,7 +80,9 @@ The command names the port two above the console's web address. When the console
 address to `setup invite` as `--peers-url https://console.example.com:9443`; it must have the same host as the console's address.
 
 The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console issues the certificate and
-answers it with the join. A renewed console certificate never breaks a join, because the command pins the root.
+answers it with the join. A renewed console certificate never breaks a join, because the command pins the root. The console lists the server as soon as it issues the
+certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
+up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
 
 TLS never sends the root itself, so the joining trusted suite peer first reads the root from `GET /api/v1/trust/root` on the console's listener for peers.
 It keeps the root only when its fingerprint is the one in the command. Every call after that, the join included, takes only a console certificate
@@ -150,7 +152,9 @@ The console publishes the policy to every trusted suite peer as `published-polic
 - the revocation list;
 - the serial, kind and group of every certificate the console issued;
 - the issuing keys in use;
-- the console's token key.
+- the console's token key;
+- the ODBC proxies joined to the console: the name it lists each under, its instance id, its group and the address of its Flight listener
+  ([The ODBC proxy](#the-odbc-proxy)).
 
 A trusted suite peer refuses a policy that the suite's policy key did not sign, naming where it came from, and a policy with a lower number than the one it holds.
 
@@ -285,8 +289,14 @@ the caller's kind and group, naming the source and, when the rule names one, the
 The policy does not let runner group eu read the source erp through this proxy (proxy group windows).
 ```
 
-A connection that reads through the proxy names its address, its group and the source: `proxy=https://winsrv01:7881;group=windows;source=erp`.
-The caller takes only a proxy whose certificate names that group.
+A Runner's connection that reads through the proxy names the joined proxy and the source (`proxy: winsrv01`, `source: erp`). The Runner finds the
+proxy's address, group and instance in the published policy, and takes only a certificate that names that proxy: its kind, its group and its
+instance ([odbc-proxy.md](odbc-proxy.md#how-the-runner-finds-the-proxy)). A proxy that joins publishes the policy again, so the services learn of it at
+once. The list is part of the signed policy, so only the policy key can change where a Runner connects. Every service sees
+every proxy's name and address; that lets it read nothing, since what a service may read is set by the `read_source` rules alone.
+
+A Gateway's model still names the proxy's address and group: `proxy=https://winsrv01:7881;group=windows;source=erp`, and the Gateway takes only a
+proxy whose certificate names that group.
 
 ## People
 
