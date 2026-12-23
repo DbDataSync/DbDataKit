@@ -104,7 +104,7 @@ internal static class StateSnapshotSupport
     {
         SnapshotImportRefusal.TargetNotEmpty => StateExit.TargetNotEmpty,
         SnapshotImportRefusal.TableDigestMismatch => StateExit.VerifyDiffers,
-        SnapshotImportRefusal.LoadFailed or SnapshotImportRefusal.MigrationFailed or SnapshotImportRefusal.Unsupported => CliExit.Failure,
+        SnapshotImportRefusal.LoadFailed or SnapshotImportRefusal.MigrationFailed => CliExit.Failure,
         _ => StateExit.SnapshotInvalid,
     };
 

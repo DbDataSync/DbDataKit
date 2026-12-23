@@ -244,7 +244,7 @@ public sealed class StateMoveService(ISecretResolver? secrets = null, TimeProvid
     {
         foreach (var sample in samples)
         {
-            if (target.Layout is null || !target.Layout.Has(sample.Module)) continue;   // a product that does not have the module has nothing to decrypt
+            if (!target.Layout.Has(sample.Module)) continue;   // a product that does not have the module has nothing to decrypt
             var table = target.Layout.Table(sample.Module, sample.Table);
             var values = new List<string>();
             using (var connection = target.OpenConnection())

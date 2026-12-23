@@ -51,7 +51,7 @@ public sealed class StateSqliteFilesTests : IDisposable
     {
         var db = Open(InFile("heavy", "heavy.db"), Heavy(), Light());
 
-        Run(db, "INSERT INTO {table:heavy.event} (id, body) VALUES ('e1', 'x');".Replace("{table:heavy.event}", db.Layout!.Table("heavy", "event")));
+        Run(db, "INSERT INTO {table:heavy.event} (id, body) VALUES ('e1', 'x');".Replace("{table:heavy.event}", db.Layout.Table("heavy", "event")));
         Run(db, "INSERT INTO " + db.Layout.Table("light", "note") + " (id) VALUES ('n1');");
 
         var heavyFile = Path.Combine(_directory, "heavy.db");
@@ -69,13 +69,13 @@ public sealed class StateSqliteFilesTests : IDisposable
         var heavy = Heavy();
         var settings = new StateNamespaceSettings { Modules = new Dictionary<string, NamespaceSetting> { ["heavy"] = new(File: "both.db"), ["heavychild"] = new(File: "both.db") } };
         var db = Open(settings, HeavyChild(heavy));
-        Run(db, "INSERT INTO " + db.Layout!.Table("heavy", "event") + " (id) VALUES ('e1');");
+        Run(db, "INSERT INTO " + db.Layout.Table("heavy", "event") + " (id) VALUES ('e1');");
         Run(db, "INSERT INTO " + db.Layout.Table("heavychild", "detail") + " (id, event_id) VALUES ('d1', 'e1');");
 
         var again = Open(settings, HeavyChild(heavy));   // the registry knows where they are: nothing to apply
 
         using var connection = again.OpenConnection();
-        using var command = again.Command(connection, "SELECT COUNT(*) FROM " + again.Layout!.Table("heavychild", "detail") + ";");
+        using var command = again.Command(connection, "SELECT COUNT(*) FROM " + again.Layout.Table("heavychild", "detail") + ";");
         Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
     }
 
@@ -122,7 +122,7 @@ public sealed class StateSqliteFilesTests : IDisposable
         // another connection is in the middle of a big write to the heavy module's file: it holds that file's write lock
         using var busy = db.OpenConnection();
         using var transaction = db.BeginTransaction(busy, "heavy");   // deferred: it locks only the heavy file
-        using (var insert = db.Command(busy, transaction, "INSERT INTO " + db.Layout!.Table("heavy", "event") + " (id) VALUES ('long');")) insert.ExecuteNonQuery();
+        using (var insert = db.Command(busy, transaction, "INSERT INTO " + db.Layout.Table("heavy", "event") + " (id) VALUES ('long');")) insert.ExecuteNonQuery();
 
         // the write to the light module must finish while the heavy file's lock is still held: a write that needed that lock would wait for it until the busy timeout.
         // The test asks whether it finishes (with a generous wait that a slow runner does not reach), never how fast: a wall-clock threshold fails on a loaded machine.
@@ -143,7 +143,7 @@ public sealed class StateSqliteFilesTests : IDisposable
         using var _ = SqliteLockGuard.Allow();   // the point of the test is a connection opened while another holds a lock
         using var busy = db.OpenConnection();
         using var transaction = busy.BeginTransaction();   // Microsoft.Data.Sqlite: BEGIN IMMEDIATE, on the main file too
-        using (var insert = db.Command(busy, transaction, "INSERT INTO " + db.Layout!.Table("heavy", "event") + " (id) VALUES ('long');")) insert.ExecuteNonQuery();
+        using (var insert = db.Command(busy, transaction, "INSERT INTO " + db.Layout.Table("heavy", "event") + " (id) VALUES ('long');")) insert.ExecuteNonQuery();
 
         using var other = db.OpenConnection();
         using var write = db.Command(other, "PRAGMA busy_timeout = 100;");
@@ -170,7 +170,7 @@ public sealed class StateSqliteFilesTests : IDisposable
         Assert.Equal("wal", Pragma(connection, "main.journal_mode"));
         Assert.Equal("1", Pragma(connection, "main.synchronous"));      // NORMAL
         Assert.Equal("5000", Pragma(connection, "busy_timeout"));
-        var schema = db.Layout!.Table("heavy", "event").Split('.')[0];
+        var schema = db.Layout.Table("heavy", "event").Split('.')[0];
         Assert.Equal("wal", Pragma(connection, $"{schema}.journal_mode"));
         Assert.Equal("1", Pragma(connection, $"{schema}.synchronous"));
     }
@@ -198,7 +198,7 @@ public sealed class StateSqliteFilesTests : IDisposable
     public void A_read_only_connection_reads_a_file_in_write_ahead_log_mode_and_leaves_its_mode_alone()
     {
         var db = Open(new StateNamespaceSettings(), Light());
-        Run(db, "INSERT INTO " + db.Layout!.Table("light", "note") + " (id) VALUES ('n1');");
+        Run(db, "INSERT INTO " + db.Layout.Table("light", "note") + " (id) VALUES ('n1');");
 
         using var inspector = StateInspector.Open(db.Layout, Main);
         var connection = (SqliteConnection)inspector.Connection!;

@@ -22,8 +22,6 @@ public sealed class DatabaseDigestSource : IRowDigestSource
     public DatabaseDigestSource(StateDatabase database, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(database);
-        if (database.Layout is null)
-            throw new InvalidOperationException("Only a state database built from modules can be verified: the older structure has no registry of module versions.");
         _database = database;
         _description = description;
     }
@@ -31,7 +29,7 @@ public sealed class DatabaseDigestSource : IRowDigestSource
     public string Description => _description ?? $"the {_database.Dialect.Engine} state database";
 
     public IReadOnlyList<DigestModule> Modules() =>
-        [.. _database.Layout!.Namespaces.Select(ns => new DigestModule(ns.Key, ns.Module.Name, ns.Module.Version, StateMigrator.Checksum(ns.Module, ns.Module.Version), [.. ns.ExistingTables.Keys]))];
+        [.. _database.Layout.Namespaces.Select(ns => new DigestModule(ns.Key, ns.Module.Name, ns.Module.Version, StateMigrator.Checksum(ns.Module, ns.Module.Version), [.. ns.ExistingTables.Keys]))];
 
     public TableDigest Digest(string moduleKey, string table, VerifyOptions options, CancellationToken cancellationToken, Action<long>? onRows = null)
     {
@@ -68,7 +66,7 @@ public sealed class DatabaseDigestSource : IRowDigestSource
 
     private TableQuery Query(string moduleKey, string table, VerifyOptions options)
     {
-        var ns = _database.Layout!.Namespaces.FirstOrDefault(n => n.Key == moduleKey) ?? throw new InvalidOperationException($"{Description} has no module '{moduleKey}'.");
+        var ns = _database.Layout.Namespaces.FirstOrDefault(n => n.Key == moduleKey) ?? throw new InvalidOperationException($"{Description} has no module '{moduleKey}'.");
         if (!TableKeys.For(ns).TryGetValue(table, out var logical))
             throw new InvalidOperationException($"The module '{ns.Module.Name}' declares no table '{table}'.");
         var dialect = _database.Dialect;

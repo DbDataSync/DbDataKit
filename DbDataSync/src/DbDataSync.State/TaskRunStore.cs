@@ -350,8 +350,8 @@ public sealed class TaskRunStore(StateDatabase database)
 
     /// <summary>
     /// A completing run's <see cref="RunKind"/>, bulk-load batch id and mapping — read directly rather than through <see cref="GetRun"/>, which does not carry the batch id (it exists to drive the Monitoring
-    /// rollup, not the Runs tab). Used by <c>LocalRunnerState.CompleteRun</c> (phase 134) to decide whether this was a bulk-load segment and whether its batch might now be the one a mapping's pending
-    /// initial load is waiting on.
+    /// rollup, not the Runs tab). Tells a completing run whether it was a bulk-load segment and whether its batch might now be the one a mapping's pending initial load is
+    /// waiting on.
     /// </summary>
     public (RunKind RunKind, string? BulkLoadBatchId, string? MappingName)? GetRunKindAndBatch(Guid runId) =>
         database.Retry(() =>

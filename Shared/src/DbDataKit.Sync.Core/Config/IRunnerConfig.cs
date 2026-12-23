@@ -50,10 +50,9 @@ public interface IRunnerConfig
 /// <summary>
 /// <see cref="IRunnerConfig"/> against the config repository directly, for the process that owns it.
 /// <para>
-/// Used by the API — which is the owner — and by tests, which want the real behaviour without a
-/// loopback server in the way. The <see cref="ConfigRepository"/>/<see cref="GitAuthor"/> pair is the
-/// same one every controller already writes through, so an automated report is validated and committed
-/// on exactly the terms an operator's edit is. Mirrors <c>LocalRunnerState</c>.
+/// Used by tests, which want the real behaviour without a runner around them. The
+/// <see cref="ConfigRepository"/>/<see cref="GitAuthor"/> pair is the one an operator's edit writes
+/// through, so an automated report is validated and committed on exactly the terms an operator's edit is.
 /// </para>
 /// </summary>
 /// <param name="author">Who these commits are attributed to. The API passes

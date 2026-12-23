@@ -12,24 +12,10 @@ public static class StateOpener
     private static readonly object Registration = new();
 
     /// <summary>
-    /// Opens the state database. SQLite is the file at <paramref name="sqlitePath"/>; the other engines are the server in <see cref="StateSettings.ConnectionString"/>, with any secret reference in it resolved through
-    /// <paramref name="secrets"/> when the connection is opened. A server engine with no connection string, or a secret that cannot be resolved, stops the start with a message naming what is missing, never the value.
-    /// </summary>
-    public static StateDatabase Open(StateSettings settings, string sqlitePath, StateSchema schema, ISecretResolver? secrets = null)
-    {
-        var engine = settings.EngineId;
-        if (engine == StateEngineIds.Sqlite) return new StateDatabase(sqlitePath, schema);
-
-        if (string.IsNullOrWhiteSpace(settings.ConnectionString))
-            throw new InvalidOperationException($"The state engine is {settings.Engine}, which needs a connection string (state connection). Only SQLite is configured by a file.");
-
-        lock (Registration) StateDialectRegistry.Default.RegisterLibraryBackedEngines(Factory);
-        return new StateDatabase(engine, ResolveSecrets(settings.ConnectionString, secrets, engine), schema);
-    }
-
-    /// <summary>
-    /// Opens a state database built from modules (plan 29): the engine and connection as for <see cref="Open(StateSettings, string, StateSchema, ISecretResolver?)"/>, the
-    /// namespaces from <see cref="StateSettings.Namespaces"/>, and <paramref name="scope"/> naming the group and service this process is. Applies what the modules need and
+    /// Opens the state database built from <paramref name="modules"/>. SQLite is the file at <paramref name="sqlitePath"/>; the other engines are the server in
+    /// <see cref="StateSettings.ConnectionString"/>, with any secret reference in it resolved through <paramref name="secrets"/> when the connection is opened. A server engine
+    /// with no connection string, or a secret that cannot be resolved, stops the start with a message naming what is missing, never the value. The
+    /// namespaces come from <see cref="StateSettings.Namespaces"/>, and <paramref name="scope"/> naming the group and service this process is. Applies what the modules need and
     /// refuses an old database, a module newer than this service, or settings that no longer match what was created, with a message naming the database and the setting.
     /// <paramref name="groupInstances"/> is the product's source of the live instances of its group (U02): a migration is refused while one of them cannot work with the new schema.
     /// </summary>
