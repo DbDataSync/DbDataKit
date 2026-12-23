@@ -11,7 +11,7 @@ public sealed class StateDatabaseFactoryTests : IClassFixture<LibraryInstallFixt
 {
     private readonly string _sqliteDbPath = Path.Combine(
         Directory.CreateTempSubdirectory("dbdatasync-state-factory-tests-").FullName, "state.db");
-    private readonly DbDataSync.Libraries.LibraryRegistry _libraries;
+    private readonly DbDataKit.Sync.Libraries.LibraryRegistry _libraries;
 
     public StateDatabaseFactoryTests(LibraryInstallFixture libraries) => _libraries = libraries.Registry;
 

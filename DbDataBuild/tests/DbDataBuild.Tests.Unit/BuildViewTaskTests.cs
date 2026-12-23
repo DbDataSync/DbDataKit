@@ -17,6 +17,20 @@ public sealed class BuildViewTaskTests
             BuildViews.Arguments(BuildViews.Status, new Dictionary<string, string> { ["connection"] = EngineNames.SqlServer, ["plan"] = "hourly" }, "/p"));
         Assert.Equal(["connection", "compare", EngineNames.SqlServer, "dbo.orders", "--against-schema", "dev", "--key", "id", "region", "--show-values", "--project", "/p", "--format", "json"],
             BuildViews.Arguments(BuildViews.Compare, new Dictionary<string, string> { ["connection"] = EngineNames.SqlServer, ["table"] = "dbo.orders", ["against_schema"] = "dev", ["key"] = "id, region", ["show_values"] = "true" }, "/p"));
+        Assert.Equal(["connection", "inspect", "wh", "--project", "/p", "--format", "json"], BuildViews.Arguments(BuildViews.Inspect, new Dictionary<string, string> { ["connection"] = "wh" }, "/p"));
+        Assert.Equal(["connection", "monitor", "wh", "hourly", "--last", "5", "--lane", "refresh", "--attention", "--project", "/p", "--format", "json"],
+            BuildViews.Arguments(BuildViews.Monitor, new Dictionary<string, string> { ["connection"] = "wh", ["plan"] = "hourly", ["last"] = "5", ["lane"] = "refresh", ["attention"] = "true" }, "/p"));
+        Assert.Equal(["connection", "check", "wh", "--show-values", "--limit", "3", "--project", "/p", "--format", "json"],
+            BuildViews.Arguments(BuildViews.SemanticCheck, new Dictionary<string, string> { ["connection"] = "wh", ["show_values"] = "true", ["limit"] = "3" }, "/p"));
+        Assert.Equal(["connection", "key-map", "show", "wh", "customer_key", "--part=EU", "--part=Smith, Ann", "--contains=Sm", "--show-values", "--limit", "20", "--project", "/p", "--format", "json"],
+            BuildViews.Arguments(BuildViews.KeyMapShow, new Dictionary<string, string> { ["connection"] = "wh", ["key"] = "customer_key", ["parts"] = "EU\nSmith, Ann", ["contains"] = "Sm", ["show_values"] = "true", ["limit"] = "20" }, "/p"));
+    }
+
+    [Fact]
+    public void A_view_is_never_named_like_the_quality_check_task()
+    {
+        Assert.DoesNotContain(DbDataKit.Quality.QualityCheckTask.Name, BuildViews.All);
+        Assert.All(BuildViews.All, v => Assert.DoesNotContain('-', v));
     }
 
     [Fact]
@@ -27,6 +41,12 @@ public sealed class BuildViewTaskTests
         Assert.Contains("kind", BuildViews.Refusal(BuildViews.Tests, new Dictionary<string, string> { ["kind"] = "semantic" }));
         Assert.Null(BuildViews.Refusal(BuildViews.Tests, new Dictionary<string, string>()));
         Assert.Contains("not a view", BuildViews.Refusal("apply_plan", new Dictionary<string, string>()));
+        Assert.Contains("lane", BuildViews.Refusal(BuildViews.Monitor, new Dictionary<string, string> { ["connection"] = "wh", ["lane"] = "--all" }));
+        Assert.Contains("last", BuildViews.Refusal(BuildViews.Monitor, new Dictionary<string, string> { ["connection"] = "wh", ["last"] = "0" }));
+        Assert.Contains("limit", BuildViews.Refusal(BuildViews.SemanticCheck, new Dictionary<string, string> { ["connection"] = "wh", ["limit"] = "all" }));
+        Assert.Contains("key", BuildViews.Refusal(BuildViews.KeyMapShow, new Dictionary<string, string> { ["connection"] = "wh", ["key"] = "--show-values" }));
+        Assert.Contains("contains", BuildViews.Refusal(BuildViews.KeyMapShow, new Dictionary<string, string> { ["connection"] = "wh", ["key"] = "k", ["contains"] = "--apply" }));
+        Assert.Null(BuildViews.Refusal(BuildViews.Inspect, new Dictionary<string, string> { ["connection"] = "wh" }));
     }
 
     [Fact]

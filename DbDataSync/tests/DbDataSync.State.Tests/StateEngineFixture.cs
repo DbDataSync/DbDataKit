@@ -38,7 +38,7 @@ public sealed class StateEngineFixture : IDisposable
     /// has to register it against StateDialectRegistry.Default before either happens. See
     /// LibraryInstallFixture, which is what every caller here actually passes.
     /// </param>
-    public StateEngineFixture(string engine, DbDataSync.Libraries.LibraryRegistry libraries, bool openState = true)
+    public StateEngineFixture(string engine, DbDataKit.Sync.Libraries.LibraryRegistry libraries, bool openState = true)
     {
         _engine = engine;
         _databaseName = $"dbdatasync_state_{Guid.NewGuid():N}";

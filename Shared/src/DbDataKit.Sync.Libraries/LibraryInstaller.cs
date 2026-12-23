@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DbDataKit.Scripting;
 
-namespace DbDataSync.Libraries;
+namespace DbDataKit.Sync.Libraries;
 
 /// <summary>
 /// Installs a library package (and its full transitive closure — managed dependencies and any

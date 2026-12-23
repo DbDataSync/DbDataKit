@@ -14,7 +14,7 @@
          names against <repo>/files/. Already reachable transitively through Descriptor's own reference
          to it (for LibraryRegistry) — stated explicitly here anyway, the same preference this project's
          own Descriptor reference comment above already models. -->
-    <ProjectReference Include="..\DbDataSync.Libraries\DbDataSync.Libraries.csproj" />
+    <DbDataKitReference Include="Sync.Libraries" />
   </ItemGroup>
 
   <ItemGroup>

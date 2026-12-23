@@ -1,8 +1,8 @@
 # How trusted suite peers trust each other
 
 A **trusted suite peer** (a peer, for short) is anything that holds a suite certificate and is named in the trust policy: each DbDataKit service (the
-control service, a Gateway, a Runner, the Workspace, the host service on each machine, the ODBC proxy) and each OpenBao node. People and their
-command lines are not peers: they sign in with their own token. The terms are defined in [architecture.md](architecture.md#terms).
+control service, a Gateway, a Runner, the Workspace, the host service on each machine, the ODBC proxy) and each OpenBao node. People are not
+peers: they work through the console, which calls each service for them ([People](#people)). The terms are defined in [architecture.md](architecture.md#terms).
 
 The suite has its own certificate authority. It issues each trusted suite peer a certificate when the peer joins, and renews it before it ends. One policy,
 written in the console's configuration repository and signed by the authority, says what each peer may do on another. Each peer keeps a copy of
@@ -80,7 +80,9 @@ The command names the port two above the console's web address. When the console
 address to `setup invite` as `--peers-url https://console.example.com:9443`; it must have the same host as the console's address.
 
 The joining trusted suite peer makes its own key, which never leaves it, and sends a certificate request with the join. The console issues the certificate and
-answers it with the join. A renewed console certificate never breaks a join, because the command pins the root.
+answers it with the join. A renewed console certificate never breaks a join, because the command pins the root. The console lists the server as soon as it issues the
+certificate, and the server serves it once the answer reaches it, a moment later. For a minute after a server joins, the console asks it again for
+up to 10 seconds when it still serves the certificate it had before, so a call made right after the join waits instead of failing.
 
 TLS never sends the root itself, so the joining trusted suite peer first reads the root from `GET /api/v1/trust/root` on the console's listener for peers.
 It keeps the root only when its fingerprint is the one in the command. Every call after that, the join included, takes only a console certificate

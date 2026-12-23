@@ -736,7 +736,6 @@ DbDataSync/src/DbDataSync.Scripting/DbDataSync.Scripting.csproj: 1
 DbDataSync/src/DbDataSync.Scripting/DriverConnectionFactory.cs: 1
 DbDataSync/src/DbDataSync.Scripting/ScriptCompiler.cs: 1
 DbDataSync/src/DbDataSync.Scripting/SegmentExpander.cs: 1
-DbDataSync/src/DbDataSync.State/BuiltInDriverLibraries.cs: 1
 DbDataSync/src/DbDataSync.State/ChangeWatermarkStore.cs: 1
 DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj: 2
 DbDataSync/src/DbDataSync.State/DrainRequests.cs: 3
@@ -808,9 +807,6 @@ DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/PostgresTableListingTests.cs:
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/SyncPositionLogTrackingTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 2
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TriggerAuditReaderTests.cs: 3
-DbDataSync/tests/DbDataSync.Libraries.Tests/DuckDbEngineTests.cs: 1
-DbDataSync/tests/DbDataSync.Libraries.Tests/LibraryLoadTests.cs: 3
-DbDataSync/tests/DbDataSync.Libraries.Tests/PublishedDefinitionTests.cs: 1
 DbDataSync/tests/DbDataSync.Scripting.Tests/ScriptTestServiceTests.cs: 2
 DbDataSync/tests/DbDataSync.State.Tests/CrossEngineStateTests.cs: 1
 DbDataSync/tests/DbDataSync.State.Tests/DbDataSync.State.Tests.csproj: 1
@@ -2467,7 +2463,7 @@ Shared/web/workspace/src/pages/FileHistory.tsx: 1
 Shared/web/workspace/src/pages/IntegrationPanel.tsx: 1
 Shared/web/workspace/src/pages/MappingColumns.tsx: 1
 Shared/web/workspace/src/pages/ProjectRunsPanel.test.tsx: 8
-Shared/web/workspace/src/pages/ProjectRunsPanel.tsx: 6
+Shared/web/workspace/src/pages/ProjectRunsPanel.tsx: 5
 Shared/web/workspace/src/pages/PublishForm.test.tsx: 1
 Shared/web/workspace/src/pages/StoreDeployPanel.test.tsx: 2
 Shared/web/workspace/src/pages/StoreDeployPanel.tsx: 1
