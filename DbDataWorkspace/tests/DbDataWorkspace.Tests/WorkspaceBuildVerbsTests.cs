@@ -40,15 +40,15 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
         Read(engine.CreateModel(root, "marts.revenue", "view", [], CancellationToken.None));
         Assert.True(File.Exists(Path.Combine(root, "models", "marts", "revenue.sql")));
 
-        Read(engine.UpdateModels(root, ["models/marts/revenue.sql"], answers: null, acceptInferred: true, check: false, CancellationToken.None));
-        Read(engine.UpdateModels(root, [], answers: null, acceptInferred: false, check: true, CancellationToken.None));
+        Read(engine.UpdateModels(root, ["models/marts/revenue.sql"], answers: null, acceptInferred: true, check: false, cache: null, CancellationToken.None));
+        Read(engine.UpdateModels(root, [], answers: null, acceptInferred: false, check: true, cache: null, CancellationToken.None));
     }
 
     [Fact]
     public void The_project_updates_offline_and_a_check_after_it_finds_nothing()
     {
-        Read(engine.UpdateProject(root, [], answers: null, acceptInferred: true, check: false, CancellationToken.None));
-        var check = Read(engine.UpdateProject(root, [], answers: null, acceptInferred: false, check: true, CancellationToken.None));
+        Read(engine.UpdateProject(root, [], answers: null, acceptInferred: true, check: false, cache: null, CancellationToken.None));
+        var check = Read(engine.UpdateProject(root, [], answers: null, acceptInferred: false, check: true, cache: null, CancellationToken.None));
         Assert.Equal("check", (string)check["data"]!["mode"]!);
     }
 
