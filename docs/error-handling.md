@@ -53,9 +53,17 @@ Example: a state move to PostgreSQL with `Password=secret:state-db` fails, and t
 person running the move sees the message after the state redactor has replaced the password with `***`. The inner exception keeps the driver's
 message as the driver wrote it.
 
-**Planned:** each process will have one redactor that knows every secret value the process resolves, and the hosting library's logging will pass
-every message and exception text (`ex.ToString()`, inner exceptions included) through it. Until then, a log that writes `ex.ToString()` of such
-an exception prints the secret.
+Each process has one redactor, `Redactor.Process` (`DbDataKit.Secrets`). Every secret value the process resolves is registered with it: the
+secret resolvers register what they return, and code that resolves a credential another way (a connection's composed webhook address, a state
+connection's password, a git token, a model provider's key) registers it before it shows a message. The hosting library passes every log line of a
+service through it: the message, and the exception's whole text (`ex.ToString()`, inner exceptions and stacks included). A log line whose exception
+held a secret carries a stand-in exception with the same text, the secret replaced by `***`; the exception itself goes on unchanged.
+
+Example: the Gateway resolves `secret:dbdatakit:server:datasource:crm` for a data source, a query fails, and the driver's message quotes the
+password. The Gateway logs the failure: its log line shows `***` where the password was, in the message and in the inner exception's text.
+
+The redactor also hides every `Password=...` style fragment of a connection string and the password of an address (`scheme://user:password@host`),
+whether or not the value was registered. A value shorter than three characters is not registered: it would blank ordinary words.
 
 The files that held such catches when the check was added are listed in `scripts/caught_exceptions_baseline.txt`, each with its count, for example
 `Shared/src/DbDataKit.State/UserStore.cs: 3`. A listed file may hold up to that many. The list only shrinks:

@@ -7,14 +7,26 @@ namespace DbDataKit.Secrets;
 
 /// <summary>
 /// Scrubs registered secrets from text: the exact value plus URL-encoded, base64 and JSON-escaped
-/// variants, and (always) connection-string credential fragments such as <c>Password=...</c> and
-/// <c>scheme://user:password@host</c>. Thread-safe.
+/// variants (and, for a value with slashes, each long part of it, as an address carries it), and (always)
+/// connection-string credential fragments such as <c>Password=...</c> and <c>scheme://user:password@host</c>. Thread-safe.
 /// <para>Registered values are kept as strings inside the redactor for the life of the process; that is
 /// the unavoidable cost of text replacement.</para>
+/// <para><see cref="Process"/> is the process's one redactor: every secret value the process resolves is registered with it, and
+/// every log line a host writes passes through it.</para>
+/// Design: docs/error-handling.md#error-handling
 /// </summary>
 public sealed partial class Redactor : IRedactor
 {
     public const string Replacement = "***";
+
+    /// <summary>A part of a value with slashes (a webhook address's path) shorter than this is not registered on its own: it would blank ordinary words.</summary>
+    public const int MinSegmentLength = 8;
+
+    /// <summary>
+    /// The process's one redactor. The secret resolvers register each value they resolve with it, the hosting library passes every log
+    /// message and exception text through it, and code that shows a failure's words redacts them with it.
+    /// </summary>
+    public static Redactor Process { get; } = new();
 
     private readonly object _gate = new();
     private readonly HashSet<string> _needles = new(StringComparer.Ordinal);
@@ -51,6 +63,10 @@ public sealed partial class Redactor : IRedactor
     {
         yield return v;
         yield return Uri.EscapeDataString(v);
+        // an address keeps the slashes of a path: the escaped value with its slashes, and each long part of it on its own
+        yield return Uri.EscapeDataString(v).Replace("%2F", "/", StringComparison.Ordinal);
+        foreach (var segment in v.Split('/'))
+            if (segment.Length >= MinSegmentLength && segment.Length < v.Length) yield return segment;
         yield return WebUtility.UrlEncode(v);
         yield return Convert.ToBase64String(Encoding.UTF8.GetBytes(v));
         yield return JsonEncodedText.Encode(v).ToString();

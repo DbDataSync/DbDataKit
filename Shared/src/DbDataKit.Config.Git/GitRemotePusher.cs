@@ -143,7 +143,7 @@ public sealed class GitRemotePusher : IDisposable
         catch (Exception ex) when (ex is GitOperationException or GitRemoteException or LibGit2Sharp.LibGit2SharpException or IOException)
         {
             var text = GitRemote.Redact(ex.Message);
-            if (credential is not null && credential.Token.Length > 0) text = text.Replace(credential.Token, "***", StringComparison.Ordinal);
+            if (credential is not null) text = credential.Scrub(text);
             lock (_gate)
             {
                 _failedAt = _time.GetUtcNow();

@@ -18,7 +18,7 @@ public static class DriverFailures
     private static readonly Dictionary<string, IFailureMapper> Mappers = new(StringComparer.OrdinalIgnoreCase);
     private static volatile FailureClassifier _classifier = new();
     private static volatile Action<string>? _log;
-    private static readonly Redactor Redaction = new();
+    private static Redactor Redaction => Redactor.Process;
 
     /// <summary>True when the redacted driver text is appended to the public message (the <c>Diagnostics:DriverDetails</c> setting).</summary>
     public static bool IncludeDetails { get; set; }

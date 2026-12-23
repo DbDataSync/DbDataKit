@@ -79,12 +79,13 @@ public sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
     public void Report(T value) => report(value);
 }
 
-/// <summary>Hides the values of the secrets a connection string refers to, in any text that is about to be shown.</summary>
-internal sealed class Redactor
+/// <summary>
+/// Hides the values of the secrets a connection string refers to, in any text that is about to be shown: the resolved string and its password are
+/// registered with the process's redactor (<see cref="DbDataKit.Secrets.Redactor.Process"/>), which then takes them out of this text and of every log line.
+/// </summary>
+internal sealed class EndpointRedaction
 {
-    private readonly List<string> _secrets = [];
-
-    public Redactor(ISecretResolver? secrets, params StateEndpoint[] endpoints)
+    public EndpointRedaction(ISecretResolver? secrets, params StateEndpoint[] endpoints)
     {
         foreach (var endpoint in endpoints) Add(endpoint, secrets);
     }
@@ -92,27 +93,24 @@ internal sealed class Redactor
     public void Add(StateEndpoint endpoint, ISecretResolver? secrets)
     {
         string? resolved;
+        // a string that cannot be resolved has no value to hide: opening it fails later with its own message
         try { resolved = StateOpener.ResolveConnectionString(endpoint.Settings, secrets); }
         catch (InvalidOperationException) { return; }
         if (resolved is null) return;
 
-        _secrets.Add(resolved);
+        DbDataKit.Secrets.Redactor.Process.Register(resolved);
         try
         {
             var builder = new DbConnectionStringBuilder { ConnectionString = resolved };
             foreach (var key in new[] { "Password", "Pwd" })
             {
-                if (builder.TryGetValue(key, out var value) && value?.ToString() is { Length: >= 3 } text) _secrets.Add(text);
+                if (builder.TryGetValue(key, out var value) && value?.ToString() is { Length: >= 3 } text) DbDataKit.Secrets.Redactor.Process.Register(text);
             }
         }
         catch (ArgumentException) { /* a string the builder cannot parse: the whole string is still hidden */ }
     }
 
-    public string Apply(string text)
-    {
-        foreach (var secret in _secrets.OrderByDescending(s => s.Length)) text = text.Replace(secret, "***", StringComparison.Ordinal);
-        return text;
-    }
+    public string Apply(string text) => DbDataKit.Secrets.Redactor.Process.Redact(text);
 }
 
 /// <summary>Opens endpoints the way a snapshot needs them: not migrated, checked, and with a message that names the fix.</summary>
@@ -127,7 +125,7 @@ internal static class StateEndpoints
         Target,
     }
 
-    public static StateDatabase Open(StateEndpoint endpoint, IReadOnlyList<StateModule> modules, StateScope scope, Role role, ISecretResolver? secrets, Redactor redactor, string? appliedBy, TimeProvider? time)
+    public static StateDatabase Open(StateEndpoint endpoint, IReadOnlyList<StateModule> modules, StateScope scope, Role role, ISecretResolver? secrets, EndpointRedaction redactor, string? appliedBy, TimeProvider? time)
     {
         var settings = endpoint.Settings;
         string engine;
