@@ -52,7 +52,8 @@ public static class GatewayManagementHost
             ?? throw new InvalidOperationException("This gateway has no certificate for the console to pin.");
         var sessionKey = app.Services.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>();
         var pending = new PendingJoins();
-        var callback = CallbackListener(addresses, certificate, pending);
+        var trust = app.Services.GetRequiredService<SuiteTrustService>().Folder;
+        var callback = CallbackListener(addresses, certificate, trust, pending);
         try
         {
             // a port another program holds fails here, as it would fail the server's own listener
@@ -60,7 +61,7 @@ public static class GatewayManagementHost
             await ServerJoin.RunAsync(dataDirectory,
                 () => new JoiningServer("gateway", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(addresses[0].ToUri()), DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(certificate),
                     ConsoleSigningKey.Generate(), Listeners: GatewayListeners.Reported(options), GroupKey: sessionKey.Key.HeldText(), GroupCheck: sessionKey.Key.CheckValue),
-                pending, app.Services.GetRequiredService<SuiteTrustService>().Folder, ct,
+                pending, trust, ct,
                 keep: joined =>
                 {
                     if (joined.GroupKey is { } key) sessionKey.Join(key);
@@ -76,15 +77,19 @@ public static class GatewayManagementHost
         return true;
     }
 
-    /// <summary>The listener that answers the console's callback during a join: the management API's addresses and certificate, the callback route only.</summary>
-    private static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate, PendingJoins pending)
+    /// <summary>
+    /// The listener that answers the console's callback during a join: the management API's addresses, the callback route only, and the certificate the
+    /// management listener presents (the suite certificate once the Gateway holds one, its own before), which is the one the join names.
+    /// </summary>
+    private static WebApplication CallbackListener(IReadOnlyList<DbDataKit.Hosting.Startup.ListenUrl> addresses, System.Security.Cryptography.X509Certificates.X509Certificate2 certificate,
+        DbDataKit.Trust.SuiteTrustFolder trust, PendingJoins pending)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
             kestrel.AddServerHeader = false;
-            foreach (var url in addresses) kestrel.Listen(url.Address, url.Port, listen => listen.UseHttps(certificate));
+            foreach (var url in addresses) kestrel.Listen(url.Address, url.Port, listen => listen.UseSuiteHttps(new SuiteListener(trust, () => certificate)));
         });
         var callback = builder.Build();
         callback.MapJoinCallback(pending);

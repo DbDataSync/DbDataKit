@@ -54,6 +54,10 @@ public static class ServerJoin
         var me = self();
         // the name the pair command was given is the one the console lists the server under; without one the server gives its machine's name
         if (file.Name is { } name) me = me with { Name = name };
+        // a server that joined before serves the suite certificate it holds (SuiteListener), not the one it served before its first join, so the
+        // console's callback pins that one: a container made again at an upgrade joins again under the certificate it presents
+        using (var held = trust.Certificate())
+            if (held is not null) me = me with { CertificateFingerprint = DbDataKit.Hosting.Certificates.CertificateFingerprint.Of(held) };
         // the key of the server's suite certificate is made here and never leaves the server; only its request is sent
         using var suiteKey = DbDataKit.Trust.SuiteCredential.NewKey();
         me = me with { CertificateRequest = DbDataKit.Trust.SuiteCredential.Request(suiteKey) };

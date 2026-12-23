@@ -198,6 +198,37 @@ public sealed class JoinByTokenTests
             Assert.Equal(3, audit.Count(e => e.Entry.Verb == ConsoleJoins.InviteVerb));
             Assert.DoesNotContain(token, string.Join('\n', audit.Select(e => e.Entry.Detail)));
             Assert.All(console.Services.GetRequiredService<ConsoleJoins>().Tokens.All(), t => Assert.NotNull(t.SpentAt));
+
+            // the Runner, the Gateway and the Workspace join again with a new command, as the host service has them do when it makes their containers again at an
+            // upgrade: each now serves the suite certificate it holds, and its join names that one, so the console's call back confirms it
+            started.Remove(runner);
+            await runner.DisposeAsync();
+            await RealProcess.RunAsync(Programs.Runner, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.PeersPort(console!), "runner"), "--repo", runnerDirectory]);
+            (runner, _) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
+            started.Add(runner);
+            for (var wait = 0; wait < 360 && File.Exists(Path.Combine(runnerDirectory, JoinRequestFile.FileName)); wait++) await Task.Delay(250);
+            Assert.False(File.Exists(Path.Combine(runnerDirectory, JoinRequestFile.FileName)), runner.Output);
+            started.Remove(gateway);
+            await gateway.DisposeAsync();
+            await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.PeersPort(console!), "gateway"), "--repo", gatewayDirectory]);
+            (gateway, _) = await RealProcess.StartGatewayAsync(gatewayDirectory, health: "/health");
+            started.Add(gateway);
+            Assert.False(File.Exists(Path.Combine(gatewayDirectory, JoinRequestFile.FileName)), gateway.Output);
+            started.Remove(workspace);
+            await workspace.DisposeAsync();
+            await RealProcess.RunAsync(Workspace, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, JoinByTokenTests.PeersPort(console!), "workspace"), "--repo", workspaceDirectory]);
+            (workspace, _) = await RealProcess.StartOnFreePortsAsync(
+                () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
+                url => RealProcess.Start(Workspace, ["server", "run", "--repo", workspaceDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')]),
+                url => new Uri(url, "/health"),
+                TimeSpan.FromSeconds(90));
+            started.Add(workspace);
+            for (var wait = 0; wait < 360 && File.Exists(Path.Combine(workspaceDirectory, JoinRequestFile.FileName)); wait++) await Task.Delay(250);
+            Assert.False(File.Exists(Path.Combine(workspaceDirectory, JoinRequestFile.FileName)), workspace.Output);
+            var rejoins = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(VerbPrefix: "server."));
+            Assert.Equal(6, rejoins.Count(e => e.Entry.Verb == JoinService.AuditCommand && e.Entry.Outcome == AuditEvent.Ok));
+            Assert.All(console.Services.GetRequiredService<ConsoleJoins>().Tokens.All(), t => Assert.NotNull(t.SpentAt));
+            Assert.Equal(3, registry.All().Count);
         }
         finally
         {

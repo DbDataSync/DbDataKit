@@ -1237,7 +1237,8 @@ What the host does before each start of a service, including a start after a cra
 - The console lists the service's id: nothing, wherever the console lists it now. A service that has joined keeps its join through restarts.
 - The host does not know the service's id yet, because the host service itself started again since it last asked: the host starts the service,
   asks its id once it runs, and when the console does not list it, writes a request and starts the service again so it joins. A container made
-  again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has.
+  again, at an upgrade or after a change of its settings, gets a request before its start, and the service joins again under the id it has and
+  the suite certificate it serves ([Joining](suite-trust.md#joining)).
 - A join request the host wrote less than 15 minutes ago is still in the service's host folder: the host leaves it for the service to take.
 - A join request is older than 15 minutes: its token has ended, so the host has the console make a new one and replaces the request.
 - The console runs on another machine and `dbdatakit join` wrote it into the settings: the host asks that console for the service's token
